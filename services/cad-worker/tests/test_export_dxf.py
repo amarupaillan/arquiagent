@@ -169,13 +169,14 @@ def test_calco_imports_layers_and_reports_unread_entities(tmp_path: Path) -> Non
 
 
 def test_calco_escapes_hostile_layer_names(tmp_path: Path) -> None:
-    import ezdxf as raw
-
-    drawing = raw.new("R2018")
-    drawing.layers.add('X" onload="alert(1)', color=1)
-    drawing.modelspace().add_line((0, 0), (10, 10), dxfattribs={"layer": 'X" onload="alert(1)'})
+    # ezdxf no admite comillas en nombres de capa: se escribe una capa segura y se
+    # reemplaza su nombre en el texto del DXF, como lo haría un archivo ajeno.
+    drawing = ezdxf.new("R2018")
+    drawing.layers.add("XQ", color=1)
+    drawing.modelspace().add_line((0, 0), (10, 10), dxfattribs={"layer": "XQ"})
     path = tmp_path / "hostile.dxf"
     drawing.saveas(path)
+    path.write_text(path.read_text("utf-8").replace("XQ", 'X" onload="alert(1)'), "utf-8")
     svg = dxf_to_calco(path).svg
     assert 'onload="alert(1)' not in svg
     assert "&quot;" in svg

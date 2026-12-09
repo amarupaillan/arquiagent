@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
-QUOTE_ENTITIES = {'"': "&quot;", "'": "&apos;"}
-
 from cad_worker.ezdxf_api import ezdxf
+
+QUOTE_ENTITIES = {'"': "&quot;", "'": "&apos;"}
 
 SUPPORTED = {"LINE", "LWPOLYLINE", "POLYLINE", "CIRCLE", "ARC", "INSERT"}
 ARC_SEGMENTS = 48
