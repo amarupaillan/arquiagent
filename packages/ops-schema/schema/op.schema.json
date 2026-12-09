@@ -1,0 +1,659 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/WallAddOp"
+    },
+    {
+      "$ref": "#/$defs/WallDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/WallMarkDemolishOp"
+    },
+    {
+      "$ref": "#/$defs/WallMoveOp"
+    },
+    {
+      "$ref": "#/$defs/WallSetOp"
+    },
+    {
+      "$ref": "#/$defs/OpeningAddOp"
+    },
+    {
+      "$ref": "#/$defs/OpeningSetOp"
+    },
+    {
+      "$ref": "#/$defs/OpeningDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/SoffitAddOp"
+    },
+    {
+      "$ref": "#/$defs/SoffitDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/EquipmentPlaceOp"
+    },
+    {
+      "$ref": "#/$defs/EquipmentMoveOp"
+    },
+    {
+      "$ref": "#/$defs/EquipmentRemoveOp"
+    },
+    {
+      "$ref": "#/$defs/DimAddOp"
+    },
+    {
+      "$ref": "#/$defs/DimSetOp"
+    },
+    {
+      "$ref": "#/$defs/DimDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/NoteAddOp"
+    },
+    {
+      "$ref": "#/$defs/NoteDeleteOp"
+    }
+  ],
+  "$defs": {
+    "WallAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "wall.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "a": {
+          "$ref": "#/$defs/Pt"
+        },
+        "b": {
+          "$ref": "#/$defs/Pt"
+        },
+        "thickness": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 1000
+        },
+        "kind": {
+          "$ref": "#/$defs/WallKind"
+        }
+      },
+      "required": ["op", "a", "b", "thickness"],
+      "additionalProperties": false
+    },
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "Pt": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": ["x", "y"],
+      "additionalProperties": false
+    },
+    "WallKind": {
+      "type": "string",
+      "enum": ["existing", "new", "demolish"]
+    },
+    "WallDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "wall.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "WallMarkDemolishOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "wall.mark_demolish"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "WallMoveOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "wall.move"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "delta": {
+          "$ref": "#/$defs/Vec"
+        }
+      },
+      "required": ["op", "id", "delta"],
+      "additionalProperties": false
+    },
+    "Vec": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": ["x", "y"],
+      "additionalProperties": false
+    },
+    "WallSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "wall.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/WallPatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "WallPatch": {
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/Pt"
+        },
+        "b": {
+          "$ref": "#/$defs/Pt"
+        },
+        "thickness": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 1000
+        },
+        "height": {
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 10000
+        },
+        "kind": {
+          "$ref": "#/$defs/WallKind"
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "OpeningAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "opening.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "wall_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "width": {
+          "type": "number",
+          "minimum": 300,
+          "maximum": 6000
+        },
+        "type": {
+          "$ref": "#/$defs/OpeningType"
+        },
+        "swing": {
+          "$ref": "#/$defs/Swing"
+        }
+      },
+      "required": ["op", "wall_id", "offset", "width", "type"],
+      "additionalProperties": false
+    },
+    "OpeningType": {
+      "type": "string",
+      "enum": ["door", "window", "pass"]
+    },
+    "Swing": {
+      "type": "string",
+      "enum": ["left", "right", "double"]
+    },
+    "OpeningSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "opening.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/OpeningPatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "OpeningPatch": {
+      "type": "object",
+      "properties": {
+        "wall_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "width": {
+          "type": "number",
+          "minimum": 300,
+          "maximum": 6000
+        },
+        "type": {
+          "$ref": "#/$defs/OpeningType"
+        },
+        "swing": {
+          "$ref": "#/$defs/Swing"
+        },
+        "sill": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "head": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "OpeningDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "opening.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "SoffitAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "soffit.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "polygon": {
+          "minItems": 3,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pt"
+          }
+        },
+        "drop": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3000
+        },
+        "depth": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 2000
+        }
+      },
+      "required": ["op", "polygon", "drop"],
+      "additionalProperties": false
+    },
+    "SoffitDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "soffit.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "EquipmentPlaceOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "equipment.place"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "catalog_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "position": {
+          "$ref": "#/$defs/Pt"
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "footprint": {
+          "$ref": "#/$defs/Size"
+        }
+      },
+      "required": ["op", "label", "position", "rotation"],
+      "additionalProperties": false
+    },
+    "Size": {
+      "type": "object",
+      "properties": {
+        "w": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 5000
+        },
+        "d": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 5000
+        }
+      },
+      "required": ["w", "d"],
+      "additionalProperties": false
+    },
+    "EquipmentMoveOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "equipment.move"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "position": {
+          "$ref": "#/$defs/Pt"
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        }
+      },
+      "required": ["op", "id", "position"],
+      "additionalProperties": false
+    },
+    "EquipmentRemoveOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "equipment.remove"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "DimAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "dim.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "from": {
+          "$ref": "#/$defs/Ref"
+        },
+        "to": {
+          "$ref": "#/$defs/Ref"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "value_override": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "required": ["op", "from", "to"],
+      "additionalProperties": false
+    },
+    "Ref": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RefPoint"
+        },
+        {
+          "$ref": "#/$defs/RefWallEnd"
+        },
+        {
+          "$ref": "#/$defs/RefOpeningEdge"
+        },
+        {
+          "$ref": "#/$defs/RefEquipment"
+        }
+      ]
+    },
+    "RefPoint": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "point"
+        },
+        "at": {
+          "$ref": "#/$defs/Pt"
+        }
+      },
+      "required": ["kind", "at"],
+      "additionalProperties": false
+    },
+    "RefWallEnd": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "wall_end"
+        },
+        "wall_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "end": {
+          "$ref": "#/$defs/WallEnd"
+        }
+      },
+      "required": ["kind", "wall_id", "end"],
+      "additionalProperties": false
+    },
+    "WallEnd": {
+      "type": "string",
+      "enum": ["a", "b"]
+    },
+    "RefOpeningEdge": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "opening_edge"
+        },
+        "opening_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "edge": {
+          "$ref": "#/$defs/OpeningEdge"
+        }
+      },
+      "required": ["kind", "opening_id", "edge"],
+      "additionalProperties": false
+    },
+    "OpeningEdge": {
+      "type": "string",
+      "enum": ["start", "end"]
+    },
+    "RefEquipment": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "equipment"
+        },
+        "equipment_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["kind", "equipment_id"],
+      "additionalProperties": false
+    },
+    "DimSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "dim.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "value": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "anchor": {
+          "$ref": "#/$defs/DimensionAnchor"
+        }
+      },
+      "required": ["op", "id", "value", "anchor"],
+      "additionalProperties": false
+    },
+    "DimensionAnchor": {
+      "type": "string",
+      "enum": ["from", "to", "center"]
+    },
+    "DimDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "dim.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "NoteAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "note.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "position": {
+          "$ref": "#/$defs/Pt"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "stroke_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      },
+      "required": ["op", "position", "text"],
+      "additionalProperties": false
+    },
+    "NoteDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "note.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    }
+  },
+  "title": "Op"
+}

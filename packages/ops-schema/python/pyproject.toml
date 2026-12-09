@@ -1,0 +1,15 @@
+[project]
+name = "arquiagent-ops"
+version = "0.0.0"
+description = "Modelos Pydantic generados desde el JSON Schema de packages/ops-schema"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic==2.14.4",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["arquiagent_ops"]
