@@ -14,7 +14,7 @@ Si algo no se entiende o no funciona, anótalo y sigue con el paso siguiente.
 
 ## Pasos
 
-1. **Abrir.** Abre el enlace en Safari. Debe aparecer un plano de cocina con tres equipos, una puerta y un cuadro de métricas abajo a la derecha.
+1. **Abrir.** Abre el enlace en Safari. Debe aparecer un plano de cocina con cuatro equipos (horno, campana, mesón y refrigerador), una puerta y un cuadro de métricas abajo a la derecha.
 
 2. **Mover con un dedo.** Arrastra un dedo sobre un espacio vacío. El plano debe desplazarse y **no** debe quedar ninguna línea.
 
@@ -27,6 +27,8 @@ Si algo no se entiende o no funciona, anótalo y sigue con el paso siguiente.
 6. **Curva lenta y zigzag rápido.** Dibuja un círculo lento sobre el horno y, luego, un zigzag rápido sobre el mesón. Observa si la línea se corta, salta o se ve con puntas.
 
 7. **Apoyar la palma.** Mientras dibujas con el Pencil, apoya la palma de la mano en la pantalla, a la derecha del trazo. No debe aparecer tinta de la palma y el plano no debe moverse.
+
+   Limitación conocida: el rechazo solo funciona si el lápiz ya toca la pantalla, o justo después de levantarlo. Si la palma toca **antes** que el lápiz, la app la trata como un dedo: el plano se desplaza o se acerca y puede quedar movido, aunque no se dibuje nada. Si pasa, anótalo con el paso en que ocurrió; no lo corrijas tocando el plano para volver atrás.
 
 8. **Deshacer.** Dibuja tres trazos seguidos y pulsa "Deshacer" tres veces. Cada pulsación debe borrar solo el último trazo. Luego pulsa "Deshacer" sin trazos: no debe pasar nada raro.
 

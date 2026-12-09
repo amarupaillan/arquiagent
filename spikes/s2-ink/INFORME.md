@@ -26,7 +26,7 @@ Entorno: Node 22.24.0, pnpm 12.29.0, en macOS (equipo de desarrollo, no iPad).
 | Tests unitarios | `pnpm --filter @arquiagent/spike-s2-ink test` | 4 archivos, 33 tests, todos pasan |
 | Build de producción | `pnpm --filter @arquiagent/spike-s2-ink build` | OK, ruta `/` estática |
 | Servidor de producción | `next start` + `GET /` | HTTP 200; el HTML contiene el plano, el lienzo, "Deshacer" y el panel de métricas |
-| CI remoto | ver PR | pendiente de la ejecución en GitHub Actions (se anota en el PR) |
+| CI remoto | GitHub Actions, run [48709973792](https://github.com/amarupaillan/arquiagent/actions/runs/48709973792) sobre el commit `acd52c2` | **Validado para `acd52c2`**: Node (lint, typecheck, test, build) pass; Python (ruff, mypy, pytest) pass. El estado del PR para el HEAD actual se consulta con `gh pr checks 4`; este informe no afirma el resultado de commits posteriores |
 
 Lo que **no** se verificó:
 
