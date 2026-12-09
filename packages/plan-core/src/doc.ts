@@ -24,11 +24,12 @@ export interface Doc {
   notes: Record<string, Note>;
   underlays: Record<string, Underlay>;
   /**
-   * Contador monótono por prefijo de id (`w`, `o`, `s`, `e`, `d`, `n`). Se
-   * avanza al crear sin `id` y nunca retrocede: un id borrado no se reutiliza.
-   * No es una entidad: `invert` no lo restaura (ver `canonicalEntities`).
+   * Contador monótono por prefijo de id (`w`, `o`, `s`, `e`, `d`, `n`). Avanza al
+   * crear sin `id`, así que un id borrado hacia adelante no se reutiliza. `invert`
+   * lo rebobina (vía `seq.set`) al deshacer, para que deshacer y rehacer den el
+   * mismo id. Opcional: un documento sin `seq` se trata como `{}`.
    */
-  seq: Record<string, number>;
+  seq?: Record<string, number>;
 }
 
 export const emptyDoc = (): Doc => ({
@@ -43,7 +44,11 @@ export const emptyDoc = (): Doc => ({
 });
 
 /** Copia profunda. `apply` trabaja sobre una copia: la entrada nunca cambia. */
-export const cloneDoc = (doc: Doc): Doc => structuredClone(doc);
+export const cloneDoc = (doc: Doc): Doc => {
+  const copy = structuredClone(doc);
+  copy.seq = { ...(doc.seq ?? {}) };
+  return copy;
+};
 
 /**
  * Serialización canónica: claves ordenadas, `undefined` omitido. Dos documentos
@@ -71,7 +76,11 @@ function canonicalize(value: unknown): unknown {
   return value;
 }
 
-export const docsEqual = (a: Doc, b: Doc): boolean => canonicalJson(a) === canonicalJson(b);
+/**
+ * ¿Son el mismo plano? Compara las entidades (`canonicalEntities`), no el contador
+ * `seq`: dos documentos con las mismas entidades son el mismo plano.
+ */
+export const docsEqual = (a: Doc, b: Doc): boolean => canonicalEntities(a) === canonicalEntities(b);
 
 /** Las siete colecciones de entidades, sin el contador de ids. */
 export function entitiesOf(doc: Doc): Omit<Doc, "seq"> {
@@ -99,13 +108,15 @@ export const hasId = <T>(record: Record<string, T>, id: string): boolean =>
 export const sortedIds = <T>(record: Record<string, T>): string[] => Object.keys(record).sort();
 
 /**
- * Asigna un id nuevo con prefijo. Usa el contador monótono `doc.seq[prefix]`,
- * que nunca retrocede, así que un id borrado no vuelve a usarse (CONTEXT.md:
- * ID estable). Si hay ids explícitos con ese prefijo por encima del contador,
- * se salta por encima de ellos. Muta `doc` (siempre el documento de trabajo).
+ * Asigna un id nuevo con prefijo y avanza el contador `doc.seq[prefix]`.
+ * USO INTERNO de `apply`: muta `doc`, que es siempre el documento de trabajo.
+ * No se exporta desde el índice del paquete. Si hay ids explícitos con ese
+ * prefijo por encima del contador, se salta por encima de ellos.
  */
-export function allocId<T>(doc: Doc, prefix: string, record: Record<string, T>): string {
-  let max = doc.seq[prefix] ?? 0;
+export function takeId<T>(doc: Doc, prefix: string, record: Record<string, T>): string {
+  const counters = doc.seq ?? {};
+  doc.seq = counters;
+  let max = counters[prefix] ?? 0;
   const pattern = new RegExp(`^${prefix}(\\d+)$`);
   for (const id of Object.keys(record)) {
     const match = pattern.exec(id);
@@ -114,6 +125,6 @@ export function allocId<T>(doc: Doc, prefix: string, record: Record<string, T>):
     }
   }
   const next = max + 1;
-  doc.seq[prefix] = next;
+  counters[prefix] = next;
   return `${prefix}${next}`;
 }

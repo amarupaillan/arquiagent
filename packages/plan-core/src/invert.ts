@@ -16,8 +16,11 @@ import type { Result } from "./errors.ts";
  *
  * Una entidad se conserva si es idéntica en ambos estados y todo lo que
  * referencia (vano → muro; cota → muros/vanos/equipos) también se conserva.
- * Por eso `apply(apply(doc, ops), invert(doc, ops))` es equivalente canónicamente a `doc`
- * (entidades con claves ordenadas, sin el contador `seq`).
+ * 3. Rebobina el contador de ids (`seq.set`) hasta el valor de `before`. Así deshacer
+ *    y rehacer da el mismo id.
+ *
+ * Por eso `apply(apply(doc, ops), invert(doc, ops)) == doc` se cumple byte a byte
+ * (`canonicalJson`, incluido `seq`).
  *
  * Devuelve error si `ops` no se pueden aplicar sobre `before`.
  */
@@ -171,6 +174,16 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
         ? { value_override: dimension.value_override }
         : {}),
     });
+  }
+
+  // 3. Rebobinar el contador de ids hasta el valor de `before`.
+  const prefixes = [
+    ...new Set([...Object.keys(before.seq ?? {}), ...Object.keys(after.seq ?? {})]),
+  ].sort();
+  for (const prefix of prefixes) {
+    const target = before.seq?.[prefix] ?? 0;
+    const current = after.seq?.[prefix] ?? 0;
+    if (target !== current) out.push({ op: "seq.set", prefix, value: target });
   }
 
   return { ok: true, value: out };

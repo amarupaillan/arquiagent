@@ -7,7 +7,7 @@ import {
 } from "@arquiagent/ops-schema";
 
 import { DEFAULT_EQUIPMENT_FOOTPRINT_MM, DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
-import { allocId, cloneDoc, type Doc, hasId } from "./doc.ts";
+import { takeId, cloneDoc, type Doc, hasId } from "./doc.ts";
 import { dimensionAdd, dimensionDelete, dimensionSet } from "./dimensions.ts";
 import { fail, ok, PlanFailure, type PlanError, type Result } from "./errors.ts";
 import { type Point, signedArea } from "./geometry.ts";
@@ -94,7 +94,7 @@ function applyOne(ctx: Ctx, op: Op): void {
     case "opening.delete":
       return openingDelete(ctx, op.id);
     case "soffit.add": {
-      const id = op.id ?? allocId(doc, "s", doc.soffits);
+      const id = op.id ?? takeId(doc, "s", doc.soffits);
       if (hasId(doc.soffits, id)) throw fail("ID_EXISTS", `Ya existe una cenefa con id "${id}".`);
       const polygon: Point[] = op.polygon.map((p) => ({ x: p.x, y: p.y }));
       if (Math.abs(signedArea(polygon)) < 1) {
@@ -115,7 +115,7 @@ function applyOne(ctx: Ctx, op: Op): void {
       delete doc.soffits[op.id];
       return;
     case "equipment.place": {
-      const id = op.id ?? allocId(doc, "e", doc.equipment);
+      const id = op.id ?? takeId(doc, "e", doc.equipment);
       if (hasId(doc.equipment, id)) throw fail("ID_EXISTS", `Ya existe un equipo con id "${id}".`);
       doc.equipment[id] = parseEntity(
         EquipmentSchema,
@@ -161,7 +161,7 @@ function applyOne(ctx: Ctx, op: Op): void {
     case "dim.delete":
       return dimensionDelete(ctx, op.id);
     case "note.add": {
-      const id = op.id ?? allocId(doc, "n", doc.notes);
+      const id = op.id ?? takeId(doc, "n", doc.notes);
       if (hasId(doc.notes, id)) throw fail("ID_EXISTS", `Ya existe una nota con id "${id}".`);
       doc.notes[id] = parseEntity(
         NoteSchema,
@@ -179,5 +179,17 @@ function applyOne(ctx: Ctx, op: Op): void {
       if (!hasId(doc.notes, op.id)) throw fail("NOT_FOUND", `No existe la nota "${op.id}".`);
       delete doc.notes[op.id];
       return;
+    case "seq.set": {
+      // Valor 0 = sin contador: se quita la clave, así un documento sin contador y
+      // uno con contador 0 son el mismo documento.
+      const counters = doc.seq ?? {};
+      doc.seq = counters;
+      if (op.value === 0) {
+        delete counters[op.prefix];
+      } else {
+        counters[op.prefix] = op.value;
+      }
+      return;
+    }
   }
 }

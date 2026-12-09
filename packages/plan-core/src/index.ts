@@ -1,6 +1,5 @@
 export { apply, type ApplyOptions } from "./apply.ts";
 export {
-  allocId,
   canonicalEntities,
   canonicalJson,
   cloneDoc,

@@ -249,6 +249,18 @@ describe("wall.move", () => {
     expect(moved).toEqual(doc);
   });
 
+  it("wall.move con delta no nulo es invertible: +d y luego −d devuelven el documento", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(10, 0), b: pt(10, 3000), thickness: 150 },
+    ]);
+    const moved = build([{ op: "wall.move", id: "w1", delta: { x: 1, y: 0 } }], doc);
+    // El extremo enlazado se desplaza con el mismo +1; no se fija a la posición del muro.
+    expect(moved.walls.w2?.a).toEqual(pt(11, 0));
+    const back = build([{ op: "wall.move", id: "w1", delta: { x: -1, y: 0 } }], moved);
+    expect(back).toEqual(doc);
+  });
+
   it("un desplazamiento que deja un extremo a 15 mm de otro lo une exactamente", () => {
     const doc = build([
       { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },

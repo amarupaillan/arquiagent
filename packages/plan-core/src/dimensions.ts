@@ -2,7 +2,7 @@ import type { Dimension, Ref } from "@arquiagent/ops-schema";
 import { Dimension as DimensionSchema } from "@arquiagent/ops-schema";
 
 import type { Doc } from "./doc.ts";
-import { allocId, hasId } from "./doc.ts";
+import { takeId, hasId } from "./doc.ts";
 import { fail } from "./errors.ts";
 import type { Point } from "./geometry.ts";
 import { add, dist, EPS, scale, sub, unit } from "./geometry.ts";
@@ -16,7 +16,7 @@ export function dimensionAdd(
   op: { id?: string; from: Ref; to: Ref; offset?: number; value_override?: number },
 ): void {
   const { doc } = ctx;
-  const id = op.id ?? allocId(doc, "d", doc.dimensions);
+  const id = op.id ?? takeId(doc, "d", doc.dimensions);
   if (hasId(doc.dimensions, id)) {
     throw fail("ID_EXISTS", `Ya existe una cota con id "${id}".`);
   }
@@ -65,6 +65,8 @@ export function dimensionSet(
   if (current < EPS) {
     throw fail("DIM_DEGENERATE", `La cota "${id}" no tiene dirección: sus referencias coinciden.`);
   }
+  // Mismo valor que ya tiene: no mover nada (con extremos unidos, moverlos fallaría).
+  if (Math.abs(current - value) < EPS) return;
   const direction = unit(sub(pt, pf));
 
   if (anchor === "from") {

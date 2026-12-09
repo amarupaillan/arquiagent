@@ -2,10 +2,10 @@ import type { Op, Opening, OpeningPatch, Pt, Wall, WallPatch } from "@arquiagent
 import { Opening as OpeningSchema, Wall as WallSchema } from "@arquiagent/ops-schema";
 
 import type { Doc } from "./doc.ts";
-import { allocId, hasId, sortedIds } from "./doc.ts";
+import { takeId, hasId, sortedIds } from "./doc.ts";
 import { fail } from "./errors.ts";
 import type { Point } from "./geometry.ts";
-import { add, copyPt, dist, EPS, wallLength } from "./geometry.ts";
+import { add, copyPt, dist, EPS, sub, wallLength } from "./geometry.ts";
 import { dimensionsReferencing, requireOpening, requireWall } from "./refs.ts";
 import { type Ctx, omitUndefined, parseEntity, round } from "./shared.ts";
 
@@ -96,7 +96,7 @@ function overlaps(first: Opening, second: Opening): boolean {
 
 export function wallAdd(ctx: Ctx, op: Extract<Op, { op: "wall.add" }>): void {
   const { doc, tol } = ctx;
-  const id = op.id ?? allocId(ctx.doc, "w", doc.walls);
+  const id = op.id ?? takeId(ctx.doc, "w", doc.walls);
   if (hasId(doc.walls, id)) {
     throw fail("ID_EXISTS", `Ya existe un muro con id "${id}".`);
   }
@@ -189,11 +189,17 @@ export function wallMove(ctx: Ctx, id: string, delta: Point): void {
   );
   const newA = snapPoint(add(oldA, delta), candidates, tol);
   const newB = snapPoint(add(oldB, delta), candidates, tol);
+  // Los extremos enlazados se desplazan con el mismo desplazamiento que su extremo
+  // del muro (no se fijan a la nueva posición): así se conserva la distancia
+  // relativa y mover +d y luego −d devuelve el documento original.
+  const dispA = sub(newA, oldA);
+  const dispB = sub(newB, oldB);
 
   wall.a = newA;
   wall.b = newB;
   for (const link of links) {
-    requireWall(doc, link.wallId)[link.end] = copyPt(link.target === "a" ? newA : newB);
+    const other = requireWall(doc, link.wallId);
+    other[link.end] = copyPt(add(other[link.end], link.target === "a" ? dispA : dispB));
   }
 
   checkWall(doc, id);
@@ -240,7 +246,7 @@ export function moveEndpoint(ctx: Ctx, wallId: string, end: WallEndName, target:
 
 export function openingAdd(ctx: Ctx, op: Extract<Op, { op: "opening.add" }>): void {
   const { doc } = ctx;
-  const id = op.id ?? allocId(ctx.doc, "o", doc.openings);
+  const id = op.id ?? takeId(ctx.doc, "o", doc.openings);
   if (hasId(doc.openings, id)) {
     throw fail("ID_EXISTS", `Ya existe un vano con id "${id}".`);
   }

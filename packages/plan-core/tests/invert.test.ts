@@ -1,13 +1,10 @@
-import type { Op } from "@arquiagent/ops-schema";
 import { describe, expect, it } from "vitest";
 
-import { apply, canonicalEntities, type Doc, emptyDoc, invert } from "../src/index.ts";
+import type { Op } from "@arquiagent/ops-schema";
+import { apply, canonicalJson, type Doc, emptyDoc, invert } from "../src/index.ts";
 import { build, corridorDoc, pt, squareDoc } from "./helpers.ts";
 
-/**
- * Comprueba apply(apply(doc, ops), invert(doc, ops)) ≡ doc por equivalencia canónica
- * de entidades (claves ordenadas, sin el contador de ids `seq`).
- */
+/** Comprueba apply(apply(doc, ops), invert(doc, ops)) == doc, byte a byte (canonicalJson, incluido seq). */
 function assertRoundTrip(doc: Doc, ops: Op[]): void {
   const applied = apply(doc, ops);
   if (!applied.ok) throw new Error(`apply falló: ${applied.error.message}`);
@@ -15,7 +12,7 @@ function assertRoundTrip(doc: Doc, ops: Op[]): void {
   if (!inverse.ok) throw new Error(`invert falló: ${inverse.error.message}`);
   const restored = apply(applied.value, inverse.value);
   if (!restored.ok) throw new Error(`la inversa no se aplica: ${restored.error.message}`);
-  expect(canonicalEntities(restored.value)).toBe(canonicalEntities(doc));
+  expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
 }
 
 const wallDoc = () =>
@@ -167,6 +164,22 @@ describe("invert: propiedades adicionales", () => {
     ]);
   });
 
+  it("deshacer y rehacer un wall.add sin id da el mismo id (w1)", () => {
+    const doc = emptyDoc();
+    const op: Op = { op: "wall.add", a: pt(0, 0), b: pt(1000, 0), thickness: 150 };
+    const added = build([op], doc);
+    expect(added.walls.w1).toBeDefined();
+    const inverse = invert(doc, [op]);
+    expect(inverse.ok).toBe(true);
+    if (!inverse.ok) return;
+    const undone = apply(added, inverse.value);
+    expect(undone.ok).toBe(true);
+    if (!undone.ok) return;
+    expect(canonicalJson(undone.value)).toBe(canonicalJson(doc));
+    const redone = build([op], undone.value);
+    expect(Object.keys(redone.walls)).toEqual(["w1"]);
+  });
+
   it("un lote vacío produce un lote inverso vacío", () => {
     expect(invert(corridorDoc(), [])).toEqual({ ok: true, value: [] });
   });
@@ -182,7 +195,7 @@ describe("invert: propiedades adicionales", () => {
     if (inverse.ok) {
       for (const op of inverse.value) {
         expect(op.op).toMatch(
-          /^(wall|opening|soffit|equipment|dim|note)\.(add|delete|set|move|place|remove|mark_demolish)$/,
+          /^(wall|opening|soffit|equipment|dim|note)\.(add|delete|set|move|place|remove|mark_demolish)$|^seq\.set$/,
         );
       }
     }

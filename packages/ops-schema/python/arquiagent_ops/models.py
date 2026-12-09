@@ -184,6 +184,15 @@ class NoteDeleteOp(BaseModel):
     id: Id
 
 
+class SeqSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["seq.set"]
+    prefix: Annotated[str, Field(pattern="^[a-z]{1,8}$")]
+    value: Annotated[int, Field(ge=0, le=1000000000)]
+
+
 class WallAddOp(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -313,6 +322,7 @@ class Op(
         | DimDeleteOp
         | NoteAddOp
         | NoteDeleteOp
+        | SeqSetOp
     ]
 ):
     root: Annotated[
@@ -333,6 +343,7 @@ class Op(
         | DimSetOp
         | DimDeleteOp
         | NoteAddOp
-        | NoteDeleteOp,
+        | NoteDeleteOp
+        | SeqSetOp,
         Field(title="Op"),
     ]

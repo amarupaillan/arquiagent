@@ -53,6 +53,7 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["DimDeleteOp", ops.DimDeleteOp],
   ["NoteAddOp", ops.NoteAddOp],
   ["NoteDeleteOp", ops.NoteDeleteOp],
+  ["SeqSetOp", ops.SeqSetOp],
 ];
 
 const registry = z.registry<{ id: string }>();

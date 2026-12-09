@@ -11,7 +11,7 @@ Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de ve
 | `validate(doc, options?) → ValidationWarning[]` | Advertencias deterministas. No modifica el documento. |
 | `detectRooms(doc, options?) → DetectedRoom[]` | Recintos derivados de los muros (no se guardan). |
 | `render(doc) → string` | SVG por capas: calco, muros, vanos, cenefas, equipos, cotas, notas. |
-| `canonicalJson`, `canonicalEntities`, `docsEqual`, `entitiesOf`, `emptyDoc`, `cloneDoc`, `allocId` | Utilidades del documento. |
+| `canonicalJson`, `canonicalEntities`, `docsEqual`, `entitiesOf`, `emptyDoc`, `cloneDoc` | Utilidades del documento. |
 
 `Result<T>` es `{ ok: true, value }` o `{ ok: false, error: { code, message, opIndex? } }`. Los errores tienen códigos estables (`ZERO_LENGTH`, `OPENING_OUT_OF_WALL`, `OPENING_OVERLAP`, `REF_IN_USE`, `NOT_FOUND`, `ID_EXISTS`, `INVALID_OP`, `INVALID_ENTITY`, `DIM_DEGENERATE`, `DIM_REF_FIXED`, `DIM_CANNOT_CLOSE`, `SOFFIT_DEGENERATE`) y un mensaje en español.
 
@@ -27,9 +27,11 @@ A3 escribe `invert(ops)`. Para deshacer `wall.delete` o `wall.set` hace falta el
 2. Se emiten `*.delete` / `*.remove` para lo que no se conserva (cotas, vanos, muros, equipos, cenefas, notas).
 3. Se emiten `*.add` / `equipment.place` con el **mismo id** y los valores de `before` para lo que falta, en orden de dependencias (muros, vanos, equipos, cenefas, notas, cotas).
 
-Por eso `apply(apply(doc, ops), invert(doc, ops))` es **equivalente canónicamente** a `doc`: las siete colecciones de entidades, serializadas con claves ordenadas (`canonicalEntities`). Es la propiedad que prueban los tests por tipo y las propiedades aleatorias.
+4. Rebobina el contador de ids `seq` hasta el valor de `before`, con `seq.set` (ver desviación 4 en `packages/ops-schema/README.md`).
 
-**Matiz deliberado (no es "byte a byte"):** el contador de ids `seq` sí avanza con la aplicación y `invert` no lo rebobina. Un id asignado y deshecho no se reutiliza (ID estable), así que el documento restaurado tiene las mismas entidades pero un contador más alto.
+Por eso `apply(apply(doc, ops), invert(doc, ops)) == doc` se cumple **byte a byte** (`canonicalJson`, incluido `seq`). Es la propiedad que prueban los tests por tipo y las propiedades aleatorias. Deshacer y rehacer un `wall.add` sin id da el mismo id (`w1`).
+
+**Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan solo las siete colecciones de entidades (sin `seq`). Dos documentos con las mismas entidades son el mismo plano aunque su contador difiera.
 
 ### Unión de extremos (snap)
 
@@ -37,6 +39,8 @@ Por eso `apply(apply(doc, ops), invert(doc, ops))` es **equivalente canónicamen
 - En `wall.add` y `wall.move`: cada extremo nuevo se mueve al extremo ajeno más cercano dentro de la tolerancia. En empate gana el primero en orden de id (luego `a` antes que `b`). Solo se unen extremos entre sí; no hay unión a mitad de muro.
 - En `wall.move`: los extremos de otros muros que estaban a menos de la tolerancia de un extremo original se mueven con él. Los candidatos a unión excluyen esos extremos arrastrados.
 - Con **id explícito** no se aplica unión. Es una restauración exacta, que usa `invert`. Una operación nueva sin `id` sí se une.
+- **wall.move:** los extremos de otros muros que estaban a menos de la tolerancia de un extremo original se desplazan con el **mismo desplazamiento** de ese extremo (no se fijan a su posición). Así mover +d y luego −d es identidad. Un desplazamiento de cero no hace nada (retorno temprano).
+- **dim.set con el valor actual:** si la distancia ya es `value` (|actual − value| < EPS), no se mueve nada, aunque los extremos estén unidos.
 - **Uniones en L:** cubiertas por la unión de extremos. **Uniones en T: no resueltas en W10** (un muro que termina sobre el centro de otro no crea nodo). Quedan para una etapa posterior; `detectRooms` no cierra recintos en T.
 
 ### Vanos
@@ -72,7 +76,7 @@ Se dibujan con trazos en `render` (`stroke-dasharray`). No se exportan a 3D (el 
 
 ### Ids y determinismo
 
-Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador monótono `doc.seq[prefijo]` (`w`, `o`, `s`, `e`, `d`, `n`). El contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable). Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
+Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]` (`w`, `o`, `s`, `e`, `d`, `n`). Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Solo `invert` lo rebobina, al deshacer. La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. Un documento sin `seq` se trata como `{}`. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
 
 ## Validación (`validate`)
 
@@ -93,7 +97,8 @@ Advertencias con código estable, ids ordenados y mensaje en español:
 Caras del grafo planar de los muros: nodos = extremos (agrupados dentro de la tolerancia), aristas = muros (sin `demolish`). Cada cara acotada es un recinto con polígono, muros de contorno, área en mm² y m². El área se mide **al eje de los muros**, no libre; es una cota superior. No se guarda en el documento.
 
 - **Id:** `R:w1|w2|…`, derivado de los muros del contorno (no del orden de cálculo). El nombre (`Recinto N`) sí sigue el orden, que es determinista.
-- **Limitación conocida (2026-12-09):** un muro que termina en T sobre otro no crea nodo, así que el recinto no se divide ni se cierra. El test "LIMITACIÓN W10" lo documenta. Se resuelve cuando haya uniones en T.
+- **Limitación conocida (2026-12-09):** un muro que termina en T sobre otro no crea nodo, así que el recinto no se divide. El test asociado está en `skip` con el resultado esperado (2 recintos de 4,5 m²) y el motivo. Se activa cuando haya uniones en T.
+- **Muros demolish:** se excluyen del contorno, igual que en `validate`. **Decisión de producto pendiente de confirmación del dueño.**
 
 ## Render (`render`)
 

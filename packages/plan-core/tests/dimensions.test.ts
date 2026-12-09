@@ -117,6 +117,16 @@ describe("dim.set", () => {
     );
   });
 
+  it("dim.set con el mismo valor que ya tiene no mueve nada, aunque los extremos estén unidos", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(3000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(3005, 0), b: pt(3005, 2000), thickness: 150 },
+      { op: "dim.add", id: "d1", from: wallEnd("w1", "b"), to: wallEnd("w2", "a") },
+    ]);
+    const same = build([{ op: "dim.set", id: "d1", value: 5, anchor: "from" }], doc);
+    expect(same).toEqual(doc);
+  });
+
   it("mueve un equipo referenciado por su centro", () => {
     const doc = build([
       { op: "equipment.place", id: "e1", label: "A", position: pt(0, 0), rotation: 0 },

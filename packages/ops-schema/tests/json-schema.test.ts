@@ -29,6 +29,7 @@ describe("JSON Schema exportado", () => {
     const schema = buildOpJsonSchema() as { oneOf: unknown[]; title: string };
     expect(schema.title).toBe("Op");
     expect(schema.oneOf).toHaveLength(OP_NAMES.length);
+    expect(OP_NAMES).toHaveLength(19);
   });
 
   it("declara que un parche de muro o vano no puede estar vacío (minProperties)", () => {

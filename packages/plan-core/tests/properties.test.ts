@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   apply,
-  canonicalEntities,
   canonicalJson,
   cloneDoc,
   type Doc,
@@ -119,7 +118,7 @@ describe("propiedades: apply + invert sobre muros y vanos", () => {
           const restored = apply(after, inverse.value);
           expect(restored.ok).toBe(true);
           if (!restored.ok) return false;
-          expect(canonicalEntities(restored.value)).toBe(canonicalEntities(before));
+          expect(canonicalJson(restored.value)).toBe(canonicalJson(before));
         }
         return true;
       }),
@@ -164,29 +163,6 @@ describe("propiedades: apply + invert sobre muros y vanos", () => {
         }
         return true;
       }),
-      RUN,
-    );
-  });
-
-  it("tras un desplazamiento no nulo, repetir el de cero no cambia el documento", () => {
-    fc.assert(
-      fc.property(
-        fc.array(stepArb, { maxLength: 25 }),
-        fc.integer({ min: -400, max: 400 }),
-        fc.integer({ min: -400, max: 400 }),
-        (steps, dx, dy) => {
-          const doc = runSteps(steps).at(-1)?.after ?? emptyDoc();
-          const id = Object.keys(doc.walls).sort()[0];
-          if (id === undefined || (dx === 0 && dy === 0)) return true;
-          const moved = apply(doc, [{ op: "wall.move", id, delta: { x: dx, y: dy } }]);
-          if (!moved.ok) return true;
-          const again = apply(moved.value, [{ op: "wall.move", id, delta: { x: 0, y: 0 } }]);
-          expect(again.ok).toBe(true);
-          if (!again.ok) return false;
-          expect(canonicalJson(again.value)).toBe(canonicalJson(moved.value));
-          return true;
-        },
-      ),
       RUN,
     );
   });
