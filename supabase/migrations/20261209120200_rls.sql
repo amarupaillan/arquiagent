@@ -38,15 +38,25 @@ as $$
   )
 $$;
 
--- Organización del servicio arquiagent-mcp: la fija el servidor con set_config('app.org_id', ...)
--- al abrir cada sesión. Sin valor, devuelve null y las políticas de agente no devuelven filas.
+-- Organización del agente. NO se lee de un GUC (app.org_id): cualquier sesión puede fijar un GUC
+-- con SET, así que no es frontera de confianza. Se lee de private.agent_org_binding, asociado al
+-- LOGIN de la sesión (session_user). session_user no cambia con SET ROLE, y un rol de app no puede
+-- escribir la tabla. Sin fila para el login, la función devuelve null y no hay filas (falla cerrado).
+create table private.agent_org_binding (
+  role_name name primary key,
+  org_id uuid not null references public.org on delete cascade
+);
+
+revoke all on private.agent_org_binding from public, anon, authenticated, agent_role;
+
 create or replace function private.agent_org_id()
 returns uuid
 language sql
 stable
+security definer
 set search_path = ''
 as $$
-  select nullif(pg_catalog.current_setting('app.org_id', true), '')::uuid
+  select b.org_id from private.agent_org_binding b where b.role_name = session_user
 $$;
 
 -- Organización de una ruta de Storage "<org_uuid>/...". Null si la ruta no empieza con un uuid.
@@ -273,16 +283,26 @@ create policy catalog_item_select on public.catalog_item
 
 create policy catalog_item_insert_operator on public.catalog_item
   for insert to authenticated
-  with check (private.has_role(org_id, array['operator', 'admin']));
-
-create policy catalog_item_update_operator on public.catalog_item
-  for update to authenticated
-  using (private.has_role(org_id, array['operator', 'admin']))
   with check (
     private.has_role(org_id, array['operator', 'admin'])
-    and (status <> 'confirmed' or confirmed_by = auth.uid())
+    and status = 'draft'
+    and confirmed_by is null
   );
 
+-- Operator y admin editan borradores. Architect y admin confirman, con su propio uid.
+-- El disparador impide cambiar un ítem ya confirmado.
+create policy catalog_item_update_editors on public.catalog_item
+  for update to authenticated
+  using (private.has_role(org_id, array['operator', 'architect', 'admin']))
+  with check (
+    (status = 'draft' and private.has_role(org_id, array['operator', 'admin']))
+    or (
+      private.has_role(org_id, array['architect', 'admin'])
+      and (status = 'draft' or confirmed_by = auth.uid())
+    )
+  );
+
+-- ── source_allowlist
 -- ── source_allowlist ─────────────────────────────────────────
 grant select on public.source_allowlist to authenticated;
 grant insert, update, delete on public.source_allowlist to authenticated;

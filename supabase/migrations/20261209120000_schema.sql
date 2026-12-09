@@ -169,7 +169,9 @@ create table asset (
   created_at timestamptz not null default now(),
   check (kind in ('texture', 'hdri', 'model', 'datasheet', 'photo')),
   check (length(btrim(license)) > 0),
-  check (sha256 ~ '^[0-9a-f]{64}$')
+  check (sha256 ~ '^[0-9a-f]{64}$'),
+  -- La ruta del archivo empieza por la organización del asset (evita cruce entre organizaciones).
+  check (storage_path like org_id::text || '/%')
 );
 
 create index asset_org_kind_idx on asset (org_id, kind);

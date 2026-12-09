@@ -12,8 +12,12 @@ declare module "vitest" {
 export type Identity =
   | { as: "superuser" }
   | { as: "anon" }
+  | { as: "service_role" }
   | { as: "user"; uid: string }
-  | { as: "agent"; orgId: string };
+  // Login de agente vinculado a una organización (como arquiagent-mcp en producción).
+  | { as: "agent"; orgId: string }
+  // Login de agente sin vínculo: no debe ver ninguna fila.
+  | { as: "agent-unbound" };
 
 export async function connect(): Promise<pg.Client> {
   const client = new pg.Client({ connectionString: inject("databaseUrl") });
@@ -21,10 +25,17 @@ export async function connect(): Promise<pg.Client> {
   return client;
 }
 
-// Cambia de identidad dentro de la transacción actual (SET LOCAL: se revierte con ROLLBACK).
+// Cambia de identidad dentro de la transacción actual. SET y SET SESSION AUTHORIZATION son
+// transaccionales: el ROLLBACK de cada prueba deshace roles creados y vínculos.
 export async function assume(client: pg.Client, identity: Identity): Promise<void> {
+  await client.query("reset session authorization");
+  await client.query("reset role");
   if (identity.as === "superuser") {
-    await client.query("reset role");
+    await client.query("select set_config('request.jwt.claims', '', true)");
+    return;
+  }
+  if (identity.as === "service_role") {
+    await client.query("set local role service_role");
     await client.query("select set_config('request.jwt.claims', '', true)");
     return;
   }
@@ -42,9 +53,16 @@ export async function assume(client: pg.Client, identity: Identity): Promise<voi
     ]);
     return;
   }
-  await client.query("set local role agent_role");
-  await client.query("select set_config('request.jwt.claims', '', true)");
-  await client.query("select set_config('app.org_id', $1, true)", [identity.orgId]);
+  // Agentes: login propio (NOLOGIN en el grupo agent_role, miembro de él) creado en la transacción.
+  const login = `arq_agent_${randomUUID().replace(/-/g, "")}`;
+  await client.query(`create role "${login}" nologin in role agent_role`);
+  if (identity.as === "agent") {
+    await client.query(
+      "insert into private.agent_org_binding (role_name, org_id) values ($1, $2)",
+      [login, identity.orgId],
+    );
+  }
+  await client.query(`set session authorization "${login}"`);
 }
 
 export interface Outcome {

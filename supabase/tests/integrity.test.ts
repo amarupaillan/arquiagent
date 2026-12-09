@@ -130,7 +130,15 @@ describe("aprobación", () => {
     expect(back.error?.message).toMatch(/terminal/);
   });
 
-  it("sin sesión de usuario (service_role o superusuario) no aprueba", async () => {
+  it("sin sesión de usuario (superusuario de migración) no aprueba", async () => {
+    const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
+      w.plan1,
+    ]);
+    expect(r.error?.message).toMatch(/solo un arquitecto/);
+  });
+
+  it("service_role real no aprueba: no tiene auth.uid() ni membresía", async () => {
+    await assume(c, { as: "service_role" });
     const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
       w.plan1,
     ]);
@@ -266,13 +274,54 @@ describe("licencia obligatoria en escenas", () => {
     expect(r.error).toBeDefined();
   });
 
-  it("materials con 'asset:...' no se valida aún (pendiente de decisión, ver PR)", async () => {
-    const scene = await sceneWith({ nodes: [], materials: { floor_kitchen: "asset:tex_41" } });
+  it("materials: referencia a un asset de otra organización falla", async () => {
+    const scene = await sceneWith({ nodes: [], materials: { wall: `asset:${w.assetB}` } });
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
+      scene,
+    ]);
+    expect(r.error?.message).toMatch(/sin registro o sin licencia/);
+  });
+
+  it("world: referencia a un asset inexistente falla", async () => {
+    const scene = await sceneWith({
+      nodes: [],
+      world: { hdri: "asset:00000000-0000-4000-8000-00000000beef" },
+    });
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
+      scene,
+    ]);
+    expect(r.error?.message).toMatch(/sin registro o sin licencia/);
+  });
+
+  it("materials: referencia propia y válida pasa", async () => {
+    const scene = await sceneWith({ nodes: [], materials: { floor: `asset:${w.assetA}` } });
     await assume(c, { as: "user", uid: w.users.architect });
     const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
       scene,
     ]);
     expect(r.error).toBeUndefined();
+    expect(r.rowCount).toBe(1);
+  });
+
+  it("materials: 'asset:tex_41' (no uuid) no resuelve y falla de forma cerrada", async () => {
+    const scene = await sceneWith({ nodes: [], materials: { floor_kitchen: "asset:tex_41" } });
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
+      scene,
+    ]);
+    expect(r.error).toBeDefined();
+  });
+
+  it("based_on: una escena no puede basarse en una revisión de otra organización", async () => {
+    const r = await attempt(
+      c,
+      `insert into public.revision (org_id, project_id, kind, seq, based_on, doc, created_by)
+       values ($1, $2, 'scene', 77, $3::jsonb, '{}', $4)`,
+      [w.orgA, w.projectA, JSON.stringify({ plan: w.planB }), w.users.admin],
+    );
+    expect(r.error?.code).toBe("42501");
   });
 });
 

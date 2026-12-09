@@ -3,8 +3,8 @@ import type pg from "pg";
 import { assume, attempt, connect, INSUFFICIENT_PRIVILEGE } from "./helpers.ts";
 import { seedWorld, type World } from "./fixtures.ts";
 
-// agent_role (arquiagent-mcp): lectura en su organización; escribe solo proposal, asset,
-// catalog_item (borrador), job y agent_action_log; nunca aprueba ni escribe revisiones.
+// agent_role (arquiagent-mcp): lectura en su organización; escritura en columnas y estados acotados.
+// La organización sale del login de sesión vinculado en private.agent_org_binding, no de un GUC.
 let c: pg.Client;
 let w: World;
 
@@ -33,19 +33,42 @@ describe("rol de base de datos", () => {
   });
 });
 
-describe("lectura", () => {
+describe("organización del agente", () => {
   it("lee su organización y no la de otra", async () => {
     await assume(c, agent());
-    const own = await attempt(c, "select id from public.project");
-    expect(own.rowCount).toBe(1);
-    const other = await attempt(c, "select id from public.project where org_id = $1", [w.orgB]);
-    expect(other.rowCount).toBe(0);
+    expect((await attempt(c, "select id from public.project")).rowCount).toBe(1);
+    expect(
+      (await attempt(c, "select id from public.project where org_id = $1", [w.orgB])).rowCount,
+    ).toBe(0);
   });
 
-  it("sin app.org_id no devuelve filas (falla cerrado)", async () => {
-    await c.query("set local role agent_role");
-    const r = await attempt(c, "select id from public.project");
-    expect(r.rowCount).toBe(0);
+  it("un login sin vínculo no ve filas", async () => {
+    await assume(c, { as: "agent-unbound" });
+    expect((await attempt(c, "select id from public.project")).rowCount).toBe(0);
+  });
+
+  it("set_config('app.org_id') hacia la otra organización no cambia lo que ve", async () => {
+    await assume(c, agent());
+    await attempt(c, "select set_config('app.org_id', $1, false)", [w.orgB]);
+    await attempt(c, "select set_config('request.jwt.claim.sub', $1, false)", [w.users.adminB]);
+    expect(
+      (await attempt(c, "select id from public.project where org_id = $1", [w.orgB])).rowCount,
+    ).toBe(0);
+    expect(
+      (await attempt(c, "select id from public.revision where org_id = $1", [w.orgB])).rowCount,
+    ).toBe(0);
+  });
+
+  it("no puede modificar su propio vínculo de organización", async () => {
+    await assume(c, agent());
+    const r = await attempt(c, "update private.agent_org_binding set org_id = $1", [w.orgB]);
+    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    const insert = await attempt(
+      c,
+      "insert into private.agent_org_binding (role_name, org_id) values (current_user, $1)",
+      [w.orgB],
+    );
+    expect(insert.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("no lee membership ni budget", async () => {
@@ -60,12 +83,15 @@ describe("lectura", () => {
 });
 
 describe("no aprueba ni escribe revisiones", () => {
-  it("no hace UPDATE de status (sin privilegio)", async () => {
+  it("no aprueba: sin UPDATE de status, sin política y sin uid de usuario", async () => {
     await assume(c, agent());
     const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
       w.plan1,
     ]);
     expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    await c.query("reset session authorization");
+    const row = await c.query("select status from public.revision where id = $1", [w.plan1]);
+    expect(row.rows[0]?.status).toBe("draft");
   });
 
   it("no hace UPDATE de doc ni de stale, ni inserta revisiones", async () => {
@@ -89,20 +115,6 @@ describe("no aprueba ni escribe revisiones", () => {
     ).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
-  it("no aprueba vía RLS ni vía disparador (sin uid, sin membresía)", async () => {
-    await assume(c, agent());
-    // Aunque tuviera privilegio de tabla, el disparador exige auth.uid() con rol architect/admin.
-    const trigger = await c.query("select 1");
-    expect(trigger.rowCount).toBe(1);
-    const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
-      w.plan1,
-    ]);
-    expect(r.error).toBeDefined();
-    await c.query("reset role");
-    const row = await c.query("select status from public.revision where id = $1", [w.plan1]);
-    expect(row.rows[0]?.status).toBe("draft");
-  });
-
   it("no escribe en membership, proyectos ni presupuesto", async () => {
     await assume(c, agent());
     expect(
@@ -123,7 +135,7 @@ describe("no aprueba ni escribe revisiones", () => {
   });
 });
 
-describe("escritura permitida", () => {
+describe("propuestas", () => {
   it("propone (pending, source agent:...) en su organización", async () => {
     await assume(c, agent());
     const r = await attempt(
@@ -152,6 +164,29 @@ describe("escritura permitida", () => {
     expect(realtime.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
+  it.each(["decided_by", "decided_at", "final_ops", "cost_usd", "resulting_revision_id"])(
+    "no escribe la columna de decisión o costo %s",
+    async (column) => {
+      await assume(c, agent());
+      const value =
+        column === "final_ops"
+          ? "'[]'"
+          : column === "cost_usd"
+            ? "0.1"
+            : column === "decided_at"
+              ? "now()"
+              : column === "decided_by"
+                ? `'${w.users.architect}'`
+                : `'${w.plan2}'`;
+      const r = await attempt(
+        c,
+        `insert into public.proposal (org_id, project_id, revision_id, source, ${column}) values ($1, $2, $3, 'agent:qa', ${value})`,
+        [w.orgA, w.projectA, w.plan1],
+      );
+      expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    },
+  );
+
   it("no crea propuestas en otra organización ni con un proyecto de otra", async () => {
     await assume(c, agent());
     const otherOrg = await attempt(
@@ -167,23 +202,50 @@ describe("escritura permitida", () => {
     );
     expect(crossProject.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
+});
 
-  it("registra assets con licencia (y rechaza sin licencia) y crea catálogo solo en borrador", async () => {
+describe("assets y catálogo", () => {
+  const sha = "c".repeat(64);
+
+  it("registra solo assets provisionales con licencia de lista cerrada", async () => {
     await assume(c, agent());
-    const asset = await attempt(
+    const ok = await attempt(
       c,
-      `insert into public.asset (org_id, kind, name, license, storage_path, sha256)
-       values ($1, 'model', 'Horno', 'manufacturer', 'x', $2)`,
-      [w.orgA, "c".repeat(64)],
+      `insert into public.asset (org_id, kind, name, license, provisional, storage_path, sha256)
+       values ($1, 'model', 'Horno', 'manufacturer', true, $2, $3)`,
+      [w.orgA, `${w.orgA}/horno.glb`, sha],
     );
-    expect(asset.error).toBeUndefined();
-    const noLicense = await attempt(
+    expect(ok.error).toBeUndefined();
+    expect(ok.rowCount).toBe(1);
+    const notProvisional = await attempt(
       c,
-      `insert into public.asset (org_id, kind, name, license, storage_path, sha256)
-       values ($1, 'model', 'Horno', '', 'x', $2)`,
-      [w.orgA, "c".repeat(64)],
+      `insert into public.asset (org_id, kind, name, license, provisional, storage_path, sha256)
+       values ($1, 'model', 'Horno', 'manufacturer', false, $2, $3)`,
+      [w.orgA, `${w.orgA}/h2.glb`, sha],
     );
-    expect(noLicense.error?.code).toBe("23514");
+    expect(notProvisional.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    const freeLicense = await attempt(
+      c,
+      `insert into public.asset (org_id, kind, name, license, provisional, storage_path, sha256)
+       values ($1, 'model', 'Horno', 'lo-que-sea', true, $2, $3)`,
+      [w.orgA, `${w.orgA}/h3.glb`, sha],
+    );
+    expect(freeLicense.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
+  it("no registra un asset con ruta de Storage de otra organización", async () => {
+    await assume(c, agent());
+    const r = await attempt(
+      c,
+      `insert into public.asset (org_id, kind, name, license, provisional, storage_path, sha256)
+       values ($1, 'model', 'Horno', 'CC0', true, $2, $3)`,
+      [w.orgA, `${w.orgB}/horno.glb`, sha],
+    );
+    expect(r.error?.code).toBe("23514");
+  });
+
+  it("crea catálogo solo en borrador y nunca confirmado", async () => {
+    await assume(c, agent());
     const draft = await attempt(
       c,
       "insert into public.catalog_item (org_id, category) values ($1, 'horno')",
@@ -197,21 +259,48 @@ describe("escritura permitida", () => {
     );
     expect(confirmed.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
+});
 
-  it("encola trabajos en estado queued y sin reintentos previos", async () => {
+describe("trabajos", () => {
+  it("encola tipos permitidos", async () => {
     await assume(c, agent());
-    const queued = await attempt(
+    const r = await attempt(
       c,
       "insert into public.job (org_id, project_id, type, payload) values ($1, $2, 'scene.generate', '{}')",
       [w.orgA, w.projectA],
     );
-    expect(queued.error).toBeUndefined();
-    const running = await attempt(
+    expect(r.error).toBeUndefined();
+    expect(r.rowCount).toBe(1);
+  });
+
+  it("no encola render.dispatch ni tipos fuera de la lista", async () => {
+    await assume(c, agent());
+    const r = await attempt(
+      c,
+      "insert into public.job (org_id, project_id, type, payload) values ($1, $2, 'render.dispatch', '{}')",
+      [w.orgA, w.projectA],
+    );
+    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
+  it("no fija attempts ni max_attempts (el esquema los fija)", async () => {
+    await assume(c, agent());
+    const r = await attempt(
+      c,
+      "insert into public.job (org_id, project_id, type, payload, attempts) values ($1, $2, 'scene.generate', '{}', 5)",
+      [w.orgA, w.projectA],
+    );
+    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
+  it("no crea trabajos ya en ejecución", async () => {
+    await assume(c, agent());
+    const r = await attempt(
       c,
       "insert into public.job (org_id, project_id, type, payload, status) values ($1, $2, 'scene.generate', '{}', 'running')",
       [w.orgA, w.projectA],
     );
-    expect(running.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("escribe en el registro de acciones", async () => {

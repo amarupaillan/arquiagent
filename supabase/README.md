@@ -19,7 +19,7 @@ Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano)
 ## Cómo se verifica
 
 ```sh
-pnpm --filter @arquiagent/supabase test       # 102 pruebas de permisos e integridad
+pnpm --filter @arquiagent/supabase test       # 127 pruebas de permisos e integridad
 pnpm --filter @arquiagent/supabase gen:types  # regenera apps/web/lib/database.types.ts
 ```
 
@@ -72,6 +72,11 @@ Cambios de rol propio: nadie puede crear, cambiar ni quitar su propia membresía
 - Licencia: aprobar una escena exige que cada `nodes[].asset_id` sea un uuid de un `asset` de la misma
   organización con `license` no vacía. `materials` (`"asset:tex_41"`) aún no se valida; ver decisiones.
 
+- `catalog_item` confirmado es inmutable (disparador). Para cambiarlo se crea otro ítem. Excepción de admin con motivo: pendiente.
+- `proposal` decidida (no `pending`) es inmutable (disparador).
+- `render_batch.cap_usd` solo sube mientras el lote está en `queued` (disparador). Bajarlo siempre se permite.
+- `revision.based_on` apunta a revisiones de la misma organización, proyecto y tipo (disparador al insertar).
+
 ## Costos
 
 `authenticated` no tiene grant sobre `proposal.cost_usd`, `agent_task.cost_usd`, `render_job.est_cost_usd`,
@@ -83,27 +88,33 @@ Consecuencia para la app: `select *` sobre esas tablas falla con permiso denegad
 
 ## Agente (`agent_role`)
 
-- Lee su organización. Escribe solo en `proposal` (pendiente, `source` `agent:%`), `asset`,
-  `catalog_item` (solo `draft`), `job` (solo `queued`, sin reintentos previos) y `agent_action_log`.
-- Sin `UPDATE` ni `DELETE` en ninguna tabla. Sin `revision`, `membership` ni `budget`.
-- Cada fila que escribe debe apuntar a proyectos, revisiones, assets o lotes de su misma organización
-  (disparador `enforce_same_org_refs`).
+Lee su organización. Escribe solo columnas y estados acotados:
 
-Organización del agente: el servidor de `arquiagent-mcp` fija la organización al abrir cada sesión:
+- `proposal`: pendiente, `source` `agent:%`. No puede escribir `decided_by`, `decided_at`, `final_ops`, `cost_usd` ni `resulting_revision_id` (sin grant).
+- `asset`: siempre `provisional = true`; `license` solo `CC0`, `CC-BY-4.0` o `manufacturer`; `storage_path` debe empezar por el uuid de su organización (CHECK en la tabla).
+- `catalog_item`: solo borrador, sin `confirmed_by`. Confirmar lo hace un architect.
+- `job`: solo `cad.import`, `scene.generate`, `scene.preview` y `asset.normalize`, en cola. `attempts` y `max_attempts` no son escribibles; los fija el esquema.
+- `agent_action_log`.
+
+Sin `UPDATE` ni `DELETE` en ninguna tabla. Sin `revision`, `membership` ni `budget`. Las referencias de cada fila (proyecto, revisión, asset, lote, `based_on`) deben ser de su misma organización (disparadores).
+
+### Organización del agente: vínculo por login
+
+La organización **no** sale de `app.org_id` ni de `set_config`: cualquier sesión puede fijar un GUC con `SET`, así que no es frontera de confianza. La organización sale de `private.agent_org_binding(role_name, org_id)`, buscada por `session_user` (el login con el que se conectó el servicio; `SET ROLE` no lo cambia). La tabla no tiene privilegios para ningún rol de app ni de agente. Sin fila para el login, la función devuelve null y no hay filas (falla cerrado).
+
+Alta de un agente, uno por organización, por el operador (fuera de las migraciones; el secreto vive en el gestor de secretos del VPS):
 
 ```sql
-select set_config('app.org_id', '<org uuid>', false);
+create role arquiagent_mcp_<org_corto> login password '<secreto del gestor>' in role agent_role;
+insert into private.agent_org_binding (role_name, org_id)
+values ('arquiagent_mcp_<org_corto>', '<org uuid>');
 ```
 
-Sin ese valor no devuelve filas (falla cerrado). Creación del login (fuera de las migraciones, por el operador):
-
-```sql
-create role arquiagent_mcp login password '<secreto del gestor>' in role agent_role;
-```
-
-Límite de confianza: quien tenga la contraseña del login puede fijar otro `app.org_id`. Por eso el
-mecanismo definitivo (tabla de tokens por organización, o una clave por organización) queda como
-decisión pendiente. Mientras tanto, la contraseña vive solo en el gestor de secretos del VPS.
+Límites que quedan:
+- Quien tenga la contraseña de un login obtiene **su** organización y no puede cambiarla (no escribe la tabla ni cambia de login).
+- Un login comprometido compromete su organización: rotar la contraseña y, si hace falta, quitar la fila del vínculo.
+- `set_config` sigue concedido como siempre (PostgREST lo usa en `authenticated`). No es frontera y las políticas no lo leen.
+- Un agente tiene una sola organización por login. Multi-organización exige un login por organización.
 
 ## Storage
 

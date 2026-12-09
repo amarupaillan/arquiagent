@@ -116,8 +116,8 @@ export async function seedWorld(c: pg.Client): Promise<World> {
   const sha = "a".repeat(64);
   await c.query(
     `insert into public.asset (id, org_id, kind, name, license, storage_path, sha256) values
-       ($1, $2, 'texture', 'Tex A', 'CC0', 'tex/a.png', $3),
-       ($4, $5, 'texture', 'Tex B', 'CC0', 'tex/b.png', $3)`,
+       ($1, $2, 'texture', 'Tex A', 'CC0', $2::uuid::text || '/tex/a.png', $3),
+       ($4, $5, 'texture', 'Tex B', 'CC0', $5::uuid::text || '/tex/b.png', $3)`,
     [world.assetA, world.orgA, sha, world.assetB, world.orgB],
   );
 

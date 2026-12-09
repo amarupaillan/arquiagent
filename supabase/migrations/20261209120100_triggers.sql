@@ -85,6 +85,7 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_asset_id uuid;
+  v_ref text;
 begin
   if (new.id, new.org_id, new.project_id, new.kind, new.seq, new.parent_id, new.based_on,
       new.doc, new.ops, new.created_by, new.created_at)
@@ -109,14 +110,22 @@ begin
         using errcode = '42501';
     end if;
 
-    -- Licencia obligatoria: toda escena aprobada solo referencia assets existentes con licencia.
-    -- Pendiente: materials usa "asset:tex_41" (no es uuid); ver decisiones pendientes del PR.
+    -- Licencia obligatoria: toda referencia a un asset dentro del documento de una escena
+    -- debe resolver a un asset de la misma organización con licencia. Cubre nodes[].asset_id
+    -- y cualquier cadena "asset:<uuid>" (materials, world, etc.). Lo que no es uuid falla
+    -- (cerrado). El formato "asset:tex_41" de PLAN A9 aún no tiene resolución: ver PR.
     if old.kind = 'scene' then
-      for v_asset_id in
-        select (x #>> '{}')::uuid
-        from jsonb_path_query(new.doc, 'lax $.nodes[*].asset_id') as x
+      for v_ref in
+        select v #>> '{}' from jsonb_path_query(new.doc, 'lax $.**') as v
+        where jsonb_typeof(v) = 'string' and (v #>> '{}') like 'asset:%'
+        union all
+        select v #>> '{}' from jsonb_path_query(new.doc, 'lax $.**.asset_id') as v
       loop
-        if not exists (
+        v_asset_id := case
+          when v_ref like 'asset:%' then substring(v_ref from 7)::uuid
+          else v_ref::uuid
+        end;
+        if v_asset_id is null or not exists (
           select 1 from public.asset a
           where a.id = v_asset_id and a.org_id = old.org_id and length(btrim(a.license)) > 0
         ) then
@@ -245,3 +254,98 @@ create trigger agent_task_same_org_refs
 create trigger render_job_same_org_refs
   before insert or update on public.render_job
   for each row execute function private.enforce_same_org_refs();
+
+-- ── Referencias de revisión (based_on) ───────────────────────
+-- Cada referencia apunta a una revisión de la misma organización y proyecto, del mismo tipo que la clave.
+create or replace function private.guard_revision_based_on()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  e record;
+begin
+  for e in
+    select j.k, j.v from (
+      select key as k, value #>> '{}' as v from jsonb_each(new.based_on)
+    ) j
+  loop
+    if e.k not in ('plan', 'survey', 'scene') then
+      raise exception 'based_on: tipo % no válido', e.k using errcode = '23514';
+    end if;
+    if not exists (
+      select 1 from public.revision r
+      where r.id = e.v::uuid
+        and r.org_id = new.org_id
+        and r.project_id = new.project_id
+        and r.kind::text = e.k
+    ) then
+      raise exception 'based_on.% = % no es una revisión de la misma organización y proyecto', e.k, e.v
+        using errcode = '42501';
+    end if;
+  end loop;
+  return new;
+end
+$$;
+
+-- ── Catálogo confirmado: inmutable ───────────────────────────
+-- Para cambiar un equipo confirmado se crea otro ítem. Excepción de admin con motivo: pendiente.
+create or replace function private.guard_confirmed_catalog()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.status = 'confirmed' then
+    raise exception 'el ítem de catálogo % ya está confirmado y es inmutable', old.id using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+
+-- ── Tope de lote: solo sube mientras está en cola ────────────
+create or replace function private.guard_batch_cap()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.cap_usd > old.cap_usd and old.status <> 'queued' then
+    raise exception 'el tope de un lote solo puede subir mientras está en cola (estado %)', old.status
+      using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+
+-- ── Propuesta decidida: inmutable ────────────────────────────
+create or replace function private.guard_decided_proposal()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.status <> 'pending' then
+    raise exception 'la propuesta % ya fue decidida (%) y es inmutable', old.id, old.status
+      using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+
+create trigger revision_guard_based_on
+  before insert on public.revision
+  for each row execute function private.guard_revision_based_on();
+
+create trigger catalog_item_guard_confirmed
+  before update on public.catalog_item
+  for each row execute function private.guard_confirmed_catalog();
+
+create trigger render_batch_guard_cap
+  before update on public.render_batch
+  for each row execute function private.guard_batch_cap();
+
+create trigger proposal_guard_decided
+  before update on public.proposal
+  for each row execute function private.guard_decided_proposal();
