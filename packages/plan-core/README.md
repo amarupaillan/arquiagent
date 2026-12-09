@@ -19,7 +19,7 @@ Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de ve
 
 ### Deshacer: `invert` y el `UndoToken`
 
-**Firma pública.** `invert(before, ops, options?) → Result<UndoToken>` y `apply(doc, ops | token, options?) → Result<Doc>` (dos overloads). A3 escribe `invert(ops)`; la firma incluye `before` porque deshacer un `wall.delete` o un `wall.set` necesita el estado anterior. Devuelve `Result` (no lanza) porque `ops` puede ser inválido. El borrador original proponía devolver el token directamente; se mantiene `Result` para no lanzar por entradas inválidas.
+**Firma pública:** `invert(before, ops, options?) → Result<UndoToken>` (PLAN A3 la abrevia como `invert(ops)`; la firma real incluye el documento anterior y no lanza) y `apply(doc, ops | token, options?) → Result<Doc>` (dos overloads). A3 escribe `invert(ops)`; la firma incluye `before` porque deshacer un `wall.delete` o un `wall.set` necesita el estado anterior. Devuelve `Result` (no lanza) porque `ops` puede ser inválido. El borrador original proponía devolver el token directamente; se mantiene `Result` para no lanzar por entradas inválidas.
 
 **Uso del consumidor (solo la API pública):**
 

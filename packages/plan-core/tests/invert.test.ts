@@ -14,6 +14,7 @@ function assertRoundTrip(doc: Doc, ops: Op[]): void {
   const restored = apply(applied.value, inverse.value);
   if (!restored.ok) throw new Error(`la inversa no se aplica: ${restored.error.message}`);
   expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
+  expect(JSON.stringify(restored.value)).toBe(JSON.stringify(doc));
 }
 
 const wallDoc = () =>
@@ -21,6 +22,44 @@ const wallDoc = () =>
     { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150, kind: "existing" },
     { op: "wall.add", id: "w2", a: pt(4000, 0), b: pt(4000, 3000), thickness: 150 },
   ]);
+
+describe("invert: orden de claves y entidades recreadas", () => {
+  it("un wall.set no-op sobre un documento con claves reordenadas vuelve con JSON exacto", () => {
+    const doc: Doc = emptyDoc();
+    doc.walls.w1 = { thickness: 150, id: "w1", kind: "new", b: pt(4000, 0), a: pt(0, 0) };
+    const ops: Op[] = [{ op: "wall.set", id: "w1", patch: { thickness: 150 } }];
+    const after = apply(doc, ops);
+    expect(after.ok).toBe(true);
+    const undo = invert(doc, ops);
+    if (!undo.ok) throw new Error("invert");
+    const restored = apply(after.ok ? after.value : doc, undo.value);
+    expect(restored.ok).toBe(true);
+    if (restored.ok) expect(JSON.stringify(restored.value)).toBe(JSON.stringify(doc));
+  });
+
+  it("borrar w1 y recrearlo con id y geometría idénticas deja JSON exacto al deshacer", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(0, 3000), b: pt(4000, 3000), thickness: 150 },
+    ]);
+    assertRoundTrip(doc, [
+      { op: "wall.delete", id: "w1" },
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },
+    ]);
+  });
+
+  it("deshacer deja una colección vacía exactamente igual", () => {
+    const doc = emptyDoc();
+    assertRoundTrip(doc, [{ op: "wall.add", a: pt(0, 0), b: pt(1000, 0), thickness: 150 }]);
+    const ops: Op[] = [{ op: "wall.add", a: pt(0, 0), b: pt(1000, 0), thickness: 150 }];
+    const after = apply(doc, ops);
+    const undo = invert(doc, ops);
+    if (!after.ok || !undo.ok) throw new Error("setup");
+    const restored = apply(after.value, undo.value);
+    expect(restored.ok).toBe(true);
+    if (restored.ok) expect(JSON.stringify(restored.value.walls)).toBe("{}");
+  });
+});
 
 describe("invert: round trip por tipo de operación (A3)", () => {
   it("wall.add", () => {

@@ -67,6 +67,23 @@ describe.each<Mode>(["automático", "explícito"])("snap determinista y exacto (
   });
 });
 
+describe("entrada inválida a apply", () => {
+  it("una entrada que no es lista ni token devuelve INVALID_OP sin lanzar", () => {
+    const doc = corridorDoc();
+    // @ts-expect-error entrada inválida a propósito: el tipo debe rechazarla
+    const fromObject = apply(doc, {});
+    expect(fromObject.ok).toBe(false);
+    if (!fromObject.ok) expect(fromObject.error.code).toBe("INVALID_OP");
+    // @ts-expect-error entrada inválida a propósito
+    const fromUndefined = apply(doc, undefined);
+    expect(fromUndefined.ok).toBe(false);
+    if (!fromUndefined.ok) expect(fromUndefined.error.code).toBe("INVALID_OP");
+    // @ts-expect-error entrada inválida a propósito
+    const fromString = apply(doc, "w1");
+    expect(fromString.ok).toBe(false);
+  });
+});
+
 describe("orden de claves: JSON.stringify idéntico tras deshacer", () => {
   it("deshacer el borrado del primer id de una colección devuelve el mismo orden de claves", () => {
     const doc = build([
@@ -234,7 +251,7 @@ describe("prueba de tipos del contrato público", () => {
   });
 });
 
-describe("propiedad: deshacer exacto sobre muros, vanos y cotas (semilla fija)", () => {
+describe("propiedad: deshacer exacto sobre muros, vanos, cotas, cenefas, equipos y notas (semilla fija)", () => {
   type Step = {
     kind: number;
     x: number;
@@ -257,7 +274,7 @@ describe("propiedad: deshacer exacto sobre muros, vanos y cotas (semilla fija)",
       .map(([c, j]) => c * 500 + j),
   );
   const stepArb: fc.Arbitrary<Step> = fc.record({
-    kind: fc.integer({ min: 0, max: 6 }),
+    kind: fc.integer({ min: 0, max: 13 }),
     x: coord,
     y: coord,
     x2: coord,
@@ -274,23 +291,22 @@ describe("propiedad: deshacer exacto sobre muros, vanos y cotas (semilla fija)",
 
   /** Traduce un paso abstracto a una operación concreta sobre el documento actual. */
   function stepToOp(doc: Doc, step: Step): Op | undefined {
+    const pick = <T>(ids: string[], n: number): T | undefined =>
+      ids.length > 0 ? (ids[n % ids.length] as T | undefined) : undefined;
     const wallIds = Object.keys(doc.walls).sort();
-    const openingIds = Object.keys(doc.openings).sort();
-    const dimIds = Object.keys(doc.dimensions).sort();
-    const wallId = wallIds.length > 0 ? wallIds[step.pick % wallIds.length] : undefined;
-    const wallId2 = wallIds.length > 0 ? wallIds[step.pick2 % wallIds.length] : undefined;
-    const openingId = openingIds.length > 0 ? openingIds[step.pick % openingIds.length] : undefined;
-    const dimId = dimIds.length > 0 ? dimIds[step.pick % dimIds.length] : undefined;
+    const wallId = pick<string>(wallIds, step.pick);
+    const wallId2 = pick<string>(wallIds, step.pick2);
+    const openingId = pick<string>(Object.keys(doc.openings).sort(), step.pick);
+    const dimId = pick<string>(Object.keys(doc.dimensions).sort(), step.pick);
+    const soffitId = pick<string>(Object.keys(doc.soffits).sort(), step.pick);
+    const equipmentId = pick<string>(Object.keys(doc.equipment).sort(), step.pick);
+    const noteId = pick<string>(Object.keys(doc.notes).sort(), step.pick);
+    const at = { x: step.x, y: step.y };
     switch (step.kind) {
       case 0:
         return step.x === step.x2 && step.y === step.y2
           ? undefined
-          : {
-              op: "wall.add",
-              a: { x: step.x, y: step.y },
-              b: { x: step.x2, y: step.y2 },
-              thickness: 150,
-            };
+          : { op: "wall.add", a: at, b: { x: step.x2, y: step.y2 }, thickness: 150 };
       case 1:
         return wallId === undefined
           ? undefined
@@ -317,12 +333,32 @@ describe("propiedad: deshacer exacto sobre muros, vanos y cotas (semilla fija)",
               from: { kind: "wall_end", wall_id: wallId, end: step.atEnd ? "b" : "a" },
               to: { kind: "wall_end", wall_id: wallId2, end: step.atEnd2 ? "b" : "a" },
             };
-      default:
+      case 6:
         return dimId === undefined ? undefined : { op: "dim.delete", id: dimId };
+      case 7:
+        return {
+          op: "soffit.add",
+          polygon: [at, { x: step.x2, y: step.y }, { x: step.x2, y: step.y2 }],
+          drop: 300,
+        };
+      case 8:
+        return soffitId === undefined ? undefined : { op: "soffit.delete", id: soffitId };
+      case 9:
+        return { op: "equipment.place", label: "Equipo", position: at, rotation: 0 };
+      case 10:
+        return equipmentId === undefined
+          ? undefined
+          : { op: "equipment.move", id: equipmentId, position: at };
+      case 11:
+        return equipmentId === undefined ? undefined : { op: "equipment.remove", id: equipmentId };
+      case 12:
+        return { op: "note.add", position: at, text: "Nota" };
+      default:
+        return noteId === undefined ? undefined : { op: "note.delete", id: noteId };
     }
   }
 
-  it("para secuencias de muros, vanos y cotas, cada paso aceptado se deshace con igualdad exacta", () => {
+  it("para secuencias mixtas de operaciones de A3, cada paso aceptado se deshace con igualdad exacta", () => {
     fc.assert(
       fc.property(fc.array(stepArb, { maxLength: 30 }), fc.boolean(), (steps, withSeq) => {
         let doc: Doc = withSeq ? { ...emptyDoc(), seq: {} } : emptyDoc();

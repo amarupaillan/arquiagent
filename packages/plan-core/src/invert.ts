@@ -37,7 +37,12 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
     for (const id of ids) {
       const previous = Object.hasOwn(beforeRecord, id) ? beforeRecord[id] : undefined;
       const current = Object.hasOwn(afterRecord, id) ? afterRecord[id] : undefined;
-      if (canonicalJson(previous) !== canonicalJson(current)) {
+      // Se compara también la serialización JSON: detecta reordenamiento de claves internas,
+      // que la forma canónica ignora y que sí cambia `JSON.stringify`.
+      if (
+        canonicalJson(previous) !== canonicalJson(current) ||
+        JSON.stringify(previous) !== JSON.stringify(current)
+      ) {
         entries.push({
           collection,
           id,

@@ -53,6 +53,15 @@ export function apply(
 }
 
 function runOps(doc: Doc, ops: readonly unknown[], options: ApplyOptions): Result<Doc> {
+  if (!Array.isArray(ops)) {
+    return {
+      ok: false,
+      error: {
+        code: "INVALID_OP",
+        message: "Entrada inválida: se esperaba una lista de operaciones o un token de deshacer.",
+      },
+    };
+  }
   const tol = options.snapToleranceMm ?? DEFAULT_SNAP_TOLERANCE_MM;
 
   const parsed: Op[] = [];
