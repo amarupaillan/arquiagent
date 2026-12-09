@@ -5,8 +5,8 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | Dependencia | Versión / commit | Fecha |
 |---|---|---|
 | CADCraft | por fijar (W06) | |
-| Sculta | por fijar (W04) | |
-| Blender | por fijar (W05) | |
+| Sculta | commit `739a894047181249f900253cc953dec98a517fd4` (crate `sculta-cli` 0.4.6, GPL-3.0-or-later) | 2026-12-09 |
+| Blender | por fijar (W05). No instalado en S4; candidato Blender 5.3.1 (cask Homebrew, consultado 2026-12-09) | |
 | Raven | por fijar (SETUP paso 3) | |
 | firecrawl-mcp | 3.x | 2026-12-10 |
 
@@ -47,3 +47,22 @@ Fecha de consulta: 2026-12-09 (reloj local). Las versiones se consultaron en el 
 Notas:
 - ESLint 9.39.5 aparece como deprecado en pnpm 12. Se mantiene porque `eslint-config-next@16.5.1` y sus plugins (`eslint-plugin-react`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y`) no aceptan ESLint 10. Revisar al actualizar Next.
 - `actions/setup-python` no se usa: `uv` descarga Python 3.12 según `.python-version`.
+
+## Spike S4 (W04): Sculta y visor three.js
+
+Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejecuta como CLI en proceso separado (GPL-3.0); no se enlaza en nuestro código.
+
+| Dependencia | Versión / commit exacto | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| Sculta (CLI `sculta`) | commit `739a894047181249f900253cc953dec98a517fd4`, crate `sculta-cli` 0.4.6 (el tag `v0.4.6` usa el nombre anterior Forma y es un commit anterior; no se usa) | 2026-12-09 | `spikes/s4-sculta/README.md` (comando `cargo install --locked --git … --rev …`) |
+| Rust / cargo | 1.100.1 (`cargo 1.100.1 (3acc79c0c 2026-11-05)`, Homebrew `rust`) | 2026-12-09 | Entorno local. Se compiló con `cargo install --locked` |
+| three.js | 0.187.0 (publicado 2026-10-30) | 2026-12-09 | `spikes/s4-sculta/viewer/package.json` y `pnpm-lock.yaml` |
+| pnpm (spike viewer) | 12.29.0 | 2026-12-09 | `packageManager` del repo, vía `corepack pnpm@12.29.0` |
+| pytest (spike) | 9.2.0 | 2026-12-09 | `spikes/s4-sculta/pyproject.toml` y `uv.lock` (proyecto propio, no miembro del workspace raíz) |
+| ruff (lint del spike, solo local) | 0.17.7 | 2026-12-09 | Se usa con `uv run --with ruff==0.17.7` y la configuración raíz. No es dependencia del spike |
+| Google Chrome (solo prueba headless local) | 158.0.8127.109 | 2026-12-09 | Entorno local. No es dependencia del repo |
+
+Notas:
+- Blender no se instaló en S4. La versión candidata aparece arriba; la verificación queda para W05.
+- `sculta-3d` (npm, WASM) no se usa.
+
