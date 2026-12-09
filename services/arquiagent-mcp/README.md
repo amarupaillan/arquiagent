@@ -18,7 +18,8 @@ Estado exacto, también fijado por `tests/test_policy.py` (`A12_INVENTORY`).
 | `catalog.draft_upsert` | renombrada | `catalog.draft_create`: la base solo concede INSERT, no hay upsert |
 | `asset.search` | implementada | Búsqueda por nombre o tipo, solo de la organización |
 | `asset.register` | implementada | Provisional, licencia de lista cerrada, `storage_path` `<org>/<proyecto>/<archivo>` |
-| `scene.generate`, `scene.preview`, `cad.import` | implementada | Encolan trabajo (tipos permitidos por la política) |
+| `scene.generate`, `scene.preview` | implementada | Encolan trabajo (tipos permitidos por la política) |
+| `cad.import` | implementada | Encola trabajo; `payload.path` debe ser `<organización>/<proyecto>/<archivo>` del agente |
 | `cad.export` | bloqueada | La política de jobs de W09 no permite a agentes encolarlo; pregunta pendiente |
 | `render.estimate`, `render.enqueue` | bloqueada | W27: sin contrato de cola ni topes; `render_job` no es escribible por agentes |
 | `render.dispatch_batch` | bloqueada | Prohibido a agentes (`render.dispatch` no está en la política); lo aprueba una persona |
@@ -75,22 +76,32 @@ ARQUIAGENT_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
   uv run pytest services/arquiagent-mcp                      # PostgreSQL 17 con privilegio CREATE ROLE/DATABASE
 ```
 
-## Preguntas para «Decisiones pendientes»
+## Decisiones pendientes
 
-1. **Exposición de datos de cliente:** ¿un agente externo puede ver `client_name` y `address`? Hoy no (frontera conservadora).
-2. **`cad.export` a agentes:** ¿se permite encolarlo? Requiere cambiar la política de jobs (W09).
-3. **Herramientas bloqueadas de W27:** contrato de cola de render, topes y si `render.status` puede leer costos.
-4. **`revision.diff` y `plan.validate`:** ¿exponer plan-core por servicio o portar la semántica a Python?
-5. **Un login por agente o por organización:** hoy un proceso sirve un solo agente.
+Ninguna cambia lo implementado; cada una exige decisión del dueño antes de cerrar el paquete.
+
+1. **Privacidad:** ¿agentes externos pueden ver `revision.doc` y `project.settings` completos? Pueden contener datos de cliente (CONTEXT regla 7). Hoy `project.get` no devuelve `client_name` ni `address`.
+2. **Login por agente:** ¿uno por agente o uno por servicio? Hoy un proceso sirve un agente.
+3. **CAD:** `cad.export` a agentes (cambio de política de jobs en W09). Y el worker (W15) debe confinar `payload.path` dentro de la subcarpeta de la organización; hoy `cad_worker` resuelve dentro de `CAD_IMPORT_DIR` sin subcarpeta.
+4. **Render (W27):** contrato de cola, topes y si `render.status` puede leer costos.
+5. **plan-core:** `revision.diff` y `plan.validate`: exponer por servicio o portar a Python.
+6. **A12:** enmendar `catalog.draft_upsert` → `catalog.draft_create` (sin UPDATE no hay upsert), o conceder UPDATE sobre borradores.
+7. **Test W09:** aceptar el endurecimiento de `supabase/tests/agent-role.test.ts` (costos ocultos: `proposal.cost_usd`, `render_batch`).
+8. **Reloj y exenciones de antigüedad:** `date -u` da 2026-12-09T21:20Z, pero PyPI marca `ruff` 0.17.7 con subida 2026-12-10T16:21Z y `datamodel-code-generator` 0.111.0 con 2026-12-10T01:54Z. Ambas quedan con `exclude-newer-package = { ... = false }`, práctica documentada en LEARNINGS. Decidir: revisar el reloj o fijar versiones anteriores al corte.
+9. **Orden de merge:** la rama arrastra #7 (W09) y #14 (W15), abiertos. El PR incluye su diff hasta que se mergeen.
+10. **Proveniencia y cadena de suministro:** transitivas de `mcp` (`httpx2`, `httpcore2`, `httpx2-jsfetch`, `truststore`, `pyjwt`, `mcp-types`, `sse-starlette`, `uvicorn`, `starlette`) sin auditoría de publicador. Recomendado `supply-chain-risk-auditor` antes de merge. `httpx2-jsfetch` marcador emscripten sin verificar.
+11. **Efectos del lock:** además de `psycopg`, el lock baja `black` 26.12.0 → 26.10.1, `typeguard`, `argcomplete` y `platformdirs`; `mcp` trae ~25 paquetes externos nuevos.
 
 ## Limitaciones conocidas
 
 - Lectura de `revision` completa (incluye `doc`); es el contrato de `revision.get`.
 - `asset.register` verifica que el proyecto del `storage_path` exista y sea visible; no verifica que el objeto exista en Storage. Los workers deben verificarlo.
 - Referencias de payload de job distintas de `project_id` y `revision_id` (p. ej. `asset_id`) no se validan: el worker las verifica.
+- `cad.import`: el alcance por organización se valida al encolar; el worker todavía no lo verifica.
 - Idempotencia: la clave se guarda como `<org>:<clave>`. Misma clave en el mismo proyecto y tipo devuelve el trabajo existente; otra cosa se rechaza. No compara el payload.
 - Commit ambiguo: si Postgres confirma y la respuesta se pierde, el agente puede reintentar y duplicar una propuesta (sin clave de idempotencia en propuestas).
 - Sin pool de conexiones: dos conexiones por llamada.
 - El servidor no limita intentos de token: el límite de tasa va en Caddy.
+- `catalog.draft_create` exige `source_url` si hay `dims_mm`. `asset.register` deja `license` y `sha256` declarados por el agente; quedan provisionales.
 - Nombres de herramienta desconocidos y JSON malformado no llegan al servicio ni quedan en auditoría.
 - `proposal.create` valida el esquema de cada op, no su coherencia con el plano (eso lo valida plan-core al aplicar).

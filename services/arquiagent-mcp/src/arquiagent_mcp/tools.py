@@ -22,7 +22,14 @@ from uuid import UUID
 from arquiagent_ops import OP_ADAPTER
 from psycopg import Connection
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from arquiagent_mcp.policy import AGENT_ASSET_LICENSES, Effect
 
@@ -115,6 +122,13 @@ class Dims(_Args):
 
 class CatalogDraftCreateArgs(_Args):
     """Alta de un ítem en borrador. Nunca confirma ni fija precio (lo hace el operador)."""
+
+    @model_validator(mode="after")
+    def _dims_need_source(self) -> CatalogDraftCreateArgs:
+        # CONTEXT regla 2: sin fuente no hay dato técnico (catalog_item no tiene provisional).
+        if self.dims_mm is not None and not self.source_url:
+            raise ValueError("dims_mm requiere source_url (fuente del dato)")
+        return self
 
     category: str = Field(min_length=1, max_length=80)
     brand: str | None = Field(default=None, max_length=80)
@@ -349,8 +363,10 @@ def catalog_draft_create(ctx: Ctx, args: CatalogDraftCreateArgs) -> dict[str, An
     return _row(row)
 
 
-def _check_storage_path(ctx: Ctx, path: str) -> None:
+def _check_org_path(ctx: Ctx, path: str, label: str) -> None:
     """Convención de supabase/migrations/20261209120400: <organización>/<proyecto>/<archivo>.
+
+    Usada por storage_path (asset.register) y por payload.path (cad.import).
 
     La organización debe ser la del agente y el proyecto debe ser visible para ella (RLS).
     """
@@ -371,7 +387,7 @@ def asset_register(ctx: Ctx, args: AssetRegisterArgs) -> dict[str, Any]:
     if args.license not in AGENT_ASSET_LICENSES:  # defensa en profundidad; RLS lo repite
         raise DomainRejected("licencia fuera de la lista permitida")
     _check_json_size(args.meta, "meta")
-    _check_storage_path(ctx, args.storage_path)
+    _check_org_path(ctx, args.storage_path, "storage_path")
     row = ctx.conn.execute(
         "insert into asset (org_id, kind, name, source_url, license, attribution, storage_path, "
         "sha256, meta, provisional, fetched_at) "
@@ -397,6 +413,12 @@ def asset_register(ctx: Ctx, args: AssetRegisterArgs) -> dict[str, Any]:
 
 def _enqueue(ctx: Ctx, job_type: str, args: JobArgs) -> dict[str, Any]:
     _check_json_size(args.payload, "payload")
+    if job_type == "cad.import":
+        # El worker resuelve payload.path dentro de CAD_IMPORT_DIR: se ata a la organización aquí.
+        path = args.payload.get("path")
+        if not isinstance(path, str) or not path:
+            raise DomainRejected("cad.import requiere payload.path")
+        _check_org_path(ctx, path, "payload.path")
     # RLS limita el proyecto a la organización del agente; sin esto podría referenciarse uno ajeno.
     _one(ctx, "select id from project where id = %s", (args.project_id,), "el proyecto")
     revision_id = args.payload.get("revision_id")

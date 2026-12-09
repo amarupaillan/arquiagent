@@ -191,7 +191,11 @@ def test_cad_import_enqueues_and_is_idempotent(
     key = f"cad-{uuid4().hex}"
     args = {
         "project_id": harness.own.project_id,
-        "payload": {"revision_id": harness.own.revision_id, "kind": "dxf"},
+        "payload": {
+            "revision_id": harness.own.revision_id,
+            "kind": "dxf",
+            "path": f"{harness.own.org_id}/{harness.own.project_id}/a.dxf",
+        },
         "idem_key": key,
     }
     first = svc.call("cad.import", args)
@@ -279,7 +283,7 @@ def test_idempotency_key_does_not_collide_across_orgs(
     )
     out = svc.call(
         "cad.import",
-        {"project_id": harness.own.project_id, "payload": {}, "idem_key": key},
+        {"project_id": harness.own.project_id, "payload": _p(harness), "idem_key": key},
     )
     assert out["duplicate"] is False
 
@@ -288,7 +292,10 @@ def test_idempotency_key_reused_for_another_type_is_rejected(
     svc: AgentService, harness: Any
 ) -> None:
     key = f"type-{uuid4().hex}"
-    svc.call("cad.import", {"project_id": harness.own.project_id, "payload": {}, "idem_key": key})
+    svc.call(
+        "cad.import",
+        {"project_id": harness.own.project_id, "payload": _p(harness), "idem_key": key},
+    )
     with pytest.raises(ToolRejected):
         svc.call(
             "scene.generate",
@@ -379,3 +386,49 @@ def test_asset_search_returns_only_own_assets(svc: AgentService, harness: Any) -
 def test_project_get_does_not_return_client_data(svc: AgentService, harness: Any) -> None:
     project = svc.call("project.get", {"project_id": harness.own.project_id})["project"]
     assert "client_name" not in project and "address" not in project
+
+
+def test_cad_import_requires_path_inside_own_org_and_project(
+    svc: AgentService, harness: Any
+) -> None:
+    with pytest.raises(ToolRejected):
+        svc.call("cad.import", {"project_id": harness.own.project_id, "payload": {}})
+    with pytest.raises(ToolRejected):
+        svc.call(
+            "cad.import",
+            {
+                "project_id": harness.own.project_id,
+                "payload": {"path": f"{harness.other.org_id}/{harness.other.project_id}/p.dxf"},
+            },
+        )
+    with pytest.raises(ToolRejected):
+        svc.call(
+            "cad.import",
+            {
+                "project_id": harness.own.project_id,
+                "payload": {"path": f"{harness.own.org_id}/{harness.own.project_id}/../p.dxf"},
+            },
+        )
+    ok = svc.call(
+        "cad.import",
+        {
+            "project_id": harness.own.project_id,
+            "payload": {
+                "path": f"{harness.own.org_id}/{harness.own.project_id}/plano.dxf",
+                "kind": "dxf",
+            },
+        },
+    )
+    assert ok["duplicate"] is False
+
+
+def test_catalog_draft_dims_require_a_source(svc: AgentService) -> None:
+    with pytest.raises(InvalidArguments, match="source_url"):
+        svc.call(
+            "catalog.draft_create",
+            {"category": "horno", "dims_mm": {"w": 900, "d": 800, "h": 850}},
+        )
+
+
+def _p(harness: Any) -> dict[str, str]:
+    return {"path": f"{harness.own.org_id}/{harness.own.project_id}/a.dxf"}
