@@ -332,8 +332,9 @@ create trigger render_batch_guard_cap
 
 
 -- ── Actor de decisión (propuestas) ───────────────────────────
--- Aceptar, editar o rechazar: decided_by debe ser el usuario que hace la llamada (auth.uid()),
--- que debe ser architect o admin de la organización. decided_at lo fija el disparador.
+-- Cualquier estado distinto de pending (accepted, edited, rejected, superseded) lo fija quien decide:
+-- decided_by debe ser auth.uid() de un architect o admin, y decided_at lo fija el disparador.
+-- Mientras la propuesta está pending, decided_by y decided_at deben ser null.
 create or replace function private.guard_decided_proposal()
 returns trigger
 language plpgsql
@@ -347,19 +348,24 @@ begin
     raise exception 'la propuesta % ya fue decidida (%) y es inmutable', old.id, old.status
       using errcode = '42501';
   end if;
-  if new.status in ('accepted', 'edited', 'rejected') then
-    if v_uid is null or new.decided_by is distinct from v_uid then
-      raise exception 'la propuesta % la decide su autor: decided_by debe ser auth.uid()', old.id
+  if new.status = 'pending' then
+    if new.decided_by is not null or new.decided_at is not null then
+      raise exception 'propuesta pendiente: decided_by y decided_at deben ser null'
         using errcode = '42501';
     end if;
-    if not exists (
-      select 1 from public.membership m
-      where m.org_id = old.org_id and m.user_id = v_uid and m.role in ('architect', 'admin')
-    ) then
-      raise exception 'solo un arquitecto o administrador decide una propuesta' using errcode = '42501';
-    end if;
-    new.decided_at := now();
+    return new;
   end if;
+  if v_uid is null or new.decided_by is distinct from v_uid then
+    raise exception 'la propuesta % la decide su autor: decided_by debe ser auth.uid()', old.id
+      using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.membership m
+    where m.org_id = old.org_id and m.user_id = v_uid and m.role in ('architect', 'admin')
+  ) then
+    raise exception 'solo un arquitecto o administrador decide una propuesta' using errcode = '42501';
+  end if;
+  new.decided_at := now();
   return new;
 end
 $$;
@@ -393,6 +399,24 @@ $$;
 create trigger catalog_item_guard_confirmation
   before update on public.catalog_item
   for each row execute function private.guard_catalog_confirmation();
+
+-- ── Borrador: sin confirmed_by ───────────────────────────────
+create or replace function private.guard_catalog_draft()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.status = 'draft' and new.confirmed_by is not null then
+    raise exception 'un ítem en borrador no tiene confirmed_by (ítem %)', new.id using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+
+create trigger catalog_item_guard_draft
+  before insert or update on public.catalog_item
+  for each row execute function private.guard_catalog_draft();
 
 create trigger proposal_guard_decided
   before update on public.proposal

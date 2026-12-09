@@ -19,7 +19,7 @@ Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano)
 ## Cómo se verifica
 
 ```sh
-pnpm --filter @arquiagent/supabase test       # 165 pruebas de permisos e integridad
+pnpm --filter @arquiagent/supabase test       # 171 pruebas de permisos e integridad
 pnpm --filter @arquiagent/supabase gen:types  # regenera apps/web/lib/database.types.ts
 ```
 
@@ -92,6 +92,7 @@ Consecuencia para la app: `select *` sobre esas tablas falla con permiso denegad
 
 - `authenticated` tiene grant de columnas solo sobre datos de estado (`job`: id, tipo, estado, intentos, fechas; `agent_task`: id, agente, estado, fechas).
 - El detalle se lee por `job_details` y `agent_task_details`: vistas que el dueño `postgres` ejecuta con `security_barrier` y un filtro por rol (`architect`, `operator`, `admin`). Un viewer obtiene 0 filas.
+- Pendiente: si `architect` debe leer `job_details.payload` y `job_details.result`. DATA_MODEL no lo fija y pueden contener costos. Hoy sí puede leerlos.
 - Se usó la vista en lugar de `security_invoker` a propósito: `security_invoker` exigiría grants de tabla para `authenticated`, que es justo lo que se quita.
 
 ## Agente (`agent_role`)
