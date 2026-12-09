@@ -1,0 +1,77 @@
+import { z } from "zod";
+
+import * as entities from "./entities.ts";
+import * as ops from "./ops.ts";
+import { Op } from "./ops.ts";
+import * as primitives from "./primitives.ts";
+
+/**
+ * Nombres estables para los esquemas nombrados. Así el JSON Schema usa `$defs`
+ * con nombre y los modelos Python generados tienen clases con nombre legible.
+ */
+const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
+  ["Id", primitives.Id],
+  ["Pt", primitives.Pt],
+  ["Vec", primitives.Vec],
+  ["Size", primitives.Size],
+  ["WallKind", primitives.WallKind],
+  ["OpeningType", primitives.OpeningType],
+  ["Swing", primitives.Swing],
+  ["WallEnd", primitives.WallEnd],
+  ["OpeningEdge", primitives.OpeningEdge],
+  ["DimensionAnchor", primitives.DimensionAnchor],
+  ["Ref", primitives.Ref],
+  ["RefPoint", primitives.RefPoint],
+  ["RefWallEnd", primitives.RefWallEnd],
+  ["RefOpeningEdge", primitives.RefOpeningEdge],
+  ["RefEquipment", primitives.RefEquipment],
+  ["Wall", entities.Wall],
+  ["Opening", entities.Opening],
+  ["Soffit", entities.Soffit],
+  ["Equipment", entities.Equipment],
+  ["Dimension", entities.Dimension],
+  ["Note", entities.Note],
+  ["Room", entities.Room],
+  ["Underlay", entities.Underlay],
+  ["WallPatch", ops.WallPatch],
+  ["OpeningPatch", ops.OpeningPatch],
+  ["WallAddOp", ops.WallAddOp],
+  ["WallDeleteOp", ops.WallDeleteOp],
+  ["WallMarkDemolishOp", ops.WallMarkDemolishOp],
+  ["WallMoveOp", ops.WallMoveOp],
+  ["WallSetOp", ops.WallSetOp],
+  ["OpeningAddOp", ops.OpeningAddOp],
+  ["OpeningSetOp", ops.OpeningSetOp],
+  ["OpeningDeleteOp", ops.OpeningDeleteOp],
+  ["SoffitAddOp", ops.SoffitAddOp],
+  ["SoffitDeleteOp", ops.SoffitDeleteOp],
+  ["EquipmentPlaceOp", ops.EquipmentPlaceOp],
+  ["EquipmentMoveOp", ops.EquipmentMoveOp],
+  ["EquipmentRemoveOp", ops.EquipmentRemoveOp],
+  ["DimAddOp", ops.DimAddOp],
+  ["DimSetOp", ops.DimSetOp],
+  ["DimDeleteOp", ops.DimDeleteOp],
+  ["NoteAddOp", ops.NoteAddOp],
+  ["NoteDeleteOp", ops.NoteDeleteOp],
+];
+
+const registry = z.registry<{ id: string }>();
+for (const [id, schema] of NAMED) {
+  registry.add(schema, { id });
+}
+
+/** Genera el JSON Schema (draft 2020-12) de la unión `Op`. Determinista. */
+export function buildOpJsonSchema(): Record<string, unknown> {
+  const schema = z.toJSONSchema(Op, {
+    target: "draft-2020-12",
+    metadata: registry,
+    unrepresentable: "throw",
+  }) as Record<string, unknown>;
+  const defs = (schema.$defs ?? {}) as Record<string, Record<string, unknown>>;
+  // "No vacío" no es expresable como tipo en Pydantic; se declara aquí para los consumidores del JSON Schema.
+  for (const name of ["WallPatch", "OpeningPatch"]) {
+    const def = defs[name];
+    if (def !== undefined) def.minProperties = 1;
+  }
+  return { ...schema, title: "Op" };
+}

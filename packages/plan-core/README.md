@@ -1,3 +1,142 @@
 # packages/plan-core
 
-Modelo semántico del plano y fuente de verdad: entidades, apply, invert, validate y render a SVG. Ver docs/PLAN.md A3.
+Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de verdad: el SVG se deriva de aquí, y en el futuro también el DXF y el GLB. Puro, determinista y sin dependencias gráficas. Todo en mm.
+
+## API pública
+
+| Función | Qué hace |
+|---|---|
+| `apply(doc, ops, options?) → Result<Doc>` | Aplica un lote de operaciones. Puro, atómico, valida cada operación. |
+| `invert(before, ops, options?) → Result<UndoToken>` | Token opaco que deshace `ops` aplicadas sobre `before` (se usa con `apply(doc, token)`). |
+| `validate(doc, options?) → ValidationWarning[]` | Advertencias deterministas. No modifica el documento. |
+| `detectRooms(doc, options?) → DetectedRoom[]` | Recintos derivados de los muros (no se guardan). |
+| `render(doc) → string` | SVG por capas: calco, muros, vanos, cenefas, equipos, cotas, notas. |
+| `canonicalJson`, `canonicalEntities`, `docsEqual`, `entitiesOf`, `emptyDoc`, `cloneDoc` | Utilidades del documento. |
+
+`Result<T>` es `{ ok: true, value }` o `{ ok: false, error: { code, message, opIndex? } }`. Los errores tienen códigos estables (`ZERO_LENGTH`, `OPENING_OUT_OF_WALL`, `OPENING_OVERLAP`, `REF_IN_USE`, `NOT_FOUND`, `ID_EXISTS`, `INVALID_OP`, `INVALID_ENTITY`, `DIM_DEGENERATE`, `DIM_REF_FIXED`, `DIM_CANNOT_CLOSE`, `SOFFIT_DEGENERATE`) y un mensaje en español.
+
+## Decisiones de diseño
+
+### Deshacer: `invert` y el `UndoToken`
+
+**Firma pública:** `invert(before, ops, options?) → Result<UndoToken>` (PLAN A3 la abrevia como `invert(ops)`; la firma real incluye el documento anterior y no lanza) y `apply(doc, ops | token, options?) → Result<Doc>` (dos overloads). A3 escribe `invert(ops)`; la firma incluye `before` porque deshacer un `wall.delete` o un `wall.set` necesita el estado anterior. Devuelve `Result` (no lanza) porque `ops` puede ser inválido. El borrador original proponía devolver el token directamente; se mantiene `Result` para no lanzar por entradas inválidas.
+
+**Uso del consumidor (solo la API pública):**
+
+```ts
+const after = apply(doc, ops);                   // Result<Doc>
+const undo = invert(doc, ops);                   // Result<UndoToken>
+const restored = apply(after.value, undo.value); // Result<Doc>, igual a doc
+```
+
+**El token es opaco y no es una operación.** Es un valor local de plan-core. No tiene forma JSON, no tiene constructor público y no se puede leer ni serializar. Solo `invert` lo crea. AGENTS.md exige que las operaciones nuevas vayan primero al esquema de `ops-schema`; el token **no** es una operación del plano: no lo emite ni lo consume la IA, no entra en `Op`, `OP_NAMES`, JSON Schema ni `models.py`. `apply(doc, token)` no genera ni ejecuta operaciones: escribe el estado previo guardado.
+
+**Mecanismo: snapshot por id.** `invert` aplica `ops` a `before` y compara cada entidad de `before` con la de `apply(before, ops)`. Cada entidad que cambió (por snap, arrastre, referencia, creación o borrado) guarda su estado previo exacto. El token también guarda el estado previo de `seq` y la huella del documento posterior. Al deshacer se escriben esos estados tal cual: no se dispara snap, no se valida de nuevo y no se invierte ninguna operación (no hay delta negado). Por eso una cota de extremos iguales que ya estaba en el documento vuelve sin error al deshacer su borrado.
+
+**Regla de ligadura (UNDO_STALE).** El token queda atado al documento posterior que vio `invert`. Guarda la huella canónica de ese documento (incluido `seq`). `apply(d, token)` falla con `UNDO_STALE` si `d` no coincide exactamente con ese estado; en ese caso no toca nada. Así no se restaura sobre un documento ajeno ni sobre uno que cambió después. El token se puede aplicar varias veces sobre ese mismo estado posterior, con el mismo resultado.
+
+**Qué cubre el snapshot.** Muros (incluidos los vecinos cuyos extremos se movieron o se unieron), vanos, cotas, cenefas, equipos, notas y calcos. Sin cast, el consumidor no puede construir un token; en tiempo de ejecución, un valor que no es token ni lista de operaciones falla con `INVALID_OP`.
+
+**Orden de claves.** El token guarda el orden original de las claves de primer nivel y de cada colección. Al deshacer, las colecciones se reconstruyen en ese orden, así que `JSON.stringify` del resultado coincide con el original (una entidad borrada y restaurada no vuelve al final del objeto).
+
+**Restauración no revalida.** `apply(doc, token)` escribe el estado previo exacto y no vuelve a validar ni a comprobar invariantes. El estado restaurado es el que tenía el documento antes de aplicar `ops`: solo puede ser inválido si ya lo era antes. Cambiar esto requiere aprobación del dueño.
+
+**Marca de tipo.** `UNDO_BRAND` es un brand nominal de tipo (`declare const`): no existe en runtime. Solo distingue `UndoToken` en TypeScript. El token real es un objeto congelado registrado en un `WeakMap` (`createUndoToken`).
+
+**Pruebas de tipos.** Las `expectTypeOf` de `tests/public-api.test.ts` no corren en Vitest; se verifican con `tsc --noEmit`. `tsconfig.json` incluye `tests/**`, y `pnpm typecheck` (que también corre en CI) las cubre.
+
+**Igualdad exacta (A3, línea 150).** Tras `apply(doc, ops)` y `apply(after, invert(doc, ops))`, el resultado es igual a `doc` byte a byte (`canonicalJson` del documento completo, incluido `seq`). Lo prueban `public-api.test.ts`, `exact-restore.test.ts`, `invert.test.ts` y la propiedad aleatoria con semilla fija.
+
+**Política de `seq`:** es opcional y se conserva tal cual, sin normalizar la forma. Un documento sin `seq` vuelve sin `seq` tras deshacer; con `seq` (aunque sea `{}`) vuelve con el mismo valor. Los contadores solo se crean al asignar un id automático. Prefijos cerrados: `w`, `o`, `s`, `e`, `d`, `n`.
+
+**Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan solo las siete colecciones de entidades (sin `seq`).
+
+**Ya no hay operación interna.** La versión anterior restauraba el contador con una operación interna `seq.restore`. Se retiró: el snapshot restaura `seq` directamente, así que no queda ninguna desviación pendiente por ese motivo.
+
+### Unión de extremos (snap)
+
+- Tolerancia por defecto **20 mm** (`snapToleranceMm`).
+- En `wall.add` y `wall.move`: cada extremo nuevo se mueve al extremo ajeno más cercano dentro de la tolerancia. En empate gana el primero en orden de id (luego `a` antes que `b`). Solo se unen extremos entre sí; no hay unión a mitad de muro.
+- En `wall.move`: los extremos de otros muros que estaban a menos de la tolerancia de un extremo original se mueven con él. Los candidatos a unión excluyen esos extremos arrastrados.
+- Con **id explícito** no se aplica unión. Una operación nueva sin `id` sí se une.
+- **wall.move:** los extremos de otros muros que estaban a menos de la tolerancia de un extremo original se desplazan con el **mismo desplazamiento** de ese extremo (no se fijan a su posición). Así mover +d y luego −d es identidad. Un desplazamiento de cero no hace nada (retorno temprano).
+- **dim.set con el valor actual:** si la distancia ya es `value` (|actual − value| < EPS), no se mueve nada, aunque los extremos estén unidos.
+- **Uniones en L:** cubiertas por la unión de extremos.
+- **Uniones en T** (A3: "los cruces en T y en L se resuelven al dibujar"): en `wall.add` sin `id`, un extremo que no se une a ningún extremo pero queda a menos de la tolerancia del **interior** de un muro se proyecta sobre su eje (`snapToWallAxis`). Con `id` explícito no se proyecta. En `detectRooms` un extremo sobre el interior de otro muro es un nodo y ese muro se parte ahí, así que el recinto se divide.
+- **Uniones en T al mover** (A3: "mover un muro arrastra … los muros conectados"): en `wall.move` el extremo en T de otro muro conserva su posición relativa sobre el muro movido, así que se traslada con él. En `dim.set` (un extremo fijo) el punto en T conserva su posición y se proyecta sobre el eje nuevo; si la proyección cae fuera del muro, no se mueve. Los extremos nuevos de `wall.move` también se proyectan sobre el interior de muros que no se mueven con él. Ningún extremo que se mueve con el muro sirve de destino de proyección.
+
+### Vanos
+
+- `offset` se mide desde `a` del muro. Debe cumplir `0 ≤ offset` y `offset + width ≤ largo` (tolerancia 1e-6 mm).
+- Dos vanos del mismo muro no se solapan; tocarse por el borde sí se permite.
+- Al mover un muro, sus vanos viajan con él. Si acortar un muro conectado deja un vano fuera, falla con `OPENING_OUT_OF_WALL`.
+
+### `dim.set`
+
+Cambia la distancia real entre `from` y `to` a `value` (mm):
+
+| `anchor` | Qué queda fijo | Qué se mueve |
+|---|---|---|
+| `from` | `from` | `to`, a lo largo de la línea from→to |
+| `to` | `to` | `from`, a lo largo de la línea from→to |
+| `center` | El punto medio | Ambos, cada uno la mitad de la diferencia |
+
+- Se mueve una referencia `wall_end` (con sus extremos conectados, igual que `wall.move`) o `equipment` (su centro).
+- Las referencias `point` y `opening_edge` son fijas. Si el anclaje exige moverlas, falla con `DIM_REF_FIXED`.
+- Postcondición: tras mover, se recalcula la distancia real. Si difiere de `value` (p. ej. extremos unidos a menos de la tolerancia que se arrastran juntos), falla con `DIM_CANNOT_CLOSE` y no aplica nada.
+- Si la cota no cierra (ambas referencias en el mismo punto, `DIM_DEGENERATE`; un muro que queda de largo cero, `ZERO_LENGTH`; un vano que queda fuera, `OPENING_OUT_OF_WALL`), falla y no aplica nada.
+
+### Equipos
+
+- `equipment.place` sin `footprint` usa **600 × 600 mm**.
+- `provisional = (sin catalog_id)`. Un equipo sin catálogo es un dato sin confirmar. Invariante del documento: `provisional === (catalog_id === undefined)`.
+- `position` es el centro del footprint. `rotation` gira alrededor de ese centro.
+
+### Muros demolish
+
+Se dibujan con trazos en `render` (`stroke-dasharray`). No se exportan a 3D (el 3D no existe aún: regla para A9). En `validate` no cuentan para choques ni pasillos. En `detectRooms` **no forman contorno**: un recinto que depende de un muro demolido desaparece.
+
+### Ids y determinismo
+
+Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]` (prefijos cerrados `w`, `o`, `s`, `e`, `d`, `n`). Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Al deshacer, el token restaura el contador previo (`seq`). La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
+
+## Validación (`validate`)
+
+Advertencias con código estable, ids ordenados y mensaje en español:
+
+| Código | Qué detecta |
+|---|---|
+| `OPENING_OUT_OF_WALL` | Vano fuera de su muro (documento construido fuera de `apply`). |
+| `OPENING_OVERLAP` | Dos vanos solapados en el mismo muro. |
+| `REF_NOT_FOUND` | Vano apuntando a un muro inexistente, o cota con referencia rota. |
+| `EQUIPMENT_WALL_CLASH` | Equipo que atraviesa un muro (rectángulo contra muro engrosado). |
+| `EQUIPMENT_OVERLAP` | Dos equipos que se superponen. |
+| `AISLE_TOO_NARROW` | Pasillo (distancia libre) menor que el mínimo, entre equipos o entre equipo y muro. Por defecto **900 mm**, configurable con `minAisleMm`. Distancia cero (pegado) no cuenta. |
+| `DOOR_BLOCKED_BY_EQUIPMENT` | Puerta cuyo hueco se superpone con un equipo. Ventanas y pasos no. |
+
+## Recintos (`detectRooms`)
+
+Caras del grafo planar de los muros: nodos = extremos (agrupados dentro de la tolerancia), aristas = muros (sin `demolish`). Cada cara acotada es un recinto con polígono, muros de contorno, área en mm² y m². El área se mide **al eje de los muros**, no libre; es una cota superior. No se guarda en el documento.
+
+- **Id:** `R:w1|w2|…`, derivado de los muros del contorno (no del orden de cálculo). El nombre (`Recinto N`) sí sigue el orden, que es determinista.
+- **Uniones en T:** un extremo sobre el interior de otro muro es un nodo y el muro se parte ahí (ver "Uniones en T" en el snap). Test: `rooms.test.ts` (2 recintos de 4,5 m²) y `junctions.test.ts`.
+- **Muros demolish:** se excluyen del contorno, igual que en `validate`. **Decisión de producto pendiente de confirmación del dueño.**
+
+## Render (`render`)
+
+SVG determinista, coordenadas en mm, eje Y hacia abajo. Capas en orden: `calco`, `muros`, `vanos`, `cenefas`, `equipos`, `cotas`, `notas`. Textos escapados. Números con 2 decimales y sin `-0`.
+
+## Lo que queda fuera de W10
+
+- Levantamiento (`level.set`, perfiles, pendientes) y escena 3D (`scene.*`): A7 y A10.
+- Cruces en X (un muro que atraviesa a otro sin extremo en el cruce) y uniones en T de `wall.move`/`wall.set`.
+- Área libre de recintos (restar espesores).
+- Exportación a DXF/GLB y cualquier salida 3D.
+
+## Pruebas
+
+```bash
+pnpm --filter @arquiagent/plan-core test
+```
+
+Un test por regla. Las propiedades aleatorias usan `fast-check` con `{ seed: 20261209, numRuns: 200 }`. Así son reproducibles.

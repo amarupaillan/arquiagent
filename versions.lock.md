@@ -62,3 +62,34 @@ Notas:
 - Versión de PostgreSQL usada en pruebas: 17.12 (la misma línea mayor que Supabase). Verificada con `server_version` al arrancar.
 - pnpm 12 no ejecuta scripts de build por defecto. `pnpm-workspace.yaml` permite solo `@embedded-postgres/darwin-arm64` y `@embedded-postgres/linux-x64` (`allowBuilds`), porque su postinstall enlaza las librerías del binario.
 - Supabase CLI: no usada en W09. Si se adopta más adelante, fijar su versión aquí y en CI.
+
+## W10 (ops-schema y plan-core)
+
+Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`. Verificadas con `npm view` y el índice de PyPI.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| zod | 4.6.7 | `packages/ops-schema` (dependencies) | Último 4.x estable (dist-tag `latest`). Incluye `z.toJSONSchema`. |
+| fast-check | 4.11.0 | `packages/plan-core` (devDependencies) | Propiedades aleatorias con semilla fija. |
+| datamodel-code-generator | 0.111.0 | Raíz, grupo `dev` de uv | Genera `packages/ops-schema/python/arquiagent_ops/models.py`. |
+| pydantic | 2.14.4 | `packages/ops-schema/python` (dependencies) | Modelos Pydantic v2. |
+| hatchling | 1.33.0 | `packages/ops-schema/python` (build-system) | Sin cambio respecto a W01. |
+| typescript, vitest, @types/node, eslint | sin cambio | Paquetes TS | Versiones de W01. |
+
+## W13 (ai-adapter, interpretar y voz)
+
+Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| @anthropic-ai/sdk | 1.18.0 (publicada 2026-12-07) | `packages/ai-adapter` (dependencies) | Único import de SDK de proveedor del repo. Se descartó 1.19.0 (publicada 2026-12-09 18:57 UTC) y 1.20.0 (2026-12-10) por la política de antigüedad mínima de pnpm; no se agregó ninguna excepción. |
+| zod | 4.6.7 | `apps/web` (dependencies) | Misma versión que W10; ahora también la usa la web para validar las peticiones. |
+| Deepgram (API REST `api.deepgram.com/v1/listen`) | modelo `nova-3` | `packages/ai-adapter/src/voice/deepgram.ts` | Sin SDK: llamada HTTP directa. Modelo por verificar con soporte de español. |
+
+Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en https://platform.claude.com/docs/en/about-claude/pricing:
+
+| Modelo | Entrada | Salida |
+|---|---|---|
+| claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
+| claude-sonnet-5-5 | 2,00 | 10,00 |
+| claude-opus-5-5 | 4,00 | 20,00 |
