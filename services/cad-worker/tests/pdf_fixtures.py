@@ -124,9 +124,18 @@ def write_scan_pdf(path: Path, *, width_pt: float = 600.0, height_pt: float = 40
 ORIGIN_MM = 1500.0  # desplazamiento para que todo caiga dentro de la página
 
 
-def kitchen_plan(denominator: float = 50.0) -> tuple[Plan, list[TruthWall]]:
+def kitchen_plan(
+    denominator: float = 50.0,
+    door_radius: float = 300.0,
+    walls: list[TruthWall] | None = None,
+    furniture: list[TruthWall] | None = None,
+) -> tuple[Plan, list[TruthWall]]:
     """Caja de 6000 × 4000 mm con muros de 150 mm, un hueco de puerta de 900 mm (2000–2900) en el
     muro superior y un tabique de 100 mm en x = 3000. Cotas de 6000, 3000 y 900 mm.
+
+    `door_radius`: ancho del arco de apertura (mm); en el plano real la hoja abre con radio ≈ hueco.
+    `walls`: muros reales adicionales (van a la verdad). `furniture`: objetos que parecen muros
+    (mostradores, estantes) y NO deben proponerse como muro.
 
     Devuelve el plano dibujado y la verdad lógica (muro superior sin cortar, con un vano)."""
     o = ORIGIN_MM
@@ -146,8 +155,11 @@ def kitchen_plan(denominator: float = 50.0) -> tuple[Plan, list[TruthWall]]:
         w(0, 0, 2000, 0, 150),  # muro superior, tramo izquierdo
         w(2900, 0, 6000, 0, 150),  # tramo derecho (hueco de puerta entre medio)
         *truth[1:],
+        *(walls or []),
+        *(furniture or []),
     ]
-    plan.doors = [(2000 + o, -300 + o, 2300 + o, 0 + o)]
+    truth = [*truth, *(walls or [])]
+    plan.doors = [(2000 + o, -door_radius + o, 2000 + door_radius + o, o)]
     plan.dims = [
         ("6000", o, 6000 + o, 4600 + o),
         ("3000", o, 3000 + o, -600 + o),

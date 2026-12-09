@@ -22,6 +22,11 @@ MERGE_GAP_MM = 20.0
 OPENING_MIN_MM = 600.0
 OPENING_MAX_MM = 2000.0
 ROOM_MIN_AREA_MM2 = 1_000_000.0  # 1 m²
+# Muebles dibujados como par de líneas (mostrador, estante): grueso, corto y sin ningún extremo
+# apoyado en otro muro. Un muro real suele tener al menos un extremo en otro muro.
+ATTACH_TOL_MM = 150.0
+FURNITURE_MIN_THICKNESS_MM = 250.0
+FURNITURE_MAX_LENGTH_MM = 2500.0
 
 
 @dataclass(frozen=True)
@@ -275,3 +280,42 @@ def rooms_from_walls(pieces: list[WallPiece]) -> list[list[tuple[float, float]]]
             if face.area >= ROOM_MIN_AREA_MM2:
                 rooms.append([(float(x), float(y)) for x, y in face.exterior.coords[:-1]])
     return rooms
+
+
+def _point_segment_distance(
+    p: tuple[float, float], a: tuple[float, float], b: tuple[float, float]
+) -> float:
+    ax, ay = a
+    bx, by = b
+    dx, dy = bx - ax, by - ay
+    denom = dx * dx + dy * dy
+    t = 0.0 if denom == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / denom))
+    return math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy))
+
+
+def _has_attached_end(piece: WallPiece, others: list[WallPiece]) -> bool:
+    for end in (piece.start, piece.end):
+        for other in others:
+            if other is piece:
+                continue
+            reach = ATTACH_TOL_MM + other.thickness / 2
+            if _point_segment_distance(end, other.start, other.end) <= reach:
+                return True
+    return False
+
+
+def split_furniture(pieces: list[WallPiece]) -> tuple[list[WallPiece], list[WallPiece]]:
+    """Separa muros reales de muebles con forma de muro: grueso (≥250 mm), corto (≤2500 mm) y sin
+    ningún extremo apoyado en otro muro. Un muro real simple (150 mm, o grueso unido a otro muro)
+    se conserva. Devuelve (muros, sospechosos de mueble); los sospechosos no se proponen."""
+    walls: list[WallPiece] = []
+    suspects: list[WallPiece] = []
+    for piece in pieces:
+        length = math.dist(piece.start, piece.end)
+        looks_like_furniture = (
+            piece.thickness >= FURNITURE_MIN_THICKNESS_MM
+            and length <= FURNITURE_MAX_LENGTH_MM
+            and not _has_attached_end(piece, pieces)
+        )
+        (suspects if looks_like_furniture else walls).append(piece)
+    return walls, suspects

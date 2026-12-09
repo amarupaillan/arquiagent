@@ -13,7 +13,7 @@ from cad_worker.pdf_import import Calibration, import_pdf
 from cad_worker.pdf_import.extract import read_page
 from cad_worker.pdf_import.propose import propose_vector
 
-from tests.pdf_fixtures import TruthWall, kitchen_plan, write_scan_pdf, write_vector_pdf
+from tests.pdf_fixtures import Plan, TruthWall, kitchen_plan, write_scan_pdf, write_vector_pdf
 
 WALL_POS_TOL_MM = 60.0
 THICK_TOL_MM = 10.0
@@ -152,3 +152,104 @@ def test_proposed_ops_respect_schema_limits(tmp_path: Path) -> None:
             assert abs(op["a"]["x"]) <= 1_000_000 and abs(op["a"]["y"]) <= 1_000_000
         if op["op"] == "opening.add":
             assert 300 <= op["width"] <= 6000
+
+
+# --- Regresiones de la segunda revisión (W31) -------------------------------------------------
+
+ORIGIN = 1500.0  # mismo desplazamiento que tests/pdf_fixtures.ORIGIN_MM
+
+
+def _cal(plan: Plan) -> Calibration:
+    """Calibración de 1 m real en el eje X: sin cotas en el dibujo, la escala la da el usuario."""
+    return Calibration(p1=(0.0, 0.0), p2=(1000.0 / plan.mm_per_pt, 0.0), distance_mm=1000.0)
+
+
+def _door_type(tmp_path: Path, radius: float) -> str:
+    plan, _ = kitchen_plan(door_radius=radius)
+    doc = import_pdf(write_vector_pdf(tmp_path / f"puerta_{radius}.pdf", plan)).document
+    openings = [o for o in doc["ops"] if o["op"] == "opening.add"]
+    assert len(openings) == 1
+    return str(openings[0]["type"])
+
+
+def test_door_swing_arc_of_radius_900_is_a_door(tmp_path: Path) -> None:
+    """Hoja de 900 mm con arco de radio 900: la apertura es `door`, no `pass`."""
+    assert _door_type(tmp_path, 900.0) == "door"
+
+
+def test_door_arc_of_radius_300_is_still_a_door(tmp_path: Path) -> None:
+    assert _door_type(tmp_path, 300.0) == "door"
+
+
+def test_gap_without_arc_is_pass(tmp_path: Path) -> None:
+    plan, _ = kitchen_plan()
+    plan.doors = []
+    doc = import_pdf(write_vector_pdf(tmp_path / "sin_arco.pdf", plan)).document
+    openings = [o for o in doc["ops"] if o["op"] == "opening.add"]
+    assert [o["type"] for o in openings] == ["pass"]
+
+
+def test_isolated_counter_2000x300_is_not_a_wall(tmp_path: Path) -> None:
+    """Mostrador aislado de 2000 × 300 mm: dibujado como par de líneas, no es un muro."""
+    counter = TruthWall(3500 + ORIGIN, 2150 + ORIGIN, 5500 + ORIGIN, 2150 + ORIGIN, 300)
+    plan = Plan()
+    plan.walls = [counter]
+    doc = import_pdf(write_vector_pdf(tmp_path / "mostrador.pdf", plan), _cal(plan)).document
+    assert [op for op in doc["ops"] if op["op"] == "wall.add"] == []
+    assert doc["stats"]["furniture_suspect"] == 1
+
+
+def test_kitchen_with_isolated_counter_keeps_all_real_walls(tmp_path: Path) -> None:
+    counter = TruthWall(3500 + ORIGIN, 2150 + ORIGIN, 5500 + ORIGIN, 2150 + ORIGIN, 300)
+    plan, truth = kitchen_plan(furniture=[counter])
+    doc = import_pdf(write_vector_pdf(tmp_path / "cocina_mostrador.pdf", plan)).document
+    walls = _proposed_walls(doc["ops"])
+    assert sum(1 for t in truth if _match(t, walls)) == len(truth) == 5
+    assert len(walls) == 5
+    assert doc["stats"]["furniture_suspect"] == 1
+
+
+def test_isolated_simple_partition_150_is_kept(tmp_path: Path) -> None:
+    """Un tabique aislado de 150 mm sigue siendo muro (solo se descarta lo grueso y corto)."""
+    partition = TruthWall(3000 + ORIGIN, 2000 + ORIGIN, 5000 + ORIGIN, 2000 + ORIGIN, 150)
+    plan = Plan()
+    plan.walls = [partition]
+    doc = import_pdf(write_vector_pdf(tmp_path / "tabique.pdf", plan), _cal(plan)).document
+    walls = _proposed_walls(doc["ops"])
+    assert len(walls) == 1
+    assert _match(partition, walls)
+    assert doc["stats"]["furniture_suspect"] == 0
+
+
+def test_thick_wall_attached_to_a_wall_is_kept(tmp_path: Path) -> None:
+    """Muro grueso (300 mm) que se apoya en el muro izquierdo: conectado, se conserva."""
+    thick = TruthWall(0 + ORIGIN, 2000 + ORIGIN, 2000 + ORIGIN, 2000 + ORIGIN, 300)
+    plan, truth = kitchen_plan(walls=[thick])
+    doc = import_pdf(write_vector_pdf(tmp_path / "grueso_unido.pdf", plan)).document
+    walls = _proposed_walls(doc["ops"])
+    assert sum(1 for t in truth if _match(t, walls)) == len(truth) == 6
+
+
+def test_too_many_strokes_is_rejected(tmp_path: Path) -> None:
+    from cad_worker.pdf_import.extract import PageData
+    from cad_worker.pdf_import.propose import MAX_LINES
+    from cad_worker.pdf_import.scale import Line
+
+    page = PageData(index=0, width_pt=100.0, height_pt=100.0)
+    page.lines = [Line(0.0, 0.0, 1.0, 0.0)] * (MAX_LINES + 1)
+    with pytest.raises(ValueError, match="demasiados trazos"):
+        propose_vector(page)
+
+
+GOLDEN = Path(__file__).parent / "contract" / "kitchen_proposal.v1.json"
+
+
+def test_proposal_matches_versioned_contract_snapshot(tmp_path: Path) -> None:
+    """El JSON de propuesta es contrato (versión 1): cambiarlo exige versión nueva y actualizar
+    tests/contract/kitchen_proposal.v1.json de forma explícita."""
+    import json
+
+    plan, _ = kitchen_plan()
+    doc = import_pdf(write_vector_pdf(tmp_path / "contrato.pdf", plan)).document
+    expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    assert doc == expected

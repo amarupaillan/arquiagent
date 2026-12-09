@@ -1,0 +1,156 @@
+{
+  "contract_version": 1,
+  "source": "pdf",
+  "page": 0,
+  "mode": "vector",
+  "scale": {
+    "method": "dimensions",
+    "mm_per_pt": 17.638889,
+    "scale_denominator": 50.0,
+    "standard": true,
+    "samples": 3,
+    "inliers": 3,
+    "spread": 0.0
+  },
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w31-w001",
+      "a": {
+        "x": 1500.0,
+        "y": 1500.0
+      },
+      "b": {
+        "x": 7500.0,
+        "y": 1500.0
+      },
+      "thickness": 150.0,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "wall_id": "w31-w001",
+      "offset": 2000.0,
+      "width": 900.0,
+      "type": "door"
+    },
+    {
+      "op": "wall.add",
+      "id": "w31-w002",
+      "a": {
+        "x": 7500.0,
+        "y": 1500.0
+      },
+      "b": {
+        "x": 7500.0,
+        "y": 5500.0
+      },
+      "thickness": 150.0,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w31-w003",
+      "a": {
+        "x": 7500.0,
+        "y": 5500.0
+      },
+      "b": {
+        "x": 1500.0,
+        "y": 5500.0
+      },
+      "thickness": 150.0,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w31-w004",
+      "a": {
+        "x": 1500.0,
+        "y": 5500.0
+      },
+      "b": {
+        "x": 1500.0,
+        "y": 1500.0
+      },
+      "thickness": 150.0,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w31-w005",
+      "a": {
+        "x": 4500.0,
+        "y": 1500.0
+      },
+      "b": {
+        "x": 4500.0,
+        "y": 5500.0
+      },
+      "thickness": 100.0,
+      "kind": "existing"
+    }
+  ],
+  "rooms": [
+    {
+      "polygon": [
+        [
+          1575.0,
+          1575.0
+        ],
+        [
+          4450.0,
+          1575.0
+        ],
+        [
+          4450.0,
+          5425.0
+        ],
+        [
+          1575.0,
+          5425.0
+        ]
+      ],
+      "area_m2": 11.07
+    },
+    {
+      "polygon": [
+        [
+          7425.0,
+          1575.0
+        ],
+        [
+          7425.0,
+          5425.0
+        ],
+        [
+          4550.0,
+          5425.0
+        ],
+        [
+          4550.0,
+          1575.0
+        ]
+      ],
+      "area_m2": 11.07
+    }
+  ],
+  "underlay": null,
+  "stats": {
+    "lines": 28,
+    "dimension_texts": 3,
+    "segments_in_walls": 20,
+    "segments_unpaired": 8,
+    "wall_candidates": 6,
+    "walls": 5,
+    "openings": 1,
+    "rooms": 2,
+    "furniture_suspect": 0
+  },
+  "read_notes": [
+    "escala 1:50 (dimensions, 3 de 3 cotas concuerdan)",
+    "vanos de 600–2000 mm entre tramos colineales; el tipo 'door' solo si hay un arco de apertura en el hueco, si no 'pass' (a confirmar)",
+    "los recintos son polígonos cerrados por los ejes de los muros; no son operaciones"
+  ],
+  "needs": []
+}

@@ -46,8 +46,21 @@ Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los mat
 - `kind: "pdf"`, opcional `page` (índice, 0 por defecto) y `calibration` `{ "p1": [x, y], "p2": [x, y], "distance_mm": n }` en **puntos PDF** (1 pt = 1/72 in).
 - `extract.py` (PyMuPDF): líneas (`l`, bordes de `re`/`qu`), arcos (`c`, para detectar la apertura de puertas) y textos. Sin trazos vectoriales pero con imagen = escaneo.
 - `scale.py`: escala por consenso de cotas. Cada texto numérico se empareja con la línea paralela más cercana; razón mm/pt; se acepta si ≥3 cotas y ≥60 % están a ±2 % de la mediana. Texto de cota: `900 mm`, `120 cm`, `2,5 m`; sin unidad, `1.250` y `1250` son mm y `1,25` o `1.25` son metros (heurística).
-- `geometry.py`: muro = par de líneas casi paralelas a 80–400 mm con solape ≥300 mm; tramos colineales a ≤20 mm se fusionan; hueco de 600–2000 mm = vano (`door` si hay arco en el hueco, si no `pass`); hueco >2000 mm parte el muro; recintos = huecos cerrados entre ejes engrosados.
+- `geometry.py`: muro = par de líneas casi paralelas a 80–400 mm con solape ≥300 mm; tramos colineales con hueco ≤2000 mm se fusionan; hueco de 600–2000 mm = vano; hueco >2000 mm parte el muro; recintos = huecos cerrados entre ejes engrosados.
+- Puerta (`propose.py`, `_door_arc`): `door` si hay un trozo de arco dentro del hueco en el marco del muro (a lo largo: hueco ±300 mm; a los lados: hasta ancho+300 mm). El radio de la hoja ≈ ancho del hueco. Sin arco, `pass`.
+- Mueble con forma de muro (`split_furniture`): grueso (≥250 mm), corto (≤2500 mm) y con **ningún** extremo a ≤150 mm + mitad del espesor de otro muro. No se propone como muro; se cuenta en `stats.furniture_suspect`. Un muro de 150 mm aislado sí se conserva. Un muro grueso unido a otro también.
 - Salida: JSON (`ops`, `rooms`, `stats`, `needs`, `read_notes`) y, en escaneados, `underlay` PNG a 150 dpi. Errores de PDF ilegible = fallo sin reintento.
+
+## Coordenadas
+
+- Entrada: puntos PDF tal como los da PyMuPDF (origen arriba-izquierda, y hacia abajo, 1 pt = 1/72 in).
+- Salida (`ops`, `rooms`): mm reales con el mismo sentido de ejes que el PDF (sin voltear eje Y). Escala `mm/pt = N · 25,4/72` para una impresión 1:N.
+- Calibración: `p1`, `p2` en puntos PDF y `distance_mm`. Para escaneados, el cliente convierte píxeles a puntos (píxel × 72 / 150 con el DPI de `underlay`).
+- **Pendiente:** confirmar que el sentido del eje Y coincide con `plan-core` (`render` y el DXF de exportación). No verificado.
+
+## Contrato del JSON de propuesta (v1)
+
+`contract_version: 1`. Campos: `source`, `page`, `mode` (`vector` | `scan`), `scale` (o `null`), `ops`, `rooms` (fuera de `ops`), `underlay` (solo escaneados), `stats`, `read_notes`, `needs`. El test `tests/contract/kitchen_proposal.v1.json` fija la forma. Cambiar la forma exige versión nueva. `ops` se ajusta a `packages/ops-schema` (ver límites en `propose.py`); la validación con zod + `apply` de plan-core se comprobó a mano (no hay test entre paquetes todavía).
 
 ## Limitaciones (decisiones pendientes)
 
@@ -59,5 +72,5 @@ Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los mat
 - **Calcos**: no se exportan como entidades; los calcos son referencia. Las cotas y textos del DXF importado quedan en `read_notes`.
 - **Almacenamiento**: los artefactos se guardan en disco local (`CAD_ARTIFACT_DIR`). La subida a Supabase Storage queda para la fase de entrega.
 - **PDF (W31)**: PyMuPDF es AGPL-3.0 o licencia comercial de Artifex; no está en la tabla de componentes de `CONTEXT.md`. Decisión pendiente (ver PR de W31).
-- **PDF (W31)**: la precisión de los muros no está medida sobre planos reales. Las pruebas usan PDF sintéticos con verdad conocida (`tests/pdf_fixtures.py`).
+- **PDF (W31)**: las pruebas usan PDF sintéticos. Ningún plano real medido (0/3), así que el umbral del 80 % no está comprobado.
 - **PDF (W31)**: no se leen cotas en pies y pulgadas, ni textos en otras escalas; no hay detección de puertas sin arco ni de ventanas; los recintos no son operaciones (`plan-core` no tiene `room.add`).

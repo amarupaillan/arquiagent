@@ -18,16 +18,21 @@ from cad_worker.pdf_import.geometry import (
     WallPiece,
     merge_walls,
     rooms_from_walls,
+    split_furniture,
     wall_candidates,
 )
 from cad_worker.pdf_import.scale import Calibration, ScaleResult, deduce_scale
 
 ARC_MARGIN_MM = 300.0
+ARC_ALONG_MARGIN_MM = 300.0
 # Límites de ops-schema (packages/ops-schema/src/limits.ts), copiados aquí y probados.
 COORD_ABS_MAX_MM = 1_000_000.0
 WALL_THICKNESS_MM = (10.0, 1000.0)
 OPENING_WIDTH_MM = (300.0, 6000.0)
 ROOM_MIN_AREA_MM2 = 1_000_000.0
+# Cotas de entrada: un PDF que excede esto se rechaza (error determinista, sin reintento).
+MAX_LINES = 200_000
+CONTRACT_VERSION = 1  # versión del JSON de propuesta (ver README, "Contrato")
 
 
 @dataclass
@@ -64,6 +69,8 @@ def _scale_dict(scale: ScaleResult) -> dict[str, Any]:
 
 def propose_vector(page: PageData, calibration: Calibration | None = None) -> Proposal:
     """Muros, vanos y recintos de una página vectorial. Sin escala no hay propuesta."""
+    if len(page.lines) > MAX_LINES:
+        raise ValueError(f"demasiados trazos ({len(page.lines)} > {MAX_LINES})")
     stats: dict[str, int] = {"lines": len(page.lines), "dimension_texts": 0}
     dims = page.dimension_texts()
     stats["dimension_texts"] = len(dims)
@@ -86,7 +93,7 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
     mm = scale.mm_per_pt
     segs = [Seg(s.x0 * mm, s.y0 * mm, s.x1 * mm, s.y1 * mm) for s in page.lines]
     candidates, unpaired = wall_candidates(segs)
-    pieces = merge_walls(candidates)
+    pieces, suspects = split_furniture(merge_walls(candidates))
     arcs = [(a * mm, b * mm, c * mm, d * mm) for a, b, c, d in page.arc_boxes]
 
     ops: list[dict[str, Any]] = []
@@ -116,15 +123,7 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
         for offset, width in piece.openings:
             if not _in_range(width, OPENING_WIDTH_MM):
                 continue
-            p0 = (piece.start[0] + ux * offset, piece.start[1] + uy * offset)
-            p1 = (piece.start[0] + ux * (offset + width), piece.start[1] + uy * (offset + width))
-            box = (
-                min(p0[0], p1[0]) - ARC_MARGIN_MM,
-                min(p0[1], p1[1]) - ARC_MARGIN_MM,
-                max(p0[0], p1[0]) + ARC_MARGIN_MM,
-                max(p0[1], p1[1]) + ARC_MARGIN_MM,
-            )
-            kind = "door" if _arc_inside(box, arcs) else "pass"
+            kind = "door" if _door_arc(piece.start, (ux, uy), offset, width, arcs) else "pass"
             opening_count += 1
             ops.append(
                 {
@@ -155,6 +154,7 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
             "walls": len(kept),
             "openings": opening_count,
             "rooms": len(rooms),
+            "furniture_suspect": len(suspects),
         }
     )
     read_notes = [
@@ -181,10 +181,28 @@ def _coords_ok(piece: WallPiece) -> bool:
     return all(abs(v) <= COORD_ABS_MAX_MM for v in pts)
 
 
-def _arc_inside(box: tuple[float, float, float, float], arcs: Sequence[tuple[float, ...]]) -> bool:
-    x0, y0, x1, y1 = box
+def _door_arc(
+    origin: tuple[float, float],
+    unit: tuple[float, float],
+    offset: float,
+    width: float,
+    arcs: Sequence[tuple[float, ...]],
+) -> bool:
+    """True si hay un arco de apertura en el hueco. El arco de una hoja abierta tiene radio ≈ ancho
+    del hueco y cae hacia uno de los lados del muro: se mide en el marco del muro (a lo largo:
+    hueco ± margen; perpendicular: hasta ancho + margen, a cualquier lado). El arco puede venir
+    partido en varios trozos; basta uno con tamaño ≥ 25 % del hueco."""
+    ux, uy = unit
+    nx, ny = -uy, ux
+    ox, oy = origin
+    along_lo, along_hi = offset - ARC_ALONG_MARGIN_MM, offset + width + ARC_ALONG_MARGIN_MM
+    depth = width + ARC_MARGIN_MM
     for a0, b0, a1, b1 in arcs:
-        if a0 >= x0 and a1 <= x1 and b0 >= y0 and b1 <= y1:
+        if max(a1 - a0, b1 - b0) < 0.25 * width:
+            continue
+        corners = [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
+        frame = [((x - ox) * ux + (y - oy) * uy, (x - ox) * nx + (y - oy) * ny) for x, y in corners]
+        if all(along_lo <= al <= along_hi and -depth <= pe <= depth for al, pe in frame):
             return True
     return False
 
@@ -254,6 +272,7 @@ def import_pdf(
 
 def _document(prop: Proposal, page: PageData) -> dict[str, Any]:
     return {
+        "contract_version": CONTRACT_VERSION,
         "source": "pdf",
         "page": page.index,
         "mode": prop.mode,
