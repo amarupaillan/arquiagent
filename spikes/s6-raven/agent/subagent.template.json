@@ -1,0 +1,4 @@
+{
+  "description": "Agente de prueba del spike S6 de ArquiAgent. Úsalo solo para probar el servidor MCP de juguete: ping (eco con hora UTC) y note.create (escribe una nota de texto en el directorio de notas). No tiene otras herramientas.",
+  "owns": "las pruebas del spike S6: llamar ping y note.create del servidor MCP arquiagent_toy."
+}

@@ -7,7 +7,7 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | CADCraft | por fijar (W06) | |
 | Sculta | por fijar (W04) | |
 | Blender | por fijar (W05) | |
-| Raven | por fijar (SETUP paso 3) | |
+| Raven | e0cdc9efc3f01047dde588e6e96a38b24bd28787 (v0.2.9) | 2026-12-09 |
 | firecrawl-mcp | 3.x | 2026-12-10 |
 
 ## Herramientas y dependencias directas (W01)
@@ -47,3 +47,14 @@ Fecha de consulta: 2026-12-09 (reloj local). Las versiones se consultaron en el 
 Notas:
 - ESLint 9.39.5 aparece como deprecado en pnpm 12. Se mantiene porque `eslint-config-next@16.5.1` y sus plugins (`eslint-plugin-react`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y`) no aceptan ESLint 10. Revisar al actualizar Next.
 - `actions/setup-python` no se usa: `uv` descarga Python 3.12 según `.python-version`.
+
+## Spike S6 (W08): Raven y dependencias del spike
+
+Fecha de consulta: 2026-12-09 (reloj local). Commit de Raven tomado de `EverMind-AI/Raven` rama por defecto (`gh repo clone`), revisado en código; la fecha de commit que informa git es 2026-12-10 16:52 UTC.
+
+| Herramienta / dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| Raven (commit) | e0cdc9efc3f01047dde588e6e96a38b24bd28787 · CLI `raven` 0.2.9 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (`raven @ git+...@<sha>`) |
+| mcp (SDK Python, MCPServer) | 2.3.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=2.3.0,<3`) |
+| aiohttp (cliente WebSocket) | 3.14.5 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=3.13.4`) |
+| pytest | 9.2.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (grupo `dev`, igual al raíz) |

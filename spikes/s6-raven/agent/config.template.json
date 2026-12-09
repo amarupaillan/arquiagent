@@ -1,0 +1,71 @@
+{
+  "tools": {
+    "mcpServers": {
+      "arquiagent_toy": {
+        "command": "{{PYTHON}}",
+        "args": [
+          "-m",
+          "toy_mcp.server"
+        ],
+        "cwd": "{{SPIKE_DIR}}",
+        "env": {
+          "ARQUIAGENT_NOTES_DIR": "{{NOTES_DIR}}"
+        },
+        "toolTimeout": 30
+      }
+    },
+    "disabledTools": [
+      "ask_user",
+      "browser_click",
+      "browser_navigate",
+      "browser_press",
+      "browser_screenshot",
+      "browser_scroll",
+      "browser_snapshot",
+      "browser_tabs",
+      "browser_type",
+      "cancel_dag",
+      "cancel_subagent",
+      "context_retrieve",
+      "create_playbook",
+      "cron",
+      "dag_status",
+      "deliver_files",
+      "edit_file",
+      "exec",
+      "find",
+      "find_skill",
+      "grep",
+      "image_generate",
+      "knowledge_search",
+      "list_dir",
+      "load_playbook",
+      "message",
+      "plugin",
+      "raven_config",
+      "read_file",
+      "read_skill",
+      "resolve_dag_node",
+      "run_subagent_dag",
+      "spawn",
+      "task_board",
+      "text_to_speech",
+      "use_skill",
+      "video_generate",
+      "web_fetch",
+      "web_search",
+      "write_file"
+    ],
+    "restrictToWorkspace": true,
+    "toolSearch": {
+      "enabled": false
+    }
+  },
+  "permissions": {
+    "mode": "ask",
+    "tools": {
+      "mcp_arquiagent_toy_ping": "allow",
+      "mcp_arquiagent_toy_note_create": "allow"
+    }
+  }
+}
