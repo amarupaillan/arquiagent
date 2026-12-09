@@ -1,0 +1,66 @@
+import {
+  ANTHROPIC_PRICES,
+  createAnthropicProvider,
+  createDeepgramVoiceProvider,
+  createMeteredAi,
+  type MeteredAi,
+  type PriceTable,
+  type VoiceProvider,
+} from "@arquiagent/ai-adapter";
+
+import { createMemoryLedger, llmLedgerSink, type CostLedgerWriter } from "./costs/ledger.ts";
+import type { InterpretDeps } from "./interpret/pipeline.ts";
+import { createMemoryStore, type InterpretStore } from "./interpret/store.ts";
+
+export interface AppServices {
+  interpret: InterpretDeps | null;
+  voice: VoiceProvider | null;
+  ledger: CostLedgerWriter;
+  usdPerMinute: number | null;
+}
+
+/**
+ * Compone los servicios desde variables de entorno (.env.example). Sin clave, la
+ * parte correspondiente queda en null y la ruta responde 503 controlado.
+ * El almacén y el libro de costos son en memoria hasta que exista la base (W09).
+ */
+export function buildServices(env: Readonly<Record<string, string | undefined>>): AppServices {
+  const ledger = createMemoryLedger();
+  const store: InterpretStore = createMemoryStore();
+  const prices: PriceTable = ANTHROPIC_PRICES;
+
+  let interpret: InterpretDeps | null = null;
+  if (env.ANTHROPIC_API_KEY) {
+    const ai: MeteredAi = createMeteredAi({
+      provider: createAnthropicProvider({ apiKey: env.ANTHROPIC_API_KEY }),
+      prices,
+      sink: llmLedgerSink(ledger),
+    });
+    interpret = {
+      ai,
+      prices,
+      models: {
+        interpret: env.AI_MODEL_INTERPRET || "claude-haiku-5-5",
+        retry: env.AI_MODEL_RETRY || "claude-sonnet-5-5",
+      },
+      store,
+    };
+  }
+
+  const voice =
+    env.STT_PROVIDER === "deepgram" && env.STT_API_KEY
+      ? createDeepgramVoiceProvider({ apiKey: env.STT_API_KEY })
+      : null;
+  const perMinute = Number(env.STT_USD_PER_MINUTE);
+  const usdPerMinute = env.STT_USD_PER_MINUTE && Number.isFinite(perMinute) ? perMinute : null;
+
+  return { interpret, voice, ledger, usdPerMinute };
+}
+
+let cached: AppServices | null = null;
+
+/** Servicios de la aplicación (una sola instancia por proceso). */
+export function getServices(): AppServices {
+  cached ??= buildServices(process.env);
+  return cached;
+}
