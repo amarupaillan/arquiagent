@@ -216,3 +216,25 @@ Cuando estés listo, responde solo "Listo" y espera el primer paquete.
 - **Leer:** `docs/PLAN.md` A16.
 - **Hacer:** `/admin/renders` y `/admin/costos`; galería de renders por proyecto en el iPad; avisos por correo.
 - **Aceptación:** el panel de costos cuadra con las filas de `cost_ledger`.
+
+---
+
+## Paquetes agregados 2026-12-10
+
+### W29 — Zona de entrenamiento (prioridad alta, antes de W12)
+- **Leer:** `docs/PLAN.md` A18; `docs/mapa-mental.html`.
+- **Depende de:** W09, W11.
+- **Hacer:** ruta `/entrenamiento` con rol `trainer` por enlace de invitación; lienzo de práctica con tinta; captura del significado por texto, voz (Deepgram) y escritura; categorías y ejercicios guiados; diccionario; reglas del oficio; panel de avance; tablas `training_example`, `glossary_term`, `domain_rule`.
+- **Aceptación:** la de A18. Exportar los ejemplos al formato del banco de pruebas de W03.
+
+### W30 — Assets 3D y scraping de texturas
+- **Leer:** `docs/PLAN.md` A8 y A18.
+- **Depende de:** W07, W29.
+- **Hacer:** subida de modelos 3D con ficha y normalización a GLB; lista de búsqueda de texturas y componentes; scraping con Firecrawl + Poly Haven/ambientCG; cola de aprobación con licencia obligatoria.
+- **Aceptación:** 12 equipos 3D y 20 texturas aprobadas con licencia registrada.
+
+### W31 — Importación de PDF detallado
+- **Leer:** `docs/PLAN.md` (etapa 1).
+- **Depende de:** W10, W15.
+- **Hacer:** extraer de un PDF vectorial líneas, textos y cotas con PyMuPDF; deducir la escala desde las cotas; proponer muros, vanos y recintos; para PDF escaneado, fondo + calibración.
+- **Aceptación:** en 3 PDF de planos reales, al menos 80% de los muros propuestos correctamente.

@@ -1,0 +1,110 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+.m{font-family:var(--font-sans);color:var(--foreground);font-size:12.5px;line-height:1.35}
+.root{text-align:center;margin:4px auto 14px;padding:10px 18px;border-radius:999px;background:var(--primary);color:var(--primary-foreground);font-weight:700;width:max-content;font-size:15px}
+.br{border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin-bottom:14px}
+.bt{font-weight:700;font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%}
+ul.t{list-style:none;margin:0;padding-left:16px;border-left:2px solid var(--border)}
+ul.t li{position:relative;margin:6px 0;padding-left:12px}
+ul.t li:before{content:"";position:absolute;left:-16px;top:10px;width:24px;border-top:2px solid var(--border)}
+.n{display:inline-block;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:5px 9px}
+.n b{font-weight:650}
+.s1{border-left:4px solid var(--chart-1)}.s2{border-left:4px solid var(--chart-2)}.s3{border-left:4px solid var(--chart-3)}.s4{border-left:4px solid var(--chart-4)}.s5{border-left:4px solid var(--chart-5)}.s6{border-left:4px solid var(--chart-6)}
+.x{color:var(--muted-foreground)}
+</style></head><body><div class="m">
+<div class="root">ArquiAgent</div>
+
+<div class="br"><div class="bt"><span class="dot" style="background:var(--chart-1)"></span>A · Flujo del proyecto (plano → render)</div>
+<ul class="t">
+<li><span class="n s1"><b>1. Plano base</b> — entrada</span>
+ <ul class="t">
+ <li><span class="n">PDF vectorial → líneas, textos y cotas reales</span></li>
+ <li><span class="n">PDF escaneado / foto → fondo + calibrar escala con 2 puntos</span></li>
+ <li><span class="n">DXF / DWG → calco por capas</span></li>
+ <li><span class="n">IA detecta muros, vanos, recintos, cotas, textos → propuesta de importación</span></li>
+ <li><span class="n x">Resultado: revisión <b>plano base</b> (inmutable)</span></li>
+ </ul></li>
+<li><span class="n s2"><b>2. Plano de modificación (2D)</b></span>
+ <ul class="t">
+ <li><span class="n">Raya / habla: demoler, muro nuevo, vano, puerta, ventana</span></li>
+ <li><span class="n">Cenefas, cielos falsos, shafts, pilares, zonas</span></li>
+ <li><span class="n">Equipos en planta desde el catálogo (huella real)</span></li>
+ <li><span class="n">Capas: existente · demoler · nuevo · equipos · cotas · notas</span></li>
+ <li><span class="n">Cotas que mueven geometría · validación de pasillos y choques</span></li>
+ <li><span class="n x">Salida: plano modificado + DXF/PDF a escala</span></li>
+ </ul></li>
+<li><span class="n s3"><b>3. Plano de levantamiento</b></span>
+ <ul class="t">
+ <li><span class="n">Alturas por recinto: piso–cielo, cenefas (cuánto bajan)</span></li>
+ <li><span class="n">Antepechos y dinteles de vanos · espesores · materiales de muro</span></li>
+ <li><span class="n">Puntos técnicos: gas · agua · desagüe · eléctrico · extracción</span></li>
+ <li><span class="n">Cada medida con fuente (dibujada, dicha, por defecto = provisional)</span></li>
+ <li><span class="n x">Lista de pendientes bloquea avanzar</span></li>
+ </ul></li>
+<li><span class="n s4"><b>4. Maqueta de levantamiento (perfiles 3D)</b></span>
+ <ul class="t">
+ <li><span class="n">Línea de corte en planta → panel de perfil</span></li>
+ <li><span class="n">Dibuja perfil del techo: plano, 1 agua, 2 aguas, bóveda, vigas</span></li>
+ <li><span class="n">Ductos y campanas en altura · cielos escalonados</span></li>
+ <li><span class="n">IA convierte trazos en parámetros · Sculta arma volumen gris</span></li>
+ <li><span class="n x">Vista 3D blanca para validar volúmenes</span></li>
+ </ul></li>
+<li><span class="n s5"><b>5. Maqueta final (escena tipo Blender)</b></span>
+ <ul class="t">
+ <li><span class="n">Equipos 3D reales del catálogo en su posición exacta</span></li>
+ <li><span class="n">Materiales y texturas (scraping + CC0)</span></li>
+ <li><span class="n">IA agrega ambientación (marcada provisional)</span></li>
+ <li><span class="n">Edición con lápiz/voz sobre la vista · luces · cámaras (1–4)</span></li>
+ <li><span class="n">Exportar .blend / GLB · abrir en Blender si se quiere</span></li>
+ </ul></li>
+<li><span class="n s6"><b>6. Render</b></span>
+ <ul class="t">
+ <li><span class="n">Botón Render → trabajo por cámara con costo estimado</span></li>
+ <li><span class="n">Cola → lote martes 00:00 (o urgente con confirmación)</span></li>
+ <li><span class="n">Paquete: escena GLB + scene.json + texturas con licencia</span></li>
+ <li><span class="n">Runpod Serverless RTX 4090 · Blender Cycles + OptiX + denoiser</span></li>
+ <li><span class="n">Calidades: borrador 720p · final 1080p · alta 4K</span></li>
+ <li><span class="n">Topes por lote/mes · sin pagar dos veces · descarta escenas viejas</span></li>
+ <li><span class="n x">PNG/EXR ligados a la revisión → galería + aviso</span></li>
+ </ul></li>
+</ul></div>
+
+<div class="br"><div class="bt"><span class="dot" style="background:var(--chart-3)"></span>B · Zona de entrenamiento (link para el iPad del arquitecto)</div>
+<ul class="t">
+<li><span class="n s1"><b>Croquis y significado</b></span>
+ <ul class="t">
+ <li><span class="n">Lienzo: dibuja un gesto o croquis sobre un plano de práctica</span></li>
+ <li><span class="n">"¿Qué significa?" → caja de texto · voz · escrito a mano</span></li>
+ <li><span class="n">Elige categoría: muro, demoler, cenefa, puerta, equipo, techo…</span></li>
+ <li><span class="n">Ejercicios guiados: "dibuja una cenefa de 40 cm"</span></li>
+ <li><span class="n x">Cada ejemplo → base de conocimiento del intérprete</span></li>
+ </ul></li>
+<li><span class="n s2"><b>Letra y vocabulario</b></span>
+ <ul class="t">
+ <li><span class="n">Escribe números y abreviaturas → confirma lo leído</span></li>
+ <li><span class="n">Diccionario: "cen" = cenefa, "bota" = demoler…</span></li>
+ <li><span class="n">Frases típicas por voz</span></li>
+ </ul></li>
+<li><span class="n s4"><b>Assets 3D</b></span>
+ <ul class="t">
+ <li><span class="n">Subir modelos: hornos, freidoras, campanas, mesones, refrigeración</span></li>
+ <li><span class="n">Ficha: marca, modelo, medidas, requerimientos, licencia</span></li>
+ <li><span class="n">Normalizar a GLB (escala, origen, frente) + miniatura</span></li>
+ </ul></li>
+<li><span class="n s5"><b>Scraping de texturas y componentes</b></span>
+ <ul class="t">
+ <li><span class="n">Lista de búsqueda: acero inox, epóxico, porcelanato, cerámica…</span></li>
+ <li><span class="n">Firecrawl en proveedores permitidos + Poly Haven / ambientCG</span></li>
+ <li><span class="n">Cola de revisión humana: aprobar / descartar</span></li>
+ </ul></li>
+<li><span class="n s6"><b>Reglas del oficio</b></span>
+ <ul class="t">
+ <li><span class="n">Dictar reglas: "toda campana lleva ducto"…</span></li>
+ <li><span class="n">Las usan levantamiento y control de calidad</span></li>
+ </ul></li>
+<li><span class="n s3"><b>Panel de avance</b></span>
+ <ul class="t">
+ <li><span class="n">Ejemplos por gesto · % de acierto · qué falta enseñar</span></li>
+ </ul></li>
+</ul></div>
+</div></body></html>
