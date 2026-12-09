@@ -60,7 +60,11 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
   el ángulo 0/45/90° queda exacto. Un muro cuyo ancla existente del plano está fuera de la rejilla de 10 mm NO se
   emite: la propuesta pasa a nota con `adjust_error.code = ADJUST_OFF_GRID`. Los muros que se pegan a un extremo del
   mismo lote se anclan a él. Lo que sí es cierto: todo extremo de muro emitido está en la rejilla de 10 mm; lo que
-  no está en la rejilla se rechaza, no se redondea en silencio.
+  no está en la rejilla se rechaza.
+  Precisión: solo el ancla existente fuera de rejilla se rechaza (ADJUST_OFF_GRID). Un extremo nuevo que no
+  queda alineado a 0/45/90° se redondea a la rejilla de 10 mm sin aviso (`alignSegment` y `roundPt` en
+  `adjust.ts`). **Decisión pendiente del dueño:** rechazar también esos extremos no alineables en vez de
+  redondearlos. No se cambió en esta ronda.
 - Ajuste sin validar: ningún fallo del ajuste vuelve a operaciones crudas. Si el ajuste no valida, la propuesta
   pasa a nota con `adjust_error.code = ADJUST_FAILED` y el mensaje de plan-core. En opciones de pregunta, la opción
   que no ajusta se descarta.
@@ -85,7 +89,7 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 ## Bloqueante de despliegue: costos que no quedaron en el libro
 
 - Si el libro falla tras una llamada exitosa o fallida (modelo o voz), la respuesta es 500 COST_LEDGER_FAILED con
-  `original_code` cuando el proveedor lo dio, y se emite un log estructurado `cost_ledger_failed` con: request_id,
+  `original_code` cuando el proveedor lo dio (en voz, STT, `original_code` es siempre null), y se emite un log estructurado `cost_ledger_failed` con: request_id,
   provider, model, purpose, input_tokens, output_tokens, usd, original_code. El log nunca lleva el prompt, el audio
   ni la transcripción, ni datos personales.
 - Hasta que exista persistencia (W09), esos `usd` se conciliarán a mano desde el log. **Bloquea el despliegue**

@@ -36,3 +36,19 @@ describe("STT_USD_PER_MINUTE (configuración)", () => {
     expect(buildServices({ STT_USD_PER_MINUTE: "0.01" }).usdPerMinute).toBe(0.01);
   });
 });
+
+describe("configuración inválida al cargar servicios (respuesta controlada)", () => {
+  it("STT_USD_PER_MINUTE negativo → resultado CONFIG_INVALID, sin excepción", async () => {
+    const { toServicesResult } = await import("../lib/services");
+    const result = toServicesResult({ STT_USD_PER_MINUTE: "-1" });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe("CONFIG_INVALID");
+      expect(result.message).toMatch(/STT_USD_PER_MINUTE/);
+    }
+  });
+  it("configuración válida → ok con servicios", async () => {
+    const { toServicesResult } = await import("../lib/services");
+    expect(toServicesResult({}).ok).toBe(true);
+  });
+});

@@ -74,10 +74,24 @@ export function buildServices(env: Readonly<Record<string, string | undefined>>)
   return { auth: null, interpret, voice, ledger, usdPerMinute };
 }
 
-let cached: AppServices | null = null;
+export type ServicesResult =
+  { ok: true; services: AppServices } | { ok: false; code: "CONFIG_INVALID"; message: string };
+
+/** Versión sin excepciones: una configuración inválida es un resultado, no un throw en la ruta. */
+export function toServicesResult(
+  env: Readonly<Record<string, string | undefined>>,
+): ServicesResult {
+  try {
+    return { ok: true, services: buildServices(env) };
+  } catch (error) {
+    return { ok: false, code: "CONFIG_INVALID", message: (error as Error).message };
+  }
+}
+
+let cached: ServicesResult | null = null;
 
 /** Servicios de la aplicación (una sola instancia por proceso). */
-export function getServices(): AppServices {
-  cached ??= buildServices(process.env);
+export function getServicesResult(): ServicesResult {
+  cached ??= toServicesResult(process.env);
   return cached;
 }

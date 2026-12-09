@@ -191,4 +191,13 @@ describe("ancla exacta fuera de rejilla", () => {
     expect(out.failures).toEqual([expect.objectContaining({ code: "ADJUST_OFF_GRID", index: 0 })]);
     expect(out.ops[0]).toMatchObject({ op: "wall.add", b: { x: 15, y: 15 } });
   });
+
+  it("wall.add con b igual a un ancla en rejilla emite b exactamente igual al ancla", () => {
+    const out = adjustOpsChecked(
+      [{ op: "wall.add", a: { x: 0, y: 0 }, b: { x: 1000, y: 0 }, thickness: 150 }],
+      [{ x: 1000, y: 0 }],
+    );
+    expect(out.failures).toEqual([]);
+    expect(out.ops[0]).toMatchObject({ b: { x: 1000, y: 0 } });
+  });
 });
