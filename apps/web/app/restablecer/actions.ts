@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { hasPasswordSetupSession } from "../../lib/auth/recovery";
 import { passwordSchema } from "../../lib/projects/forms";
 import { createServerSupabase } from "../../lib/supabase/server";
 import type { AuthFormState } from "../ingresar/actions";
@@ -22,6 +23,9 @@ export async function setNewPassword(
   }
 
   const supabase = await createServerSupabase();
+  if (!(await hasPasswordSetupSession(supabase))) {
+    return { error: "El enlace ya no es válido. Pida uno nuevo." };
+  }
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
     return { error: "No pudimos cambiar la contraseña. Pida un enlace nuevo." };

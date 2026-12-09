@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { AuthCard } from "../../components/auth-card";
+import { hasPasswordSetupSession } from "../../lib/auth/recovery";
 import { createServerSupabase } from "../../lib/supabase/server";
 import { SetPasswordForm } from "./set-password-form";
 
@@ -14,7 +15,9 @@ export default async function ResetPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  const isSetupSession = user ? await hasPasswordSetupSession(supabase) : false;
+
+  if (!user || !isSetupSession) {
     return (
       <AuthCard title="Enlace vencido" description="El enlace ya no es válido.">
         <p className="text-sm">
