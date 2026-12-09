@@ -14,10 +14,12 @@ Lienzo del iPad (W12), visor 3D y API de interpretación llegan en paquetes post
 | `/auth/callback` | Enlaces de correo | Abre la sesión (PKCE o `token_hash`) |
 | `/proyectos` | Miembros | Lista de proyectos |
 | `/proyectos/nuevo` | Operador, admin | Crea proyecto en blanco, con imagen o con PDF de fondo |
-| `/proyectos/[id]/fondo` | Arquitecto, operador, admin | Sube el fondo a Storage (`sources`) |
-| `/proyectos/[id]/calibrar` | Operador, admin | Calibra la escala con dos puntos y la distancia real en mm |
+| `/proyectos/[id]/fondo` | Operador, admin | Sube el fondo a Storage (`sources`), tras autorizar en servidor |
+| `/proyectos/[id]/calibrar` | Operador, admin | Calibra la escala con dos puntos y la distancia real en mm (el servidor recalcula) |
 | `/admin/proyectos` | Admin | Todos los proyectos de la organización |
 | `/admin/usuarios` | Admin | Invita usuarios (correo) y cambia roles |
+
+Subir fondo y calibrar exigen lo mismo que actualizar el proyecto (RLS `project_update_operator`). El arquitecto puede subir a `sources` por W09, pero no actualizar `project`: queda como decisión pendiente en el PR.
 
 `proxy.ts` refresca la sesión y redirige a `/ingresar` cualquier ruta no pública.
 

@@ -2,9 +2,15 @@ import { randomBytes } from "node:crypto";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-import { E2E_ADMIN_EMAIL, E2E_OUTSIDER_EMAIL, E2E_VIEWER_EMAIL, SEED_ORG_ID } from "./accounts";
+import {
+  E2E_ADMIN_EMAIL,
+  E2E_ARCHITECT_EMAIL,
+  E2E_OUTSIDER_EMAIL,
+  E2E_VIEWER_EMAIL,
+  SEED_ORG_ID,
+} from "./accounts";
 
-type Role = "admin" | "viewer";
+type Role = "admin" | "viewer" | "architect";
 
 function isLocalUrl(url: string): boolean {
   const host = new URL(url).hostname;
@@ -52,15 +58,18 @@ export default async function globalSetup() {
   const passwords = {
     ADMIN: `e2e-${randomBytes(12).toString("hex")}`,
     VIEWER: `e2e-${randomBytes(12).toString("hex")}`,
+    ARCHITECT: `e2e-${randomBytes(12).toString("hex")}`,
     OUTSIDER: `e2e-${randomBytes(12).toString("hex")}`,
   } as const;
   process.env.E2E_ADMIN_PASSWORD = passwords.ADMIN;
   process.env.E2E_VIEWER_PASSWORD = passwords.VIEWER;
+  process.env.E2E_ARCHITECT_PASSWORD = passwords.ARCHITECT;
   process.env.E2E_OUTSIDER_PASSWORD = passwords.OUTSIDER;
 
   const members: Array<{ email: string; password: string; role: Role }> = [
     { email: E2E_ADMIN_EMAIL, password: passwords.ADMIN, role: "admin" },
     { email: E2E_VIEWER_EMAIL, password: passwords.VIEWER, role: "viewer" },
+    { email: E2E_ARCHITECT_EMAIL, password: passwords.ARCHITECT, role: "architect" },
   ];
   for (const member of members) {
     const userId = await ensureUser(admin, member.email, member.password);

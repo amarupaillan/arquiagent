@@ -55,4 +55,5 @@ export async function requireRole(roles: readonly Role[]): Promise<Member> {
 }
 
 export const CAN_EDIT_PROJECTS: readonly Role[] = ["operator", "admin"];
-export const CAN_UPLOAD_BACKGROUND: readonly Role[] = ["architect", "operator", "admin"];
+// Subir fondo y calibrar exigen lo mismo que actualizar el proyecto (RLS project_update_operator).
+// W09 permite a architect subir a `sources`, pero no actualizar `project`: ver PR, decisiones pendientes.

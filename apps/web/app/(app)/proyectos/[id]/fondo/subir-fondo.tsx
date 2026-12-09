@@ -7,12 +7,11 @@ import { Input } from "../../../../../components/ui/input";
 import { Label } from "../../../../../components/ui/label";
 import { pdfFirstPageSize } from "../../../../../lib/pdf-background";
 import {
-  backgroundObjectPath,
   BACKGROUND_MAX_BYTES,
   isAllowedBackgroundMime,
 } from "../../../../../lib/projects/storage-paths";
 import { createBrowserSupabase } from "../../../../../lib/supabase/browser";
-import { saveBackground } from "../../actions";
+import { prepareBackgroundUpload, saveBackground } from "../../actions";
 
 async function imageSize(file: File): Promise<{ width: number; height: number }> {
   const bitmap = await createImageBitmap(file);
@@ -23,7 +22,7 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
   }
 }
 
-export function SubirFondo({ projectId, orgId }: { projectId: string; orgId: string }) {
+export function SubirFondo({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -47,37 +46,46 @@ export function SubirFondo({ projectId, orgId }: { projectId: string; orgId: str
 
     setBusy(true);
     try {
+      // 1. El servidor autoriza y fija la ruta antes de tocar Storage.
+      const prepared = await prepareBackgroundUpload({
+        projectId,
+        fileName: file.name,
+        mime: file.type,
+        size: file.size,
+      });
+      if (prepared.error || !prepared.path) {
+        setError(prepared.error ?? "No pudimos preparar la subida.");
+        return;
+      }
+
       const size =
         file.type === "application/pdf"
           ? await pdfFirstPageSize(await file.arrayBuffer())
           : await imageSize(file);
 
-      const path = backgroundObjectPath({
-        orgId,
-        projectId,
-        fileName: file.name,
-        mime: file.type,
-        token: crypto.randomUUID().replace(/-/g, ""),
-      });
-
+      // 2. Subida con la sesión del usuario (RLS de Storage).
       const supabase = createBrowserSupabase();
       const { error: uploadError } = await supabase.storage
         .from("sources")
-        .upload(path, file, { contentType: file.type, upsert: false, cacheControl: "3600" });
+        .upload(prepared.path, file, {
+          contentType: file.type,
+          upsert: false,
+          cacheControl: "3600",
+        });
       if (uploadError) {
         setError("No pudimos subir el archivo. Revise su sesión e intente de nuevo.");
         return;
       }
 
+      // 3. El servidor confirma el objeto y registra el fondo. Si falla, muestra el error.
       const result = await saveBackground({
         projectId,
-        path,
+        path: prepared.path,
         name: file.name,
         mime: file.type,
         width: size.width,
         height: size.height,
       });
-      // Si todo fue bien, saveBackground redirige y no vuelve aquí.
       if (result?.error) setError(result.error);
     } catch {
       setError("No pudimos leer el archivo. Pruebe con otro.");

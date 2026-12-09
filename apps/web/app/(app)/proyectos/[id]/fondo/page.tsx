@@ -9,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "../../../../../components/ui/card";
-import { CAN_UPLOAD_BACKGROUND, requireMember } from "../../../../../lib/auth/session";
+import { CAN_EDIT_PROJECTS, requireMember } from "../../../../../lib/auth/session";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
 import { SubirFondo } from "./subir-fondo";
 
@@ -20,12 +20,12 @@ type Props = { params: Promise<{ id: string }> };
 export default async function BackgroundPage({ params }: Props) {
   const { id } = await params;
   const member = await requireMember();
-  if (!CAN_UPLOAD_BACKGROUND.includes(member.role)) redirect(`/proyectos/${id}`);
+  if (!CAN_EDIT_PROJECTS.includes(member.role)) redirect(`/proyectos/${id}`);
 
   const supabase = await createServerSupabase();
   const { data: project } = await supabase
     .from("project")
-    .select("id, name, org_id")
+    .select("id, name")
     .eq("id", id)
     .maybeSingle();
   if (!project) notFound();
@@ -40,7 +40,7 @@ export default async function BackgroundPage({ params }: Props) {
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <SubirFondo projectId={project.id} orgId={project.org_id} />
+        <SubirFondo projectId={project.id} />
         <Button asChild variant="ghost" size="sm" className="justify-self-start">
           <Link href={`/proyectos/${project.id}`}>Volver al proyecto</Link>
         </Button>

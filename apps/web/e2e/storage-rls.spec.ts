@@ -49,7 +49,7 @@ test("un lector no puede cambiar la escala de un proyecto", async () => {
     .select("id");
   // RLS filtra la fila: no hay filas actualizadas (puede venir o no un error).
   expect(data ?? []).toHaveLength(0);
-  expect(error === null || typeof error.message === "string").toBe(true);
+  expect(error).toBeNull();
 });
 
 test("quien no es miembro no ve proyectos ni archivos de la organización", async () => {

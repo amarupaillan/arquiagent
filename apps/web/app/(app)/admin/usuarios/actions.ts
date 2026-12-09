@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireRole } from "../../../../lib/auth/session";
 import { INVITE_ROLES, inviteSchema } from "../../../../lib/projects/forms";
+import { updatedExactlyOne } from "../../../../lib/projects/updates";
 import { createAdminSupabase } from "../../../../lib/supabase/admin";
 import { createServerSupabase } from "../../../../lib/supabase/server";
 import { siteOrigin } from "../../../../lib/site";
@@ -48,15 +49,18 @@ export async function inviteMember(
     }
   }
 
-  const { error } = await admin.from("membership").upsert(
-    {
-      org_id: member.orgId,
-      user_id: userId,
-      role: parsed.data.role,
-    },
-    { onConflict: "org_id,user_id" },
-  );
-  if (error) {
+  const { data, error } = await admin
+    .from("membership")
+    .upsert(
+      {
+        org_id: member.orgId,
+        user_id: userId,
+        role: parsed.data.role,
+      },
+      { onConflict: "org_id,user_id" },
+    )
+    .select("user_id");
+  if (error || !updatedExactlyOne(data)) {
     return { error: "No pudimos crear la membresía." };
   }
   return { message: "Invitación enviada y rol asignado." };

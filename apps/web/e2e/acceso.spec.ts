@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { E2E_ADMIN_EMAIL, E2E_VIEWER_EMAIL, e2ePassword } from "./accounts";
+import { E2E_ADMIN_EMAIL, E2E_ARCHITECT_EMAIL, E2E_VIEWER_EMAIL, e2ePassword } from "./accounts";
 
 async function login(page: import("@playwright/test").Page, email: string, password: string) {
   await page.goto("/ingresar");
@@ -46,4 +46,12 @@ test("solo lectura no ve crear proyecto ni administración", async ({ page }) =>
 
   await page.goto("/admin/usuarios");
   await expect(page).toHaveURL(/\/proyectos$/);
+});
+
+test("arquitecto no puede subir fondo: vuelve al proyecto sin formulario", async ({ page }) => {
+  await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
+  await expect(page).toHaveURL(/\/proyectos$/);
+  await page.goto("/proyectos/00000000-0000-4000-8000-000000000101/fondo");
+  await expect(page).toHaveURL(/\/proyectos\/00000000-0000-4000-8000-000000000101$/);
+  await expect(page.getByLabel("Archivo de fondo")).toHaveCount(0);
 });

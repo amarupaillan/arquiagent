@@ -2,7 +2,10 @@
 
 import { notFound, redirect } from "next/navigation";
 
-import { CAN_EDIT_PROJECTS, CAN_UPLOAD_BACKGROUND, requireRole } from "../../../lib/auth/session";
+import { CAN_EDIT_PROJECTS, requireRole } from "../../../lib/auth/session";
+import { planBackgroundUpload } from "../../../lib/projects/background-upload";
+import { updatedExactlyOne } from "../../../lib/projects/updates";
+import { randomUUID } from "node:crypto";
 import {
   backgroundSettingsSchema,
   calibrationSettingsSchema,
@@ -67,6 +70,36 @@ async function loadProjectSettings(projectId: string) {
   return { supabase, project, settings: readProjectSettings(project.settings) };
 }
 
+export type PrepareBackgroundInput = {
+  projectId: string;
+  fileName: string;
+  mime: string;
+  size: number;
+};
+
+export type PrepareBackgroundResult = { error?: string; path?: string };
+
+/**
+ * Paso 1 de la subida. Se autoriza ANTES de escribir en Storage: quien no puede actualizar el
+ * proyecto (RLS `project_update_operator`) no sube nada, así no quedan objetos huérfanos.
+ */
+export async function prepareBackgroundUpload(
+  input: PrepareBackgroundInput,
+): Promise<PrepareBackgroundResult> {
+  await requireRole(CAN_EDIT_PROJECTS);
+  const { project } = await loadProjectSettings(input.projectId);
+  const plan = planBackgroundUpload({
+    orgId: project.org_id,
+    projectId: project.id,
+    fileName: input.fileName,
+    mime: input.mime,
+    size: input.size,
+    token: randomUUID().replace(/-/g, ""),
+  });
+  if (!plan.ok) return { error: plan.error };
+  return { path: plan.path };
+}
+
 export type SaveBackgroundInput = {
   projectId: string;
   path: string;
@@ -78,7 +111,7 @@ export type SaveBackgroundInput = {
 
 /** Registra el fondo ya subido a Storage. Valida ruta, tipo y que el archivo exista. */
 export async function saveBackground(input: SaveBackgroundInput): Promise<ActionResult> {
-  await requireRole(CAN_UPLOAD_BACKGROUND);
+  await requireRole(CAN_EDIT_PROJECTS);
   const { supabase, project, settings } = await loadProjectSettings(input.projectId);
 
   if (!isPathInProject(input.path, project.org_id, project.id)) {
@@ -115,12 +148,15 @@ export async function saveBackground(input: SaveBackgroundInput): Promise<Action
   // Un fondo nuevo invalida la calibración anterior.
   const next: ProjectSettings = { ...settings, fondo: fondo.data };
   delete next.calibracion;
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("project")
     .update({ settings: toSettingsJson(next) })
-    .eq("id", project.id);
-  if (error) {
-    return { error: "No pudimos guardar el fondo." };
+    .eq("id", project.id)
+    .select("id");
+  if (error || !updatedExactlyOne(data)) {
+    return {
+      error: "No pudimos guardar el fondo. Revise que tenga permiso para editar el proyecto.",
+    };
   }
 
   redirect(`/proyectos/${project.id}/calibrar`);
@@ -161,12 +197,15 @@ export async function saveCalibration(input: SaveCalibrationInput): Promise<Acti
     return { error: "La calibración no es válida." };
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("project")
     .update({ settings: toSettingsJson({ ...settings, calibracion: calibration.data }) })
-    .eq("id", project.id);
-  if (error) {
-    return { error: "No pudimos guardar la escala." };
+    .eq("id", project.id)
+    .select("id");
+  if (error || !updatedExactlyOne(data)) {
+    return {
+      error: "No pudimos guardar la escala. Revise que tenga permiso para editar el proyecto.",
+    };
   }
 
   redirect(`/proyectos/${project.id}`);

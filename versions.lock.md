@@ -82,7 +82,7 @@ Fecha de consulta: 2026-12-09. Versiones exactas en `apps/web/package.json` (`--
 | pdfjs-dist | 6.5.438 | Render de la primera página de un PDF de fondo en el navegador |
 | tailwindcss | 4.3.5 | Estilos (dev) |
 | @tailwindcss/postcss | 4.3.5 | Plugin de PostCSS (dev) |
-| @playwright/test | 1.66.0 | Pruebas E2E (dev). Ver nota de `minimumReleaseAgeExclude` |
+| @playwright/test | 1.65.2 (publicado 2026-12-01) | Pruebas E2E (dev). Misma versión en `apps/web/package.json` y `pnpm-lock.yaml` |
 
 CI (`.github/workflows/ci.yml`, job `e2e`):
 
@@ -93,8 +93,9 @@ CI (`.github/workflows/ci.yml`, job `e2e`):
 | actions/upload-artifact | v7.0.2 · `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | Reporte de Playwright si falla |
 
 Notas:
-- `pnpm-workspace.yaml` tiene `minimumReleaseAgeExclude` para `@playwright/test`, `playwright` y `playwright-core` 1.66.0. pnpm lo agregó porque la versión es muy reciente. **Decisión pendiente del dueño**: aceptar la excepción o esperar a una versión más antigua.
-- Supabase local no corre en este equipo (sin Docker). Las pruebas E2E se verifican en CI.
+- Playwright 1.66.0 (publicado 2026-12-10) queda dentro de la ventana de antigüedad mínima de pnpm de `main`; se fijó 1.65.2 en vez de pedir excepción. `pnpm-workspace.yaml` no tiene excepciones de Playwright.
+- Supabase local no corre en este equipo (sin Docker). Las pruebas E2E solo se verifican en CI.
+- uv (`pyproject.toml` raíz): `exclude-newer = "7 days"` con excepciones `ruff` y `datamodel-code-generator`, que son versiones fijadas de dev publicadas dentro de la ventana.
 ## W10 (ops-schema y plan-core)
 
 Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`. Verificadas con `npm view` y el índice de PyPI.
