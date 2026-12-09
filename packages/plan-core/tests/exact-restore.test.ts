@@ -2,11 +2,10 @@ import type { Op } from "@arquiagent/ops-schema";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { applyInternal } from "../src/apply.ts";
 import { apply, canonicalJson, type Doc, emptyDoc, invert } from "../src/index.ts";
 import { build, pt } from "./helpers.ts";
 
-/** apply + invert + applyInternal: el resultado debe ser el documento original, byte a byte. */
+/** apply + invert + apply(token): el resultado debe ser el documento original, byte a byte. */
 function expectExactRoundTrip(doc: Doc, ops: Op[]): Doc {
   const applied = apply(doc, ops);
   expect(applied.ok).toBe(true);
@@ -14,7 +13,7 @@ function expectExactRoundTrip(doc: Doc, ops: Op[]): Doc {
   const inverse = invert(doc, ops);
   expect(inverse.ok).toBe(true);
   if (!inverse.ok) throw new Error(inverse.error.message);
-  const restored = applyInternal(applied.value, inverse.value);
+  const restored = apply(applied.value, inverse.value);
   expect(restored.ok).toBe(true);
   if (!restored.ok) throw new Error(restored.error.message);
   expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
@@ -132,16 +131,6 @@ describe("política de seq", () => {
     ]);
     expect(restored.seq).toEqual({});
   });
-
-  it("la API pública rechaza seq.restore", () => {
-    const result = apply(emptyDoc(), [{ op: "seq.restore", counters: null } as unknown as Op]);
-    expect(result.ok).toBe(false);
-  });
-
-  it("applyInternal rechaza un prefijo de contador fuera del conjunto cerrado", () => {
-    const result = applyInternal(emptyDoc(), [{ op: "seq.restore", counters: { zz: 1 } } as never]);
-    expect(result.ok).toBe(false);
-  });
 });
 
 describe("propiedad: inversa exacta con snap (ids automáticos)", () => {
@@ -198,7 +187,7 @@ describe("propiedad: inversa exacta con snap (ids automáticos)", () => {
           const inverse = invert(doc, [op]);
           expect(inverse.ok).toBe(true);
           if (!inverse.ok) return false;
-          const restored = applyInternal(result.value, inverse.value);
+          const restored = apply(result.value, inverse.value);
           expect(restored.ok).toBe(true);
           if (!restored.ok) return false;
           expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { Op } from "@arquiagent/ops-schema";
 import { apply, invert } from "../src/index.ts";
-import { applyInternal } from "../src/apply.ts";
 import { canonicalJson, type Doc, emptyDoc } from "../src/index.ts";
 import { build, corridorDoc, pt, squareDoc } from "./helpers.ts";
 
@@ -12,7 +11,7 @@ function assertRoundTrip(doc: Doc, ops: Op[]): void {
   if (!applied.ok) throw new Error(`apply falló: ${applied.error.message}`);
   const inverse = invert(doc, ops);
   if (!inverse.ok) throw new Error(`invert falló: ${inverse.error.message}`);
-  const restored = applyInternal(applied.value, inverse.value);
+  const restored = apply(applied.value, inverse.value);
   if (!restored.ok) throw new Error(`la inversa no se aplica: ${restored.error.message}`);
   expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
 }
@@ -174,7 +173,7 @@ describe("invert: propiedades adicionales", () => {
     const inverse = invert(doc, [op]);
     expect(inverse.ok).toBe(true);
     if (!inverse.ok) return;
-    const undone = applyInternal(added, inverse.value);
+    const undone = apply(added, inverse.value);
     expect(undone.ok).toBe(true);
     if (!undone.ok) return;
     expect(canonicalJson(undone.value)).toBe(canonicalJson(doc));
@@ -183,23 +182,17 @@ describe("invert: propiedades adicionales", () => {
   });
 
   it("un lote vacío produce un lote inverso vacío", () => {
-    expect(invert(corridorDoc(), [])).toEqual({ ok: true, value: [] });
+    const doc = corridorDoc();
+    const token = invert(doc, []);
+    expect(token.ok).toBe(true);
+    if (!token.ok) return;
+    const restored = apply(doc, token.value);
+    expect(restored.ok).toBe(true);
+    if (restored.ok) expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
   });
 
   it("propaga el error si las operaciones no se pueden aplicar", () => {
     const result = invert(corridorDoc(), [{ op: "wall.delete", id: "wX" }]);
     expect(result.ok).toBe(false);
-  });
-
-  it("la inversa solo usa nombres de operación del contrato", () => {
-    const inverse = invert(corridorDoc(), [{ op: "wall.move", id: "w1", delta: { x: 0, y: 100 } }]);
-    expect(inverse.ok).toBe(true);
-    if (inverse.ok) {
-      for (const op of inverse.value) {
-        expect(op.op).toMatch(
-          /^(wall|opening|soffit|equipment|dim|note)\.(add|delete|set|move|place|remove|mark_demolish)$|^seq\.restore$/,
-        );
-      }
-    }
   });
 });

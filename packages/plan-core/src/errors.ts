@@ -11,7 +11,8 @@ export type PlanErrorCode =
   | "SOFFIT_DEGENERATE"
   | "DIM_DEGENERATE"
   | "DIM_REF_FIXED"
-  | "DIM_CANNOT_CLOSE";
+  | "DIM_CANNOT_CLOSE"
+  | "UNDO_STALE";
 
 export interface PlanError {
   code: PlanErrorCode;

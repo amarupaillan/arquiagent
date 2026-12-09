@@ -2,7 +2,6 @@ import type { Op } from "@arquiagent/ops-schema";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { applyInternal } from "../src/apply.ts";
 import {
   apply,
   canonicalJson,
@@ -116,7 +115,7 @@ describe("propiedades: apply + invert sobre muros y vanos", () => {
           const inverse = invert(before, [op]);
           expect(inverse.ok).toBe(true);
           if (!inverse.ok) return false;
-          const restored = applyInternal(after, inverse.value);
+          const restored = apply(after, inverse.value);
           expect(restored.ok).toBe(true);
           if (!restored.ok) return false;
           expect(canonicalJson(restored.value)).toBe(canonicalJson(before));

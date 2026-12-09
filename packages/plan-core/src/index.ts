@@ -15,6 +15,7 @@ export {
 } from "./defaults.ts";
 export { type PlanError, type PlanErrorCode, type Result } from "./errors.ts";
 export { invert } from "./invert.ts";
+export type { UndoToken } from "./undo.ts";
 export { detectRooms, type DetectedRoom, type DetectRoomsOptions } from "./rooms.ts";
 export { render } from "./render.ts";
 export { resolveRef } from "./refs.ts";

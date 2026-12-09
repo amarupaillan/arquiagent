@@ -7,7 +7,7 @@ Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de ve
 | Función | Qué hace |
 |---|---|
 | `apply(doc, ops, options?) → Result<Doc>` | Aplica un lote de operaciones. Puro, atómico, valida cada operación. |
-| `invert(before, ops, options?) → Result<Op[]>` | Operaciones que deshacen `ops` aplicadas sobre `before`. |
+| `invert(before, ops, options?) → Result<UndoToken>` | Token opaco que deshace `ops` aplicadas sobre `before` (se usa con `apply(doc, token)`). |
 | `validate(doc, options?) → ValidationWarning[]` | Advertencias deterministas. No modifica el documento. |
 | `detectRooms(doc, options?) → DetectedRoom[]` | Recintos derivados de los muros (no se guardan). |
 | `render(doc) → string` | SVG por capas: calco, muros, vanos, cenefas, equipos, cotas, notas. |
@@ -17,34 +17,40 @@ Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de ve
 
 ## Decisiones de diseño
 
-### Firma de `invert`
+### Deshacer: `invert` y el `UndoToken`
 
-A3 escribe `invert(ops)`. Para deshacer `wall.delete` o `wall.set` hace falta el estado anterior, así que la firma es `invert(before, ops, options?)`. Devuelve `Result<Op[]>` (no lanza) porque `ops` puede ser inválido.
+**Firma pública.** `invert(before, ops, options?) → Result<UndoToken>` y `apply(doc, ops | token, options?) → Result<Doc>` (dos overloads). A3 escribe `invert(ops)`; la firma incluye `before` porque deshacer un `wall.delete` o un `wall.set` necesita el estado anterior. Devuelve `Result` (no lanza) porque `ops` puede ser inválido. El borrador original proponía devolver el token directamente; se mantiene `Result` para no lanzar por entradas inválidas.
 
-**Cómo se calcula.** En vez de invertir cada operación, `invert` aplica `ops` a `before` y compara entidad por entidad:
+**Uso del consumidor (solo la API pública):**
 
-1. Se conserva una entidad si es idéntica en ambos estados. Un vano se conserva solo si también se conserva su muro; una cota solo si se conservan los elementos a los que apunta.
-2. Se emiten `*.delete` / `*.remove` para lo que no se conserva (cotas, vanos, muros, equipos, cenefas, notas).
-3. Se emiten `*.add` / `equipment.place` con el **mismo id** y los valores de `before` para lo que falta, en orden de dependencias (muros, vanos, equipos, cenefas, notas, cotas).
+```ts
+const after = apply(doc, ops);                   // Result<Doc>
+const undo = invert(doc, ops);                   // Result<UndoToken>
+const restored = apply(after.value, undo.value); // Result<Doc>, igual a doc
+```
 
-4. Si cambió el contador de ids, lo restaura con una operación **interna** `seq.restore` (presencia y valor exactos).
+**El token es opaco y no es una operación.** Es un valor local de plan-core. No tiene forma JSON, no tiene constructor público y no se puede leer ni serializar. Solo `invert` lo crea. AGENTS.md exige que las operaciones nuevas vayan primero al esquema de `ops-schema`; el token **no** es una operación del plano: no lo emite ni lo consume la IA, no entra en `Op`, `OP_NAMES`, JSON Schema ni `models.py`. `apply(doc, token)` no genera ni ejecuta operaciones: escribe el estado previo guardado.
 
-**Mecanismo (snapshot por id, sin delta negado).** `invert` no invierte las operaciones una a una ni calcula desplazamientos inversos. Compara cada entidad de `before` con su estado tras `apply`. Toda entidad que cambió por snap, por arrastre o por cualquier otra causa se borra y se vuelve a crear **con su id y su estado previo exactos**. La creación con id explícito no aplica unión, así que la restauración no vuelve a disparar snap. Las cotas y los vanos que referencian entidades afectadas también se restauran. Así, mover +d y luego −d (o cualquier secuencia) se deshace exactamente.
+**Mecanismo: snapshot por id.** `invert` aplica `ops` a `before` y compara cada entidad de `before` con la de `apply(before, ops)`. Cada entidad que cambió (por snap, arrastre, referencia, creación o borrado) guarda su estado previo exacto. El token también guarda el estado previo de `seq` y la huella del documento posterior. Al deshacer se escriben esos estados tal cual: no se dispara snap, no se valida de nuevo y no se invierte ninguna operación (no hay delta negado). Por eso una cota de extremos iguales que ya estaba en el documento vuelve sin error al deshacer su borrado.
 
-Por eso `apply(applyInternal(doc, ops), …)` cumple `apply(applyInternal(doc, ops), invert(doc, ops)) == doc` **byte a byte** (`canonicalJson`, incluido `seq`). Es la propiedad de A3 (línea 150) y la prueban los tests por tipo, los casos de `exact-restore.test.ts` y las propiedades aleatorias. Deshacer y rehacer un `wall.add` sin id da el mismo id (`w1`).
+**Regla de ligadura (UNDO_STALE).** El token queda atado al documento posterior que vio `invert`. Guarda la huella canónica de ese documento (incluido `seq`). `apply(d, token)` falla con `UNDO_STALE` si `d` no coincide exactamente con ese estado; en ese caso no toca nada. Así no se restaura sobre un documento ajeno ni sobre uno que cambió después. El token se puede aplicar varias veces sobre ese mismo estado posterior, con el mismo resultado.
 
-**Operación interna `seq.restore` (decisión pendiente del dueño).** Es necesaria porque ninguna operación de A3 puede fijar el contador de ids. Vive en `src/internal.ts`, **no** está en `@arquiagent/ops-schema`, ni en `Op`, ni en `OP_NAMES`, ni en el JSON Schema que ve la IA, ni en `models.py`. La rechaza `apply`. Solo la acepta `applyInternal`, que no se exporta desde el índice del paquete. Solo la emite `invert`, y los prefijos son el conjunto cerrado `w, o, s, e, d, n`. Queda como desviación pendiente de confirmación del dueño; no está registrada en `docs/DECISIONS.md`.
+**Qué cubre el snapshot.** Muros (incluidos los vecinos cuyos extremos se movieron o se unieron), vanos, cotas, cenefas, equipos, notas y calcos. Sin cast, el consumidor no puede construir un token; en tiempo de ejecución, un valor que no es token ni lista de operaciones falla con `INVALID_OP`.
 
-**Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan solo las siete colecciones de entidades (sin `seq`). Dos documentos con las mismas entidades son el mismo plano aunque su contador difiera.
+**Igualdad exacta (A3, línea 150).** Tras `apply(doc, ops)` y `apply(after, invert(doc, ops))`, el resultado es igual a `doc` byte a byte (`canonicalJson` del documento completo, incluido `seq`). Lo prueban `public-api.test.ts`, `exact-restore.test.ts`, `invert.test.ts` y la propiedad aleatoria con semilla fija.
 
-**Política de `seq`:** es opcional y se conserva tal cual. No se crea salvo al asignar un id automático. `cloneDoc` no normaliza la forma: un documento sin `seq` sigue sin `seq` tras `apply`, y `invert` restaura su ausencia exacta. Un documento con `seq` (aunque sea `{}`) vuelve con el mismo `seq`.
+**Política de `seq`:** es opcional y se conserva tal cual, sin normalizar la forma. Un documento sin `seq` vuelve sin `seq` tras deshacer; con `seq` (aunque sea `{}`) vuelve con el mismo valor. Los contadores solo se crean al asignar un id automático. Prefijos cerrados: `w`, `o`, `s`, `e`, `d`, `n`.
+
+**Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan solo las siete colecciones de entidades (sin `seq`).
+
+**Ya no hay operación interna.** La versión anterior restauraba el contador con una operación interna `seq.restore`. Se retiró: el snapshot restaura `seq` directamente, así que no queda ninguna desviación pendiente por ese motivo.
 
 ### Unión de extremos (snap)
 
 - Tolerancia por defecto **20 mm** (`snapToleranceMm`).
 - En `wall.add` y `wall.move`: cada extremo nuevo se mueve al extremo ajeno más cercano dentro de la tolerancia. En empate gana el primero en orden de id (luego `a` antes que `b`). Solo se unen extremos entre sí; no hay unión a mitad de muro.
 - En `wall.move`: los extremos de otros muros que estaban a menos de la tolerancia de un extremo original se mueven con él. Los candidatos a unión excluyen esos extremos arrastrados.
-- Con **id explícito** no se aplica unión. Es una restauración exacta, que usa `invert`. Una operación nueva sin `id` sí se une.
+- Con **id explícito** no se aplica unión. Una operación nueva sin `id` sí se une.
 - **wall.move:** los extremos de otros muros que estaban a menos de la tolerancia de un extremo original se desplazan con el **mismo desplazamiento** de ese extremo (no se fijan a su posición). Así mover +d y luego −d es identidad. Un desplazamiento de cero no hace nada (retorno temprano).
 - **dim.set con el valor actual:** si la distancia ya es `value` (|actual − value| < EPS), no se mueve nada, aunque los extremos estén unidos.
 - **Uniones en L:** cubiertas por la unión de extremos. **Uniones en T: no resueltas en W10** (un muro que termina sobre el centro de otro no crea nodo). Quedan para una etapa posterior; `detectRooms` no cierra recintos en T.
@@ -82,7 +88,7 @@ Se dibujan con trazos en `render` (`stroke-dasharray`). No se exportan a 3D (el 
 
 ### Ids y determinismo
 
-Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]` (prefijos cerrados `w`, `o`, `s`, `e`, `d`, `n`). Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Solo `invert` lo rebobina, al deshacer. La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
+Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]` (prefijos cerrados `w`, `o`, `s`, `e`, `d`, `n`). Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Al deshacer, el token restaura el contador previo (`seq`). La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
 
 ## Validación (`validate`)
 

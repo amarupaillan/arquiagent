@@ -19,14 +19,12 @@ Las 15 de A3, más `soffit.delete`, `dim.delete` y `note.delete` (ver desviacion
 
 ### Desviaciones de A3 (para revisión)
 
-A3 pide "exactamente estas operaciones". W10 necesitó cambiar cuatro cosas para que `invert` pueda deshacer cada operación:
+A3 pide "exactamente estas operaciones". W10 necesitó cambiar tres cosas para que `invert` pueda deshacer cada operación:
 
 1. **Tres operaciones de borrado nuevas: `soffit.delete`, `dim.delete` y `note.delete`.** Sin ellas no hay inversa de `soffit.add`, `dim.add` ni `note.add`, y el criterio de aceptación ("`apply` seguido de `invert` devuelve el documento original, para cada operación") no se cumple.
 2. **`id` opcional en las operaciones de creación** (`wall.add`, `opening.add`, `soffit.add`, `equipment.place`, `dim.add`, `note.add`). Sin `id`, `apply` asigna `prefijo + (contador + 1)`, por ejemplo `w1`, `w2`; el contador no se reutiliza hacia adelante. Con `id` la entidad se crea con ese identificador exacto: así la inversa restaura lo borrado con el mismo id.
 3. **Campos opcionales en la creación:** `offset` y `value_override` en `dim.add`, `stroke_ids` en `note.add`, `footprint` en `equipment.place`.
-4. Ya no hay desviación en este paquete: la operación interna de restauración de contadores (`seq.restore`) vive en `packages/plan-core/src/internal.ts`, fuera del contrato público. Su necesidad y su estado pendiente están en `packages/plan-core/README.md`.
-
-Para revisión del dueño (no resueltas): las desviaciones 1 a 3, la operación interna `seq.restore` de plan-core, `Underlay.size` (`{w,h}` en mm, fuera de la tabla de A3) y la exclusión de muros `demolish` en el contorno de recintos (decisión de producto pendiente).
+Para revisión del dueño (no resueltas): las desviaciones 1 a 3, `Underlay.size` (`{w,h}` en mm, fuera de la tabla de A3) y la exclusión de muros `demolish` en el contorno de recintos (decisión de producto pendiente).
 
 La decisión queda registrada aquí y no en `docs/DECISIONS.md` (solo lectura para W10). Conviene que el dueño la confirme y, si la acepta, la registre como D-nueva.
 
