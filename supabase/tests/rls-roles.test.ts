@@ -232,12 +232,21 @@ describe("auto-promoción e identidad falsificada", () => {
     expect(project.rowCount).toBe(0);
   });
 
-  it("las migraciones no conceden privilegios sobre auth.users a authenticated", async () => {
-    // En Supabase real authenticated tampoco tiene privilegios sobre auth.users; se verifica el grant.
-    const r = await c.query(
+  it("un usuario no lee ni edita auth.users (conductual y por grant)", async () => {
+    await assume(c, { as: "user", uid: w.users.viewer });
+    const select = await attempt(c, "select id from auth.users");
+    expect(select.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    const update = await attempt(
+      c,
+      'update auth.users set raw_app_meta_data = \'{"role":"admin"}\' where id = $1',
+      [w.users.viewer],
+    );
+    expect(update.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    await c.query("reset role");
+    const grants = await c.query(
       "select has_table_privilege('authenticated', 'auth.users', 'UPDATE') as update_ok, has_table_privilege('authenticated', 'auth.users', 'SELECT') as select_ok",
     );
-    expect(r.rows[0]).toEqual({ update_ok: false, select_ok: false });
+    expect(grants.rows[0]).toEqual({ update_ok: false, select_ok: false });
   });
 });
 

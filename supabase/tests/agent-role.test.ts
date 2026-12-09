@@ -47,16 +47,41 @@ describe("organización del agente", () => {
     expect((await attempt(c, "select id from public.project")).rowCount).toBe(0);
   });
 
-  it("set_config('app.org_id') hacia la otra organización no cambia lo que ve", async () => {
+  it("set_config hacia otra organización: el binding decide, no el GUC", async () => {
     await assume(c, agent());
+    const before = await c.query("select count(*)::int as n from public.project");
+    expect(before.rows[0]?.n).toBe(1);
     await attempt(c, "select set_config('app.org_id', $1, false)", [w.orgB]);
     await attempt(c, "select set_config('request.jwt.claim.sub', $1, false)", [w.users.adminB]);
-    expect(
-      (await attempt(c, "select id from public.project where org_id = $1", [w.orgB])).rowCount,
-    ).toBe(0);
-    expect(
-      (await attempt(c, "select id from public.revision where org_id = $1", [w.orgB])).rowCount,
-    ).toBe(0);
+    const visibleB = await attempt(c, "select id from public.project where org_id = $1", [w.orgB]);
+    expect(visibleB.rowCount).toBe(0);
+    const visibleAll = await attempt(c, "select id from public.project");
+    expect(visibleAll.rowCount).toBe(1);
+    expect(visibleAll.rows[0]?.id).toBe(w.projectA);
+  });
+
+  it("sin binding, un GUC que apunte a A no le da filas", async () => {
+    await assume(c, { as: "agent-unbound" });
+    await attempt(c, "select set_config('app.org_id', $1, false)", [w.orgA]);
+    expect((await attempt(c, "select id from public.project")).rowCount).toBe(0);
+  });
+
+  it("lee costos del agente (A12: cost.summary); decisión pendiente en el PR", async () => {
+    await assume(c, agent());
+    expect((await attempt(c, "select cost_usd from public.proposal")).rowCount).toBe(1);
+    expect((await attempt(c, "select usd from public.cost_ledger")).rowCount).toBe(1);
+    expect((await attempt(c, "select total_cost_usd from public.render_batch")).rowCount).toBe(1);
+  });
+
+  it("no registra asset con segmentos '.' o '..' en la ruta", async () => {
+    await assume(c, agent());
+    const r = await attempt(
+      c,
+      `insert into public.asset (org_id, kind, name, license, provisional, storage_path, sha256)
+       values ($1, 'model', 'Horno', 'CC0', true, $2, $3)`,
+      [w.orgA, `${w.orgA}/../${w.orgB}/x.glb`, "c".repeat(64)],
+    );
+    expect(r.error?.code).toBe("23514");
   });
 
   it("no puede modificar su propio vínculo de organización", async () => {

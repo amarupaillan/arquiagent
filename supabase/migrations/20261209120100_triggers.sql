@@ -110,21 +110,20 @@ begin
         using errcode = '42501';
     end if;
 
-    -- Licencia obligatoria: toda referencia a un asset dentro del documento de una escena
-    -- debe resolver a un asset de la misma organización con licencia. Cubre nodes[].asset_id
-    -- y cualquier cadena "asset:<uuid>" (materials, world, etc.). Lo que no es uuid falla
-    -- (cerrado). El formato "asset:tex_41" de PLAN A9 aún no tiene resolución: ver PR.
+    -- Licencia obligatoria: toda cadena del documento que mencione "asset:" (sin importar
+    -- mayúsculas, espacios o separadores) y todo nodes[].asset_id deben resolver a un uuid de un
+    -- asset de la misma organización con licencia. Lo que no resuelve a uuid falla (cerrado).
+    -- El formato "asset:tex_41" de PLAN A9 no resuelve: ver decisiones pendientes del PR.
     if old.kind = 'scene' then
       for v_ref in
         select v #>> '{}' from jsonb_path_query(new.doc, 'lax $.**') as v
-        where jsonb_typeof(v) = 'string' and (v #>> '{}') like 'asset:%'
+        where jsonb_typeof(v) = 'string' and (v #>> '{}') ~* 'asset\s*:'
         union all
         select v #>> '{}' from jsonb_path_query(new.doc, 'lax $.**.asset_id') as v
       loop
-        v_asset_id := case
-          when v_ref like 'asset:%' then substring(v_ref from 7)::uuid
-          else v_ref::uuid
-        end;
+        v_asset_id := btrim(
+          coalesce(substring(v_ref from '(?i)asset\s*:\s*(.*)$'), v_ref)
+        )::uuid;
         if v_asset_id is null or not exists (
           select 1 from public.asset a
           where a.id = v_asset_id and a.org_id = old.org_id and length(btrim(a.license)) > 0

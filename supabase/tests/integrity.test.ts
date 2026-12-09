@@ -322,6 +322,43 @@ describe("licencia obligatoria en escenas", () => {
       [w.orgA, w.projectA, JSON.stringify({ plan: w.planB }), w.users.admin],
     );
     expect(r.error?.code).toBe("42501");
+    expect(r.error?.message).toMatch(
+      /based_on\.plan = .* no es una revisión de la misma organización y proyecto/,
+    );
+  });
+
+  it("based_on: un tipo que no es plan, survey ni scene se rechaza", async () => {
+    const r = await attempt(
+      c,
+      `insert into public.revision (org_id, project_id, kind, seq, based_on, doc, created_by)
+       values ($1, $2, 'scene', 78, $3::jsonb, '{}', $4)`,
+      [w.orgA, w.projectA, JSON.stringify({ render: w.plan1 }), w.users.admin],
+    );
+    expect(r.error?.code).toBe("23514");
+    expect(r.error?.message).toMatch(/tipo render no válido/);
+  });
+
+  it.each([
+    ["ASSET mayúscula en materials", (b: string) => ({ materials: { floor: `ASSET:${b}` } })],
+    ["espacio inicial en materials", (b: string) => ({ materials: { floor: ` asset:${b}` } })],
+    ["Asset mixto en world", (b: string) => ({ world: { hdri: `Asset : ${b}` } })],
+  ])("materials/world con referencia a otra organización falla: %s", async (_label, make) => {
+    const scene = await sceneWith({ nodes: [], ...make(w.assetB) });
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
+      scene,
+    ]);
+    expect(r.error?.message).toMatch(/sin registro o sin licencia/);
+  });
+
+  it("una referencia con mayúsculas a un asset propio pasa", async () => {
+    const scene = await sceneWith({ nodes: [], materials: { floor: `ASSET:${w.assetA}` } });
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
+      scene,
+    ]);
+    expect(r.error).toBeUndefined();
+    expect(r.rowCount).toBe(1);
   });
 });
 

@@ -171,7 +171,10 @@ create table asset (
   check (length(btrim(license)) > 0),
   check (sha256 ~ '^[0-9a-f]{64}$'),
   -- La ruta del archivo empieza por la organización del asset (evita cruce entre organizaciones).
-  check (storage_path like org_id::text || '/%')
+  check (
+    storage_path ~ ('^' || org_id::text || '/([^/]+/)*[^/]+$')
+    and storage_path !~ '(^|/)\.\.?(/|$)'
+  )
 );
 
 create index asset_org_kind_idx on asset (org_id, kind);
