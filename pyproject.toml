@@ -1,3 +1,9 @@
+[tool.uv]
+exclude-newer = "7 days"
+# Exenciones puntuales (AGENTS.md, política de antigüedad): versiones fijadas por el proyecto
+# publicadas dentro de la ventana de 7 días.
+exclude-newer-package = { datamodel-code-generator = false, ruff = false, psycopg = false, psycopg-binary = false }
+
 [tool.uv.workspace]
 members = [
     "packages/ops-schema/python",

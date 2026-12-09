@@ -113,3 +113,15 @@ Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en http
 | claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
 | claude-sonnet-5-5 | 2,00 | 10,00 |
 | claude-opus-5-5 | 4,00 | 20,00 |
+
+## arquiagent-mcp (W17)
+
+Fecha de consulta: 2026-12-09. Versiones exactas; publicadas hace más de 7 días (`exclude-newer`).
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| mcp (Python SDK) | 2.3.0 (publicada 2026-10-02) | `services/arquiagent-mcp/pyproject.toml` | `MCPServer` (la API `mcp.server.fastmcp` es de la 1.x). Sin dependencia de OAuth: el token lo valida un middleware propio |
+| psycopg[binary] | 3.3.10 | `services/arquiagent-mcp/pyproject.toml` | Igual que W15 |
+| starlette, uvicorn, anyio, … | según `uv.lock` | transitivas de `mcp` | Sin fijar a mano |
+
+Política `exclude-newer` (raíz `pyproject.toml`, `[tool.uv]`): `exclude-newer = "7 days"` con exenciones puntuales porque el workspace fija versiones más nuevas que la ventana: `datamodel-code-generator` (0.111.0), `ruff` (0.17.7), `psycopg` y `psycopg-binary` (3.3.10). Efecto colateral en el lock: `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1 (transitivas de dev). Revisar al actualizar.
