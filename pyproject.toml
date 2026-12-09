@@ -1,3 +1,8 @@
+[tool.uv]
+exclude-newer = "7 days"
+# Fijadas a versión exacta en main antes de la regla de 7 días: eximidas puntualmente.
+exclude-newer-package = { datamodel-code-generator = false, psycopg = false, psycopg-binary = false, ruff = false }
+
 [tool.uv.workspace]
 members = [
     "packages/ops-schema/python",
@@ -34,6 +39,24 @@ mypy_path = [
     "services/model-worker/src",
     "services/raven-bridge/src",
 ]
+
+# PyMuPDF no trae tipos: sus llamadas se aíslan en cad_worker.pdf_import y en las pruebas de PDF.
+[[tool.mypy.overrides]]
+module = [
+  "cad_worker.pdf_import",
+  "cad_worker.pdf_import.*",
+  "tests.pdf_fixtures",
+  "tests.test_pdf_geometry",
+  "tests.test_pdf_handler",
+  "tests.test_pdf_import",
+  "tests.test_pdf_scale",
+]
+disallow_untyped_calls = false
+
+# Shapely 2 no trae stubs en el registro fijado; se usa solo en pdf_import/geometry.py.
+[[tool.mypy.overrides]]
+module = ["shapely", "shapely.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["services", "packages/ops-schema/python/tests"]
