@@ -92,3 +92,5 @@ Pendientes y preguntas abiertas: `docs/DECISIONS.md`.
 - `docs/RENDER_GPU.md`: sistema de render en GPU en la nube (lotes, costos, proveedores).
 - `docs/ROADMAP.md`: pruebas técnicas (spikes) y hitos con criterios de aceptación.
 - `docs/DECISIONS.md`: registro de decisiones y preguntas abiertas.
+- `docs/SECURITY.md`: plan de seguridad del piloto.
+- `docs/LEARNINGS.md`: errores repetidos y reglas para evitarlos.
