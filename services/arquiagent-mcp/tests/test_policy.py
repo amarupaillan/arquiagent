@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from arquiagent_mcp.policy import (
+    A12_INVENTORY,
     AGENT_ASSET_LICENSES,
     AGENT_JOB_TYPES,
     FORBIDDEN_NAME_SEGMENTS,
@@ -32,6 +33,7 @@ EXPECTED_TOOLS = {
     "cad.import",
     "scene.generate",
     "scene.preview",
+    "asset.search",
 }
 
 
@@ -82,3 +84,46 @@ def test_sql_in_package_is_insert_or_select_only() -> None:
                     checked += 1
                     assert not banned.search(text), f"{path.name}: {text[:80]!r}"
     assert checked >= 10  # el escaneo sí encuentra el SQL real
+
+
+def test_inventory_covers_every_a12_row_exactly_once() -> None:
+    """docs/PLAN.md A12 tiene 21 herramientas; el inventario las clasifica todas."""
+    a12 = [
+        "project.list",
+        "project.get",
+        "revision.get",
+        "revision.diff",
+        "plan.validate",
+        "proposal.create",
+        "question.ask",
+        "catalog.search",
+        "catalog.get",
+        "catalog.draft_upsert",
+        "asset.search",
+        "asset.register",
+        "scene.generate",
+        "scene.preview",
+        "cad.import",
+        "cad.export",
+        "render.estimate",
+        "render.enqueue",
+        "render.dispatch_batch",
+        "render.status",
+        "cost.summary",
+    ]  # noqa: E501
+    assert len(a12) == 21
+    assert set(A12_INVENTORY) == set(a12)
+
+
+def test_inventory_status_matches_registry() -> None:
+    registered = {t.name for t in TOOLS}
+    for name, (status, detail) in A12_INVENTORY.items():
+        if status in ("implemented", "renamed"):
+            assert detail in registered, name
+        else:
+            assert status == "blocked" and detail, name
+            assert detail not in registered, name
+    blocked_in_registry = {
+        n for n, (st, _) in A12_INVENTORY.items() if st == "blocked"
+    } & registered
+    assert blocked_in_registry == set()

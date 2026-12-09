@@ -66,11 +66,14 @@ describe("organización del agente", () => {
     expect((await attempt(c, "select id from public.project")).rowCount).toBe(0);
   });
 
-  it("lee costos del agente (A12: cost.summary); decisión pendiente en el PR", async () => {
+  it("lee solo el gasto (cost_ledger.usd) que usa cost.summary; costos internos ocultos (W17)", async () => {
     await assume(c, agent());
-    expect((await attempt(c, "select cost_usd from public.proposal")).rowCount).toBe(1);
-    expect((await attempt(c, "select usd from public.cost_ledger")).rowCount).toBe(1);
-    expect((await attempt(c, "select total_cost_usd from public.render_batch")).rowCount).toBe(1);
+    // Mínimo privilegio: migración 20261209120500 (W17). Antes había lectura de tabla completa.
+    expect((await attempt(c, "select usd from public.cost_ledger")).error).toBeUndefined();
+    expect((await attempt(c, "select cost_usd from public.proposal")).error).toBeDefined();
+    expect(
+      (await attempt(c, "select total_cost_usd from public.render_batch")).error,
+    ).toBeDefined();
   });
 
   it("no registra asset con segmentos '.' o '..' en la ruta", async () => {

@@ -19,9 +19,10 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 from uuid import UUID
 
+from arquiagent_ops import OP_ADAPTER
 from psycopg import Connection
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from arquiagent_mcp.policy import AGENT_ASSET_LICENSES, Effect
 
@@ -62,6 +63,19 @@ class ProposalCreateArgs(_Args):
     confidence: float | None = Field(default=None, ge=0, le=1)
     model: str | None = Field(default=None, max_length=100)
     latency_ms: int | None = Field(default=None, ge=0)
+
+    @field_validator("ops")
+    @classmethod
+    def _ops_match_contract(cls, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Cada operación debe validar contra packages/ops-schema (el contrato de la IA)."""
+        for index, op in enumerate(value):
+            try:
+                OP_ADAPTER.validate_python(op)
+            except ValidationError as exc:
+                first = exc.errors()[0]
+                where = ".".join(str(part) for part in first["loc"]) or "operación"
+                raise ValueError(f"ops[{index}] no cumple el esquema en {where}") from None
+        return value
 
 
 class QuestionAskArgs(_Args):
@@ -109,6 +123,11 @@ class CatalogDraftCreateArgs(_Args):
     dims_mm: Dims | None = None
     requirements: list[Requirement] = Field(default_factory=list, max_length=50)
     source_url: str | None = Field(default=None, max_length=2048, pattern=r"^https://")
+
+
+class AssetSearchArgs(_Args):
+    query: str = Field(min_length=1, max_length=200)
+    limit: int = Field(default=20, ge=1, le=50)
 
 
 class AssetRegisterArgs(_Args):
@@ -186,10 +205,10 @@ def project_list(ctx: Ctx, args: ProjectListArgs) -> dict[str, Any]:
 
 
 def project_get(ctx: Ctx, args: ProjectGetArgs) -> dict[str, Any]:
+    # Sin client_name ni address: datos de cliente no se entregan a agentes (migración W17).
     row = _one(
         ctx,
-        "select id, name, client_name, address, phase, settings, created_at "
-        "from project where id = %s",
+        "select id, name, phase, settings, created_at from project where id = %s",
         (args.project_id,),
         "el proyecto",
     )
@@ -237,6 +256,16 @@ def catalog_get(ctx: Ctx, args: CatalogGetArgs) -> dict[str, Any]:
         "el ítem de catálogo",
     )
     return {"item": _row(row)}
+
+
+def asset_search(ctx: Ctx, args: AssetSearchArgs) -> dict[str, Any]:
+    pattern = "%" + _escape_like(args.query) + "%"
+    rows = ctx.conn.execute(
+        "select id, kind, name, license, provisional, storage_path from asset "
+        "where name ilike %(p)s or kind ilike %(p)s order by created_at desc limit %(n)s",
+        {"p": pattern, "n": args.limit},
+    ).fetchall()
+    return {"assets": _plain(rows)}
 
 
 def _escape_like(text: str) -> str:
@@ -320,10 +349,29 @@ def catalog_draft_create(ctx: Ctx, args: CatalogDraftCreateArgs) -> dict[str, An
     return _row(row)
 
 
+def _check_storage_path(ctx: Ctx, path: str) -> None:
+    """Convención de supabase/migrations/20261209120400: <organización>/<proyecto>/<archivo>.
+
+    La organización debe ser la del agente y el proyecto debe ser visible para ella (RLS).
+    """
+    prefix = f"{ctx.org_id}/"
+    if not path.startswith(prefix) or ".." in path or "\\" in path:
+        raise DomainRejected("storage_path debe empezar por la organización del agente")
+    parts = path[len(prefix) :].split("/")
+    if len(parts) != 2 or not parts[1]:
+        raise DomainRejected("storage_path debe tener la forma <organización>/<proyecto>/<archivo>")
+    try:
+        project_id = UUID(parts[0])
+    except ValueError as exc:
+        raise DomainRejected("el segmento de proyecto de storage_path no es un UUID") from exc
+    _one(ctx, "select id from project where id = %s", (project_id,), "el proyecto de storage_path")
+
+
 def asset_register(ctx: Ctx, args: AssetRegisterArgs) -> dict[str, Any]:
     if args.license not in AGENT_ASSET_LICENSES:  # defensa en profundidad; RLS lo repite
         raise DomainRejected("licencia fuera de la lista permitida")
     _check_json_size(args.meta, "meta")
+    _check_storage_path(ctx, args.storage_path)
     row = ctx.conn.execute(
         "insert into asset (org_id, kind, name, source_url, license, attribution, storage_path, "
         "sha256, meta, provisional, fetched_at) "
@@ -422,6 +470,13 @@ TOOLS: tuple[ToolSpec, ...] = (
         "Gasto del mes por fuente (llm, stt, scrape, gpu).",
         CostSummaryArgs,
         cost_summary,
+    ),
+    ToolSpec(
+        "asset.search",
+        Effect.READ,
+        "Busca assets (nombre o tipo) de la organización.",
+        AssetSearchArgs,
+        asset_search,
     ),
     ToolSpec(
         "catalog.search", Effect.READ, "Busca ítems de catálogo.", CatalogSearchArgs, catalog_search

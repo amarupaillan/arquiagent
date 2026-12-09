@@ -32,7 +32,7 @@ def test_proposal_create_is_pending_and_attributed_to_the_agent(
         {
             "project_id": harness.own.project_id,
             "revision_id": harness.own.revision_id,
-            "ops": [{"op": "wall.add"}],
+            "ops": [{"op": "wall.delete", "id": "w1"}],
             "reading": "bota esta pared",
             "confidence": 0.8,
         },
@@ -163,7 +163,7 @@ def test_asset_register_is_provisional_and_license_checked(
             "name": "Madera",
             "source_url": "https://polyhaven.com/a/wood",
             "license": "CC0",
-            "storage_path": f"{harness.own.org_id}/wood.png",
+            "storage_path": f"{harness.own.org_id}/{harness.own.project_id}/wood.png",
             "sha256": "a" * 64,
         },
     )
@@ -319,3 +319,63 @@ def test_oversized_asset_meta_is_rejected_and_audited(
         )
     rows = _log_rows(admin_conn, "asset.register")
     assert rows[-1]["result_summary"].startswith("rejected")
+
+
+def test_proposal_rejects_ops_that_violate_ops_schema(svc: AgentService, harness: Any) -> None:
+    with pytest.raises(InvalidArguments, match="ops"):
+        svc.call(
+            "proposal.create",
+            {
+                "project_id": harness.own.project_id,
+                "revision_id": harness.own.revision_id,
+                "ops": [{"op": "wall.delete", "id": "w1"}, {"op": "revision.approve"}],
+            },
+        )
+
+
+def test_asset_register_rejects_storage_path_of_another_org(
+    svc: AgentService, harness: Any
+) -> None:
+    with pytest.raises(ToolRejected):
+        svc.call(
+            "asset.register",
+            {
+                "kind": "texture",
+                "name": "ajena",
+                "source_url": "https://polyhaven.com/a/ajena",
+                "license": "CC0",
+                "storage_path": f"{harness.other.org_id}/{harness.other.project_id}/x.png",
+                "sha256": "d" * 64,
+            },
+        )
+
+
+def test_asset_register_rejects_project_outside_org_and_traversal(
+    svc: AgentService, harness: Any
+) -> None:
+    base = {
+        "kind": "texture",
+        "name": "x",
+        "source_url": "https://polyhaven.com/a/x",
+        "license": "CC0",
+        "sha256": "e" * 64,
+    }
+    for path in (
+        f"{harness.own.org_id}/{harness.other.project_id}/x.png",  # proyecto ajeno
+        f"{harness.own.org_id}/no-es-uuid/x.png",
+        f"{harness.own.org_id}/{harness.own.project_id}/../../x.png",
+        f"{harness.own.org_id}/x.png",  # sin proyecto
+    ):
+        with pytest.raises(ToolRejected):
+            svc.call("asset.register", {**base, "storage_path": path})
+
+
+def test_asset_search_returns_only_own_assets(svc: AgentService, harness: Any) -> None:
+    out = svc.call("asset.search", {"query": "Madera"})
+    assert "assets" in out
+    assert all(a["name"] for a in out["assets"])
+
+
+def test_project_get_does_not_return_client_data(svc: AgentService, harness: Any) -> None:
+    project = svc.call("project.get", {"project_id": harness.own.project_id})["project"]
+    assert "client_name" not in project and "address" not in project

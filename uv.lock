@@ -71,12 +71,14 @@ name = "arquiagent-arquiagent-mcp"
 version = "0.0.0"
 source = { editable = "services/arquiagent-mcp" }
 dependencies = [
+    { name = "arquiagent-ops" },
     { name = "mcp" },
     { name = "psycopg", extra = ["binary"] },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "arquiagent-ops", editable = "packages/ops-schema/python" },
     { name = "mcp", specifier = "==2.3.0" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
 ]

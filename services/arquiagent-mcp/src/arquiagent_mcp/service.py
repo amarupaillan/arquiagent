@@ -65,7 +65,9 @@ class AgentService:
             payload = args.model_dump(mode="json")
         except ValidationError as exc:
             self._audit_only(name, {}, "rejected: invalid arguments")
-            fields = ", ".join(".".join(str(p) for p in e["loc"]) for e in exc.errors())
+            fields = "; ".join(
+                f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()
+            )
             raise InvalidArguments(f"argumentos inválidos: {fields}") from exc
         except InvalidArguments as exc:
             self._audit_only(name, {}, "rejected: invalid arguments")

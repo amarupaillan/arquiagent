@@ -127,3 +127,5 @@ Fecha de consulta: 2026-12-09. Versiones exactas; publicadas hace más de 7 día
 Política `exclude-newer` (raíz `pyproject.toml`, `[tool.uv]`): `exclude-newer = "7 days"`. Exenciones: `psycopg` y `psycopg-binary` con corte por fecha `2026-12-09T12:00:00Z` (3.3.10 se publicó 2026-12-08); `ruff` (0.17.7) y `datamodel-code-generator` (0.111.0), fijados en W01, con `false` porque su fecha de publicación es posterior a la fecha local. Efecto colateral en el lock: `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1 (transitivas de dev). Revisar al actualizar.
 
 Transitivas de `mcp` sin revisar de publicador ni historial: `httpx2`, `httpcore2`, `httpx2-jsfetch`, `truststore`, `pyjwt`, `mcp-types`, `sse-starlette`, `uvicorn`, `starlette`. Pendiente: auditoría con supply-chain-risk-auditor antes de merge.
+
+Revisión W17 (correcciones de conformidad): sin dependencias externas nuevas. `arquiagent-ops` es un miembro interno del workspace (`packages/ops-schema/python`, pydantic 2.14.4 ya fijado). Las transitivas de `mcp` siguen pendientes de revisión de publicador (ver arriba).

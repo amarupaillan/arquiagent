@@ -15,6 +15,7 @@ from arquiagent_mcp.server import build_mcp
 from arquiagent_mcp.service import AgentService, InvalidArguments, ToolRejected, UnknownTool
 from arquiagent_mcp.tools import TOOLS
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp_support import _denied
 
 DECISION_CALLS = [
     "revision.approve",
@@ -214,13 +215,6 @@ def test_agent_role_cannot_enqueue_render_dispatch(
         "values (%s, %s, 'render.dispatch', '{}')",
         (harness.own.org_id, harness.own.project_id),
     )
-
-
-def _denied(conn: psycopg.Connection[dict[str, Any]], sql: str, params: Any) -> None:
-    """Ejecuta una instrucción que debe ser rechazada y revierte, para seguir con la siguiente."""
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        conn.execute(sql, params)
-    conn.rollback()
 
 
 class _RecordingConn(_StubConn):
