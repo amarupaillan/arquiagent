@@ -16,3 +16,13 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+# Same rules as the repo root (pyproject.toml), plus src/ as a first-party root, so that
+# import sorting gives the same result when run from the root or from this directory.
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

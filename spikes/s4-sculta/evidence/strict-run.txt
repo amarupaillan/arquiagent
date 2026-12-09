@@ -1,6 +1,6 @@
 cli: sculta 0.4.6
 commit: 739a894047181249f900253cc953dec98a517fd4
-command: sculta eval --strict --scene --unit mm --pivot origin --json --out scene.glb --render preview.png --view quad scene.sculta
+argv: sculta eval --strict --scene --unit mm --pivot origin --json --out scene.glb --render preview.png --view quad scene.sculta
 ok: true
 parts: 11
 

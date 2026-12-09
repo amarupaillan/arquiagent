@@ -1,4 +1,4 @@
-"""evidence/strict-run.txt must match a fresh strict run (no timestamps, so it is comparable)."""
+"""evidence/strict-run.txt must match the argv captured from a fresh strict run."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ EVIDENCE = Path(__file__).resolve().parents[1] / "evidence" / "strict-run.txt"
 
 
 def test_evidence_file_matches_fresh_strict_run(built: BuildResult) -> None:
-    fresh = strict_run_text(built.report, built.cli_version, built.script_path.name)
+    assert built.argv[1:3] == ("eval", "--strict"), built.argv
+    fresh = strict_run_text(built.report, built.cli_version, built.argv)
     assert EVIDENCE.read_text(encoding="utf-8") == fresh
 
 

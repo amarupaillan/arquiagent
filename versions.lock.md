@@ -59,7 +59,7 @@ Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejec
 | three.js | 0.187.0 (publicado 2026-10-30) | 2026-12-09 | `spikes/s4-sculta/viewer/package.json` y `pnpm-lock.yaml` |
 | pnpm (spike viewer) | 12.29.0 | 2026-12-09 | `packageManager` del repo, vía `corepack pnpm@12.29.0` |
 | pytest (spike) | 9.2.0 | 2026-12-09 | `spikes/s4-sculta/pyproject.toml` y `uv.lock` (proyecto propio, no miembro del workspace raíz) |
-| ruff (lint del spike, solo local) | 0.17.7 | 2026-12-09 | Se usa con `uv run --with ruff==0.17.7` y la configuración raíz. No es dependencia del spike |
+| ruff (lint, mismo que el CI) | 0.17.7 | 2026-12-09 | `uvx ruff@0.17.7 check .` desde la raíz (el job Python del CI corre `uv run ruff check .`, que incluye `spikes/`). `spikes/s4-sculta/pyproject.toml` declara las mismas reglas con `src` propio, así el resultado no cambia según el directorio. No es dependencia del spike |
 
 Notas:
 - Blender no se instaló en S4. La versión candidata aparece arriba; la verificación queda para W05.

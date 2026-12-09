@@ -21,7 +21,7 @@ def main(argv: list[str]) -> int:
     parts = len(result.report["parts"])
     evidence_dir = SPIKE / "evidence"
     evidence_dir.mkdir(exist_ok=True)
-    text = strict_run_text(result.report, result.cli_version, result.script_path.name)
+    text = strict_run_text(result.report, result.cli_version, result.argv)
     (evidence_dir / "strict-run.txt").write_text(text, encoding="utf-8")
     print(f"ok: {parts} parts, cli {result.cli_version}, cli {result.report['elapsed_ms']:.1f} ms")
     print(f"glb: {result.glb_path}")

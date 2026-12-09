@@ -31,6 +31,7 @@ class BuildResult:
     report: dict[str, Any]
     wall_seconds: float
     cli_version: str
+    argv: tuple[str, ...]  # the exact argv executed (absolute binary path, relative file names)
 
 
 def sculta_binary() -> str:
@@ -46,8 +47,8 @@ def sculta_binary() -> str:
 SCULTA_COMMIT = "739a894047181249f900253cc953dec98a517fd4"
 
 
-def strict_eval_command(binary: str, script: Path, glb: Path, png: Path) -> list[str]:
-    """The exact `sculta eval --strict ...` invocation used by build and by the evidence file."""
+def strict_eval_command(binary: str, script: str, glb: str, png: str) -> list[str]:
+    """The exact `sculta eval --strict ...` argv. File names are relative to the working dir."""
     return [
         binary,
         "eval",
@@ -59,12 +60,12 @@ def strict_eval_command(binary: str, script: Path, glb: Path, png: Path) -> list
         "origin",
         "--json",
         "--out",
-        str(glb),
+        glb,
         "--render",
-        str(png),
+        png,
         "--view",
         "quad",
-        str(script),
+        script,
     ]
 
 
@@ -85,9 +86,9 @@ def build_scene(plan_path: Path, out_dir: Path) -> BuildResult:
         raise SculptaError(f"'{binary} --version' exited {version_proc.returncode}")
     version = version_proc.stdout.strip()
 
-    cmd = strict_eval_command(binary, script_path, glb_path, png_path)
+    cmd = strict_eval_command(binary, script_path.name, glb_path.name, png_path.name)
     started = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    proc = subprocess.run(cmd, cwd=out_dir, capture_output=True, text=True, check=False)
     elapsed = time.perf_counter() - started
     if proc.returncode != 0:
         tail = (proc.stderr or proc.stdout).strip().splitlines()[-3:]
@@ -99,4 +100,4 @@ def build_scene(plan_path: Path, out_dir: Path) -> BuildResult:
     if report.get("ok") is not True:
         raise SculptaError("sculta report says ok != true")
     (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    return BuildResult(glb_path, png_path, script_path, report, elapsed, version)
+    return BuildResult(glb_path, png_path, script_path, report, elapsed, version, tuple(cmd))

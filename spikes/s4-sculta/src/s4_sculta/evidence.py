@@ -1,18 +1,21 @@
-"""Deterministic text evidence of a strict run (no timestamps, no timings, no absolute paths)."""
+"""Deterministic text evidence of a strict run: the argv that was executed, no timestamps."""
 
 from __future__ import annotations
 
+import os
+from collections.abc import Sequence
 from typing import Any
 
 from s4_sculta.build import SCULTA_COMMIT
 
 
-def strict_run_text(report: dict[str, Any], cli_version: str, script_name: str) -> str:
+def strict_run_text(report: dict[str, Any], cli_version: str, argv: Sequence[str]) -> str:
+    """Render the evidence. argv is the executed command; the binary is reduced to its base name."""
+    command = " ".join([os.path.basename(argv[0]), *argv[1:]])
     lines = [
         f"cli: {cli_version}",
         f"commit: {SCULTA_COMMIT}",
-        "command: sculta eval --strict --scene --unit mm --pivot origin --json "
-        f"--out scene.glb --render preview.png --view quad {script_name}",
+        f"argv: {command}",
         f"ok: {str(report['ok']).lower()}",
         f"parts: {len(report['parts'])}",
         "",
