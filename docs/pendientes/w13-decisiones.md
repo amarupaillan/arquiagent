@@ -55,12 +55,21 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 - El "reintento" de A5 usa `AI_MODEL_RETRY` (Sonnet 5.5, D19). Hay como máximo dos llamadas por intención.
 - El ajuste de geometría se valida otra vez con `plan-core`. Si el resultado ajustado no valida, se conserva la
   propuesta sin ajustar, ya validada.
-- Ángulos y rejilla: todo extremo generado queda en la rejilla de 10 mm y, si el ángulo está a 5° de 0/45/90°,
-  también en ese ángulo exacto. Cada componente se redondea a 10 mm (x = longitud·|cos|, y = longitud·|sin|); en
-  diagonales ambas componentes son iguales, así que el ángulo sigue exacto. Los muros que se pegan a un extremo
-  del mismo lote se anclan a él. Excepción documentada: un ancla que ya existe en el plano con coordenadas fuera
-  de la rejilla se copia tal cual (no se mueve el plano existente).
-- Si el libro de costos falla en una llamada fallida (BAD_OUTPUT), también se lanza COST_LEDGER_FAILED con el costo real y el código original. No se oculta el fallo.
+- Rejilla (decisión: rechazar, no emitir fuera de rejilla). Cada componente de un muro nuevo se redondea a
+  10 mm (x = longitud·|cos|, y = longitud·|sin|), así que, si el ancla es de la rejilla, el extremo es de la rejilla y
+  el ángulo 0/45/90° queda exacto. Un muro cuyo ancla existente del plano está fuera de la rejilla de 10 mm NO se
+  emite: la propuesta pasa a nota con `adjust_error.code = ADJUST_OFF_GRID`. Los muros que se pegan a un extremo del
+  mismo lote se anclan a él. Lo que sí es cierto: todo extremo de muro emitido está en la rejilla de 10 mm; lo que
+  no está en la rejilla se rechaza, no se redondea en silencio.
+- Ajuste sin validar: ningún fallo del ajuste vuelve a operaciones crudas. Si el ajuste no valida, la propuesta
+  pasa a nota con `adjust_error.code = ADJUST_FAILED` y el mensaje de plan-core. En opciones de pregunta, la opción
+  que no ajusta se descarta.
+- project_id: UUID estricto (8-4-4-4-12 hexadecimal). Vacío, malformado o de más de 36 caracteres → 400 antes del
+  control de acceso, sin llamar al proveedor ni a la voz.
+- Idempotencia del libro: cada llamada lleva `request_id` (UUID). El libro hace upsert por `request_id`. En Postgres
+  (W09) debe ser UNIQUE. El reintento de escritura usa la misma clave, así que un insert confirmado seguido de
+  timeout deja una sola fila.
+- Si el libro de costos falla en una llamada fallida (BAD_OUTPUT), también se lanza COST_LEDGER_FAILED con el costo real y el código original (`original_code` en la respuesta). No se oculta el fallo.
 - Si el libro de costos falla tras una llamada exitosa: se reintenta una vez; si sigue fallando, se lanza
   `COST_LEDGER_FAILED` con el costo real. No se registra una fila de costo cero ni se reintenta la llamada.
 
@@ -72,3 +81,12 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 - Aprendizaje por aceptación (`accepted`, `edited`, `rejected`) de A5. Requiere persistencia.
 - Medición de p95 real y de costo real con croquis. Sin banco no hay números.
 - Panel de métricas y tope de presupuesto (`budget`, A14).
+
+## Bloqueante de despliegue: costos que no quedaron en el libro
+
+- Si el libro falla tras una llamada exitosa o fallida, la respuesta es 500 COST_LEDGER_FAILED y se emite un log
+  estructurado `cost_ledger_failed` (campos: request_id, provider, model, purpose, input_tokens, output_tokens,
+  usd, original_code). El log no lleva el prompt ni datos personales.
+- Hasta que exista persistencia (W09), esos `usd` se conciliarán a mano desde el log. **Bloquea el despliegue**
+  hasta que W09 persista el libro con UNIQUE(request_id).
+

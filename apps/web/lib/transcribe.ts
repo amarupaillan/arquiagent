@@ -1,4 +1,8 @@
+import { randomUUID } from "node:crypto";
+
 import { AiError, type VoiceProvider } from "@arquiagent/ai-adapter";
+
+import { parseProjectId } from "./project-id.ts";
 
 import { gate, type AuthPort } from "./auth.ts";
 import type { CostLedgerWriter } from "./costs/ledger.ts";
@@ -21,10 +25,10 @@ export interface TranscribeDeps {
  */
 export async function handleTranscribe(request: Request, deps: TranscribeDeps): Promise<Response> {
   const url = new URL(request.url);
-  const projectId = url.searchParams.get("project_id");
+  const projectId = parseProjectId(url.searchParams.get("project_id"));
   const language = url.searchParams.get("language") ?? "es";
   if (!projectId) {
-    return jsonError(400, "BAD_REQUEST", "Falta project_id.");
+    return jsonError(400, "BAD_REQUEST", "project_id es obligatorio y debe ser un UUID.");
   }
   const access = await gate(deps.auth, request, projectId);
   if (!access.ok) return access.response;
@@ -64,6 +68,7 @@ export async function handleTranscribe(request: Request, deps: TranscribeDeps): 
   const priced = deps.usdPerMinute !== null;
   try {
     await deps.ledger.insert({
+      request_id: randomUUID(),
       org_id: access.scope.orgId,
       project_id: projectId,
       source: "stt",

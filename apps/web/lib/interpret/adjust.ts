@@ -77,15 +77,45 @@ function roundFields<T extends object>(patch: T, fields: ReadonlyArray<keyof T>)
  * alineados quedan exactos. Excepción documentada: un ancla que ya existe en el plano con
  * coordenadas fuera de la rejilla se copia tal cual.
  */
+export interface AdjustFailure {
+  index: number;
+  code: "ADJUST_OFF_GRID";
+  message: string;
+}
+
+export const onGrid = (p: Pt): boolean => p.x % ROUND_MM === 0 && p.y % ROUND_MM === 0;
+
 export function adjustOps(ops: readonly Op[], anchors: readonly Pt[]): Op[] {
+  return adjustOpsChecked(ops, anchors).ops;
+}
+
+/**
+ * Como `adjustOps`, pero informa los muros que no se pueden emitir en la rejilla: si el
+ * ancla existente está fuera de la rejilla de 10 mm, el muro NO se emite ajustado; se
+ * devuelve sin tocar y con un ADJUST_OFF_GRID en `failures` (decisión documentada).
+ */
+export function adjustOpsChecked(
+  ops: readonly Op[],
+  anchors: readonly Pt[],
+): { ops: Op[]; failures: AdjustFailure[] } {
   const known: Pt[] = [...anchors];
-  return ops.map((op): Op => {
+  const failures: AdjustFailure[] = [];
+  const out = ops.map((op, index): Op => {
     switch (op.op) {
       case "wall.add": {
         const a = snapToAnchors(roundPt(op.a), known);
         const anchoredB = snapToAnchors(op.b, known);
         const sameAsRaw = anchoredB.x === op.b.x && anchoredB.y === op.b.y;
         const b = sameAsRaw ? alignSegment(a, op.b) : anchoredB;
+        if (!onGrid(a) || !onGrid(b)) {
+          failures.push({
+            index,
+            code: "ADJUST_OFF_GRID",
+            message:
+              "El muro se ancla a un punto del plano fuera de la rejilla de 10 mm; no se emite.",
+          });
+          return op;
+        }
         known.push(a, b);
         return { ...op, a, b, thickness: roundMm(op.thickness) };
       }
@@ -133,6 +163,7 @@ export function adjustOps(ops: readonly Op[], anchors: readonly Pt[]): Op[] {
         return op;
     }
   });
+  return { ops: out, failures };
 }
 
 /**

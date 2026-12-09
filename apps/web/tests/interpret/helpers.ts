@@ -60,6 +60,7 @@ export function harness(replies: ScriptedReply[]) {
     sink: {
       record: (entry) =>
         void ledger.insert({
+          request_id: entry.requestId,
           org_id: entry.orgId,
           project_id: entry.projectId ?? null,
           source: "llm",
@@ -83,7 +84,11 @@ export function harness(replies: ScriptedReply[]) {
   return { deps, fake, ledger, store };
 }
 
-export const META = { orgId: "org-1", projectId: "proj-1", purpose: "interpret" };
+export const META = {
+  orgId: "org-1",
+  projectId: "00000000-0000-4000-8000-000000000001",
+  purpose: "interpret",
+};
 
 /** Puerto de acceso de prueba: siempre devuelve la decisión dada (organización de la sesión). */
 export function allowAuth(orgId = "org-sesion") {
@@ -91,3 +96,6 @@ export function allowAuth(orgId = "org-sesion") {
     authorize: async () => ({ ok: true as const, scope: { orgId, userId: "u-test" } }),
   };
 }
+
+/** Identificador de proyecto válido (UUID) para las pruebas. */
+export const UUID = "00000000-0000-4000-8000-000000000001";

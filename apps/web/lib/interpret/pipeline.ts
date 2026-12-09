@@ -12,12 +12,12 @@ import {
 import { type Op } from "@arquiagent/ops-schema";
 import { apply, validate, type Doc } from "@arquiagent/plan-core";
 
-import { adjustOps, anchorWallsToStrokes } from "./adjust.ts";
+import { adjustOpsChecked, anchorWallsToStrokes } from "./adjust.ts";
 import { buildEntities, cropOf, wallSegments } from "./context.ts";
 import type { Pt } from "./geometry.ts";
 import { ModelOutput, modelOutputJsonSchema, TOOL_NAME } from "./model-output.ts";
-import { buildUserPrompt, SYSTEM_PROMPT } from "./prompt.ts";
 import { preclassify, type InkStroke, type ShapeKind } from "./preclassify.ts";
+import { buildUserPrompt, SYSTEM_PROMPT } from "./prompt.ts";
 import type { InterpretStore } from "./store.ts";
 
 /** Por debajo de este valor se pregunta en vez de proponer (PLAN.md A5). */
@@ -50,6 +50,12 @@ export interface Question {
   options: Array<{ label: string; ops: Op[] }>;
 }
 
+/** Error de ajuste geométrico: la propuesta no se emite sin ajustar y se informa aquí. */
+export interface AdjustError {
+  code: "ADJUST_OFF_GRID" | "ADJUST_FAILED";
+  message: string;
+}
+
 export interface InterpretResult {
   intentId: string;
   proposalId: string;
@@ -58,6 +64,7 @@ export interface InterpretResult {
   question: Question | null;
   reading: string | null;
   confidence: number;
+  adjustError: AdjustError | null;
   shapes: Array<{ strokeId: string; kind: ShapeKind }>;
   warnings: string[];
   model: {
@@ -98,10 +105,13 @@ export function buildNoteOp(strokes: readonly InkStroke[]): Op {
 
 const ENDPOINTS_OF = (doc: Doc): Pt[] => wallSegments(doc).flatMap((wall) => [wall.a, wall.b]);
 
+type Prepared = { ok: true; ops: Op[] } | { ok: false; error: AdjustError };
+
 /**
- * Interpreta una intención: preclasifica, llama al modelo, valida con plan-core,
- * reintenta una vez con el error como pista y ajusta la geometría. Guarda la
- * intención y la propuesta. Nunca aplica nada al plano: solo propone.
+ * Interpreta una intención: preclasifica, llama al modelo, valida con plan-core, reintenta
+ * una vez con el error como pista y ajusta la geometría. Si el ajuste no puede emitirse
+ * en rejilla o no valida, la propuesta se convierte en nota con el código del error; nunca
+ * se devuelven operaciones sin ajustar. Guarda la intención y la propuesta. No aplica nada.
  */
 export async function interpretIntent(
   input: InterpretInput,
@@ -135,6 +145,15 @@ export async function interpretIntent(
   const totals = { latencyMs: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, attempts: 0 };
   let model = deps.models.interpret;
 
+  const addUsage = (
+    usage: { inputTokens: number; outputTokens: number },
+    price: ModelPrice,
+  ): void => {
+    totals.inputTokens += usage.inputTokens;
+    totals.outputTokens += usage.outputTokens;
+    totals.costUsd += estimateUsd(price, usage);
+  };
+
   const askModel = async (modelName: string, hint: string | undefined): Promise<unknown> => {
     // Precio obligatorio: sin precio no se llama al modelo (falla cerrado, no suma 0).
     const price = deps.prices[modelName];
@@ -166,15 +185,6 @@ export async function interpretIntent(
     } finally {
       totals.latencyMs += clock() - callStarted;
     }
-  };
-
-  const addUsage = (
-    usage: { inputTokens: number; outputTokens: number },
-    price: ModelPrice,
-  ): void => {
-    totals.inputTokens += usage.inputTokens;
-    totals.outputTokens += usage.outputTokens;
-    totals.costUsd += estimateUsd(price, usage);
   };
 
   // Paso 5: validación determinista con un reintento (modelo de reintento) si falla.
@@ -211,11 +221,27 @@ export async function interpretIntent(
 
   const noteOp = buildNoteOp(input.strokes);
   const anchors = ENDPOINTS_OF(input.doc);
-  /** Ajusta puntos, ejes y medidas; si el resultado no valida, conserva lo ya validado. */
-  const prepare = (ops: Op[]): Op[] => {
-    if (ops.length === 0) return ops;
-    const adjusted = adjustOps(anchorWallsToStrokes(ops, pre.shapes), anchors);
-    return checkOps(input.doc, adjusted).ok ? adjusted : ops;
+
+  /** Ajusta puntos, ejes y medidas. Sin fallback a ops crudas: o queda ajustado y válido, o es un error. */
+  const prepare = (ops: Op[]): Prepared => {
+    if (ops.length === 0) return { ok: true, ops };
+    const { ops: adjusted, failures } = adjustOpsChecked(
+      anchorWallsToStrokes(ops, pre.shapes),
+      anchors,
+    );
+    const failure = failures[0];
+    if (failure) return { ok: false, error: { code: failure.code, message: failure.message } };
+    const check = checkOps(input.doc, adjusted);
+    if (!check.ok) {
+      return {
+        ok: false,
+        error: {
+          code: "ADJUST_FAILED",
+          message: `El ajuste geométrico no validó: ${check.message}`,
+        },
+      };
+    }
+    return { ok: true, ops: adjusted };
   };
 
   let status: InterpretResult["status"];
@@ -224,9 +250,10 @@ export async function interpretIntent(
   let reading: string | null = null;
   let confidence = 0;
   let warnings: string[] = [];
+  let adjustError: AdjustError | null = null;
 
   if (!parsed) {
-    // Paso final: dos intentos fallidos → pregunta, sin geometría.
+    // Dos intentos fallidos → pregunta, sin geometría.
     status = "question";
     question = {
       text: "No logré convertir este trazo en cambios válidos. ¿Qué querías hacer?",
@@ -242,9 +269,10 @@ export async function interpretIntent(
     const modelQuestion = parsed.question
       ? {
           text: parsed.question.text,
-          options: parsed.question.options
-            .map((option) => ({ label: option.label, ops: prepare(option.ops) }))
-            .filter((option) => checkOps(input.doc, option.ops).ok),
+          options: parsed.question.options.flatMap((option) => {
+            const prepared = prepare(option.ops);
+            return prepared.ok ? [{ label: option.label, ops: prepared.ops }] : [];
+          }),
         }
       : null;
 
@@ -254,31 +282,37 @@ export async function interpretIntent(
     } else if (parsed.ops.length === 0) {
       status = "note";
       ops = [noteOp];
-    } else if (confidence < CONFIDENCE_THRESHOLD) {
-      const proposed = prepare(parsed.ops);
-      status = "question";
-      question = {
-        text: "No estoy seguro de cómo leí este trazo. ¿Qué hago?",
-        options: [
-          { label: "Aplicar la propuesta", ops: proposed },
-          { label: "Dejar como nota", ops: [noteOp] },
-        ],
-      };
     } else {
-      status = "proposal";
-      ops = prepare(parsed.ops);
+      const prepared = prepare(parsed.ops);
+      if (!prepared.ok) {
+        status = "note";
+        ops = [noteOp];
+        adjustError = prepared.error;
+      } else if (confidence < CONFIDENCE_THRESHOLD) {
+        status = "question";
+        question = {
+          text: "No estoy seguro de cómo leí este trazo. ¿Qué hago?",
+          options: [
+            { label: "Aplicar la propuesta", ops: prepared.ops },
+            { label: "Dejar como nota", ops: [noteOp] },
+          ],
+        };
+      } else {
+        status = "proposal";
+        ops = prepared.ops;
+      }
     }
     if (status === "proposal" || status === "note") {
       const finalDoc = checkOps(input.doc, ops);
-      if (finalDoc.ok) {
-        warnings = validate(finalDoc.doc).map((w) => w.message);
-      }
+      if (finalDoc.ok) warnings = validate(finalDoc.doc).map((w) => w.message);
     }
   }
 
   const intentId = newId();
   const proposalId = newId();
   const createdAt = now().toISOString();
+  const costUsd = Math.round(totals.costUsd * 1e6) / 1e6;
+  const latencyMs = Math.round(clock() - started);
   await deps.store.saveIntent({
     id: intentId,
     orgId: meta.orgId,
@@ -296,10 +330,11 @@ export async function interpretIntent(
     question,
     reading,
     confidence,
+    adjustError,
     model,
     attempts: totals.attempts,
-    latencyMs: Math.round(clock() - started),
-    costUsd: Math.round(totals.costUsd * 1e6) / 1e6,
+    latencyMs,
+    costUsd,
     inputTokens: totals.inputTokens,
     outputTokens: totals.outputTokens,
     createdAt,
@@ -313,13 +348,14 @@ export async function interpretIntent(
     question,
     reading,
     confidence,
+    adjustError,
     shapes: pre.shapes.map((shape) => ({ strokeId: shape.strokeId, kind: shape.kind })),
     warnings,
     model: {
       name: model,
       attempts: totals.attempts,
-      latencyMs: Math.round(clock() - started),
-      costUsd: Math.round(totals.costUsd * 1e6) / 1e6,
+      latencyMs,
+      costUsd,
       inputTokens: totals.inputTokens,
       outputTokens: totals.outputTokens,
     },

@@ -55,6 +55,7 @@ describe("createMeteredAi", () => {
     expect(rows).toEqual([
       {
         orgId: "org-1",
+        requestId: expect.any(String),
         projectId: "p-1",
         purpose: "interpret",
         source: "llm",
@@ -209,5 +210,78 @@ describe("createMeteredAi", () => {
     expect((error as CostLedgerError).originalCode).toBe("BAD_OUTPUT");
     expect(writes).toBe(2);
     expect(stored).toHaveLength(0);
+  });
+
+  it("idempotencia: insert confirmado + timeout deja 1 fila, y el reintento usa la misma clave", async () => {
+    const store = new Map<string, CallRecord>();
+    const keys: string[] = [];
+    let timeoutOnce = true;
+    const metered = createMeteredAi({
+      provider: createFakeAiProvider({
+        replies: [{ output: 1, usage: { inputTokens: 1000, outputTokens: 200 } }],
+      }),
+      prices: ANTHROPIC_PRICES,
+      sink: {
+        record: (row) => {
+          keys.push(row.requestId);
+          // Upsert por clave: el reintento no duplica.
+          store.set(row.requestId, row);
+          if (timeoutOnce) {
+            timeoutOnce = false;
+            throw new Error("timeout tras confirmar");
+          }
+        },
+      },
+    });
+    await metered.generateObject(request, { orgId: "o", purpose: "interpret" });
+    expect(store.size).toBe(1);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+  });
+
+  it("costo perdido: emite log estructurado con modelo, tokens y usd, sin el prompt", async () => {
+    const events: Array<Record<string, unknown>> = [];
+    const metered = createMeteredAi({
+      provider: createFakeAiProvider({
+        replies: [
+          {
+            output: { secreto: "prompt-privado" },
+            usage: { inputTokens: 1000, outputTokens: 200 },
+          },
+        ],
+      }),
+      prices: ANTHROPIC_PRICES,
+      sink: { record: () => Promise.reject(new Error("base caída")) },
+      logger: (event) => void events.push({ ...event }),
+    });
+    await expect(
+      metered.generateObject(request, { orgId: "o", purpose: "interpret" }),
+    ).rejects.toMatchObject({ code: "COST_LEDGER_FAILED" });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      event: "cost_ledger_failed",
+      model: "claude-haiku-5-5",
+      input_tokens: 1000,
+      output_tokens: 200,
+      usd: 0.0002,
+    });
+    expect(JSON.stringify(events[0])).not.toContain("prompt-privado");
+    expect(JSON.stringify(events[0])).not.toContain("hola");
+  });
+
+  it("el error de libro conserva el código original del proveedor", async () => {
+    const metered = createMeteredAi({
+      provider: createFakeAiProvider({
+        replies: [{ error: new AiError("UPSTREAM", "caída", { inputTokens: 5, outputTokens: 0 }) }],
+      }),
+      prices: ANTHROPIC_PRICES,
+      sink: { record: () => Promise.reject(new Error("x")) },
+      logger: () => {},
+    });
+    const error = await metered
+      .generateObject(request, { orgId: "o", purpose: "interpret" })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CostLedgerError);
+    expect((error as CostLedgerError).originalCode).toBe("UPSTREAM");
   });
 });

@@ -1,12 +1,13 @@
 import type { CallRecord, CostSink } from "@arquiagent/ai-adapter";
 
 /**
- * Fila de `cost_ledger` (docs/DATA_MODEL.md). La tabla de W09 todavía no existe en
- * este repo: la escritura real queda detrás de `CostLedgerWriter`. Tokens y latencia
- * no tienen columna en el esquema actual; van codificados en `ref` (JSON) y también
- * en la propuesta. Ver docs/pendientes/w13-decisiones.md.
+ * Fila de `cost_ledger` (docs/DATA_MODEL.md). `request_id` es la clave idempotente de la
+ * llamada: en Postgres debe ser UNIQUE y la escritura debe ser upsert. La tabla de W09 aún
+ * no existe; por ahora se usa `createMemoryLedger`, que ya respeta esa regla.
+ * Tokens y latencia van codificados en `ref` (JSON) hasta que exista su columna.
  */
 export interface CostLedgerRow {
+  request_id: string;
   org_id: string;
   project_id: string | null;
   source: "llm" | "stt";
@@ -17,6 +18,7 @@ export interface CostLedgerRow {
 }
 
 export interface CostLedgerWriter {
+  /** Upsert por request_id: insertar dos veces la misma clave deja una sola fila. */
   insert(row: CostLedgerRow): Promise<void>;
 }
 
@@ -25,6 +27,7 @@ export function llmLedgerSink(writer: CostLedgerWriter): CostSink {
   return {
     async record(entry: CallRecord) {
       await writer.insert({
+        request_id: entry.requestId,
         org_id: entry.orgId,
         project_id: entry.projectId ?? null,
         source: entry.source,
@@ -45,12 +48,13 @@ export function llmLedgerSink(writer: CostLedgerWriter): CostSink {
   };
 }
 
-/** Escritor en memoria para pruebas y el piloto local. */
+/** Escritor en memoria con upsert por request_id. Para pruebas y el piloto local. */
 export function createMemoryLedger(): CostLedgerWriter & { rows: CostLedgerRow[] } {
   const rows: CostLedgerRow[] = [];
   return {
     rows,
     async insert(row) {
+      if (rows.some((existing) => existing.request_id === row.request_id)) return;
       rows.push(row);
     },
   };

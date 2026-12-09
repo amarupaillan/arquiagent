@@ -1,4 +1,4 @@
-import { AiError, type ImageInput } from "@arquiagent/ai-adapter";
+import { AiError, CostLedgerError, type ImageInput } from "@arquiagent/ai-adapter";
 import {
   Dimension,
   Equipment,
@@ -12,6 +12,7 @@ import { emptyDoc, type Doc } from "@arquiagent/plan-core";
 import { z } from "zod";
 
 import { gate, type AuthPort } from "../auth.ts";
+import { parseProjectId } from "../project-id.ts";
 import { jsonError, readCapped } from "../http.ts";
 import { type InterpretDeps, interpretIntent } from "./pipeline.ts";
 
@@ -66,12 +67,14 @@ export async function handleInterpret(
 ): Promise<Response> {
   // 1) Control de acceso ANTES de leer el cuerpo: el proyecto viene de la query o de un header.
   const url = new URL(request.url);
-  const projectId = url.searchParams.get("project_id") ?? request.headers.get("x-project-id") ?? "";
+  const projectId = parseProjectId(
+    url.searchParams.get("project_id") ?? request.headers.get("x-project-id"),
+  );
+  if (!projectId) {
+    return jsonError(400, "BAD_REQUEST", "project_id es obligatorio y debe ser un UUID.");
+  }
   const access = await gate(auth, request, projectId);
   if (!access.ok) return access.response;
-  if (!projectId) {
-    return jsonError(400, "BAD_REQUEST", "Falta project_id.");
-  }
 
   // 2) Cuerpo con tope de bytes (sin confiar en Content-Length) y luego JSON.
   const raw = await readCapped(request.body, MAX_BODY_BYTES);
@@ -123,6 +126,7 @@ export async function handleInterpret(
       question: result.question,
       reading: result.reading,
       confidence: result.confidence,
+      adjust_error: result.adjustError,
       shapes: result.shapes.map((shape) => ({ stroke_id: shape.strokeId, kind: shape.kind })),
       warnings: result.warnings,
       model: {
@@ -135,12 +139,17 @@ export async function handleInterpret(
       },
     });
   } catch (error) {
-    if (error instanceof AiError && error.code === "COST_LEDGER_FAILED") {
+    if (error instanceof CostLedgerError) {
       // No se guardó ni aplicó nada. El costo del intento queda pendiente de registro.
-      return jsonError(
-        500,
-        "COST_LEDGER_FAILED",
-        "No se pudo registrar el costo. La propuesta no se guardó; intenta de nuevo.",
+      return Response.json(
+        {
+          error: {
+            code: "COST_LEDGER_FAILED",
+            message: "No se pudo registrar el costo. La propuesta no se guardó; intenta de nuevo.",
+            original_code: error.originalCode,
+          },
+        },
+        { status: 500 },
       );
     }
     if (error instanceof AiError && error.code === "PRICE_UNKNOWN") {

@@ -2,9 +2,12 @@ export * from "./types.ts";
 export { ANTHROPIC_PRICES, estimateUsd, type ModelPrice, type PriceTable } from "./pricing.ts";
 export {
   createMeteredAi,
+  CostLedgerError,
   type CallMeta,
   type CallRecord,
   type CostSink,
+  type LedgerFailureEvent,
+  type Logger,
   type MeteredAi,
 } from "./metering.ts";
 export { createAnthropicProvider, type AnthropicMessagesClient } from "./providers/anthropic.ts";

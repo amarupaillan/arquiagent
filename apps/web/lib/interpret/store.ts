@@ -19,6 +19,7 @@ export interface ProposalRow {
   ops: Op[];
   question: unknown | null;
   reading: string | null;
+  adjustError: { code: string; message: string } | null;
   confidence: number;
   model: string;
   attempts: number;

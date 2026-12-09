@@ -53,7 +53,7 @@ describe("interpretIntent: propuesta feliz", () => {
     expect(h.ledger.rows).toHaveLength(1);
     expect(h.ledger.rows[0]).toMatchObject({
       org_id: "org-1",
-      project_id: "proj-1",
+      project_id: "00000000-0000-4000-8000-000000000001",
       source: "llm",
       provider: "fake",
     });

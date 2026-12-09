@@ -8,7 +8,10 @@ import { allowAuth } from "./interpret/helpers";
 
 const allowed = allowAuth("org-sesion");
 
-const audioRequest = (query = "?project_id=proj-1", type = "audio/webm") =>
+const audioRequest = (
+  query = "?project_id=00000000-0000-4000-8000-000000000001",
+  type = "audio/webm",
+) =>
   new Request(`http://localhost/api/transcribe${query}`, {
     method: "POST",
     headers: { "content-type": type },
@@ -29,12 +32,15 @@ function chunkedRequest(total: number, chunk = 1024 * 1024): Request {
       controller.enqueue(new Uint8Array(size));
     },
   });
-  return new Request("http://localhost/api/transcribe?project_id=proj-1", {
-    method: "POST",
-    headers: { "content-type": "audio/webm" },
-    body: stream,
-    duplex: "half",
-  } as RequestInit);
+  return new Request(
+    "http://localhost/api/transcribe?project_id=00000000-0000-4000-8000-000000000001",
+    {
+      method: "POST",
+      headers: { "content-type": "audio/webm" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit,
+  );
 }
 
 /** Voz de prueba que cuenta las llamadas a transcribe. */
@@ -88,7 +94,10 @@ describe("POST /api/transcribe", () => {
   });
 
   it("rechaza algo que no es audio", async () => {
-    const response = await handleTranscribe(audioRequest("?project_id=p", "text/plain"), deps());
+    const response = await handleTranscribe(
+      audioRequest("?project_id=00000000-0000-4000-8000-000000000001", "text/plain"),
+      deps(),
+    );
     expect(response.status).toBe(415);
   });
 
@@ -122,7 +131,7 @@ describe("POST /api/transcribe", () => {
     expect(ledger.rows[0]).toMatchObject({
       source: "stt",
       org_id: "org-sesion",
-      project_id: "proj-1",
+      project_id: "00000000-0000-4000-8000-000000000001",
       usd: 0.01,
     });
   });

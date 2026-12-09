@@ -9,7 +9,10 @@ const payload = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const body = (overrides: Record<string, unknown> = {}, query = "?project_id=proj-1") =>
+const body = (
+  overrides: Record<string, unknown> = {},
+  query = "?project_id=00000000-0000-4000-8000-000000000001",
+) =>
   new Request(`http://localhost/api/interpret${query}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -36,12 +39,15 @@ function countedStream(total: number): { request: Request; pulls: () => number }
     },
     { highWaterMark: 0 },
   );
-  const request = new Request("http://localhost/api/interpret?project_id=proj-1", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: stream,
-    duplex: "half",
-  } as RequestInit);
+  const request = new Request(
+    "http://localhost/api/interpret?project_id=00000000-0000-4000-8000-000000000001",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit,
+  );
   return { request, pulls: () => pulls };
 }
 
@@ -83,10 +89,13 @@ describe("POST /api/interpret (handler)", () => {
 
   it("un cuerpo que no es JSON responde 400", async () => {
     const response = await handleInterpret(
-      new Request("http://localhost/api/interpret?project_id=p", {
-        method: "POST",
-        body: "{no json",
-      }),
+      new Request(
+        "http://localhost/api/interpret?project_id=00000000-0000-4000-8000-000000000001",
+        {
+          method: "POST",
+          body: "{no json",
+        },
+      ),
       harness([]).deps,
       allowAuth(),
     );
