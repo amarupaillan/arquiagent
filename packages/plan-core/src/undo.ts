@@ -28,8 +28,14 @@ interface UndoPayload {
   /** `undefined` si `seq` estaba ausente antes de aplicar. */
   readonly seqBefore: unknown;
   readonly seqChanged: boolean;
+  /** Orden original de las claves de primer nivel del documento. */
+  readonly topKeys: readonly string[];
+  /** Orden original de las claves (ids) de cada colección de entidades. */
+  readonly keyOrder: Readonly<Record<EntityCollection, readonly string[]>>;
 }
 
+// Brand nominal de tipo: `declare const` no existe en runtime. Solo distingue el tipo en
+// TypeScript; el token real es un objeto congelado indexado en un WeakMap (ver createUndoToken).
 declare const UNDO_BRAND: unique symbol;
 
 /**
@@ -100,5 +106,48 @@ export function restoreUndo(doc: Doc, token: UndoToken): Result<Doc> {
       work.seq = structuredClone(payload.seqBefore) as Doc["seq"];
     }
   }
-  return ok(work);
+  // Reconstruye el orden de claves original (JSON.stringify depende de él). Una
+  // entidad reinsertada no vuelve al final del objeto.
+  return ok(reorder(work, payload.topKeys, payload.keyOrder));
+}
+
+function reorder(
+  work: Doc,
+  topKeys: readonly string[],
+  keyOrder: Readonly<Record<EntityCollection, readonly string[]>>,
+): Doc {
+  const source = work as unknown as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of topKeys) {
+    if (!Object.hasOwn(source, key)) continue;
+    const value = source[key];
+    if (isCollection(key)) {
+      out[key] = orderRecord(value as Record<string, unknown>, keyOrder[key]);
+    } else {
+      out[key] = value;
+    }
+  }
+  // Claves de primer nivel que no estaban en el orden original (no debería ocurrir): al final.
+  for (const key of Object.keys(source)) {
+    if (!Object.hasOwn(out, key)) out[key] = source[key];
+  }
+  return out as unknown as Doc;
+}
+
+function orderRecord(
+  record: Record<string, unknown>,
+  order: readonly string[],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const id of order) {
+    if (Object.hasOwn(record, id)) out[id] = record[id];
+  }
+  for (const id of Object.keys(record)) {
+    if (!Object.hasOwn(out, id)) out[id] = record[id];
+  }
+  return out;
+}
+
+function isCollection(key: string): key is EntityCollection {
+  return (ENTITY_COLLECTIONS as readonly string[]).includes(key);
 }

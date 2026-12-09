@@ -17,6 +17,7 @@ function expectExactRoundTrip(doc: Doc, ops: Op[]): Doc {
   expect(restored.ok).toBe(true);
   if (!restored.ok) throw new Error(restored.error.message);
   expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
+  expect(JSON.stringify(restored.value)).toBe(JSON.stringify(doc));
   return restored.value;
 }
 

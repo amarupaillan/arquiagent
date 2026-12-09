@@ -26,6 +26,7 @@ function undoRoundTrip(doc: Doc, ops: Op[]): Doc {
   expect(restored.ok).toBe(true);
   if (!restored.ok) throw new Error(restored.error.message);
   expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
+  expect(JSON.stringify(restored.value)).toBe(JSON.stringify(doc));
   return restored.value;
 }
 
@@ -63,6 +64,19 @@ describe.each<Mode>(["automático", "explícito"])("snap determinista y exacto (
       { op: "wall.move", id: "w1", delta: { x: -1000, y: 0 } },
     ]);
     expect(restored.walls.w2?.a).toEqual(pt(4000, 0));
+  });
+});
+
+describe("orden de claves: JSON.stringify idéntico tras deshacer", () => {
+  it("deshacer el borrado del primer id de una colección devuelve el mismo orden de claves", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(1000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(0, 500), b: pt(1000, 500), thickness: 150 },
+    ]);
+    expect(Object.keys(doc.walls)).toEqual(["w1", "w2"]);
+    const restored = undoRoundTrip(doc, [{ op: "wall.delete", id: "w1" }]);
+    expect(Object.keys(restored.walls)).toEqual(["w1", "w2"]);
+    expect(JSON.stringify(restored)).toBe(JSON.stringify(doc));
   });
 });
 
@@ -183,6 +197,7 @@ describe("tokens ligados a su estado posterior", () => {
     const first = apply(after.value, undo.value);
     const second = apply(after.value, undo.value);
     expect(first).toEqual(second);
+    expect(first.ok && canonicalJson(first.value)).toBe(canonicalJson(doc));
   });
 });
 
@@ -219,7 +234,7 @@ describe("prueba de tipos del contrato público", () => {
   });
 });
 
-describe("propiedad: deshacer exacto sobre muros con snap (semilla fija)", () => {
+describe("propiedad: deshacer exacto sobre muros, vanos y cotas (semilla fija)", () => {
   type Step = {
     kind: number;
     x: number;
@@ -227,8 +242,13 @@ describe("propiedad: deshacer exacto sobre muros con snap (semilla fija)", () =>
     x2: number;
     y2: number;
     pick: number;
+    pick2: number;
     dx: number;
     dy: number;
+    offset: number;
+    width: number;
+    atEnd: boolean;
+    atEnd2: boolean;
   };
   const coord = fc.oneof(
     fc.integer({ min: -2000, max: 4000 }),
@@ -237,36 +257,77 @@ describe("propiedad: deshacer exacto sobre muros con snap (semilla fija)", () =>
       .map(([c, j]) => c * 500 + j),
   );
   const stepArb: fc.Arbitrary<Step> = fc.record({
-    kind: fc.integer({ min: 0, max: 2 }),
+    kind: fc.integer({ min: 0, max: 6 }),
     x: coord,
     y: coord,
     x2: coord,
     y2: coord,
     pick: fc.nat(),
+    pick2: fc.nat(),
     dx: fc.integer({ min: -400, max: 400 }),
     dy: fc.integer({ min: -400, max: 400 }),
+    offset: fc.integer({ min: 0, max: 3000 }),
+    width: fc.integer({ min: 300, max: 1500 }),
+    atEnd: fc.boolean(),
+    atEnd2: fc.boolean(),
   });
 
-  it("para secuencias de wall.add/move/delete, cada paso aceptado se deshace con igualdad exacta", () => {
-    fc.assert(
-      fc.property(fc.array(stepArb, { maxLength: 25 }), fc.boolean(), (steps, withSeq) => {
-        let doc: Doc = withSeq ? { ...emptyDoc(), seq: {} } : emptyDoc();
-        for (const step of steps) {
-          const ids = Object.keys(doc.walls).sort();
-          const id = ids.length > 0 ? ids[step.pick % ids.length] : undefined;
-          let op: Op | undefined;
-          if (step.kind === 0 && !(step.x === step.x2 && step.y === step.y2)) {
-            op = {
+  /** Traduce un paso abstracto a una operación concreta sobre el documento actual. */
+  function stepToOp(doc: Doc, step: Step): Op | undefined {
+    const wallIds = Object.keys(doc.walls).sort();
+    const openingIds = Object.keys(doc.openings).sort();
+    const dimIds = Object.keys(doc.dimensions).sort();
+    const wallId = wallIds.length > 0 ? wallIds[step.pick % wallIds.length] : undefined;
+    const wallId2 = wallIds.length > 0 ? wallIds[step.pick2 % wallIds.length] : undefined;
+    const openingId = openingIds.length > 0 ? openingIds[step.pick % openingIds.length] : undefined;
+    const dimId = dimIds.length > 0 ? dimIds[step.pick % dimIds.length] : undefined;
+    switch (step.kind) {
+      case 0:
+        return step.x === step.x2 && step.y === step.y2
+          ? undefined
+          : {
               op: "wall.add",
               a: { x: step.x, y: step.y },
               b: { x: step.x2, y: step.y2 },
               thickness: 150,
             };
-          } else if (step.kind === 1 && id !== undefined) {
-            op = { op: "wall.move", id, delta: { x: step.dx, y: step.dy } };
-          } else if (step.kind === 2 && id !== undefined) {
-            op = { op: "wall.delete", id };
-          }
+      case 1:
+        return wallId === undefined
+          ? undefined
+          : { op: "wall.move", id: wallId, delta: { x: step.dx, y: step.dy } };
+      case 2:
+        return wallId === undefined ? undefined : { op: "wall.delete", id: wallId };
+      case 3:
+        return wallId === undefined
+          ? undefined
+          : {
+              op: "opening.add",
+              wall_id: wallId,
+              offset: step.offset,
+              width: step.width,
+              type: "door",
+            };
+      case 4:
+        return openingId === undefined ? undefined : { op: "opening.delete", id: openingId };
+      case 5:
+        return wallId === undefined || wallId2 === undefined
+          ? undefined
+          : {
+              op: "dim.add",
+              from: { kind: "wall_end", wall_id: wallId, end: step.atEnd ? "b" : "a" },
+              to: { kind: "wall_end", wall_id: wallId2, end: step.atEnd2 ? "b" : "a" },
+            };
+      default:
+        return dimId === undefined ? undefined : { op: "dim.delete", id: dimId };
+    }
+  }
+
+  it("para secuencias de muros, vanos y cotas, cada paso aceptado se deshace con igualdad exacta", () => {
+    fc.assert(
+      fc.property(fc.array(stepArb, { maxLength: 30 }), fc.boolean(), (steps, withSeq) => {
+        let doc: Doc = withSeq ? { ...emptyDoc(), seq: {} } : emptyDoc();
+        for (const step of steps) {
+          const op = stepToOp(doc, step);
           if (op === undefined) continue;
           const after = apply(doc, [op]);
           if (!after.ok) continue;
@@ -277,6 +338,7 @@ describe("propiedad: deshacer exacto sobre muros con snap (semilla fija)", () =>
           expect(restored.ok).toBe(true);
           if (!restored.ok) return false;
           expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
+          expect(JSON.stringify(restored.value)).toBe(JSON.stringify(doc));
           doc = after.value;
         }
         return true;

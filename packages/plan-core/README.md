@@ -37,6 +37,14 @@ const restored = apply(after.value, undo.value); // Result<Doc>, igual a doc
 
 **Qué cubre el snapshot.** Muros (incluidos los vecinos cuyos extremos se movieron o se unieron), vanos, cotas, cenefas, equipos, notas y calcos. Sin cast, el consumidor no puede construir un token; en tiempo de ejecución, un valor que no es token ni lista de operaciones falla con `INVALID_OP`.
 
+**Orden de claves.** El token guarda el orden original de las claves de primer nivel y de cada colección. Al deshacer, las colecciones se reconstruyen en ese orden, así que `JSON.stringify` del resultado coincide con el original (una entidad borrada y restaurada no vuelve al final del objeto).
+
+**Restauración no revalida.** `apply(doc, token)` escribe el estado previo exacto y no vuelve a validar ni a comprobar invariantes. El estado restaurado es el que tenía el documento antes de aplicar `ops`: solo puede ser inválido si ya lo era antes. Cambiar esto requiere aprobación del dueño.
+
+**Marca de tipo.** `UNDO_BRAND` es un brand nominal de tipo (`declare const`): no existe en runtime. Solo distingue `UndoToken` en TypeScript. El token real es un objeto congelado registrado en un `WeakMap` (`createUndoToken`).
+
+**Pruebas de tipos.** Las `expectTypeOf` de `tests/public-api.test.ts` no corren en Vitest; se verifican con `tsc --noEmit`. `tsconfig.json` incluye `tests/**`, y `pnpm typecheck` (que también corre en CI) las cubre.
+
 **Igualdad exacta (A3, línea 150).** Tras `apply(doc, ops)` y `apply(after, invert(doc, ops))`, el resultado es igual a `doc` byte a byte (`canonicalJson` del documento completo, incluido `seq`). Lo prueban `public-api.test.ts`, `exact-restore.test.ts`, `invert.test.ts` y la propiedad aleatoria con semilla fija.
 
 **Política de `seq`:** es opcional y se conserva tal cual, sin normalizar la forma. Un documento sin `seq` vuelve sin `seq` tras deshacer; con `seq` (aunque sea `{}`) vuelve con el mismo valor. Los contadores solo se crean al asignar un id automático. Prefijos cerrados: `w`, `o`, `s`, `e`, `d`, `n`.

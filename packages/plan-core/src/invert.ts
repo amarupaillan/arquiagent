@@ -6,6 +6,7 @@ import { type Result } from "./errors.ts";
 import {
   createUndoToken,
   ENTITY_COLLECTIONS,
+  type EntityCollection,
   fingerprintOf,
   type SnapshotEntry,
   type UndoToken,
@@ -54,6 +55,10 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
       entries,
       seqBefore: before.seq === undefined ? undefined : structuredClone(before.seq),
       seqChanged,
+      topKeys: Object.keys(before),
+      keyOrder: Object.fromEntries(
+        ENTITY_COLLECTIONS.map((collection) => [collection, Object.keys(before[collection])]),
+      ) as Record<EntityCollection, string[]>,
     }),
   };
 }
