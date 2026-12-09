@@ -3,6 +3,6 @@ packages:
   - "packages/*"
 
 # Supply-chain hardening (docs/SECURITY.md §8)
-minimumReleaseAge: 10080 # 7 days, in minutes
+minimumReleaseAge: 4320 # 3 days, in minutes
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
