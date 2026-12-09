@@ -1,0 +1,23 @@
+# orjson is pulled in by raven (the Raven harness). No fixed release exists yet
+# (3.13.0 is the latest and is last_affected). The spike only parses JSON it
+# produces itself, so the key-collision issue has no attacker-controlled input
+# here. Re-check when the ignore expires or when raven/orjson are bumped.
+[[IgnoredVulns]]
+id = "PYSEC-2026-4403"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "No fixed orjson release; transitive via raven; spike parses only its own JSON"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4404"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "No fixed orjson release; transitive via raven; spike parses only its own JSON"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4405"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "No fixed orjson release; transitive via raven; spike parses only its own JSON"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4406"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "No fixed orjson release; transitive via raven; spike parses only its own JSON"
