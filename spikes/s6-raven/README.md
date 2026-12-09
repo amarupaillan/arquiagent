@@ -92,6 +92,7 @@ Restricción de herramientas en runtime:
 - `tools.disabledTools` (`schema.py:1679`): las retira del arreglo que ve el modelo y las rechaza al despachar.
 - `tool_call` y `tool_search` son reservadas: `disabledTools` no las quita (advertencia `wiring.py:168-169`). `tool_call` queda como ruta, así que la restricción depende de que cada destino esté deshabilitado. Eso se probó en la corrida anterior (§5).
 - `tools.toolSearch.enabled` (`schema.py:1536-1561`): sin esto, con más de 50 herramientas Raven oculta los esquemas tras `tool_call`.
+- **Lo que el subagente sí ve (medido en las peticiones del modelo falso):** además de `mcp_arquiagent_toy_ping` y `mcp_arquiagent_toy_note_create`, recibe `tool_call`, `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`, `list_mcp_prompts` y `get_mcp_prompt`. Estas últimas no están en `scripts/builtin_tools.txt`, así que la lista de deshabilitadas no las cubre. Son de solo lectura sobre el MCP de juguete. `tool_call` solo alcanza herramientas que no estén deshabilitadas. El README no afirma que el subagente no tenga ninguna herramienta fuera del MCP; la restricción se prueba solo con los intentos de §5. Pendiente: allowlist, si Raven la soporta.
 - Observado: el bloque `permissions` del agente se reemplaza por el del host al renderizar; no se verificó si `ask` bloquearía en otro host (las llamadas MCP corrieron sin aprobación manual; Raven las aprobó por su lado con `acp_client/permissions`).
 
 ## 4. Zona horaria del cron

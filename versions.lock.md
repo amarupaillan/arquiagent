@@ -7,7 +7,7 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | CADCraft | por fijar (W06) | |
 | Sculta | por fijar (W04) | |
 | Blender | por fijar (W05) | |
-| Raven | e0cdc9efc3f01047dde588e6e96a38b24bd28787 (v0.2.9) | 2026-12-09 |
+| Raven | e0cdc9efc3f01047dde588e6e96a38b24bd28787 (commit de `main`; la CLI informa 0.2.9; el tag `v0.2.9` es `40e6276f587dbfc399724e481a32998c5287c450`, no usado) | 2026-12-09 (commit fechado 2026-12-10 16:52 UTC) |
 | firecrawl-mcp | 3.x | 2026-12-10 |
 
 ## Herramientas y dependencias directas (W01)
@@ -54,7 +54,7 @@ Fecha de consulta: 2026-12-09 (reloj local). Commit de Raven tomado de `EverMind
 
 | Herramienta / dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
 |---|---|---|---|
-| Raven (commit) | e0cdc9efc3f01047dde588e6e96a38b24bd28787 · CLI `raven` 0.2.9 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (`raven @ git+...@<sha>`) |
+| Raven (commit) | e0cdc9efc3f01047dde588e6e96a38b24bd28787 · CLI `raven` 0.2.9 (tag `v0.2.9` = 40e6276, distinto; no usado) | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (`raven @ git+...@<sha>`) |
 | mcp (SDK Python, MCPServer) | 2.3.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=2.3.0,<3`) |
 | aiohttp (cliente WebSocket) | 3.14.5 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=3.13.4`) |
 | pytest | 9.2.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (grupo `dev`, igual al raíz) |
