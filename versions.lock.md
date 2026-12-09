@@ -126,3 +126,18 @@ Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en http
 | claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
 | claude-sonnet-5-5 | 2,00 | 10,00 |
 | claude-opus-5-5 | 4,00 | 20,00 |
+
+### Cambios transitivos de `uv.lock` por `exclude-newer` (W11)
+
+Respecto de `main` (2b8fa54), el enfriamiento de 7 días baja cuatro paquetes transitivos de desarrollo. Ningún paquete se añade ni se elimina.
+
+| Paquete | En `main` | En W11 | Motivo |
+|---|---|---|---|
+| argcomplete | 3.9.1 | 3.8.0 | Publicado dentro de la ventana de 7 días |
+| black | 26.12.0 | 26.10.1 | Ídem |
+| platformdirs | 4.14.10 | 4.14.9 | Ídem |
+| typeguard | 4.7.0 | 4.6.1 | Ídem |
+
+Excepciones puntuales en `pyproject.toml` raíz (`exclude-newer-package`): `ruff` 0.17.7 y `datamodel-code-generator` 0.111.0, versiones fijadas de dev. Ambas se mantienen.
+
+Pendiente: `docs/SECURITY.md` §8 dice que la antigüedad mínima de paquetes "queda pendiente", mientras que el enfriamiento de uv sí está activo. Contradicción textual sin resolver; no se edita SECURITY.md sin autorización del dueño.

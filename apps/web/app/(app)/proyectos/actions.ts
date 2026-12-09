@@ -135,7 +135,9 @@ export async function saveBackground(input: SaveBackgroundInput): Promise<Action
     return { error: "No pudimos leer las dimensiones del archivo." };
   }
 
-  // Confirma que el objeto existe y lo subió quien lo registra (RLS de Storage).
+  // Confirma que el objeto declarado existe en el listado de su carpeta. Valida los metadatos
+  // declarados (ruta, tipo, dimensiones); no inspecciona el contenido de todos los objetos de Storage.
+  // La escritura la autoriza RLS de Storage; la ruta de la UI se cierra con prepareBackgroundUpload.
   const folder = input.path.slice(0, input.path.lastIndexOf("/"));
   const fileName = input.path.slice(input.path.lastIndexOf("/") + 1);
   const { data: listed } = await supabase.storage
