@@ -275,6 +275,51 @@ describe("propiedades: uniones en T y recintos", () => {
     expect(joins).toBeGreaterThan(0);
   });
 
+  it("tras un wall.move, los extremos en T sobre el muro movido siguen sobre su eje", () => {
+    let checked = 0;
+    fc.assert(
+      fc.property(fc.array(stepArb, { maxLength: 30 }), (steps) => {
+        for (const { before, op, after } of runSteps(steps)) {
+          if (op.op !== "wall.move") continue;
+          const moved = before.walls[op.id];
+          const movedAfter = after.walls[op.id];
+          if (moved === undefined || movedAfter === undefined) return false;
+          for (const otherId of Object.keys(before.walls)) {
+            if (otherId === op.id) continue;
+            const other = before.walls[otherId];
+            const otherAfter = after.walls[otherId];
+            if (other === undefined || otherAfter === undefined) return false;
+            for (const end of ["a", "b"] as const) {
+              const p = other[end];
+              // Solo uniones en T: no próximo a un extremo del muro (eso lo mueve la unión de extremos).
+              if (
+                Math.min(
+                  Math.hypot(p.x - moved.a.x, p.y - moved.a.y),
+                  Math.hypot(p.x - moved.b.x, p.y - moved.b.y),
+                ) <= 20
+              )
+                continue;
+              if (distToSegment(p, moved.a, moved.b) > 20) continue;
+              const len2 = (moved.b.x - moved.a.x) ** 2 + (moved.b.y - moved.a.y) ** 2;
+              const t =
+                ((p.x - moved.a.x) * (moved.b.x - moved.a.x) +
+                  (p.y - moved.a.y) * (moved.b.y - moved.a.y)) /
+                len2;
+              if (t <= 0 || t >= 1) continue;
+              // Si la proyección cae fuera del muro movido, el extremo no se recoloca (ver README).
+              const q = otherAfter[end];
+              expect(distToSegment(q, movedAfter.a, movedAfter.b)).toBeLessThan(1e-6);
+              checked += 1;
+            }
+          }
+        }
+        return true;
+      }),
+      RUN,
+    );
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it("detectRooms no lanza tras cualquier secuencia: cada recinto tiene área positiva y muros del documento", () => {
     fc.assert(
       fc.property(fc.array(stepArb, { maxLength: 30 }), (steps) => {

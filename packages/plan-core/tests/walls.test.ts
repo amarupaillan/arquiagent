@@ -220,13 +220,24 @@ describe("wall.move", () => {
     expect(doc.walls.w2?.b).toEqual(pt(4000, 3000));
   });
 
-  it("no mueve extremos de muros que no coinciden con sus extremos", () => {
+  it("no mueve extremos de muros que no coinciden con sus extremos ni están en T", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(2000, 100), b: pt(2000, 3000), thickness: 150 },
+      { op: "wall.move", id: "w1", delta: { x: 0, y: 500 } },
+    ]);
+    expect(doc.walls.w2?.a).toEqual(pt(2000, 100));
+  });
+
+  it("un extremo en T sobre el muro movido lo sigue (A3: arrastra los muros conectados)", () => {
     const doc = build([
       { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },
       { op: "wall.add", id: "w2", a: pt(2000, 0), b: pt(2000, 3000), thickness: 150 },
       { op: "wall.move", id: "w1", delta: { x: 0, y: 500 } },
     ]);
-    expect(doc.walls.w2?.a).toEqual(pt(2000, 0));
+    expect(doc.walls.w1).toMatchObject({ a: pt(0, 500), b: pt(4000, 500) });
+    expect(doc.walls.w2?.a).toEqual(pt(2000, 500));
+    expect(doc.walls.w2?.b).toEqual(pt(2000, 3000));
   });
 
   it("une el extremo movido a un extremo ajeno cercano", () => {

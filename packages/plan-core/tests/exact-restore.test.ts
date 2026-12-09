@@ -38,14 +38,15 @@ describe.each<Mode>(["automático", "explícito"])("restauración exacta (ids %s
   const separated = (): Doc =>
     build([wall(mode, "w1", pt(0, 0), pt(4000, 0)), wall(mode, "w2", pt(1000, 0), pt(1000, 3000))]);
 
-  it("mover w1 con delta (1000,0) une el extremo de w1 con w2; invert devuelve w2 exacto", () => {
+  // w2.a está sobre el interior de w1 (unión en T): al mover w1 se arrastra con él, con su
+  // posición relativa (A3). Así la inversa tiene que devolver w2 exacto.
+  it("mover w1 con delta (1000,0) arrastra el extremo en T de w2; invert devuelve w2 exacto", () => {
     const before = separated();
     expect(before.walls.w2?.a).toEqual(pt(1000, 0));
     const ops: Op[] = [{ op: "wall.move", id: "w1", delta: { x: 1000, y: 0 } }];
     const moved = build(ops, before);
-    // El extremo de w1 se une al de w2 (snap a distancia cero).
     expect(moved.walls.w1?.a).toEqual(pt(1000, 0));
-    expect(moved.walls.w2?.a).toEqual(pt(1000, 0));
+    expect(moved.walls.w2?.a).toEqual(pt(2000, 0));
     const restored = expectExactRoundTrip(before, ops);
     expect(restored.walls.w2).toEqual(before.walls.w2);
   });

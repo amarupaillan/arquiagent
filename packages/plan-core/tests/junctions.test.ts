@@ -121,3 +121,57 @@ describe("recintos con unión en T", () => {
     ]);
   });
 });
+
+describe("uniones en T al mover y acotar (regresión de revisión W10)", () => {
+  /** Barra w1 (0,0)-(3000,0) con vástago auto en T en (1500,0) hasta (1500,3000). */
+  function tDoc(): Doc {
+    return build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(3000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(1500, 4), b: pt(1500, 3000), thickness: 150 },
+    ]);
+  }
+
+  it("mover la barra arrastra el extremo en T del vástago (hallazgo: la T se rompía)", () => {
+    const doc = tDoc();
+    const moved = build([{ op: "wall.move", id: "w1", delta: { x: 0, y: 500 } }], doc);
+    expect(moved.walls["w1"]).toMatchObject({ a: pt(0, 500), b: pt(3000, 500) });
+    expect(moved.walls["w2"]?.a).toEqual(pt(1500, 500));
+    expect(moved.walls["w2"]?.b).toEqual(pt(1500, 3000));
+  });
+
+  it("mover la barra en diagonal conserva la T sobre el eje nuevo", () => {
+    const doc = tDoc();
+    const moved = build([{ op: "wall.move", id: "w1", delta: { x: 200, y: 300 } }], doc);
+    // El punto en T se proyecta sobre el eje nuevo (que se desplazó 200, 300).
+    expect(moved.walls["w2"]?.a).toEqual(pt(1700, 300));
+  });
+
+  it("mover la barra y deshacerlo restaura el documento byte a byte", () => {
+    expectExactRoundTrip(tDoc(), [{ op: "wall.move", id: "w1", delta: { x: 0, y: 500 } }]);
+  });
+
+  it("mover el vástago reubica su extremo en T sobre la barra, sin mover la barra", () => {
+    const doc = tDoc();
+    const moved = build([{ op: "wall.move", id: "w2", delta: { x: 100, y: 0 } }], doc);
+    expect(moved.walls["w1"]).toEqual(doc.walls["w1"]);
+    expect(moved.walls["w2"]?.a).toEqual(pt(1600, 0));
+    expect(detectRooms(moved)).toEqual([]);
+  });
+
+  it("alargar la barra con dim.set no mueve el punto en T (queda en su posición)", () => {
+    const doc = build(
+      [
+        {
+          op: "dim.add",
+          id: "d1",
+          from: { kind: "wall_end", wall_id: "w1", end: "a" },
+          to: { kind: "wall_end", wall_id: "w1", end: "b" },
+        },
+      ],
+      tDoc(),
+    );
+    const longer = build([{ op: "dim.set", id: "d1", value: 3600, anchor: "from" }], doc);
+    expect(longer.walls["w1"]?.b).toEqual(pt(3600, 0));
+    expect(longer.walls["w2"]?.a).toEqual(pt(1500, 0));
+  });
+});

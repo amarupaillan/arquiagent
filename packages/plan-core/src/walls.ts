@@ -66,12 +66,17 @@ export function snapPoint(p: Point, candidates: readonly EndpointRef[], tol: num
  * menos de `tol` del interior de un muro (no de sus extremos), devuelve su proyección
  * sobre el eje de ese muro. Si no, `undefined`.
  */
-export function snapToWallAxis(doc: Doc, p: Point, tol: number): Pt | undefined {
+export function snapToWallAxis(
+  doc: Doc,
+  p: Point,
+  tol: number,
+  skipWall: (wallId: string) => boolean = () => false,
+): Pt | undefined {
   let best: Pt | undefined;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const id of sortedIds(doc.walls)) {
     const wall = doc.walls[id];
-    if (wall === undefined) continue;
+    if (wall === undefined || skipWall(id)) continue;
     const length = wallLength(wall);
     if (length < EPS) continue;
     const d = pointSegmentDistance(p, wall.a, wall.b);
@@ -85,11 +90,77 @@ export function snapToWallAxis(doc: Doc, p: Point, tol: number): Pt | undefined 
 }
 
 /** Extremo de un muro nuevo: unión con un extremo cercano, o si no, unión en T. */
-function snapEnd(doc: Doc, p: Pt, candidates: readonly EndpointRef[], tol: number): Pt {
+function snapEnd(
+  doc: Doc,
+  p: Point,
+  candidates: readonly EndpointRef[],
+  tol: number,
+  skipWall?: (wallId: string) => boolean,
+): Pt {
   if (candidates.some((candidate) => dist(candidate.pt, p) <= tol)) {
     return snapPoint(p, candidates, tol);
   }
-  return snapToWallAxis(doc, p, tol) ?? copyPt(p);
+  return snapToWallAxis(doc, p, tol, skipWall) ?? copyPt(p);
+}
+
+/** Extremo de otro muro sobre el interior de un muro (unión en T), con su posición relativa `t`. */
+interface TJoin {
+  readonly wallId: string;
+  readonly end: WallEndName;
+  readonly t: number;
+}
+
+/** Uniones en T de `wallId` con su geometría actual. Se leen antes de mover el muro. */
+function tJoins(
+  doc: Doc,
+  wallId: string,
+  tol: number,
+  skip: (wallId: string, end: WallEndName) => boolean,
+): TJoin[] {
+  const wall = requireWall(doc, wallId);
+  const length = wallLength(wall);
+  if (length < EPS) return [];
+  const joins: TJoin[] = [];
+  for (const otherId of sortedIds(doc.walls)) {
+    if (otherId === wallId) continue;
+    const other = requireWall(doc, otherId);
+    for (const end of ["a", "b"] as const) {
+      if (skip(otherId, end)) continue;
+      const point = other[end];
+      if (pointSegmentDistance(point, wall.a, wall.b) > tol) continue;
+      const t = dot(sub(point, wall.a), sub(wall.b, wall.a)) / (length * length);
+      if (t <= 0 || t >= 1) continue;
+      joins.push({ wallId: otherId, end, t });
+    }
+  }
+  return joins;
+}
+
+/**
+ * Recoloca los extremos en T sobre el eje nuevo del muro.
+ * - `relative` (wall.move): el punto conserva su posición relativa `t` a lo largo del muro,
+ *   así que se mueve con él (un desplazamiento rígido lo traslada igual que al muro).
+ * - `projected` (dim.set, un extremo fijo): el punto conserva su posición y se proyecta sobre
+ *   el eje nuevo. Si la proyección cae fuera del muro, el extremo no se mueve.
+ */
+function reattachJoins(
+  doc: Doc,
+  wallId: string,
+  joins: readonly TJoin[],
+  mode: "relative" | "projected",
+): void {
+  const wall = requireWall(doc, wallId);
+  const length = wallLength(wall);
+  if (length < EPS) return;
+  for (const join of joins) {
+    const other = requireWall(doc, join.wallId);
+    const t =
+      mode === "relative"
+        ? join.t
+        : dot(sub(other[join.end], wall.a), sub(wall.b, wall.a)) / (length * length);
+    if (t <= 0 || t >= 1) continue;
+    other[join.end] = copyPt(add(wall.a, scale(sub(wall.b, wall.a), t)));
+  }
 }
 
 /**
@@ -224,12 +295,18 @@ export function wallMove(ctx: Ctx, id: string, delta: Point): void {
   }
 
   const linked = new Set(links.map((link) => `${link.wallId}:${link.end}`));
+  // Extremos en T sobre el eje de este muro: se recolocan sobre el eje nuevo (A3: "arrastra los muros conectados").
+  const joins = tJoins(doc, id, tol, (wallId, end) => linked.has(`${wallId}:${end}`));
+  for (const join of joins) linked.add(`${join.wallId}:${join.end}`);
   const candidates = endpointList(
     doc,
     (wallId, end) => wallId === id || linked.has(`${wallId}:${end}`),
   );
-  const newA = snapPoint(add(oldA, delta), candidates, tol);
-  const newB = snapPoint(add(oldB, delta), candidates, tol);
+  // Un muro que se mueve con este (por extremo o en T) no es destino de proyección.
+  const moving = new Set([id, ...links.map((link) => link.wallId), ...joins.map((j) => j.wallId)]);
+  const skipMoving = (wallId: string): boolean => moving.has(wallId);
+  const newA = snapEnd(doc, add(oldA, delta), candidates, tol, skipMoving);
+  const newB = snapEnd(doc, add(oldB, delta), candidates, tol, skipMoving);
   // Los extremos enlazados se desplazan con el mismo desplazamiento que su extremo
   // del muro (no se fijan a la nueva posición): así se conserva la distancia
   // relativa y mover +d y luego −d devuelve el documento original.
@@ -242,9 +319,10 @@ export function wallMove(ctx: Ctx, id: string, delta: Point): void {
     const other = requireWall(doc, link.wallId);
     other[link.end] = copyPt(add(other[link.end], link.target === "a" ? dispA : dispB));
   }
+  reattachJoins(doc, id, joins, "relative");
 
   checkWall(doc, id);
-  for (const wallId of new Set(links.map((link) => link.wallId))) {
+  for (const wallId of new Set([...links, ...joins].map((link) => link.wallId))) {
     checkWall(doc, wallId);
   }
 }
@@ -275,12 +353,18 @@ export function moveEndpoint(ctx: Ctx, wallId: string, end: WallEndName, target:
       }
     }
   }
+  // Uniones en T sobre el eje actual: se leen antes de cambiar el eje.
+  const linkedKeys = new Set(linked.map((link) => `${link.wallId}:${link.end}`));
+  const joins = tJoins(doc, wallId, tol, (otherId, otherEnd) =>
+    linkedKeys.has(`${otherId}:${otherEnd}`),
+  );
   wall[end] = copyPt(target);
   for (const link of linked) {
     requireWall(doc, link.wallId)[link.end] = copyPt(target);
   }
+  reattachJoins(doc, wallId, joins, "projected");
   checkWall(doc, wallId);
-  for (const otherId of new Set(linked.map((link) => link.wallId))) {
+  for (const otherId of new Set([...linked, ...joins].map((link) => link.wallId))) {
     checkWall(doc, otherId);
   }
 }
