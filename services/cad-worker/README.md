@@ -8,7 +8,7 @@ Python. Consume la cola de trabajos (tabla `job`, W09) y entrega artefactos de C
 | `cad.export` con `dwg` o `pdf` | — | **No disponible** (ver "Limitaciones") |
 | `cad.import` con `kind: "dxf"` | DXF → calco vectorial SVG por capas. Lo que no se lee queda en `read_notes` | Disponible |
 | `cad.import` con `kind: "dwg"` | DWG → DXF con `cadcraft-cli convert` (CADCraft v0.21.0, sha256 fijado) → calco | Requiere `CADCRAFT_CLI` |
-| `cad.import` con `kind: "pdf"` | — | **No disponible** |
+| `cad.import` con `kind: "pdf"` (W31) | PDF vectorial → propuesta JSON (`ops` de `wall.add` / `opening.add`, recintos aparte) con escala deducida de cotas o calibrada. PDF escaneado → fondo PNG + calibración | Disponible, **sin medir sobre planos reales** (ver "Limitaciones") |
 
 ## Cola (`src/cad_worker/queue.py`, `consumer.py`)
 
@@ -41,7 +41,16 @@ ARQUIAGENT_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
 
 Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los matan con SIGKILL en cada punto de corte; luego comprueban que el trabajo queda `done` una sola vez, con un solo artefacto cuyo sha256 coincide.
 
+## Importación de PDF (W31, `src/cad_worker/pdf_import/`)
+
+- `kind: "pdf"`, opcional `page` (índice, 0 por defecto) y `calibration` `{ "p1": [x, y], "p2": [x, y], "distance_mm": n }` en **puntos PDF** (1 pt = 1/72 in).
+- `extract.py` (PyMuPDF): líneas (`l`, bordes de `re`/`qu`), arcos (`c`, para detectar la apertura de puertas) y textos. Sin trazos vectoriales pero con imagen = escaneo.
+- `scale.py`: escala por consenso de cotas. Cada texto numérico se empareja con la línea paralela más cercana; razón mm/pt; se acepta si ≥3 cotas y ≥60 % están a ±2 % de la mediana. Texto de cota: `900 mm`, `120 cm`, `2,5 m`; sin unidad, `1.250` y `1250` son mm y `1,25` o `1.25` son metros (heurística).
+- `geometry.py`: muro = par de líneas casi paralelas a 80–400 mm con solape ≥300 mm; tramos colineales a ≤20 mm se fusionan; hueco de 600–2000 mm = vano (`door` si hay arco en el hueco, si no `pass`); hueco >2000 mm parte el muro; recintos = huecos cerrados entre ejes engrosados.
+- Salida: JSON (`ops`, `rooms`, `stats`, `needs`, `read_notes`) y, en escaneados, `underlay` PNG a 150 dpi. Errores de PDF ilegible = fallo sin reintento.
+
 ## Limitaciones (decisiones pendientes)
+
 
 - **DXF**: escrito por ezdxf, no por CADCraft. CADCraft v0.21.0 pierde el XDATA con el ID estable (`spikes/s1-cadcraft/INFORME.md`, 2.2). Decisión sobre el rol de CADCraft: pendiente.
 - **DWG de salida**: no hay vía de escritura verificada. CADCraft solo se usa para convertir DWG de entrada, y esa conversión no está verificada de forma independiente (ezdxf no lee DWG).
@@ -49,3 +58,6 @@ Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los mat
 - **PDF de entrada**: no hay vía verificada con CADCraft.
 - **Calcos**: no se exportan como entidades; los calcos son referencia. Las cotas y textos del DXF importado quedan en `read_notes`.
 - **Almacenamiento**: los artefactos se guardan en disco local (`CAD_ARTIFACT_DIR`). La subida a Supabase Storage queda para la fase de entrega.
+- **PDF (W31)**: PyMuPDF es AGPL-3.0 o licencia comercial de Artifex; no está en la tabla de componentes de `CONTEXT.md`. Decisión pendiente (ver PR de W31).
+- **PDF (W31)**: la precisión de los muros no está medida sobre planos reales. Las pruebas usan PDF sintéticos con verdad conocida (`tests/pdf_fixtures.py`).
+- **PDF (W31)**: no se leen cotas en pies y pulgadas, ni textos en otras escalas; no hay detección de puertas sin arco ni de ventanas; los recintos no son operaciones (`plan-core` no tiene `room.add`).

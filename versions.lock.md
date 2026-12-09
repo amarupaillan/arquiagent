@@ -113,3 +113,19 @@ Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en http
 | claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
 | claude-sonnet-5-5 | 2,00 | 10,00 |
 | claude-opus-5-5 | 4,00 | 20,00 |
+
+## W31 (importación de PDF, `services/cad-worker`)
+
+Fecha de consulta: 2026-12-09 (PyPI). Versiones exactas, sin `^` ni `~`.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| pymupdf | 2.2 | `services/cad-worker/pyproject.toml` | Lectura de PDF (trazos, textos, imágenes). Publicada 2026-11-25. **Licencia dual: AGPL-3.0 o comercial de Artifex**; sin decidir (ver PR). |
+| shapely | 2.2.0 | `services/cad-worker/pyproject.toml` | Polígonos de recintos. Publicada 2026-10-07. Sin stubs: `ignore_missing_imports` acotado a `shapely` en mypy. |
+
+Política de enfriamiento (AGENTS.md, regla de `[tool.uv]`):
+
+- Raíz `pyproject.toml`: `[tool.uv] exclude-newer = "7 days"`.
+- Exenciones puntuales (`exclude-newer-package`) para versiones fijadas que caen dentro de la ventana: `datamodel-code-generator` 0.111.0, `ruff` 0.17.7, `psycopg` 3.3.10 y `psycopg-binary`. Sin ellas, `uv lock` no resuelve.
+- Efecto en el lock: `typeguard` pasa de 4.7.0 a 4.6.1 (transitiva) porque la 4.7.0 queda dentro de la ventana.
+
