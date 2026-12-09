@@ -58,6 +58,7 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 
 - CI de seguridad (`.github/workflows/security.yml`): **gitleaks** (secretos), **semgrep** (análisis estático) y **osv-scanner** (dependencias con vulnerabilidades conocidas). Corre en cada PR y cada lunes.
 - **Dependabot** semanal para Actions, npm y uv; los PR de dependencias pasan por CI como cualquier otro.
+- pnpm con `blockExoticSubdeps` y `trustPolicy: no-downgrade`. La **antigüedad mínima de 7 días** para paquetes nuevos queda pendiente: hoy las dependencias fijadas (Next.js, pnpm, turbo) tienen días de publicadas y la regla rompería la instalación. Se activa después del MVP; mientras tanto Dependabot espera 7 días antes de proponer versiones nuevas.
 - Actions fijadas por commit (ya se hace). Dependencias con versión exacta y lockfile.
 - **Protección de `main`:** solo por PR, con los checks de CI y de seguridad obligatorios. Nadie (ni los agentes) hace push directo.
 - 2FA en GitHub, Vercel, Supabase, Runpod y Anthropic.
