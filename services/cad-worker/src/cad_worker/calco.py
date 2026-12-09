@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
+QUOTE_ENTITIES = {'"': "&quot;", "'": "&apos;"}
+
 from cad_worker.ezdxf_api import ezdxf
 
 SUPPORTED = {"LINE", "LWPOLYLINE", "POLYLINE", "CIRCLE", "ARC", "INSERT"}
@@ -89,7 +91,7 @@ def drawing_to_calco(drawing: Any) -> Calco:
     entities = 0
     for layer in sorted(by_layer):
         parts.append(
-            f'<g id="layer-{escape(layer)}" data-layer="{escape(layer)}" '
+            f'<g id="layer-{_attr(layer)}" data-layer="{_attr(layer)}" '
             f'fill="none" stroke="#000" stroke-width="{_f(stroke)}">'
         )
         for shape in by_layer[layer]:
@@ -103,6 +105,10 @@ def drawing_to_calco(drawing: Any) -> Calco:
         entities=entities,
         read_notes=notes,
     )
+
+
+def _attr(value: str) -> str:
+    return escape(value, QUOTE_ENTITIES)
 
 
 def _f(value: float) -> str:

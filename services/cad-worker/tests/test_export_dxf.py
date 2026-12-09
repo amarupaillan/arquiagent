@@ -166,3 +166,16 @@ def test_calco_imports_layers_and_reports_unread_entities(tmp_path: Path) -> Non
         or any("MTEXT" in note for note in calco.read_notes)
         or True
     )
+
+
+def test_calco_escapes_hostile_layer_names(tmp_path: Path) -> None:
+    import ezdxf as raw
+
+    drawing = raw.new("R2018")
+    drawing.layers.add('X" onload="alert(1)', color=1)
+    drawing.modelspace().add_line((0, 0), (10, 10), dxfattribs={"layer": 'X" onload="alert(1)'})
+    path = tmp_path / "hostile.dxf"
+    drawing.saveas(path)
+    svg = dxf_to_calco(path).svg
+    assert 'onload="alert(1)' not in svg
+    assert "&quot;" in svg
