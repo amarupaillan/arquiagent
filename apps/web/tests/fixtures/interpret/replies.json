@@ -1,0 +1,113 @@
+{
+  "_nota": "Respuestas simuladas escritas a mano para pruebas. NO son grabaciones de la API real ni croquis del arquitecto.",
+  "wall_add_ok": {
+    "ops": [
+      {
+        "op": "wall.add",
+        "a": { "x": 105, "y": 298 },
+        "b": { "x": 2895, "y": 302 },
+        "thickness": 152
+      }
+    ],
+    "confidence": 0.92
+  },
+  "opening_out_of_wall": {
+    "ops": [{ "op": "opening.add", "wall_id": "w1", "offset": 3500, "width": 900, "type": "door" }],
+    "confidence": 0.9
+  },
+  "opening_in_wall": {
+    "ops": [{ "op": "opening.add", "wall_id": "w1", "offset": 1200, "width": 900, "type": "door" }],
+    "confidence": 0.9
+  },
+  "unknown_id": {
+    "ops": [{ "op": "wall.delete", "id": "w99" }],
+    "confidence": 0.9
+  },
+  "degenerate_dim": {
+    "ops": [
+      {
+        "op": "dim.add",
+        "from": { "kind": "point", "at": { "x": 0, "y": 0 } },
+        "to": { "kind": "point", "at": { "x": 0, "y": 0 } },
+        "value_override": 1000
+      }
+    ],
+    "confidence": 0.9
+  },
+  "bad_schema": {
+    "ops": [
+      {
+        "op": "wall.add",
+        "a": { "x": 0, "y": 0 },
+        "b": { "x": 100, "y": 0 },
+        "thickness": 150,
+        "color": "rojo"
+      }
+    ],
+    "confidence": 0.9
+  },
+  "low_confidence": {
+    "ops": [
+      {
+        "op": "wall.add",
+        "a": { "x": 105, "y": 298 },
+        "b": { "x": 2895, "y": 302 },
+        "thickness": 150
+      }
+    ],
+    "confidence": 0.41
+  },
+  "two_readings": {
+    "ops": [],
+    "confidence": 0.5,
+    "question": {
+      "text": "¿Es una puerta o una ventana?",
+      "options": [
+        {
+          "label": "Puerta",
+          "ops": [
+            { "op": "opening.add", "wall_id": "w1", "offset": 1200, "width": 900, "type": "door" }
+          ]
+        },
+        {
+          "label": "Ventana",
+          "ops": [
+            { "op": "opening.add", "wall_id": "w1", "offset": 1200, "width": 900, "type": "window" }
+          ]
+        }
+      ]
+    }
+  },
+  "question_one_invalid_option": {
+    "ops": [
+      {
+        "op": "wall.add",
+        "a": { "x": 105, "y": 298 },
+        "b": { "x": 2895, "y": 302 },
+        "thickness": 150
+      }
+    ],
+    "confidence": 0.9,
+    "question": {
+      "text": "¿Muro nuevo o existente?",
+      "options": [
+        {
+          "label": "Nuevo",
+          "ops": [
+            {
+              "op": "wall.add",
+              "a": { "x": 105, "y": 298 },
+              "b": { "x": 2895, "y": 302 },
+              "thickness": 150
+            }
+          ]
+        },
+        { "label": "Inválido", "ops": [{ "op": "wall.delete", "id": "w99" }] }
+      ]
+    }
+  },
+  "no_ops": {
+    "ops": [],
+    "confidence": 0.3
+  }
+}
