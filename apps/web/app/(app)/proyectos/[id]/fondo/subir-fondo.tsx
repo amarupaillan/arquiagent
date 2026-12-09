@@ -41,7 +41,7 @@ export function SubirFondo({ projectId, orgId }: { projectId: string; orgId: str
       return;
     }
     if (file.size > BACKGROUND_MAX_BYTES) {
-      setError("El archivo supera 25 MB.");
+      setError("El archivo supera 100 MB.");
       return;
     }
 

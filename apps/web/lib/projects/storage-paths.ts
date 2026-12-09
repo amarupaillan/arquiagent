@@ -9,7 +9,8 @@ const ALLOWED_BACKGROUND_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
-export const BACKGROUND_MAX_BYTES = 25 * 1024 * 1024;
+// Límite de SECURITY.md §4 (100 MB) para subidas.
+export const BACKGROUND_MAX_BYTES = 100 * 1024 * 1024;
 
 export function extensionForMime(mime: string): string | null {
   return ALLOWED_BACKGROUND_TYPES[mime] ?? null;

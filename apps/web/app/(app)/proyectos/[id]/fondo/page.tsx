@@ -35,7 +35,7 @@ export default async function BackgroundPage({ params }: Props) {
       <CardHeader>
         <CardTitle>Fondo de {project.name}</CardTitle>
         <CardDescription>
-          Imagen (PNG, JPG o WEBP) o PDF, de hasta 25 MB. Se guarda en el bucket privado de fuentes.
+          Imagen (PNG, JPG o WEBP) o PDF, de hasta 100 MB. Se guarda en el bucket privado de fuentes.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
