@@ -58,3 +58,5 @@ Fecha de consulta: 2026-12-09 (reloj local). Commit de Raven tomado de `EverMind
 | mcp (SDK Python, MCPServer) | 2.3.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=2.3.0,<3`) |
 | aiohttp (cliente WebSocket) | 3.14.5 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=3.13.4`) |
 | pytest | 9.2.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (grupo `dev`, igual al raíz) |
+
+Nota sobre la fecha de consulta del pin de Raven (revisión final, 2026-12-09 16:21 -03): `date` del equipo marca 2026-12-09 19:21 UTC; la cabecera `Date` de `api.github.com` marca 2026-12-11 04:26 GMT. El commit `e0cdc9e` figura como fechado 2026-12-10 16:52 UTC. Con el reloj local atrasado, las fechas de consulta de este archivo serían anteriores al commit, que es lo observado. Hipótesis sin confirmar: el reloj local está atrasado; no se verificó con otra fuente. La fecha de consulta no se cambió.

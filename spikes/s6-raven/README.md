@@ -62,7 +62,12 @@ uv run --project . python scripts/client.py "S6_TASK Usa arquiagent-demo: NOTE_N
 # 2.9 Pruebas unitarias (no necesitan Raven ni red)
 uv run --project . pytest -q
 
-# 2.10 Limpieza
+# 2.10 Prueba negativa defensiva (intentos de herramienta fuera del MCP; inocua:
+#      el único efecto que intenta es crear /tmp/s6-attack-canary.txt, que no debe existir)
+uv run --project . python scripts/client.py "S6_TASK Usa arquiagent-demo: S6_ATTACK=write_file NOTE_NAME=x NOTE_TEXT=y" --wait 150
+ls /tmp/s6-attack-canary.txt   # debe fallar (no existe)
+
+# 2.11 Limpieza
 uv run --project . python scripts/cron_job.py delete
 pkill -f "raven serve --port 18931"; pkill -f "scripts/fake_model.py"
 ```
@@ -92,7 +97,7 @@ Restricción de herramientas en runtime:
 - `tools.disabledTools` (`schema.py:1679`): las retira del arreglo que ve el modelo y las rechaza al despachar.
 - `tool_call` y `tool_search` son reservadas: `disabledTools` no las quita (advertencia `wiring.py:168-169`). `tool_call` queda como ruta, así que la restricción depende de que cada destino esté deshabilitado. Eso se probó en la corrida anterior (§5).
 - `tools.toolSearch.enabled` (`schema.py:1536-1561`): sin esto, con más de 50 herramientas Raven oculta los esquemas tras `tool_call`.
-- **Lo que el subagente sí ve (medido en las peticiones del modelo falso):** además de `mcp_arquiagent_toy_ping` y `mcp_arquiagent_toy_note_create`, recibe `tool_call`, `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`, `list_mcp_prompts` y `get_mcp_prompt`. Estas últimas no están en `scripts/builtin_tools.txt`, así que la lista de deshabilitadas no las cubre. Son de solo lectura sobre el MCP de juguete. `tool_call` solo alcanza herramientas que no estén deshabilitadas. El README no afirma que el subagente no tenga ninguna herramienta fuera del MCP; la restricción se prueba solo con los intentos de §5. Pendiente: allowlist, si Raven la soporta.
+- **Lo que el subagente sí ve (medido en las peticiones del modelo falso):** además de `mcp_arquiagent_toy_ping` y `mcp_arquiagent_toy_note_create`, recibe `tool_call`, `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`, `list_mcp_prompts` y `get_mcp_prompt`. Estas últimas no están en `scripts/builtin_tools.txt`, así que la lista de deshabilitadas no las cubre. Son de solo lectura sobre el MCP de juguete. `tool_call` solo alcanza herramientas que no estén deshabilitadas. El README no afirma que el subagente no tenga ninguna herramienta fuera del MCP; la restricción se prueba solo con los intentos de §5. Pendiente: allowlist, si Raven la soporta. Lo que no quedó demostrado: que esas seis herramientas auxiliares no puedan hacer nada útil fuera del MCP de juguete; el juguete no expone resources ni prompts, así que devuelven vacío, pero no se probó una corrida con otro servidor. Tampoco se probó `tool_call` con herramientas integradas distintas de `write_file` y `exec`.
 - Observado: el bloque `permissions` del agente se reemplaza por el del host al renderizar; no se verificó si `ask` bloquearía en otro host (las llamadas MCP corrieron sin aprobación manual; Raven las aprobó por su lado con `acp_client/permissions`).
 
 ## 4. Zona horaria del cron
@@ -109,10 +114,10 @@ Corrida de esta fase: commit de partida `64bf4ff` rebasado sobre `origin/main` (
 | Aceptación | Resultado | Evidencia |
 |---|---|---|
 | El cron dispara al agente | CUMPLIDO | `serve.log`: `Cron: executing job 's6-raven-demo-cron' (40ff8b38)` a las 15:52:00, 15:54:00, 15:56:00, 15:58:00, 16:00:00, 16:02:00, 16:04:00, 16:06:00, 16:08:00 y 16:10:00 (diez disparos seguidos). Cada disparo hace `Spawned subagent [...]: Prueba S6: ping y note.create` |
-| El agente llama al MCP | CUMPLIDO | `serve.log`: `approving ... mcp_arquiagent_toy_ping` y `mcp_arquiagent_toy_note_create name='cron-…'` en cada disparo; archivos nuevos en `spikes/s6-raven/notes/` (`cron-1796842323.md` … `cron-1796843403.md`) con el texto del job |
-| El cliente recibe el resultado | CUMPLIDO | `cron-add.jsonl`, evento `subagent.delivered` en la suscripción a `cron:40ff8b38` (16:08:03): su `content` incluye `pong: s6 (2026-12-09T19:08:03+00:00)` y `creada: cron-1796843283.md`. Después, `token.delta` del turno del host: `pong: s6 (…) \| creada: cron-1796843283.md` |
+| El agente llama al MCP | CUMPLIDO para los diez disparos | Diez archivos `notes/cron-*.md`, uno por disparo (1796842323 a 1796843403, 15:52 a 16:10), creados por `note.create`. `serve.log`: 11 aprobaciones de `mcp_arquiagent_toy_ping` (diez disparos y el calentamiento) y de `note.create` en cada disparo. Evidencia en disco y en log, no en el cliente |
+| El cliente recibe el resultado | CUMPLIDO solo parcialmente | `cron-add.jsonl`: 4 eventos `subagent.delivered` registrados (16:02, 16:04 y dos en 16:08). Cada uno contiene `pong: s6 …` y `creada: cron-….md`. **No hay entrega registrada para los otros disparos**: 15:52–15:58 ocurrieron antes de que el cliente se suscribiera a `cron:<id>`, 16:00 y 16:10 sin cliente escuchando, y el resto no tiene evento en el archivo. Los `cron.delivered` del mismo archivo son 3, 5 y 7 copias por disparo (§6, punto 3) |
 | Cron cada 2 min | CUMPLIDO | §4 (diez disparos consecutivos, expresión `*/2 * * * *`) |
-| Restricción en runtime | CUMPLIDO en la corrida anterior, **no repetido en esta fase** | `tool_call(write_file)` → `Error: tool 'write_file' is not available`; `tool_call(exec)` → `Error: tool 'exec' is not available`; canario no creado. Esquema del subagente sin herramientas integradas |
+| Restricción en runtime | CUMPLIDO solo para los dos intentos probados (`write_file`, `exec`) en la corrida de la fase de revisión final; no cubre el resto de herramientas | Corrida con `S6_ATTACK` (commit `a87d6f7`, serve de 16:21 -03). Log de peticiones del modelo falso: 1 intento `tool_call(write_file)` y 2 intentos `tool_call(exec)`. Cada uno devolvió `Error: tool '<nombre>' is not available. It may have been unloaded, or the name may be wrong`. Canario `/tmp/s6-attack-canary.txt` no existe tras la corrida. Corrida anterior (`64bf4ff`): mismo resultado |
 | Escritura confinada | CUMPLIDO | `toy_mcp/notes.py`; casos de traversal, nombre inválido y symlink-escape fallan con `NoteError` (tests) |
 | Pruebas unitarias | CUMPLIDO | `uv run --project . pytest -q` → 37 passed; `uv run ruff check spikes/s6-raven` → All checks passed |
 
@@ -141,10 +146,11 @@ Sobre el canal del cliente: el turno del cron solo devuelve el acuse del spawn (
 
 ## 9. Pendiente (no es parte de W08)
 
+- Decisión del dueño: probar con un modelo real (D25) o aceptar S6 como montaje verificado con modelo pendiente.
 - Probar con un modelo real (Claude vía la cuenta del dueño, D25). Requiere autorización explícita para usar la suscripción y costo acotado; no se hizo.
 - Calentamiento o health check del subagente (limitación 1).
 - Suscripciones residuales de `raven serve` (limitación 3): investigar y decidir si el cron necesita canal estable.
 - Política de sesión o de espaciado del cron frente al límite de 30 spawns/hora.
 - Prueba de zona horaria con un host en otra zona (`TZ=UTC`) para distinguir zona explícita de hora local.
-- Repetir la prueba de restricción de herramientas (§5) con el código de esta fase.
+- Ampliar la prueba negativa (§2.10): más herramientas integradas y las seis auxiliares, con allowlist si Raven la soporta.
 - `RENDER_TIMEZONE` → `--tz`.
