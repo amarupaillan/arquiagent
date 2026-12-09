@@ -82,11 +82,11 @@ describe("catálogo", () => {
   });
 
   it("un ítem confirmado es inmutable, incluso para el architect que lo confirmó", async () => {
-    const id = await draftItem();
-    await c.query(
-      "update public.catalog_item set status = 'confirmed', confirmed_by = $2 where id = $1",
-      [id, w.users.architect],
+    const r0 = await c.query(
+      "insert into public.catalog_item (org_id, category, status, confirmed_by) values ($1, 'horno', 'confirmed', $2) returning id",
+      [w.orgA, w.users.architect],
     );
+    const id = r0.rows[0]?.id as string;
     await assume(c, { as: "user", uid: w.users.architect });
     const r = await attempt(c, "update public.catalog_item set model = 'otro' where id = $1", [id]);
     expect(r.error?.message).toMatch(/inmutable/);
@@ -140,5 +140,38 @@ describe("propuestas decididas", () => {
       w.proposalA,
     ]);
     expect(again.error?.message).toMatch(/ya fue decidida/);
+  });
+});
+
+describe("actor de decisión (decided_by y decided_at)", () => {
+  it("el architect no decide con decided_by null", async () => {
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(
+      c,
+      "update public.proposal set status = 'accepted', decided_by = null where id = $1",
+      [w.proposalA],
+    );
+    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
+  it("el architect no decide con decided_by de otro usuario", async () => {
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(
+      c,
+      "update public.proposal set status = 'rejected', decided_by = $2 where id = $1",
+      [w.proposalA, w.users.admin],
+    );
+    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
+  it("decided_at lo fija el disparador, no el cliente", async () => {
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(
+      c,
+      "update public.proposal set status = 'accepted', decided_by = $2, decided_at = '2000-01-01' where id = $1 returning decided_at",
+      [w.proposalA, w.users.architect],
+    );
+    expect(r.error).toBeUndefined();
+    expect(new Date(String(r.rows[0]?.decided_at)).getFullYear()).toBeGreaterThanOrEqual(2026);
   });
 });

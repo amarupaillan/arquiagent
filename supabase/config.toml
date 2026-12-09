@@ -1,5 +1,6 @@
 # Configuración de Supabase CLI para ArquiAgent.
-# Login: email y contraseña. Sin registro abierto: el operador invita a los usuarios (PLAN A1).
+# Login con email y contraseña. Sin registro abierto: el operador invita a los usuarios (PLAN A1).
+# La interfaz de login es de W11. Claves según la documentación vigente de Supabase CLI.
 
 project_id = "arquiagent"
 
@@ -16,10 +17,12 @@ sql_paths = ["./seed.sql"]
 
 [auth]
 enabled = true
+# Registro abierto deshabilitado: solo se invita.
 enable_signup = false
 enable_anonymous_sign_ins = false
 minimum_password_length = 12
 
 [auth.email]
-enable_signup = false
+# Proveedor de email: habilita el login con contraseña.
+enabled = true
 enable_confirmations = true

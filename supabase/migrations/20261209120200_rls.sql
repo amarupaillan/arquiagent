@@ -330,7 +330,9 @@ create policy source_allowlist_write_operator on public.source_allowlist
   with check (private.has_role(org_id, array['operator', 'admin']));
 
 -- ── job (operator cancela; los workers actualizan con service_role) ──
-grant select on public.job to authenticated;
+-- Columnas seguras para todos los miembros. payload, result y error solo en job_details.
+grant select (id, org_id, project_id, type, status, attempts, max_attempts, heartbeat_at, created_at, finished_at)
+  on public.job to authenticated;
 grant insert (org_id, project_id, type, payload, idem_key) on public.job to authenticated;
 grant update (status) on public.job to authenticated;
 
@@ -351,7 +353,8 @@ create policy job_cancel_operator on public.job
   with check (private.has_role(org_id, array['operator', 'admin']) and status = 'cancelled');
 
 -- ── agent_task (costo oculto) ────────────────────────────────
-grant select (id, org_id, project_id, agent, input, status, progress, raven_session, created_at, finished_at)
+-- Columnas seguras para todos los miembros. input, progress y raven_session solo en agent_task_details.
+grant select (id, org_id, project_id, agent, status, created_at, finished_at)
   on public.agent_task to authenticated;
 grant insert (org_id, project_id, agent, input) on public.agent_task to authenticated;
 
@@ -466,3 +469,20 @@ revoke all on public.proposal_costs, public.agent_task_costs, public.render_job_
   from anon, authenticated, agent_role;
 grant select on public.proposal_costs, public.agent_task_costs, public.render_job_costs, public.render_batch_costs
   to authenticated;
+
+-- ── Detalle sensible de job y agent_task ─────────────────────
+-- security_invoker no sirve aquí: exigiría grants de tabla que ya no existen para authenticated.
+-- Por eso el dueño postgres lee la tabla y el WHERE filtra por rol, igual que las vistas de costos.
+-- viewer no obtiene filas.
+create view public.job_details with (security_barrier = true) as
+  select j.id, j.org_id, j.project_id, j.payload, j.result, j.error
+  from public.job j
+  where private.has_role(j.org_id, array['architect', 'operator', 'admin']);
+
+create view public.agent_task_details with (security_barrier = true) as
+  select t.id, t.org_id, t.project_id, t.input, t.progress, t.raven_session
+  from public.agent_task t
+  where private.has_role(t.org_id, array['architect', 'operator', 'admin']);
+
+revoke all on public.job_details, public.agent_task_details from anon, authenticated, agent_role;
+grant select on public.job_details, public.agent_task_details to authenticated;

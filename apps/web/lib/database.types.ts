@@ -671,6 +671,26 @@ export type Database = {
           cost_usd: number | null;
         };
       };
+      agent_task_details: {
+        Row: {
+          id: string | null;
+          org_id: string | null;
+          project_id: string | null;
+          input: Json | null;
+          progress: Json | null;
+          raven_session: string | null;
+        };
+      };
+      job_details: {
+        Row: {
+          id: string | null;
+          org_id: string | null;
+          project_id: string | null;
+          payload: Json | null;
+          result: Json | null;
+          error: string | null;
+        };
+      };
       proposal_costs: {
         Row: {
           id: string | null;

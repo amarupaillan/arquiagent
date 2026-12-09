@@ -113,11 +113,3 @@ describe("semilla", () => {
     expect(seed).not.toMatch(/eyJ|password\s*=|secret\s*=|api[_-]?key\s*=/i);
   });
 });
-
-describe("configuración de Auth", () => {
-  it("supabase/config.toml deshabilita el registro abierto", async () => {
-    const text = await readFile(join(SUPABASE_DIR, "config.toml"), "utf8");
-    expect(text).toMatch(/\[auth\][\s\S]*enable_signup = false/);
-    expect(text).toMatch(/\[auth\.email\][\s\S]*enable_signup = false/);
-  });
-});

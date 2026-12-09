@@ -19,7 +19,7 @@ Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano)
 ## Cómo se verifica
 
 ```sh
-pnpm --filter @arquiagent/supabase test       # 127 pruebas de permisos e integridad
+pnpm --filter @arquiagent/supabase test       # 165 pruebas de permisos e integridad
 pnpm --filter @arquiagent/supabase gen:types  # regenera apps/web/lib/database.types.ts
 ```
 
@@ -85,6 +85,14 @@ admins leen esos valores por vistas con `security_barrier` (`proposal_costs`, `a
 `render_job_costs`, `render_batch_costs`) que filtran por rol. `cost_ledger` y `budget` se filtran con RLS.
 
 Consecuencia para la app: `select *` sobre esas tablas falla con permiso denegado. La app pide columnas explícitas.
+
+### Datos de ejecución (job y agent_task)
+
+`job` y `agent_task` guardan datos que no deben ver todos los miembros: `job.payload`, `job.result`, `job.error`, `agent_task.input`, `agent_task.progress`, `agent_task.raven_session` y `agent_task.cost_usd`.
+
+- `authenticated` tiene grant de columnas solo sobre datos de estado (`job`: id, tipo, estado, intentos, fechas; `agent_task`: id, agente, estado, fechas).
+- El detalle se lee por `job_details` y `agent_task_details`: vistas que el dueño `postgres` ejecuta con `security_barrier` y un filtro por rol (`architect`, `operator`, `admin`). Un viewer obtiene 0 filas.
+- Se usó la vista en lugar de `security_invoker` a propósito: `security_invoker` exigiría grants de tabla para `authenticated`, que es justo lo que se quita.
 
 ## Agente (`agent_role`)
 

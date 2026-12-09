@@ -407,3 +407,25 @@ describe("restricciones de esquema", () => {
     expect(r.error?.code).toBe("23514");
   });
 });
+
+describe("based_on con uuid en mayúsculas", () => {
+  it("una escena basada en la revisión aprobada (en mayúsculas) no se marca stale", async () => {
+    const upper = w.plan2.toUpperCase();
+    const scene = await insertScene(c, {
+      orgId: w.orgA,
+      projectId: w.projectA,
+      createdBy: w.users.admin,
+      doc: { nodes: [] },
+      basedOn: { plan: upper },
+      seq: 90,
+    });
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(c, "update public.revision set status = 'approved' where id = $1", [
+      w.plan2,
+    ]);
+    expect(r.rowCount).toBe(1);
+    await c.query("reset role");
+    const s = await c.query("select stale from public.revision where id = $1", [scene]);
+    expect(s.rows[0]?.stale).toBe(false);
+  });
+});

@@ -162,7 +162,7 @@ begin
       and r.kind = 'scene'
       and not r.stale
       and r.based_on ? new.kind::text
-      and r.based_on ->> new.kind::text <> new.id::text
+      and (r.based_on ->> new.kind::text)::uuid <> new.id
     returning r.id
   )
   update public.render_job j
@@ -318,21 +318,6 @@ begin
 end
 $$;
 
--- ── Propuesta decidida: inmutable ────────────────────────────
-create or replace function private.guard_decided_proposal()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-begin
-  if old.status <> 'pending' then
-    raise exception 'la propuesta % ya fue decidida (%) y es inmutable', old.id, old.status
-      using errcode = '42501';
-  end if;
-  return new;
-end
-$$;
-
 create trigger revision_guard_based_on
   before insert on public.revision
   for each row execute function private.guard_revision_based_on();
@@ -344,6 +329,70 @@ create trigger catalog_item_guard_confirmed
 create trigger render_batch_guard_cap
   before update on public.render_batch
   for each row execute function private.guard_batch_cap();
+
+
+-- ── Actor de decisión (propuestas) ───────────────────────────
+-- Aceptar, editar o rechazar: decided_by debe ser el usuario que hace la llamada (auth.uid()),
+-- que debe ser architect o admin de la organización. decided_at lo fija el disparador.
+create or replace function private.guard_decided_proposal()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if old.status <> 'pending' then
+    raise exception 'la propuesta % ya fue decidida (%) y es inmutable', old.id, old.status
+      using errcode = '42501';
+  end if;
+  if new.status in ('accepted', 'edited', 'rejected') then
+    if v_uid is null or new.decided_by is distinct from v_uid then
+      raise exception 'la propuesta % la decide su autor: decided_by debe ser auth.uid()', old.id
+        using errcode = '42501';
+    end if;
+    if not exists (
+      select 1 from public.membership m
+      where m.org_id = old.org_id and m.user_id = v_uid and m.role in ('architect', 'admin')
+    ) then
+      raise exception 'solo un arquitecto o administrador decide una propuesta' using errcode = '42501';
+    end if;
+    new.decided_at := now();
+  end if;
+  return new;
+end
+$$;
+
+-- ── Actor de confirmación (catálogo) ─────────────────────────
+-- Confirmar: confirmed_by debe ser auth.uid(), y ese usuario debe ser architect o admin.
+create or replace function private.guard_catalog_confirmation()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if new.status = 'confirmed' and old.status is distinct from 'confirmed' then
+    if v_uid is null or new.confirmed_by is distinct from v_uid then
+      raise exception 'el ítem % se confirma con confirmed_by = auth.uid()', old.id using errcode = '42501';
+    end if;
+    if not exists (
+      select 1 from public.membership m
+      where m.org_id = old.org_id and m.user_id = v_uid and m.role in ('architect', 'admin')
+    ) then
+      raise exception 'solo un arquitecto o administrador confirma un ítem de catálogo' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end
+$$;
+
+create trigger catalog_item_guard_confirmation
+  before update on public.catalog_item
+  for each row execute function private.guard_catalog_confirmation();
 
 create trigger proposal_guard_decided
   before update on public.proposal
