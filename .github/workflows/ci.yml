@@ -57,8 +57,20 @@ jobs:
           version: 3.6.0
       # Levanta Postgres, Auth y Storage locales con las migraciones y la semilla de supabase/.
       # Las claves salen de la base local efímera del job; no se guardan en el repo ni en secretos.
+      # Solo se levantan los servicios que usa W11 (Postgres, Kong, Auth, PostgREST, Storage).
+      # Excluir el resto reduce las descargas de Docker Hub, que limita el runner compartido.
+      # Un reintento espera a que el límite se libere.
       - name: Iniciar Supabase local
-        run: supabase start
+        run: |
+          for attempt in 1 2 3; do
+            if supabase start -x logflare,vector,realtime,imgproxy,edge-runtime,postgres-meta,studio,supavisor,mailpit; then
+              exit 0
+            fi
+            echo "supabase start falló (intento $attempt); reintento en 90 s"
+            supabase stop --no-backup || true
+            sleep 90
+          done
+          exit 1
       - name: Exportar variables de la base local
         run: |
           supabase status -o env > "$RUNNER_TEMP/supabase.env"
