@@ -93,12 +93,18 @@ def decide(body: dict[str, Any]) -> dict[str, Any]:
                 note_name = f"cron-{int(time.time())}"
             args = {"name": note_name, "text": text.group(1).strip() if text else "s6"}
             return {"tool": MCP_PREFIX + "note_create", "args": args}
-        return {"text": "Listo: ping y note.create ejecutados en el servidor MCP arquiagent_toy."}
+        # Respuesta final del subagente: incluye lo que devolvió cada herramienta MCP.
+        return {"text": "Listo. " + " | ".join(r[:200] for r in results)}
     if "spawn" in names:
         task = _last_user_text(messages)
         # El retorno de un subagente llega como mensaje de usuario y repite la tarea original:
-        # no es una tarea nueva, así que no delega otra vez.
-        if not results and TASK_MARK in task and "[Subagent" not in task:
+        # no es una tarea nueva, así que no delega otra vez. Aquí el host reenvía el resultado.
+        if "[Subagent" in task:
+            found = re.findall(r"(?:pong|creada): [^\n\[]*", task)
+            if not found:
+                return {"text": "Subagente sin resultado legible."}
+            return {"text": "Resultado del subagente: " + " | ".join(f.strip() for f in found)}
+        if not results and TASK_MARK in task:
             node = f"s6-{int(time.time() * 1000)}"
             summary = "Prueba S6: ping y note.create"
             return {

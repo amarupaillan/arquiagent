@@ -82,3 +82,21 @@ def test_subagent_return_message_does_not_respawn() -> None:
         "messages": [{"role": "user", "content": task_back}],
     }
     assert "tool" not in fake_model.decide(body)
+
+
+def test_host_forwards_subagent_result_to_the_conversation() -> None:
+    """Regresión: el resultado del subagente (MCP) debe quedar en la respuesta del host,
+    que es lo que el cliente suscrito a `cron:<id>` recibe."""
+    returned = (
+        "[Subagent 'Prueba S6' returned]\n"
+        "Listo. pong: s6 (2026-12-09T18:52:03+00:00) | creada: cron-1.md\n"
+        "[END]"
+    )
+    body = {
+        "tools": [{"type": "function", "function": {"name": "spawn"}}],
+        "messages": [{"role": "user", "content": returned}],
+    }
+    decision = fake_model.decide(body)
+    assert "tool" not in decision
+    assert "creada: cron-1.md" in decision["text"]  # type: ignore[operator]
+    assert "pong: s6" in decision["text"]  # type: ignore[operator]

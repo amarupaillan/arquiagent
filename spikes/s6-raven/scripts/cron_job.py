@@ -57,6 +57,14 @@ async def add(args: argparse.Namespace, log: EventLog) -> None:
                 },
             )
             log.write("cron_saved", saved)
+            # El turno del cron responde solo con el acuse del spawn; el resultado del
+            # subagente llega después a la conversación `cron:<id>`. Suscribirse a esa
+            # conversación es lo que entrega ese resultado a este cliente.
+            job_id = saved["job"]["id"]
+            log.write(
+                "subscribed_cron_conversation",
+                await rpc.request("turn.subscribe", {"session_key": f"cron:{job_id}"}),
+            )
             await rpc.listen(args.listen)
         finally:
             await ws.close()
