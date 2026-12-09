@@ -4,11 +4,12 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 
 | Dependencia | Versión / commit | Fecha |
 |---|---|---|
-| CADCraft | por fijar (W06) | |
+| CADCraft | v0.21.0 · commit `8c0f7658a3cadea9c9b303bd1cc80b5108328bc6` · `cadcraft-cli` macOS universal, sha256 `d429ec597ecf5f0968c2fcf99b9b8775419aed33ef5f6574cfc362a6c7b1de2a` (zip `18419d96…b202`, verificado con `SHA256SUMS.txt` firmado) | 2026-12-09 (W06) |
 | Sculta | por fijar (W04) | |
 | Blender | por fijar (W05) | |
 | Raven | por fijar (SETUP paso 3) | |
 | firecrawl-mcp | 3.x | 2026-12-10 |
+| ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1) |
 
 ## Herramientas y dependencias directas (W01)
 
@@ -39,6 +40,7 @@ Fecha de consulta: 2026-12-09 (reloj local). Las versiones se consultaron en el 
 | mypy | 2.4.1 | 2026-12-09 | Grupo `dev` (raíz) |
 | pytest | 9.2.0 | 2026-12-09 | Grupo `dev` (raíz) |
 | hatchling | 1.33.0 | 2026-12-09 | Build backend de los miembros Python |
+| ezdxf | 1.4.5 | 2026-12-09 | `spikes/s1-cadcraft/pyproject.toml` (proyecto uv propio, fuera del workspace de la raíz) |
 | actions/checkout | v7.0.1 · `3d3c42e5aac5ba805825da76410c181273ba90b1` | 2026-12-09 | `.github/workflows/ci.yml` |
 | actions/setup-node | v7.2.0 · `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | 2026-12-09 | `.github/workflows/ci.yml` |
 | pnpm/action-setup | v6.1.1 · `73e46992e05b19abd31f2f3c20e0e7370d762115` | 2026-12-09 | `.github/workflows/ci.yml` |
@@ -93,3 +95,33 @@ CI (`.github/workflows/ci.yml`, job `e2e`):
 Notas:
 - `pnpm-workspace.yaml` tiene `minimumReleaseAgeExclude` para `@playwright/test`, `playwright` y `playwright-core` 1.66.0. pnpm lo agregó porque la versión es muy reciente. **Decisión pendiente del dueño**: aceptar la excepción o esperar a una versión más antigua.
 - Supabase local no corre en este equipo (sin Docker). Las pruebas E2E se verifican en CI.
+## W10 (ops-schema y plan-core)
+
+Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`. Verificadas con `npm view` y el índice de PyPI.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| zod | 4.6.7 | `packages/ops-schema` (dependencies) | Último 4.x estable (dist-tag `latest`). Incluye `z.toJSONSchema`. |
+| fast-check | 4.11.0 | `packages/plan-core` (devDependencies) | Propiedades aleatorias con semilla fija. |
+| datamodel-code-generator | 0.111.0 | Raíz, grupo `dev` de uv | Genera `packages/ops-schema/python/arquiagent_ops/models.py`. |
+| pydantic | 2.14.4 | `packages/ops-schema/python` (dependencies) | Modelos Pydantic v2. |
+| hatchling | 1.33.0 | `packages/ops-schema/python` (build-system) | Sin cambio respecto a W01. |
+| typescript, vitest, @types/node, eslint | sin cambio | Paquetes TS | Versiones de W01. |
+
+## W13 (ai-adapter, interpretar y voz)
+
+Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| @anthropic-ai/sdk | 1.18.0 (publicada 2026-12-07) | `packages/ai-adapter` (dependencies) | Único import de SDK de proveedor del repo. Se descartó 1.19.0 (publicada 2026-12-09 18:57 UTC) y 1.20.0 (2026-12-10) por la política de antigüedad mínima de pnpm; no se agregó ninguna excepción. |
+| zod | 4.6.7 | `apps/web` (dependencies) | Misma versión que W10; ahora también la usa la web para validar las peticiones. |
+| Deepgram (API REST `api.deepgram.com/v1/listen`) | modelo `nova-3` | `packages/ai-adapter/src/voice/deepgram.ts` | Sin SDK: llamada HTTP directa. Modelo por verificar con soporte de español. |
+
+Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en https://platform.claude.com/docs/en/about-claude/pricing:
+
+| Modelo | Entrada | Salida |
+|---|---|---|
+| claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
+| claude-sonnet-5-5 | 2,00 | 10,00 |
+| claude-opus-5-5 | 4,00 | 20,00 |
