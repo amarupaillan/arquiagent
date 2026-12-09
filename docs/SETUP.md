@@ -15,10 +15,10 @@ Regla: **ninguna clave se escribe en el chat ni en el repo.** Van en `.env.local
 | 1 | **GitHub** | Código, CI, imágenes Docker (GHCR) | Repo privado `arquiagent`; token con permisos `repo` y `write:packages` | Gratis |
 | 2 | **Supabase** | Base de datos, login, archivos, tiempo real | 1 proyecto `arquiagent-prod`, región São Paulo | Gratis para empezar; Pro USD 25/mes |
 | 3 | **Vercel** | Alojar la app web | 1 proyecto conectado al repo, carpeta `apps/web` | Gratis para empezar; Pro USD 20/mes |
-| 4 | **Anthropic (API)** | Modelos de IA: interpretar trazos y agentes | Clave de API con límite de gasto mensual | Según uso; estimado USD 20–60/mes |
-| 5 | **Voz a texto** | Transcribir lo que dice el arquitecto | Clave de OpenAI (transcripción) o de Deepgram | Menos de USD 5/mes |
+| 4 | **Anthropic (API)** | Modelos de IA dentro de la app desplegada | Clave de API con límite de gasto mensual. Durante el desarrollo, Raven usa tu suscripción (ver D25) | Según uso; estimado USD 20–60/mes |
+| 5 | **Deepgram** | Transcribir lo que dice el arquitecto (Wispr Flow no ofrece API abierta) | Clave de API | Crédito inicial gratis; luego menos de USD 5/mes |
 | 6 | **VPS** | Raven, workers y `arquiagent-mcp` | Hetzner CPX41 o similar (8 vCPU, 16 GB, Ubuntu 24.04) | USD 30–40/mes |
-| 7 | **Dominio + DNS** | `app.<dominio>` y `agents.<dominio>` | Dominio y zona en Cloudflare | USD 10–15/año |
+| 7 | **Dominio** | Para pruebas se usa el `*.vercel.app`; el VPS usa su IP o un subdominio gratuito | Nada por ahora | — |
 | 8 | **Firecrawl** | Fichas de equipos | Ya existe; rotar la clave | Según el plan contratado |
 
 ### Necesarios más adelante

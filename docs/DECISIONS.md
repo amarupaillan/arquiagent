@@ -27,6 +27,10 @@ Formato: fecha · decisión · motivo. Una decisión cambia solo con una nueva e
 | D19 | 2026-12-10 | Modelos por defecto: Haiku 5.5 para interpretar, Sonnet 5.5 para reintentos y agentes medianos, Opus 5.5 para la maqueta; se confirma en el spike S3 | Costo y latencia |
 | D20 | 2026-12-10 | Firecrawl conectado por MCP (`firecrawl-mcp@3`) y limitado a una lista de dominios permitidos | Pedido del dueño; control de gasto y de fuentes |
 | D21 | 2026-12-10 | Tres formas de empezar un proyecto: en blanco, fondo de imagen o PDF con escala calibrada, o DXF/DWG importado | Consecuencia de D15 |
+| D22 | 2026-12-10 | Repo: `github.com/amarupaillan/arquiagent` (privado). Dominio de pruebas: el `*.vercel.app` de Vercel | Dicho por el dueño |
+| D23 | 2026-12-10 | Voz: **Deepgram** (API de voz a texto, streaming, español). Wispr Flow no sirve como API: su API de voz no acepta clientes nuevos y su MCP solo lee notas de reuniones. Mientras tanto, el arquitecto puede dictar con el **teclado de Wispr Flow en el iPad** dentro del campo de texto de la app | Investigado 2026-12-10 en api-docs.wisprflow.ai |
+| D24 | 2026-12-10 | GPU: se mantiene **Runpod Serverless** (recomendación aceptada por el dueño, que no tenía preferencia) | Ver `RENDER_GPU.md` |
+| D25 | 2026-12-10 | Modelos durante el desarrollo: Raven usa la **suscripción de ChatGPT (Codex) o de Claude** del dueño mediante inicio de sesión y delega código a Claude Code / Codex por ACP. La app desplegada usa **API key** de Anthropic (las suscripciones no se pueden usar dentro de un producto desplegado) | Términos de uso de los proveedores |
 
 ## Preguntas abiertas
 
@@ -35,7 +39,6 @@ Formato: fecha · decisión · motivo. Una decisión cambia solo con una nueva e
 | Q4 | Primeros 10 equipos del catálogo (URL del producto) y lista de sitios de proveedores permitidos | Dueño | W07, W19 |
 | Q7 | Validar el vocabulario de símbolos v0 con el arquitecto y reunir 30 croquis suyos | Arquitecto | W03 |
 | Q12 | Rotar la clave de Firecrawl (quedó expuesta en un chat) | Dueño | — |
-| Q13 | Proveedor de voz a texto (OpenAI o Deepgram) | Dueño | W13 |
 | Q14 | ¿Algún cliente o contratista exige DWG de AutoCAD? Si es así, probar con su archivo | Dueño | W15 |
 | Q8 | ¿Lote semanal (martes) o diario? ¿Cuántas cámaras por proyecto? | Dueño | Hito 4 |
 | Q9 | Proveedor de IA inicial para el spike S3 (probar 2–3 modelos mini) | Dueño (o resultado del spike) | S3 |
