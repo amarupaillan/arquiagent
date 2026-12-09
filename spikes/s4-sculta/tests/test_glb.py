@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
-from s4_sculta.build import BuildResult
+from s4_sculta.build import BuildResult, build_scene
 from s4_sculta.glb import find_uris, node_meshes, read_glb
+from s4_sculta.openings import expected_opening_corners, missing_opening_corners
 from s4_sculta.pipe import expected_part_names
 from s4_sculta.plan import Plan, expected_solids
+
+PLAN_PATH = Path(__file__).resolve().parents[1] / "plan.json"
 
 BBOX_TOL_MM = 1.0
 VOLUME_REL_TOL = 1e-5
@@ -81,3 +87,32 @@ def test_gltf_is_in_metres(glb) -> None:  # type: ignore[no-untyped-def]
     ]
     assert abs(accessor["min"][0] - 0.075) < 1e-6
     assert abs(accessor["max"][0] - 4.725) < 1e-6
+
+
+def _triangles(meshes) -> dict[str, list]:  # type: ignore[no-untyped-def]
+    return {name: mesh.triangles for name, mesh in meshes.items()}
+
+
+def test_opening_corners_match_plan_positions(meshes, plan: Plan) -> None:  # type: ignore[no-untyped-def]
+    # 2 openings x 8 corners (2 along the wall x 2 faces x 2 heights) must exist as GLB vertices.
+    assert len(expected_opening_corners(plan)) == 16
+    assert missing_opening_corners(_triangles(meshes), plan) == []
+
+
+def test_opening_position_check_fails_when_window_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, plan: Plan
+) -> None:
+    # Build a scene from a plan where window_01.offset is 1900 (not 2000), then compare it
+    # against the real plan.json. The comparison must report the window and not the door.
+    raw = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
+    window = next(o for o in raw["openings"] if o["id"] == "window_01")
+    assert window["offset"] == 2000
+    window["offset"] = 1900
+    mutated = tmp_path / "plan-window-1900.json"
+    mutated.write_text(json.dumps(raw), encoding="utf-8")
+    result = build_scene(mutated, tmp_path / "out")
+    moved = {m.name: m for m in node_meshes(read_glb(result.glb_path))}
+    missing = missing_opening_corners(_triangles(moved), plan)
+    assert missing, "a moved window must not match the real plan"
+    assert all(label.startswith("window_01") for label in missing), missing
+    assert len(missing) == 8, missing  # all 8 corners of the window move, no door corner does

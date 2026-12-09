@@ -43,6 +43,31 @@ def sculta_binary() -> str:
     return found
 
 
+SCULTA_COMMIT = "739a894047181249f900253cc953dec98a517fd4"
+
+
+def strict_eval_command(binary: str, script: Path, glb: Path, png: Path) -> list[str]:
+    """The exact `sculta eval --strict ...` invocation used by build and by the evidence file."""
+    return [
+        binary,
+        "eval",
+        "--strict",
+        "--scene",
+        "--unit",
+        "mm",
+        "--pivot",
+        "origin",
+        "--json",
+        "--out",
+        str(glb),
+        "--render",
+        str(png),
+        "--view",
+        "quad",
+        str(script),
+    ]
+
+
 def build_scene(plan_path: Path, out_dir: Path) -> BuildResult:
     """Generate Sculta-Pipe from plan.json and export scene.glb + preview.png with --strict."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -60,24 +85,7 @@ def build_scene(plan_path: Path, out_dir: Path) -> BuildResult:
         raise SculptaError(f"'{binary} --version' exited {version_proc.returncode}")
     version = version_proc.stdout.strip()
 
-    cmd = [
-        binary,
-        "eval",
-        "--strict",
-        "--scene",
-        "--unit",
-        "mm",
-        "--pivot",
-        "origin",
-        "--json",
-        "--out",
-        str(glb_path),
-        "--render",
-        str(png_path),
-        "--view",
-        "quad",
-        str(script_path),
-    ]
+    cmd = strict_eval_command(binary, script_path, glb_path, png_path)
     started = time.perf_counter()
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     elapsed = time.perf_counter() - started

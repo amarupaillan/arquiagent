@@ -60,7 +60,6 @@ Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejec
 | pnpm (spike viewer) | 12.29.0 | 2026-12-09 | `packageManager` del repo, vía `corepack pnpm@12.29.0` |
 | pytest (spike) | 9.2.0 | 2026-12-09 | `spikes/s4-sculta/pyproject.toml` y `uv.lock` (proyecto propio, no miembro del workspace raíz) |
 | ruff (lint del spike, solo local) | 0.17.7 | 2026-12-09 | Se usa con `uv run --with ruff==0.17.7` y la configuración raíz. No es dependencia del spike |
-| Google Chrome (solo prueba headless local) | 158.0.8127.109 | 2026-12-09 | Entorno local. No es dependencia del repo |
 
 Notas:
 - Blender no se instaló en S4. La versión candidata aparece arriba; la verificación queda para W05.
