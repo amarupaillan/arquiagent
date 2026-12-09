@@ -6,3 +6,12 @@ packages:
 allowBuilds:
   "@embedded-postgres/darwin-arm64": true
   "@embedded-postgres/linux-x64": true
+
+# Supply-chain hardening (docs/SECURITY.md §8)
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+# Known, reviewed exceptions: older versions published without provenance after
+# newer ones had it. Pinned versions only; revisit when upgrading.
+trustPolicyExclude:
+  - eslint-import-resolver-typescript@3.10.1
+  - undici-types@6.21.0
