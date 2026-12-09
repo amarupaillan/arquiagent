@@ -133,19 +133,6 @@ export const NoteAddOp = z.strictObject({
 
 export const NoteDeleteOp = z.strictObject({ op: z.literal("note.delete"), id: Id });
 
-// ---------- Contador de ids (uso interno de invert) ----------
-
-/**
- * Fija el contador de ids de un prefijo al valor dado (0 = sin contador).
- * Lo emite solo `invert` para deshacer el avance del contador al crear entidades
- * sin `id`. Fuera de A3: ver packages/ops-schema/README.md (desviación 4).
- */
-export const SeqSetOp = z.strictObject({
-  op: z.literal("seq.set"),
-  prefix: z.string().regex(/^[a-z]{1,8}$/),
-  value: z.number().int().min(0).max(1_000_000_000),
-});
-
 /**
  * Unión de operaciones (`Op`). Discriminador `op`. Cada variante es estricta:
  * una clave desconocida es un error.
@@ -173,7 +160,6 @@ export const Op = z.discriminatedUnion("op", [
   DimDeleteOp,
   NoteAddOp,
   NoteDeleteOp,
-  SeqSetOp,
 ]);
 
 /** Lista cerrada de nombres de operación, en el orden de la unión. */
@@ -196,7 +182,6 @@ export const OP_NAMES = [
   "dim.delete",
   "note.add",
   "note.delete",
-  "seq.set",
 ] as const;
 
 export type Op = z.infer<typeof Op>;

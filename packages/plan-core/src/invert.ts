@@ -3,6 +3,7 @@ import type { Op, Ref } from "@arquiagent/ops-schema";
 import { apply, type ApplyOptions } from "./apply.ts";
 import { canonicalJson, type Doc, sortedIds } from "./doc.ts";
 import type { Result } from "./errors.ts";
+import type { InternalOp } from "./internal.ts";
 
 /**
  * Operaciones inversas de `ops` aplicadas sobre `before`.
@@ -16,7 +17,7 @@ import type { Result } from "./errors.ts";
  *
  * Una entidad se conserva si es idéntica en ambos estados y todo lo que
  * referencia (vano → muro; cota → muros/vanos/equipos) también se conserva.
- * 3. Rebobina el contador de ids (`seq.set`) hasta el valor de `before`. Así deshacer
+ * 3. Rebobina el contador de ids (`seq.restore`) hasta el valor de `before`. Así deshacer
  *    y rehacer da el mismo id.
  *
  * Por eso `apply(apply(doc, ops), invert(doc, ops)) == doc` se cumple byte a byte
@@ -24,7 +25,11 @@ import type { Result } from "./errors.ts";
  *
  * Devuelve error si `ops` no se pueden aplicar sobre `before`.
  */
-export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions): Result<Op[]> {
+export function invert(
+  before: Doc,
+  ops: readonly Op[],
+  options?: ApplyOptions,
+): Result<InternalOp[]> {
   const applied = apply(before, ops, options);
   if (!applied.ok) return applied;
   const after = applied.value;
@@ -63,7 +68,7 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
     ),
   );
 
-  const out: Op[] = [];
+  const out: InternalOp[] = [];
 
   // 1. Borrar lo que no se conserva. Cotas primero (referencian todo lo demás).
   for (const id of sortedIds(after.dimensions)) {
@@ -176,14 +181,12 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
     });
   }
 
-  // 3. Rebobinar el contador de ids hasta el valor de `before`.
-  const prefixes = [
-    ...new Set([...Object.keys(before.seq ?? {}), ...Object.keys(after.seq ?? {})]),
-  ].sort();
-  for (const prefix of prefixes) {
-    const target = before.seq?.[prefix] ?? 0;
-    const current = after.seq?.[prefix] ?? 0;
-    if (target !== current) out.push({ op: "seq.set", prefix, value: target });
+  // 3. Restaurar el contador de ids (presencia y valor). Solo si cambió.
+  if (canonicalJson(before.seq ?? null) !== canonicalJson(after.seq ?? null)) {
+    out.push({
+      op: "seq.restore",
+      counters: before.seq === undefined ? null : { ...before.seq },
+    });
   }
 
   return { ok: true, value: out };

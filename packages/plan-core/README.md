@@ -27,11 +27,17 @@ A3 escribe `invert(ops)`. Para deshacer `wall.delete` o `wall.set` hace falta el
 2. Se emiten `*.delete` / `*.remove` para lo que no se conserva (cotas, vanos, muros, equipos, cenefas, notas).
 3. Se emiten `*.add` / `equipment.place` con el **mismo id** y los valores de `before` para lo que falta, en orden de dependencias (muros, vanos, equipos, cenefas, notas, cotas).
 
-4. Rebobina el contador de ids `seq` hasta el valor de `before`, con `seq.set` (ver desviación 4 en `packages/ops-schema/README.md`).
+4. Si cambió el contador de ids, lo restaura con una operación **interna** `seq.restore` (presencia y valor exactos).
 
-Por eso `apply(apply(doc, ops), invert(doc, ops)) == doc` se cumple **byte a byte** (`canonicalJson`, incluido `seq`). Es la propiedad que prueban los tests por tipo y las propiedades aleatorias. Deshacer y rehacer un `wall.add` sin id da el mismo id (`w1`).
+**Mecanismo (snapshot por id, sin delta negado).** `invert` no invierte las operaciones una a una ni calcula desplazamientos inversos. Compara cada entidad de `before` con su estado tras `apply`. Toda entidad que cambió por snap, por arrastre o por cualquier otra causa se borra y se vuelve a crear **con su id y su estado previo exactos**. La creación con id explícito no aplica unión, así que la restauración no vuelve a disparar snap. Las cotas y los vanos que referencian entidades afectadas también se restauran. Así, mover +d y luego −d (o cualquier secuencia) se deshace exactamente.
+
+Por eso `apply(applyInternal(doc, ops), …)` cumple `apply(applyInternal(doc, ops), invert(doc, ops)) == doc` **byte a byte** (`canonicalJson`, incluido `seq`). Es la propiedad de A3 (línea 150) y la prueban los tests por tipo, los casos de `exact-restore.test.ts` y las propiedades aleatorias. Deshacer y rehacer un `wall.add` sin id da el mismo id (`w1`).
+
+**Operación interna `seq.restore` (decisión pendiente del dueño).** Es necesaria porque ninguna operación de A3 puede fijar el contador de ids. Vive en `src/internal.ts`, **no** está en `@arquiagent/ops-schema`, ni en `Op`, ni en `OP_NAMES`, ni en el JSON Schema que ve la IA, ni en `models.py`. La rechaza `apply`. Solo la acepta `applyInternal`, que no se exporta desde el índice del paquete. Solo la emite `invert`, y los prefijos son el conjunto cerrado `w, o, s, e, d, n`. Queda como desviación pendiente de confirmación del dueño; no está registrada en `docs/DECISIONS.md`.
 
 **Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan solo las siete colecciones de entidades (sin `seq`). Dos documentos con las mismas entidades son el mismo plano aunque su contador difiera.
+
+**Política de `seq`:** es opcional y se conserva tal cual. No se crea salvo al asignar un id automático. `cloneDoc` no normaliza la forma: un documento sin `seq` sigue sin `seq` tras `apply`, y `invert` restaura su ausencia exacta. Un documento con `seq` (aunque sea `{}`) vuelve con el mismo `seq`.
 
 ### Unión de extremos (snap)
 
@@ -76,7 +82,7 @@ Se dibujan con trazos en `render` (`stroke-dasharray`). No se exportan a 3D (el 
 
 ### Ids y determinismo
 
-Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]` (`w`, `o`, `s`, `e`, `d`, `n`). Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Solo `invert` lo rebobina, al deshacer. La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. Un documento sin `seq` se trata como `{}`. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
+Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]` (prefijos cerrados `w`, `o`, `s`, `e`, `d`, `n`). Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Solo `invert` lo rebobina, al deshacer. La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
 
 ## Validación (`validate`)
 

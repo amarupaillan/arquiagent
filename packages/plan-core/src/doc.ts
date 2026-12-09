@@ -15,6 +15,11 @@ import type {
  * Invariante: `equipment[id].provisional === (catalog_id === undefined)`.
  * Las operaciones lo mantienen; un documento externo debe cumplirlo.
  */
+/** Prefijos cerrados de los ids automáticos. */
+export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n"] as const;
+export type CounterPrefix = (typeof COUNTER_PREFIXES)[number];
+export type Counters = Partial<Record<CounterPrefix, number>>;
+
 export interface Doc {
   walls: Record<string, Wall>;
   openings: Record<string, Opening>;
@@ -24,12 +29,11 @@ export interface Doc {
   notes: Record<string, Note>;
   underlays: Record<string, Underlay>;
   /**
-   * Contador monótono por prefijo de id (`w`, `o`, `s`, `e`, `d`, `n`). Avanza al
-   * crear sin `id`, así que un id borrado hacia adelante no se reutiliza. `invert`
-   * lo rebobina (vía `seq.set`) al deshacer, para que deshacer y rehacer den el
-   * mismo id. Opcional: un documento sin `seq` se trata como `{}`.
+   * Contadores de ids automáticos. Política: es opcional. Aparece con la primera
+   * asignación automática y se conserva tal cual. `invert` restaura su presencia
+   * y su valor exactos (un documento sin `seq` vuelve sin `seq`).
    */
-  seq?: Record<string, number>;
+  seq?: Counters;
 }
 
 export const emptyDoc = (): Doc => ({
@@ -40,15 +44,10 @@ export const emptyDoc = (): Doc => ({
   dimensions: {},
   notes: {},
   underlays: {},
-  seq: {},
 });
 
-/** Copia profunda. `apply` trabaja sobre una copia: la entrada nunca cambia. */
-export const cloneDoc = (doc: Doc): Doc => {
-  const copy = structuredClone(doc);
-  copy.seq = { ...(doc.seq ?? {}) };
-  return copy;
-};
+/** Copia profunda. `apply` trabaja sobre una copia: la entrada nunca cambia. Conserva la forma (con o sin `seq`). */
+export const cloneDoc = (doc: Doc): Doc => structuredClone(doc);
 
 /**
  * Serialización canónica: claves ordenadas, `undefined` omitido. Dos documentos
@@ -108,14 +107,14 @@ export const hasId = <T>(record: Record<string, T>, id: string): boolean =>
 export const sortedIds = <T>(record: Record<string, T>): string[] => Object.keys(record).sort();
 
 /**
- * Asigna un id nuevo con prefijo y avanza el contador `doc.seq[prefix]`.
- * USO INTERNO de `apply`: muta `doc`, que es siempre el documento de trabajo.
- * No se exporta desde el índice del paquete. Si hay ids explícitos con ese
- * prefijo por encima del contador, se salta por encima de ellos.
+ * Asigna un id nuevo con prefijo y avanza su contador. Solo se crea `seq` aquí, al
+ * asignar un id automático. USO INTERNO de `apply`: muta `doc` (el documento de
+ * trabajo). No se exporta desde el índice del paquete. Si hay ids explícitos con
+ * ese prefijo por encima del contador, se salta por encima de ellos.
  */
-export function takeId<T>(doc: Doc, prefix: string, record: Record<string, T>): string {
-  const counters = doc.seq ?? {};
-  doc.seq = counters;
+export function takeId<T>(doc: Doc, prefix: CounterPrefix, record: Record<string, T>): string {
+  doc.seq ??= {};
+  const counters = doc.seq;
   let max = counters[prefix] ?? 0;
   const pattern = new RegExp(`^${prefix}(\\d+)$`);
   for (const id of Object.keys(record)) {

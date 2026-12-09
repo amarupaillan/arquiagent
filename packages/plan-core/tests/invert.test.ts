@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { Op } from "@arquiagent/ops-schema";
-import { apply, canonicalJson, type Doc, emptyDoc, invert } from "../src/index.ts";
+import { apply, invert } from "../src/index.ts";
+import { applyInternal } from "../src/apply.ts";
+import { canonicalJson, type Doc, emptyDoc } from "../src/index.ts";
 import { build, corridorDoc, pt, squareDoc } from "./helpers.ts";
 
 /** Comprueba apply(apply(doc, ops), invert(doc, ops)) == doc, byte a byte (canonicalJson, incluido seq). */
@@ -10,7 +12,7 @@ function assertRoundTrip(doc: Doc, ops: Op[]): void {
   if (!applied.ok) throw new Error(`apply falló: ${applied.error.message}`);
   const inverse = invert(doc, ops);
   if (!inverse.ok) throw new Error(`invert falló: ${inverse.error.message}`);
-  const restored = apply(applied.value, inverse.value);
+  const restored = applyInternal(applied.value, inverse.value);
   if (!restored.ok) throw new Error(`la inversa no se aplica: ${restored.error.message}`);
   expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
 }
@@ -172,7 +174,7 @@ describe("invert: propiedades adicionales", () => {
     const inverse = invert(doc, [op]);
     expect(inverse.ok).toBe(true);
     if (!inverse.ok) return;
-    const undone = apply(added, inverse.value);
+    const undone = applyInternal(added, inverse.value);
     expect(undone.ok).toBe(true);
     if (!undone.ok) return;
     expect(canonicalJson(undone.value)).toBe(canonicalJson(doc));
@@ -195,7 +197,7 @@ describe("invert: propiedades adicionales", () => {
     if (inverse.ok) {
       for (const op of inverse.value) {
         expect(op.op).toMatch(
-          /^(wall|opening|soffit|equipment|dim|note)\.(add|delete|set|move|place|remove|mark_demolish)$|^seq\.set$/,
+          /^(wall|opening|soffit|equipment|dim|note)\.(add|delete|set|move|place|remove|mark_demolish)$|^seq\.restore$/,
         );
       }
     }

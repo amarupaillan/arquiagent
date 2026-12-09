@@ -15,7 +15,7 @@ Contrato de operaciones del plano (W10, A3). Define las entidades y la unión `O
 
 ## Operaciones
 
-Las 15 de A3 (más `soffit.delete`, `dim.delete`, `note.delete` y la interna `seq.set`, ver desviaciones): `wall.add`, `wall.delete`, `wall.mark_demolish`, `wall.move`, `wall.set`, `opening.add`, `opening.set`, `opening.delete`, `soffit.add`, `equipment.place`, `equipment.move`, `equipment.remove`, `dim.add`, `dim.set`, `note.add`.
+Las 15 de A3, más `soffit.delete`, `dim.delete` y `note.delete` (ver desviaciones): `wall.add`, `wall.delete`, `wall.mark_demolish`, `wall.move`, `wall.set`, `opening.add`, `opening.set`, `opening.delete`, `soffit.add`, `equipment.place`, `equipment.move`, `equipment.remove`, `dim.add`, `dim.set`, `note.add`.
 
 ### Desviaciones de A3 (para revisión)
 
@@ -24,9 +24,9 @@ A3 pide "exactamente estas operaciones". W10 necesitó cambiar cuatro cosas para
 1. **Tres operaciones de borrado nuevas: `soffit.delete`, `dim.delete` y `note.delete`.** Sin ellas no hay inversa de `soffit.add`, `dim.add` ni `note.add`, y el criterio de aceptación ("`apply` seguido de `invert` devuelve el documento original, para cada operación") no se cumple.
 2. **`id` opcional en las operaciones de creación** (`wall.add`, `opening.add`, `soffit.add`, `equipment.place`, `dim.add`, `note.add`). Sin `id`, `apply` asigna `prefijo + (contador + 1)`, por ejemplo `w1`, `w2`; el contador no se reutiliza hacia adelante. Con `id` la entidad se crea con ese identificador exacto: así la inversa restaura lo borrado con el mismo id.
 3. **Campos opcionales en la creación:** `offset` y `value_override` en `dim.add`, `stroke_ids` en `note.add`, `footprint` en `equipment.place`.
-4. **`seq.set` (interna).** Fija el contador de ids de un prefijo (`w`, `o`, …) al valor dado; 0 quita el contador. La emite solo `invert`, para que deshacer y rehacer un `wall.add` sin `id` dé el mismo id. Sin ella, la identidad exacta `apply(apply(doc, ops), invert(doc, ops)) == doc` no se cumple cuando hubo creación sin id. No la emite la IA ni la UI.
+4. Ya no hay desviación en este paquete: la operación interna de restauración de contadores (`seq.restore`) vive en `packages/plan-core/src/internal.ts`, fuera del contrato público. Su necesidad y su estado pendiente están en `packages/plan-core/README.md`.
 
-Para revisión del dueño (no resueltas): las desviaciones 1 a 4, `Underlay.size` (`{w,h}` en mm, fuera de la tabla de A3) y la exclusión de muros `demolish` en el contorno de recintos (decisión de producto pendiente).
+Para revisión del dueño (no resueltas): las desviaciones 1 a 3, la operación interna `seq.restore` de plan-core, `Underlay.size` (`{w,h}` en mm, fuera de la tabla de A3) y la exclusión de muros `demolish` en el contorno de recintos (decisión de producto pendiente).
 
 La decisión queda registrada aquí y no en `docs/DECISIONS.md` (solo lectura para W10). Conviene que el dueño la confirme y, si la acepta, la registre como D-nueva.
 

@@ -77,13 +77,12 @@ describe("takeId (contador de ids)", () => {
 });
 
 describe("emptyDoc", () => {
-  it("tiene ocho claves: siete colecciones vacías y el contador seq", () => {
+  it("tiene siete colecciones vacías y ningún contador (seq ausente)", () => {
     expect(Object.keys(emptyDoc()).sort()).toEqual([
       "dimensions",
       "equipment",
       "notes",
       "openings",
-      "seq",
       "soffits",
       "underlays",
       "walls",

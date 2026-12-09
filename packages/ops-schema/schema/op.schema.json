@@ -54,9 +54,6 @@
     },
     {
       "$ref": "#/$defs/NoteDeleteOp"
-    },
-    {
-      "$ref": "#/$defs/SeqSetOp"
     }
   ],
   "$defs": {
@@ -655,26 +652,6 @@
         }
       },
       "required": ["op", "id"],
-      "additionalProperties": false
-    },
-    "SeqSetOp": {
-      "type": "object",
-      "properties": {
-        "op": {
-          "type": "string",
-          "const": "seq.set"
-        },
-        "prefix": {
-          "type": "string",
-          "pattern": "^[a-z]{1,8}$"
-        },
-        "value": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000000000
-        }
-      },
-      "required": ["op", "prefix", "value"],
       "additionalProperties": false
     }
   },

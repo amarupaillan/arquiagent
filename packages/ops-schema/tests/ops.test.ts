@@ -48,7 +48,6 @@ const VALID: Record<string, unknown>[] = [
   { op: "dim.delete", id: "d1" },
   { op: "note.add", position: pt, text: "Revisar extracción" },
   { op: "note.delete", id: "n1" },
-  { op: "seq.set", prefix: "w", value: 0 },
 ];
 
 describe("Op: validez por operación", () => {
@@ -56,10 +55,10 @@ describe("Op: validez por operación", () => {
     expect(Op.safeParse(op).success).toBe(true);
   });
 
-  it("cubre las 19 operaciones de la unión (18 de A3 y seq.set interna)", () => {
+  it("cubre las 18 operaciones de la unión", () => {
     const covered = new Set(VALID.map((op) => op.op));
     expect(covered.size).toBe(OP_NAMES.length);
-    expect(OP_NAMES).toHaveLength(19);
+    expect(OP_NAMES).toHaveLength(18);
   });
 });
 

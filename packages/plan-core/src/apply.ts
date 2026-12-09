@@ -7,9 +7,10 @@ import {
 } from "@arquiagent/ops-schema";
 
 import { DEFAULT_EQUIPMENT_FOOTPRINT_MM, DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
-import { takeId, cloneDoc, type Doc, hasId } from "./doc.ts";
+import { cloneDoc, type Doc, hasId, takeId } from "./doc.ts";
 import { dimensionAdd, dimensionDelete, dimensionSet } from "./dimensions.ts";
 import { fail, ok, PlanFailure, type PlanError, type Result } from "./errors.ts";
+import { checkSeqRestore, type InternalOp, type SeqRestoreOp } from "./internal.ts";
 import { type Point, signedArea } from "./geometry.ts";
 import { dimensionsReferencing, requireEquipment } from "./refs.ts";
 import { type Ctx, omitUndefined, parseEntity } from "./shared.ts";
@@ -30,17 +31,54 @@ export interface ApplyOptions {
 }
 
 /**
- * Aplica operaciones a un documento. Puro: no muta `doc`. Determinista: mismo
- * documento y mismas operaciones dan el mismo resultado (serialización canónica).
+ * Aplica operaciones públicas (A3) a un documento. Puro: no muta `doc`. Determinista:
+ * mismo documento y mismas operaciones dan el mismo resultado (serialización canónica).
  *
- * Atómico: si una operación falla, todo el lote falla y se devuelve el error
- * con el índice de la operación. Nunca lanza por una regla de negocio.
+ * Atómico: si una operación falla, todo el lote falla y se devuelve el error con el
+ * índice de la operación. Nunca lanza por una regla de negocio. Rechaza operaciones
+ * fuera de la unión pública, también la interna `seq.restore`.
  */
 export function apply(doc: Doc, ops: readonly Op[], options: ApplyOptions = {}): Result<Doc> {
+  return runOps(doc, ops, options, false);
+}
+
+/**
+ * Motor interno: acepta además `seq.restore`. Lo usa `invert` y sus tests. No se
+ * exporta desde el índice del paquete ni la ve la IA.
+ */
+export function applyInternal(
+  doc: Doc,
+  ops: readonly InternalOp[],
+  options: ApplyOptions = {},
+): Result<Doc> {
+  return runOps(doc, ops, options, true);
+}
+
+function runOps(
+  doc: Doc,
+  ops: readonly unknown[],
+  options: ApplyOptions,
+  internal: boolean,
+): Result<Doc> {
   const tol = options.snapToleranceMm ?? DEFAULT_SNAP_TOLERANCE_MM;
 
-  const parsed: Op[] = [];
+  const parsed: InternalOp[] = [];
   for (const [index, raw] of ops.entries()) {
+    if (internal && isSeqRestore(raw)) {
+      const problem = checkSeqRestore(raw);
+      if (problem !== undefined) {
+        return {
+          ok: false,
+          error: {
+            code: "INVALID_OP",
+            message: `Operación ${index} inválida: ${problem}`,
+            opIndex: index,
+          },
+        };
+      }
+      parsed.push(raw as SeqRestoreOp);
+      continue;
+    }
     const result = OpSchema.safeParse(raw);
     if (!result.success) {
       const detail = result.error.issues
@@ -74,7 +112,11 @@ export function apply(doc: Doc, ops: readonly Op[], options: ApplyOptions = {}):
   return ok(work);
 }
 
-function applyOne(ctx: Ctx, op: Op): void {
+function isSeqRestore(raw: unknown): raw is { op: "seq.restore"; counters?: unknown } {
+  return typeof raw === "object" && raw !== null && (raw as { op?: unknown }).op === "seq.restore";
+}
+
+function applyOne(ctx: Ctx, op: InternalOp): void {
   const { doc } = ctx;
   switch (op.op) {
     case "wall.add":
@@ -179,17 +221,13 @@ function applyOne(ctx: Ctx, op: Op): void {
       if (!hasId(doc.notes, op.id)) throw fail("NOT_FOUND", `No existe la nota "${op.id}".`);
       delete doc.notes[op.id];
       return;
-    case "seq.set": {
-      // Valor 0 = sin contador: se quita la clave, así un documento sin contador y
-      // uno con contador 0 son el mismo documento.
-      const counters = doc.seq ?? {};
-      doc.seq = counters;
-      if (op.value === 0) {
-        delete counters[op.prefix];
+    case "seq.restore":
+      // Restaura el contador completo (o su ausencia). Lo emite solo invert.
+      if (op.counters === null) {
+        delete doc.seq;
       } else {
-        counters[op.prefix] = op.value;
+        doc.seq = { ...op.counters };
       }
       return;
-    }
   }
 }

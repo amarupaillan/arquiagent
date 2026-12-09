@@ -36,12 +36,11 @@ VALID_OPS: list[dict[str, Any]] = [
     {"op": "dim.delete", "id": "d1"},
     {"op": "note.add", "position": PT, "text": "Revisar extracción"},
     {"op": "note.delete", "id": "n1"},
-    {"op": "seq.set", "prefix": "w", "value": 0},
 ]
 
 
-def test_hay_diecinueve_operaciones_en_el_contrato() -> None:
-    assert len({op["op"] for op in VALID_OPS}) == 19
+def test_hay_dieciocho_operaciones_en_el_contrato() -> None:
+    assert len({op["op"] for op in VALID_OPS}) == 18
 
 
 @pytest.mark.parametrize("payload", VALID_OPS, ids=[op["op"] for op in VALID_OPS])
@@ -135,7 +134,7 @@ def test_el_json_schema_commiteado_describe_la_union_op() -> None:
 
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     assert schema["title"] == "Op"
-    assert len(schema["oneOf"]) == 19
+    assert len(schema["oneOf"]) == 18
 
 
 def test_archivo_de_modelos_existe() -> None:
