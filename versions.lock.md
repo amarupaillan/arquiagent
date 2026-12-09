@@ -48,6 +48,37 @@ Notas:
 - ESLint 9.39.5 aparece como deprecado en pnpm 12. Se mantiene porque `eslint-config-next@16.5.1` y sus plugins (`eslint-plugin-react`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y`) no aceptan ESLint 10. Revisar al actualizar Next.
 - `actions/setup-python` no se usa: `uv` descarga Python 3.12 según `.python-version`.
 
+## W10 (ops-schema y plan-core)
+
+Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`. Verificadas con `npm view` y el índice de PyPI.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| zod | 4.6.7 | `packages/ops-schema` (dependencies) | Último 4.x estable (dist-tag `latest`). Incluye `z.toJSONSchema`. |
+| fast-check | 4.11.0 | `packages/plan-core` (devDependencies) | Propiedades aleatorias con semilla fija. |
+| datamodel-code-generator | 0.111.0 | Raíz, grupo `dev` de uv | Genera `packages/ops-schema/python/arquiagent_ops/models.py`. |
+| pydantic | 2.14.4 | `packages/ops-schema/python` (dependencies) | Modelos Pydantic v2. |
+| hatchling | 1.33.0 | `packages/ops-schema/python` (build-system) | Sin cambio respecto a W01. |
+| typescript, vitest, @types/node, eslint | sin cambio | Paquetes TS | Versiones de W01. |
+
+## W13 (ai-adapter, interpretar y voz)
+
+Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| @anthropic-ai/sdk | 1.18.0 (publicada 2026-12-07) | `packages/ai-adapter` (dependencies) | Único import de SDK de proveedor del repo. Se descartó 1.19.0 (publicada 2026-12-09 18:57 UTC) y 1.20.0 (2026-12-10) por la política de antigüedad mínima de pnpm; no se agregó ninguna excepción. |
+| zod | 4.6.7 | `apps/web` (dependencies) | Misma versión que W10; ahora también la usa la web para validar las peticiones. |
+| Deepgram (API REST `api.deepgram.com/v1/listen`) | modelo `nova-3` | `packages/ai-adapter/src/voice/deepgram.ts` | Sin SDK: llamada HTTP directa. Modelo por verificar con soporte de español. |
+
+Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en https://platform.claude.com/docs/en/about-claude/pricing:
+
+| Modelo | Entrada | Salida |
+|---|---|---|
+| claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
+| claude-sonnet-5-5 | 2,00 | 10,00 |
+| claude-opus-5-5 | 4,00 | 20,00 |
+
 ## Spike S4 (W04): Sculta y visor three.js
 
 Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejecuta como CLI en proceso separado (GPL-3.0); no se enlaza en nuestro código.
@@ -64,4 +95,3 @@ Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejec
 Notas:
 - Blender no se instaló en S4. La versión candidata aparece arriba; la verificación queda para W05.
 - `sculta-3d` (npm, WASM) no se usa.
-

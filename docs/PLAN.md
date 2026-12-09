@@ -491,3 +491,36 @@ Hito 3  A9 A10 A13 (maqueta, qa)                                  → maqueta ap
 Hito 4  A11 A13 (render) + A14 (costos)                           → render en lote
 Hito 5  A17                                                       → entrega
 ```
+
+---
+
+## Actualización 2026-12-10: seis etapas y zona de entrenamiento
+
+Ver el mapa mental en `docs/mapa-mental.html`.
+
+### Las seis etapas del proyecto (reemplaza la división en "plano / levantamiento / maqueta")
+
+| Etapa | Revisión | Qué se hace |
+|---|---|---|
+| 1. Plano base | `plan` (base) | Entrada desde **PDF vectorial** (se extraen líneas, textos y cotas reales con PyMuPDF), PDF escaneado o foto (fondo + escala calibrada) o DXF/DWG. La IA propone muros, vanos, recintos y cotas; el arquitecto acepta por partes. |
+| 2. Plano de modificación | `plan` | Dibujo 2D sobre el base: demoler, muros nuevos, vanos, cenefas, cielos falsos, shafts, pilares, equipos. Capas existente/demoler/nuevo. |
+| 3. Plano de levantamiento | `survey` | Alturas por recinto, caída de cenefas, antepechos y dinteles, materiales, puntos técnicos. Cada medida con fuente. |
+| 4. Maqueta de levantamiento | `survey` (perfiles) | Cortes y perfiles: techo, vigas, ductos, cielos escalonados. Sculta genera un volumen gris para validar. |
+| 5. Maqueta final | `scene` | Equipos 3D reales, materiales, ambientación, cámaras. Exportable a `.blend`/GLB. |
+| 6. Render | `render_job` | Ver `RENDER_GPU.md`. |
+
+### A18 — Zona de entrenamiento (`/entrenamiento`)
+
+**Objetivo:** que el arquitecto enseñe a la IA desde su propio iPad, con un enlace, sin intermediarios.
+
+- **Acceso:** enlace de invitación con rol `trainer` (solo puede usar la zona de entrenamiento). PWA instalable.
+- **Croquis y significado:** lienzo con planos de práctica. El arquitecto dibuja y luego explica qué significa: caja de texto, voz o escritura a mano, más una categoría (muro, demoler, cenefa, puerta, equipo, techo…). Incluye ejercicios guiados ("dibuja una cenefa de 40 cm"). Cada ejemplo se guarda como `training_example` (trazos, imagen, significado, operaciones esperadas).
+- **Letra y vocabulario:** escribir números y abreviaturas para que el sistema aprenda su letra; diccionario de términos (`glossary_term`); frases habituales por voz.
+- **Assets 3D:** subir modelos de equipos (hornos, freidoras, campanas, mesones, refrigeración) con su ficha. Se normalizan a GLB y quedan en el catálogo como borrador.
+- **Scraping de texturas y componentes:** lista de búsqueda (acero inoxidable, epóxico, porcelanato…), Firecrawl sobre proveedores permitidos y Poly Haven/ambientCG. Todo llega a una cola de aprobación humana.
+- **Reglas del oficio:** dictar o escribir reglas ("toda campana lleva ducto"), guardadas en `domain_rule`; las usan los agentes de levantamiento y control de calidad.
+- **Panel de avance:** ejemplos por gesto, porcentaje de acierto del intérprete sobre los ejemplos guardados, y qué falta enseñar.
+
+**Tablas nuevas:** `training_example`, `glossary_term`, `domain_rule`, `scrape_request`. Todas con `org_id` y RLS.
+
+**Aceptación:** el arquitecto, solo con el enlace y su iPad, registra 10 ejemplos con significado por voz, sube un modelo 3D y dicta 3 reglas.
