@@ -180,3 +180,24 @@ def test_config_requires_database_and_sane_lease(tmp_path: Path) -> None:
         )
     settings = Settings.from_env({**base, "DATABASE_URL": "postgres://x"})
     assert settings.lease_seconds == 60 and settings.cadcraft_cli is None
+
+
+def test_real_cadcraft_converts_a_dwg_to_a_readable_calco(tmp_path: Path) -> None:
+    """Usa el binario CADCraft v0.21.0 fijado (sha256 verificado).
+
+    Se omite si falta: el binario vive fuera del repo.
+    """
+    import os
+
+    from cad_worker.calco import dxf_to_calco
+
+    cli_env = os.environ.get("CADCRAFT_CLI", "").strip()
+    if not cli_env:
+        pytest.skip("CADCRAFT_CLI no definida: se omite la conversión DWG real")
+    sample = os.environ.get("CADCRAFT_SAMPLE_DWG", "").strip()
+    if not sample:
+        pytest.skip("CADCRAFT_SAMPLE_DWG no definida: se omite la conversión DWG real")
+    out = convert_dwg_to_dxf(Path(cli_env), Path(sample), tmp_path)
+    calco = dxf_to_calco(out)
+    assert calco.entities > 0
+    assert "A-MURO" in calco.layers
