@@ -64,3 +64,17 @@ Notas:
 - Versión de PostgreSQL usada en pruebas: 17.12 (la misma línea mayor que Supabase). Verificada con `server_version` al arrancar.
 - pnpm 12 no ejecuta scripts de build por defecto. `pnpm-workspace.yaml` permite solo `@embedded-postgres/darwin-arm64` y `@embedded-postgres/linux-x64` (`allowBuilds`), porque su postinstall enlaza las librerías del binario.
 - Supabase CLI: no usada en W09. Si se adopta más adelante, fijar su versión aquí y en CI.
+
+## W10 (ops-schema y plan-core)
+
+Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`. Verificadas con `npm view` y el índice de PyPI.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| zod | 4.6.7 | `packages/ops-schema` (dependencies) | Último 4.x estable (dist-tag `latest`). Incluye `z.toJSONSchema`. |
+| fast-check | 4.11.0 | `packages/plan-core` (devDependencies) | Propiedades aleatorias con semilla fija. |
+| datamodel-code-generator | 0.111.0 | Raíz, grupo `dev` de uv | Genera `packages/ops-schema/python/arquiagent_ops/models.py`. |
+| pydantic | 2.14.4 | `packages/ops-schema/python` (dependencies) | Modelos Pydantic v2. |
+| hatchling | 1.33.0 | `packages/ops-schema/python` (build-system) | Sin cambio respecto a W01. |
+| typescript, vitest, @types/node, eslint | sin cambio | Paquetes TS | Versiones de W01. |
+
