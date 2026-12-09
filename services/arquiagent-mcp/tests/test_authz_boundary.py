@@ -12,7 +12,7 @@ import psycopg
 import pytest
 from arquiagent_mcp.policy import forbidden_segments
 from arquiagent_mcp.server import build_mcp
-from arquiagent_mcp.service import AgentService, InvalidArguments, UnknownTool
+from arquiagent_mcp.service import AgentService, InvalidArguments, ToolRejected, UnknownTool
 from arquiagent_mcp.tools import TOOLS
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -221,3 +221,64 @@ def _denied(conn: psycopg.Connection[dict[str, Any]], sql: str, params: Any) -> 
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(sql, params)
     conn.rollback()
+
+
+class _RecordingConn(_StubConn):
+    def __init__(self) -> None:
+        super().__init__()
+        self.params: list[Any] = []
+
+    def execute(self, sql: str, params: Any = None) -> _RecordingConn:
+        self.statements.append(sql)
+        self.params.append(params)
+        return self
+
+
+def _recording_service(spec_tools: tuple[Any, ...] = ()) -> tuple[AgentService, _RecordingConn]:
+    stub = _RecordingConn()
+    svc = AgentService(agent="arquiagent-qa", connect=lambda: stub, tools=spec_tools or TOOLS)  # type: ignore[arg-type,return-value]
+    return svc, stub
+
+
+def _audit_summaries(stub: _RecordingConn) -> list[str]:
+    return [
+        p[-1] for s, p in zip(stub.statements, stub.params, strict=True) if "agent_action_log" in s
+    ]
+
+
+def test_nul_byte_is_rejected_and_audit_row_has_no_nul() -> None:
+    svc, stub = _recording_service()
+    with pytest.raises(InvalidArguments):
+        svc.call("catalog.search", {"query": "ho\x00rno"})
+    assert _audit_summaries(stub) == ["rejected: invalid arguments"]
+    assert all("\x00" not in str(p) for p in stub.params)
+
+
+def test_deep_nesting_is_rejected_before_reaching_the_database() -> None:
+    svc, stub = _recording_service()
+    deep: Any = {}
+    node = deep
+    for _ in range(100):
+        node["x"] = {}
+        node = node["x"]
+    with pytest.raises(InvalidArguments):
+        svc.call(
+            "proposal.create",
+            {"project_id": str(uuid4()), "revision_id": str(uuid4()), "ops": [deep]},
+        )
+    assert _audit_summaries(stub) == ["rejected: invalid arguments"]
+
+
+def test_unexpected_exception_is_audited_and_hidden_from_agent() -> None:
+    from arquiagent_mcp.policy import Effect
+    from arquiagent_mcp.tools import CostSummaryArgs, ToolSpec
+
+    def boom(_ctx: Any, _args: Any) -> dict[str, Any]:
+        raise RuntimeError("DSN postgres://secreto@host/db")
+
+    spec = ToolSpec("cost.summary", Effect.READ, "x", CostSummaryArgs, boom)
+    svc, stub = _recording_service((spec,))
+    with pytest.raises(ToolRejected) as info:
+        svc.call("cost.summary", {})
+    assert "secreto" not in str(info.value)
+    assert _audit_summaries(stub) == ["error: internal"]

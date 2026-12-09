@@ -66,8 +66,12 @@ class BearerAuth:
         self._digest = validate_digest(expected_digest)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
+        if scope["type"] == "lifespan":
             await self._app(scope, receive, send)
+            return
+        if scope["type"] != "http":  # websocket u otro: no hay ruta válida sin token
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
             return
         headers = {k.lower(): v for k, v in scope.get("headers", [])}
         raw = headers.get(b"authorization")

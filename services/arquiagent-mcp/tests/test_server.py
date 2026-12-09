@@ -47,7 +47,7 @@ def test_proposal_schema_has_ops_and_no_decision_fields() -> None:
     assert not props & {"status", "decided_by", "decided_at", "final_ops"}
 
 
-def test_http_app_refuses_requests_without_token() -> None:
+def test_http_app_is_wrapped_by_bearer_auth_and_answers_401() -> None:
     settings = Settings(
         database_url="postgres://unused",
         token_sha256=token_digest("token-de-prueba"),
@@ -55,5 +55,16 @@ def test_http_app_refuses_requests_without_token() -> None:
         host="127.0.0.1",
         port=8787,
     )
-    app = build_http_app(settings)
+    app: Any = build_http_app(settings)
     assert isinstance(app, BearerAuth)
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "path": "/mcp", "headers": []}
+    asyncio.run(app(scope, receive, send))
+    assert sent[0]["status"] == 401

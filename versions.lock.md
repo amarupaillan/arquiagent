@@ -120,8 +120,10 @@ Fecha de consulta: 2026-12-09. Versiones exactas; publicadas hace más de 7 día
 
 | Dependencia | Versión exacta | Dónde se fija | Nota |
 |---|---|---|---|
-| mcp (Python SDK) | 2.3.0 (publicada 2026-10-02) | `services/arquiagent-mcp/pyproject.toml` | `MCPServer` (la API `mcp.server.fastmcp` es de la 1.x). Sin dependencia de OAuth: el token lo valida un middleware propio |
+| mcp (Python SDK) | 2.3.0 (publicada 2026-10-02) | `services/arquiagent-mcp/pyproject.toml` | `MCPServer` (la API `mcp.server.fastmcp` es de la 1.x). No se usa su flujo OAuth: el token lo valida un middleware propio |
 | psycopg[binary] | 3.3.10 | `services/arquiagent-mcp/pyproject.toml` | Igual que W15 |
 | starlette, uvicorn, anyio, … | según `uv.lock` | transitivas de `mcp` | Sin fijar a mano |
 
-Política `exclude-newer` (raíz `pyproject.toml`, `[tool.uv]`): `exclude-newer = "7 days"` con exenciones puntuales porque el workspace fija versiones más nuevas que la ventana: `datamodel-code-generator` (0.111.0), `ruff` (0.17.7), `psycopg` y `psycopg-binary` (3.3.10). Efecto colateral en el lock: `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1 (transitivas de dev). Revisar al actualizar.
+Política `exclude-newer` (raíz `pyproject.toml`, `[tool.uv]`): `exclude-newer = "7 days"`. Exenciones: `psycopg` y `psycopg-binary` con corte por fecha `2026-12-09T12:00:00Z` (3.3.10 se publicó 2026-12-08); `ruff` (0.17.7) y `datamodel-code-generator` (0.111.0), fijados en W01, con `false` porque su fecha de publicación es posterior a la fecha local. Efecto colateral en el lock: `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1 (transitivas de dev). Revisar al actualizar.
+
+Transitivas de `mcp` sin revisar de publicador ni historial: `httpx2`, `httpcore2`, `httpx2-jsfetch`, `truststore`, `pyjwt`, `mcp-types`, `sse-starlette`, `uvicorn`, `starlette`. Pendiente: auditoría con supply-chain-risk-auditor antes de merge.

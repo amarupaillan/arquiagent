@@ -323,6 +323,7 @@ def catalog_draft_create(ctx: Ctx, args: CatalogDraftCreateArgs) -> dict[str, An
 def asset_register(ctx: Ctx, args: AssetRegisterArgs) -> dict[str, Any]:
     if args.license not in AGENT_ASSET_LICENSES:  # defensa en profundidad; RLS lo repite
         raise DomainRejected("licencia fuera de la lista permitida")
+    _check_json_size(args.meta, "meta")
     row = ctx.conn.execute(
         "insert into asset (org_id, kind, name, source_url, license, attribution, storage_path, "
         "sha256, meta, provisional, fetched_at) "
@@ -348,6 +349,8 @@ def asset_register(ctx: Ctx, args: AssetRegisterArgs) -> dict[str, Any]:
 
 def _enqueue(ctx: Ctx, job_type: str, args: JobArgs) -> dict[str, Any]:
     _check_json_size(args.payload, "payload")
+    # RLS limita el proyecto a la organización del agente; sin esto podría referenciarse uno ajeno.
+    _one(ctx, "select id from project where id = %s", (args.project_id,), "el proyecto")
     revision_id = args.payload.get("revision_id")
     if revision_id is not None:
         try:
@@ -355,19 +358,24 @@ def _enqueue(ctx: Ctx, job_type: str, args: JobArgs) -> dict[str, Any]:
         except ValueError as exc:
             raise DomainRejected("payload.revision_id no es un UUID") from exc
         _revision_in_project(ctx, rid, args.project_id)
+    # La clave se guarda con prefijo de organización: la restricción UNIQUE es global, y sin el
+    # prefijo una clave ajena bloquearía la legítima y revelaría qué claves existen.
+    scoped_key = None if args.idem_key is None else f"{ctx.org_id}:{args.idem_key}"
     row = ctx.conn.execute(
         "insert into job (org_id, project_id, type, payload, idem_key) "
         "values (%s, %s, %s, %s, %s) on conflict (idem_key) do nothing returning id, status",
-        (ctx.org_id, args.project_id, job_type, Jsonb(args.payload), args.idem_key),
+        (ctx.org_id, args.project_id, job_type, Jsonb(args.payload), scoped_key),
     ).fetchone()
-    if row is None:  # misma clave de idempotencia: devuelve el trabajo ya encolado
-        row = _one(
+    if row is None:  # misma clave en la organización: solo vale si es el mismo trabajo
+        existing = _one(
             ctx,
-            "select id, status from job where idem_key = %s",
-            (args.idem_key,),
+            "select id, status, type, project_id from job where idem_key = %s",
+            (scoped_key,),
             "el trabajo con esa clave",
         )
-        return {**_row(row), "duplicate": True}
+        if str(existing["project_id"]) != str(args.project_id) or existing["type"] != job_type:
+            raise DomainRejected("la clave de idempotencia ya se usó para otro trabajo")
+        return {"id": str(existing["id"]), "status": existing["status"], "duplicate": True}
     return {**_row(row), "duplicate": False}
 
 

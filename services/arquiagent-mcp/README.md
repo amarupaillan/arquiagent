@@ -23,10 +23,12 @@ Pendientes de A12, no implementados aquí: `revision.diff` y `plan.validate` (pl
 ## Cómo se garantiza el límite
 
 1. **Superficie:** el registro es una lista cerrada (`src/arquiagent_mcp/tools.py`). `tests/test_policy.py` fija el conjunto y prohíbe verbos de decisión en los nombres.
-2. **Argumentos:** modelos Pydantic con `extra=forbid` en el despachador. Por MCP, FastMCP descarta los campos no declarados antes de llegar al manejador; la prueba `test_mcp_path_cannot_smuggle_status_into_a_proposal` demuestra que no se aplican.
+2. **Argumentos:** modelos Pydantic con `extra=forbid` en `AgentService.call`. Por MCP, FastMCP descarta en silencio los campos no declarados (no hay rechazo explícito); la prueba `test_mcp_path_cannot_smuggle_status_into_a_proposal` demuestra que no se aplican.
 3. **Base:** cada llamada corre con el login del agente (`agent_role`, sin UPDATE/DELETE, RLS por organización). `tests/test_authz_boundary.py` intenta `update revision`, `update proposal`, `insert` de propuesta aceptada, `delete`, `truncate`, `membership`, `budget` y `render.dispatch`; todos fallan.
 4. **Auditoría:** cada llamada (ok, rechazada o fallida) deja fila en `agent_action_log`, en transacción propia.
-5. **Transporte:** HTTP con token (`Authorization: Bearer`). El servidor guarda solo el SHA-256 del token y compara en tiempo constante. Sin configuración completa, no arranca.
+5. **Transporte:** HTTP con token (`Authorization: Bearer`). El servidor guarda solo el SHA-256 del token y compara en tiempo constante. Sin configuración completa, no arranca. Websocket y otros ámbitos sin token se cierran.
+6. **Errores:** ninguna excepción interna llega al agente (solo "error interno"); la traza queda en el log del servidor. Argumentos con NUL o anidación excesiva se rechazan antes de tocar la base.
+7. **Auditoría de argumentos:** se guardan completos si caben en 8 KB; si no, solo tamaño y claves.
 
 ## Configuración
 
@@ -53,7 +55,13 @@ ARQUIAGENT_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
 
 ## Limitaciones conocidas
 
-- Un proceso sirve un solo agente (un login de base por agente, como indica `supabase/README.md`).
+- **Lectura más amplia que la intención (requiere decisión, migración de W09, PR #7):** el grant de tabla completa de `agent_role` deja leer `proposal.cost_usd`, `agent_task.input/raven_session/cost_usd`, `render_batch.cap_usd/total_cost_usd`, `render_job.error/settings` y `job.payload/result/error`. Las vistas `*_costs` y `*_details` existen para ocultarlas. No es escalada a decisión; sí exposición. Pendiente: restringir columnas en esa migración.
+- **Referencias de job:** solo se verifican `project_id` (visible por RLS) y `payload.revision_id`. `asset_id` y otras referencias del payload no se validan: el worker debe volver a verificarlas.
+- **Idempotencia:** la clave se guarda como `<org>:<clave>`. Misma clave en el mismo proyecto y tipo devuelve el trabajo existente; otro proyecto o tipo se rechaza. No compara el payload.
+- **Commit ambiguo:** si Postgres confirma y la respuesta se pierde, el agente puede reintentar y duplicar una propuesta. Las propuestas no tienen clave de idempotencia.
+- **Sin pool de conexiones:** dos conexiones por llamada (una más si se rechaza). Vigilar límites de conexiones con un agente abusivo.
+- **Token:** generar con al menos 32 bytes aleatorios (`python3 -c 'import secrets;print(secrets.token_urlsafe(32))'`). El servidor no limita intentos: el límite de tasa va en Caddy.
+- **Auditoría fuera de herramienta:** nombres desconocidos y JSON malformado no llegan al servicio y no quedan en `agent_action_log`. Un login sin organización tampoco puede auditarse y se rechaza sin ejecutar.
 - `proposal.create` no valida la forma de `ops` (eso es `ops-schema`/`plan-core`, pendiente); la app valida al aceptar.
 - Sin `agent_task`/`raven-bridge` (W18) ni render (W27).
-- La prueba de humo HTTP se hizo a mano (401 sin token, `initialize` con token); no hay prueba automática de transporte.
+- La prueba de humo HTTP se hizo a mano (401 sin token y con token malo, `initialize` con token); no hay prueba automática de transporte.

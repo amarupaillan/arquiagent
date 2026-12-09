@@ -200,7 +200,7 @@ def test_cad_import_enqueues_and_is_idempotent(
     assert second["duplicate"] is True
     assert second["id"] == first["id"]
     count = admin_conn.execute(
-        "select count(*) as n from job where idem_key = %s", (key,)
+        "select count(*) as n from job where idem_key = %s", (f"{harness.own.org_id}:{key}",)
     ).fetchone()
     assert count is not None and count["n"] == 1
 
@@ -265,3 +265,57 @@ def test_mcp_path_cannot_smuggle_status_into_a_proposal(
         (harness.own.project_id, f"agent:{AGENT}"),
     ).fetchone()
     assert row == {"status": "pending", "decided_by": None}
+
+
+def test_idempotency_key_does_not_collide_across_orgs(
+    svc: AgentService, harness: Any, admin_conn: Any
+) -> None:
+    """Una clave ajena (otra organización) no bloquea ni revela la clave propia."""
+    key = f"shared-{uuid4().hex}"
+    admin_conn.execute(
+        "insert into job (org_id, project_id, type, payload, idem_key) "
+        "values (%s, %s, 'cad.import', '{}', %s)",
+        (harness.other.org_id, harness.other.project_id, key),
+    )
+    out = svc.call(
+        "cad.import",
+        {"project_id": harness.own.project_id, "payload": {}, "idem_key": key},
+    )
+    assert out["duplicate"] is False
+
+
+def test_idempotency_key_reused_for_another_type_is_rejected(
+    svc: AgentService, harness: Any
+) -> None:
+    key = f"type-{uuid4().hex}"
+    svc.call("cad.import", {"project_id": harness.own.project_id, "payload": {}, "idem_key": key})
+    with pytest.raises(ToolRejected):
+        svc.call(
+            "scene.generate",
+            {"project_id": harness.own.project_id, "payload": {}, "idem_key": key},
+        )
+
+
+def test_enqueue_rejects_project_of_another_org(svc: AgentService, harness: Any) -> None:
+    with pytest.raises(ToolRejected):
+        svc.call("cad.import", {"project_id": harness.other.project_id, "payload": {}})
+
+
+def test_oversized_asset_meta_is_rejected_and_audited(
+    svc: AgentService, harness: Any, admin_conn: Any
+) -> None:
+    with pytest.raises(ToolRejected):
+        svc.call(
+            "asset.register",
+            {
+                "kind": "texture",
+                "name": "grande",
+                "source_url": "https://polyhaven.com/a/big",
+                "license": "CC0",
+                "storage_path": "big.png",
+                "sha256": "c" * 64,
+                "meta": {"blob": "x" * 70_000},
+            },
+        )
+    rows = _log_rows(admin_conn, "asset.register")
+    assert rows[-1]["result_summary"].startswith("rejected")

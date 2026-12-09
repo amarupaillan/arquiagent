@@ -1,11 +1,15 @@
 """Despacho de herramientas: valida, abre transacción como `agent_role`, ejecuta y audita.
 
-Cada llamada (ok, rechazada o fallida) deja una fila en `agent_action_log`. La auditoría va en
-una transacción propia, así que sobrevive al rollback de la herramienta.
+Cada llamada que llega a validar argumentos (ok, rechazada o fallida) deja una fila en
+`agent_action_log`. La auditoría va en una transacción propia, así que sobrevive al rollback de
+la herramienta. Lo que no tiene organización (login sin binding) no puede auditarse porque
+`org_id` es obligatorio: en ese caso la llamada se rechaza y no se ejecuta.
+Un nombre de herramienta desconocido no llega aquí (FastMCP lo rechaza antes).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -22,6 +26,9 @@ log = logging.getLogger("arquiagent_mcp")
 
 Connect = Callable[[], psycopg.Connection[dict[str, Any]]]
 
+MAX_AUDIT_ARG_BYTES = 8_000
+MAX_DEPTH = 32
+
 
 class UnknownTool(Exception):
     pass
@@ -32,7 +39,7 @@ class InvalidArguments(Exception):
 
 
 class ToolRejected(Exception):
-    """Mensaje seguro para devolver al agente. No incluye detalles internos de la base."""
+    """Mensaje seguro para devolver al agente. Nunca incluye detalles internos de la base."""
 
 
 class AgentService:
@@ -54,12 +61,15 @@ class AgentService:
     def call(self, name: str, raw_args: dict[str, Any]) -> dict[str, Any]:
         spec = self.spec(name)
         try:
-            args = spec.args.model_validate(raw_args)
+            args = spec.args.model_validate(_checked_plain(raw_args))
+            payload = args.model_dump(mode="json")
         except ValidationError as exc:
-            self._audit_only(name, raw_args, "rejected: invalid arguments")
+            self._audit_only(name, {}, "rejected: invalid arguments")
             fields = ", ".join(".".join(str(p) for p in e["loc"]) for e in exc.errors())
             raise InvalidArguments(f"argumentos inválidos: {fields}") from exc
-        payload = args.model_dump(mode="json")
+        except InvalidArguments as exc:
+            self._audit_only(name, {}, "rejected: invalid arguments")
+            raise InvalidArguments(str(exc)) from exc
         try:
             with self._connect() as conn:
                 org_id = _agent_org(conn)
@@ -74,14 +84,33 @@ class AgentService:
             log.warning("tool %s rechazada por la base: %s", name, type(exc).__name__)
             self._audit_only(name, payload, f"error: {type(exc).__name__}")
             raise ToolRejected("la base rechazó la operación") from exc
+        except Exception:
+            log.exception("error interno en la herramienta %s", name)
+            self._audit_only(name, payload, "error: internal")
+            raise ToolRejected("error interno; la llamada no se ejecutó") from None
 
     def _audit_only(self, name: str, args: dict[str, Any], summary: str) -> None:
         try:
             with self._connect() as conn:
                 _audit(conn, _agent_org(conn), self._agent, name, args, summary)
-        except psycopg.Error:
+        except (psycopg.Error, ToolRejected):
             log.error("no se pudo registrar en agent_action_log la llamada %s", name)
             raise ToolRejected("no se pudo registrar la llamada; no se ejecutó nada") from None
+
+
+def _checked_plain(value: Any, depth: int = 0) -> Any:
+    """Rechaza NUL (no admitido en texto de Postgres) y anidación excesiva antes de la base."""
+    if depth > MAX_DEPTH:
+        raise InvalidArguments("argumentos demasiado anidados")
+    if isinstance(value, str):
+        if "\x00" in value:
+            raise InvalidArguments("argumentos con caracteres no admitidos")
+        return value
+    if isinstance(value, dict):
+        return {str(k): _checked_plain(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_checked_plain(v, depth + 1) for v in value]
+    return value
 
 
 def _agent_org(conn: psycopg.Connection[dict[str, Any]]) -> UUID:
@@ -100,11 +129,20 @@ def _audit(
     args: dict[str, Any],
     summary: str,
 ) -> None:
+    stored = _bounded_args(args)
     conn.execute(
         "insert into agent_action_log (org_id, agent, tool, args, result_summary) "
         "values (%s, %s, %s, %s, %s)",
-        (org_id, agent, tool, Jsonb(args), summary[:500]),
+        (org_id, agent, tool, Jsonb(stored), summary[:500]),
     )
+
+
+def _bounded_args(args: dict[str, Any]) -> dict[str, Any]:
+    """Argumentos completos si caben; si no, metadatos (no guardar 4 MiB por llamada)."""
+    encoded = json.dumps(args, default=str, ensure_ascii=False)
+    if len(encoded.encode("utf-8")) <= MAX_AUDIT_ARG_BYTES:
+        return args
+    return {"_truncated": True, "bytes": len(encoded.encode("utf-8")), "keys": sorted(args)}
 
 
 def connect_factory(dsn: str) -> Connect:

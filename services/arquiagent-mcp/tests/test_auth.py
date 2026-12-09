@@ -134,3 +134,12 @@ def test_middleware_passes_lifespan_without_token() -> None:
     inner = _Recorder()
     _run_asgi(BearerAuth(inner, DIGEST), {"type": "lifespan"})
     assert inner.calls == ["lifespan"]
+
+
+def test_websocket_scope_is_closed_without_reaching_the_app() -> None:
+    inner = _Recorder()
+    sent = _run_asgi(
+        BearerAuth(inner, DIGEST), {"type": "websocket", "path": "/mcp", "headers": []}
+    )
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+    assert inner.calls == []

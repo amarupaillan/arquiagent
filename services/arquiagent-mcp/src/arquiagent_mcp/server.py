@@ -25,8 +25,9 @@ def _make_tool(service: AgentService, spec: ToolSpec) -> Any:
     """Función MCP con firma plana: un parámetro por campo del modelo (esquema sin envoltorio).
 
     Los campos se pasan como keywords; `None` significa "no enviado" y se omite, así el modelo
-    aplica su propio valor por defecto. Campos desconocidos los rechaza `spec.args` (extra=forbid)
-    porque FastMCP solo entrega los campos declarados en la firma.
+    aplica su propio valor por defecto. FastMCP descarta en silencio los campos no declarados en
+    la firma, así que por MCP un campo extra nunca llega al manejador (no se rechaza con error);
+    el rechazo explícito (extra=forbid) solo aplica a llamadas que pasan por `AgentService.call`.
     """
     params: list[inspect.Parameter] = []
     annotations: dict[str, Any] = {}
@@ -51,6 +52,8 @@ def _make_tool(service: AgentService, spec: ToolSpec) -> Any:
             return service.call(spec.name, raw)
         except (InvalidArguments, ToolRejected) as exc:
             raise ToolError(str(exc)) from None
+        except Exception:  # nunca exponer texto interno (SQL, DSN, trazas) al agente
+            raise ToolError("error interno; la llamada no se ejecutó") from None
 
     tool.__signature__ = inspect.Signature(params, return_annotation=dict[str, Any])  # type: ignore[attr-defined]
     tool.__annotations__ = annotations
