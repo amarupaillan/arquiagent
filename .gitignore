@@ -9,3 +9,12 @@ target/
 *.blend1
 reference/**
 !reference/README.md
+
+# Caches y artefactos de build
+.turbo/
+coverage/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+*.tsbuildinfo

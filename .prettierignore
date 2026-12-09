@@ -1,0 +1,13 @@
+node_modules
+.next
+.turbo
+coverage
+pnpm-lock.yaml
+uv.lock
+next-env.d.ts
+.venv
+*.md
+docs
+raven
+reference
+spikes

@@ -1,0 +1,36 @@
+[tool.uv.workspace]
+members = [
+    "services/cad-worker",
+    "services/arquiagent-mcp",
+    "services/model-worker",
+    "services/raven-bridge",
+]
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["services"]
+explicit_package_bases = true
+mypy_path = [
+    "services/cad-worker/src",
+    "services/arquiagent-mcp/src",
+    "services/model-worker/src",
+    "services/raven-bridge/src",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["services"]

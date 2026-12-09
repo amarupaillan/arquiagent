@@ -9,3 +9,41 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | Blender | por fijar (W05) | |
 | Raven | por fijar (SETUP paso 3) | |
 | firecrawl-mcp | 3.x | 2026-12-10 |
+
+## Herramientas y dependencias directas (W01)
+
+Fecha de consulta: 2026-12-09 (reloj local). Las versiones se consultaron en el registro real (`npm view`, PyPI, `gh api`). Ojo: algunas fechas de publicación del registro son posteriores a esa fecha; por eso `@types/node` se fijó en 22.20.7 y no en 22.20.8.
+
+| Herramienta / dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| Node.js | 22.24.0 | 2026-12-09 | `.nvmrc`, `package.json` engines `>=22 <23` |
+| pnpm | 12.29.0 | 2026-12-09 | `packageManager` (raíz) |
+| uv | 0.13.14 | 2026-12-09 | CI (`astral-sh/setup-uv`) y entorno local |
+| Python | 3.12.13 | 2026-12-09 | `.python-version` (`uv python install 3.12`) |
+| TypeScript | 6.0.3 | 2026-12-09 | Limitado a `<6.1.0` por `typescript-eslint@8.75.0` y `eslint-config-next@16.5.1` (TS 7.0.2 queda fuera) |
+| Next.js | 16.5.1 | 2026-12-09 | `apps/web` |
+| React | 19.3.1 | 2026-12-09 | `apps/web` |
+| react-dom | 19.3.1 | 2026-12-09 | `apps/web` |
+| @types/react | 19.3.3 | 2026-12-09 | `apps/web` |
+| @types/react-dom | 19.3.0 | 2026-12-09 | `apps/web` |
+| @types/node | 22.20.7 | 2026-12-09 | Raíz y paquetes (línea 22, igual que Node del proyecto) |
+| Turborepo | 2.11.14 | 2026-12-09 | Raíz |
+| Vitest | 5.1.2 | 2026-12-09 | Paquetes TS y `apps/web` (`vitest@5` exige Node `^22.12.0`) |
+| ESLint | 9.39.5 | 2026-12-09 | Raíz y paquetes. Ver nota de deprecación abajo |
+| @eslint/js | 9.39.5 | 2026-12-09 | Raíz |
+| typescript-eslint | 8.75.0 | 2026-12-09 | Raíz |
+| eslint-config-next | 16.5.1 | 2026-12-09 | `apps/web` |
+| eslint-config-prettier | 10.2.0 | 2026-12-09 | Raíz |
+| Prettier | 3.10.2 | 2026-12-09 | Raíz |
+| Ruff | 0.17.7 | 2026-12-09 | Grupo `dev` (raíz) |
+| mypy | 2.4.1 | 2026-12-09 | Grupo `dev` (raíz) |
+| pytest | 9.2.0 | 2026-12-09 | Grupo `dev` (raíz) |
+| hatchling | 1.33.0 | 2026-12-09 | Build backend de los miembros Python |
+| actions/checkout | v7.0.1 · `3d3c42e5aac5ba805825da76410c181273ba90b1` | 2026-12-09 | `.github/workflows/ci.yml` |
+| actions/setup-node | v7.2.0 · `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | 2026-12-09 | `.github/workflows/ci.yml` |
+| pnpm/action-setup | v6.1.1 · `73e46992e05b19abd31f2f3c20e0e7370d762115` | 2026-12-09 | `.github/workflows/ci.yml` |
+| astral-sh/setup-uv | v10.4.2 · `36300bab3f61b84e19f32b6bd26b7897f3c7e951` | 2026-12-09 | `.github/workflows/ci.yml` |
+
+Notas:
+- ESLint 9.39.5 aparece como deprecado en pnpm 12. Se mantiene porque `eslint-config-next@16.5.1` y sus plugins (`eslint-plugin-react`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y`) no aceptan ESLint 10. Revisar al actualizar Next.
+- `actions/setup-python` no se usa: `uv` descarga Python 3.12 según `.python-version`.
