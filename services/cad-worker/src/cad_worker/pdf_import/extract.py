@@ -11,6 +11,13 @@ import pymupdf
 from cad_worker.pdf_import.scale import DimensionText, Line, parse_dimension_mm
 
 SCAN_DPI = 150
+# Límites defensivos de entrada (se rechaza sin reintento). get_drawings() de PyMuPDF materializa
+# la página antes de contar: el tope de trazos corta al recorrer, no evita ese paso inicial.
+MAX_FILE_BYTES = 50 * 1024 * 1024
+MAX_PAGES = 500
+MAX_LINES = 200_000
+MAX_ITEMS = 500_000
+MAX_TEXTS = 50_000
 
 
 @dataclass(frozen=True)
@@ -55,6 +62,9 @@ def _add_rect_edges(lines: list[Line], x0: float, y0: float, x1: float, y1: floa
 
 
 def _open(path: Path) -> pymupdf.Document:
+    size = path.stat().st_size
+    if size > MAX_FILE_BYTES:
+        raise ValueError(f"PDF demasiado grande ({size} bytes > {MAX_FILE_BYTES})")
     try:
         return pymupdf.open(path)
     except (pymupdf.FileDataError, RuntimeError) as exc:
@@ -64,6 +74,8 @@ def _open(path: Path) -> pymupdf.Document:
 def read_page(path: Path, index: int = 0) -> PageData:
     doc = _open(path)
     try:
+        if doc.page_count > MAX_PAGES:
+            raise ValueError(f"demasiadas páginas ({doc.page_count} > {MAX_PAGES})")
         if index < 0 or index >= doc.page_count:
             raise ValueError(f"la página {index} no existe (el PDF tiene {doc.page_count})")
         page = doc[index]
@@ -76,6 +88,10 @@ def read_page(path: Path, index: int = 0) -> PageData:
         for path_item in page.get_drawings():
             for item in path_item["items"]:
                 data.vector_items += 1
+                if data.vector_items > MAX_ITEMS or len(data.lines) > MAX_LINES:
+                    raise ValueError(
+                        f"demasiados trazos (> {MAX_LINES} líneas o {MAX_ITEMS} items)"
+                    )
                 kind = item[0]
                 if kind == "l":
                     p1, p2 = item[1], item[2]
@@ -100,6 +116,8 @@ def read_page(path: Path, index: int = 0) -> PageData:
                     text = str(span.get("text", "")).strip()
                     if not text:
                         continue
+                    if len(data.texts) >= MAX_TEXTS:
+                        raise ValueError(f"demasiados textos (> {MAX_TEXTS})")
                     x0, y0, x1, y1 = span["bbox"]
                     data.texts.append(
                         TextItem(

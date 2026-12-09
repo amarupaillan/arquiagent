@@ -12,7 +12,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from cad_worker.pdf_import.extract import SCAN_DPI, PageData, read_page, render_page_png
+from cad_worker.pdf_import.extract import (
+    MAX_LINES,
+    SCAN_DPI,
+    PageData,
+    read_page,
+    render_page_png,
+)
 from cad_worker.pdf_import.geometry import (
     Seg,
     WallPiece,
@@ -31,7 +37,6 @@ WALL_THICKNESS_MM = (10.0, 1000.0)
 OPENING_WIDTH_MM = (300.0, 6000.0)
 ROOM_MIN_AREA_MM2 = 1_000_000.0
 # Cotas de entrada: un PDF que excede esto se rechaza (error determinista, sin reintento).
-MAX_LINES = 200_000
 CONTRACT_VERSION = 1  # versión del JSON de propuesta (ver README, "Contrato")
 
 

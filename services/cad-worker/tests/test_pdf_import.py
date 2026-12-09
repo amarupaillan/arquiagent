@@ -231,8 +231,7 @@ def test_thick_wall_attached_to_a_wall_is_kept(tmp_path: Path) -> None:
 
 
 def test_too_many_strokes_is_rejected(tmp_path: Path) -> None:
-    from cad_worker.pdf_import.extract import PageData
-    from cad_worker.pdf_import.propose import MAX_LINES
+    from cad_worker.pdf_import.extract import MAX_LINES, PageData
     from cad_worker.pdf_import.scale import Line
 
     page = PageData(index=0, width_pt=100.0, height_pt=100.0)
@@ -253,3 +252,45 @@ def test_proposal_matches_versioned_contract_snapshot(tmp_path: Path) -> None:
     doc = import_pdf(write_vector_pdf(tmp_path / "contrato.pdf", plan)).document
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     assert doc == expected
+
+
+def test_file_size_cap_rejects_before_parsing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cad_worker.pdf_import import extract
+
+    plan, _ = kitchen_plan()
+    pdf = write_vector_pdf(tmp_path / "tamano.pdf", plan)
+    monkeypatch.setattr(extract, "MAX_FILE_BYTES", 100)
+    with pytest.raises(ValueError, match="demasiado grande"):
+        read_page(pdf)
+
+
+def test_line_cap_stops_while_reading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cad_worker.pdf_import import extract
+
+    plan, _ = kitchen_plan()
+    pdf = write_vector_pdf(tmp_path / "trazos.pdf", plan)
+    monkeypatch.setattr(extract, "MAX_LINES", 5)
+    with pytest.raises(ValueError, match="demasiados trazos"):
+        read_page(pdf)
+
+
+def test_text_cap_stops_while_reading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cad_worker.pdf_import import extract
+
+    plan, _ = kitchen_plan()
+    pdf = write_vector_pdf(tmp_path / "textos.pdf", plan)
+    monkeypatch.setattr(extract, "MAX_TEXTS", 1)
+    with pytest.raises(ValueError, match="demasiados textos"):
+        read_page(pdf)
+
+
+def test_page_count_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cad_worker.pdf_import import extract
+
+    plan, _ = kitchen_plan()
+    pdf = write_vector_pdf(tmp_path / "paginas.pdf", plan)
+    monkeypatch.setattr(extract, "MAX_PAGES", 0)
+    with pytest.raises(ValueError, match="demasiadas páginas"):
+        read_page(pdf)
