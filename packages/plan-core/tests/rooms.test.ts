@@ -83,10 +83,9 @@ describe("detectRooms", () => {
     expect(detectRooms(demolished)).toEqual([]);
   });
 
-  // PENDIENTE (2026-12-09): uniones en T no resueltas en W10. Sin nodo en el centro
-  // de w1/w3, el divisor w5 no parte el recinto. El resultado correcto sería 2 recintos
-  // de 4,5 m² cada uno. Se deja en skip para no fijar el resultado incorrecto.
-  it.skip("PENDIENTE: un muro que termina en T debería partir el recinto en dos", () => {
+  // A3: "Los cruces en T y en L se resuelven al dibujar." Un extremo sobre el interior
+  // de otro muro es un nodo: el divisor w5 parte el recinto en dos de 4,5 m² cada uno.
+  it("un muro que termina en T debería partir el recinto en dos", () => {
     const doc = build([
       { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(3000, 0), thickness: 150 },
       { op: "wall.add", id: "w2", a: pt(3000, 0), b: pt(3000, 3000), thickness: 150 },

@@ -5,7 +5,17 @@ import type { Doc } from "./doc.ts";
 import { takeId, hasId, sortedIds } from "./doc.ts";
 import { fail } from "./errors.ts";
 import type { Point } from "./geometry.ts";
-import { add, copyPt, dist, EPS, sub, wallLength } from "./geometry.ts";
+import {
+  add,
+  copyPt,
+  dist,
+  dot,
+  EPS,
+  pointSegmentDistance,
+  scale,
+  sub,
+  wallLength,
+} from "./geometry.ts";
 import { dimensionsReferencing, requireOpening, requireWall } from "./refs.ts";
 import { type Ctx, omitUndefined, parseEntity, round } from "./shared.ts";
 
@@ -49,6 +59,37 @@ export function snapPoint(p: Point, candidates: readonly EndpointRef[], tol: num
     }
   }
   return copyPt(best ?? p);
+}
+
+/**
+ * Unión en T (A3: "los cruces en T y en L se resuelven al dibujar"): si `p` queda a
+ * menos de `tol` del interior de un muro (no de sus extremos), devuelve su proyección
+ * sobre el eje de ese muro. Si no, `undefined`.
+ */
+export function snapToWallAxis(doc: Doc, p: Point, tol: number): Pt | undefined {
+  let best: Pt | undefined;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const id of sortedIds(doc.walls)) {
+    const wall = doc.walls[id];
+    if (wall === undefined) continue;
+    const length = wallLength(wall);
+    if (length < EPS) continue;
+    const d = pointSegmentDistance(p, wall.a, wall.b);
+    if (d > tol || d >= bestDistance) continue;
+    const t = dot(sub(p, wall.a), sub(wall.b, wall.a)) / (length * length);
+    if (t <= 0 || t >= 1) continue;
+    best = add(wall.a, scale(sub(wall.b, wall.a), t));
+    bestDistance = d;
+  }
+  return best;
+}
+
+/** Extremo de un muro nuevo: unión con un extremo cercano, o si no, unión en T. */
+function snapEnd(doc: Doc, p: Pt, candidates: readonly EndpointRef[], tol: number): Pt {
+  if (candidates.some((candidate) => dist(candidate.pt, p) <= tol)) {
+    return snapPoint(p, candidates, tol);
+  }
+  return snapToWallAxis(doc, p, tol) ?? copyPt(p);
 }
 
 /**
@@ -107,8 +148,8 @@ export function wallAdd(ctx: Ctx, op: Extract<Op, { op: "wall.add" }>): void {
     WallSchema,
     {
       id,
-      a: snapPoint(op.a, candidates, tol),
-      b: snapPoint(op.b, candidates, tol),
+      a: snap ? snapEnd(doc, op.a, candidates, tol) : copyPt(op.a),
+      b: snap ? snapEnd(doc, op.b, candidates, tol) : copyPt(op.b),
       thickness: op.thickness,
       kind: op.kind ?? "new",
     },

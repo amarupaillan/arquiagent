@@ -1,7 +1,9 @@
+import type { Wall } from "@arquiagent/ops-schema";
+
 import { DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
 import type { Doc } from "./doc.ts";
 import { sortedIds } from "./doc.ts";
-import { dist, EPS, type Point, signedArea } from "./geometry.ts";
+import { dist, dot, EPS, pointSegmentDistance, type Point, signedArea, sub } from "./geometry.ts";
 import { compareText } from "./shared.ts";
 
 export interface DetectedRoom {
@@ -26,10 +28,9 @@ export interface DetectRoomsOptions {
  * aristas = muros). Función pura, no guarda nada en el documento.
  *
  * Muros `demolish` no forman contorno (van a desaparecer, igual que en `validate`).
- * Limitaciones de W10: no resuelve uniones en T (un muro que termina sobre el
- * centro de otro no crea nodo; el recinto no se divide ni se cierra). El área
- * es al eje de los muros. El id (`R:w1|w4|…`) sale de los muros del contorno,
- * no del orden de cálculo.
+ * Un extremo sobre el interior de otro muro (unión en T) es un nodo: el muro se
+ * parte ahí. El área es al eje de los muros. El id (`R:w1|w4|…`) sale de los muros
+ * del contorno, no del orden de cálculo.
  */
 export function detectRooms(doc: Doc, options: DetectRoomsOptions = {}): DetectedRoom[] {
   const tol = options.snapToleranceMm ?? DEFAULT_SNAP_TOLERANCE_MM;
@@ -51,19 +52,43 @@ export function detectRooms(doc: Doc, options: DetectRoomsOptions = {}): Detecte
     return nodes.length - 1;
   };
 
-  // 2. Medios aristas: 2i = u→v, 2i+1 = v→u, por muro en orden de id.
-  const wallIds: string[] = [];
-  const halfOrigin: number[] = [];
-  const halfDest: number[] = [];
+  // 2. Aristas: cada muro se parte en los nodos que caen sobre su interior (uniones en T).
+  // Medios aristas: 2e = origen→destino, 2e+1 = destino→origen. edgeWall[e] es el muro de la arista.
+  const interiorNodes = (wall: { a: Point; b: Point }, u: number, v: number): number[] => {
+    const length = dist(wall.a, wall.b);
+    const found: Array<{ k: number; t: number }> = [];
+    nodes.forEach((node, k) => {
+      if (k === u || k === v) return;
+      if (dist(node, wall.a) <= tol || dist(node, wall.b) <= tol) return;
+      if (pointSegmentDistance(node, wall.a, wall.b) > tol) return;
+      const t = dot(sub(node, wall.a), sub(wall.b, wall.a)) / (length * length);
+      if (t <= 0 || t >= 1) return;
+      found.push({ k, t });
+    });
+    found.sort((x, y) => x.t - y.t || x.k - y.k);
+    return found.map((entry) => entry.k);
+  };
+  // Primero todos los extremos (crean los nodos), después se parten las aristas.
+  const live: Array<{ id: string; wall: Wall; u: number; v: number }> = [];
   for (const id of sortedIds(doc.walls)) {
     const wall = doc.walls[id];
     if (wall === undefined || wall.kind === "demolish") continue;
-    const u = nodeOf(wall.a);
-    const v = nodeOf(wall.b);
+    live.push({ id, wall, u: nodeOf(wall.a), v: nodeOf(wall.b) });
+  }
+  const edgeWall: string[] = [];
+  const halfOrigin: number[] = [];
+  const halfDest: number[] = [];
+  for (const { id, wall, u, v } of live) {
     if (u === v) continue;
-    wallIds.push(id);
-    halfOrigin.push(u, v);
-    halfDest.push(v, u);
+    const chain = [u, ...interiorNodes(wall, u, v), v];
+    for (let i = 0; i + 1 < chain.length; i += 1) {
+      const p = chain[i];
+      const q = chain[i + 1];
+      if (p === undefined || q === undefined || p === q) continue;
+      edgeWall.push(id);
+      halfOrigin.push(p, q);
+      halfDest.push(q, p);
+    }
   }
 
   // 3. Salientes de cada nodo, ordenadas por ángulo (antihorario).
@@ -109,7 +134,7 @@ export function detectRooms(doc: Doc, options: DetectRoomsOptions = {}): Detecte
     const polygon = face.nodes.map((node) => ({ x: nodes[node]?.x ?? 0, y: nodes[node]?.y ?? 0 }));
     const area = signedArea(polygon);
     if (area <= EPS) continue;
-    const boundary = [...new Set(face.halves.map((half) => wallIds[Math.floor(half / 2)] ?? ""))]
+    const boundary = [...new Set(face.halves.map((half) => edgeWall[Math.floor(half / 2)] ?? ""))]
       .filter((id) => id !== "")
       .sort();
     rooms.push({

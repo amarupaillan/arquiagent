@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   apply,
   canonicalJson,
+  detectRooms,
   cloneDoc,
   type Doc,
   emptyDoc,
@@ -224,6 +225,67 @@ describe("propiedades: apply + invert sobre muros y vanos", () => {
           if (op !== undefined) apply(doc, [op]);
         }
         expect(canonicalJson(doc)).toBe(snapshot);
+        return true;
+      }),
+      RUN,
+    );
+  });
+});
+
+/** Distancia de un punto al segmento a–b (mm), para comprobar uniones en T. */
+function distToSegment(
+  p: { x: number; y: number },
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): number {
+  const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+  const t =
+    len2 === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2));
+  return Math.hypot(p.x - (a.x + t * (b.x - a.x)), p.y - (a.y + t * (b.y - a.y)));
+}
+
+describe("propiedades: uniones en T y recintos", () => {
+  it("tras un wall.add sin id, todo extremo a menos de la tolerancia de un muro queda sobre su eje o en un extremo", () => {
+    let joins = 0;
+    fc.assert(
+      fc.property(fc.array(stepArb, { maxLength: 30 }), (steps) => {
+        for (const { before, op, after } of runSteps(steps)) {
+          if (op.op !== "wall.add" || op.id !== undefined) continue;
+          const added = Object.keys(after.walls).find((id) => before.walls[id] === undefined);
+          const wall = added === undefined ? undefined : after.walls[added];
+          if (wall === undefined) return false;
+          for (const end of [wall.a, wall.b]) {
+            const near = Object.values(before.walls).map((other) =>
+              distToSegment(end, other.a, other.b),
+            );
+            const closest = Math.min(...near);
+            if (closest > 20) continue;
+            // Dentro de la tolerancia debe haber un muro con el extremo sobre su eje (o en un extremo).
+            expect(Math.min(...near)).toBeLessThan(1e-6);
+            if (near.some((d) => d < 1e-6)) joins += 1;
+          }
+        }
+        return true;
+      }),
+      RUN,
+    );
+    // La generación debe ejercitar uniones de verdad, no solo el caso vacío.
+    expect(joins).toBeGreaterThan(0);
+  });
+
+  it("detectRooms no lanza tras cualquier secuencia: cada recinto tiene área positiva y muros del documento", () => {
+    fc.assert(
+      fc.property(fc.array(stepArb, { maxLength: 30 }), (steps) => {
+        const last = runSteps(steps).at(-1)?.after ?? emptyDoc();
+        for (const room of detectRooms(last)) {
+          expect(room.area_mm2).toBeGreaterThan(0);
+          for (const id of room.boundary_wall_ids) {
+            expect(last.walls[id]?.kind).not.toBe("demolish");
+            expect(last.walls[id]).toBeDefined();
+          }
+        }
         return true;
       }),
       RUN,

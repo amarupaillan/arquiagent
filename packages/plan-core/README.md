@@ -61,7 +61,8 @@ const restored = apply(after.value, undo.value); // Result<Doc>, igual a doc
 - Con **id explícito** no se aplica unión. Una operación nueva sin `id` sí se une.
 - **wall.move:** los extremos de otros muros que estaban a menos de la tolerancia de un extremo original se desplazan con el **mismo desplazamiento** de ese extremo (no se fijan a su posición). Así mover +d y luego −d es identidad. Un desplazamiento de cero no hace nada (retorno temprano).
 - **dim.set con el valor actual:** si la distancia ya es `value` (|actual − value| < EPS), no se mueve nada, aunque los extremos estén unidos.
-- **Uniones en L:** cubiertas por la unión de extremos. **Uniones en T: no resueltas en W10** (un muro que termina sobre el centro de otro no crea nodo). Quedan para una etapa posterior; `detectRooms` no cierra recintos en T.
+- **Uniones en L:** cubiertas por la unión de extremos.
+- **Uniones en T** (A3: "los cruces en T y en L se resuelven al dibujar"): en `wall.add` sin `id`, un extremo que no se une a ningún extremo pero queda a menos de la tolerancia del **interior** de un muro se proyecta sobre su eje (`snapToWallAxis`). Con `id` explícito no se proyecta. En `detectRooms` un extremo sobre el interior de otro muro es un nodo y ese muro se parte ahí, así que el recinto se divide. `wall.move` y `wall.set` no proyectan extremos (fuera de esta regla de dibujo).
 
 ### Vanos
 
@@ -117,7 +118,7 @@ Advertencias con código estable, ids ordenados y mensaje en español:
 Caras del grafo planar de los muros: nodos = extremos (agrupados dentro de la tolerancia), aristas = muros (sin `demolish`). Cada cara acotada es un recinto con polígono, muros de contorno, área en mm² y m². El área se mide **al eje de los muros**, no libre; es una cota superior. No se guarda en el documento.
 
 - **Id:** `R:w1|w2|…`, derivado de los muros del contorno (no del orden de cálculo). El nombre (`Recinto N`) sí sigue el orden, que es determinista.
-- **Limitación conocida (2026-12-09):** un muro que termina en T sobre otro no crea nodo, así que el recinto no se divide. El test asociado está en `skip` con el resultado esperado (2 recintos de 4,5 m²) y el motivo. Se activa cuando haya uniones en T.
+- **Uniones en T:** un extremo sobre el interior de otro muro es un nodo y el muro se parte ahí (ver "Uniones en T" en el snap). Test: `rooms.test.ts` (2 recintos de 4,5 m²) y `junctions.test.ts`.
 - **Muros demolish:** se excluyen del contorno, igual que en `validate`. **Decisión de producto pendiente de confirmación del dueño.**
 
 ## Render (`render`)
@@ -127,7 +128,7 @@ SVG determinista, coordenadas en mm, eje Y hacia abajo. Capas en orden: `calco`,
 ## Lo que queda fuera de W10
 
 - Levantamiento (`level.set`, perfiles, pendientes) y escena 3D (`scene.*`): A7 y A10.
-- Uniones en T y cruces de muros.
+- Cruces en X (un muro que atraviesa a otro sin extremo en el cruce) y uniones en T de `wall.move`/`wall.set`.
 - Área libre de recintos (restar espesores).
 - Exportación a DXF/GLB y cualquier salida 3D.
 
