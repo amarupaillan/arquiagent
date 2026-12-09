@@ -33,7 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Minimum release age is deferred until dependencies stabilise (docs/SECURITY.md §8).
-      - run: semgrep scan --config p/default --config p/typescript --config p/python --error --metrics=off \
+      - run: >-
+          semgrep scan --config p/default --config p/typescript --config p/python --error --metrics=off \
           --exclude-rule package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age \
           --exclude-rule package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age
 
