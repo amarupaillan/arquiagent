@@ -33,10 +33,12 @@ export function createDeepgramVoiceProvider(options: DeepgramOptions): VoiceProv
       if (!options.apiKey) {
         throw new AiError("NOT_CONFIGURED", "Falta DEEPGRAM_API_KEY (STT_API_KEY).");
       }
+      // mip_opt_out=true: fuera del programa de mejora de modelos, retención cero (docs de Deepgram).
       const params = new URLSearchParams({
         model,
         language: request.language,
         smart_format: "true",
+        mip_opt_out: "true",
       });
       let response: Response;
       try {

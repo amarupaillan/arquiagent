@@ -11,6 +11,8 @@ import {
 import { emptyDoc, type Doc } from "@arquiagent/plan-core";
 import { z } from "zod";
 
+import { gate, type AuthPort } from "../auth.ts";
+import { jsonError } from "../http.ts";
 import { type InterpretDeps, interpretIntent } from "./pipeline.ts";
 
 const coord = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -36,8 +38,11 @@ const DocBody = z.object({
 
 const MAX_IMAGE_BASE64 = 2_800_000;
 
+/**
+ * Cuerpo de la intención. No hay `org_id`: la organización sale de la sesión. Cualquier
+ * campo extra se descarta (zod strip por defecto).
+ */
 export const InterpretBody = z.object({
-  org_id: z.string().min(1).max(64),
   project_id: z.string().min(1).max(64),
   doc: DocBody.optional(),
   strokes: z.array(StrokeBody).min(1).max(50),
@@ -48,17 +53,15 @@ export const InterpretBody = z.object({
   catalog_names: z.array(z.string().max(120)).max(50).default([]),
 });
 
-export function jsonError(status: number, code: string, message: string): Response {
-  return Response.json({ error: { code, message } }, { status });
-}
-
 /**
- * Handler de `POST /api/interpret`. Recibe trazos en mm y devuelve una propuesta,
- * una pregunta o una nota. No aplica cambios al plano.
+ * Handler de `POST /api/interpret`. Orden: control de acceso (falla cerrado), validación,
+ * interpretación. Recibe trazos en mm y devuelve propuesta, pregunta o nota; no aplica
+ * cambios al plano.
  */
 export async function handleInterpret(
   request: Request,
   deps: InterpretDeps | null,
+  auth: AuthPort | null,
 ): Promise<Response> {
   let json: unknown;
   try {
@@ -70,6 +73,9 @@ export async function handleInterpret(
   if (!parsed.success) {
     return jsonError(400, "BAD_REQUEST", "La intención no es válida.");
   }
+  const body = parsed.data;
+  const access = await gate(auth, request, body.project_id);
+  if (!access.ok) return access.response;
   if (!deps) {
     return jsonError(
       503,
@@ -77,7 +83,6 @@ export async function handleInterpret(
       "La interpretación con IA no está configurada (falta ANTHROPIC_API_KEY).",
     );
   }
-  const body = parsed.data;
   const image: ImageInput | undefined = body.image_png_base64
     ? { mediaType: "image/png", base64: body.image_png_base64 }
     : undefined;
@@ -95,7 +100,7 @@ export async function handleInterpret(
         image,
       },
       deps,
-      { orgId: body.org_id, projectId: body.project_id, purpose: "interpret" },
+      { orgId: access.scope.orgId, projectId: body.project_id, purpose: "interpret" },
     );
     return Response.json({
       intent_id: result.intentId,
@@ -117,6 +122,17 @@ export async function handleInterpret(
       },
     });
   } catch (error) {
+    if (error instanceof AiError && error.code === "COST_LEDGER_FAILED") {
+      // No se guardó ni aplicó nada. El costo del intento queda pendiente de registro.
+      return jsonError(
+        500,
+        "COST_LEDGER_FAILED",
+        "No se pudo registrar el costo. La propuesta no se guardó; intenta de nuevo.",
+      );
+    }
+    if (error instanceof AiError && error.code === "PRICE_UNKNOWN") {
+      return jsonError(500, "PRICE_UNKNOWN", "Falta el precio de un modelo configurado.");
+    }
     if (error instanceof AiError && error.code === "NOT_CONFIGURED") {
       return jsonError(503, "NOT_CONFIGURED", "La interpretación con IA no está configurada.");
     }

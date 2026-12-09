@@ -137,3 +137,34 @@ describe("fallos del proveedor", () => {
     expect(h.store.intents).toHaveLength(0);
   });
 });
+
+describe("precios y costo de intentos fallidos", () => {
+  it("regla: un modelo sin precio falla cerrado y no se llama al proveedor", async () => {
+    const h = harness([scenario("wall_add_ok")]);
+    const { prices: _ignored, ...rest } = h.deps;
+    void _ignored;
+    const deps = { ...rest, prices: {} };
+    await expect(interpretIntent(baseInput(), deps, META)).rejects.toMatchObject({
+      code: "PRICE_UNKNOWN",
+    });
+    expect(h.fake.calls).toHaveLength(0);
+  });
+
+  it("regla: una salida sin herramienta (BAD_OUTPUT) suma sus tokens reales al costo de la propuesta", async () => {
+    const h = harness([
+      {
+        error: new AiError("BAD_OUTPUT", "sin herramienta", {
+          inputTokens: 1000,
+          outputTokens: 200,
+        }),
+      },
+      scenario("wall_add_ok"),
+    ]);
+    const result = await interpretIntent(baseInput(), h.deps, META);
+    expect(result.status).toBe("proposal");
+    // 1.000 + 1.200 entrada y 200 + 180 salida, con precios de Haiku para el primer intento y Sonnet para el reintento.
+    const expected = (1000 * 0.1 + 200 * 0.5) / 1e6 + (1200 * 2 + 180 * 10) / 1e6;
+    expect(result.model.costUsd).toBeCloseTo(expected, 6);
+    expect(result.model.inputTokens).toBe(2200);
+  });
+});

@@ -4,7 +4,7 @@ import {
   adjustOps,
   anchorWallsToStrokes,
   roundMm,
-  snapSegmentAngle,
+  alignSegment,
   snapToAnchors,
 } from "../../lib/interpret/adjust";
 import type { StrokeShape } from "../../lib/interpret/preclassify";
@@ -17,22 +17,37 @@ describe("roundMm", () => {
   });
 });
 
-describe("snapSegmentAngle", () => {
-  it("fuerza el segmento a 90° cuando está a 3° y conserva la longitud", () => {
-    // (52, 1000) está a ~3° de la vertical: debe quedar exactamente vertical.
-    const b = snapSegmentAngle({ x: 0, y: 0 }, { x: 52, y: 1000 });
-    expect(b.x).toBeCloseTo(0, 6);
-    expect(b.y).toBeCloseTo(Math.hypot(52, 1000), 6);
+describe("alignSegment", () => {
+  it("fuerza el segmento a 90° cuando está a 3° y redondea la longitud a 10 mm", () => {
+    // (52, 1000) está a ~3° de la vertical: queda exactamente vertical, largo 1.000 mm.
+    const b = alignSegment({ x: 0, y: 0 }, { x: 52, y: 1000 });
+    expect(b.x).toBeCloseTo(0, 9);
+    expect(b.y).toBeCloseTo(1000, 9);
   });
 
-  it("no toca un segmento a 20° de cualquier eje de 45°", () => {
-    const b = { x: 1000, y: 364 };
-    expect(snapSegmentAngle({ x: 0, y: 0 }, b)).toEqual(b);
+  it("los extremos alineados quedan exactamente en 0, 45 y 90 grados", () => {
+    for (const target of [0, 45, 90, 135, 180]) {
+      const rad = (target * Math.PI) / 180;
+      const jitter = 2 * (Math.PI / 180);
+      const b = alignSegment(
+        { x: 500, y: 500 },
+        { x: 500 + 2000 * Math.cos(rad + jitter), y: 500 + 2000 * Math.sin(rad + jitter) },
+      );
+      const angle = (Math.atan2(b.y - 500, b.x - 500) * 180) / Math.PI;
+      expect(Math.abs(((angle - target + 540) % 360) - 180)).toBeLessThan(1e-9);
+    }
   });
 
-  it("fuerza a 45° cuando está a 2°", () => {
-    const b = snapSegmentAngle({ x: 0, y: 0 }, { x: 1000, y: 1035 });
-    expect(b.x).toBeCloseTo(b.y, 6);
+  it("regla de 22°: un segmento a 22° no se fuerza a 0 ni a 45 (no está dentro de 5°)", () => {
+    const rad = (22 * Math.PI) / 180;
+    const b = alignSegment({ x: 0, y: 0 }, { x: 2000 * Math.cos(rad), y: 2000 * Math.sin(rad) });
+    const angle = (Math.atan2(b.y, b.x) * 180) / Math.PI;
+    expect(angle).toBeGreaterThan(21.5);
+    expect(angle).toBeLessThan(22.5);
+  });
+
+  it("no toca un segmento a 20° de cualquier eje de 45°: solo redondea el extremo", () => {
+    expect(alignSegment({ x: 0, y: 0 }, { x: 1000, y: 364 })).toEqual({ x: 1000, y: 360 });
   });
 });
 
@@ -65,6 +80,22 @@ describe("adjustOps", () => {
       [{ x: 2000, y: 1000 }],
     );
     expect(out[0]).toMatchObject({ a: { x: 2000, y: 1000 } });
+  });
+
+  it("la rotación de un equipo está en grados: 22° no se redondea a 20", () => {
+    const out = adjustOps(
+      [
+        {
+          op: "equipment.place",
+          label: "Mesa",
+          position: { x: 0, y: 0 },
+          rotation: 22,
+          footprint: undefined,
+        },
+      ],
+      [],
+    );
+    expect(out[0]).toMatchObject({ rotation: 22 });
   });
 
   it("redondea la rotación de un equipo a 45° cuando está a menos de 5°", () => {

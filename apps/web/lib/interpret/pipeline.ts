@@ -6,6 +6,7 @@ import {
   type CallMeta,
   type ImageInput,
   type MeteredAi,
+  type ModelPrice,
   type PriceTable,
 } from "@arquiagent/ai-adapter";
 import { type Op } from "@arquiagent/ops-schema";
@@ -135,27 +136,45 @@ export async function interpretIntent(
   let model = deps.models.interpret;
 
   const askModel = async (modelName: string, hint: string | undefined): Promise<unknown> => {
+    // Precio obligatorio: sin precio no se llama al modelo (falla cerrado, no suma 0).
+    const price = deps.prices[modelName];
+    if (!price) {
+      throw new AiError("PRICE_UNKNOWN", `El modelo ${modelName} no tiene precio registrado.`);
+    }
     totals.attempts += 1;
     const purpose = hint ? "retry" : "interpret";
     const callStarted = clock();
-    const response = await deps.ai.generateObject(
-      {
-        model: modelName,
-        system: SYSTEM_PROMPT,
-        prompt: buildUserPrompt(context, hint),
-        image: input.image,
-        schema: modelOutputJsonSchema(),
-        toolName: TOOL_NAME,
-        maxTokens: MAX_OUTPUT_TOKENS,
-      },
-      { ...meta, purpose },
-    );
-    totals.latencyMs += clock() - callStarted;
-    totals.inputTokens += response.usage.inputTokens;
-    totals.outputTokens += response.usage.outputTokens;
-    const price = deps.prices[response.model] ?? deps.prices[modelName];
-    if (price) totals.costUsd += estimateUsd(price, response.usage);
-    return response.output;
+    try {
+      const response = await deps.ai.generateObject(
+        {
+          model: modelName,
+          system: SYSTEM_PROMPT,
+          prompt: buildUserPrompt(context, hint),
+          image: input.image,
+          schema: modelOutputJsonSchema(),
+          toolName: TOOL_NAME,
+          maxTokens: MAX_OUTPUT_TOKENS,
+        },
+        { ...meta, purpose },
+      );
+      addUsage(response.usage, price);
+      return response.output;
+    } catch (error) {
+      // Una salida inválida también consume tokens: se suman al costo de la propuesta.
+      if (error instanceof AiError && error.usage) addUsage(error.usage, price);
+      throw error;
+    } finally {
+      totals.latencyMs += clock() - callStarted;
+    }
+  };
+
+  const addUsage = (
+    usage: { inputTokens: number; outputTokens: number },
+    price: ModelPrice,
+  ): void => {
+    totals.inputTokens += usage.inputTokens;
+    totals.outputTokens += usage.outputTokens;
+    totals.costUsd += estimateUsd(price, usage);
   };
 
   // Paso 5: validación determinista con un reintento (modelo de reintento) si falla.
@@ -167,7 +186,7 @@ export async function interpretIntent(
     try {
       raw = await askModel(model, hint);
     } catch (error) {
-      // Sin tool_use se trata como salida inválida; el resto (clave, red) se propaga.
+      // Sin tool_use se trata como salida inválida; el resto (clave, red, precio, libro) se propaga.
       if (error instanceof AiError && error.code === "BAD_OUTPUT") {
         hint = "la respuesta no trajo la herramienta propose_interpretation";
         continue;

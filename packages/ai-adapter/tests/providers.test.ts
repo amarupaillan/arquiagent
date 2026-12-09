@@ -68,6 +68,44 @@ describe("createAnthropicProvider (cliente inyectado, sin red)", () => {
     expect((error as AiError).message).not.toContain("sk-secreto");
   });
 
+  it("sin tool_use, BAD_OUTPUT conserva los tokens reales de la llamada", async () => {
+    const client: AnthropicMessagesClient = {
+      messages: {
+        create: async () => ({
+          model: "claude-haiku-5-5",
+          stop_reason: "end_turn",
+          content: [{ type: "text" }],
+          usage: { input_tokens: 700, output_tokens: 33 },
+        }),
+      },
+    };
+    const error = await createAnthropicProvider({ client })
+      .generateObject(request)
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AiError);
+    expect((error as AiError).code).toBe("BAD_OUTPUT");
+    expect((error as AiError).usage).toEqual({ inputTokens: 700, outputTokens: 33 });
+  });
+
+  it("Deepgram pide mip_opt_out=true (retención cero)", async () => {
+    let url = "";
+    const provider = createDeepgramVoiceProvider({
+      apiKey: "dg",
+      fetchImpl: async (u) => {
+        url = u;
+        return new Response(
+          JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: "x" }] }] } }),
+        );
+      },
+    });
+    await provider.transcribe({
+      audio: new Uint8Array([1]),
+      mimeType: "audio/webm",
+      language: "es",
+    });
+    expect(url).toContain("mip_opt_out=true");
+  });
+
   it("sin bloque tool_use esperado responde BAD_OUTPUT", async () => {
     const client: AnthropicMessagesClient = {
       messages: {

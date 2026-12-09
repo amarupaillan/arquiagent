@@ -58,15 +58,19 @@ export interface VoiceProvider {
   transcribe(request: TranscribeRequest): Promise<TranscribeResponse>;
 }
 
-export type AiErrorCode = "NOT_CONFIGURED" | "UPSTREAM" | "BAD_OUTPUT" | "PRICE_UNKNOWN";
+export type AiErrorCode =
+  "NOT_CONFIGURED" | "UPSTREAM" | "BAD_OUTPUT" | "PRICE_UNKNOWN" | "COST_LEDGER_FAILED";
 
 /** Error controlado del adaptador. Nunca lleva claves ni cuerpos de respuesta. */
 export class AiError extends Error {
   readonly code: AiErrorCode;
+  /** Tokens realmente consumidos, si el proveedor los devolvió aunque la salida fuera inválida. */
+  readonly usage: Usage | undefined;
 
-  constructor(code: AiErrorCode, message: string) {
+  constructor(code: AiErrorCode, message: string, usage?: Usage) {
     super(message);
     this.name = "AiError";
     this.code = code;
+    this.usage = usage;
   }
 }

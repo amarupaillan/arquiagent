@@ -1,71 +1,129 @@
 import { describe, expect, it } from "vitest";
 
-import { createFakeVoiceProvider } from "@arquiagent/ai-adapter";
+import { createFakeVoiceProvider, type VoiceProvider } from "@arquiagent/ai-adapter";
 
-import { createMemoryLedger } from "../lib/costs/ledger";
-import { handleTranscribe } from "../lib/transcribe";
+import { createMemoryLedger, type CostLedgerWriter } from "../lib/costs/ledger";
+import { MAX_AUDIO_BYTES, handleTranscribe } from "../lib/transcribe";
+import { allowAuth } from "./interpret/helpers";
 
-const audioRequest = (query = "?org_id=org-1&project_id=proj-1", type = "audio/webm") =>
+const allowed = allowAuth("org-sesion");
+
+const audioRequest = (query = "?project_id=proj-1", type = "audio/webm") =>
   new Request(`http://localhost/api/transcribe${query}`, {
     method: "POST",
     headers: { "content-type": type },
     body: new Uint8Array([1, 2, 3]),
   });
 
+/** Cuerpo chunked (sin Content-Length) de `total` bytes servido por trozos. */
+function chunkedRequest(total: number, chunk = 1024 * 1024): Request {
+  let sent = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent >= total) {
+        controller.close();
+        return;
+      }
+      const size = Math.min(chunk, total - sent);
+      sent += size;
+      controller.enqueue(new Uint8Array(size));
+    },
+  });
+  return new Request("http://localhost/api/transcribe?project_id=proj-1", {
+    method: "POST",
+    headers: { "content-type": "audio/webm" },
+    body: stream,
+    duplex: "half",
+  } as RequestInit);
+}
+
+const failingLedger = (): CostLedgerWriter => ({
+  insert: async () => {
+    throw new Error("base caída");
+  },
+});
+
+const deps = (overrides: Partial<Parameters<typeof handleTranscribe>[1]> = {}) => ({
+  auth: allowed,
+  voice: createFakeVoiceProvider("hola", 60) as VoiceProvider | null,
+  ledger: createMemoryLedger(),
+  usdPerMinute: 0.01,
+  ...overrides,
+});
+
 describe("POST /api/transcribe", () => {
+  it("regla: sin control de acceso responde 503 y no transcribe", async () => {
+    const voice = createFakeVoiceProvider("hola");
+    const response = await handleTranscribe(audioRequest(), deps({ auth: null, voice }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "AUTH_NOT_CONFIGURED" } });
+  });
+
+  it("regla: sin sesión responde 401", async () => {
+    const response = await handleTranscribe(
+      audioRequest(),
+      deps({ auth: { authorize: async () => ({ ok: false, reason: "unauthenticated" }) } }),
+    );
+    expect(response.status).toBe(401);
+  });
+
   it("sin proveedor de voz responde 503 controlado", async () => {
-    const response = await handleTranscribe(audioRequest(), {
-      voice: null,
-      ledger: createMemoryLedger(),
-      usdPerMinute: 0.01,
-    });
+    const response = await handleTranscribe(audioRequest(), deps({ voice: null }));
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: { code: "STT_NOT_CONFIGURED" } });
   });
 
   it("rechaza algo que no es audio", async () => {
-    const response = await handleTranscribe(audioRequest("?org_id=o&project_id=p", "text/plain"), {
-      voice: createFakeVoiceProvider("hola"),
-      ledger: createMemoryLedger(),
-      usdPerMinute: 0.01,
-    });
+    const response = await handleTranscribe(audioRequest("?project_id=p", "text/plain"), deps());
     expect(response.status).toBe(415);
   });
 
-  it("exige org_id y project_id para registrar el costo", async () => {
-    const response = await handleTranscribe(audioRequest("?org_id=o"), {
-      voice: createFakeVoiceProvider("hola"),
-      ledger: createMemoryLedger(),
-      usdPerMinute: 0.01,
-    });
+  it("exige project_id", async () => {
+    const response = await handleTranscribe(
+      new Request("http://x/api/transcribe", {
+        method: "POST",
+        headers: { "content-type": "audio/webm" },
+        body: new Uint8Array([1]),
+      }),
+      deps(),
+    );
     expect(response.status).toBe(400);
   });
 
-  it("transcribe, devuelve el texto y registra el costo en cost_ledger (fuente stt)", async () => {
-    const ledger = createMemoryLedger();
-    const response = await handleTranscribe(audioRequest(), {
-      voice: createFakeVoiceProvider("bota esta pared", 90),
-      ledger,
-      usdPerMinute: 0.01,
-    });
+  it("regla: un cuerpo chunked que supera el tope responde 413 aunque no traiga Content-Length", async () => {
+    const response = await handleTranscribe(chunkedRequest(MAX_AUDIO_BYTES + 1), deps());
+    expect(response.status).toBe(413);
+  });
+
+  it("un cuerpo chunked dentro del tope sí se transcribe", async () => {
+    const response = await handleTranscribe(chunkedRequest(2 * 1024 * 1024), deps());
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ text: "bota esta pared", duration_seconds: 90 });
-    expect(ledger.rows).toHaveLength(1);
+  });
+
+  it("transcribe, devuelve el texto y registra el costo con la organización de la sesión (fuente stt)", async () => {
+    const ledger = createMemoryLedger();
+    const response = await handleTranscribe(audioRequest(), deps({ ledger }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ text: "hola", duration_seconds: 60 });
     expect(ledger.rows[0]).toMatchObject({
       source: "stt",
-      org_id: "org-1",
+      org_id: "org-sesion",
       project_id: "proj-1",
-      usd: 0.015,
+      usd: 0.01,
     });
   });
 
   it("sin precio configurado el costo queda en 0 y se marca como pendiente", async () => {
     const ledger = createMemoryLedger();
-    await handleTranscribe(audioRequest(), {
-      voice: createFakeVoiceProvider("hola", 60),
-      ledger,
-      usdPerMinute: null,
-    });
+    await handleTranscribe(audioRequest(), deps({ ledger, usdPerMinute: null }));
     expect(ledger.rows[0]).toMatchObject({ usd: 0, provider: "fake-voice(precio-pendiente)" });
+  });
+
+  it("regla: si el libro de costos falla tras transcribir, responde COST_LEDGER_FAILED y no STT_UNAVAILABLE", async () => {
+    const response = await handleTranscribe(audioRequest(), deps({ ledger: failingLedger() }));
+    expect(response.status).toBe(500);
+    const body = (await response.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("COST_LEDGER_FAILED");
+    expect(body.error.message).toMatch(/no reintentes/i);
   });
 });

@@ -14,8 +14,12 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 3. **Columnas de tokens y latencia en `cost_ledger`.** `docs/DATA_MODEL.md` solo tiene `usd`, `source`, `provider`
    y `ref`. Mientras tanto, tokens y latencia van en `ref` (JSON) y en la propuesta. **Decidir** si se agregan
    columnas explícitas `input_tokens`, `output_tokens`, `latency_ms` (requiere cambiar DATA_MODEL, no DECISIONS).
-4. **Identidad de org y proyecto.** `/api/interpret` y `/api/transcribe` toman `org_id` y `project_id` del
-   cuerpo o de la query. En producción deben salir de la sesión (W09, RLS). **Decidir** antes de exponer la ruta.
+4. **Control de acceso (decisión del dueño).** Hoy las rutas `/api/interpret` y `/api/transcribe` quedan
+   **cerradas (503 AUTH_NOT_CONFIGURED)** porque `services.auth` es null: no existe aún el mecanismo de sesión
+   (email y contraseña, RLS de W09). La organización sale siempre de la sesión autorizada (`AuthPort` en
+   `apps/web/lib/auth.ts`), nunca del cuerpo ni de la query. Decisión: (a) mantener fail-closed hasta W09, o
+   (b) implementar un `AuthPort` provisional. Recomendado: (a). Sin decisión, no hay despliegue.
+   Tests: `tests/auth.test.ts` y casos de 401, 403, 503 en `tests/interpret/http.test.ts` y `tests/transcribe.test.ts`.
 
 ## Decisiones del dueño
 
@@ -24,6 +28,12 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 6. **Precio de Deepgram.** No está verificado. Se agregó `STT_USD_PER_MINUTE` vacío en `.env.example`. Sin precio,
    cada transcripción se guarda con `usd = 0` y proveedor `deepgram(precio-pendiente)`. **Definir el precio real.**
 7. **Modelo de Deepgram.** Se usa `nova-3` por defecto. **Verificar** que atienda español (`language=es`).
+7b. **Entrenamiento y retención de Deepgram (bloqueante de despliegue).** Cada petición lleva `mip_opt_out=true`.
+    Según la documentación de Deepgram (developers.deepgram.com/trust-security/your-data), eso excluye el audio
+    del programa de mejora de modelos y da retención cero del audio y de la transcripción; la metadata y los
+    registros de uso sí se conservan. Esto se confirmó desde la documentación, no con una cuenta real. Falta:
+    confirmar que el plan contratado lo permite, firmar el acuerdo de tratamiento de datos, y decidir cómo se
+    cumple la regla de PLAN.md A15 (recortes guardados 30 días para depurar). Hoy el código no guarda audio.
 8. **Versión del SDK de Anthropic.** Se fijó `@anthropic-ai/sdk@1.18.0` (publicada 2026-12-07). Las 1.19.0 y 1.20.0
    salen del registro hace menos de la antigüedad mínima de pnpm. pnpm propuso agregar una excepción en
    `minimumReleaseAgeExclude`; **no se aceptó**. **Confirmar** si se quiere una excepción para usar una versión más nueva.
@@ -45,8 +55,16 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 - El "reintento" de A5 usa `AI_MODEL_RETRY` (Sonnet 5.5, D19). Hay como máximo dos llamadas por intención.
 - El ajuste de geometría se valida otra vez con `plan-core`. Si el resultado ajustado no valida, se conserva la
   propuesta sin ajustar, ya validada.
+- Ángulos: los extremos de muro alineados quedan exactamente en 0/45/90°. Por eso su longitud se redondea a
+  10 mm y las coordenadas no se redondean después (el redondeo a 10 mm en x e y rompería el ángulo). Rotación de
+  equipos: grados (ops-schema `Rotation`), no mm.
+- Si el libro de costos falla tras una llamada exitosa: se reintenta una vez; si sigue fallando, se lanza
+  `COST_LEDGER_FAILED` con el costo real. No se registra una fila de costo cero ni se reintenta la llamada.
 
 ## Fuera de W13 (no implementado)
+
+- Credencial de Firecrawl MCP: la entrada `firecrawl-mcp` de `versions.lock.md` es preexistente en main y no se
+  tocó. Revisar en su paquete de origen.
 
 - Aprendizaje por aceptación (`accepted`, `edited`, `rejected`) de A5. Requiere persistencia.
 - Medición de p95 real y de costo real con croquis. Sin banco no hay números.

@@ -8,6 +8,7 @@ import {
   type CallRecord,
 } from "../src/index.ts";
 import { AiError, type ObjectRequest } from "../src/types.ts";
+import { CostLedgerError } from "../src/metering.ts";
 
 const request: ObjectRequest = {
   model: "claude-haiku-5-5",
@@ -98,5 +99,81 @@ describe("createMeteredAi", () => {
       ),
     ).rejects.toMatchObject({ code: "PRICE_UNKNOWN" });
     expect(provider.calls).toHaveLength(0);
+  });
+
+  it("si el libro de costos falla tras una llamada exitosa, lanza COST_LEDGER_FAILED con el costo real y sin fila falsa de costo cero", async () => {
+    const attempts: CallRecord[] = [];
+    const provider = createFakeAiProvider({
+      replies: [{ output: { ok: true }, usage: { inputTokens: 1000, outputTokens: 200 } }],
+    });
+    const metered = createMeteredAi({
+      provider,
+      prices: ANTHROPIC_PRICES,
+      sink: {
+        record: (row) => {
+          attempts.push(row);
+          throw new Error("base caída");
+        },
+      },
+    });
+    const error = await metered
+      .generateObject(request, { orgId: "o", purpose: "interpret" })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(CostLedgerError);
+    expect((error as CostLedgerError).code).toBe("COST_LEDGER_FAILED");
+    expect((error as CostLedgerError).usd).toBe(0.0002);
+    expect((error as CostLedgerError).response.output).toEqual({ ok: true });
+    // Solo filas de costo real (ok: true), nunca una de usd 0 tras la falla.
+    expect(attempts.every((row) => row.ok && row.usd === 0.0002)).toBe(true);
+    expect(provider.calls).toHaveLength(1);
+  });
+
+  it("un fallo transitorio del libro de costos se reintenta y no se pierde el costo", async () => {
+    const rows: CallRecord[] = [];
+    let failures = 1;
+    const metered = createMeteredAi({
+      provider: createFakeAiProvider({
+        replies: [{ output: 1, usage: { inputTokens: 10, outputTokens: 0 } }],
+      }),
+      prices: ANTHROPIC_PRICES,
+      sink: {
+        record: (row) => {
+          if (failures-- > 0) throw new Error("transitorio");
+          rows.push(row);
+        },
+      },
+    });
+    await metered.generateObject(request, { orgId: "o", purpose: "interpret" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ ok: true, usd: 0.000001 });
+  });
+
+  it("una llamada fallida con BAD_OUTPUT registra los tokens reales y su costo", async () => {
+    const rows: CallRecord[] = [];
+    const provider = createFakeAiProvider({
+      replies: [
+        {
+          error: new AiError("BAD_OUTPUT", "sin herramienta", {
+            inputTokens: 1000,
+            outputTokens: 200,
+          }),
+        },
+      ],
+    });
+    const metered = createMeteredAi({
+      provider,
+      prices: ANTHROPIC_PRICES,
+      sink: { record: (row) => void rows.push(row) },
+    });
+    await expect(
+      metered.generateObject(request, { orgId: "o", purpose: "interpret" }),
+    ).rejects.toMatchObject({ code: "BAD_OUTPUT" });
+    expect(rows[0]).toMatchObject({
+      ok: false,
+      errorCode: "BAD_OUTPUT",
+      inputTokens: 1000,
+      outputTokens: 200,
+      usd: 0.0002,
+    });
   });
 });

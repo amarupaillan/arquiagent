@@ -84,3 +84,10 @@ export function harness(replies: ScriptedReply[]) {
 }
 
 export const META = { orgId: "org-1", projectId: "proj-1", purpose: "interpret" };
+
+/** Puerto de acceso de prueba: siempre devuelve la decisión dada (organización de la sesión). */
+export function allowAuth(orgId = "org-sesion") {
+  return {
+    authorize: async () => ({ ok: true as const, scope: { orgId, userId: "u-test" } }),
+  };
+}

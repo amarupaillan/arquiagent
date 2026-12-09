@@ -5,5 +5,6 @@ export const runtime = "nodejs";
 
 /** Interpreta una intención (trazos en mm) y devuelve una propuesta, pregunta o nota. */
 export async function POST(request: Request): Promise<Response> {
-  return handleInterpret(request, getServices().interpret);
+  const services = getServices();
+  return handleInterpret(request, services.interpret, services.auth);
 }

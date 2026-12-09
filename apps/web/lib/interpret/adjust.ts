@@ -18,14 +18,19 @@ const angleOf = (a: Pt, b: Pt): number => {
   return (deg + 360) % 360;
 };
 
-/** Si el ángulo de a→b está a menos de 5° de un múltiplo de 45°, lo fuerza y conserva la longitud. */
-export function snapSegmentAngle(a: Pt, b: Pt): Pt {
-  const length = dist(a, b);
-  if (length === 0) return b;
+/**
+ * Extremo de un segmento a→b alineado a a. Si el ángulo está a 5° o menos de un
+ * múltiplo de 45° (0, 45, 90, ...), el extremo queda exactamente en ese ángulo y la
+ * longitud se redondea a 10 mm. El redondeo de coordenadas NO se aplica después,
+ * así el ángulo no se pierde. Si no hay alineación, el extremo solo se redondea.
+ */
+export function alignSegment(a: Pt, b: Pt): Pt {
+  const raw = dist(a, b);
+  if (raw === 0) return { ...a };
   const current = angleOf(a, b);
   const nearest = Math.round(current / 45) * 45;
-  const delta = Math.abs(current - nearest);
-  if (delta > SNAP_ANGLE_TOLERANCE_DEG) return b;
+  if (Math.abs(current - nearest) > SNAP_ANGLE_TOLERANCE_DEG) return roundPt(b);
+  const length = roundMm(raw);
   const rad = (nearest * Math.PI) / 180;
   return { x: a.x + length * Math.cos(rad), y: a.y + length * Math.sin(rad) };
 }
@@ -44,10 +49,13 @@ export function snapToAnchors(p: Pt, anchors: readonly Pt[]): Pt {
   return best ? { ...best } : p;
 }
 
-/** Rotación de equipo: al múltiplo de 45° más cercano si está a menos de 5°. */
-const snapRotation = (deg: number): number => {
+/**
+ * Rotación de equipo en grados (ops-schema: Rotation es grados, no mm). Si está a 5° o
+ * menos de un múltiplo de 45°, se fuerza a ese múltiplo; si no, se conserva tal cual.
+ */
+export const snapRotation = (deg: number): number => {
   const nearest = Math.round(deg / 45) * 45;
-  return Math.abs(deg - nearest) <= SNAP_ANGLE_TOLERANCE_DEG ? nearest : roundMm(deg);
+  return Math.abs(deg - nearest) <= SNAP_ANGLE_TOLERANCE_DEG ? nearest : deg;
 };
 
 /**
@@ -60,9 +68,10 @@ export function adjustOps(ops: readonly Op[], anchors: readonly Pt[]): Op[] {
     switch (op.op) {
       case "wall.add": {
         const a = snapToAnchors(roundPt(op.a), anchors);
-        let b = snapToAnchors(op.b, anchors);
-        if (b.x === op.b.x && b.y === op.b.y) b = snapSegmentAngle(a, b);
-        return { ...op, a: roundPt(a), b: roundPt(b), thickness: roundMm(op.thickness) };
+        const anchoredB = snapToAnchors(op.b, anchors);
+        const sameAsRaw = anchoredB.x === op.b.x && anchoredB.y === op.b.y;
+        const b = sameAsRaw ? alignSegment(a, op.b) : anchoredB;
+        return { ...op, a, b, thickness: roundMm(op.thickness) };
       }
       case "wall.set":
         return { ...op, patch: roundFields(op.patch, ["thickness", "height"]) };

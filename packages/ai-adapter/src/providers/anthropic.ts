@@ -79,15 +79,17 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
       const block = response.content.find(
         (item) => item.type === "tool_use" && item.name === request.toolName,
       );
+      const usage = {
+        inputTokens: response.usage.input_tokens,
+        outputTokens: response.usage.output_tokens,
+      };
       if (!block) {
-        throw new AiError("BAD_OUTPUT", "La respuesta no trae la herramienta esperada.");
+        // Se conservan los tokens: la llamada costó aunque la salida sea inválida.
+        throw new AiError("BAD_OUTPUT", "La respuesta no trae la herramienta esperada.", usage);
       }
       return {
         output: block.input,
-        usage: {
-          inputTokens: response.usage.input_tokens,
-          outputTokens: response.usage.output_tokens,
-        },
+        usage,
         model: response.model,
         stopReason: response.stop_reason,
       };

@@ -8,11 +8,14 @@ import {
   type VoiceProvider,
 } from "@arquiagent/ai-adapter";
 
+import type { AuthPort } from "./auth.ts";
 import { createMemoryLedger, llmLedgerSink, type CostLedgerWriter } from "./costs/ledger.ts";
 import type { InterpretDeps } from "./interpret/pipeline.ts";
 import { createMemoryStore, type InterpretStore } from "./interpret/store.ts";
 
 export interface AppServices {
+  /** Null hasta que exista el mecanismo de sesión (W09): las rutas quedan cerradas (503). */
+  auth: AuthPort | null;
   interpret: InterpretDeps | null;
   voice: VoiceProvider | null;
   ledger: CostLedgerWriter;
@@ -54,7 +57,7 @@ export function buildServices(env: Readonly<Record<string, string | undefined>>)
   const perMinute = Number(env.STT_USD_PER_MINUTE);
   const usdPerMinute = env.STT_USD_PER_MINUTE && Number.isFinite(perMinute) ? perMinute : null;
 
-  return { interpret, voice, ledger, usdPerMinute };
+  return { auth: null, interpret, voice, ledger, usdPerMinute };
 }
 
 let cached: AppServices | null = null;
