@@ -42,13 +42,22 @@ export interface CostSink {
  */
 export class CostLedgerError extends AiError {
   readonly usd: number;
-  readonly response: ObjectResponse;
+  /** Respuesta del proveedor si la llamada fue exitosa; null si el fallo fue del proveedor. */
+  readonly response: ObjectResponse | null;
+  /** Código del fallo original del proveedor, si lo hubo (la causa queda oculta tras este error). */
+  readonly originalCode: string | null;
 
-  constructor(message: string, usd: number, response: ObjectResponse) {
-    super("COST_LEDGER_FAILED", message, response.usage);
+  constructor(
+    message: string,
+    usd: number,
+    response: ObjectResponse | null,
+    originalCode: string | null = null,
+  ) {
+    super("COST_LEDGER_FAILED", message, response?.usage);
     this.name = "CostLedgerError";
     this.usd = usd;
     this.response = response;
+    this.originalCode = originalCode;
   }
 }
 
@@ -102,7 +111,8 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
       } catch (error) {
         const usage: Usage | undefined = error instanceof AiError ? error.usage : undefined;
         const usd = usage ? estimateUsd(price, usage) : 0;
-        await writeRow({
+        const failureCode = error instanceof AiError ? error.code : "UPSTREAM";
+        const written = await writeRow({
           ...meta,
           source: "llm",
           provider: options.provider.name,
@@ -112,9 +122,18 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
           latencyMs: Math.round(clock() - started),
           usd,
           ok: false,
-          errorCode: error instanceof AiError ? error.code : "UPSTREAM",
+          errorCode: failureCode,
           at: now().toISOString(),
         });
+        if (!written) {
+          // El fallo del proveedor no se oculta: el costo sin registrar se reporta con su código original.
+          throw new CostLedgerError(
+            "No se pudo registrar el costo de un intento fallido del modelo.",
+            usd,
+            null,
+            failureCode,
+          );
+        }
         throw error;
       }
 

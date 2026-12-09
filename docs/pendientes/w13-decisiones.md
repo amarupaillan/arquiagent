@@ -55,9 +55,12 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 - El "reintento" de A5 usa `AI_MODEL_RETRY` (Sonnet 5.5, D19). Hay como máximo dos llamadas por intención.
 - El ajuste de geometría se valida otra vez con `plan-core`. Si el resultado ajustado no valida, se conserva la
   propuesta sin ajustar, ya validada.
-- Ángulos: los extremos de muro alineados quedan exactamente en 0/45/90°. Por eso su longitud se redondea a
-  10 mm y las coordenadas no se redondean después (el redondeo a 10 mm en x e y rompería el ángulo). Rotación de
-  equipos: grados (ops-schema `Rotation`), no mm.
+- Ángulos y rejilla: todo extremo generado queda en la rejilla de 10 mm y, si el ángulo está a 5° de 0/45/90°,
+  también en ese ángulo exacto. Cada componente se redondea a 10 mm (x = longitud·|cos|, y = longitud·|sin|); en
+  diagonales ambas componentes son iguales, así que el ángulo sigue exacto. Los muros que se pegan a un extremo
+  del mismo lote se anclan a él. Excepción documentada: un ancla que ya existe en el plano con coordenadas fuera
+  de la rejilla se copia tal cual (no se mueve el plano existente).
+- Si el libro de costos falla en una llamada fallida (BAD_OUTPUT), también se lanza COST_LEDGER_FAILED con el costo real y el código original. No se oculta el fallo.
 - Si el libro de costos falla tras una llamada exitosa: se reintenta una vez; si sigue fallando, se lanza
   `COST_LEDGER_FAILED` con el costo real. No se registra una fila de costo cero ni se reintenta la llamada.
 

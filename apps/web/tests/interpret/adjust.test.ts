@@ -51,6 +51,37 @@ describe("alignSegment", () => {
   });
 });
 
+describe("rejilla de 10 mm con muros encadenados", () => {
+  it("dos muros encadenados: todos los extremos en múltiplos de 10 y el ángulo del primero exacto", () => {
+    const out = adjustOps(
+      [
+        { op: "wall.add", a: { x: 0, y: 0 }, b: { x: 1000, y: 1050 }, thickness: 150 },
+        { op: "wall.add", a: { x: 1037, y: 1030 }, b: { x: 2000, y: 1030 }, thickness: 150 },
+      ],
+      [],
+    );
+    const first = out[0] as Extract<Op, { op: "wall.add" }>;
+    const second = out[1] as Extract<Op, { op: "wall.add" }>;
+    const grid = (p: { x: number; y: number }) => p.x % 10 === 0 && p.y % 10 === 0;
+    expect(grid(first.a) && grid(first.b) && grid(second.a) && grid(second.b)).toBe(true);
+    // Ángulo del primer muro exacto a 45°.
+    expect(first.b.x).toBe(first.b.y);
+    expect(first.b.x - first.a.x).toBe(first.b.y - first.a.y);
+    // El punto a 7 mm del extremo se pega al extremo anterior (ya en la rejilla).
+    expect(second.a).toEqual(first.b);
+  });
+
+  it("un muro a 45° con coordenadas sueltas no deja decimales", () => {
+    const out = adjustOps(
+      [{ op: "wall.add", a: { x: 0, y: 0 }, b: { x: 1000, y: 1050 }, thickness: 150 }],
+      [],
+    );
+    const b = (out[0] as Extract<Op, { op: "wall.add" }>).b;
+    expect(Number.isInteger(b.x) && b.x % 10 === 0).toBe(true);
+    expect(b.y % 10).toBe(0);
+  });
+});
+
 describe("snapToAnchors", () => {
   it("usa el ancla si está a menos de 20 mm", () => {
     expect(snapToAnchors({ x: 1010, y: 5 }, [{ x: 1000, y: 0 }])).toEqual({ x: 1000, y: 0 });

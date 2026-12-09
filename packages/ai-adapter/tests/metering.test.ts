@@ -122,7 +122,7 @@ describe("createMeteredAi", () => {
     expect(error).toBeInstanceOf(CostLedgerError);
     expect((error as CostLedgerError).code).toBe("COST_LEDGER_FAILED");
     expect((error as CostLedgerError).usd).toBe(0.0002);
-    expect((error as CostLedgerError).response.output).toEqual({ ok: true });
+    expect((error as CostLedgerError).response?.output).toEqual({ ok: true });
     // Solo filas de costo real (ok: true), nunca una de usd 0 tras la falla.
     expect(attempts.every((row) => row.ok && row.usd === 0.0002)).toBe(true);
     expect(provider.calls).toHaveLength(1);
@@ -175,5 +175,39 @@ describe("createMeteredAi", () => {
       outputTokens: 200,
       usd: 0.0002,
     });
+  });
+
+  it("BAD_OUTPUT con libro que falla dos veces lanza COST_LEDGER_FAILED con el costo real y sin fila de costo cero", async () => {
+    const stored: CallRecord[] = [];
+    let writes = 0;
+    const metered = createMeteredAi({
+      provider: createFakeAiProvider({
+        replies: [
+          {
+            error: new AiError("BAD_OUTPUT", "sin herramienta", {
+              inputTokens: 1000,
+              outputTokens: 200,
+            }),
+          },
+        ],
+      }),
+      prices: ANTHROPIC_PRICES,
+      sink: {
+        record: (row) => {
+          writes += 1;
+          if (row.ok) stored.push(row);
+          throw new Error("base caída");
+        },
+      },
+    });
+    const error = await metered
+      .generateObject(request, { orgId: "o", purpose: "interpret" })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(CostLedgerError);
+    expect((error as CostLedgerError).code).toBe("COST_LEDGER_FAILED");
+    expect((error as CostLedgerError).usd).toBe(0.0002);
+    expect((error as CostLedgerError).originalCode).toBe("BAD_OUTPUT");
+    expect(writes).toBe(2);
+    expect(stored).toHaveLength(0);
   });
 });

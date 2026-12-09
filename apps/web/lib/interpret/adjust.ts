@@ -19,10 +19,11 @@ const angleOf = (a: Pt, b: Pt): number => {
 };
 
 /**
- * Extremo de un segmento a→b alineado a a. Si el ángulo está a 5° o menos de un
- * múltiplo de 45° (0, 45, 90, ...), el extremo queda exactamente en ese ángulo y la
- * longitud se redondea a 10 mm. El redondeo de coordenadas NO se aplica después,
- * así el ángulo no se pierde. Si no hay alineación, el extremo solo se redondea.
+ * Extremo de un segmento a→b partiendo de `a` (que ya está en la rejilla de 10 mm).
+ * Si el ángulo está a 5° o menos de un múltiplo de 45°, el extremo queda en ese ángulo
+ * exacto. Para eso cada componente se redondea a 10 mm (en diagonales, ambas componentes
+ * valen lo mismo, así que el ángulo sigue siendo exacto). Así todo extremo queda en la
+ * rejilla y en el ángulo. Si no hay alineación, el extremo se redondea a la rejilla.
  */
 export function alignSegment(a: Pt, b: Pt): Pt {
   const raw = dist(a, b);
@@ -30,12 +31,22 @@ export function alignSegment(a: Pt, b: Pt): Pt {
   const current = angleOf(a, b);
   const nearest = Math.round(current / 45) * 45;
   if (Math.abs(current - nearest) > SNAP_ANGLE_TOLERANCE_DEG) return roundPt(b);
-  const length = roundMm(raw);
   const rad = (nearest * Math.PI) / 180;
-  return { x: a.x + length * Math.cos(rad), y: a.y + length * Math.sin(rad) };
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  // Cada componente es longitud × |cos| o × |sin|; en diagonales ambas valen lo mismo.
+  const dx = roundMm(raw * Math.abs(cos)) * (cos < 0 ? -1 : 1);
+  const dy = roundMm(raw * Math.abs(sin)) * (sin < 0 ? -1 : 1);
+  return { x: a.x + dx, y: a.y + dy };
 }
 
-/** Si `p` está a menos de 20 mm de un ancla existente, devuelve el ancla (el punto exacto del plano). */
+/** Rotación de equipo en grados (ops-schema: Rotation es grados, no mm). */
+export const snapRotation = (deg: number): number => {
+  const nearest = Math.round(deg / 45) * 45;
+  return Math.abs(deg - nearest) <= SNAP_ANGLE_TOLERANCE_DEG ? nearest : deg;
+};
+
+/** Si `p` está a menos de 20 mm de un ancla existente, devuelve el ancla. */
 export function snapToAnchors(p: Pt, anchors: readonly Pt[]): Pt {
   let best: Pt | null = null;
   let bestDistance = SNAP_POINT_TOLERANCE_MM;
@@ -49,28 +60,33 @@ export function snapToAnchors(p: Pt, anchors: readonly Pt[]): Pt {
   return best ? { ...best } : p;
 }
 
-/**
- * Rotación de equipo en grados (ops-schema: Rotation es grados, no mm). Si está a 5° o
- * menos de un múltiplo de 45°, se fuerza a ese múltiplo; si no, se conserva tal cual.
- */
-export const snapRotation = (deg: number): number => {
-  const nearest = Math.round(deg / 45) * 45;
-  return Math.abs(deg - nearest) <= SNAP_ANGLE_TOLERANCE_DEG ? nearest : deg;
-};
+/** Redondea a 10 mm solo los campos numéricos indicados que estén presentes. */
+function roundFields<T extends object>(patch: T, fields: ReadonlyArray<keyof T>): T {
+  const out: Record<string, unknown> = { ...(patch as Record<string, unknown>) };
+  for (const field of fields) {
+    const value = out[field as string];
+    if (typeof value === "number") out[field as string] = roundMm(value);
+  }
+  return out as T;
+}
 
 /**
- * Ajusta los números de cada operación: puntos a anclas existentes, ángulos 0/45/90
- * (y múltiplos de 45°) y medidas redondeadas a 10 mm. No cambia la intención de la
- * operación; solo su precisión. Devuelve nuevas operaciones (no muta la entrada).
+ * Ajusta los números de cada operación. Los extremos de muro se anclan a puntos ya
+ * conocidos (del plano o de muros anteriores del mismo lote), así los muros encadenados
+ * se pegan exactamente. Todo extremo generado queda en la rejilla de 10 mm y los ángulos
+ * alineados quedan exactos. Excepción documentada: un ancla que ya existe en el plano con
+ * coordenadas fuera de la rejilla se copia tal cual.
  */
 export function adjustOps(ops: readonly Op[], anchors: readonly Pt[]): Op[] {
+  const known: Pt[] = [...anchors];
   return ops.map((op): Op => {
     switch (op.op) {
       case "wall.add": {
-        const a = snapToAnchors(roundPt(op.a), anchors);
-        const anchoredB = snapToAnchors(op.b, anchors);
+        const a = snapToAnchors(roundPt(op.a), known);
+        const anchoredB = snapToAnchors(op.b, known);
         const sameAsRaw = anchoredB.x === op.b.x && anchoredB.y === op.b.y;
         const b = sameAsRaw ? alignSegment(a, op.b) : anchoredB;
+        known.push(a, b);
         return { ...op, a, b, thickness: roundMm(op.thickness) };
       }
       case "wall.set":
@@ -119,21 +135,10 @@ export function adjustOps(ops: readonly Op[], anchors: readonly Pt[]): Op[] {
   });
 }
 
-/** Redondea a 10 mm solo los campos numéricos indicados que estén presentes. */
-function roundFields<T extends object>(patch: T, fields: ReadonlyArray<keyof T>): T {
-  const out: Record<string, unknown> = { ...(patch as Record<string, unknown>) };
-  for (const field of fields) {
-    const value = out[field as string];
-    if (typeof value === "number") out[field as string] = roundMm(value);
-  }
-  return out as T;
-}
-
 /**
  * Las `wall.add` toman sus extremos de los trazos rectos del arquitecto. Cada
  * `wall.add` se empareja con el trazo recto no usado más cercano (por punto medio,
- * hasta 1.500 mm), y sus extremos pasan a ser los extremos del trazo. El modelo
- * decide QUÉ muro; el código decide DÓNDE.
+ * hasta 1.500 mm), y sus extremos pasan a ser los extremos del trazo.
  */
 export function anchorWallsToStrokes(ops: readonly Op[], shapes: readonly StrokeShape[]): Op[] {
   const free = shapes.filter((shape) => shape.kind === "line" && shape.simplified.length >= 2);
@@ -158,7 +163,6 @@ export function anchorWallsToStrokes(ops: readonly Op[], shapes: readonly Stroke
     used.add(best.strokeId);
     const first = best.simplified[0]!;
     const last = best.simplified[best.simplified.length - 1]!;
-    // El extremo `a` queda con el más cercano al `a` del modelo.
     const keepOrder = dist(op.a, first) <= dist(op.a, last);
     return { ...op, a: keepOrder ? first : last, b: keepOrder ? last : first };
   });

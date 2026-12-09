@@ -12,7 +12,7 @@ import { emptyDoc, type Doc } from "@arquiagent/plan-core";
 import { z } from "zod";
 
 import { gate, type AuthPort } from "../auth.ts";
-import { jsonError } from "../http.ts";
+import { jsonError, readCapped } from "../http.ts";
 import { type InterpretDeps, interpretIntent } from "./pipeline.ts";
 
 const coord = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -37,13 +37,14 @@ const DocBody = z.object({
 });
 
 const MAX_IMAGE_BASE64 = 2_800_000;
+/** Tope del cuerpo JSON (imagen base64 incluida). */
+export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 /**
  * Cuerpo de la intención. No hay `org_id`: la organización sale de la sesión. Cualquier
  * campo extra se descarta (zod strip por defecto).
  */
 export const InterpretBody = z.object({
-  project_id: z.string().min(1).max(64),
   doc: DocBody.optional(),
   strokes: z.array(StrokeBody).min(1).max(50),
   image_png_base64: z.string().max(MAX_IMAGE_BASE64).optional(),
@@ -63,9 +64,23 @@ export async function handleInterpret(
   deps: InterpretDeps | null,
   auth: AuthPort | null,
 ): Promise<Response> {
+  // 1) Control de acceso ANTES de leer el cuerpo: el proyecto viene de la query o de un header.
+  const url = new URL(request.url);
+  const projectId = url.searchParams.get("project_id") ?? request.headers.get("x-project-id") ?? "";
+  const access = await gate(auth, request, projectId);
+  if (!access.ok) return access.response;
+  if (!projectId) {
+    return jsonError(400, "BAD_REQUEST", "Falta project_id.");
+  }
+
+  // 2) Cuerpo con tope de bytes (sin confiar en Content-Length) y luego JSON.
+  const raw = await readCapped(request.body, MAX_BODY_BYTES);
+  if (raw === null) {
+    return jsonError(413, "TOO_LARGE", "La intención supera el tamaño permitido.");
+  }
   let json: unknown;
   try {
-    json = await request.json();
+    json = JSON.parse(new TextDecoder().decode(raw));
   } catch {
     return jsonError(400, "BAD_REQUEST", "El cuerpo debe ser JSON.");
   }
@@ -74,8 +89,6 @@ export async function handleInterpret(
     return jsonError(400, "BAD_REQUEST", "La intención no es válida.");
   }
   const body = parsed.data;
-  const access = await gate(auth, request, body.project_id);
-  if (!access.ok) return access.response;
   if (!deps) {
     return jsonError(
       503,
@@ -100,7 +113,7 @@ export async function handleInterpret(
         image,
       },
       deps,
-      { orgId: access.scope.orgId, projectId: body.project_id, purpose: "interpret" },
+      { orgId: access.scope.orgId, projectId, purpose: "interpret" },
     );
     return Response.json({
       intent_id: result.intentId,

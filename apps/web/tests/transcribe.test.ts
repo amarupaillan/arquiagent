@@ -37,6 +37,19 @@ function chunkedRequest(total: number, chunk = 1024 * 1024): Request {
   } as RequestInit);
 }
 
+/** Voz de prueba que cuenta las llamadas a transcribe. */
+function countingVoice(): VoiceProvider & { calls: () => number } {
+  let count = 0;
+  return {
+    name: "counting-voice",
+    calls: () => count,
+    transcribe: async () => {
+      count += 1;
+      return { text: "hola", durationSeconds: 1, model: "counting" };
+    },
+  };
+}
+
 const failingLedger = (): CostLedgerWriter => ({
   insert: async () => {
     throw new Error("base caída");
@@ -53,9 +66,10 @@ const deps = (overrides: Partial<Parameters<typeof handleTranscribe>[1]> = {}) =
 
 describe("POST /api/transcribe", () => {
   it("regla: sin control de acceso responde 503 y no transcribe", async () => {
-    const voice = createFakeVoiceProvider("hola");
+    const voice = countingVoice();
     const response = await handleTranscribe(audioRequest(), deps({ auth: null, voice }));
     expect(response.status).toBe(503);
+    expect(voice.calls()).toBe(0);
     expect(await response.json()).toMatchObject({ error: { code: "AUTH_NOT_CONFIGURED" } });
   });
 
