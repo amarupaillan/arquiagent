@@ -19,7 +19,7 @@ Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano)
 ## Cómo se verifica
 
 ```sh
-pnpm --filter @arquiagent/supabase test       # 171 pruebas de permisos e integridad
+pnpm --filter @arquiagent/supabase test       # 176 pruebas de permisos e integridad
 pnpm --filter @arquiagent/supabase gen:types  # regenera apps/web/lib/database.types.ts
 ```
 
@@ -72,6 +72,7 @@ Cambios de rol propio: nadie puede crear, cambiar ni quitar su propia membresía
 - Licencia: aprobar una escena exige que cada `nodes[].asset_id` sea un uuid de un `asset` de la misma
   organización con `license` no vacía. `materials` (`"asset:tex_41"`) aún no se valida; ver decisiones.
 
+- Actor de decisión, en INSERT y en UPDATE: una propuesta distinta de `pending` (incluido `superseded`) exige `decided_by = auth.uid()` de architect o admin; `pending` exige `decided_by` y `decided_at` null. Un catálogo `confirmed` exige `confirmed_by = auth.uid()` de architect o admin; un borrador exige `confirmed_by` null. Un service_role o superusuario sin uid no puede marcar `superseded` ni confirmar (pendiente de decidir, ver PR).
 - `catalog_item` confirmado es inmutable (disparador). Para cambiarlo se crea otro ítem. Excepción de admin con motivo: pendiente.
 - `proposal` decidida (no `pending`) es inmutable (disparador).
 - `render_batch.cap_usd` solo sube mientras el lote está en `queued` (disparador). Bajarlo siempre se permite.

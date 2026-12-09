@@ -335,6 +335,7 @@ create trigger render_batch_guard_cap
 -- Cualquier estado distinto de pending (accepted, edited, rejected, superseded) lo fija quien decide:
 -- decided_by debe ser auth.uid() de un architect o admin, y decided_at lo fija el disparador.
 -- Mientras la propuesta está pending, decided_by y decided_at deben ser null.
+-- Aplica a INSERT y a UPDATE. Un service_role o superusuario sin uid no puede marcar un estado decidido.
 create or replace function private.guard_decided_proposal()
 returns trigger
 language plpgsql
@@ -344,7 +345,7 @@ as $$
 declare
   v_uid uuid := auth.uid();
 begin
-  if old.status <> 'pending' then
+  if tg_op = 'UPDATE' and old.status <> 'pending' then
     raise exception 'la propuesta % ya fue decidida (%) y es inmutable', old.id, old.status
       using errcode = '42501';
   end if;
@@ -356,12 +357,12 @@ begin
     return new;
   end if;
   if v_uid is null or new.decided_by is distinct from v_uid then
-    raise exception 'la propuesta % la decide su autor: decided_by debe ser auth.uid()', old.id
+    raise exception 'la propuesta % la decide su autor: decided_by debe ser auth.uid()', new.id
       using errcode = '42501';
   end if;
   if not exists (
     select 1 from public.membership m
-    where m.org_id = old.org_id and m.user_id = v_uid and m.role in ('architect', 'admin')
+    where m.org_id = new.org_id and m.user_id = v_uid and m.role in ('architect', 'admin')
   ) then
     raise exception 'solo un arquitecto o administrador decide una propuesta' using errcode = '42501';
   end if;
@@ -371,7 +372,8 @@ end
 $$;
 
 -- ── Actor de confirmación (catálogo) ─────────────────────────
--- Confirmar: confirmed_by debe ser auth.uid(), y ese usuario debe ser architect o admin.
+-- Confirmar (en INSERT o en UPDATE): confirmed_by debe ser auth.uid() y ese usuario debe ser
+-- architect o admin de la organización.
 create or replace function private.guard_catalog_confirmation()
 returns trigger
 language plpgsql
@@ -381,13 +383,13 @@ as $$
 declare
   v_uid uuid := auth.uid();
 begin
-  if new.status = 'confirmed' and old.status is distinct from 'confirmed' then
+  if new.status = 'confirmed' and (tg_op = 'INSERT' or old.status is distinct from 'confirmed') then
     if v_uid is null or new.confirmed_by is distinct from v_uid then
-      raise exception 'el ítem % se confirma con confirmed_by = auth.uid()', old.id using errcode = '42501';
+      raise exception 'el ítem % se confirma con confirmed_by = auth.uid()', new.id using errcode = '42501';
     end if;
     if not exists (
       select 1 from public.membership m
-      where m.org_id = old.org_id and m.user_id = v_uid and m.role in ('architect', 'admin')
+      where m.org_id = new.org_id and m.user_id = v_uid and m.role in ('architect', 'admin')
     ) then
       raise exception 'solo un arquitecto o administrador confirma un ítem de catálogo' using errcode = '42501';
     end if;
@@ -397,7 +399,7 @@ end
 $$;
 
 create trigger catalog_item_guard_confirmation
-  before update on public.catalog_item
+  before insert or update on public.catalog_item
   for each row execute function private.guard_catalog_confirmation();
 
 -- ── Borrador: sin confirmed_by ───────────────────────────────
@@ -419,5 +421,5 @@ create trigger catalog_item_guard_draft
   for each row execute function private.guard_catalog_draft();
 
 create trigger proposal_guard_decided
-  before update on public.proposal
+  before insert or update on public.proposal
   for each row execute function private.guard_decided_proposal();

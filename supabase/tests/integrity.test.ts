@@ -389,7 +389,8 @@ describe("restricciones de esquema", () => {
       `insert into public.catalog_item (org_id, category, status) values ($1, 'horno', 'confirmed')`,
       [w.orgA],
     );
-    expect(confirmed.error?.code).toBe("23514");
+    expect(confirmed.error?.code).toBe("42501");
+    expect(confirmed.error?.message).toMatch(/se confirma con confirmed_by = auth.uid\(\)/);
     const settings = await attempt(
       c,
       `insert into public.project (org_id, name, settings) values ($1, 'X', '[]')`,

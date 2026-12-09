@@ -83,11 +83,16 @@ describe("catálogo", () => {
 
   it("un ítem confirmado es inmutable, incluso para el architect que lo confirmó", async () => {
     const r0 = await c.query(
-      "insert into public.catalog_item (org_id, category, status, confirmed_by) values ($1, 'horno', 'confirmed', $2) returning id",
-      [w.orgA, w.users.architect],
+      "insert into public.catalog_item (org_id, category) values ($1, 'horno') returning id",
+      [w.orgA],
     );
     const id = r0.rows[0]?.id as string;
     await assume(c, { as: "user", uid: w.users.architect });
+    await attempt(
+      c,
+      "update public.catalog_item set status = 'confirmed', confirmed_by = $2 where id = $1",
+      [id, w.users.architect],
+    );
     const r = await attempt(c, "update public.catalog_item set model = 'otro' where id = $1", [id]);
     expect(r.error?.message).toMatch(/inmutable/);
   });
