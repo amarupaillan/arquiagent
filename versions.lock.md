@@ -62,3 +62,34 @@ Notas:
 - Versión de PostgreSQL usada en pruebas: 17.12 (la misma línea mayor que Supabase). Verificada con `server_version` al arrancar.
 - pnpm 12 no ejecuta scripts de build por defecto. `pnpm-workspace.yaml` permite solo `@embedded-postgres/darwin-arm64` y `@embedded-postgres/linux-x64` (`allowBuilds`), porque su postinstall enlaza las librerías del binario.
 - Supabase CLI: no usada en W09. Si se adopta más adelante, fijar su versión aquí y en CI.
+
+## W11 — Esqueleto web y proyectos (`apps/web`)
+
+Fecha de consulta: 2026-12-09. Versiones exactas en `apps/web/package.json` (`--save-exact`).
+
+| Dependencia | Versión exacta | Uso |
+|---|---|---|
+| @supabase/supabase-js | 2.120.0 | Cliente de Auth, base y Storage |
+| @supabase/ssr | 0.12.7 | Sesión en cookies (servidor, navegador y proxy) |
+| zod | 4.6.7 | Validación de formularios y de `project.settings` |
+| server-only | 0.0.1 | Impide importar clientes con service_role en el navegador |
+| radix-ui | 1.8.4 | Primitivas (Slot, Label) de los componentes estilo shadcn/ui |
+| class-variance-authority | 0.7.1 | Variantes de botón |
+| clsx | 2.1.1 | Utilidad `cn` |
+| tailwind-merge | 3.7.3 | Utilidad `cn` |
+| pdfjs-dist | 6.5.438 | Render de la primera página de un PDF de fondo en el navegador |
+| tailwindcss | 4.3.5 | Estilos (dev) |
+| @tailwindcss/postcss | 4.3.5 | Plugin de PostCSS (dev) |
+| @playwright/test | 1.66.0 | Pruebas E2E (dev). Ver nota de `minimumReleaseAgeExclude` |
+
+CI (`.github/workflows/ci.yml`, job `e2e`):
+
+| Herramienta | Versión / commit | Dónde |
+|---|---|---|
+| supabase/setup-cli | v3.2.0 · `689adcfb80d947100a1eab127289b97d1fb07b13` | Instala la CLI |
+| Supabase CLI | 3.6.0 | Parámetro `version` de setup-cli. Levanta la base local (Docker del runner) |
+| actions/upload-artifact | v7.0.2 · `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | Reporte de Playwright si falla |
+
+Notas:
+- `pnpm-workspace.yaml` tiene `minimumReleaseAgeExclude` para `@playwright/test`, `playwright` y `playwright-core` 1.66.0. pnpm lo agregó porque la versión es muy reciente. **Decisión pendiente del dueño**: aceptar la excepción o esperar a una versión más antigua.
+- Supabase local no corre en este equipo (sin Docker). Las pruebas E2E se verifican en CI.

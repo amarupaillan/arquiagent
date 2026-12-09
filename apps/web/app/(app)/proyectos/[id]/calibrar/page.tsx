@@ -1,0 +1,53 @@
+import { notFound, redirect } from "next/navigation";
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../../../../../components/ui/card";
+import { CAN_EDIT_PROJECTS, requireMember } from "../../../../../lib/auth/session";
+import { readProjectSettings } from "../../../../../lib/projects/settings";
+import { createServerSupabase } from "../../../../../lib/supabase/server";
+import { Calibrador } from "./calibrador";
+
+export const metadata = { title: "Calibrar escala · ArquiAgent" };
+
+type Props = { params: Promise<{ id: string }> };
+
+export default async function CalibratePage({ params }: Props) {
+  const { id } = await params;
+  const member = await requireMember();
+  if (!CAN_EDIT_PROJECTS.includes(member.role)) redirect(`/proyectos/${id}`);
+
+  const supabase = await createServerSupabase();
+  const { data: project } = await supabase
+    .from("project")
+    .select("id, name, settings")
+    .eq("id", id)
+    .maybeSingle();
+  if (!project) notFound();
+
+  const settings = readProjectSettings(project.settings);
+  if (!settings.fondo) redirect(`/proyectos/${id}/fondo`);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Calibrar escala · {project.name}</CardTitle>
+        <CardDescription>
+          Marque dos puntos del fondo cuya distancia real conozca (por ejemplo, el ancho de una
+          puerta) e indique esa distancia en milímetros.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Calibrador
+          projectId={project.id}
+          fondo={settings.fondo}
+          current={settings.calibracion ?? null}
+        />
+      </CardContent>
+    </Card>
+  );
+}

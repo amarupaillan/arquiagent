@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import "./globals.css";
 import { APP_NAME } from "../lib/app-name";
 
 export const metadata = { title: APP_NAME };

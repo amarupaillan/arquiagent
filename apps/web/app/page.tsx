@@ -1,5 +1,10 @@
-import { APP_NAME } from "../lib/app-name";
+import { redirect } from "next/navigation";
 
-export default function Home() {
-  return <main>{APP_NAME}</main>;
+import { getCurrentMember } from "../lib/auth/session";
+
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const member = await getCurrentMember();
+  redirect(member ? "/proyectos" : "/ingresar");
 }
