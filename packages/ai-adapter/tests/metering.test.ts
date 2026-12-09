@@ -9,6 +9,7 @@ import {
 } from "../src/index.ts";
 import { AiError, type ObjectRequest } from "../src/types.ts";
 import { CostLedgerError } from "../src/metering.ts";
+import { createAnthropicProvider } from "../src/providers/anthropic.ts";
 
 const request: ObjectRequest = {
   model: "claude-haiku-5-5",
@@ -283,5 +284,20 @@ describe("createMeteredAi", () => {
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(CostLedgerError);
     expect((error as CostLedgerError).originalCode).toBe("UPSTREAM");
+  });
+});
+
+describe("llamada que nunca salió (sin clave)", () => {
+  it("NOT_CONFIGURED no genera fila de costo", async () => {
+    const rows: CallRecord[] = [];
+    const metered = createMeteredAi({
+      provider: createAnthropicProvider({}),
+      prices: ANTHROPIC_PRICES,
+      sink: { record: (row) => void rows.push(row) },
+    });
+    await expect(
+      metered.generateObject(request, { orgId: "o", purpose: "interpret" }),
+    ).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+    expect(rows).toHaveLength(0);
   });
 });

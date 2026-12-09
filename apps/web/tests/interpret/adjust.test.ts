@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   adjustOps,
+  adjustOpsChecked,
   anchorWallsToStrokes,
   roundMm,
   alignSegment,
@@ -178,5 +179,16 @@ describe("anchorWallsToStrokes", () => {
   it("no toca las operaciones que no son muros", () => {
     const op: Op = { op: "note.add", position: { x: 1, y: 1 }, text: "nota", stroke_ids: [] };
     expect(anchorWallsToStrokes([op], [])).toEqual([op]);
+  });
+});
+
+describe("ancla exacta fuera de rejilla", () => {
+  it("wall.add con b igual a un ancla fuera de rejilla → ADJUST_OFF_GRID, sin muro emitido", () => {
+    const out = adjustOpsChecked(
+      [{ op: "wall.add", a: { x: 0, y: 0 }, b: { x: 15, y: 15 }, thickness: 150 }],
+      [{ x: 15, y: 15 }],
+    );
+    expect(out.failures).toEqual([expect.objectContaining({ code: "ADJUST_OFF_GRID", index: 0 })]);
+    expect(out.ops[0]).toMatchObject({ op: "wall.add", b: { x: 15, y: 15 } });
   });
 });

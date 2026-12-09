@@ -152,6 +152,8 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
       } catch (error) {
         const usage: Usage | undefined = error instanceof AiError ? error.usage : undefined;
         const failureCode = error instanceof AiError ? error.code : "UPSTREAM";
+        // Sin clave la llamada nunca salió: no hay costo que registrar.
+        if (error instanceof AiError && error.code === "NOT_CONFIGURED") throw error;
         const row: CallRecord = {
           ...meta,
           requestId,

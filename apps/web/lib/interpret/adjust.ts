@@ -104,9 +104,10 @@ export function adjustOpsChecked(
     switch (op.op) {
       case "wall.add": {
         const a = snapToAnchors(roundPt(op.a), known);
+        // snapToAnchors devuelve una copia cuando encuentra ancla (incluso si coincide exacto).
         const anchoredB = snapToAnchors(op.b, known);
-        const sameAsRaw = anchoredB.x === op.b.x && anchoredB.y === op.b.y;
-        const b = sameAsRaw ? alignSegment(a, op.b) : anchoredB;
+        const bIsAnchor = anchoredB !== op.b;
+        const b = bIsAnchor ? anchoredB : alignSegment(a, op.b);
         if (!onGrid(a) || !onGrid(b)) {
           failures.push({
             index,

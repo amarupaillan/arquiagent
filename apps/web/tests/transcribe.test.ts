@@ -4,7 +4,7 @@ import { createFakeVoiceProvider, type VoiceProvider } from "@arquiagent/ai-adap
 
 import { createMemoryLedger, type CostLedgerWriter } from "../lib/costs/ledger";
 import { MAX_AUDIO_BYTES, handleTranscribe } from "../lib/transcribe";
-import { allowAuth } from "./interpret/helpers";
+import { allowAuth, UUID } from "./interpret/helpers";
 
 const allowed = allowAuth("org-sesion");
 
@@ -148,5 +148,58 @@ describe("POST /api/transcribe", () => {
     const body = (await response.json()) as { error: { code: string; message: string } };
     expect(body.error.code).toBe("COST_LEDGER_FAILED");
     expect(body.error.message).toMatch(/no reintentes/i);
+  });
+});
+
+describe("transcribe: proyecto por header, idioma acotado y log sin audio", () => {
+  it("x-project-id en header funciona igual que la query", async () => {
+    const response = await handleTranscribe(
+      new Request("http://localhost/api/transcribe", {
+        method: "POST",
+        headers: { "content-type": "audio/webm", "x-project-id": UUID },
+        body: new Uint8Array([1, 2]),
+      }),
+      deps(),
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it("language demasiado largo → 400 sin llamar a la voz", async () => {
+    const voice = countingVoice();
+    const response = await handleTranscribe(
+      audioRequest(`?project_id=${UUID}&language=${"x".repeat(200)}`),
+      deps({ voice }),
+    );
+    expect(response.status).toBe(400);
+    expect(voice.calls()).toBe(0);
+  });
+
+  it("costo perdido en STT: se emite log con usd y sin audio ni transcripción", async () => {
+    const events: Array<Record<string, unknown>> = [];
+    const failing: CostLedgerWriter = {
+      insert: async () => {
+        throw new Error("base caída");
+      },
+    };
+    const response = await handleTranscribe(
+      audioRequest(),
+      deps({
+        ledger: failing,
+        voice: createFakeVoiceProvider("transcripcion-privada-xyz", 120),
+        logger: (event) => void events.push({ ...event }),
+      }),
+    );
+    expect(response.status).toBe(500);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe(
+      "COST_LEDGER_FAILED",
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      event: "cost_ledger_failed",
+      purpose: "voice",
+      usd: 0.02,
+      original_code: null,
+    });
+    expect(JSON.stringify(events[0])).not.toContain("transcripcion-privada-xyz");
   });
 });

@@ -53,8 +53,8 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 - Con confianza menor que 0,6 y sin pregunta del modelo, se pregunta con dos opciones construidas en código:
   "Aplicar la propuesta" y "Dejar como nota".
 - El "reintento" de A5 usa `AI_MODEL_RETRY` (Sonnet 5.5, D19). Hay como máximo dos llamadas por intención.
-- El ajuste de geometría se valida otra vez con `plan-core`. Si el resultado ajustado no valida, se conserva la
-  propuesta sin ajustar, ya validada.
+- El ajuste de geometría se valida otra vez con `plan-core`. Si el resultado ajustado no valida, la propuesta
+  pasa a nota con `adjust_error.code = ADJUST_FAILED`. Nunca se devuelven operaciones sin ajustar.
 - Rejilla (decisión: rechazar, no emitir fuera de rejilla). Cada componente de un muro nuevo se redondea a
   10 mm (x = longitud·|cos|, y = longitud·|sin|), así que, si el ancla es de la rejilla, el extremo es de la rejilla y
   el ángulo 0/45/90° queda exacto. Un muro cuyo ancla existente del plano está fuera de la rejilla de 10 mm NO se
@@ -84,9 +84,9 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 
 ## Bloqueante de despliegue: costos que no quedaron en el libro
 
-- Si el libro falla tras una llamada exitosa o fallida, la respuesta es 500 COST_LEDGER_FAILED y se emite un log
-  estructurado `cost_ledger_failed` (campos: request_id, provider, model, purpose, input_tokens, output_tokens,
-  usd, original_code). El log no lleva el prompt ni datos personales.
+- Si el libro falla tras una llamada exitosa o fallida (modelo o voz), la respuesta es 500 COST_LEDGER_FAILED con
+  `original_code` cuando el proveedor lo dio, y se emite un log estructurado `cost_ledger_failed` con: request_id,
+  provider, model, purpose, input_tokens, output_tokens, usd, original_code. El log nunca lleva el prompt, el audio
+  ni la transcripción, ni datos personales.
 - Hasta que exista persistencia (W09), esos `usd` se conciliarán a mano desde el log. **Bloquea el despliegue**
   hasta que W09 persista el libro con UNIQUE(request_id).
-

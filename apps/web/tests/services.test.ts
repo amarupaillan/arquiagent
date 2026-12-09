@@ -23,3 +23,16 @@ describe("buildServices (variables de entorno)", () => {
     expect(services.usdPerMinute).toBeNull();
   });
 });
+
+describe("STT_USD_PER_MINUTE (configuración)", () => {
+  it("un valor negativo es un error de configuración", () => {
+    expect(() => buildServices({ STT_USD_PER_MINUTE: "-1" })).toThrow(/STT_USD_PER_MINUTE/);
+  });
+  it("un valor no numérico es un error de configuración", () => {
+    expect(() => buildServices({ STT_USD_PER_MINUTE: "barato" })).toThrow(/STT_USD_PER_MINUTE/);
+  });
+  it("vacío significa sin precio y un valor válido se usa", () => {
+    expect(buildServices({ STT_USD_PER_MINUTE: "" }).usdPerMinute).toBeNull();
+    expect(buildServices({ STT_USD_PER_MINUTE: "0.01" }).usdPerMinute).toBe(0.01);
+  });
+});

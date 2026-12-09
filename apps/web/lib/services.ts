@@ -23,6 +23,21 @@ export interface AppServices {
 }
 
 /**
+ * STT_USD_PER_MINUTE: vacío = sin precio (costo 0 marcado como pendiente). Si tiene valor
+ * debe ser un número finito mayor o igual que 0; si no, es un error de configuración.
+ */
+export function parseUsdPerMinute(raw: string | undefined): number | null {
+  if (raw === undefined || raw.trim() === "") return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(
+      "Configuración inválida: STT_USD_PER_MINUTE debe ser un número finito mayor o igual que 0.",
+    );
+  }
+  return value;
+}
+
+/**
  * Compone los servicios desde variables de entorno (.env.example). Sin clave, la
  * parte correspondiente queda en null y la ruta responde 503 controlado.
  * El almacén y el libro de costos son en memoria hasta que exista la base (W09).
@@ -54,8 +69,7 @@ export function buildServices(env: Readonly<Record<string, string | undefined>>)
     env.STT_PROVIDER === "deepgram" && env.STT_API_KEY
       ? createDeepgramVoiceProvider({ apiKey: env.STT_API_KEY })
       : null;
-  const perMinute = Number(env.STT_USD_PER_MINUTE);
-  const usdPerMinute = env.STT_USD_PER_MINUTE && Number.isFinite(perMinute) ? perMinute : null;
+  const usdPerMinute = parseUsdPerMinute(env.STT_USD_PER_MINUTE);
 
   return { auth: null, interpret, voice, ledger, usdPerMinute };
 }
