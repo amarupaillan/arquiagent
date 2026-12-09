@@ -339,3 +339,20 @@ describe("trabajos", () => {
     expect(r.rowCount).toBe(1);
   });
 });
+
+describe("ruta de asset: nombres inválidos", () => {
+  it.each([
+    ["segmento .", (a: string) => `${a}/./x.glb`],
+    ["barra final", (a: string) => `${a}/x/`],
+    ["doble barra", (a: string) => `${a}//x.glb`],
+  ])("el CHECK rechaza %s", async (_label, make) => {
+    await assume(c, agent());
+    const r = await attempt(
+      c,
+      `insert into public.asset (org_id, kind, name, license, provisional, storage_path, sha256)
+       values ($1, 'model', 'Horno', 'CC0', true, $2, $3)`,
+      [w.orgA, make(w.orgA), "c".repeat(64)],
+    );
+    expect(r.error?.code).toBe("23514");
+  });
+});

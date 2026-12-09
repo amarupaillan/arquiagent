@@ -72,12 +72,25 @@ as $$
   end
 $$;
 
+-- Nombre de objeto de Storage válido: "<org_uuid>/..." con segmentos no vacíos, sin "." ni "..",
+-- y sin barra final. Mismo criterio que el CHECK de asset.storage_path.
+create or replace function private.valid_storage_name(p_name text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/([^/]+/)*[^/]+$'
+    and p_name !~ '(^|/)\.\.?(/|$)'
+$$;
+
 revoke all on all functions in schema private from public;
 grant usage on schema private to authenticated, agent_role;
 grant execute on function private.is_member(uuid) to authenticated;
 grant execute on function private.has_role(uuid, text[]) to authenticated;
 grant execute on function private.agent_org_id() to agent_role;
 grant execute on function private.storage_org(text) to authenticated;
+grant execute on function private.valid_storage_name(text) to authenticated;
 
 -- ── Sin acceso por defecto ───────────────────────────────────
 -- Supabase concede privilegios por defecto a anon y authenticated; aquí se quitan todos y

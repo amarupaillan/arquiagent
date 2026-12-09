@@ -30,6 +30,7 @@ create policy storage_insert_sources on storage.objects
   for insert to authenticated
   with check (
     bucket_id = 'sources'
+    and private.valid_storage_name(name)
     and private.has_role(private.storage_org(name), array['architect', 'operator', 'admin'])
   );
 
@@ -37,6 +38,7 @@ create policy storage_insert_exports on storage.objects
   for insert to authenticated
   with check (
     bucket_id = 'exports'
+    and private.valid_storage_name(name)
     and private.has_role(private.storage_org(name), array['architect', 'operator', 'admin'])
   );
 
@@ -44,6 +46,7 @@ create policy storage_insert_scenes on storage.objects
   for insert to authenticated
   with check (
     bucket_id = 'scenes'
+    and private.valid_storage_name(name)
     and private.has_role(private.storage_org(name), array['architect', 'admin'])
   );
 
@@ -51,6 +54,7 @@ create policy storage_insert_assets on storage.objects
   for insert to authenticated
   with check (
     bucket_id = 'assets'
+    and private.valid_storage_name(name)
     and private.has_role(private.storage_org(name), array['operator', 'admin'])
   );
 

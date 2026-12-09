@@ -148,3 +148,20 @@ describe("lectura", () => {
     expect((await attempt(c, "select name from storage.objects")).rowCount).toBe(0);
   });
 });
+
+describe("nombres de objeto inválidos", () => {
+  it.each([
+    ["segmento ..", (a: string, b: string) => `${a}/../${b}/x.dxf`],
+    ["segmento .", (a: string) => `${a}/./x.dxf`],
+    ["barra final", (a: string) => `${a}/x/`],
+    ["doble barra", (a: string) => `${a}//x.dxf`],
+  ])("architect no sube con %s", async (_label, make) => {
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(
+      c,
+      "insert into storage.objects (bucket_id, name) values ('sources', $1)",
+      [make(w.orgA, w.orgB)],
+    );
+    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+});

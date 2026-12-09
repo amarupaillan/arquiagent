@@ -232,7 +232,7 @@ describe("auto-promoción e identidad falsificada", () => {
     expect(project.rowCount).toBe(0);
   });
 
-  it("un usuario no lee ni edita auth.users (conductual y por grant)", async () => {
+  it("un usuario no lee ni edita auth.users (permiso de tabla)", async () => {
     await assume(c, { as: "user", uid: w.users.viewer });
     const select = await attempt(c, "select id from auth.users");
     expect(select.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
