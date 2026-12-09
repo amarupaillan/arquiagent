@@ -2,13 +2,13 @@ import type { Dimension, Ref } from "@arquiagent/ops-schema";
 import { Dimension as DimensionSchema } from "@arquiagent/ops-schema";
 
 import type { Doc } from "./doc.ts";
-import { hasId, nextId } from "./doc.ts";
+import { allocId, hasId } from "./doc.ts";
 import { fail } from "./errors.ts";
 import type { Point } from "./geometry.ts";
 import { add, dist, EPS, scale, sub, unit } from "./geometry.ts";
 import { DEFAULT_DIMENSION_OFFSET_MM } from "./defaults.ts";
 import { requireEquipment, requireWall, resolveRef } from "./refs.ts";
-import { type Ctx, omitUndefined, parseEntity } from "./shared.ts";
+import { type Ctx, omitUndefined, parseEntity, round } from "./shared.ts";
 import { moveEndpoint } from "./walls.ts";
 
 export function dimensionAdd(
@@ -16,7 +16,7 @@ export function dimensionAdd(
   op: { id?: string; from: Ref; to: Ref; offset?: number; value_override?: number },
 ): void {
   const { doc } = ctx;
-  const id = op.id ?? nextId("d", doc.dimensions);
+  const id = op.id ?? allocId(doc, "d", doc.dimensions);
   if (hasId(doc.dimensions, id)) {
     throw fail("ID_EXISTS", `Ya existe una cota con id "${id}".`);
   }
@@ -75,6 +75,16 @@ export function dimensionSet(
     const half = (value - current) / 2;
     moveRef(ctx, dimension.from_ref, sub(pf, scale(direction, half)));
     moveRef(ctx, dimension.to_ref, add(pt, scale(direction, half)));
+  }
+
+  // Postcondición: si los extremos estaban unidos, arrastrar uno arrastra al otro
+  // y la cota no cierra. Se comprueba la distancia real tras mover.
+  const achieved = dist(resolveRef(doc, dimension.from_ref), resolveRef(doc, dimension.to_ref));
+  if (Math.abs(achieved - value) > EPS) {
+    throw fail(
+      "DIM_CANNOT_CLOSE",
+      `La cota "${id}" no puede quedar en ${round(value)} mm: quedaría en ${round(achieved)} mm, porque sus extremos están unidos (a menos de la tolerancia) y se arrastran juntos.`,
+    );
   }
 }
 

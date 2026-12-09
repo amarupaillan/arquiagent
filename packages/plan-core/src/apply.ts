@@ -7,7 +7,7 @@ import {
 } from "@arquiagent/ops-schema";
 
 import { DEFAULT_EQUIPMENT_FOOTPRINT_MM, DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
-import { cloneDoc, type Doc, hasId, nextId } from "./doc.ts";
+import { allocId, cloneDoc, type Doc, hasId } from "./doc.ts";
 import { dimensionAdd, dimensionDelete, dimensionSet } from "./dimensions.ts";
 import { fail, ok, PlanFailure, type PlanError, type Result } from "./errors.ts";
 import { type Point, signedArea } from "./geometry.ts";
@@ -31,7 +31,7 @@ export interface ApplyOptions {
 
 /**
  * Aplica operaciones a un documento. Puro: no muta `doc`. Determinista: mismo
- * documento y mismas operaciones dan el mismo resultado byte a byte.
+ * documento y mismas operaciones dan el mismo resultado (serialización canónica).
  *
  * Atómico: si una operación falla, todo el lote falla y se devuelve el error
  * con el índice de la operación. Nunca lanza por una regla de negocio.
@@ -94,7 +94,7 @@ function applyOne(ctx: Ctx, op: Op): void {
     case "opening.delete":
       return openingDelete(ctx, op.id);
     case "soffit.add": {
-      const id = op.id ?? nextId("s", doc.soffits);
+      const id = op.id ?? allocId(doc, "s", doc.soffits);
       if (hasId(doc.soffits, id)) throw fail("ID_EXISTS", `Ya existe una cenefa con id "${id}".`);
       const polygon: Point[] = op.polygon.map((p) => ({ x: p.x, y: p.y }));
       if (Math.abs(signedArea(polygon)) < 1) {
@@ -115,7 +115,7 @@ function applyOne(ctx: Ctx, op: Op): void {
       delete doc.soffits[op.id];
       return;
     case "equipment.place": {
-      const id = op.id ?? nextId("e", doc.equipment);
+      const id = op.id ?? allocId(doc, "e", doc.equipment);
       if (hasId(doc.equipment, id)) throw fail("ID_EXISTS", `Ya existe un equipo con id "${id}".`);
       doc.equipment[id] = parseEntity(
         EquipmentSchema,
@@ -161,7 +161,7 @@ function applyOne(ctx: Ctx, op: Op): void {
     case "dim.delete":
       return dimensionDelete(ctx, op.id);
     case "note.add": {
-      const id = op.id ?? nextId("n", doc.notes);
+      const id = op.id ?? allocId(doc, "n", doc.notes);
       if (hasId(doc.notes, id)) throw fail("ID_EXISTS", `Ya existe una nota con id "${id}".`);
       doc.notes[id] = parseEntity(
         NoteSchema,

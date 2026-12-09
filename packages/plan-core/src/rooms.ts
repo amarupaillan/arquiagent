@@ -1,10 +1,11 @@
 import { DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
 import type { Doc } from "./doc.ts";
 import { sortedIds } from "./doc.ts";
-import { dist, type Point, signedArea, EPS } from "./geometry.ts";
+import { dist, EPS, type Point, signedArea } from "./geometry.ts";
+import { compareText } from "./shared.ts";
 
 export interface DetectedRoom {
-  /** Id derivado (`R1`, `R2`…). No se guarda en el documento. */
+  /** Id derivado de sus muros de contorno (`R:w1|w2|…`). No se guarda en el documento. */
   id: string;
   name: string;
   boundary_wall_ids: string[];
@@ -24,8 +25,11 @@ export interface DetectRoomsOptions {
  * Detecta recintos como caras del grafo planar de los muros (nodos = extremos,
  * aristas = muros). Función pura, no guarda nada en el documento.
  *
- * Limitaciones de W10: no resuelve uniones en T (un muro que termina sobre
- * otro no crea nodo); esos recintos no se cierran. El área es al eje.
+ * Muros `demolish` no forman contorno (van a desaparecer, igual que en `validate`).
+ * Limitaciones de W10: no resuelve uniones en T (un muro que termina sobre el
+ * centro de otro no crea nodo; el recinto no se divide ni se cierra). El área
+ * es al eje de los muros. El id (`R:w1|w4|…`) sale de los muros del contorno,
+ * no del orden de cálculo.
  */
 export function detectRooms(doc: Doc, options: DetectRoomsOptions = {}): DetectedRoom[] {
   const tol = options.snapToleranceMm ?? DEFAULT_SNAP_TOLERANCE_MM;
@@ -53,7 +57,7 @@ export function detectRooms(doc: Doc, options: DetectRoomsOptions = {}): Detecte
   const halfDest: number[] = [];
   for (const id of sortedIds(doc.walls)) {
     const wall = doc.walls[id];
-    if (wall === undefined) continue;
+    if (wall === undefined || wall.kind === "demolish") continue;
     const u = nodeOf(wall.a);
     const v = nodeOf(wall.b);
     if (u === v) continue;
@@ -118,10 +122,10 @@ export function detectRooms(doc: Doc, options: DetectRoomsOptions = {}): Detecte
     });
   }
 
-  rooms.sort((x, y) => x.boundary_wall_ids.join("|").localeCompare(y.boundary_wall_ids.join("|")));
+  rooms.sort((x, y) => compareText(x.boundary_wall_ids.join("|"), y.boundary_wall_ids.join("|")));
   return rooms.map((room, index) => ({
     ...room,
-    id: `R${index + 1}`,
+    id: `R:${room.boundary_wall_ids.join("|")}`,
     name: `Recinto ${index + 1}`,
   }));
 }

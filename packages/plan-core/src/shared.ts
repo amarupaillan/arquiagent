@@ -44,5 +44,12 @@ export function omitUndefined<T extends object>(value: T): T {
   return out as T;
 }
 
+/** Comparador de texto por código de carácter (determinista, sin locale). */
+export function compareText(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 /** Redondeo para mensajes (0,01 mm). */
 export const round = (value: number): number => Math.round(value * 100) / 100;

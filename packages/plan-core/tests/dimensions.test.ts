@@ -101,6 +101,22 @@ describe("dim.set", () => {
     expect(doc.walls.w2?.a).toEqual(pt(3400, 0));
   });
 
+  it("con extremos unidos no finge cumplir la distancia: DIM_CANNOT_CLOSE", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(3000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(3005, 0), b: pt(3005, 2000), thickness: 150 },
+      {
+        op: "dim.add",
+        id: "d1",
+        from: wallEnd("w1", "b"),
+        to: wallEnd("w2", "a"),
+      },
+    ]);
+    expect(errorOf([{ op: "dim.set", id: "d1", value: 1000, anchor: "from" }], doc).code).toBe(
+      "DIM_CANNOT_CLOSE",
+    );
+  });
+
   it("mueve un equipo referenciado por su centro", () => {
     const doc = build([
       { op: "equipment.place", id: "e1", label: "A", position: pt(0, 0), rotation: 0 },

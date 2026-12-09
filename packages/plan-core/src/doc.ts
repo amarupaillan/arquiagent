@@ -23,6 +23,12 @@ export interface Doc {
   dimensions: Record<string, Dimension>;
   notes: Record<string, Note>;
   underlays: Record<string, Underlay>;
+  /**
+   * Contador monótono por prefijo de id (`w`, `o`, `s`, `e`, `d`, `n`). Se
+   * avanza al crear sin `id` y nunca retrocede: un id borrado no se reutiliza.
+   * No es una entidad: `invert` no lo restaura (ver `canonicalEntities`).
+   */
+  seq: Record<string, number>;
 }
 
 export const emptyDoc = (): Doc => ({
@@ -33,6 +39,7 @@ export const emptyDoc = (): Doc => ({
   dimensions: {},
   notes: {},
   underlays: {},
+  seq: {},
 });
 
 /** Copia profunda. `apply` trabaja sobre una copia: la entrada nunca cambia. */
@@ -66,6 +73,25 @@ function canonicalize(value: unknown): unknown {
 
 export const docsEqual = (a: Doc, b: Doc): boolean => canonicalJson(a) === canonicalJson(b);
 
+/** Las siete colecciones de entidades, sin el contador de ids. */
+export function entitiesOf(doc: Doc): Omit<Doc, "seq"> {
+  return {
+    walls: doc.walls,
+    openings: doc.openings,
+    soffits: doc.soffits,
+    equipment: doc.equipment,
+    dimensions: doc.dimensions,
+    notes: doc.notes,
+    underlays: doc.underlays,
+  };
+}
+
+/**
+ * Equivalencia canónica de entidades: claves ordenadas, sin el contador `seq`.
+ * Es la comparación que usan `invert` y sus tests (ver packages/plan-core/README.md).
+ */
+export const canonicalEntities = (doc: Doc): string => canonicalJson(entitiesOf(doc));
+
 export const hasId = <T>(record: Record<string, T>, id: string): boolean =>
   Object.hasOwn(record, id);
 
@@ -73,11 +99,13 @@ export const hasId = <T>(record: Record<string, T>, id: string): boolean =>
 export const sortedIds = <T>(record: Record<string, T>): string[] => Object.keys(record).sort();
 
 /**
- * Siguiente id libre con prefijo, por número máximo + 1. Determinista y sin
- * contador oculto en el documento. Ej.: `w1`, `w2` → `w3`.
+ * Asigna un id nuevo con prefijo. Usa el contador monótono `doc.seq[prefix]`,
+ * que nunca retrocede, así que un id borrado no vuelve a usarse (CONTEXT.md:
+ * ID estable). Si hay ids explícitos con ese prefijo por encima del contador,
+ * se salta por encima de ellos. Muta `doc` (siempre el documento de trabajo).
  */
-export function nextId<T>(prefix: string, record: Record<string, T>): string {
-  let max = 0;
+export function allocId<T>(doc: Doc, prefix: string, record: Record<string, T>): string {
+  let max = doc.seq[prefix] ?? 0;
   const pattern = new RegExp(`^${prefix}(\\d+)$`);
   for (const id of Object.keys(record)) {
     const match = pattern.exec(id);
@@ -85,5 +113,7 @@ export function nextId<T>(prefix: string, record: Record<string, T>): string {
       max = Math.max(max, Number(match[1]));
     }
   }
-  return `${prefix}${max + 1}`;
+  const next = max + 1;
+  doc.seq[prefix] = next;
+  return `${prefix}${next}`;
 }

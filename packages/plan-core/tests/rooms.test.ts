@@ -63,9 +63,9 @@ describe("detectRooms", () => {
     expect(rooms[0]?.area_mm2).toBeCloseTo(12_000_000, 3);
   });
 
-  it("asigna ids y nombres derivados (R1, Recinto 1) sin guardarlos en el documento", () => {
+  it("deriva el id de los muros del contorno y el nombre por orden, sin guardarlos", () => {
     const rooms = detectRooms(squareDoc());
-    expect(rooms[0]).toMatchObject({ id: "R1", name: "Recinto 1" });
+    expect(rooms[0]).toMatchObject({ id: "R:w1|w2|w3|w4", name: "Recinto 1" });
     expect(emptyDoc().walls).toEqual({});
   });
 
@@ -74,6 +74,26 @@ describe("detectRooms", () => {
     const before = JSON.stringify(doc);
     detectRooms(doc);
     expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("un muro demolish no forma contorno: sin él no hay recinto", () => {
+    const doc = squareDoc();
+    const demolished = build([{ op: "wall.mark_demolish", id: "w1" }], doc);
+    expect(detectRooms(demolished)).toEqual([]);
+  });
+
+  it("LIMITACIÓN W10 (2026-12-09): un muro que termina en T no divide el recinto ni se cierra", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(3000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(3000, 0), b: pt(3000, 3000), thickness: 150 },
+      { op: "wall.add", id: "w3", a: pt(3000, 3000), b: pt(0, 3000), thickness: 150 },
+      { op: "wall.add", id: "w4", a: pt(0, 3000), b: pt(0, 0), thickness: 150 },
+      // Divisor que termina en el centro de w1 y w3: no crea nodo, así que no divide.
+      { op: "wall.add", id: "w5", a: pt(1500, 0), b: pt(1500, 3000), thickness: 150 },
+    ]);
+    const rooms = detectRooms(doc);
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0]?.area_mm2).toBeCloseTo(9_000_000, 3);
   });
 
   it("un documento vacío no tiene recintos", () => {

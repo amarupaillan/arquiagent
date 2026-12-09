@@ -2,7 +2,7 @@ import type { Op, Opening, OpeningPatch, Pt, Wall, WallPatch } from "@arquiagent
 import { Opening as OpeningSchema, Wall as WallSchema } from "@arquiagent/ops-schema";
 
 import type { Doc } from "./doc.ts";
-import { hasId, nextId, sortedIds } from "./doc.ts";
+import { allocId, hasId, sortedIds } from "./doc.ts";
 import { fail } from "./errors.ts";
 import type { Point } from "./geometry.ts";
 import { add, copyPt, dist, EPS, wallLength } from "./geometry.ts";
@@ -96,7 +96,7 @@ function overlaps(first: Opening, second: Opening): boolean {
 
 export function wallAdd(ctx: Ctx, op: Extract<Op, { op: "wall.add" }>): void {
   const { doc, tol } = ctx;
-  const id = op.id ?? nextId("w", doc.walls);
+  const id = op.id ?? allocId(ctx.doc, "w", doc.walls);
   if (hasId(doc.walls, id)) {
     throw fail("ID_EXISTS", `Ya existe un muro con id "${id}".`);
   }
@@ -126,7 +126,16 @@ export function wallAdd(ctx: Ctx, op: Extract<Op, { op: "wall.add" }>): void {
 export function wallDelete(ctx: Ctx, id: string): void {
   const { doc } = ctx;
   requireWall(doc, id);
-  const users = dimensionsReferencing(doc, (ref) => ref.kind === "wall_end" && ref.wall_id === id);
+  // Vanos del muro: una cota que use uno de sus bordes también impide borrar el muro.
+  const wallOpenings = sortedIds(doc.openings).filter(
+    (openingId) => doc.openings[openingId]?.wall_id === id,
+  );
+  const users = dimensionsReferencing(
+    doc,
+    (ref) =>
+      (ref.kind === "wall_end" && ref.wall_id === id) ||
+      (ref.kind === "opening_edge" && wallOpenings.includes(ref.opening_id)),
+  );
   if (users.length > 0) {
     throw fail(
       "REF_IN_USE",
@@ -154,6 +163,9 @@ export function wallMarkDemolish(ctx: Ctx, id: string): void {
 export function wallMove(ctx: Ctx, id: string, delta: Point): void {
   const { doc, tol } = ctx;
   const wall = requireWall(doc, id);
+  // Un desplazamiento nulo no mueve nada: sin este retorno, la unión colapsaría
+  // extremos de muros vecinos que están a menos de la tolerancia.
+  if (delta.x === 0 && delta.y === 0) return;
   const oldA = copyPt(wall.a);
   const oldB = copyPt(wall.b);
 
@@ -228,7 +240,7 @@ export function moveEndpoint(ctx: Ctx, wallId: string, end: WallEndName, target:
 
 export function openingAdd(ctx: Ctx, op: Extract<Op, { op: "opening.add" }>): void {
   const { doc } = ctx;
-  const id = op.id ?? nextId("o", doc.openings);
+  const id = op.id ?? allocId(ctx.doc, "o", doc.openings);
   if (hasId(doc.openings, id)) {
     throw fail("ID_EXISTS", `Ya existe un vano con id "${id}".`);
   }

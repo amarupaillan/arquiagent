@@ -1,10 +1,13 @@
 import type { Op } from "@arquiagent/ops-schema";
 import { describe, expect, it } from "vitest";
 
-import { apply, canonicalJson, type Doc, emptyDoc, invert } from "../src/index.ts";
+import { apply, canonicalEntities, type Doc, emptyDoc, invert } from "../src/index.ts";
 import { build, corridorDoc, pt, squareDoc } from "./helpers.ts";
 
-/** Comprueba apply(apply(doc, ops), invert(doc, ops)) == doc, byte a byte. */
+/**
+ * Comprueba apply(apply(doc, ops), invert(doc, ops)) ≡ doc por equivalencia canónica
+ * de entidades (claves ordenadas, sin el contador de ids `seq`).
+ */
 function assertRoundTrip(doc: Doc, ops: Op[]): void {
   const applied = apply(doc, ops);
   if (!applied.ok) throw new Error(`apply falló: ${applied.error.message}`);
@@ -12,7 +15,7 @@ function assertRoundTrip(doc: Doc, ops: Op[]): void {
   if (!inverse.ok) throw new Error(`invert falló: ${inverse.error.message}`);
   const restored = apply(applied.value, inverse.value);
   if (!restored.ok) throw new Error(`la inversa no se aplica: ${restored.error.message}`);
-  expect(canonicalJson(restored.value)).toBe(canonicalJson(doc));
+  expect(canonicalEntities(restored.value)).toBe(canonicalEntities(doc));
 }
 
 const wallDoc = () =>

@@ -16,7 +16,8 @@ import type { Result } from "./errors.ts";
  *
  * Una entidad se conserva si es idéntica en ambos estados y todo lo que
  * referencia (vano → muro; cota → muros/vanos/equipos) también se conserva.
- * Por eso `apply(apply(doc, ops), invert(doc, ops)) == doc` byte a byte.
+ * Por eso `apply(apply(doc, ops), invert(doc, ops))` es equivalente canónicamente a `doc`
+ * (entidades con claves ordenadas, sin el contador `seq`).
  *
  * Devuelve error si `ops` no se pueden aplicar sobre `before`.
  */

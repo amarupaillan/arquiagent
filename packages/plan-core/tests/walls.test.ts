@@ -144,6 +144,23 @@ describe("wall.delete", () => {
   });
 });
 
+describe("wall.delete con cotas sobre vanos", () => {
+  it("rechaza borrar un muro si una cota usa un borde de uno de sus vanos (no deja cotas colgando)", () => {
+    const withDim = build(
+      [
+        {
+          op: "dim.add",
+          id: "d1",
+          from: { kind: "opening_edge", opening_id: "o1", edge: "start" },
+          to: { kind: "point", at: pt(0, 0) },
+        },
+      ],
+      corridorDoc(),
+    );
+    expect(errorOf([{ op: "wall.delete", id: "w1" }], withDim).code).toBe("REF_IN_USE");
+  });
+});
+
 describe("wall.mark_demolish", () => {
   it("marca el muro como demolish", () => {
     expect(build([{ op: "wall.mark_demolish", id: "w1" }], base()).walls.w1?.kind).toBe("demolish");
@@ -222,7 +239,26 @@ describe("wall.move", () => {
     expect(doc.walls.w2?.b).toEqual(pt(4005, -990));
   });
 
-  it("un movimiento de cero es idempotente", () => {
+  it("un desplazamiento de cero no colapsa extremos de muros vecinos a menos de 20 mm", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(10, 0), b: pt(10, 3000), thickness: 150 },
+    ]);
+    const moved = build([{ op: "wall.move", id: "w1", delta: { x: 0, y: 0 } }], doc);
+    expect(moved.walls.w2?.a).toEqual(pt(10, 0));
+    expect(moved).toEqual(doc);
+  });
+
+  it("un desplazamiento que deja un extremo a 15 mm de otro lo une exactamente", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(4000, 1000), b: pt(4000, 3000), thickness: 150 },
+    ]);
+    const moved = build([{ op: "wall.move", id: "w2", delta: { x: -2, y: -985 } }], doc);
+    expect(moved.walls.w2?.a).toEqual(pt(4000, 0));
+  });
+
+  it("un movimiento de cero tras una unión no cambia el documento", () => {
     const once = build([{ op: "wall.move", id: "w1", delta: { x: 0, y: 0 } }], corridorDoc());
     const twice = build([{ op: "wall.move", id: "w1", delta: { x: 0, y: 0 } }], once);
     expect(twice).toEqual(once);

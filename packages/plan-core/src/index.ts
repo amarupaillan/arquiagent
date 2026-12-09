@@ -1,5 +1,14 @@
 export { apply, type ApplyOptions } from "./apply.ts";
-export { canonicalJson, cloneDoc, docsEqual, emptyDoc, nextId, type Doc } from "./doc.ts";
+export {
+  allocId,
+  canonicalEntities,
+  canonicalJson,
+  cloneDoc,
+  docsEqual,
+  type Doc,
+  emptyDoc,
+  entitiesOf,
+} from "./doc.ts";
 export {
   DEFAULT_DIMENSION_OFFSET_MM,
   DEFAULT_MIN_AISLE_MM,

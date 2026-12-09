@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalJson, docsEqual, emptyDoc, nextId } from "../src/index.ts";
+import { allocId, canonicalJson, docsEqual, emptyDoc } from "../src/index.ts";
 import { corridorDoc } from "./helpers.ts";
 
 describe("canonicalJson", () => {
@@ -24,23 +24,35 @@ describe("canonicalJson", () => {
   });
 });
 
-describe("nextId", () => {
+describe("allocId", () => {
   it("devuelve prefijo1 en una colección vacía", () => {
-    expect(nextId("w", {})).toBe("w1");
+    expect(allocId(emptyDoc(), "w", {})).toBe("w1");
   });
 
-  it("toma el máximo numérico + 1, ignorando ids de otro formato", () => {
-    expect(nextId("w", { w1: {}, w7: {}, wa: {} })).toBe("w8");
+  it("avanza un contador monótono: nunca reutiliza un id", () => {
+    const doc = emptyDoc();
+    expect(allocId(doc, "w", {})).toBe("w1");
+    expect(allocId(doc, "w", {})).toBe("w2");
+    expect(allocId(doc, "w", { w1: {} })).toBe("w3");
+  });
+
+  it("salta por encima de ids explícitos con el mismo prefijo", () => {
+    expect(allocId(emptyDoc(), "w", { w9: {} })).toBe("w10");
+  });
+
+  it("ignora ids de otro formato o prefijo", () => {
+    expect(allocId(emptyDoc(), "w", { wa: {}, ow3: {} })).toBe("w1");
   });
 });
 
 describe("emptyDoc", () => {
-  it("tiene las siete colecciones vacías", () => {
+  it("tiene las siete colecciones vacías y el contador de ids", () => {
     expect(Object.keys(emptyDoc()).sort()).toEqual([
       "dimensions",
       "equipment",
       "notes",
       "openings",
+      "seq",
       "soffits",
       "underlays",
       "walls",

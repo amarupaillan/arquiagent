@@ -48,14 +48,14 @@ describe("equipment.place", () => {
     ).toBe("ID_EXISTS");
   });
 
-  it("asigna máximo + 1 también tras borrar el último (id determinista)", () => {
+  it("no reutiliza el id de un equipo borrado (ID estable)", () => {
     const doc = build([
       { op: "equipment.place", label: "A", position: pt(0, 0), rotation: 0 },
       { op: "equipment.place", label: "B", position: pt(2000, 0), rotation: 0 },
       { op: "equipment.remove", id: "e2" },
       { op: "equipment.place", label: "C", position: pt(4000, 0), rotation: 0 },
     ]);
-    expect(Object.keys(doc.equipment).sort()).toEqual(["e1", "e2"]);
+    expect(Object.keys(doc.equipment).sort()).toEqual(["e1", "e3"]);
   });
 });
 

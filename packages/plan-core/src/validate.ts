@@ -13,6 +13,7 @@ import {
 } from "./geometry.ts";
 import { resolveRef } from "./refs.ts";
 import { PlanFailure } from "./errors.ts";
+import { compareText } from "./shared.ts";
 
 export type WarningCode =
   | "OPENING_OUT_OF_WALL"
@@ -186,9 +187,7 @@ export function validate(doc: Doc, options: ValidateOptions = {}): ValidationWar
   }
 
   return warnings.sort((x, y) =>
-    x.code === y.code
-      ? x.ids.join("|").localeCompare(y.ids.join("|"))
-      : x.code.localeCompare(y.code),
+    x.code === y.code ? compareText(x.ids.join("|"), y.ids.join("|")) : compareText(x.code, y.code),
   );
 }
 
