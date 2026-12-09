@@ -95,7 +95,10 @@ class AgentService:
         try:
             with self._connect() as conn:
                 _audit(conn, _agent_org(conn), self._agent, name, args, summary)
-        except (psycopg.Error, ToolRejected):
+        except ToolRejected:
+            # Login sin organización: el mensaje de _agent_org es el que corresponde.
+            raise
+        except psycopg.Error:
             log.error("no se pudo registrar en agent_action_log la llamada %s", name)
             raise ToolRejected("no se pudo registrar la llamada; no se ejecutó nada") from None
 

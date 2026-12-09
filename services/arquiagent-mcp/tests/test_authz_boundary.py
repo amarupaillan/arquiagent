@@ -276,3 +276,15 @@ def test_unexpected_exception_is_audited_and_hidden_from_agent() -> None:
         svc.call("cost.summary", {})
     assert "secreto" not in str(info.value)
     assert _audit_summaries(stub) == ["error: internal"]
+
+
+class _NoOrgConn(_StubConn):
+    def fetchone(self) -> dict[str, Any]:
+        return {"org_id": None}
+
+
+def test_unbound_login_is_refused_with_its_own_message() -> None:
+    """Sin organización no hay org_id para auditar: se rechaza y se dice por qué."""
+    svc = AgentService(agent="arquiagent-qa", connect=lambda: _NoOrgConn())  # type: ignore[arg-type,return-value]
+    with pytest.raises(ToolRejected, match="organización"):
+        svc.call("cost.summary", {})
