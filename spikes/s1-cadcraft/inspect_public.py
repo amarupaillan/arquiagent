@@ -60,7 +60,7 @@ PUBLIC_SOURCES: list[dict[str, str]] = [
 
 
 def git_blob_sha1(data: bytes) -> str:
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()  # noqa: S324 - identificador de git
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()  # noqa: S324 - identificador de git  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
 
 
 def download(cache_dir: Path, reuse: bool = False) -> list[dict[str, Any]]:
