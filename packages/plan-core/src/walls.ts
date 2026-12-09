@@ -1,0 +1,279 @@
+import type { Op, Opening, OpeningPatch, Pt, Wall, WallPatch } from "@arquiagent/ops-schema";
+import { Opening as OpeningSchema, Wall as WallSchema } from "@arquiagent/ops-schema";
+
+import type { Doc } from "./doc.ts";
+import { hasId, nextId, sortedIds } from "./doc.ts";
+import { fail } from "./errors.ts";
+import type { Point } from "./geometry.ts";
+import { add, copyPt, dist, EPS, wallLength } from "./geometry.ts";
+import { dimensionsReferencing, requireOpening, requireWall } from "./refs.ts";
+import { type Ctx, omitUndefined, parseEntity, round } from "./shared.ts";
+
+export type WallEndName = "a" | "b";
+
+interface EndpointRef {
+  readonly wallId: string;
+  readonly end: WallEndName;
+  readonly pt: Point;
+}
+
+/** Extremos de todos los muros, en orden determinista (id, luego a antes que b). */
+export function endpointList(
+  doc: Doc,
+  exclude?: (wallId: string, end: WallEndName) => boolean,
+): EndpointRef[] {
+  const out: EndpointRef[] = [];
+  for (const wallId of sortedIds(doc.walls)) {
+    const wall = doc.walls[wallId];
+    if (wall === undefined) continue;
+    for (const end of ["a", "b"] as const) {
+      if (exclude?.(wallId, end)) continue;
+      out.push({ wallId, end, pt: copyPt(wall[end]) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Unión de extremos: devuelve el candidato más cercano dentro de `tol`
+ * (empate: el primero de la lista) o una copia de `p` si no hay ninguno.
+ */
+export function snapPoint(p: Point, candidates: readonly EndpointRef[], tol: number): Pt {
+  let best: Point | undefined;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const candidate of candidates) {
+    const d = dist(p, candidate.pt);
+    if (d <= tol && d < bestDistance) {
+      best = candidate.pt;
+      bestDistance = d;
+    }
+  }
+  return copyPt(best ?? p);
+}
+
+/**
+ * Comprueba un muro y sus vanos: largo positivo, vanos dentro del muro y sin
+ * solaparse. Lanza el error correspondiente.
+ */
+export function checkWall(doc: Doc, wallId: string): void {
+  const wall = requireWall(doc, wallId);
+  const length = wallLength(wall);
+  if (length < EPS) {
+    throw fail("ZERO_LENGTH", `El muro "${wallId}" quedaría de largo cero.`);
+  }
+  const openings = sortedIds(doc.openings)
+    .map((id) => doc.openings[id])
+    .filter((opening): opening is Opening => opening !== undefined && opening.wall_id === wallId);
+  for (const opening of openings) {
+    if (opening.offset + opening.width > length + EPS) {
+      throw fail(
+        "OPENING_OUT_OF_WALL",
+        `El vano "${opening.id}" (desde ${opening.offset} mm, ancho ${opening.width} mm) sale del muro "${wallId}" (largo ${round(length)} mm).`,
+      );
+    }
+  }
+  for (let i = 0; i < openings.length; i += 1) {
+    for (let j = i + 1; j < openings.length; j += 1) {
+      const first = openings[i];
+      const second = openings[j];
+      if (first === undefined || second === undefined) continue;
+      if (overlaps(first, second)) {
+        throw fail(
+          "OPENING_OVERLAP",
+          `Los vanos "${first.id}" y "${second.id}" se solapan en el muro "${wallId}".`,
+        );
+      }
+    }
+  }
+}
+
+function overlaps(first: Opening, second: Opening): boolean {
+  return (
+    first.offset < second.offset + second.width - EPS &&
+    second.offset < first.offset + first.width - EPS
+  );
+}
+
+export function wallAdd(ctx: Ctx, op: Extract<Op, { op: "wall.add" }>): void {
+  const { doc, tol } = ctx;
+  const id = op.id ?? nextId("w", doc.walls);
+  if (hasId(doc.walls, id)) {
+    throw fail("ID_EXISTS", `Ya existe un muro con id "${id}".`);
+  }
+  // Con id explícito es una restauración exacta: no se aplica unión (ver README).
+  const snap = op.id === undefined;
+  const candidates = snap ? endpointList(doc) : [];
+  const wall: Wall = parseEntity(
+    WallSchema,
+    {
+      id,
+      a: snapPoint(op.a, candidates, tol),
+      b: snapPoint(op.b, candidates, tol),
+      thickness: op.thickness,
+      kind: op.kind ?? "new",
+    },
+    "muro",
+  );
+  if (wallLength(wall) < EPS) {
+    throw fail(
+      "ZERO_LENGTH",
+      "El muro quedaría de largo cero: ambos extremos se unen al mismo punto.",
+    );
+  }
+  doc.walls[id] = wall;
+}
+
+export function wallDelete(ctx: Ctx, id: string): void {
+  const { doc } = ctx;
+  requireWall(doc, id);
+  const users = dimensionsReferencing(doc, (ref) => ref.kind === "wall_end" && ref.wall_id === id);
+  if (users.length > 0) {
+    throw fail(
+      "REF_IN_USE",
+      `No se puede borrar el muro "${id}": lo usan las cotas ${users.join(", ")}.`,
+    );
+  }
+  for (const openingId of sortedIds(doc.openings)) {
+    if (doc.openings[openingId]?.wall_id === id) {
+      delete doc.openings[openingId];
+    }
+  }
+  delete doc.walls[id];
+}
+
+export function wallMarkDemolish(ctx: Ctx, id: string): void {
+  const wall = requireWall(ctx.doc, id);
+  wall.kind = "demolish";
+}
+
+/**
+ * Mueve un muro. Sus vanos viajan (son relativos a `a`). Los extremos de otros
+ * muros que coinciden con sus extremos originales (dentro de la tolerancia)
+ * se mueven con él. Los nuevos extremos se unen a extremos ajenos cercanos.
+ */
+export function wallMove(ctx: Ctx, id: string, delta: Point): void {
+  const { doc, tol } = ctx;
+  const wall = requireWall(doc, id);
+  const oldA = copyPt(wall.a);
+  const oldB = copyPt(wall.b);
+
+  const links: Array<{ wallId: string; end: WallEndName; target: WallEndName }> = [];
+  for (const otherId of sortedIds(doc.walls)) {
+    if (otherId === id) continue;
+    const other = requireWall(doc, otherId);
+    for (const end of ["a", "b"] as const) {
+      const da = dist(other[end], oldA);
+      const db = dist(other[end], oldB);
+      if (Math.min(da, db) <= tol) {
+        links.push({ wallId: otherId, end, target: da <= db ? "a" : "b" });
+      }
+    }
+  }
+
+  const linked = new Set(links.map((link) => `${link.wallId}:${link.end}`));
+  const candidates = endpointList(
+    doc,
+    (wallId, end) => wallId === id || linked.has(`${wallId}:${end}`),
+  );
+  const newA = snapPoint(add(oldA, delta), candidates, tol);
+  const newB = snapPoint(add(oldB, delta), candidates, tol);
+
+  wall.a = newA;
+  wall.b = newB;
+  for (const link of links) {
+    requireWall(doc, link.wallId)[link.end] = copyPt(link.target === "a" ? newA : newB);
+  }
+
+  checkWall(doc, id);
+  for (const wallId of new Set(links.map((link) => link.wallId))) {
+    checkWall(doc, wallId);
+  }
+}
+
+export function wallSet(ctx: Ctx, id: string, patch: WallPatch): void {
+  const { doc } = ctx;
+  const current = requireWall(doc, id);
+  const next: Wall = parseEntity(WallSchema, { ...current, ...omitUndefined(patch), id }, "muro");
+  doc.walls[id] = next;
+  checkWall(doc, id);
+}
+
+/**
+ * Mueve un extremo de un muro a `target`. Lo usa `dim.set`. Arrastra los
+ * extremos de otros muros que coincidían con el extremo original.
+ */
+export function moveEndpoint(ctx: Ctx, wallId: string, end: WallEndName, target: Point): void {
+  const { doc, tol } = ctx;
+  const wall = requireWall(doc, wallId);
+  const old = copyPt(wall[end]);
+  const linked: Array<{ wallId: string; end: WallEndName }> = [];
+  for (const otherId of sortedIds(doc.walls)) {
+    if (otherId === wallId) continue;
+    const other = requireWall(doc, otherId);
+    for (const otherEnd of ["a", "b"] as const) {
+      if (dist(other[otherEnd], old) <= tol) {
+        linked.push({ wallId: otherId, end: otherEnd });
+      }
+    }
+  }
+  wall[end] = copyPt(target);
+  for (const link of linked) {
+    requireWall(doc, link.wallId)[link.end] = copyPt(target);
+  }
+  checkWall(doc, wallId);
+  for (const otherId of new Set(linked.map((link) => link.wallId))) {
+    checkWall(doc, otherId);
+  }
+}
+
+export function openingAdd(ctx: Ctx, op: Extract<Op, { op: "opening.add" }>): void {
+  const { doc } = ctx;
+  const id = op.id ?? nextId("o", doc.openings);
+  if (hasId(doc.openings, id)) {
+    throw fail("ID_EXISTS", `Ya existe un vano con id "${id}".`);
+  }
+  requireWall(doc, op.wall_id);
+  const opening: Opening = parseEntity(
+    OpeningSchema,
+    omitUndefined({
+      id,
+      wall_id: op.wall_id,
+      offset: op.offset,
+      width: op.width,
+      type: op.type,
+      swing: op.swing,
+    }),
+    "vano",
+  );
+  doc.openings[id] = opening;
+  checkWall(doc, op.wall_id);
+}
+
+export function openingSet(ctx: Ctx, id: string, patch: OpeningPatch): void {
+  const { doc } = ctx;
+  const current = requireOpening(doc, id);
+  const next: Opening = parseEntity(
+    OpeningSchema,
+    { ...current, ...omitUndefined(patch), id },
+    "vano",
+  );
+  requireWall(doc, next.wall_id);
+  doc.openings[id] = next;
+  checkWall(doc, next.wall_id);
+}
+
+export function openingDelete(ctx: Ctx, id: string): void {
+  const { doc } = ctx;
+  requireOpening(doc, id);
+  const users = dimensionsReferencing(
+    doc,
+    (ref) => ref.kind === "opening_edge" && ref.opening_id === id,
+  );
+  if (users.length > 0) {
+    throw fail(
+      "REF_IN_USE",
+      `No se puede borrar el vano "${id}": lo usan las cotas ${users.join(", ")}.`,
+    );
+  }
+  delete doc.openings[id];
+}

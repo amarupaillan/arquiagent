@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+
+import { detectRooms, emptyDoc } from "../src/index.ts";
+import { build, pt, squareDoc } from "./helpers.ts";
+
+describe("detectRooms", () => {
+  it("un cuadrado de 3000 mm de lado es un recinto de 9 m²", () => {
+    const rooms = detectRooms(squareDoc(3000));
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0]?.area_mm2).toBeCloseTo(9_000_000, 3);
+    expect(rooms[0]?.area_m2).toBeCloseTo(9, 9);
+  });
+
+  it("devuelve los muros que forman el contorno, ordenados", () => {
+    expect(detectRooms(squareDoc())[0]?.boundary_wall_ids).toEqual(["w1", "w2", "w3", "w4"]);
+  });
+
+  it("el polígono va en sentido antihorario", () => {
+    const polygon = detectRooms(squareDoc())[0]?.polygon ?? [];
+    expect(polygon).toHaveLength(4);
+    const area = polygon.reduce((sum, p, i) => {
+      const q = polygon[(i + 1) % polygon.length];
+      return sum + (p.x * (q?.y ?? 0) - (q?.x ?? 0) * p.y);
+    }, 0);
+    expect(area).toBeGreaterThan(0);
+  });
+
+  it("una cadena abierta no forma recinto", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(3000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(3000, 0), b: pt(3000, 3000), thickness: 150 },
+      { op: "wall.add", id: "w3", a: pt(3000, 3000), b: pt(0, 3000), thickness: 150 },
+    ]);
+    expect(detectRooms(doc)).toEqual([]);
+  });
+
+  it("dos recintos que comparten un muro dan dos caras acotadas", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(3000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(3000, 0), b: pt(3000, 3000), thickness: 150 },
+      { op: "wall.add", id: "w3", a: pt(3000, 3000), b: pt(0, 3000), thickness: 150 },
+      { op: "wall.add", id: "w4", a: pt(0, 3000), b: pt(0, 0), thickness: 150 },
+      { op: "wall.add", id: "w5", a: pt(3000, 0), b: pt(6000, 0), thickness: 150 },
+      { op: "wall.add", id: "w6", a: pt(6000, 0), b: pt(6000, 3000), thickness: 150 },
+      { op: "wall.add", id: "w7", a: pt(6000, 3000), b: pt(3000, 3000), thickness: 150 },
+    ]);
+    const rooms = detectRooms(doc);
+    expect(rooms).toHaveLength(2);
+    expect(rooms.map((r) => r.area_mm2)).toEqual([9_000_000, 9_000_000]);
+  });
+
+  it("un recinto en L tiene el área de la L (no de su rectángulo)", () => {
+    const doc = build([
+      { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 150 },
+      { op: "wall.add", id: "w2", a: pt(4000, 0), b: pt(4000, 2000), thickness: 150 },
+      { op: "wall.add", id: "w3", a: pt(4000, 2000), b: pt(2000, 2000), thickness: 150 },
+      { op: "wall.add", id: "w4", a: pt(2000, 2000), b: pt(2000, 4000), thickness: 150 },
+      { op: "wall.add", id: "w5", a: pt(2000, 4000), b: pt(0, 4000), thickness: 150 },
+      { op: "wall.add", id: "w6", a: pt(0, 4000), b: pt(0, 0), thickness: 150 },
+    ]);
+    const rooms = detectRooms(doc);
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0]?.area_mm2).toBeCloseTo(12_000_000, 3);
+  });
+
+  it("asigna ids y nombres derivados (R1, Recinto 1) sin guardarlos en el documento", () => {
+    const rooms = detectRooms(squareDoc());
+    expect(rooms[0]).toMatchObject({ id: "R1", name: "Recinto 1" });
+    expect(emptyDoc().walls).toEqual({});
+  });
+
+  it("no muta el documento", () => {
+    const doc = squareDoc();
+    const before = JSON.stringify(doc);
+    detectRooms(doc);
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("un documento vacío no tiene recintos", () => {
+    expect(detectRooms(emptyDoc())).toEqual([]);
+  });
+});
