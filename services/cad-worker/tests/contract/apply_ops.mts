@@ -9,8 +9,11 @@ import { readFileSync } from "node:fs";
 import { apply, emptyDoc } from "../../../../packages/plan-core/src/index.ts";
 import { Op } from "../../../../packages/ops-schema/src/index.ts";
 
+// Conserva la estructura del error: un PlanError ({ code, message, opIndex }) se serializa tal cual;
+// una excepción (p. ej. un ZodError) se resume en { name, message }.
 function fail(error: unknown): void {
-  process.stdout.write(JSON.stringify({ ok: false, error: String(error) }));
+  const detail = error instanceof Error ? { name: error.name, message: error.message } : error;
+  process.stdout.write(JSON.stringify({ ok: false, error: detail }));
   process.exitCode = 1;
 }
 

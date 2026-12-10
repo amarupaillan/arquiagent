@@ -117,7 +117,13 @@ def test_apply_rejects_a_proposal_pointing_to_a_missing_wall(
     assert run.returncode == 1, run.stdout
     summary = json.loads(run.stdout.strip().splitlines()[-1])
     assert summary["ok"] is False
-    assert summary.get("error"), summary
+    # El error de `apply` es un PlanError estructurado: no se debe perder code/message/opIndex.
+    error = summary["error"]
+    assert isinstance(error, dict), error
+    assert error["code"] == "NOT_FOUND", error
+    assert "w31-inexistente" in error["message"], error
+    opening_index = [op["op"] for op in ops].index("opening.add")
+    assert error["opIndex"] == opening_index, error
 
 
 def test_apply_reports_invalid_op_as_json_with_exit_code_1(
@@ -129,4 +135,7 @@ def test_apply_reports_invalid_op_as_json_with_exit_code_1(
     run = _run_apply(ops)
     assert run.returncode == 1, run.stderr[-500:]
     summary = json.loads(run.stdout.strip().splitlines()[-1])
-    assert summary["ok"] is False and summary["error"]
+    assert summary["ok"] is False
+    assert isinstance(summary["error"], dict), summary
+    assert summary["error"]["name"] == "ZodError", summary
+    assert "message" in summary["error"], summary
