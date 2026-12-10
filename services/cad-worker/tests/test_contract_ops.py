@@ -117,3 +117,16 @@ def test_apply_rejects_a_proposal_pointing_to_a_missing_wall(
     assert run.returncode == 1, run.stdout
     summary = json.loads(run.stdout.strip().splitlines()[-1])
     assert summary["ok"] is False
+    assert summary.get("error"), summary
+
+
+def test_apply_reports_invalid_op_as_json_with_exit_code_1(
+    tmp_path: Path, plan_core_ready: None
+) -> None:
+    """Una op que no valida con zod debe fallar con JSON y código 1, no con una excepción muda."""
+    ops = _kitchen_ops(tmp_path)
+    ops[0] = {"op": "wall.add", "a": {"x": 0, "y": 0}}  # faltan b y thickness
+    run = _run_apply(ops)
+    assert run.returncode == 1, run.stderr[-500:]
+    summary = json.loads(run.stdout.strip().splitlines()[-1])
+    assert summary["ok"] is False and summary["error"]
