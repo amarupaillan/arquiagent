@@ -60,7 +60,7 @@ Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los mat
 
 ## Contrato del JSON de propuesta (v1)
 
-`contract_version: 1`. Campos: `source`, `page`, `mode` (`vector` | `scan`), `scale` (o `null`), `ops`, `rooms` (fuera de `ops`), `underlay` (solo escaneados), `stats`, `read_notes`, `needs`. El test `tests/contract/kitchen_proposal.v1.json` fija la forma. Cambiar la forma exige versión nueva. `ops` se ajusta a `packages/ops-schema` (ver límites en `propose.py`); `tests/test_contract_ops.py` valida cada op con el modelo Pydantic de `arquiagent_ops` y aplica la propuesta sobre `plan-core` con `tests/contract/apply_ops.mts` (proceso Node aparte; requiere Node ≥ 22.6 y `pnpm install`, si no se omite con motivo). No cambia el contrato ni decide el eje Y.
+`contract_version: 1`. Campos: `source`, `page`, `mode` (`vector` | `scan`), `scale` (o `null`), `ops`, `rooms` (fuera de `ops`), `underlay` (solo escaneados), `stats`, `read_notes`, `needs`. El test `tests/contract/kitchen_proposal.v1.json` fija la forma. Cambiar la forma exige versión nueva. `ops` se ajusta a `packages/ops-schema` (ver límites en `propose.py`); `tests/test_contract_ops.py` valida cada op con el modelo Pydantic de `arquiagent_ops` y aplica la propuesta sobre `plan-core` con `tests/contract/apply_ops.mts` (proceso Node aparte, con control negativo; código de salida 1 si `apply` falla). Requiere Node ≥ 22.6 y `pnpm install`: fuera de CI se omite con motivo; en CI (`CI=true`) la omisión **falla**. El job Python de `ci.yml` instala Node y pnpm con los mismos pins del job Node. No cambia el contrato ni decide el eje Y.
 
 ## Limitaciones (decisiones pendientes)
 
