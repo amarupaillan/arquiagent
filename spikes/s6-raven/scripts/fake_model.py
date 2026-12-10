@@ -128,7 +128,7 @@ def _dump_tools(body: dict[str, Any]) -> str | None:
     if not dump_dir or not body.get("tools"):
         return None
     names = sorted(_tool_names(body))
-    digest = hashlib.sha1("|".join(names).encode()).hexdigest()[:10]
+    digest = hashlib.sha256("|".join(names).encode()).hexdigest()[:10]
     target = Path(dump_dir) / f"tools-{digest}.json"
     if not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
