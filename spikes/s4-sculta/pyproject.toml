@@ -11,6 +11,8 @@ dev = [
 ]
 
 [tool.uv]
+# Cadena de suministro (docs/LEARNINGS.md, D41): no instalar versiones con menos de 7 días.
+exclude-newer = "7 days"
 package = false
 
 [tool.pytest.ini_options]
