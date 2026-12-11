@@ -68,6 +68,8 @@ Cada carpeta tiene un `README.md` que explica su responsabilidad. No crees carpe
 ## Lo que un agente nunca hace
 
 - Aprobar revisiones, publicar entregas, enviar cotizaciones o correos.
+- Hacer merge de un PR. Lo hace el integrador con CI en verde y revisión independiente (`docs/DECISIONS.md` D26).
+- Apilar ramas: un paquete parte de `main` con sus dependencias ya mergeadas (D27).
 - Lanzar renders o GPU fuera del lote aprobado, o sin tope.
 - Usar assets sin licencia registrada.
 - Subir planos de clientes a servicios que no estén listados en `CONTEXT.md`.

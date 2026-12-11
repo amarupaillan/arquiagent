@@ -20,3 +20,13 @@ Formato: `- AAAA-MM-DD · área · qué pasó · regla para la próxima vez`.
 - 2026-12-09 · tests · Las pruebas del spike S4 fallan sin el binario `sculta` (`sculta not found: set SCULTA_BIN…`) · las pruebas que dependen de binarios externos deben **saltarse con motivo** (`pytest.skip`) cuando falta el binario, y el PR debe decir qué no se verificó.
 - 2026-12-09 · proceso · Paquetes que dependen de PR sin mergear se construyeron sobre esas ramas · cuando la dependencia entra a `main`, hacer merge de `main` en tu rama de inmediato y volver a correr todo; no seguir construyendo sobre una versión vieja de la dependencia.
 - 2026-12-09 · proceso · Un mismo PR (#4) tuvo dos resoluciones de conflicto en paralelo · un PR, un solo agente resolviendo a la vez.
+
+## Segunda ronda (2026-12-11: W11, W15, W17, W31)
+
+1. **Las decisiones del dueño ya están tomadas.** Lee `docs/DECISIONS.md` D26–D43 antes de preguntar. No vuelvas a abrir una pregunta que ya tiene respuesta ahí.
+2. **Un PR que espera una decisión no se reintenta en bucle.** Si de verdad falta una decisión nueva, déjala en el PR, responde `PAQUETE_EN_ESPERA` con una línea de motivo y termina. En la primera ronda, tres agentes repitieron 40 turnos sin cambios y gastaron cuota sin avanzar.
+3. **Nada de ramas apiladas (D27).** Un paquete parte de `main` con sus dependencias ya mergeadas. Si tu rama trae código de otro PR que ya entró a `main`, haz merge de `origin/main` antes de seguir.
+4. **Migraciones de Supabase sin `ALTER ROLE`.** Supabase migra con un rol sin superusuario y, desde Postgres 16, `ALTER ROLE ... NOSUPERUSER/NOBYPASSRLS` exige superusuario incluso para quitar el atributo (SQLSTATE 42501). Verifica los atributos con una consulta a `pg_roles` y lanza error si están mal.
+5. **No busques datos reales en internet para validar** (planos, PDF de terceros). Usa casos sintéticos con verdad conocida; la validación real se hace con proyectos del arquitecto (D32).
+6. **Reloj desfasado.** El 2026-12-11 el reloj del Mac de desarrollo estaba ~33 h atrasado respecto de GitHub y PyPI. Antes de diagnosticar un error de `exclude-newer` o de antigüedad mínima, compara `date -u` con la cabecera `Date` de `https://api.github.com`.
+

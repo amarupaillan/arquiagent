@@ -5,8 +5,8 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | Dependencia | Versión / commit | Fecha |
 |---|---|---|
 | CADCraft | v0.21.0 · commit `8c0f7658a3cadea9c9b303bd1cc80b5108328bc6` · `cadcraft-cli` macOS universal, sha256 `d429ec597ecf5f0968c2fcf99b9b8775419aed33ef5f6574cfc362a6c7b1de2a` (zip `18419d96…b202`, verificado con `SHA256SUMS.txt` firmado) | 2026-12-09 (W06) |
-| Sculta | por fijar (W04) | |
-| Blender | por fijar (W05) | |
+| Sculta | commit `739a894047181249f900253cc953dec98a517fd4` (crate `sculta-cli` 0.4.6, GPL-3.0-or-later) | 2026-12-09 |
+| Blender | por fijar (W05). No instalado en S4; candidato Blender 5.3.1 (cask Homebrew, consultado 2026-12-09) | |
 | Raven | por fijar (SETUP paso 3) | |
 | firecrawl-mcp | 3.x | 2026-12-10 |
 | ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1) |
@@ -49,6 +49,14 @@ Fecha de consulta: 2026-12-09 (reloj local). Las versiones se consultaron en el 
 Notas:
 - ESLint 9.39.5 aparece como deprecado en pnpm 12. Se mantiene porque `eslint-config-next@16.5.1` y sus plugins (`eslint-plugin-react`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y`) no aceptan ESLint 10. Revisar al actualizar Next.
 - `actions/setup-python` no se usa: `uv` descarga Python 3.12 según `.python-version`.
+
+## Dependencias del spike S2 (W02)
+
+Fecha de consulta: 2026-12-09. El spike usa las mismas versiones de Next, React, TypeScript, Vitest y ESLint que `apps/web`. Solo agrega esta:
+
+| Dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| perfect-freehand | 1.2.3 | 2026-12-09 | `spikes/s2-ink/package.json` (licencia MIT) |
 
 ## Base de datos y pruebas de permisos (W09)
 
@@ -95,3 +103,20 @@ Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en http
 | claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
 | claude-sonnet-5-5 | 2,00 | 10,00 |
 | claude-opus-5-5 | 4,00 | 20,00 |
+
+## Spike S4 (W04): Sculta y visor three.js
+
+Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejecuta como CLI en proceso separado (GPL-3.0); no se enlaza en nuestro código.
+
+| Dependencia | Versión / commit exacto | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| Sculta (CLI `sculta`) | commit `739a894047181249f900253cc953dec98a517fd4`, crate `sculta-cli` 0.4.6 (el tag `v0.4.6` usa el nombre anterior Forma y es un commit anterior; no se usa) | 2026-12-09 | `spikes/s4-sculta/README.md` (comando `cargo install --locked --git … --rev …`) |
+| Rust / cargo | 1.100.1 (`cargo 1.100.1 (3acc79c0c 2026-11-05)`, Homebrew `rust`) | 2026-12-09 | Entorno local. Se compiló con `cargo install --locked` |
+| three.js | 0.187.0 (publicado 2026-10-30) | 2026-12-09 | `spikes/s4-sculta/viewer/package.json` y `pnpm-lock.yaml` |
+| pnpm (spike viewer) | 12.29.0 | 2026-12-09 | `packageManager` del repo, vía `corepack pnpm@12.29.0` |
+| pytest (spike) | 9.2.0 | 2026-12-09 | `spikes/s4-sculta/pyproject.toml` y `uv.lock` (proyecto propio, no miembro del workspace raíz) |
+| ruff (lint, mismo que el CI) | 0.17.7 | 2026-12-09 | `uvx ruff@0.17.7 check .` desde la raíz (el job Python del CI corre `uv run ruff check .`, que incluye `spikes/`). `spikes/s4-sculta/pyproject.toml` declara las mismas reglas con `src` propio, así el resultado no cambia según el directorio. No es dependencia del spike |
+
+Notas:
+- Blender no se instaló en S4. La versión candidata aparece arriba; la verificación queda para W05.
+- `sculta-3d` (npm, WASM) no se usa.
