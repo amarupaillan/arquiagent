@@ -1,6 +1,6 @@
 [tool.uv]
 exclude-newer = "7 days"
-# Fijadas a versión exacta en main antes de la regla de 7 días: eximidas puntualmente.
+# Fijadas a versión exacta antes de la regla de 7 días: eximidas puntualmente (D41; revisar el 2026-12-28).
 exclude-newer-package = { datamodel-code-generator = false, psycopg = false, psycopg-binary = false, ruff = false }
 
 [tool.uv.workspace]
@@ -40,18 +40,10 @@ mypy_path = [
     "services/raven-bridge/src",
 ]
 
-# PyMuPDF no trae tipos: sus llamadas se aíslan en cad_worker.pdf_import y en las pruebas de PDF.
+# pypdfium2 5.15.2 no trae py.typed; se usa solo en pdf_import/extract.py (rasterizar).
 [[tool.mypy.overrides]]
-module = [
-  "cad_worker.pdf_import",
-  "cad_worker.pdf_import.*",
-  "tests.pdf_fixtures",
-  "tests.test_pdf_geometry",
-  "tests.test_pdf_handler",
-  "tests.test_pdf_import",
-  "tests.test_pdf_scale",
-]
-disallow_untyped_calls = false
+module = ["pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true
 
 # Shapely 2 no trae stubs en el registro fijado; se usa solo en pdf_import/geometry.py.
 [[tool.mypy.overrides]]

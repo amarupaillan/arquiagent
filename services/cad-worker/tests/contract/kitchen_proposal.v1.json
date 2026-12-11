@@ -5,7 +5,7 @@
   "mode": "vector",
   "scale": {
     "method": "dimensions",
-    "mm_per_pt": 17.638889,
+    "mm_per_pt": 17.638893,
     "scale_denominator": 50.0,
     "standard": true,
     "samples": 3,
@@ -113,10 +113,10 @@
   ],
   "underlay": null,
   "stats": {
-    "lines": 28,
+    "lines": 27,
     "dimension_texts": 3,
-    "segments_in_walls": 20,
-    "segments_unpaired": 8,
+    "segments_in_walls": 24,
+    "segments_unpaired": 3,
     "wall_candidates": 6,
     "walls": 5,
     "openings": 1,

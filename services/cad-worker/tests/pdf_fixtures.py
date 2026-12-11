@@ -1,16 +1,18 @@
 """PDF sintéticos con verdad conocida. Son planos de prueba construidos aquí, NO planos reales:
-sirven para probar la lógica, no para afirmar precisión sobre planos de clientes.
+sirven para probar la lógica, no para afirmar precisión sobre planos de clientes (D32).
 
-Convención: las medidas del plano están en mm; se dibujan a escala 1:`denominator`, es decir
-1 mm real = 72 / (25.4 * denominator) pt."""
+Convención: las medidas del plano están en mm con Y hacia abajo (como plan-core, D31). El PDF
+se escribe con Y hacia arriba, como manda la especificación de PDF: aquí se invierte, así que
+un error de orientación en el importador hace fallar las pruebas.
+
+Escritor mínimo sin dependencias: solo trazos, arcos de Bézier, texto en Helvetica y una imagen
+RGB sin comprimir. No es un generador general de PDF."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-
-import pymupdf
 
 PT_PER_MM_PAPER = 72.0 / 25.4
 
@@ -40,7 +42,84 @@ def _pt(mm: float, plan: Plan) -> float:
     return mm / plan.mm_per_pt
 
 
-def _draw_wall(shape: pymupdf.Shape, wall: TruthWall, plan: Plan) -> None:
+class _Canvas:
+    """Acumula operadores de contenido. Entrada en pt con Y hacia abajo; sale en Y hacia arriba."""
+
+    def __init__(self, height_pt: float) -> None:
+        self.height_pt = height_pt
+        self.ops: list[str] = ["0.5 w"]
+
+    def _y(self, y_down_pt: float) -> float:
+        return self.height_pt - y_down_pt
+
+    def line(self, x1: float, y1: float, x2: float, y2: float) -> None:
+        self.ops.append(f"{x1:.4f} {self._y(y1):.4f} m {x2:.4f} {self._y(y2):.4f} l S")
+
+    def bezier(
+        self,
+        p1: tuple[float, float],
+        p2: tuple[float, float],
+        p3: tuple[float, float],
+        p4: tuple[float, float],
+    ) -> None:
+        pts = " ".join(f"{x:.4f} {self._y(y):.4f}" for x, y in (p2, p3, p4))
+        self.ops.append(f"{p1[0]:.4f} {self._y(p1[1]):.4f} m {pts} c S")
+
+    def text(self, x: float, y_down_baseline: float, text: str) -> None:
+        self.ops.append(f"BT /F1 8 Tf {x:.4f} {self._y(y_down_baseline):.4f} Td ({text}) Tj ET")
+
+    def image(self, x: float, y_down: float, width: float, height: float) -> None:
+        self.ops.append(
+            f"q {width:.4f} 0 0 {height:.4f} {x:.4f} {self._y(y_down + height):.4f} cm /Im1 Do Q"
+        )
+
+    def content(self) -> bytes:
+        return "\n".join(self.ops).encode("ascii")
+
+
+def _pdf_bytes(
+    content: bytes,
+    width_pt: float,
+    height_pt: float,
+    image: tuple[int, int, bytes] | None = None,
+) -> bytes:
+    resources = "/Font << /F1 5 0 R >>"
+    if image is not None:
+        resources += " /XObject << /Im1 6 0 R >>"
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width_pt:.4f} {height_pt:.4f}] "
+            f"/Contents 4 0 R /Resources << {resources} >> >>"
+        ).encode("ascii"),
+        f"<< /Length {len(content)} >>\nstream\n".encode("ascii") + content + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    if image is not None:
+        w, h, data = image
+        objects.append(
+            f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB "
+            f"/BitsPerComponent 8 /Length {len(data)} >>\nstream\n".encode("ascii")
+            + data
+            + b"\nendstream"
+        )
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets: list[int] = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n".encode("ascii") + body + b"\nendobj\n"
+    xref_at = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("ascii")
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode("ascii")
+    out += (
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n"
+    ).encode("ascii")
+    return bytes(out)
+
+
+def _draw_wall(canvas: _Canvas, wall: TruthWall, plan: Plan) -> None:
     ln = math.hypot(wall.x1 - wall.x0, wall.y1 - wall.y0)
     ux, uy = (wall.x1 - wall.x0) / ln, (wall.y1 - wall.y0) / ln
     nx, ny = -uy, ux
@@ -50,74 +129,78 @@ def _draw_wall(shape: pymupdf.Shape, wall: TruthWall, plan: Plan) -> None:
         ay = wall.y0 + ny * sign * half
         bx = wall.x1 + nx * sign * half
         by = wall.y1 + ny * sign * half
-        shape.draw_line(
-            pymupdf.Point(_pt(ax, plan), _pt(ay, plan)),
-            pymupdf.Point(_pt(bx, plan), _pt(by, plan)),
-        )
+        canvas.line(_pt(ax, plan), _pt(ay, plan), _pt(bx, plan), _pt(by, plan))
     # Las paredes sin hueco se cierran con tapas en los extremos.
     for px, py in ((wall.x0, wall.y0), (wall.x1, wall.y1)):
         ax = px + nx * half
         ay = py + ny * half
         bx = px - nx * half
         by = py - ny * half
-        shape.draw_line(
-            pymupdf.Point(_pt(ax, plan), _pt(ay, plan)),
-            pymupdf.Point(_pt(bx, plan), _pt(by, plan)),
-        )
+        canvas.line(_pt(ax, plan), _pt(ay, plan), _pt(bx, plan), _pt(by, plan))
 
 
-def _draw_arc(shape: pymupdf.Shape, bbox: tuple[float, float, float, float], plan: Plan) -> None:
+def _draw_arc(canvas: _Canvas, bbox: tuple[float, float, float, float], plan: Plan) -> None:
     """Cuarto de círculo dentro del bbox (mm): el arco de apertura de una puerta."""
     x0, y0, x1, y1 = bbox
     cx, cy = x0, y1
     r = x1 - x0
     # Bézier cúbica del cuarto de círculo de (cx, cy-r) a (cx+r, cy).
     k = 0.5523 * r
-    p1 = pymupdf.Point(_pt(cx, plan), _pt(cy - r, plan))
-    p2 = pymupdf.Point(_pt(cx + k, plan), _pt(cy - r, plan))
-    p3 = pymupdf.Point(_pt(cx + r, plan), _pt(cy - k, plan))
-    p4 = pymupdf.Point(_pt(cx + r, plan), _pt(cy, plan))
-    shape.draw_bezier(p1, p2, p3, p4)
+    canvas.bezier(
+        (_pt(cx, plan), _pt(cy - r, plan)),
+        (_pt(cx + k, plan), _pt(cy - r, plan)),
+        (_pt(cx + r, plan), _pt(cy - k, plan)),
+        (_pt(cx + r, plan), _pt(cy, plan)),
+    )
 
 
 def write_vector_pdf(
     path: Path, plan: Plan, *, page_mm: tuple[float, float] = (9000, 7000), with_dims: bool = True
 ) -> Path:
-    doc = pymupdf.open()
-    page = doc.new_page(width=_pt(page_mm[0], plan), height=_pt(page_mm[1], plan))
-    shape = page.new_shape()
+    width_pt = _pt(page_mm[0], plan)
+    height_pt = _pt(page_mm[1], plan)
+    canvas = _Canvas(height_pt)
     for wall in plan.walls:
-        _draw_wall(shape, wall, plan)
+        _draw_wall(canvas, wall, plan)
     for bbox in plan.doors:
-        _draw_arc(shape, bbox, plan)
+        _draw_arc(canvas, bbox, plan)
     if with_dims:
         for text, x0, x1, y in plan.dims:
-            shape.draw_line(
-                pymupdf.Point(_pt(x0, plan), _pt(y, plan)),
-                pymupdf.Point(_pt(x1, plan), _pt(y, plan)),
-            )
+            canvas.line(_pt(x0, plan), _pt(y, plan), _pt(x1, plan), _pt(y, plan))
             mid = (x0 + x1) / 2
-            page.insert_text(
-                pymupdf.Point(_pt(mid, plan) - 6, _pt(y, plan) - 2),
-                text,
-                fontsize=8,
-            )
-    shape.finish(color=(0, 0, 0), width=0.5)
-    shape.commit()
-    doc.save(path)
-    doc.close()
+            canvas.text(_pt(mid, plan) - 6, _pt(y, plan) - 2, text)
+    path.write_bytes(_pdf_bytes(canvas.content(), width_pt, height_pt))
+    return path
+
+
+def write_lines_pdf(
+    path: Path,
+    lines_pt: list[tuple[float, float, float, float]],
+    *,
+    width_pt: float = 600.0,
+    height_pt: float = 400.0,
+) -> Path:
+    """Trazos sueltos `(x0, y0, x1, y1)` en pt con Y hacia abajo, en ese sentido de dibujo."""
+    canvas = _Canvas(height_pt)
+    for x0, y0, x1, y1 in lines_pt:
+        canvas.line(x0, y0, x1, y1)
+    path.write_bytes(_pdf_bytes(canvas.content(), width_pt, height_pt))
+    return path
+
+
+def write_blank_pdf(path: Path, *, width_pt: float = 600.0, height_pt: float = 400.0) -> Path:
+    """Página sin contenido: ni trazos ni imagen."""
+    path.write_bytes(_pdf_bytes(b"", width_pt, height_pt))
     return path
 
 
 def write_scan_pdf(path: Path, *, width_pt: float = 600.0, height_pt: float = 400.0) -> Path:
     """PDF sin vectores: una imagen raster ocupa toda la página."""
-    doc = pymupdf.open()
-    page = doc.new_page(width=width_pt, height=height_pt)
-    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 300, 200), False)
-    pix.set_rect(pix.irect, (240, 240, 240))
-    page.insert_image(pymupdf.Rect(0, 0, width_pt, height_pt), pixmap=pix)
-    doc.save(path)
-    doc.close()
+    w, h = 300, 200
+    data = bytes([240]) * (w * h * 3)
+    canvas = _Canvas(height_pt)
+    canvas.image(0.0, 0.0, width_pt, height_pt)
+    path.write_bytes(_pdf_bytes(canvas.content(), width_pt, height_pt, image=(w, h, data)))
     return path
 
 

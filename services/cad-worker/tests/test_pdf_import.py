@@ -1,7 +1,7 @@
 """Importación de PDF de punta a punta (W31) sobre PDF sintéticos con verdad conocida.
 
-Estas pruebas miden la lógica, no la precisión sobre planos reales: esos casos están en el
-informe de W31 (ver PR), con sus fuentes y denominadores."""
+Estas pruebas miden la lógica, no la precisión sobre planos reales: la meta de 80 % de muros se
+mide con el primer proyecto real del arquitecto (D32)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,15 @@ from cad_worker.pdf_import import Calibration, import_pdf
 from cad_worker.pdf_import.extract import read_page
 from cad_worker.pdf_import.propose import propose_vector
 
-from tests.pdf_fixtures import Plan, TruthWall, kitchen_plan, write_scan_pdf, write_vector_pdf
+from tests.pdf_fixtures import (
+    Plan,
+    TruthWall,
+    kitchen_plan,
+    write_blank_pdf,
+    write_lines_pdf,
+    write_scan_pdf,
+    write_vector_pdf,
+)
 
 WALL_POS_TOL_MM = 60.0
 THICK_TOL_MM = 10.0
@@ -127,13 +135,7 @@ def test_read_page_out_of_range_is_value_error(tmp_path: Path) -> None:
 
 
 def test_blank_vector_page_gives_empty_proposal(tmp_path: Path) -> None:
-    import pymupdf
-
-    doc = pymupdf.open()
-    doc.new_page(width=600, height=400)
-    pdf = tmp_path / "vacio.pdf"
-    doc.save(pdf)
-    doc.close()
+    pdf = write_blank_pdf(tmp_path / "vacio.pdf")
     result = import_pdf(pdf).document
     assert result["mode"] == "vector"
     assert result["ops"] == []
@@ -230,14 +232,84 @@ def test_thick_wall_attached_to_a_wall_is_kept(tmp_path: Path) -> None:
     assert sum(1 for t in truth if _match(t, walls)) == len(truth) == 6
 
 
-def test_too_many_strokes_is_rejected(tmp_path: Path) -> None:
-    from cad_worker.pdf_import.extract import MAX_LINES, PageData
-    from cad_worker.pdf_import.scale import Line
+def test_l_shape_keeps_plan_orientation_with_y_down(tmp_path: Path) -> None:
+    """D31: plan-core usa Y hacia abajo y el PDF la guarda hacia arriba. Una L asimétrica
+    (brazo horizontal arriba, brazo vertical bajando a la derecha) debe salir igual que en el
+    plano, no espejada. Un importador que no invierta Y falla aquí."""
+    arm_h = TruthWall(1000 + ORIGIN, 1000 + ORIGIN, 4000 + ORIGIN, 1000 + ORIGIN, 150)
+    arm_v = TruthWall(4000 + ORIGIN, 1000 + ORIGIN, 4000 + ORIGIN, 4000 + ORIGIN, 150)
+    plan = Plan(walls=[arm_h, arm_v])
+    doc = import_pdf(write_vector_pdf(tmp_path / "forma_l.pdf", plan), _cal(plan)).document
+    walls = _proposed_walls(doc["ops"])
+    assert len(walls) == 2
+    assert _match(arm_h, walls)
+    assert _match(arm_v, walls)
+    # El extremo libre del brazo vertical está más abajo (Y mayor) que el brazo horizontal.
+    lows = [max(w["a"]["y"], w["b"]["y"]) for w in walls]
+    assert max(lows) == pytest.approx(4000 + ORIGIN, abs=WALL_POS_TOL_MM)
+    assert min(w["a"]["y"] for w in walls) == pytest.approx(1000 + ORIGIN, abs=WALL_POS_TOL_MM)
+
+
+def test_read_page_keeps_line_direction_with_y_down(tmp_path: Path) -> None:
+    """D31: una diagonal que baja hacia la derecha (Y hacia abajo) sale igual, sin espejar. La caja
+    de pdfplumber (`x0, y0, x1, y1`) ordena las coordenadas y pierde el sentido de la diagonal."""
+    pdf = write_lines_pdf(tmp_path / "diagonal.pdf", [(100.0, 50.0, 300.0, 250.0)])
+    page = read_page(pdf)
+    assert len(page.lines) == 1
+    line = page.lines[0]
+    assert (line.x0, line.y0, line.x1, line.y1) == pytest.approx(
+        (100.0, 50.0, 300.0, 250.0), abs=0.01
+    )
+
+
+def test_diagonal_wall_is_not_mirrored(tmp_path: Path) -> None:
+    """Muro diagonal que baja hacia la derecha: el eje propuesto coincide con el del plano."""
+    diagonal = TruthWall(1000 + ORIGIN, 1000 + ORIGIN, 4000 + ORIGIN, 3000 + ORIGIN, 150)
+    plan = Plan(walls=[diagonal])
+    doc = import_pdf(write_vector_pdf(tmp_path / "diagonal.pdf", plan), _cal(plan)).document
+    walls = _proposed_walls(doc["ops"])
+    assert len(walls) == 1
+    assert _match(diagonal, walls), walls
+
+
+@pytest.mark.parametrize("operator", ["c", "v", "y"])
+def test_every_bezier_operator_counts_as_an_arc(operator: str) -> None:
+    """`v` e `y` son Bézier abreviadas (PDF 8.5.2.2): también son arcos de puerta posibles."""
+    from cad_worker.pdf_import.extract import PageData, _curve_geometry
 
     page = PageData(index=0, width_pt=100.0, height_pt=100.0)
-    page.lines = [Line(0.0, 0.0, 1.0, 0.0)] * (MAX_LINES + 1)
-    with pytest.raises(ValueError, match="demasiados trazos"):
-        propose_vector(page)
+    controls = {"c": [(5.0, 0.0), (10.0, 5.0)], "v": [(10.0, 0.0)], "y": [(10.0, 0.0)]}
+    tail = [*controls[operator], (10.0, 10.0)]
+    _curve_geometry({"path": [("m", (0.0, 0.0)), (operator, *tail)]}, page)
+    assert page.arc_boxes == [(0.0, 0.0, 10.0, 10.0)]
+    assert page.lines == []
+
+
+def test_non_pdf_file_is_rejected_by_its_header(tmp_path: Path) -> None:
+    """D35: solo se importa un PDF. Una imagen con extensión .pdf se rechaza por su cabecera."""
+    fake = tmp_path / "foto.pdf"
+    fake.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+    with pytest.raises(ValueError, match="no es un PDF legible: falta la cabecera"):
+        read_page(fake)
+
+
+def test_scan_too_large_to_rasterize_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un escaneo se rasteriza a 150 dpi solo si cabe en el tope de píxeles."""
+    from cad_worker.pdf_import import extract
+
+    pdf = write_scan_pdf(tmp_path / "enorme.pdf", width_pt=600.0, height_pt=400.0)
+    monkeypatch.setattr(extract, "MAX_RASTER_PIXELS", 1_000_000)  # la página da ~1,04 MP
+    with pytest.raises(ValueError, match="demasiado grande para rasterizar"):
+        import_pdf(pdf)
+
+
+def test_default_raster_cap_fits_an_a0_sheet_at_150_dpi() -> None:
+    from cad_worker.pdf_import import extract
+
+    a0_px = round(841 / 25.4 * 150) * round(1189 / 25.4 * 150)
+    assert a0_px < extract.MAX_RASTER_PIXELS == 80_000_000
 
 
 GOLDEN = Path(__file__).parent / "contract" / "kitchen_proposal.v1.json"
@@ -262,28 +334,25 @@ def test_file_size_cap_rejects_before_parsing(
     plan, _ = kitchen_plan()
     pdf = write_vector_pdf(tmp_path / "tamano.pdf", plan)
     monkeypatch.setattr(extract, "MAX_FILE_BYTES", 100)
-    with pytest.raises(ValueError, match="demasiado grande"):
+    with pytest.raises(ValueError, match="PDF demasiado grande"):
         read_page(pdf)
 
 
-def test_line_cap_stops_while_reading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_entity_cap_stops_while_reading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from cad_worker.pdf_import import extract
 
     plan, _ = kitchen_plan()
-    pdf = write_vector_pdf(tmp_path / "trazos.pdf", plan)
-    monkeypatch.setattr(extract, "MAX_LINES", 5)
-    with pytest.raises(ValueError, match="demasiados trazos"):
+    pdf = write_vector_pdf(tmp_path / "entidades.pdf", plan)
+    monkeypatch.setattr(extract, "MAX_ENTITIES", 5)
+    with pytest.raises(ValueError, match="demasiadas entidades"):
         read_page(pdf)
 
 
-def test_text_cap_stops_while_reading(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_default_entity_cap_is_200_000() -> None:
     from cad_worker.pdf_import import extract
 
-    plan, _ = kitchen_plan()
-    pdf = write_vector_pdf(tmp_path / "textos.pdf", plan)
-    monkeypatch.setattr(extract, "MAX_TEXTS", 1)
-    with pytest.raises(ValueError, match="demasiados textos"):
-        read_page(pdf)
+    assert extract.MAX_ENTITIES == 200_000
+    assert extract.MAX_FILE_BYTES == 50 * 1024 * 1024
 
 
 def test_page_count_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

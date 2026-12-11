@@ -135,22 +135,6 @@ Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en http
 | claude-sonnet-5-5 | 2,00 | 10,00 |
 | claude-opus-5-5 | 4,00 | 20,00 |
 
-## W31 (importación de PDF, `services/cad-worker`)
-
-Fecha de consulta: 2026-12-09 (PyPI). Versiones exactas, sin `^` ni `~`.
-
-| Dependencia | Versión exacta | Dónde se fija | Nota |
-|---|---|---|---|
-| pymupdf | 2.2 | `services/cad-worker/pyproject.toml` | Lectura de PDF (trazos, textos, imágenes). Publicada 2026-11-25. **Licencia dual: AGPL-3.0 o comercial de Artifex**; sin decidir (ver PR). |
-| shapely | 2.2.0 | `services/cad-worker/pyproject.toml` | Polígonos de recintos. Publicada 2026-10-07. Sin stubs: `ignore_missing_imports` acotado a `shapely` en mypy. |
-
-Política de enfriamiento (AGENTS.md, regla de `[tool.uv]`):
-
-- Raíz `pyproject.toml`: `[tool.uv] exclude-newer = "7 days"`.
-- Exenciones puntuales (`exclude-newer-package`) para versiones fijadas que caen dentro de la ventana: `datamodel-code-generator` 0.111.0, `ruff` 0.17.7, `psycopg` 3.3.10 y `psycopg-binary`. Sin ellas, `uv lock` no resuelve.
-- Efecto en el lock: `typeguard` pasa de 4.7.0 a 4.6.1 (transitiva) porque la 4.7.0 queda dentro de la ventana.
-
-
 ## Spike S4 (W04): Sculta y visor three.js
 
 Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejecuta como CLI en proceso separado (GPL-3.0); no se enlaza en nuestro código.
@@ -167,3 +151,25 @@ Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejec
 Notas:
 - Blender no se instaló en S4. La versión candidata aparece arriba; la verificación queda para W05.
 - `sculta-3d` (npm, WASM) no se usa.
+
+## W31 (importación de PDF, `services/cad-worker`)
+
+Fecha de consulta: 2026-12-11 (PyPI). Versiones exactas, sin `^` ni `~`. Licencias leídas de los metadatos instalados.
+
+| Dependencia | Versión exacta | Dónde se fija | Licencia | Nota |
+|---|---|---|---|---|
+| pdfplumber | 0.11.11 | `services/cad-worker/pyproject.toml` | MIT | Líneas, rectángulos, curvas y palabras de PDF vectorial (D30). Publicada 2026-11-21 |
+| pypdfium2 | 5.15.2 | `services/cad-worker/pyproject.toml` | BSD-3-Clause o Apache-2.0 (más las licencias permisivas de las bibliotecas que trae PDFium) | Rasterizar escaneos a 150 dpi (D30). Publicada 2026-11-09. Sin `py.typed`: override de mypy acotado a `pypdfium2` |
+| shapely | 2.2.0 | `services/cad-worker/pyproject.toml` | BSD-3-Clause | Polígonos de recintos. Publicada 2026-10-07. Sin stubs: `ignore_missing_imports` acotado a `shapely` |
+| pdfminer-six | 20260107 | transitiva de pdfplumber (`uv.lock`) | MIT | Analizador de PDF que usa pdfplumber. Posterior al arreglo de CVE-2025-64512 (20251107) |
+| pillow | 13.0.0 | transitiva de pdfplumber (`uv.lock`) | MIT-CMU | Imágenes de pdfplumber y PNG de pypdfium2 |
+| cryptography | 51.0.1 | transitiva de pdfminer-six (`uv.lock`) | Apache-2.0 o BSD-3-Clause | Descifrado de PDF cifrados. Publicada 2026-12-04 |
+| cffi | 2.1.1 | transitiva de cryptography (`uv.lock`) | MIT-0 | |
+| pycparser | 3.12 | transitiva de cffi (`uv.lock`) | BSD-3-Clause | |
+| charset-normalizer | 3.5.3 | transitiva de pdfminer-six (`uv.lock`) | MIT | Detección de codificación |
+
+Política de enfriamiento (D41):
+
+- Raíz `pyproject.toml`: `[tool.uv] exclude-newer = "7 days"`. Las dependencias de W31 tienen más de 7 días; no requieren exención.
+- Exenciones puntuales (`exclude-newer-package`) vigentes, hasta el 2026-12-28: `datamodel-code-generator` 0.111.0, `ruff` 0.17.7, `psycopg` 3.3.10 y `psycopg-binary`.
+- Efecto en el lock respecto de `main` (sin `exclude-newer` en la raíz): bajan `argcomplete` 3.9.1 → 3.8.0, `black` 26.12.0 → 26.10.1, `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1, todas transitivas de `datamodel-code-generator` (solo desarrollo) y publicadas entre el 2026-12-06 y el 2026-12-10.

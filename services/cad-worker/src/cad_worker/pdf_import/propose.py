@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from cad_worker.pdf_import.extract import (
-    MAX_LINES,
     SCAN_DPI,
     PageData,
     read_page,
@@ -36,7 +35,6 @@ COORD_ABS_MAX_MM = 1_000_000.0
 WALL_THICKNESS_MM = (10.0, 1000.0)
 OPENING_WIDTH_MM = (300.0, 6000.0)
 ROOM_MIN_AREA_MM2 = 1_000_000.0
-# Cotas de entrada: un PDF que excede esto se rechaza (error determinista, sin reintento).
 CONTRACT_VERSION = 1  # versión del JSON de propuesta (ver README, "Contrato")
 
 
@@ -74,8 +72,6 @@ def _scale_dict(scale: ScaleResult) -> dict[str, Any]:
 
 def propose_vector(page: PageData, calibration: Calibration | None = None) -> Proposal:
     """Muros, vanos y recintos de una página vectorial. Sin escala no hay propuesta."""
-    if len(page.lines) > MAX_LINES:
-        raise ValueError(f"demasiados trazos ({len(page.lines)} > {MAX_LINES})")
     stats: dict[str, int] = {"lines": len(page.lines), "dimension_texts": 0}
     dims = page.dimension_texts()
     stats["dimension_texts"] = len(dims)
@@ -169,6 +165,7 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
         "vanos de 600–2000 mm entre tramos colineales; el tipo 'door' solo si hay un arco "
         "de apertura en el hueco, si no 'pass' (a confirmar)",
         "los recintos son polígonos cerrados por los ejes de los muros; no son operaciones",
+        *page.notes,
         *notes,
     ]
     return Proposal(
