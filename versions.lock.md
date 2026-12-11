@@ -7,7 +7,7 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | CADCraft | v0.21.0 · commit `8c0f7658a3cadea9c9b303bd1cc80b5108328bc6` · `cadcraft-cli` macOS universal, sha256 `d429ec597ecf5f0968c2fcf99b9b8775419aed33ef5f6574cfc362a6c7b1de2a` (zip `18419d96…b202`, verificado con `SHA256SUMS.txt` firmado) | 2026-12-09 (W06) |
 | Sculta | commit `739a894047181249f900253cc953dec98a517fd4` (crate `sculta-cli` 0.4.6, GPL-3.0-or-later) | 2026-12-09 |
 | Blender | por fijar (W05). No instalado en S4; candidato Blender 5.3.1 (cask Homebrew, consultado 2026-12-09) | |
-| Raven | por fijar (SETUP paso 3) | |
+| Raven | e0cdc9efc3f01047dde588e6e96a38b24bd28787 (commit de `main`; la CLI informa 0.2.9; el tag `v0.2.9` es `40e6276f587dbfc399724e481a32998c5287c450`, no usado) | 2026-12-09 (commit fechado 2026-12-10 16:52 UTC) |
 | firecrawl-mcp | 3.x | 2026-12-10 |
 | ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1) |
 
@@ -72,6 +72,19 @@ Notas:
 - Versión de PostgreSQL usada en pruebas: 17.12 (la misma línea mayor que Supabase). Verificada con `server_version` al arrancar.
 - pnpm 12 no ejecuta scripts de build por defecto. `pnpm-workspace.yaml` permite solo `@embedded-postgres/darwin-arm64` y `@embedded-postgres/linux-x64` (`allowBuilds`), porque su postinstall enlaza las librerías del binario.
 - Supabase CLI: no usada en W09. Si se adopta más adelante, fijar su versión aquí y en CI.
+
+## Spike S6 (W08): Raven y dependencias del spike
+
+Fecha de consulta: 2026-12-09 (reloj local). Commit de Raven tomado de `EverMind-AI/Raven` rama por defecto (`gh repo clone`), revisado en código; la fecha de commit que informa git es 2026-12-10 16:52 UTC.
+
+| Herramienta / dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| Raven (commit) | e0cdc9efc3f01047dde588e6e96a38b24bd28787 · CLI `raven` 0.2.9 (tag `v0.2.9` = 40e6276, distinto; no usado) | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (`raven @ git+...@<sha>`) |
+| mcp (SDK Python, MCPServer) | 2.3.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=2.3.0,<3`) |
+| aiohttp (cliente WebSocket) | 3.14.5 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=3.13.4`) |
+| pytest | 9.2.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (grupo `dev`, igual al raíz) |
+
+Nota sobre la fecha de consulta del pin de Raven (revisión final, 2026-12-09 16:21 -03): `date` del equipo marca 2026-12-09 19:21 UTC; la cabecera `Date` de `api.github.com` marca 2026-12-11 04:26 GMT. El commit `e0cdc9e` figura como fechado 2026-12-10 16:52 UTC. Con el reloj local atrasado, las fechas de consulta de este archivo serían anteriores al commit, que es lo observado. Hipótesis sin confirmar: el reloj local está atrasado; no se verificó con otra fuente. La fecha de consulta no se cambió.
 
 ## W10 (ops-schema y plan-core)
 

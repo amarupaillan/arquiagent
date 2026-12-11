@@ -1,0 +1,70 @@
+{
+  "providers": {
+    "custom": {
+      "apiKey": "fake-key-not-secret",
+      "apiBase": "{{FAKE_MODEL_URL}}",
+      "models": [
+        "fake-model"
+      ]
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": "fake-model",
+      "provider": "custom",
+      "contextWindowTokens": 32000
+    }
+  },
+  "cron": {
+    "defaultTimezone": "America/Santiago"
+  },
+  "tools": {
+    "disabledTools": [
+      "ask_user",
+      "browser_click",
+      "browser_navigate",
+      "browser_press",
+      "browser_screenshot",
+      "browser_scroll",
+      "browser_snapshot",
+      "browser_tabs",
+      "browser_type",
+      "cancel_dag",
+      "cancel_subagent",
+      "context_retrieve",
+      "create_playbook",
+      "cron",
+      "dag_status",
+      "deliver_files",
+      "edit_file",
+      "exec",
+      "find",
+      "find_skill",
+      "grep",
+      "image_generate",
+      "knowledge_search",
+      "list_dir",
+      "load_playbook",
+      "message",
+      "plugin",
+      "raven_config",
+      "read_file",
+      "read_skill",
+      "resolve_dag_node",
+      "run_subagent_dag",
+      "task_board",
+      "text_to_speech",
+      "use_skill",
+      "video_generate",
+      "web_fetch",
+      "web_search",
+      "write_file"
+    ]
+  },
+  "permissions": {
+    "mode": "ask",
+    "tools": {
+      "spawn": "allow"
+    }
+  }
+}
