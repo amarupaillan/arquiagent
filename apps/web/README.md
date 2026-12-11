@@ -51,5 +51,5 @@ pnpm --filter @arquiagent/web build
 pnpm --filter @arquiagent/web test:e2e
 ```
 
-Las pruebas E2E se negan a correr contra cualquier URL que no sea local. Las contraseñas de prueba se
+Las pruebas E2E se niegan a correr contra cualquier URL que no sea local. Las contraseñas de prueba se
 generan en cada corrida (`e2e/global-setup.ts`) y no quedan en el repo.
