@@ -131,6 +131,18 @@ def test_scan_pdf_with_calibration_sets_mm_per_px(tmp_path: Path) -> None:
     assert doc["underlay"]["mm_per_px"] == pytest.approx(10.0 * 72 / 150, rel=1e-4)
 
 
+def test_scan_underlay_size_matches_the_png(tmp_path: Path) -> None:
+    """600 × 400 pt a 150 dpi: 1250 × 833,3 px. PDFium redondea cada lado hacia arriba (834); el
+    tamaño declarado en `underlay` es el del PNG entregado, no un cálculo aparte."""
+    pdf = write_scan_pdf(tmp_path / "escaneo_px.pdf", width_pt=600.0, height_pt=400.0)
+    result = import_pdf(pdf)
+    assert result.png is not None
+    png_width = int.from_bytes(result.png[16:20], "big")  # cabecera IHDR
+    png_height = int.from_bytes(result.png[20:24], "big")
+    underlay = result.document["underlay"]
+    assert (underlay["width_px"], underlay["height_px"]) == (png_width, png_height) == (1250, 834)
+
+
 def test_read_page_out_of_range_is_value_error(tmp_path: Path) -> None:
     plan, _ = kitchen_plan()
     pdf = write_vector_pdf(tmp_path / "p.pdf", plan)
@@ -298,7 +310,7 @@ def test_scan_too_large_to_rasterize_is_rejected(
 def test_default_raster_cap_fits_an_a0_sheet_at_150_dpi() -> None:
     from cad_worker.pdf_import import extract
 
-    a0_px = round(841 / 25.4 * 150) * round(1189 / 25.4 * 150)
+    a0_px = math.ceil(841 / 25.4 * 150) * math.ceil(1189 / 25.4 * 150)
     assert a0_px < extract.MAX_RASTER_PIXELS == 80_000_000
 
 

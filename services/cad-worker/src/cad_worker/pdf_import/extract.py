@@ -10,6 +10,7 @@ la MediaBox empieza en (0, 0); si no, se avisa en `notes`."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
@@ -179,22 +180,31 @@ def read_page(path: Path, index: int = 0) -> PageData:
         pdf.close()
 
 
-def render_page_png(path: Path, index: int, dpi: int = SCAN_DPI) -> bytes:
-    """PNG de la página a `dpi`. Se rechaza antes de reservar memoria si supera el tope de px."""
+@dataclass(frozen=True)
+class RenderedPage:
+    png: bytes
+    width_px: int
+    height_px: int
+
+
+def render_page_png(path: Path, index: int, dpi: int = SCAN_DPI) -> RenderedPage:
+    """PNG de la página a `dpi` y su tamaño real. PDFium redondea cada lado hacia arriba; el tope
+    de px se revisa con ese mismo cálculo, antes de reservar memoria."""
     check_input(path)
     doc = pdfium.PdfDocument(str(path))
     try:
         page = doc[index]
         width_pt, height_pt = page.get_size()
-        pixels = round(float(width_pt) * dpi / 72) * round(float(height_pt) * dpi / 72)
+        scale = dpi / 72
+        pixels = math.ceil(float(width_pt) * scale) * math.ceil(float(height_pt) * scale)
         if pixels > MAX_RASTER_PIXELS:
             raise ValueError(
                 f"página demasiado grande para rasterizar a {dpi} dpi "
                 f"({pixels} px > {MAX_RASTER_PIXELS} px)"
             )
-        bitmap = page.render(scale=dpi / 72)
+        bitmap = page.render(scale=scale)
         buf = BytesIO()
         bitmap.to_pil().save(buf, format="PNG")
-        return buf.getvalue()
+        return RenderedPage(png=buf.getvalue(), width_px=bitmap.width, height_px=bitmap.height)
     finally:
         doc.close()

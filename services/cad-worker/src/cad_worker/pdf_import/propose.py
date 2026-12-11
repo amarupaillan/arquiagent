@@ -244,14 +244,12 @@ def propose_scan(
     page: PageData, path: Path, calibration: Calibration | None
 ) -> tuple[Proposal, bytes]:
     """PDF escaneado: fondo de referencia y calibración; sin muros automáticos."""
-    png = render_page_png(path, page.index, SCAN_DPI)
-    width_px = round(page.width_pt * SCAN_DPI / 72)
-    height_px = round(page.height_pt * SCAN_DPI / 72)
+    rendered = render_page_png(path, page.index, SCAN_DPI)
     underlay: dict[str, Any] = {
         "kind": "image",
         "dpi": SCAN_DPI,
-        "width_px": width_px,
-        "height_px": height_px,
+        "width_px": rendered.width_px,
+        "height_px": rendered.height_px,
     }
     scale = calibration.to_scale() if calibration is not None else None
     if scale is not None:
@@ -267,7 +265,7 @@ def propose_scan(
             "los muros no se proponen automáticamente y se trazan a mano.",
         ],
     )
-    return prop, png
+    return prop, rendered.png
 
 
 @dataclass
