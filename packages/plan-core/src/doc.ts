@@ -112,15 +112,17 @@ export const sortedIds = <T>(record: Record<string, T>): string[] => Object.keys
  * trabajo). No se exporta desde el índice del paquete. Si hay ids explícitos con
  * ese prefijo por encima del contador, se salta por encima de ellos.
  */
+const DIGITS = /^\d+$/;
+
 export function takeId<T>(doc: Doc, prefix: CounterPrefix, record: Record<string, T>): string {
   doc.seq ??= {};
   const counters = doc.seq;
   let max = counters[prefix] ?? 0;
-  const pattern = new RegExp(`^${prefix}(\\d+)$`);
   for (const id of Object.keys(record)) {
-    const match = pattern.exec(id);
-    if (match?.[1] !== undefined) {
-      max = Math.max(max, Number(match[1]));
+    if (!id.startsWith(prefix)) continue;
+    const digits = id.slice(prefix.length);
+    if (DIGITS.test(digits)) {
+      max = Math.max(max, Number(digits));
     }
   }
   const next = max + 1;
