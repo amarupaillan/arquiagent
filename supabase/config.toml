@@ -26,3 +26,9 @@ minimum_password_length = 12
 # Proveedor de email: habilita el login con contraseña.
 enabled = true
 enable_confirmations = true
+
+[storage]
+enabled = true
+# D35: máximo 50 MB por archivo (50 MiB = 52428800 bytes) en el Storage local. Los límites y tipos del
+# bucket `sources` están en la migración 20261211120000 (valen en local y en el proyecto remoto).
+file_size_limit = "50MiB"

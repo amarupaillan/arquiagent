@@ -7,5 +7,6 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 3. `20261209120200_rls.sql`: helpers de autorización, grants explícitos por columna, políticas RLS y vistas de costos.
 4. `20261209120300_agent_role.sql`: permisos y políticas de `agent_role` (arquiagent-mcp).
 5. `20261209120400_storage.sql`: buckets privados y políticas de `storage.objects`.
+6. `20261211120000_architect_settings_storage_limits.sql` (W11): el arquitecto actualiza solo `project.settings` (D34) y el bucket `sources` acepta hasta 50 MB y solo PDF, PNG, JPEG, WEBP, DXF y DWG (D35).
 
 Una migración nueva va con marca de tiempo posterior y su prueba en `../tests/`. Ver `../README.md`.

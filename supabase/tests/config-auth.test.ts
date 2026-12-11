@@ -45,3 +45,16 @@ describe("supabase/config.toml: login con email y contraseña, sin registro abie
     expect(Number(s.get("auth")?.get("minimum_password_length"))).toBeGreaterThanOrEqual(12);
   });
 });
+
+describe("supabase/config.toml: Storage local (D35)", () => {
+  it("Storage activo con límite global de 50 MiB por archivo", async () => {
+    const s = await sections();
+    expect(s.get("storage")?.get("enabled")).toBe("true");
+    expect(s.get("storage")?.get("file_size_limit")).toBe('"50MiB"');
+  });
+
+  it("los buckets se configuran solo en migraciones (valen en local y en el proyecto remoto)", async () => {
+    const s = await sections();
+    expect([...s.keys()].filter((name) => name.startsWith("storage.buckets"))).toEqual([]);
+  });
+});
