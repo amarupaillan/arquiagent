@@ -8,7 +8,7 @@ Python. Consume la cola de trabajos (tabla `job`, W09) y entrega artefactos de C
 | `cad.export` con `dwg` o `pdf` | — | **No disponible** (ver "Limitaciones") |
 | `cad.import` con `kind: "dxf"` | DXF → calco vectorial SVG por capas. Lo que no se lee queda en `read_notes` | Disponible |
 | `cad.import` con `kind: "dwg"` | DWG → DXF con `cadcraft-cli convert` (CADCraft v0.21.0, sha256 fijado) → calco | Requiere `CADCRAFT_CLI` |
-| `cad.import` con `kind: "pdf"` (W31) | PDF vectorial → propuesta JSON (`ops` de `wall.add` / `opening.add`, recintos aparte) con escala deducida de cotas o calibrada. PDF escaneado → fondo PNG + calibración | Disponible, **sin medir sobre planos reales** (ver "Limitaciones") |
+| `cad.import` con `kind: "pdf"` (W31) | PDF vectorial → propuesta JSON (`ops` de `wall.add` / `opening.add`, recintos aparte) con escala deducida de cotas o calibrada. PDF escaneado → fondo PNG + calibración. Corre en subproceso acotado (tiempo, memoria, tamaño) | Disponible, **sin medir sobre planos reales** (ver "Limitaciones") |
 
 ## Cola (`src/cad_worker/queue.py`, `consumer.py`)
 
@@ -43,34 +43,52 @@ Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los mat
 
 ## Importación de PDF (W31, `src/cad_worker/pdf_import/`)
 
-- `kind: "pdf"`, opcional `page` (índice, 0 por defecto) y `calibration` `{ "p1": [x, y], "p2": [x, y], "distance_mm": n }` en **puntos PDF** (1 pt = 1/72 in).
-- `extract.py` (PyMuPDF): líneas (`l`, bordes de `re`/`qu`), arcos (`c`, para detectar la apertura de puertas) y textos. Sin trazos vectoriales pero con imagen = escaneo.
-- `scale.py`: escala por consenso de cotas. Cada texto numérico se empareja con la línea paralela más cercana; razón mm/pt; se acepta si ≥3 cotas y ≥60 % están a ±2 % de la mediana. Texto de cota: `900 mm`, `120 cm`, `2,5 m`; sin unidad, `1.250` y `1250` son mm y `1,25` o `1.25` son metros (heurística).
-- `geometry.py`: muro = par de líneas casi paralelas a 80–400 mm con solape ≥300 mm; tramos colineales con hueco ≤2000 mm se fusionan; hueco de 600–2000 mm = vano; hueco >2000 mm parte el muro; recintos = huecos cerrados entre ejes engrosados.
-- Puerta (`propose.py`, `_door_arc`): `door` si hay un trozo de arco dentro del hueco en el marco del muro (a lo largo: hueco ±300 mm; a los lados: hasta ancho+300 mm). El radio de la hoja ≈ ancho del hueco. Sin arco, `pass`.
-- Mueble con forma de muro (`split_furniture`): grueso (≥250 mm), corto (≤2500 mm) y con **ningún** extremo a ≤150 mm + mitad del espesor de otro muro. No se propone como muro; se cuenta en `stats.furniture_suspect`. Un muro de 150 mm aislado sí se conserva. Un muro grueso unido a otro también.
-- Salida: JSON (`ops`, `rooms`, `stats`, `needs`, `read_notes`) y, en escaneados, `underlay` PNG a 150 dpi. Errores de PDF ilegible = fallo sin reintento.
+- Entrada: `kind: "pdf"`, `page` (índice, 0 por defecto) y `calibration` opcional `{ "p1": [x, y], "p2": [x, y], "distance_mm": n }`. Los puntos van en **puntos PDF con Y hacia abajo** (origen arriba-izquierda), la misma convención que el fondo que ve el arquitecto y que `plan-core` (D31).
+- Lectura (`extract.py`): **pdfplumber 0.11.11** (MIT) para líneas, rectángulos, curvas (arcos de puerta) y palabras; **pypdfium2 5.15.2** (BSD-3 / Apache-2.0) para rasterizar escaneos a 150 dpi (D30). CADCraft no se usa para PDF.
+- Escala (`scale.py`): consenso de cotas (al menos 3 cotas y 60 % a ±2 % de la mediana) o calibración de dos puntos. Formatos: `900 mm`, `120 cm`, `2,5 m`. Sin unidad, `1.250` y `1250` son mm; `1,25` y `1.25` son metros (heurística; los casos ambiguos quedan en el informe).
+- Geometría (`geometry.py`): muro = par de líneas casi paralelas de 80 a 400 mm con solape ≥ 300 mm; tramos colineales con hueco ≤ 2000 mm se fusionan; hueco de 600 a 2000 mm = vano; hueco > 2000 mm parte el muro; recintos = huecos cerrados entre ejes engrosados.
+- Puerta (`propose.py`, `_door_arc`): `door` si hay un trozo de arco (Bézier `c`, `v` o `y`) dentro del hueco, medido en el marco del muro; si no, `pass` (a confirmar).
+- Mueble con forma de muro (`split_furniture`): grueso (≥ 250 mm), corto (≤ 2500 mm) y sin ningún extremo apoyado en otro muro → no se propone como muro; se cuenta en `stats.furniture_suspect`.
+- PDF escaneado (sin trazos, con imagen): fondo PNG a 150 dpi y pedido de calibración. Sin muros automáticos.
+- Recintos: salida aparte (`rooms`), **no son operaciones** (D33). `ops-schema` no tiene `room.add`; entra cuando lo necesite el levantamiento (W20).
 
-## Coordenadas
+### Ejecución aislada (`sandbox.py`, `bootstrap.py`, `child.py`; D30, D35)
 
-- Entrada: puntos PDF tal como los da PyMuPDF (origen arriba-izquierda, y hacia abajo, 1 pt = 1/72 in).
-- Salida (`ops`, `rooms`): mm reales con el mismo sentido de ejes que el PDF (sin voltear eje Y). Escala `mm/pt = N · 25,4/72` para una impresión 1:N.
-- Calibración: `p1`, `p2` en puntos PDF y `distance_mm`. Para escaneados, el cliente convierte píxeles a puntos (píxel × 72 / 150 con el DPI de `underlay`).
-- **Pendiente:** confirmar que el sentido del eje Y coincide con `plan-core` (`render` y el DXF de exportación). No verificado.
+El worker nunca analiza el PDF en su propio proceso: `import_pdf_sandboxed` lanza `python -I bootstrap.py <bytes> child.py` y le pasa la petición por stdin.
+
+- **Tiempo:** 120 s. Al cumplirse se mata el grupo de procesos con SIGKILL.
+- **Memoria:** 1536 MiB. En Linux, `RLIMIT_AS` (blando y duro) hace fallar la reserva. En todas las plataformas, un vigía revisa la memoria residente máxima (`ru_maxrss`) cada 50 ms y al terminar; macOS no aplica `RLIMIT_AS`, así que allí el vigía es el límite real (hoy los workers corren en el Mac, D46). Si se supera, el hijo sale con código 3 y su salida se descarta. No se usa `preexec_fn` porque no es seguro con los hilos del worker.
+- **Entorno mínimo:** el hijo no hereda variables del worker (`DATABASE_URL`, claves); solo `PATH` por defecto y un hilo para BLAS/OpenMP. `-I` ignora `PYTHON*` y no agrega el directorio actual a `sys.path`.
+- **Antes de lanzar el hijo** (sin gastar un proceso): archivo de más de **50 MB** o sin cabecera `%PDF-` en los primeros 1024 bytes (D35: solo se importan tipos permitidos).
+- **Dentro del hijo:** más de **200 000 entidades** en la página (trazos, rectángulos, curvas y palabras), más de 500 páginas, PDF ilegible, página inexistente, o escaneo de más de 80 MP a 150 dpi (un A0 son ~35 MP).
+- Todo rechazo llega al manejador como `ValueError` con el motivo y el trabajo queda `failed` sin reintento (`NonRetryableError`). Un fallo al lanzar el proceso (`OSError`) sí se reintenta.
+
+### Coordenadas (D31)
+
+- `plan-core` usa mm con **Y hacia abajo**, como el SVG y la pantalla. El PDF guarda Y hacia arriba; pdfplumber ya entrega `pts`, `path`, `top` y `bottom` con Y invertida, y `extract.py` solo usa esos campos.
+- Las líneas se leen de `pts`, en el orden en que se dibujaron. La caja `x0, y0, x1, y1` de pdfplumber ordena las coordenadas: pierde el sentido del trazo y espeja las diagonales que bajan hacia la derecha.
+- Pruebas de orientación: `test_l_shape_keeps_plan_orientation_with_y_down` (forma en L asimétrica), `test_read_page_keeps_line_direction_with_y_down` y `test_diagonal_wall_is_not_mirrored`.
+- Salida (`ops`, `rooms`): mm con la misma orientación que `plan-core`. Escala `mm/pt = N · 25,4/72` para una impresión 1:N.
+- Supuesto: la MediaBox empieza en (0, 0). Si no, la página avisa en `read_notes`. Las páginas con `/Rotate` no se corrigen.
 
 ## Contrato del JSON de propuesta (v1)
 
-`contract_version: 1`. Campos: `source`, `page`, `mode` (`vector` | `scan`), `scale` (o `null`), `ops`, `rooms` (fuera de `ops`), `underlay` (solo escaneados), `stats`, `read_notes`, `needs`. El test `tests/contract/kitchen_proposal.v1.json` fija la forma. Cambiar la forma exige versión nueva. `ops` se ajusta a `packages/ops-schema` (ver límites en `propose.py`); `tests/test_contract_ops.py` valida cada op con el modelo Pydantic de `arquiagent_ops` y aplica la propuesta sobre `plan-core` con `tests/contract/apply_ops.mts` (proceso Node aparte, con control negativo; código de salida 1 si `apply` falla o si una op no valida; en ambos casos stdout trae JSON con `ok: false`). Requiere Node ≥ 22.6 y `pnpm install`: fuera de CI se omite con motivo; en CI (`CI=true`) la omisión **falla**. El job Python de `ci.yml` instala Node y pnpm con los mismos pins del job Node. No cambia el contrato ni decide el eje Y.
+`contract_version: 1`. Campos: `source`, `page`, `mode` (`vector` | `scan`), `scale` (o `null`), `ops`, `rooms` (fuera de `ops`), `underlay` (solo escaneados), `stats`, `read_notes`, `needs`. El test `tests/contract/kitchen_proposal.v1.json` fija la forma: cambiarla exige versión nueva.
 
-## Limitaciones (decisiones pendientes)
+El contrato de las operaciones vive en el repo (`packages/ops-schema`, D42). `tests/test_contract_ops.py` valida cada op con el modelo Pydantic de `arquiagent_ops`, la aplica con el puente CLI de `plan-core` (`apply`, D38) y valida el documento resultante (`validate`). El puente está documentado en `packages/plan-core/README.md` ("Puente CLI"). Requiere Node ≥ 22.6 y `pnpm install`. Fuera de CI se omite con motivo; en CI (`CI=true`) la omisión **falla**.
 
+## Pruebas de W31
 
-- **DXF**: escrito por ezdxf, no por CADCraft. CADCraft v0.21.0 pierde el XDATA con el ID estable (`spikes/s1-cadcraft/INFORME.md`, 2.2). Decisión sobre el rol de CADCraft: pendiente.
-- **DWG de salida**: no hay vía de escritura verificada. CADCraft solo se usa para convertir DWG de entrada, y esa conversión no está verificada de forma independiente (ezdxf no lee DWG).
-- **PDF de salida**: no hay vía autorizada. Se rechaza con mensaje claro, no se simula.
-- **PDF de entrada**: no hay vía verificada con CADCraft.
+- `tests/pdf_fixtures.py` escribe PDF **sintéticos** con verdad conocida (D32): un escritor mínimo sin dependencias, con Y hacia arriba como el estándar. Son datos de prueba de lógica, no de precisión sobre planos de clientes. La meta de 80 % de muros se mide con el primer proyecto real del arquitecto (D32).
+- `tests/test_pdf_sandbox.py`: tiempo, memoria (en todas las plataformas), entorno sin secretos, tamaño y tipo antes de lanzar el subproceso, y mensajes de error. `test_bootstrap_applies_the_memory_limit` comprueba `RLIMIT_AS` y solo corre en Linux (CI).
+
+## Limitaciones
+
+- **DXF**: escrito por ezdxf, no por CADCraft (D28). CADCraft v0.21.0 pierde el XDATA con el ID estable (`spikes/s1-cadcraft/INFORME.md`, 2.2); queda solo para importar DWG.
+- **DWG de salida**: fuera del MVP (D29). CADCraft solo convierte DWG de entrada, y esa conversión no está verificada de forma independiente (ezdxf no lee DWG).
+- **PDF de salida**: D29 lo dibuja desde el DXF con ezdxf y matplotlib; no está implementado. Hoy se rechaza con mensaje claro, no se simula.
 - **Calcos**: no se exportan como entidades; los calcos son referencia. Las cotas y textos del DXF importado quedan en `read_notes`.
 - **Almacenamiento**: los artefactos se guardan en disco local (`CAD_ARTIFACT_DIR`). La subida a Supabase Storage queda para la fase de entrega.
-- **PDF (W31)**: PyMuPDF es AGPL-3.0 o licencia comercial de Artifex; no está en la tabla de componentes de `CONTEXT.md`. Decisión pendiente (ver PR de W31).
-- **PDF (W31)**: las pruebas usan PDF sintéticos. Ningún plano real medido (0/3), así que el umbral del 80 % no está comprobado.
-- **PDF (W31)**: no se leen cotas en pies y pulgadas, ni textos en otras escalas; no hay detección de puertas sin arco ni de ventanas; los recintos no son operaciones (`plan-core` no tiene `room.add`).
+- **Muros cortos aislados (D33, limitación aceptada)**: un muro grueso (≥ 250 mm), aislado (ningún extremo toca otro muro) y de hasta 2,5 m cae en la regla de muebles y no se propone. Se cuenta en `stats.furniture_suspect`, no se pierde en silencio, y el arquitecto lo agrega al revisar la propuesta. Un tabique aislado de 150 mm sí se propone.
+- **PDF (W31)**: las pruebas usan PDF sintéticos (D32). Los recintos no son operaciones. No se leen cotas en pies y pulgadas ni textos en otras escalas. No hay detección de puertas sin arco ni de ventanas. Las curvas con tramos rectos y Bézier en el mismo trazo cuentan solo como arco.
+- **Memoria**: el vigía de memoria residente mide cada 50 ms; una reserva muy rápida puede pasar el tope por poco antes del corte. En macOS es el único límite de memoria (sin `RLIMIT_AS`).
