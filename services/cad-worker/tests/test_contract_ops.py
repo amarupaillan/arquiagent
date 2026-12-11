@@ -3,7 +3,8 @@
 1. Cada operación de la propuesta valida con el modelo Pydantic generado desde el JSON Schema de
    ops-schema (con control negativo).
 2. Las mismas operaciones pasan el esquema zod y se aplican sobre el núcleo de planos (TS), en un
-   proceso Node aparte (`contract/apply_ops.mts`), con control negativo.
+   proceso Node aparte (`packages/plan-core/bin/plan-core-cli.mts apply`), con control negativo.
+3. El documento que devuelve `apply` pasa `validate` del mismo CLI (D38, puente que usará W17).
 
 La parte 2 necesita Node ≥ 22.6 (`--experimental-strip-types`) y `pnpm install`. Fuera de CI se
 omite con motivo. En CI (`CI=true`, variable que pone GitHub Actions) la omisión es un fallo: la
@@ -27,7 +28,7 @@ from cad_worker.pdf_import import import_pdf
 from tests.pdf_fixtures import kitchen_plan, write_vector_pdf
 
 REPO = Path(__file__).resolve().parents[3]
-APPLY_SCRIPT = Path(__file__).parent / "contract" / "apply_ops.mts"
+CLI_SCRIPT = REPO / "packages" / "plan-core" / "bin" / "plan-core-cli.mts"
 PLAN_CORE_DEPS = REPO / "packages" / "plan-core" / "node_modules"
 NODE_MIN_MAJOR, NODE_MIN_MINOR = 22, 6
 
@@ -71,17 +72,21 @@ def _node_version() -> tuple[int, int] | None:
         return None
 
 
-def _run_apply(ops: list[dict[str, Any]]) -> subprocess.CompletedProcess[str]:
+def _run_cli(subcommand: str, payload: Any) -> subprocess.CompletedProcess[str]:
     node = shutil.which("node")
     assert node is not None
     return subprocess.run(
-        [node, "--experimental-strip-types", str(APPLY_SCRIPT)],
-        input=json.dumps(ops),
+        [node, "--experimental-strip-types", str(CLI_SCRIPT), subcommand],
+        input=json.dumps(payload),
         capture_output=True,
         text=True,
         timeout=120,
         check=False,
     )
+
+
+def _run_apply(ops: list[dict[str, Any]]) -> subprocess.CompletedProcess[str]:
+    return _run_cli("apply", {"ops": ops})
 
 
 @pytest.fixture
@@ -101,8 +106,28 @@ def plan_core_ready() -> None:
 def test_proposal_applies_to_plan_core(tmp_path: Path, plan_core_ready: None) -> None:
     run = _run_apply(_kitchen_ops(tmp_path))
     assert run.returncode == 0, run.stderr[-2000:]
-    summary = json.loads(run.stdout.strip().splitlines()[-1])
-    assert summary == {"ok": True, "walls": 5, "openings": 1}, summary
+    body = json.loads(run.stdout.strip().splitlines()[-1])
+    assert body["ok"] is True, body
+    assert len(body["doc"]["walls"]) == 5
+    assert len(body["doc"]["openings"]) == 1
+
+
+def test_applied_proposal_passes_plan_core_validate(tmp_path: Path, plan_core_ready: None) -> None:
+    applied = _run_apply(_kitchen_ops(tmp_path))
+    assert applied.returncode == 0, applied.stderr[-2000:]
+    doc = json.loads(applied.stdout.strip().splitlines()[-1])["doc"]
+    run = _run_cli("validate", {"doc": doc})
+    assert run.returncode == 0, run.stderr[-2000:]
+    body = json.loads(run.stdout.strip().splitlines()[-1])
+    assert body["ok"] is True and isinstance(body["warnings"], list), body
+
+
+def test_validate_without_doc_is_rejected_as_json(plan_core_ready: None) -> None:
+    run = _run_cli("validate", {"ops": []})
+    assert run.returncode == 1, run.stdout
+    body = json.loads(run.stdout.strip().splitlines()[-1])
+    assert body["ok"] is False
+    assert body["error"]["code"] == "INVALID_INPUT", body
 
 
 def test_apply_rejects_a_proposal_pointing_to_a_missing_wall(
@@ -129,7 +154,8 @@ def test_apply_rejects_a_proposal_pointing_to_a_missing_wall(
 def test_apply_reports_invalid_op_as_json_with_exit_code_1(
     tmp_path: Path, plan_core_ready: None
 ) -> None:
-    """Una op que no valida con zod debe fallar con JSON y código 1, no con una excepción muda."""
+    """Una op que no cumple el esquema (zod, dentro de `apply`) falla con JSON y código 1: un
+    PlanError `INVALID_OP` con el índice de la op, no una excepción muda."""
     ops = _kitchen_ops(tmp_path)
     ops[0] = {"op": "wall.add", "a": {"x": 0, "y": 0}}  # faltan b y thickness
     run = _run_apply(ops)
@@ -137,5 +163,6 @@ def test_apply_reports_invalid_op_as_json_with_exit_code_1(
     summary = json.loads(run.stdout.strip().splitlines()[-1])
     assert summary["ok"] is False
     assert isinstance(summary["error"], dict), summary
-    assert summary["error"]["name"] == "ZodError", summary
-    assert "message" in summary["error"], summary
+    assert summary["error"]["code"] == "INVALID_OP", summary
+    assert summary["error"]["opIndex"] == 0, summary
+    assert summary["error"]["message"], summary

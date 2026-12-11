@@ -126,6 +126,47 @@ Caras del grafo planar de los muros: nodos = extremos (agrupados dentro de la to
 
 SVG determinista, coordenadas en mm, eje Y hacia abajo. Capas en orden: `calco`, `muros`, `vanos`, `cenefas`, `equipos`, `cotas`, `notas`. Textos escapados. Números con 2 decimales y sin `-0`.
 
+## Puente CLI para Python (D38)
+
+`plan-core` nunca se porta a Python. Los servicios en Python (`cad-worker` hoy; `arquiagent-mcp` para `plan.validate` y `revision.diff`) lo llaman por `bin/plan-core-cli.mts`: un proceso Node por llamada, un subcomando, JSON en UTF-8 por stdin y **una línea JSON** por stdout.
+
+```sh
+node --experimental-strip-types packages/plan-core/bin/plan-core-cli.mts <subcomando> < entrada.json
+```
+
+Requiere Node ≥ 22.6 (el repo fija 22.24.0 en `.nvmrc`) y `pnpm install --frozen-lockfile` (resuelve `@arquiagent/ops-schema` y `zod`). No necesita compilar.
+
+| Subcomando | stdin | stdout si sale bien (código 0) |
+|---|---|---|
+| `apply` | `{"ops": Op[], "doc"?: Doc}`. Sin `doc`, parte de `emptyDoc()` | `{"ok": true, "doc": Doc}` |
+| `validate` | `{"doc": Doc, "minAisleMm"?: número}` | `{"ok": true, "warnings": ValidationWarning[]}` |
+
+- `Op` es una operación de `@arquiagent/ops-schema`. `Doc` es el documento de esta librería (siete colecciones por id: `walls`, `openings`, `soffits`, `equipment`, `dimensions`, `notes`, `underlays`, y `seq` opcional). `ValidationWarning` es `{code, message, ids}` (ver "Validación").
+- `apply` es atómico: si una operación falla, no devuelve documento.
+
+**Errores.** Siempre `{"ok": false, "error": {"code": string, "message": string, "opIndex"?: number}}`, con `message` en español:
+
+| Código de salida | `error.code` | Cuándo |
+|---|---|---|
+| 1 | `PlanErrorCode` (`INVALID_OP`, `NOT_FOUND`, `OPENING_OUT_OF_WALL`, …) | `apply` rechaza una operación. `opIndex` dice cuál. Una op que no cumple el esquema es `INVALID_OP` |
+| 1 | `INVALID_INPUT` | stdin no es JSON, falta `ops` o `doc`, `doc` no trae las siete colecciones, o `minAisleMm` no es un número finito |
+| 1 | `INTERNAL` | plan-core lanzó una excepción (p. ej. una entidad con forma rota dentro de un `doc`). Es un error, no una advertencia |
+| 2 | `UNKNOWN_COMMAND` | Subcomando que no existe. No lee stdin |
+
+**Ejemplo** (Python):
+
+```python
+run = subprocess.run(
+    ["node", "--experimental-strip-types", "packages/plan-core/bin/plan-core-cli.mts", "validate"],
+    input=json.dumps({"doc": doc}), capture_output=True, text=True, timeout=60, check=False,
+)
+body = json.loads(run.stdout)  # una línea JSON también cuando el código es 1 o 2
+```
+
+**`diff`.** plan-core todavía no tiene una función de diferencias entre documentos, así que el puente no ofrece `diff`. Quien la necesite (W17, `revision.diff`) la agrega primero en `src/` con sus pruebas y después como subcomando en `bin/plan-core-cli.mts` (mapa `COMMANDS`), con su fila en esta tabla.
+
+Pruebas: `tests/cli.test.ts` (por función y por proceso) y, del lado Python, `services/cad-worker/tests/test_contract_ops.py`, que aplica la propuesta de importación de PDF y la valida con este puente.
+
 ## Lo que queda fuera de W10
 
 - Levantamiento (`level.set`, perfiles, pendientes) y escena 3D (`scene.*`): A7 y A10.
