@@ -31,8 +31,8 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 
 ## 4. Archivos y Storage
 
-- Buckets `sources`, `renders`, `assets`, `exports`: **privados**. Acceso solo con URL firmadas de vencimiento corto (D35: 15 min para ver, 24 h para una entrega). La app nunca descarga archivos con la sesión: pide la URL firmada con la sesión del usuario, así RLS decide quién la obtiene.
-- Subidas (D35): PDF, PNG, JPEG, WEBP, DXF y DWG; **máximo 50 MB por archivo**. Se valida en la app (extensión, tipo declarado y, después de subir, la firma de los primeros bytes) y en el bucket `sources` (`file_size_limit` y `allowed_mime_types`, sin `application/octet-stream`). Los GLB y los renders los escriben los workers, no los usuarios. Los PDF y DXF se procesan en workers, no en el navegador del servidor web.
+- Buckets `sources`, `renders`, `assets`, `exports`: **privados**. Acceso solo con URL firmadas de vencimiento corto (D35: 15 min para ver, 24 h para una entrega). La app nunca descarga archivos con la sesión: pide la URL firmada con la sesión del usuario, así RLS decide quién la obtiene. Hasta W16, un miembro todavía puede leer Storage directo o firmar una URL más larga (D47).
+- Subidas (D35): PDF, PNG, JPEG, WEBP, DXF y DWG; **máximo 50 MB por archivo**. Se valida en la app (extensión, tipo declarado y, después de subir, la firma de los primeros bytes) y en el bucket `sources` (`file_size_limit` y `allowed_mime_types`, sin `application/octet-stream`). Los renders los escribe el worker. En `scenes` (GLB) suben `architect` y `admin`, y en `assets` suben `operator` y `admin`; esos dos buckets todavía no tienen tipos ni tamaño propios (pendiente, D47). Los PDF y DXF se procesan en workers, no en el navegador del servidor web.
 - Al compartir con un cliente (post-MVP): enlace firmado con vencimiento, nunca bucket público.
 
 ## 5. IA, agentes y contenido no confiable

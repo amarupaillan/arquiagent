@@ -76,8 +76,8 @@ ul.t>li:before{content:"";position:absolute;left:-14px;top:14px;width:22px;borde
 <li><div class="n c6"><h4>6 · Render (imagen final)</h4>
 <p class="s">Botón "Render": la imagen entra a una cola. El martes a las 00:00 se arrienda una tarjeta gráfica en la nube, se renderizan todos los proyectos juntos y llega un aviso con las imágenes.</p>
 <div class="tech"><b>Cola:</b> tabla <code>render_job</code> (1 por cámara) · clave única para no pagar 2 veces la misma imagen<br>
-<b>Disparo:</b> cron de Raven (<code>0 0 * * 2</code>, America/Santiago) → <code>arquiagent-mcp</code> <code>render.dispatch_batch</code><br>
-<b>GPU:</b> Runpod Serverless · Secure Cloud · RTX 4090 · cobro por segundo, se apaga sola<br>
+<b>Disparo:</b> el servidor despacha el lote aprobado con su tope (martes 00:00, America/Santiago; W27). El cron de Raven solo prepara el lote y la estimación: ningún agente llama <code>render.dispatch_batch</code> (D38)<br>
+<b>GPU:</b> Modal (L40S para el render final, L4 para borradores) · cobro por segundo, se apaga sola · respaldo: Runpod Serverless (D45)<br>
 <b>Worker:</b> Docker con Blender + <code>build_scene.py</code> (bpy): importa GLB, materiales, HDRI, cámaras → Cycles + OptiX + denoiser OIDN<br>
 <b>Salida:</b> PNG + EXR → Storage <code>renders/</code> · webhook firmado → aviso<br>
 <b>Control:</b> tope por lote y por mes · máx. 20 min por imagen · ~USD 0,01–0,05 por imagen</div>

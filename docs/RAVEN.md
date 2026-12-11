@@ -36,7 +36,7 @@ Cada uno recibe solo las herramientas MCP que necesita.
 | `arquiagent-assets` | Busca fichas, texturas y modelos 3D; registra fuente y licencia | arquiagent-mcp, Firecrawl MCP, API de Poly Haven / ambientCG | Mini |
 | `arquiagent-maqueta` | Genera y corrige la escena: llama al generador determinista, escribe Sculta-Pipe para piezas faltantes, ubica el relleno | arquiagent-mcp, **Sculta MCP** (`sculta-mcp`) | Grande (Sculta rinde bien con Opus / Haiku 5.5 según su benchmark) |
 | `arquiagent-cad` | Tareas pesadas del plano: limpiar DXF importado, normalizar capas y bloques, revisar cotas | arquiagent-mcp, **CADCraft MCP** (`cadcraft-cli mcp --headless`) | Mediano |
-| `arquiagent-render` | Arma el paquete de escena, estima costo, despacha el lote, verifica resultados | arquiagent-mcp (`render.*`) | Mini |
+| `arquiagent-render` | Arma el paquete de escena, estima costo, encola el lote y verifica resultados; el despacho lo hace el servidor (D38) | arquiagent-mcp (`render.estimate`, `render.enqueue`, `render.status`; W27) | Mini |
 | `arquiagent-entrega` (post MVP) | Borrador de PDF, fichas y cotización | arquiagent-mcp | Mediano |
 
 **Raven-Oncall** supervisa los lotes de render nocturnos: reintentos, fallas y avisos. Solo despierta al humano si algo necesita juicio.
