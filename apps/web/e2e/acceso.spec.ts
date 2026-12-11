@@ -17,7 +17,10 @@ test("sin sesión, /proyectos lleva a ingresar", async ({ page }) => {
 
 test("contraseña incorrecta muestra un mensaje genérico", async ({ page }) => {
   await login(page, E2E_ADMIN_EMAIL, "contraseña-equivocada-123");
-  await expect(page.getByRole("alert")).toHaveText("Correo o contraseña incorrectos.");
+  // Next agrega su propio role="alert" (anunciador de rutas): se busca el aviso dentro del formulario.
+  await expect(page.locator("form").getByRole("alert")).toHaveText(
+    "Correo o contraseña incorrectos.",
+  );
   await expect(page).toHaveURL(/\/ingresar/);
 });
 
@@ -35,7 +38,8 @@ test("administrador entra, ve proyectos y administración", async ({ page }) => 
   await expect(page.getByRole("link", { name: "Administración" })).toBeVisible();
   await page.goto("/admin/usuarios");
   await expect(page.getByRole("heading", { name: "Miembros" })).toBeVisible();
-  await expect(page.getByText(E2E_ADMIN_EMAIL)).toBeVisible();
+  // El correo sale en la columna Correo y, en la semilla E2E, también como nombre: se busca la fila.
+  await expect(page.getByRole("row", { name: E2E_ADMIN_EMAIL })).toBeVisible();
 });
 
 test("solo lectura no ve crear proyecto ni administración", async ({ page }) => {
