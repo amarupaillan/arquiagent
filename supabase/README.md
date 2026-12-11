@@ -19,7 +19,7 @@ Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano)
 ## Cómo se verifica
 
 ```sh
-pnpm --filter @arquiagent/supabase test       # 205 pruebas de permisos e integridad (W09 + W11)
+pnpm --filter @arquiagent/supabase test       # pruebas de permisos e integridad
 pnpm --filter @arquiagent/supabase gen:types  # regenera apps/web/lib/database.types.ts
 ```
 
@@ -48,11 +48,14 @@ Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue 
 | Acción | viewer | architect | operator | admin |
 |---|:-:|:-:|:-:|:-:|
 | Leer datos de su organización | sí | sí | sí | sí |
-| Crear/editar proyectos | no | no | sí | sí |
+| Crear proyectos: cada plano es uno (D51) | no | sí | sí | sí |
+| Editar nombre y cliente de un proyecto | no | no | sí | sí |
 | Borrar proyectos de su organización (D34) | no | no | sí | sí |
 | Fondo y escala del proyecto (solo `project.settings`, D34) | no | sí | sí | sí |
 | Crear planos, trazos, intenciones | no | sí | no | sí |
+| Guardar la lectura de un croquis como propuesta pendiente (D51) | no | sí | no | sí |
 | Aceptar, editar o rechazar propuestas | no | sí | no | sí |
+| Enseñar o borrar una lección (`learned_note`, D51) | no | sí | no | sí |
 | Aprobar revisiones | no | sí | no | sí |
 | Catálogo, assets, presupuesto, cola de render | no | no | sí | sí |
 | Ver costos (vistas y `cost_ledger`, `budget`) | no | no | sí | sí |

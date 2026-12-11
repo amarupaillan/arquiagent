@@ -11,6 +11,7 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | firecrawl-mcp | 3.x | 2026-12-10 |
 | ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1; W15 `services/cad-worker`) |
 | psycopg (binary) | 3.3.10 | 2026-12-10 (W15) |
+| matplotlib | 3.11.2 | 2026-12-11 (D29, `services/cad-worker`: PDF a escala) |
 | @supabase/supabase-js | 2.120.0 | 2026-12-10 (W15, `apps/web`) |
 | imagen postgres (CI, pruebas) | 17.12-bookworm | 2026-12-10 (W15) |
 

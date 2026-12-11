@@ -4,9 +4,9 @@
 > Última actualización: 2026-12-11. Nombre anterior del proyecto: "Agentline by Techline" (ya no se usa).
 
 > **LEE ESTO PRIMERO: el plan grande está en pausa (2026-12-11).** Manda la decisión **D50, "Versión simple primero"** (`docs/DECISIONS.md`).
-> - **Qué se construye ahora:** una sola app. El arquitecto sube la foto de un croquis y la explica; la IA propone el plano y pregunta; él corrige con palabras; se exporta DXF y PDF. Antes se prueba con croquis reales en `spikes/s3-interpret/`.
+> - **Qué se construye ahora:** una sola app. El arquitecto sube la foto de un croquis y la explica; la IA propone el plano y pregunta; él corrige con palabras; se exporta DXF y PDF. Ya funciona en el Mac del dueño; la prueba con croquis reales se hace usándola (D51). Detalle en `docs/PRODUCTO.md`; en qué va, en `docs/ESTADO.md`.
 > - **En pausa, sin borrar código:** Raven, `arquiagent-mcp`, `raven-bridge`, zona de entrenamiento, lienzo propio con lápiz, catálogo con scraping, levantamiento, lotes de GPU y panel de costos.
-> - **Cómo se trabaja:** un solo hilo, una rama y un PR a la vez. Sin agentes en paralelo, salvo que el dueño lo pida. Si otra rama está activa, no empieces una nueva: pregunta.
+> - **Cómo se trabaja:** un solo hilo, una rama y un PR a la vez. Sin agentes en paralelo, salvo que el dueño lo pida. Si otra rama está activa, no empieces una nueva: pregunta. Con la fábrica de desarrollo en nivel 1 (D52): una sesión escribe y otra revisa.
 >
 > Las reglas del dominio de más abajo siguen vigentes. El resto del documento describe la visión completa, no el trabajo actual.
 
@@ -88,6 +88,7 @@ Pendientes y preguntas abiertas: `docs/DECISIONS.md`.
 
 ## Mapa de documentos
 
+- `docs/PRODUCTO.md`: **la versión simple**, que es lo que se construye hoy. `docs/ESTADO.md`: en qué va. `docs/RIESGOS.md`: lo que se sabe y no se arregla hoy.
 - `AGENTS.md`: reglas para agentes que programan en este repo.
 - `docs/PLAN.md`: **plan maestro**, área por área.
 - `docs/DATA_MODEL.md`: tablas, reglas de la base y almacenamiento.

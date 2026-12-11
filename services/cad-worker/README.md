@@ -10,6 +10,20 @@ Python. Consume la cola de trabajos (tabla `job`, W09) y entrega artefactos de C
 | `cad.import` con `kind: "dwg"` | DWG → DXF con `cadcraft-cli convert` (CADCraft v0.21.0, sha256 fijado) → calco | Requiere `CADCRAFT_CLI` |
 | `cad.import` con `kind: "pdf"` (W31) | PDF vectorial → propuesta JSON (`ops` de `wall.add` / `opening.add`, recintos aparte) con escala deducida de cotas o calibrada. PDF escaneado → fondo PNG + calibración. Corre en subproceso acotado (tiempo, memoria, tamaño) | Disponible, **sin medir sobre planos reales** (ver "Limitaciones") |
 
+## DXF y PDF de la app (`src/cad_worker/plan_sheet.py`, D54)
+
+Comando que llama la app web, sin cola:
+
+```sh
+python -I -m cad_worker.plan_sheet < pedido.json > plano.pdf
+```
+
+- **Entrada** (JSON): `format` (`dxf` | `pdf`), `doc` (documento de `plan-core`), `sheet` (papel, escala y dibujo, los calcula `planSheet` de `plan-core`) y `title` (empresa, nombre, versión, fecha, estado). **Salida**: el archivo. Si algo falla, código 1 y el motivo por stderr.
+- **DXF**: muros unidos en las esquinas y cortados en los vanos, por capas (D17); cotas de verdad en metros; un bloque por equipo con su nombre; una lámina a escala con viñeta, barra de escala y leyenda. Lleva el documento completo adentro (`ARQUIAGENT_DOC`), así que la vuelta es exacta.
+- **PDF**: se dibuja desde ese mismo DXF con ezdxf y matplotlib (D29), en tamaño real de papel: 1 cm en la hoja 1:50 son 50 cm.
+- **Y hacia abajo** (D31): `_up` es el único lugar que invierte el eje. `sheet_errors` relee el DXF y lo compara con el documento; un plano espejado o incompleto no se entrega.
+- Letra Barlow incluida en `fonts/` (OFL): el PDF sale igual en cualquier computador.
+
 ## Cola (`src/cad_worker/queue.py`, `consumer.py`)
 
 - Reclamo con `SELECT … FOR UPDATE SKIP LOCKED` sobre `queued`, o sobre `running` cuyo latido venció.
@@ -91,7 +105,8 @@ El contrato de las operaciones vive en el repo (`packages/ops-schema`, D42). `te
 
 - **DXF**: escrito por ezdxf, no por CADCraft (D28). CADCraft v0.21.0 pierde el XDATA con el ID estable (`spikes/s1-cadcraft/INFORME.md`, 2.2); queda solo para importar DWG.
 - **DWG de salida**: fuera del MVP (D29). CADCraft solo convierte DWG de entrada, y esa conversión no está verificada de forma independiente (ezdxf no lee DWG).
-- **PDF de salida**: D29 lo dibuja desde el DXF con ezdxf y matplotlib; no está implementado. Hoy se rechaza con mensaje claro, no se simula.
+- **PDF de salida por la cola**: se rechaza con un mensaje claro. El PDF sale por `plan_sheet.py` (arriba).
+- **DXF por la cola (`dxf_export.py`)**: no invierte Y, el archivo sale espejado (`docs/RIESGOS.md` R-4). Solo lo usan las pantallas en pausa.
 - **Calcos**: no se exportan como entidades; los calcos son referencia. Las cotas y textos del DXF importado quedan en `read_notes`.
 - **Almacenamiento**: los artefactos se guardan en disco local (`CAD_ARTIFACT_DIR`). La subida a Supabase Storage queda para la fase de entrega.
 - **Muros cortos aislados (D33, limitación aceptada)**: un muro grueso (≥ 250 mm), aislado (ningún extremo toca otro muro) y de hasta 2,5 m cae en la regla de muebles y no se propone. Se cuenta en `stats.furniture_suspect`, no se pierde en silencio, y el arquitecto lo agrega al revisar la propuesta. Un tabique aislado de 150 mm sí se propone.
