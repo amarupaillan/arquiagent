@@ -103,3 +103,20 @@ def test_calibration_rejects_non_positive_distance(distance: float) -> None:
 def test_calibration_rejects_same_point() -> None:
     with pytest.raises(ValueError, match="mismo punto"):
         Calibration(p1=(2.0, 2.0), p2=(2.0, 2.0), distance_mm=100.0)
+
+
+@pytest.mark.parametrize(
+    ("p1", "p2", "distance"),
+    [
+        ((0.0, 0.0), (1.0, 0.0), float("inf")),  # 1e400 en el JSON del trabajo llega como inf
+        ((0.0, 0.0), (1.0, 0.0), float("nan")),
+        ((float("nan"), 0.0), (1.0, 0.0), 100.0),
+        ((0.0, 0.0), (float("inf"), 0.0), 100.0),
+    ],
+)
+def test_calibration_rejects_non_finite_values(
+    p1: tuple[float, float], p2: tuple[float, float], distance: float
+) -> None:
+    """Un valor no finito daría una escala NaN o infinita y un JSON de propuesta inválido."""
+    with pytest.raises(ValueError, match="finitos"):
+        Calibration(p1=p1, p2=p2, distance_mm=distance)

@@ -95,6 +95,8 @@ class Calibration:
     distance_mm: float
 
     def __post_init__(self) -> None:
+        if not all(math.isfinite(v) for v in (*self.p1, *self.p2, self.distance_mm)):
+            raise ValueError("la calibración necesita valores finitos")
         if self.distance_mm <= 0:
             raise ValueError("distance_mm debe ser mayor que cero")
         if math.dist(self.p1, self.p2) <= 0:
