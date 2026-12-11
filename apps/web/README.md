@@ -16,6 +16,7 @@ Lienzo del iPad (W12), visor 3D y API de interpretación llegan en paquetes post
 | `/proyectos/nuevo` | Operador, admin | Crea proyecto en blanco, con imagen o con PDF de fondo |
 | `/proyectos/[id]/fondo` | Arquitecto, operador, admin | Sube el fondo a Storage (`sources`), tras autorizar en servidor |
 | `/proyectos/[id]/calibrar` | Arquitecto, operador, admin | Calibra la escala con dos puntos y la distancia real en mm (el servidor recalcula) |
+| `/proyectos/[id]/revisiones/[revisionId]` | Miembros | Revisión del plano con el botón Exportar (W15; la cola de trabajos aplica RLS) |
 | `/admin/proyectos` | Admin | Todos los proyectos de la organización |
 | `/admin/usuarios` | Admin | Invita usuarios (correo) y cambia roles |
 
@@ -24,6 +25,8 @@ Fondo y escala (D34): el arquitecto sube el fondo y calibra la escala en los pro
 Archivos (D35): máximo 50 MB; fondos en PNG, JPG, WEBP o PDF (el bucket `sources` acepta además DXF y DWG). Se valida el tipo declarado y la extensión antes de subir, y la firma del contenido en el servidor después de subir. El bucket tiene el mismo límite y la misma lista de tipos. El fondo se muestra con una URL firmada de 15 minutos (`getBackgroundUrl`), nunca con descarga por sesión.
 
 `proxy.ts` refresca la sesión y redirige a `/ingresar` cualquier ruta no pública.
+
+Un segmento dinámico se llama igual en toda la app (`/proyectos/[id]`, aunque esté en otro grupo): con dos nombres, `next build` pasa pero `next start` no arranca. `tests/route-slugs.test.ts` lo revisa.
 
 ## Estructura
 
@@ -42,13 +45,17 @@ pnpm --filter @arquiagent/web test        # pruebas unitarias (tests/)
 pnpm --filter @arquiagent/web build
 ```
 
-E2E (necesita Docker y `supabase start` en la raíz del repo):
+E2E (necesita Docker y Supabase CLI; mismos pasos que el job `e2e` de CI), desde la raíz del repo o del worktree:
 
 ```sh
-supabase start
-supabase status -o env   # copiar API_URL, ANON_KEY y SERVICE_ROLE_KEY a .env.local (ver .env.example)
+# Una sola pila a la vez: los contenedores se llaman por project_id (supabase_*_arquiagent).
+supabase start -x logflare,vector,realtime,imgproxy,edge-runtime,postgres-meta,studio,supavisor,mailpit
+# Claves solo en la sesión de la terminal, nunca en archivos del repo.
+eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | sed 's/^/export /')"
+export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
 pnpm --filter @arquiagent/web build
-pnpm --filter @arquiagent/web test:e2e
+CI=true pnpm --filter @arquiagent/web test:e2e   # CI=true: no reutiliza otro servidor en el puerto 3100
+supabase stop --no-backup
 ```
 
 Las pruebas E2E se niegan a correr contra cualquier URL que no sea local. Las contraseñas de prueba se

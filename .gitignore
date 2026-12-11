@@ -26,3 +26,7 @@ blob-report/
 playwright/.cache/
 # macOS Finder
 .DS_Store
+
+# Supabase CLI (estado local de `supabase start`)
+supabase/.branches/
+supabase/.temp/
