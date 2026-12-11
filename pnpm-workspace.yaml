@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "spikes/*"
 
 # Supply-chain hardening (docs/SECURITY.md §8)
 blockExoticSubdeps: true

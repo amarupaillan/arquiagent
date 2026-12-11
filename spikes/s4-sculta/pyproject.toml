@@ -1,0 +1,30 @@
+[project]
+name = "s4-sculta"
+version = "0.0.0"
+description = "Spike S4: Sculta scene generation from a floor-plan JSON (internal, disposable)"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.uv]
+# Cadena de suministro (docs/LEARNINGS.md, D41): no instalar versiones con menos de 7 días.
+exclude-newer = "7 days"
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+# Same rules as the repo root (pyproject.toml), plus src/ as a first-party root, so that
+# import sorting gives the same result when run from the root or from this directory.
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
