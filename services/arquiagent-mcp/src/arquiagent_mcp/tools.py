@@ -361,7 +361,9 @@ def proposal_create(ctx: Ctx, args: ProposalCreateArgs) -> dict[str, Any]:
         ),
     ).fetchone()
     if row is None:
-        return _existing_proposal(ctx, args.idem_key, args.project_id, args.revision_id, False)
+        return _existing_proposal(
+            ctx, args.idem_key, args.project_id, args.revision_id, ops=args.ops, question=None
+        )
     return {**_row(row), "duplicate": False}
 
 
@@ -384,31 +386,44 @@ def question_ask(ctx: Ctx, args: QuestionAskArgs) -> dict[str, Any]:
     ).fetchone()
     if row is None:
         assert args.idem_key is not None  # sin clave no hay conflicto posible
-        return _existing_proposal(ctx, args.idem_key, args.project_id, args.revision_id, True)
+        return _existing_proposal(
+            ctx, args.idem_key, args.project_id, args.revision_id, ops=[], question=question
+        )
     return {**_row(row), "duplicate": False}
 
 
 def _existing_proposal(
-    ctx: Ctx, idem_key: str, project_id: UUID, revision_id: UUID, is_question: bool
+    ctx: Ctx,
+    idem_key: str,
+    project_id: UUID,
+    revision_id: UUID,
+    *,
+    ops: list[dict[str, Any]],
+    question: dict[str, Any] | None,
 ) -> dict[str, Any]:
     """Reintento con una clave ya usada en la organización: vale solo si es la misma petición.
 
-    La restricción es UNIQUE (org_id, idem_key): una clave de otra organización nunca choca ni se
-    revela.
+    Misma petición = mismo agente, proyecto, revisión y contenido (ops o pregunta). Postgres
+    compara el jsonb. La restricción es UNIQUE (org_id, idem_key): una clave de otra organización
+    nunca choca ni se revela.
     """
     existing = _one(
         ctx,
-        "select id, status, project_id, revision_id, question from proposal "
-        "where org_id = %s and idem_key = %s",
-        (ctx.org_id, idem_key),
+        "select id, status, (project_id = %s and revision_id = %s and source = %s "
+        "and ops = %s and question is not distinct from %s) as same "
+        "from proposal where org_id = %s and idem_key = %s",
+        (
+            project_id,
+            revision_id,
+            f"agent:{ctx.agent}",
+            Jsonb(ops),
+            None if question is None else Jsonb(question),
+            ctx.org_id,
+            idem_key,
+        ),
         "la propuesta con esa clave",
     )
-    same = (
-        str(existing["project_id"]) == str(project_id)
-        and str(existing["revision_id"]) == str(revision_id)
-        and (existing["question"] is not None) == is_question
-    )
-    if not same:
+    if not existing["same"]:
         raise DomainRejected("la clave de idempotencia ya se usó para otra propuesta")
     return {"id": str(existing["id"]), "status": existing["status"], "duplicate": True}
 

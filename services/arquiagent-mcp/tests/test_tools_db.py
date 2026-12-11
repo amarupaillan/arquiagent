@@ -123,6 +123,27 @@ def test_proposal_key_reused_on_another_revision_is_rejected(
         svc.call(me, "proposal.create", {**args, "revision_id": str(other_revision["id"])})
 
 
+def test_proposal_key_reused_with_other_ops_is_rejected(
+    svc: AgentService, me: AgentIdentity, harness: Any
+) -> None:
+    """Misma clave con otras operaciones: no se devuelve la propuesta vieja como si fuera esta."""
+    args = _proposal(harness)
+    svc.call(me, "proposal.create", args)
+    with pytest.raises(ToolRejected, match="clave de idempotencia"):
+        svc.call(me, "proposal.create", {**args, "ops": [{"op": "wall.delete", "id": "w2"}]})
+
+
+def test_proposal_key_of_another_agent_is_rejected(
+    svc: AgentService, me: AgentIdentity, harness: Any
+) -> None:
+    """Un agente no puede ocupar antes la clave de otro y hacer que sus operaciones se pierdan."""
+    args = _proposal(harness)
+    svc.call(me, "proposal.create", args)
+    other = AgentIdentity(token_id=uuid4(), agent="arquiagent-catalog", org_id=me.org_id)
+    with pytest.raises(ToolRejected, match="clave de idempotencia"):
+        svc.call(other, "proposal.create", args)
+
+
 def test_proposal_key_of_another_org_does_not_collide(
     svc: AgentService, me: AgentIdentity, harness: Any, admin: Any
 ) -> None:
@@ -205,6 +226,20 @@ def test_question_key_cannot_be_reused_by_a_proposal(
     )
     with pytest.raises(ToolRejected, match="clave de idempotencia"):
         svc.call(me, "proposal.create", _proposal(harness, idem_key=key))
+
+
+def test_question_key_reused_with_another_text_is_rejected(
+    svc: AgentService, me: AgentIdentity, harness: Any
+) -> None:
+    args = {
+        "project_id": harness.own.project_id,
+        "revision_id": harness.own.revision_id,
+        "text": "¿Altura del cielo?",
+        "idem_key": _key(),
+    }
+    svc.call(me, "question.ask", args)
+    with pytest.raises(ToolRejected, match="clave de idempotencia"):
+        svc.call(me, "question.ask", {**args, "text": "¿Tipo de techo?"})
 
 
 def test_idempotency_key_with_control_characters_is_rejected(
