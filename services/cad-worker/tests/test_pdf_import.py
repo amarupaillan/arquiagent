@@ -5,13 +5,17 @@ mide con el primer proyecto real del arquitecto (D32)."""
 
 from __future__ import annotations
 
+import json
+import math
 from pathlib import Path
 from typing import Any
 
 import pytest
-from cad_worker.pdf_import import Calibration, import_pdf
-from cad_worker.pdf_import.extract import read_page
+from cad_worker.pdf_import import Calibration, import_pdf, propose
+from cad_worker.pdf_import.extract import PageData, read_page
+from cad_worker.pdf_import.geometry import WallPiece
 from cad_worker.pdf_import.propose import propose_vector
+from cad_worker.pdf_import.scale import Line
 
 from tests.pdf_fixtures import (
     Plan,
@@ -140,20 +144,6 @@ def test_blank_vector_page_gives_empty_proposal(tmp_path: Path) -> None:
     assert result["mode"] == "vector"
     assert result["ops"] == []
     assert result["needs"] == ["calibration"]
-
-
-def test_proposed_ops_respect_schema_limits(tmp_path: Path) -> None:
-    """Muros y vanos propuestos respetan los límites de ops-schema."""
-    plan, _ = kitchen_plan()
-    pdf = write_vector_pdf(tmp_path / "limites.pdf", plan)
-    page = read_page(pdf)
-    prop = propose_vector(page)
-    for op in prop.ops:
-        if op["op"] == "wall.add":
-            assert 10 <= op["thickness"] <= 1000
-            assert abs(op["a"]["x"]) <= 1_000_000 and abs(op["a"]["y"]) <= 1_000_000
-        if op["op"] == "opening.add":
-            assert 300 <= op["width"] <= 6000
 
 
 # --- Regresiones de la segunda revisión (W31) -------------------------------------------------
@@ -363,3 +353,115 @@ def test_page_count_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(extract, "MAX_PAGES", 0)
     with pytest.raises(ValueError, match="demasiadas páginas"):
         read_page(pdf)
+
+
+# --- Límites de ops-schema (revisión independiente de 9e15243) -------------------------------
+
+REPO = Path(__file__).resolve().parents[3]
+CAL_50_MM_PER_PT = Calibration(p1=(0.0, 0.0), p2=(100.0, 0.0), distance_mm=5000.0)
+
+
+def _wall_page(x0_pt: float) -> PageData:
+    """Muro de 150 mm y 5 m (dos líneas a 3 pt, 100 pt de largo) con 50 mm/pt."""
+    return PageData(
+        index=0,
+        width_pt=30_000.0,
+        height_pt=1_000.0,
+        lines=[Line(x0_pt, 100.0, x0_pt + 100.0, 100.0), Line(x0_pt, 103.0, x0_pt + 100.0, 103.0)],
+    )
+
+
+def test_wall_beyond_schema_coordinates_is_dropped_with_a_note() -> None:
+    """ops-schema acepta coordenadas de ±1 000 000 mm. El mismo muro cerca del origen se propone
+    y a 1 005 000 mm no: queda en read_notes. Sin el filtro saldría un wall.add inválido."""
+    near = propose_vector(_wall_page(100.0), CAL_50_MM_PER_PT)
+    far = propose_vector(_wall_page(20_100.0), CAL_50_MM_PER_PT)
+    assert near.stats["walls"] == 1
+    assert far.stats["walls"] == 0
+    assert _proposed_walls(far.ops) == []
+    assert "muro descartado por límites de ops-schema" in far.read_notes
+
+
+def test_opening_beyond_schema_offset_is_dropped_with_a_note() -> None:
+    """Muro de 1,9 km (dentro de ±1 000 000 mm) con un hueco de 1 m a 1 450 000 mm del inicio:
+    el muro se propone y el vano no, porque ops-schema limita el offset a 1 000 000 mm."""
+    lines = [
+        Line(x0, y, x1, y)
+        for y in (100.0, 103.0)
+        for x0, x1 in ((-19_000.0, 10_000.0), (10_020.0, 19_000.0))
+    ]
+    page = PageData(index=0, width_pt=40_000.0, height_pt=1_000.0, lines=lines)
+    prop = propose_vector(page, CAL_50_MM_PER_PT)
+    assert prop.stats["walls"] == 1
+    assert [op["op"] for op in prop.ops] == ["wall.add"]
+    assert "vano descartado por límites de ops-schema" in prop.read_notes
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "thickness"),
+    [
+        ((math.nan, 0.0), (1000.0, 0.0), 150.0),
+        ((0.0, 0.0), (math.inf, 0.0), 150.0),
+        ((0.0, 0.0), (1000.0, -math.inf), 150.0),
+        ((0.0, 0.0), (1000.0, 0.0), math.nan),
+        ((0.0, 0.0), (1000.0, 0.0), 5.0),
+        ((0.0, 0.0), (1000.0, 0.0), 1200.0),
+        ((0.0, 0.0), (1_000_001.0, 0.0), 150.0),
+    ],
+)
+def test_wall_outside_ops_schema_is_not_proposed(
+    start: tuple[float, float], end: tuple[float, float], thickness: float
+) -> None:
+    assert not propose.wall_fits_ops_schema(WallPiece(start=start, end=end, thickness=thickness))
+
+
+def test_wall_inside_ops_schema_is_proposed() -> None:
+    piece = WallPiece(start=(-1_000_000.0, 0.0), end=(1_000_000.0, 0.0), thickness=10.0)
+    assert propose.wall_fits_ops_schema(piece)
+
+
+@pytest.mark.parametrize(
+    ("offset", "width", "fits"),
+    [
+        (0.0, 300.0, True),
+        (500.0, 6000.0, True),
+        (500.0, 299.0, False),
+        (500.0, 6001.0, False),
+        (-1.0, 900.0, False),
+        (math.nan, 900.0, False),
+        (500.0, math.inf, False),
+    ],
+)
+def test_opening_limits_follow_ops_schema(offset: float, width: float, fits: bool) -> None:
+    assert propose.opening_fits_ops_schema(offset, width) is fits
+
+
+def test_copied_limits_match_ops_schema() -> None:
+    """propose.py copia límites de ops-schema. El JSON Schema versionado sale de
+    `packages/ops-schema/src/limits.ts` y su prueba lo compara byte a byte
+    (`packages/ops-schema/tests/json-schema.test.ts`), así que esta comparación cubre ambos."""
+    schema = json.loads((REPO / "packages/ops-schema/schema/op.schema.json").read_text("utf-8"))
+    defs = schema["$defs"]
+    for axis in ("x", "y"):
+        bounds = defs["Pt"]["properties"][axis]
+        assert (bounds["minimum"], bounds["maximum"]) == (
+            -propose.COORD_ABS_MAX_MM,
+            propose.COORD_ABS_MAX_MM,
+        )
+    thickness = defs["WallAddOp"]["properties"]["thickness"]
+    assert (thickness["minimum"], thickness["maximum"]) == propose.WALL_THICKNESS_MM
+    width = defs["OpeningAddOp"]["properties"]["width"]
+    assert (width["minimum"], width["maximum"]) == propose.OPENING_WIDTH_MM
+    offset = defs["OpeningAddOp"]["properties"]["offset"]
+    assert (offset["minimum"], offset["maximum"]) == (0, propose.COORD_ABS_MAX_MM)
+
+
+def test_short_ticks_are_not_counted_as_wall_segments() -> None:
+    """100 marcas cortas (100 mm, bajo el mínimo de 150 mm) y ningún muro: ningún segmento está
+    en un muro y ninguno cuenta como suelto (los cortos no participan)."""
+    lines = [Line(10.0 + 3 * k, 100.0, 10.0 + 3 * k, 102.0) for k in range(100)]
+    page = PageData(index=0, width_pt=600.0, height_pt=400.0, lines=lines)
+    prop = propose_vector(page, CAL_50_MM_PER_PT)
+    assert prop.stats["walls"] == 0
+    assert prop.stats["segments_in_walls"] == 0
+    assert prop.stats["segments_unpaired"] == 0

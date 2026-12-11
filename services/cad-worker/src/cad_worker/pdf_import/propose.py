@@ -19,6 +19,8 @@ from cad_worker.pdf_import.extract import (
     render_page_png,
 )
 from cad_worker.pdf_import.geometry import (
+    MIN_SEGMENT_MM,
+    ROOM_MIN_AREA_MM2,
     Seg,
     WallPiece,
     merge_walls,
@@ -30,11 +32,11 @@ from cad_worker.pdf_import.scale import Calibration, ScaleResult, deduce_scale
 
 ARC_MARGIN_MM = 300.0
 ARC_ALONG_MARGIN_MM = 300.0
-# Límites de ops-schema (packages/ops-schema/src/limits.ts), copiados aquí y probados.
-COORD_ABS_MAX_MM = 1_000_000.0
+# Límites de ops-schema (`packages/ops-schema/src/limits.ts`). El worker no lee TypeScript: se
+# copian aquí y `test_copied_limits_match_ops_schema` los compara con el JSON Schema versionado.
+COORD_ABS_MAX_MM = 1_000_000.0  # |x|, |y| de los puntos y offset máximo de un vano
 WALL_THICKNESS_MM = (10.0, 1000.0)
 OPENING_WIDTH_MM = (300.0, 6000.0)
-ROOM_MIN_AREA_MM2 = 1_000_000.0
 CONTRACT_VERSION = 1  # versión del JSON de propuesta (ver README, "Contrato")
 
 
@@ -55,7 +57,21 @@ def _pt(x: float, y: float) -> dict[str, float]:
 
 
 def _in_range(value: float, bounds: tuple[float, float]) -> bool:
-    return bounds[0] <= value <= bounds[1]
+    return math.isfinite(value) and bounds[0] <= value <= bounds[1]
+
+
+def wall_fits_ops_schema(piece: WallPiece) -> bool:
+    """True si el muro cabe en `wall.add`: puntos finitos a ±1 000 000 mm y espesor de 10 a
+    1000 mm. Lo que no cabe no se propone (ops-schema lo rechazaría) y queda en `read_notes`."""
+    coords = (*piece.start, *piece.end)
+    return _in_range(piece.thickness, WALL_THICKNESS_MM) and all(
+        _in_range(v, (-COORD_ABS_MAX_MM, COORD_ABS_MAX_MM)) for v in coords
+    )
+
+
+def opening_fits_ops_schema(offset: float, width: float) -> bool:
+    """True si el vano cabe en `opening.add`: offset de 0 a 1 000 000 mm, ancho de 300 a 6000."""
+    return _in_range(offset, (0.0, COORD_ABS_MAX_MM)) and _in_range(width, OPENING_WIDTH_MM)
 
 
 def _scale_dict(scale: ScaleResult) -> dict[str, Any]:
@@ -102,7 +118,7 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
     opening_count = 0
     kept: list[WallPiece] = []
     for piece in pieces:
-        if not _in_range(piece.thickness, WALL_THICKNESS_MM) or not _coords_ok(piece):
+        if not wall_fits_ops_schema(piece):
             notes.append("muro descartado por límites de ops-schema")
             continue
         kept.append(piece)
@@ -122,7 +138,8 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
         ux = (piece.end[0] - piece.start[0]) / length
         uy = (piece.end[1] - piece.start[1]) / length
         for offset, width in piece.openings:
-            if not _in_range(width, OPENING_WIDTH_MM):
+            if not opening_fits_ops_schema(offset, width):
+                notes.append("vano descartado por límites de ops-schema")
                 continue
             kind = "door" if _door_arc(piece.start, (ux, uy), offset, width, arcs) else "pass"
             opening_count += 1
@@ -147,9 +164,12 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
                 }
             )
 
+    # Solo los segmentos de al menos MIN_SEGMENT_MM entran en la búsqueda de pares; los cortos
+    # (marcas, achurados, texto dibujado) no están en muros ni cuentan como sueltos.
+    long_segments = sum(1 for s in segs if s.length >= MIN_SEGMENT_MM)
     stats.update(
         {
-            "segments_in_walls": len(segs) - unpaired,
+            "segments_in_walls": long_segments - unpaired,
             "segments_unpaired": unpaired,
             "wall_candidates": len(candidates),
             "walls": len(kept),
@@ -176,11 +196,6 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
         stats=stats,
         read_notes=read_notes,
     )
-
-
-def _coords_ok(piece: WallPiece) -> bool:
-    pts = (*piece.start, *piece.end)
-    return all(abs(v) <= COORD_ABS_MAX_MM for v in pts)
 
 
 def _door_arc(

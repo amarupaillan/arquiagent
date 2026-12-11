@@ -115,7 +115,7 @@
   "stats": {
     "lines": 27,
     "dimension_texts": 3,
-    "segments_in_walls": 24,
+    "segments_in_walls": 12,
     "segments_unpaired": 3,
     "wall_candidates": 6,
     "walls": 5,
