@@ -14,7 +14,7 @@ from cad_worker.config import Settings
 from cad_worker.consumer import Handler, HandlerContext, NonRetryableError
 from cad_worker.dxf_export import EzdxfExporter
 from cad_worker.dxf_validate import validate_export
-from cad_worker.pdf_import import Calibration, import_pdf
+from cad_worker.pdf_import import Calibration, import_pdf_sandboxed
 from cad_worker.queue import ClaimedJob
 
 EXPORT_FORMATS: dict[str, str] = {
@@ -138,7 +138,7 @@ def _import_pdf(
     if not isinstance(page_index, int) or isinstance(page_index, bool) or page_index < 0:
         raise NonRetryableError("page debe ser un entero mayor o igual que cero")
     try:
-        result = import_pdf(src, _calibration(job.payload.get("calibration")), page_index)
+        result = import_pdf_sandboxed(src, _calibration(job.payload.get("calibration")), page_index)
     except ValueError as exc:
         raise NonRetryableError(f"PDF no válido: {exc}") from exc
     key = job.idem_key or f"cad.import:{src}:pdf:{page_index}"
