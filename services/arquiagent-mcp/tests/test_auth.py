@@ -5,13 +5,17 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import threading
+import time
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from arquiagent_mcp.auth import (
     IDENTITY_SCOPE_KEY,
+    MAX_FAILURES,
     TOKEN_PREFIX,
+    VERIFY_CONCURRENCY,
     AgentIdentity,
     ConfigError,
     FailureLimiter,
@@ -284,6 +288,77 @@ def test_tenth_failure_blocks_the_ip_with_429_without_querying() -> None:
     assert inner.scopes == []
     # Otra IP no queda bloqueada.
     assert _run(app, _http(f"Bearer {new_token().token}", ip="198.51.100.1"))[0]["status"] == 200
+
+
+class _SlowVerifier:
+    """Verificador lento (simula la base) que mide cuántas consultas corren a la vez."""
+
+    def __init__(self, status: TokenStatus, delay: float = 0.02) -> None:
+        self.status = status
+        self.delay = delay
+        self.calls = 0
+        self.running = 0
+        self.max_running = 0
+        self._lock = threading.Lock()
+
+    def __call__(self, token_id: UUID, digest: str) -> VerifyResult:
+        with self._lock:
+            self.calls += 1
+            self.running += 1
+            self.max_running = max(self.max_running, self.running)
+        try:
+            time.sleep(self.delay)
+        finally:
+            with self._lock:
+                self.running -= 1
+        identity = AgentIdentity(token_id=token_id, agent="arquiagent-qa", org_id=ORG)
+        return VerifyResult(self.status, identity)
+
+
+def _burst(app: Any, scopes: list[dict[str, Any]]) -> list[int]:
+    """Todas las peticiones a la vez en un mismo loop; devuelve el código HTTP de cada una."""
+
+    async def one(scope: dict[str, Any]) -> int:
+        sent: list[dict[str, Any]] = []
+
+        async def receive() -> dict[str, Any]:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message: dict[str, Any]) -> None:
+            sent.append(message)
+
+        await app(scope, receive, send)
+        return int(sent[0]["status"])
+
+    async def everything() -> list[int]:
+        return list(await asyncio.gather(*(one(scope) for scope in scopes)))
+
+    return asyncio.run(everything())
+
+
+def test_concurrent_burst_cannot_bypass_the_failure_limit() -> None:
+    """D37 con concurrencia: una ráfaga de una IP no sigue consultando la base tras el bloqueo.
+
+    Solo las consultas que ya estaban en curso al décimo fallo terminan (a lo más
+    VERIFY_CONCURRENCY - 1); el resto recibe 429 sin tocar la base.
+    """
+    verifier = _SlowVerifier(TokenStatus.UNKNOWN)
+    app = TokenAuth(_Recorder(), verifier, FailureLimiter(clock=_Clock()))
+    statuses = _burst(app, [_http(f"Bearer {new_token().token}") for _ in range(200)])
+    assert MAX_FAILURES <= verifier.calls <= MAX_FAILURES + VERIFY_CONCURRENCY - 1
+    assert statuses.count(401) == verifier.calls
+    assert statuses.count(429) == 200 - verifier.calls
+    assert verifier.max_running <= VERIFY_CONCURRENCY
+
+
+def test_concurrent_valid_requests_wait_their_turn_instead_of_failing() -> None:
+    """El tope de consultas simultáneas encola: con tokens válidos ninguna petición se rechaza."""
+    verifier = _SlowVerifier(TokenStatus.OK)
+    app = TokenAuth(_Recorder(), verifier, FailureLimiter(clock=_Clock()))
+    statuses = _burst(app, [_http(f"Bearer {new_token().token}") for _ in range(50)])
+    assert statuses == [200] * 50
+    assert verifier.calls == 50
+    assert verifier.max_running <= VERIFY_CONCURRENCY
 
 
 def test_auth_failures_are_logged_without_the_token(caplog: pytest.LogCaptureFixture) -> None:

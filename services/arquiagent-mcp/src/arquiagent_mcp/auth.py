@@ -8,6 +8,8 @@
 - El token define la identidad del agente (nombre y organización). La organización debe ser la
   del login de base del servidor: cada consulta corre con RLS de esa organización.
 - Límite de intentos en el propio servidor: 10 fallos por IP en 5 min bloquean esa IP 15 min.
+  Las verificaciones van por turnos (`VERIFY_CONCURRENCY`) y cada una vuelve a mirar el bloqueo
+  justo antes de consultar la base: una ráfaga concurrente no se salta el límite.
 - Cada fallo queda en el log `arquiagent_mcp.auth` con motivo, IP e id público del token
   (`id_publico`). Nunca el token, el secreto ni su hash.
 """
@@ -50,6 +52,9 @@ IDENTITY_SCOPE_KEY = "arquiagent.identity"
 MAX_FAILURES = 10
 FAILURE_WINDOW_S = 300.0
 BLOCK_S = 900.0
+# Consultas de verificación a la base al mismo tiempo (todas las IPs). Acota las conexiones que
+# abre una ráfaga y no le quita hilos a las herramientas.
+VERIFY_CONCURRENCY = 4
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -232,6 +237,14 @@ class FailureLimiter:
 # ── Middleware ASGI ─────────────────────────────────────────
 
 
+class _IpBlocked(Exception):
+    """La IP quedó bloqueada mientras la petición esperaba turno para verificar."""
+
+    def __init__(self, remaining: float) -> None:
+        super().__init__()
+        self.remaining = remaining
+
+
 class TokenAuth:
     """Exige un token de agente válido en cada petición HTTP. Lifespan pasa sin cambios.
 
@@ -239,10 +252,19 @@ class TokenAuth:
     si la conexión viene de 127.0.0.1 o ::1 (`forwarded_allow_ips` por defecto).
     """
 
-    def __init__(self, app: ASGIApp, verifier: Verifier, limiter: FailureLimiter) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        verifier: Verifier,
+        limiter: FailureLimiter,
+        *,
+        verify_concurrency: int = VERIFY_CONCURRENCY,
+    ) -> None:
         self._app = app
         self._verifier = verifier
         self._limiter = limiter
+        # Hilos propios para verificar: una ráfaga espera aquí, no en el pool de las herramientas.
+        self._verify_slots = anyio.CapacityLimiter(verify_concurrency)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -259,7 +281,10 @@ class TokenAuth:
             return
         token_id: UUID | None = None
         try:
-            status, identity, token_id = await self._authenticate(scope)
+            status, identity, token_id = await self._authenticate(scope, ip)
+        except _IpBlocked as late:  # se bloqueó mientras esperaba turno
+            await _deny(send, 429, "too_many_failures", retry_after=math.ceil(late.remaining))
+            return
         except Exception as exc:  # base caída u otro error: no cuenta como fallo del cliente
             log.error("verificación de acceso no disponible: %s", type(exc).__name__)
             await _deny(send, 503, "unavailable")
@@ -298,7 +323,7 @@ class TokenAuth:
         await self._app(scope, receive, send)
 
     async def _authenticate(
-        self, scope: Scope
+        self, scope: Scope, ip: str
     ) -> tuple[TokenStatus, AgentIdentity | None, UUID | None]:
         authorization = _header(scope, b"authorization")
         if authorization is None:
@@ -309,8 +334,17 @@ class TokenAuth:
         if parsed is None:
             return TokenStatus.MALFORMED, None, None
         token_id, digest = parsed
-        result = await anyio.to_thread.run_sync(self._verifier, token_id, digest)
+        result = await anyio.to_thread.run_sync(
+            self._verify_unless_blocked, ip, token_id, digest, limiter=self._verify_slots
+        )
         return result.status, result.identity, token_id
+
+    def _verify_unless_blocked(self, ip: str, token_id: UUID, digest: str) -> VerifyResult:
+        """Corre en un hilo con turno. Si la IP se bloqueó mientras esperaba, no consulta."""
+        remaining = self._limiter.blocked_for(ip)
+        if remaining > 0:
+            raise _IpBlocked(remaining)
+        return self._verifier(token_id, digest)
 
 
 def _header(scope: Scope, name: bytes) -> str | None:
