@@ -385,6 +385,7 @@ export function openingAdd(ctx: Ctx, op: Extract<Op, { op: "opening.add" }>): vo
       width: op.width,
       type: op.type,
       swing: op.swing,
+      hinge: op.hinge,
     }),
     "vano",
   );
