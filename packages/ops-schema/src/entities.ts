@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LIMITS } from "./limits.ts";
 import {
   boundedMm,
+  Hinge,
   Id,
   OpeningType,
   Pt,
@@ -29,7 +30,10 @@ export const Wall = z.strictObject({
   kind: WallKind,
 });
 
-/** Vano alojado en un muro. `offset` se mide desde `a` del muro. */
+/**
+ * Vano alojado en un muro. `offset` se mide desde `a` del muro. `hinge` es opcional: sin él, la
+ * bisagra va al inicio del vano, o al final si `swing` es `right`.
+ */
 export const Opening = z.strictObject({
   id: Id,
   wall_id: Id,
@@ -37,6 +41,7 @@ export const Opening = z.strictObject({
   width: openingWidth,
   type: OpeningType,
   swing: Swing.optional(),
+  hinge: Hinge.optional(),
   sill: sillHead.optional(),
   head: sillHead.optional(),
 });

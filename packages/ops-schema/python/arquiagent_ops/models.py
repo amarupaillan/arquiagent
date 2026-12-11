@@ -72,6 +72,7 @@ class OpeningPatch(BaseModel):
     width: Annotated[float | None, Field(ge=300.0, le=6000.0)] = None
     type: OpeningType | None = None
     swing: Swing | None = None
+    hinge: Literal["start", "end"] | None = None
     sill: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
     head: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
 
@@ -225,6 +226,7 @@ class OpeningAddOp(BaseModel):
     width: Annotated[float, Field(ge=300.0, le=6000.0)]
     type: OpeningType
     swing: Swing | None = None
+    hinge: Literal["start", "end"] | None = None
 
 
 class OpeningSetOp(BaseModel):
