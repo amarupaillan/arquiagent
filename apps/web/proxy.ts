@@ -1,18 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { proxyRedirect } from "./lib/auth/access";
 import { publicSupabaseEnv } from "./lib/env";
 import type { AppDatabase } from "./lib/supabase/database";
-
-// Rutas que no exigen sesión. Todo lo demás pide sesión.
-const PUBLIC_PATHS = ["/ingresar", "/recuperar", "/restablecer"];
-const PUBLIC_PREFIXES = ["/auth/"];
-
-function isPublic(pathname: string): boolean {
-  return (
-    PUBLIC_PATHS.includes(pathname) || PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
-  );
-}
 
 /** Refresca la sesión de Supabase en cada navegación y redirige según haya o no sesión. */
 export async function proxy(request: NextRequest) {
@@ -41,14 +32,10 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
   const { pathname, search } = request.nextUrl;
 
-  if (!user && !isPublic(pathname)) {
-    const login = new URL("/ingresar", request.url);
-    login.searchParams.set("next", `${pathname}${search}`);
-    return NextResponse.redirect(login);
-  }
-
-  if (user && pathname === "/ingresar") {
-    return NextResponse.redirect(new URL("/proyectos", request.url));
+  // Reglas en lib/auth/access.ts (rutas públicas, ingresar con next, /sin-acceso con sesión).
+  const target = proxyRedirect({ hasUser: user !== null, pathname, search });
+  if (target) {
+    return NextResponse.redirect(new URL(target, request.url));
   }
 
   return response;

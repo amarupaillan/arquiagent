@@ -3,6 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 
 import { createServerSupabase } from "../supabase/server";
+import { accessRedirect } from "./access";
 import type { Role } from "./roles";
 
 // Las listas de roles por acción viven en roles.ts (sin "server-only", para poder probarlas).
@@ -16,13 +17,13 @@ export type Member = {
   displayName: string | null;
 };
 
-/** Usuario y membresía del piloto (una organización). Null si no hay sesión o no hay membresía. */
-export async function getCurrentMember(): Promise<Member | null> {
+/** Sesión y membresía: distingue "sin sesión" de "con sesión pero sin organización". */
+export async function getAccess(): Promise<{ hasUser: boolean; member: Member | null }> {
   const supabase = await createServerSupabase();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (!user) return { hasUser: false, member: null };
 
   const { data: membership } = await supabase
     .from("membership")
@@ -30,21 +31,25 @@ export async function getCurrentMember(): Promise<Member | null> {
     .eq("user_id", user.id)
     .limit(1)
     .maybeSingle();
-  if (!membership) return null;
+  if (!membership) return { hasUser: true, member: null };
 
   return {
-    userId: user.id,
-    email: user.email,
-    orgId: membership.org_id,
-    role: membership.role,
-    displayName: membership.display_name,
+    hasUser: true,
+    member: {
+      userId: user.id,
+      email: user.email,
+      orgId: membership.org_id,
+      role: membership.role,
+      displayName: membership.display_name,
+    },
   };
 }
 
-/** Exige sesión; si no hay, redirige a ingresar. */
+/** Exige sesión y membresía: sin sesión, a ingresar; sin membresía, a /sin-acceso. */
 export async function requireMember(): Promise<Member> {
-  const member = await getCurrentMember();
-  if (!member) redirect("/ingresar");
+  const { hasUser, member } = await getAccess();
+  const target = accessRedirect({ hasUser, hasMembership: member !== null });
+  if (target || !member) redirect(target ?? "/ingresar");
   return member;
 }
 

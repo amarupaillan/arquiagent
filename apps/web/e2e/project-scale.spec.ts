@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { E2E_ADMIN_EMAIL, E2E_ARCHITECT_EMAIL, e2ePassword, SEED_PROJECT_ID } from "./accounts";
+import { login as submitLogin } from "./helpers";
 
 const FIXTURES = {
   pdf: { file: "e2e/fixtures/plan.pdf", mime: "application/pdf", label: "PDF de fondo" },
@@ -8,10 +9,7 @@ const FIXTURES = {
 } as const;
 
 async function login(page: Page, email: string, password: string) {
-  await page.goto("/ingresar");
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Ingresar" }).click();
+  await submitLogin(page, email, password);
   await expect(page).toHaveURL(/\/proyectos$/);
 }
 

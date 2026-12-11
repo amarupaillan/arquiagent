@@ -58,3 +58,22 @@ describe("supabase/config.toml: Storage local (D35)", () => {
     expect([...s.keys()].filter((name) => name.startsWith("storage.buckets"))).toEqual([]);
   });
 });
+
+// La invitación no usa PKCE: con la plantilla por defecto la sesión llega en el fragmento de la URL,
+// que el servidor no ve. La plantilla propia manda el token_hash a /auth/callback (W11).
+describe("supabase/config.toml: plantilla de invitación", () => {
+  it("registra la plantilla propia de invitación con asunto", async () => {
+    const s = await sections();
+    const invite = s.get("auth.email.template.invite");
+    expect(invite?.get("content_path")).toBe('"./supabase/templates/invite.html"');
+    expect(invite?.get("subject")?.length ?? 0).toBeGreaterThan(2);
+  });
+
+  it("el enlace lleva el token_hash a /auth/callback y termina en /restablecer", async () => {
+    const html = await readFile(join(SUPABASE_DIR, "templates", "invite.html"), "utf8");
+    expect(html).toContain(
+      'href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite&next=/restablecer"',
+    );
+    expect(html).not.toContain("ConfirmationURL");
+  });
+});

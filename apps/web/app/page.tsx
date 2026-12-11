@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 
-import { getCurrentMember } from "../lib/auth/session";
+import { accessRedirect } from "../lib/auth/access";
+import { getAccess } from "../lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const member = await getCurrentMember();
-  redirect(member ? "/proyectos" : "/ingresar");
+  const { hasUser, member } = await getAccess();
+  redirect(accessRedirect({ hasUser, hasMembership: member !== null }) ?? "/proyectos");
 }

@@ -25,7 +25,7 @@ export default async function ResetPage() {
           <Link className="underline underline-offset-4" href="/recuperar">
             recuperar contraseña
           </Link>
-          .
+          . Si era una invitación, pida otra a quien lo invitó.
         </p>
       </AuthCard>
     );

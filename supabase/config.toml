@@ -27,6 +27,12 @@ minimum_password_length = 12
 enabled = true
 enable_confirmations = true
 
+# Invitación (W11): el enlace lleva el token_hash a /auth/callback. El proyecto alojado necesita la
+# misma plantilla (Auth > Email Templates > Invite user); ver apps/web/README.md.
+[auth.email.template.invite]
+subject = "Invitación a ArquiAgent"
+content_path = "./supabase/templates/invite.html"
+
 [storage]
 enabled = true
 # D35: máximo 50 MB por archivo (50 MiB = 52428800 bytes) en el Storage local. Los límites y tipos del

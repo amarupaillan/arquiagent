@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
 
 import {
   E2E_ARCHITECT_EMAIL,
@@ -9,19 +8,10 @@ import {
   SEED_ORG_ID,
   SEED_PROJECT_ID,
 } from "./accounts";
+import { anonClient } from "./helpers";
 
 // Pruebas defensivas de RLS y Storage con cuentas de prueba: el lector no escribe,
 // y quien no es miembro no lee nada. Sin browser.
-
-function anonClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-    },
-  );
-}
 
 async function signedIn(email: string, password: string) {
   const client = anonClient();

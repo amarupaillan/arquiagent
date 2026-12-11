@@ -1,13 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-import { E2E_ADMIN_EMAIL, E2E_ARCHITECT_EMAIL, E2E_VIEWER_EMAIL, e2ePassword } from "./accounts";
+import {
+  E2E_ADMIN_EMAIL,
+  E2E_ARCHITECT_EMAIL,
+  E2E_OUTSIDER_EMAIL,
+  E2E_VIEWER_EMAIL,
+  e2ePassword,
+} from "./accounts";
+import { login } from "./helpers";
 
-async function login(page: import("@playwright/test").Page, email: string, password: string) {
-  await page.goto("/ingresar");
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Ingresar" }).click();
-}
+const RECOVERY_MESSAGE =
+  "Si el correo está registrado, le enviamos un enlace para cambiar la contraseña.";
 
 test("sin sesión, /proyectos lleva a ingresar", async ({ page }) => {
   await page.goto("/proyectos");
@@ -24,11 +27,36 @@ test("contraseña incorrecta muestra un mensaje genérico", async ({ page }) => 
   await expect(page).toHaveURL(/\/ingresar/);
 });
 
-test("recuperar contraseña responde igual exista o no la cuenta", async ({ page }) => {
-  await page.goto("/recuperar");
-  await page.getByLabel("Correo").fill("nadie-registrado@example.com");
-  await page.getByRole("button", { name: "Enviar enlace" }).click();
-  await expect(page.getByRole("status")).toContainText("Si el correo está registrado");
+// El mismo texto exista o no la cuenta: la página no revela qué correos están registrados.
+for (const [account, email] of [
+  ["inexistente", "nadie-registrado@example.com"],
+  ["existente", E2E_VIEWER_EMAIL],
+] as const) {
+  test(`recuperar contraseña responde igual con una cuenta ${account}`, async ({ page }) => {
+    await page.goto("/recuperar");
+    await page.getByLabel("Correo").fill(email);
+    await page.getByRole("button", { name: "Enviar enlace" }).click();
+    await expect(page.getByRole("status")).toHaveText(RECOVERY_MESSAGE);
+  });
+}
+
+test("con sesión pero sin organización muestra Sin acceso y deja cerrar sesión", async ({
+  page,
+}) => {
+  await login(page, E2E_OUTSIDER_EMAIL, e2ePassword("OUTSIDER"));
+  await expect(page).toHaveURL(/\/sin-acceso$/);
+  await expect(page.getByRole("heading", { name: "Sin acceso" })).toBeVisible();
+
+  // Sin bucle entre /proyectos e /ingresar: ambas llevan a la misma página.
+  await page.goto("/proyectos");
+  await expect(page).toHaveURL(/\/sin-acceso$/);
+  await page.goto("/ingresar");
+  await expect(page).toHaveURL(/\/sin-acceso$/);
+
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/ingresar$/);
+  await page.goto("/proyectos");
+  await expect(page).toHaveURL(/\/ingresar\?next=%2Fproyectos/);
 });
 
 test("administrador entra, ve proyectos y administración", async ({ page }) => {
