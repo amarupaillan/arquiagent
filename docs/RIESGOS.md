@@ -9,4 +9,4 @@ Lo que se sabe y no se arregla hoy. Los del despliegue están en D47.
 | R-3 | Las fotos de croquis se guardan sin plazo y un plano con versiones no se puede borrar desde la app | media | integrador | antes de usar planos de clientes de terceros | borrado de planos con sus fotos |
 | R-4 | El exportador antiguo (pantallas `/proyectos`, en pausa) no invierte el eje Y: el DXF sale espejado (D31) | media si se usa | integrador, por D50 (en pausa) | antes de reactivar esas pantallas | usar `plan_sheet.py` también ahí |
 | R-5 | La clave de Firecrawl quedó expuesta en un chat | media | dueño: "no ahora" | antes de reactivar el catálogo | rotarla en el panel de Firecrawl |
-| R-6 | La app depende de que el Mac esté encendido y no parte sola después de reiniciarlo | baja | integrador | al publicar | Vercel más un servidor de trabajo (W16) |
+| R-6 | La app depende de que el Mac esté encendido. Si se cae vuelve sola, pero no parte después de reiniciar el Mac: es a propósito, para no abrirla en cualquier wifi (R-1) | baja | integrador | al publicar | Vercel más un servidor de trabajo (W16) |
