@@ -1,8 +1,9 @@
 """HTTP real con tokens de agente: uvicorn en un hilo, JSON-RPC por streamable HTTP, base de prueba.
 
-Cubre: sin token, token incorrecto, vencido, revocado o de otra organización → 401; 10 fallos de una
-IP → 429 incluso con un token válido; con token válido → initialize, tools/list y tools/call contra
-PostgreSQL con el login del agente; la sesión queda atada al token que la creó.
+Cubre: sin token, token incorrecto, vencido, revocado o de otra organización → 401; 10 tokens
+desconocidos desde una IP → 429 incluso con un token válido; un token real vencido cuenta solo para
+sí mismo (D49) y no bloquea a los demás de esa IP; con token válido → initialize, tools/list y
+tools/call contra PostgreSQL con el login del agente; la sesión queda atada al token que la creó.
 Requiere ARQUIAGENT_TEST_DATABASE_URL.
 """
 
@@ -198,6 +199,23 @@ def test_ten_failures_block_the_ip_even_for_a_valid_token(
     status, headers, _ = _post(server, INIT, _bearer(valid))
     assert status == 429
     assert int(headers["retry-after"]) > 800
+
+
+def test_stale_token_is_limited_per_token_and_never_blocks_the_ip(
+    server: int, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+) -> None:
+    """D49: un agente con su token vencido no deja sin acceso a los demás de la misma IP."""
+    valid = _token(admin, harness.own.org_id)
+    expired = issue_token(admin, UUID(harness.own.org_id), f"agente-{uuid4().hex[:8]}")
+    admin.execute(
+        "update private.agent_token set created_at = now() - interval '91 days', "
+        "expires_at = now() - interval '1 day' where id = %s",
+        (expired.token_id,),
+    )
+    statuses = [_post(server, INIT, _bearer(expired.token))[0] for _ in range(12)]
+    assert statuses == [401] * 10 + [429] * 2
+    status, _, text = _post(server, INIT, _bearer(valid))
+    assert status == 200, text
 
 
 def test_session_is_bound_to_the_token_that_created_it(

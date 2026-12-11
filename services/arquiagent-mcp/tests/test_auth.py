@@ -1,4 +1,4 @@
-"""Tokens de agente (D37), límite de intentos por IP y middleware HTTP. Sin base de datos."""
+"""Tokens (D37), límite de intentos por IP y por token (D49) y middleware HTTP. Sin base."""
 
 from __future__ import annotations
 
@@ -195,17 +195,27 @@ class _Recorder:
 
 
 class _Verifier:
-    def __init__(self, status: TokenStatus = TokenStatus.OK, *, boom: bool = False) -> None:
+    def __init__(
+        self,
+        status: TokenStatus = TokenStatus.OK,
+        *,
+        boom: bool = False,
+        by_token: dict[UUID, TokenStatus] | None = None,
+    ) -> None:
         self.status = status
         self.boom = boom
+        self.by_token = by_token or {}
         self.calls: list[tuple[UUID, str]] = []
 
     def __call__(self, token_id: UUID, digest: str) -> VerifyResult:
         self.calls.append((token_id, digest))
         if self.boom:
             raise RuntimeError("base caída: postgres://secreto@host/db")
+        status = self.by_token.get(token_id, self.status)
+        if status is TokenStatus.UNKNOWN:  # como la base: hash distinto o id desconocido, sin fila
+            return VerifyResult(status, None)
         identity = AgentIdentity(token_id=token_id, agent="arquiagent-qa", org_id=ORG)
-        return VerifyResult(self.status, identity)
+        return VerifyResult(status, identity)
 
 
 def _run(app: Any, scope: dict[str, Any]) -> list[dict[str, Any]]:
@@ -293,8 +303,15 @@ def test_tenth_failure_blocks_the_ip_with_429_without_querying() -> None:
 class _SlowVerifier:
     """Verificador lento (simula la base) que mide cuántas consultas corren a la vez."""
 
-    def __init__(self, status: TokenStatus, delay: float = 0.02) -> None:
+    def __init__(
+        self,
+        status: TokenStatus,
+        delay: float = 0.02,
+        *,
+        by_token: dict[UUID, TokenStatus] | None = None,
+    ) -> None:
         self.status = status
+        self.by_token = by_token or {}
         self.delay = delay
         self.calls = 0
         self.running = 0
@@ -311,8 +328,11 @@ class _SlowVerifier:
         finally:
             with self._lock:
                 self.running -= 1
+        status = self.by_token.get(token_id, self.status)
+        if status is TokenStatus.UNKNOWN:
+            return VerifyResult(status, None)
         identity = AgentIdentity(token_id=token_id, agent="arquiagent-qa", org_id=ORG)
-        return VerifyResult(self.status, identity)
+        return VerifyResult(status, identity)
 
 
 def _burst(app: Any, scopes: list[dict[str, Any]]) -> list[int]:
@@ -359,6 +379,74 @@ def test_concurrent_valid_requests_wait_their_turn_instead_of_failing() -> None:
     assert statuses == [200] * 50
     assert verifier.calls == 50
     assert verifier.max_running <= VERIFY_CONCURRENCY
+
+
+def test_concurrent_burst_with_a_stale_token_is_limited_per_token() -> None:
+    """D49 con concurrencia: la ráfaga de un token vencido se corta por token y no toca la IP."""
+    stale, valid = new_token(), new_token()
+    verifier = _SlowVerifier(TokenStatus.OK, by_token={stale.token_id: TokenStatus.EXPIRED})
+    limiter = FailureLimiter(clock=_Clock())
+    app = TokenAuth(_Recorder(), verifier, limiter, token_limiter=FailureLimiter(clock=_Clock()))
+    statuses = _burst(app, [_http(f"Bearer {stale.token}") for _ in range(200)])
+    assert MAX_FAILURES <= verifier.calls <= MAX_FAILURES + VERIFY_CONCURRENCY - 1
+    assert statuses.count(401) == verifier.calls
+    assert statuses.count(429) == 200 - verifier.calls
+    assert limiter.blocked_for("203.0.113.7") == 0
+    assert _burst(app, [_http(f"Bearer {valid.token}")]) == [200]
+
+
+# ── D49: qué cuenta para el bloqueo por IP y qué cuenta por token ──
+
+STALE = [TokenStatus.EXPIRED, TokenStatus.REVOKED, TokenStatus.OTHER_ORG]
+
+
+@pytest.mark.parametrize("status", STALE)
+def test_stale_known_token_counts_per_token_never_toward_the_ip(status: TokenStatus) -> None:
+    """D49 (a, c): un token real pero vencido, revocado o de otra organización recibe 401 y cuenta
+    para su propio límite; nunca bloquea la IP ni a los demás agentes detrás de ella."""
+    stale, valid = new_token(), new_token()
+    app, _, verifier, limiter = _app(_Verifier(by_token={stale.token_id: status}))
+    statuses = [_run(app, _http(f"Bearer {stale.token}"))[0]["status"] for _ in range(15)]
+    assert statuses == [401] * MAX_FAILURES + [429] * 5  # al décimo fallo se bloquea ese token
+    assert len(verifier.calls) == MAX_FAILURES  # bloqueado, ya no consulta la base
+    assert limiter.blocked_for("203.0.113.7") == 0
+    assert _run(app, _http(f"Bearer {valid.token}"))[0]["status"] == 200
+    # El bloqueo es del token, venga de donde venga.
+    assert _run(app, _http(f"Bearer {stale.token}", ip="198.51.100.1"))[0]["status"] == 429
+
+
+def test_ten_unknown_tokens_within_five_minutes_block_the_ip_for_fifteen_minutes() -> None:
+    """D49 (b): los intentos de adivinar (tokens desconocidos) siguen bloqueando la IP."""
+    clock = _Clock()
+    valid = new_token()
+    verifier = _Verifier(TokenStatus.UNKNOWN, by_token={valid.token_id: TokenStatus.OK})
+    app, _, _, _ = _app(verifier, FailureLimiter(clock=clock))
+    for _ in range(MAX_FAILURES):  # 10 fallos en 4 min
+        assert _run(app, _http(f"Bearer {new_token().token}"))[0]["status"] == 401
+        clock.now += 25
+    blocked_at = clock.now - 25
+    assert _run(app, _http(f"Bearer {valid.token}"))[0]["status"] == 429
+    clock.now = blocked_at + 899
+    assert _run(app, _http(f"Bearer {valid.token}"))[0]["status"] == 429
+    clock.now = blocked_at + 900
+    assert _run(app, _http(f"Bearer {valid.token}"))[0]["status"] == 200
+
+
+def test_malformed_tokens_count_toward_the_ip_block() -> None:
+    app, _, verifier, limiter = _app()
+    for _ in range(MAX_FAILURES):
+        assert _run(app, _http("Bearer no-es-un-token"))[0]["status"] == 401
+    assert limiter.blocked_for("203.0.113.7") > 0
+    assert verifier.calls == []
+
+
+def test_missing_token_does_not_count_toward_the_ip_block() -> None:
+    """D49 cuenta solo intentos de adivinar (desconocidos o malformados); sin token no es uno."""
+    app, _, _, limiter = _app()
+    for _ in range(15):
+        assert _run(app, _http(None))[0]["status"] == 401
+    assert limiter.blocked_for("203.0.113.7") == 0
+    assert _run(app, _http(f"Bearer {new_token().token}"))[0]["status"] == 200
 
 
 def test_auth_failures_are_logged_without_the_token(caplog: pytest.LogCaptureFixture) -> None:

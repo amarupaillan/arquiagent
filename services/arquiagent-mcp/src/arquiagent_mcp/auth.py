@@ -1,4 +1,4 @@
-"""Autenticación de agentes en el transporte HTTP (D37).
+"""Autenticación de agentes en el transporte HTTP (D37, D49).
 
 - Un token por agente: `aqm_<id>_<secreto>`. El id es público (32 hex, para buscar la fila y
   auditar); el secreto son 32 bytes aleatorios generados en el servidor (`admin.py`).
@@ -7,8 +7,12 @@
   tiempo constante; agent_role nunca lee los hashes.
 - El token define la identidad del agente (nombre y organización). La organización debe ser la
   del login de base del servidor: cada consulta corre con RLS de esa organización.
-- Límite de intentos en el propio servidor: 10 fallos por IP en 5 min bloquean esa IP 15 min.
-  Las verificaciones van por turnos (`VERIFY_CONCURRENCY`) y cada una vuelve a mirar el bloqueo
+- Límite de intentos en el propio servidor (D49): solo los intentos de adivinar (token
+  desconocido o malformado) cuentan por IP; 10 en 5 min bloquean esa IP 15 min. Un token real
+  pero vencido, revocado o de otra organización recibe 401 y cuenta por token, con el mismo
+  límite: un agente desactualizado no bloquea a los demás que comparten la IP. Sin token no
+  cuenta: no es un intento de adivinar.
+- Las verificaciones van por turnos (`VERIFY_CONCURRENCY`) y cada una vuelve a mirar los bloqueos
   justo antes de consultar la base: una ráfaga concurrente no se salta el límite.
 - Cada fallo queda en el log `arquiagent_mcp.auth` con motivo, IP e id público del token
   (`id_publico`). Nunca el token, el secreto ni su hash.
@@ -160,10 +164,11 @@ class Limits:
 
 
 class FailureLimiter:
-    """D37: `max_failures` fallos de una IP dentro de `window_s` la bloquean `block_s` segundos.
+    """`max_failures` fallos de una clave dentro de `window_s` la bloquean `block_s` segundos.
 
-    En memoria del proceso (un reinicio limpia los bloqueos). La memoria está acotada a
-    `max_tracked` IPs: primero se descartan entradas vencidas y luego las más antiguas.
+    La clave es una IP o el id público de un token (D49). En memoria del proceso (un reinicio
+    limpia los bloqueos). La memoria está acotada a `max_tracked` claves: primero se descartan
+    entradas vencidas y luego las más antiguas.
     """
 
     def __init__(
@@ -184,31 +189,31 @@ class FailureLimiter:
         self._blocked: dict[str, float] = {}
         self._lock = threading.Lock()
 
-    def blocked_for(self, ip: str) -> float:
-        """Segundos de bloqueo que le quedan a la IP (0 si no está bloqueada)."""
+    def blocked_for(self, key: str) -> float:
+        """Segundos de bloqueo que le quedan a la clave (0 si no está bloqueada)."""
         with self._lock:
-            until = self._blocked.get(ip)
+            until = self._blocked.get(key)
             if until is None:
                 return 0.0
             remaining = until - self._clock()
             if remaining <= 0:
-                del self._blocked[ip]
+                del self._blocked[key]
                 return 0.0
             return remaining
 
-    def record_failure(self, ip: str) -> bool:
-        """Registra un fallo. True si este fallo dejó bloqueada a la IP."""
+    def record_failure(self, key: str) -> bool:
+        """Registra un fallo. True si este fallo dejó bloqueada a la clave."""
         with self._lock:
             now = self._clock()
-            if self._blocked.get(ip, 0.0) > now:
+            if self._blocked.get(key, 0.0) > now:
                 return False
-            window = self._failures.setdefault(ip, deque())
+            window = self._failures.setdefault(key, deque())
             while window and window[0] <= now - self._window_s:
                 window.popleft()
             window.append(now)
             if len(window) >= self._max_failures:
-                del self._failures[ip]
-                self._blocked[ip] = now + self._block_s
+                del self._failures[key]
+                self._blocked[key] = now + self._block_s
                 return True
             if self.tracked() > self._max_tracked:
                 self._evict(now)
@@ -222,12 +227,12 @@ class FailureLimiter:
         return len(self._failures) + len(self._blocked)
 
     def _evict(self, now: float) -> None:
-        for ip in [ip for ip, until in self._blocked.items() if until <= now]:
-            del self._blocked[ip]
-        for ip in [
-            ip for ip, w in self._failures.items() if not w or w[-1] <= now - self._window_s
+        for key in [key for key, until in self._blocked.items() if until <= now]:
+            del self._blocked[key]
+        for key in [
+            key for key, w in self._failures.items() if not w or w[-1] <= now - self._window_s
         ]:
-            del self._failures[ip]
+            del self._failures[key]
         while self.tracked() > self._max_tracked and self._failures:
             del self._failures[next(iter(self._failures))]
         while self.tracked() > self._max_tracked and self._blocked:
@@ -237,8 +242,13 @@ class FailureLimiter:
 # ── Middleware ASGI ─────────────────────────────────────────
 
 
-class _IpBlocked(Exception):
-    """La IP quedó bloqueada mientras la petición esperaba turno para verificar."""
+# D49: qué fallos cuentan y dónde. Sin token (MISSING) no cuenta: no es un intento de adivinar.
+GUESS_STATUSES = frozenset({TokenStatus.UNKNOWN, TokenStatus.MALFORMED})  # por IP
+STALE_STATUSES = frozenset({TokenStatus.EXPIRED, TokenStatus.REVOKED, TokenStatus.OTHER_ORG})
+
+
+class _Blocked(Exception):
+    """La IP o el token están bloqueados: se responde 429 sin consultar la base."""
 
     def __init__(self, remaining: float) -> None:
         super().__init__()
@@ -258,11 +268,13 @@ class TokenAuth:
         verifier: Verifier,
         limiter: FailureLimiter,
         *,
+        token_limiter: FailureLimiter | None = None,
         verify_concurrency: int = VERIFY_CONCURRENCY,
     ) -> None:
         self._app = app
         self._verifier = verifier
-        self._limiter = limiter
+        self._limiter = limiter  # por IP: intentos de adivinar
+        self._token_limiter = token_limiter or FailureLimiter()  # por token: reales pero inválidos
         # Hilos propios para verificar: una ráfaga espera aquí, no en el pool de las herramientas.
         self._verify_slots = anyio.CapacityLimiter(verify_concurrency)
 
@@ -282,30 +294,22 @@ class TokenAuth:
         token_id: UUID | None = None
         try:
             status, identity, token_id = await self._authenticate(scope, ip)
-        except _IpBlocked as late:  # se bloqueó mientras esperaba turno
-            await _deny(send, 429, "too_many_failures", retry_after=math.ceil(late.remaining))
+        except _Blocked as blocked:  # token bloqueado, o la IP se bloqueó mientras esperaba turno
+            await _deny(send, 429, "too_many_failures", retry_after=math.ceil(blocked.remaining))
             return
         except Exception as exc:  # base caída u otro error: no cuenta como fallo del cliente
             log.error("verificación de acceso no disponible: %s", type(exc).__name__)
             await _deny(send, 503, "unavailable")
             return
         if status is not TokenStatus.OK or identity is None:
-            blocked = self._limiter.record_failure(ip)
+            reason = TokenStatus.UNKNOWN if status is TokenStatus.OK else status
             log.warning(
                 "autenticación rechazada: motivo=%s ip=%s id_publico=%s",
-                status.value,
+                reason.value,
                 ip,
                 token_id or "-",
             )
-            if blocked:
-                limits = self._limiter.limits
-                log.warning(
-                    "ip bloqueada %d s tras %d fallos en %d s: ip=%s",
-                    limits.block_s,
-                    limits.max_failures,
-                    limits.window_s,
-                    ip,
-                )
+            self._count_failure(reason, ip, token_id)
             await _deny(send, 401, "unauthorized")
             return
         scope[IDENTITY_SCOPE_KEY] = identity
@@ -334,17 +338,46 @@ class TokenAuth:
         if parsed is None:
             return TokenStatus.MALFORMED, None, None
         token_id, digest = parsed
+        remaining = self._token_limiter.blocked_for(str(token_id))
+        if remaining > 0:  # token real ya bloqueado (D49): ni se consulta la base
+            raise _Blocked(remaining)
         result = await anyio.to_thread.run_sync(
             self._verify_unless_blocked, ip, token_id, digest, limiter=self._verify_slots
         )
         return result.status, result.identity, token_id
 
     def _verify_unless_blocked(self, ip: str, token_id: UUID, digest: str) -> VerifyResult:
-        """Corre en un hilo con turno. Si la IP se bloqueó mientras esperaba, no consulta."""
-        remaining = self._limiter.blocked_for(ip)
+        """Corre en un hilo con turno. Si la IP o el token se bloquearon mientras esperaba, no
+        consulta."""
+        remaining = max(
+            self._limiter.blocked_for(ip), self._token_limiter.blocked_for(str(token_id))
+        )
         if remaining > 0:
-            raise _IpBlocked(remaining)
+            raise _Blocked(remaining)
         return self._verifier(token_id, digest)
+
+    def _count_failure(self, reason: TokenStatus, ip: str, token_id: UUID | None) -> None:
+        """D49: adivinar cuenta por IP; un token real pero inválido cuenta solo para ese token."""
+        if reason in STALE_STATUSES and token_id is not None:
+            if self._token_limiter.record_failure(str(token_id)):
+                limits = self._token_limiter.limits
+                log.warning(
+                    "acceso bloqueado %d s tras %d fallos en %d s: id_publico=%s",
+                    limits.block_s,
+                    limits.max_failures,
+                    limits.window_s,
+                    token_id,
+                )
+        elif reason in GUESS_STATUSES:
+            if self._limiter.record_failure(ip):
+                limits = self._limiter.limits
+                log.warning(
+                    "ip bloqueada %d s tras %d fallos en %d s: ip=%s",
+                    limits.block_s,
+                    limits.max_failures,
+                    limits.window_s,
+                    ip,
+                )
 
 
 def _header(scope: Scope, name: bytes) -> str | None:

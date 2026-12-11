@@ -118,15 +118,21 @@ def build_http_app(
     settings: Settings,
     *,
     limiter: FailureLimiter | None = None,
+    token_limiter: FailureLimiter | None = None,
     verifier: Verifier | None = None,
 ) -> TokenAuth:
-    """App ASGI: MCP por streamable HTTP envuelto en la autenticación por token (D37)."""
+    """App ASGI: MCP por streamable HTTP envuelto en la autenticación por token (D37, D49)."""
     connect = connect_factory(settings.database_url)
     service = AgentService(connect=connect, asset_dir=settings.asset_dir)
     # El SDK activa la protección contra DNS rebinding (Host local) solo si escucha en loopback.
     app = build_mcp(service).streamable_http_app(host=settings.host)
     log.info("arquiagent-mcp listo en %s:%s", settings.host, settings.port)
-    return TokenAuth(app, verifier or DbTokenVerifier(connect), limiter or FailureLimiter())
+    return TokenAuth(
+        app,
+        verifier or DbTokenVerifier(connect),
+        limiter or FailureLimiter(),
+        token_limiter=token_limiter or FailureLimiter(),
+    )
 
 
 def main() -> None:  # pragma: no cover - arranque real, lo cubre la prueba de humo del VPS
