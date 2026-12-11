@@ -24,7 +24,20 @@ begin
 end
 $$;
 
-alter role agent_role nosuperuser nobypassrls;
+-- Supabase (local y nube) no da superusuario al rol que corre migraciones, y desde Postgres 16
+-- solo un superusuario puede escribir SUPERUSER/BYPASSRLS en ALTER ROLE, incluso para quitarlos
+-- (SQLSTATE 42501). En vez de ALTER ROLE, se verifica que agent_role no tenga atributos peligrosos.
+do $$
+begin
+  if exists (
+    select 1 from pg_roles
+    where rolname = 'agent_role'
+      and (rolsuper or rolbypassrls or rolcreatedb or rolcreaterole or rolreplication)
+  ) then
+    raise exception 'agent_role tiene atributos peligrosos (superuser, bypassrls, createdb, createrole o replication)';
+  end if;
+end
+$$;
 
 -- ── Identidad ────────────────────────────────────────────────
 create table org (

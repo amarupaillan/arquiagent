@@ -16,6 +16,8 @@ dev = [
 
 [tool.uv]
 package = false
+exclude-newer = "7 days"
+exclude-newer-package = { ruff = false }
 
 [tool.ruff]
 line-length = 100

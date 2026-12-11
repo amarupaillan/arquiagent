@@ -1,0 +1,17 @@
+cli: sculta 0.4.6
+commit: 739a894047181249f900253cc953dec98a517fd4
+argv: sculta eval --strict --scene --unit mm --pivot origin --json --out scene.glb --render preview.png --view quad scene.sculta
+ok: true
+parts: 11
+
+ceiling_01 watertight=true non_manifold_edges=0 volume_mm3=802125000
+equip_01 watertight=true non_manifold_edges=0 volume_mm3=756000000
+equip_02 watertight=true non_manifold_edges=0 volume_mm3=378000000
+equip_03 watertight=true non_manifold_edges=0 volume_mm3=1280000000
+equip_04 watertight=true non_manifold_edges=0 volume_mm3=882000000
+floor_01 watertight=true non_manifold_edges=0 volume_mm3=1604250000
+soffit_01 watertight=true non_manifold_edges=0 volume_mm3=504000000
+wall_01 watertight=true non_manifold_edges=0 volume_mm3=1684125000
+wall_02 watertight=true non_manifold_edges=0 volume_mm3=1274625000
+wall_03 watertight=true non_manifold_edges=0 volume_mm3=1967625000
+wall_04 watertight=true non_manifold_edges=0 volume_mm3=1490625000
