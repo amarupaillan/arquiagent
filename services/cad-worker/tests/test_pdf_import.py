@@ -468,6 +468,16 @@ def test_copied_limits_match_ops_schema() -> None:
     assert (offset["minimum"], offset["maximum"]) == (0, propose.COORD_ABS_MAX_MM)
 
 
+def test_hatch_is_reported_and_not_proposed() -> None:
+    """21 líneas cada 200 mm: ninguna operación y una nota que explica por qué."""
+    lines = [Line(10.0, 10.0 + 4 * k, 70.0, 10.0 + 4 * k) for k in range(21)]
+    page = PageData(index=0, width_pt=600.0, height_pt=400.0, lines=lines)
+    prop = propose_vector(page, CAL_50_MM_PER_PT)
+    assert prop.ops == []
+    assert (prop.stats["segments_in_walls"], prop.stats["segments_unpaired"]) == (0, 21)
+    assert any(note.startswith("19 líneas paralelas a igual distancia") for note in prop.read_notes)
+
+
 def test_short_ticks_are_not_counted_as_wall_segments() -> None:
     """100 marcas cortas (100 mm, bajo el mínimo de 150 mm) y ningún muro: ningún segmento está
     en un muro y ninguno cuenta como suelto (los cortos no participan)."""

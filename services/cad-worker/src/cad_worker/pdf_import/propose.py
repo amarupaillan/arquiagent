@@ -19,7 +19,6 @@ from cad_worker.pdf_import.extract import (
     render_page_png,
 )
 from cad_worker.pdf_import.geometry import (
-    MIN_SEGMENT_MM,
     ROOM_MIN_AREA_MM2,
     Seg,
     WallPiece,
@@ -109,12 +108,17 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
 
     mm = scale.mm_per_pt
     segs = [Seg(s.x0 * mm, s.y0 * mm, s.x1 * mm, s.y1 * mm) for s in page.lines]
-    candidates, unpaired = wall_candidates(segs)
-    pieces, suspects = split_furniture(merge_walls(candidates))
+    found = wall_candidates(segs)
+    pieces, suspects = split_furniture(merge_walls(found.walls))
     arcs = [(a * mm, b * mm, c * mm, d * mm) for a, b, c, d in page.arc_boxes]
 
     ops: list[dict[str, Any]] = []
     notes: list[str] = []
+    if found.pattern:
+        notes.append(
+            f"{found.pattern} líneas paralelas a igual distancia (achurado, trama o eje dentro de "
+            "un muro) no se usaron como cara de muro"
+        )
     opening_count = 0
     kept: list[WallPiece] = []
     for piece in pieces:
@@ -164,14 +168,11 @@ def propose_vector(page: PageData, calibration: Calibration | None = None) -> Pr
                 }
             )
 
-    # Solo los segmentos de al menos MIN_SEGMENT_MM entran en la búsqueda de pares; los cortos
-    # (marcas, achurados, texto dibujado) no están en muros ni cuentan como sueltos.
-    long_segments = sum(1 for s in segs if s.length >= MIN_SEGMENT_MM)
     stats.update(
         {
-            "segments_in_walls": long_segments - unpaired,
-            "segments_unpaired": unpaired,
-            "wall_candidates": len(candidates),
+            "segments_in_walls": found.paired,
+            "segments_unpaired": found.unpaired,
+            "wall_candidates": len(found.walls),
             "walls": len(kept),
             "openings": opening_count,
             "rooms": len(rooms),

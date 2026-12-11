@@ -47,9 +47,11 @@ Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los mat
 - Lectura (`extract.py`): **pdfplumber 0.11.11** (MIT) para líneas, rectángulos, curvas (arcos de puerta) y palabras; **pypdfium2 5.15.2** (BSD-3 / Apache-2.0) para rasterizar escaneos a 150 dpi (D30). CADCraft no se usa para PDF.
 - Escala (`scale.py`): consenso de cotas (al menos 3 cotas y 60 % a ±2 % de la mediana) o calibración de dos puntos. Formatos: `900 mm`, `120 cm`, `2,5 m`. Sin unidad, `1.250` y `1250` son mm; `1,25` y `1.25` son metros (heurística; los casos ambiguos quedan en el informe).
 - Geometría (`geometry.py`): muro = par de líneas casi paralelas de 80 a 400 mm con solape ≥ 300 mm; tramos colineales con hueco ≤ 2000 mm se fusionan; hueco de 600 a 2000 mm = vano; hueco > 2000 mm parte el muro; recintos = huecos cerrados entre ejes engrosados.
+- Tramas: una línea con pareja a cada lado, a la misma distancia (±5 %) y en el mismo tramo, es parte de un achurado, una trama de piso o un eje dibujado dentro del muro. No se usa como cara de muro y se avisa en `read_notes`.
+- Rendimiento: los pares se buscan ordenados por offset dentro de cada grupo de ángulo y se generan de a uno; solo se mide el espesor de líneas a menos de 400 mm. Lo mismo al fusionar tramos. 12 000 trazos horizontales y verticales tardan unos 2 s (antes, 80 s y 2,6 GB). Las pruebas comparan la poda con todos los pares posibles.
 - Puerta (`propose.py`, `_door_arc`): `door` si hay un trozo de arco (Bézier `c`, `v` o `y`) dentro del hueco, medido en el marco del muro; si no, `pass` (a confirmar).
 - Mueble con forma de muro (`split_furniture`): grueso (≥ 250 mm), corto (≤ 2500 mm) y sin ningún extremo apoyado en otro muro → no se propone como muro; se cuenta en `stats.furniture_suspect`.
-- PDF escaneado (sin trazos, con imagen): fondo PNG a 150 dpi y pedido de calibración. Sin muros automáticos.
+- PDF escaneado (sin trazos, con imagen): fondo PNG a 150 dpi y pedido de calibración. Sin muros automáticos. `underlay.width_px` y `height_px` son los del PNG entregado (PDFium redondea cada lado hacia arriba).
 - Recintos: salida aparte (`rooms`), **no son operaciones** (D33). `ops-schema` no tiene `room.add`; entra cuando lo necesite el levantamiento (W20).
 
 ### Ejecución aislada (`sandbox.py`, `bootstrap.py`, `child.py`; D30, D35)
@@ -76,7 +78,7 @@ El worker nunca analiza el PDF en su propio proceso: `import_pdf_sandboxed` lanz
 
 ## Contrato del JSON de propuesta (v1)
 
-`contract_version: 1`. Campos: `source`, `page`, `mode` (`vector` | `scan`), `scale` (o `null`), `ops`, `rooms` (fuera de `ops`), `underlay` (solo escaneados), `stats`, `read_notes`, `needs`. El test `tests/contract/kitchen_proposal.v1.json` fija la forma: cambiarla exige versión nueva.
+`contract_version: 1`. Campos: `source`, `page`, `mode` (`vector` | `scan`), `scale` (o `null`), `ops`, `rooms` (fuera de `ops`), `underlay` (solo escaneados), `stats`, `read_notes`, `needs`. El test `tests/contract/kitchen_proposal.v1.json` fija la forma: cambiarla exige versión nueva. En `stats`, `segments_in_walls` y `segments_unpaired` cuentan solo trazos de 150 mm o más, los que entran en la búsqueda de muros. Muros y vanos fuera de los límites de `ops-schema` no se proponen y quedan en `read_notes`.
 
 El contrato de las operaciones vive en el repo (`packages/ops-schema`, D42). `tests/test_contract_ops.py` valida cada op con el modelo Pydantic de `arquiagent_ops`, la aplica con el puente CLI de `plan-core` (`apply`, D38) y valida el documento resultante (`validate`). El puente está documentado en `packages/plan-core/README.md` ("Puente CLI"). Requiere Node ≥ 22.6 y `pnpm install`. Fuera de CI se omite con motivo; en CI (`CI=true`) la omisión **falla**.
 
@@ -94,4 +96,5 @@ El contrato de las operaciones vive en el repo (`packages/ops-schema`, D42). `te
 - **Almacenamiento**: los artefactos se guardan en disco local (`CAD_ARTIFACT_DIR`). La subida a Supabase Storage queda para la fase de entrega.
 - **Muros cortos aislados (D33, limitación aceptada)**: un muro grueso (≥ 250 mm), aislado (ningún extremo toca otro muro) y de hasta 2,5 m cae en la regla de muebles y no se propone. Se cuenta en `stats.furniture_suspect`, no se pierde en silencio, y el arquitecto lo agrega al revisar la propuesta. Un tabique aislado de 150 mm sí se propone.
 - **PDF (W31)**: las pruebas usan PDF sintéticos (D32). Los recintos no son operaciones. No se leen cotas en pies y pulgadas ni textos en otras escalas. No hay detección de puertas sin arco ni de ventanas. Las curvas con tramos rectos y Bézier en el mismo trazo cuentan solo como arco.
+- **Tramas**: tres líneas paralelas a igual distancia se leen como trama. Si las exteriores quedan a 400 mm o menos sale un solo muro entre ellas; si quedan más lejos (por ejemplo, dos muros de 250 mm que comparten una cara), no sale ninguno y queda el aviso en `read_notes`.
 - **Memoria en macOS**: el único límite es el vigía, que mide `phys_footprint` cada 50 ms. Entre dos mediciones el hijo puede pasar el tope en lo que alcance a reservar en ese intervalo; no hay un tope del núcleo como `RLIMIT_AS` en Linux.
