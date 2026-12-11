@@ -16,6 +16,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 
@@ -38,6 +39,11 @@ class Harness:
     agent_login: str
     own: Tenant
     other: Tenant
+
+
+def _ddl(*parts: sql.Composable) -> sql.Composed:
+    """DDL armado con psycopg.sql: identificadores y literales citados, nunca texto interpolado."""
+    return sql.Composed(list(parts))
 
 
 def _insert_tenant(conn: psycopg.Connection[Any], name: str) -> Tenant:
@@ -66,7 +72,7 @@ def harness() -> Iterator[Harness]:
     login = f"arquiagent_mcp_{tag}"
     password = uuid.uuid4().hex
     with psycopg.connect(admin_url, autocommit=True) as admin:
-        admin.execute(f'create database "{db_name}"')
+        admin.execute(_ddl(sql.SQL("create database "), sql.Identifier(db_name)))
     admin_dsn = make_conninfo(admin_url, dbname=db_name)
     agent_dsn = make_conninfo(admin_url, dbname=db_name, user=login, password=password)
     try:
@@ -75,7 +81,15 @@ def harness() -> Iterator[Harness]:
             for path in sorted((SUPABASE / "migrations").glob("*.sql")):
                 conn.execute(path.read_text("utf-8"))
             # El rol agent_role lo crea la migración; el login del servicio es miembro de él.
-            conn.execute(f"create role {login} login password '{password}' in role agent_role")
+            conn.execute(
+                _ddl(
+                    sql.SQL("create role "),
+                    sql.Identifier(login),
+                    sql.SQL(" login password "),
+                    sql.Literal(password),
+                    sql.SQL(" in role agent_role"),
+                )
+            )
             own = _insert_tenant(conn, "Techline prueba")
             other = _insert_tenant(conn, "Otra organización")
             conn.execute(
@@ -85,8 +99,14 @@ def harness() -> Iterator[Harness]:
         yield Harness(agent_dsn, admin_dsn, login, own, other)
     finally:
         with psycopg.connect(admin_url, autocommit=True) as admin:
-            admin.execute(f'drop database if exists "{db_name}" with (force)')
-            admin.execute(f"drop role if exists {login}")
+            admin.execute(
+                _ddl(
+                    sql.SQL("drop database if exists "),
+                    sql.Identifier(db_name),
+                    sql.SQL(" with (force)"),
+                )
+            )
+            admin.execute(_ddl(sql.SQL("drop role if exists "), sql.Identifier(login)))
 
 
 @pytest.fixture

@@ -8,12 +8,11 @@ Requiere ARQUIAGENT_TEST_DATABASE_URL.
 
 from __future__ import annotations
 
+import http.client
 import json
 import socket
 import threading
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Iterator
 from typing import Any
 from uuid import UUID, uuid4
@@ -60,7 +59,7 @@ def _token(admin: psycopg.Connection[dict[str, Any]], org_id: str, agent: str | 
 
 
 @pytest.fixture
-def server(harness: Any) -> Iterator[str]:
+def server(harness: Any) -> Iterator[int]:
     port = _free_port()
     settings = Settings(database_url=harness.agent_dsn, host="127.0.0.1", port=port)
     app = build_http_app(settings, limiter=FailureLimiter())  # contador propio por prueba
@@ -72,23 +71,23 @@ def server(harness: Any) -> Iterator[str]:
         time.sleep(0.05)
     assert srv.started, "uvicorn no arrancó"
     try:
-        yield f"http://127.0.0.1:{port}/mcp"
+        yield port
     finally:
         srv.should_exit = True
         thread.join(timeout=10)
 
 
 def _post(
-    url: str, body: dict[str, Any], headers: dict[str, str]
+    port: int, body: dict[str, Any], headers: dict[str, str]
 ) -> tuple[int, dict[str, str], str]:
-    req = urllib.request.Request(
-        url, data=json.dumps(body).encode(), headers={**MCP_HEADERS, **headers}
-    )
+    """POST a /mcp del servidor de prueba (siempre 127.0.0.1). Cabeceras en minúsculas."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310 - loopback de prueba
-            return resp.status, dict(resp.headers), resp.read().decode()
-    except urllib.error.HTTPError as exc:
-        return exc.code, dict(exc.headers), exc.read().decode()
+        conn.request("POST", "/mcp", body=json.dumps(body), headers={**MCP_HEADERS, **headers})
+        resp = conn.getresponse()
+        return resp.status, {k.lower(): v for k, v in resp.getheaders()}, resp.read().decode()
+    finally:
+        conn.close()
 
 
 def _json_from_sse(text: str) -> dict[str, Any]:
@@ -102,7 +101,7 @@ def _bearer(token: str) -> dict[str, str]:
     return {"authorization": f"Bearer {token}"}
 
 
-def _session(server: str, token: str) -> dict[str, str]:
+def _session(server: int, token: str) -> dict[str, str]:
     status, headers, text = _post(server, INIT, _bearer(token))
     assert status == 200, text
     assert _json_from_sse(text)["result"]["serverInfo"]["name"] == "arquiagent-mcp"
@@ -112,7 +111,7 @@ def _session(server: str, token: str) -> dict[str, str]:
     return session
 
 
-def test_requests_without_or_with_wrong_token_get_401(server: str) -> None:
+def test_requests_without_or_with_wrong_token_get_401(server: int) -> None:
     assert _post(server, INIT, {})[0] == 401
     assert _post(server, INIT, {"authorization": "Bearer otro-token"})[0] == 401
     forged = f"aqm_{uuid4().hex}_{'A' * 43}"
@@ -120,7 +119,7 @@ def test_requests_without_or_with_wrong_token_get_401(server: str) -> None:
 
 
 def test_expired_revoked_or_foreign_tokens_get_401(
-    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+    server: int, harness: Any, admin: psycopg.Connection[dict[str, Any]]
 ) -> None:
     revoked = issue_token(admin, UUID(harness.own.org_id), f"agente-{uuid4().hex[:8]}")
     revoke_token(admin, revoked.token_id)
@@ -136,7 +135,7 @@ def test_expired_revoked_or_foreign_tokens_get_401(
 
 
 def test_valid_token_lists_tools_and_calls_one_against_the_database(
-    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+    server: int, harness: Any, admin: psycopg.Connection[dict[str, Any]]
 ) -> None:
     agent = f"agente-{uuid4().hex[:8]}"
     session = _session(server, _token(admin, harness.own.org_id, agent))
@@ -166,7 +165,7 @@ def test_valid_token_lists_tools_and_calls_one_against_the_database(
 
 
 def test_decision_tool_over_http_is_refused_and_changes_nothing(
-    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+    server: int, harness: Any, admin: psycopg.Connection[dict[str, Any]]
 ) -> None:
     session = _session(server, _token(admin, harness.own.org_id))
     _, _, text = _post(
@@ -191,7 +190,7 @@ def test_decision_tool_over_http_is_refused_and_changes_nothing(
 
 
 def test_ten_failures_block_the_ip_even_for_a_valid_token(
-    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+    server: int, harness: Any, admin: psycopg.Connection[dict[str, Any]]
 ) -> None:
     valid = _token(admin, harness.own.org_id)
     for _ in range(10):
@@ -202,7 +201,7 @@ def test_ten_failures_block_the_ip_even_for_a_valid_token(
 
 
 def test_session_is_bound_to_the_token_that_created_it(
-    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+    server: int, harness: Any, admin: psycopg.Connection[dict[str, Any]]
 ) -> None:
     session = _session(server, _token(admin, harness.own.org_id))
     intruder = {**session, **_bearer(_token(admin, harness.own.org_id))}

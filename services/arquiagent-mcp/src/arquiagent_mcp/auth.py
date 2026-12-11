@@ -8,8 +8,8 @@
 - El token define la identidad del agente (nombre y organización). La organización debe ser la
   del login de base del servidor: cada consulta corre con RLS de esa organización.
 - Límite de intentos en el propio servidor: 10 fallos por IP en 5 min bloquean esa IP 15 min.
-- Cada fallo queda en el log `arquiagent_mcp.auth` con motivo, IP e id público del token. Nunca
-  el token, el secreto ni su hash.
+- Cada fallo queda en el log `arquiagent_mcp.auth` con motivo, IP e id público del token
+  (`id_publico`). Nunca el token, el secreto ni su hash.
 """
 
 from __future__ import annotations
@@ -261,13 +261,13 @@ class TokenAuth:
         try:
             status, identity, token_id = await self._authenticate(scope)
         except Exception as exc:  # base caída u otro error: no cuenta como fallo del cliente
-            log.error("no se pudo verificar el token: %s", type(exc).__name__)
+            log.error("verificación de acceso no disponible: %s", type(exc).__name__)
             await _deny(send, 503, "unavailable")
             return
         if status is not TokenStatus.OK or identity is None:
             blocked = self._limiter.record_failure(ip)
             log.warning(
-                "autenticación rechazada: motivo=%s ip=%s token_id=%s",
+                "autenticación rechazada: motivo=%s ip=%s id_publico=%s",
                 status.value,
                 ip,
                 token_id or "-",

@@ -146,7 +146,9 @@ def _agent_org(conn: psycopg.Connection[dict[str, Any]], identity: AgentIdentity
         raise ToolRejected("este login de agente no tiene organización asignada")
     if UUID(str(org_id)) != identity.org_id:
         log.warning(
-            "token de otra organización: agent=%s token_id=%s", identity.agent, identity.token_id
+            "identidad de otra organización: agent=%s id_publico=%s",
+            identity.agent,
+            identity.token_id,
         )
         raise ToolRejected("el token del agente es de otra organización que este servidor")
     return identity.org_id

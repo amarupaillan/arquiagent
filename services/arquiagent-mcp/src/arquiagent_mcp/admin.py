@@ -65,10 +65,16 @@ def list_tokens(
     conn: psycopg.Connection[dict[str, Any]], org_id: UUID | None = None
 ) -> list[dict[str, Any]]:
     """Tokens sin hash: id, organización, agente, fechas y revocación."""
-    sql = "select id, org_id, agent, created_at, expires_at, revoked_at from private.agent_token"
     if org_id is None:
-        return conn.execute(sql + " order by created_at").fetchall()
-    return conn.execute(sql + " where org_id = %s order by created_at", (org_id,)).fetchall()
+        return conn.execute(
+            "select id, org_id, agent, created_at, expires_at, revoked_at from private.agent_token "
+            "order by created_at"
+        ).fetchall()
+    return conn.execute(
+        "select id, org_id, agent, created_at, expires_at, revoked_at from private.agent_token "
+        "where org_id = %s order by created_at",
+        (org_id,),
+    ).fetchall()
 
 
 def _state(row: Mapping[str, Any], now: datetime) -> str:
