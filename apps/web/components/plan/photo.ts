@@ -1,0 +1,54 @@
+/** Prepara la foto en el navegador: la endereza, la achica y la deja siempre en JPEG. */
+
+const MAX_SIDE = 2200;
+const QUALITY = 0.86;
+
+export interface PreparedPhoto {
+  blob: Blob;
+  /** Dirección local para mostrarla. Quien la usa la libera con `URL.revokeObjectURL`. */
+  url: string;
+}
+
+export const PHOTO_ACCEPT = "image/*,application/pdf";
+
+export async function preparePhoto(file: File): Promise<PreparedPhoto> {
+  const canvas = document.createElement("canvas");
+  if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+    const { renderPdfFirstPage } = await import("../../lib/pdf-background");
+    await renderPdfFirstPage(canvas, await file.arrayBuffer(), MAX_SIDE);
+  } else {
+    const source = await decode(file);
+    const scale = Math.min(1, MAX_SIDE / Math.max(source.width, source.height));
+    canvas.width = Math.max(1, Math.round(source.width * scale));
+    canvas.height = Math.max(1, Math.round(source.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("canvas");
+    // Los dibujos exportados desde el iPad pueden venir con fondo transparente.
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    if ("close" in source) source.close();
+  }
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/jpeg", QUALITY),
+  );
+  if (!blob) throw new Error("jpeg");
+  return { blob, url: URL.createObjectURL(blob) };
+}
+
+async function decode(file: File): Promise<ImageBitmap | HTMLImageElement> {
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    // Safari no abre algunos formatos con createImageBitmap, pero sí como imagen.
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return image;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}

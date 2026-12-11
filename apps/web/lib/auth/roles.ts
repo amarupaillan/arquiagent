@@ -12,3 +12,6 @@ export const CAN_EDIT_PROJECTS: readonly Role[] = ["operator", "admin"];
  * (RLS `project_update_operator` y `project_update_architect` con su disparador).
  */
 export const CAN_EDIT_BACKGROUND: readonly Role[] = ["admin", "operator", "architect"];
+
+/** Croquis, correcciones y versiones del plano (RLS `revision_insert_architect` e `intent_*`). */
+export const CAN_DRAW: readonly Role[] = ["architect", "admin"];

@@ -319,6 +319,29 @@ export type Database = {
           finished_at?: string | null;
         };
       };
+      learned_note: {
+        Row: {
+          id: string;
+          org_id: string;
+          text: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          text: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          text?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+      };
       membership: {
         Row: {
           org_id: string;
@@ -412,6 +435,7 @@ export type Database = {
           decided_by: string | null;
           decided_at: string | null;
           created_at: string;
+          details: Json;
         };
         Insert: {
           id?: string;
@@ -433,6 +457,7 @@ export type Database = {
           decided_by?: string | null;
           decided_at?: string | null;
           created_at?: string;
+          details?: Json;
         };
         Update: {
           id?: string;
@@ -454,6 +479,7 @@ export type Database = {
           decided_by?: string | null;
           decided_at?: string | null;
           created_at?: string;
+          details?: Json;
         };
       };
       render_batch: {

@@ -31,5 +31,5 @@ export async function setNewPassword(
     return { error: "No pudimos cambiar la contraseña. Pida un enlace nuevo." };
   }
 
-  redirect("/proyectos");
+  redirect("/planos");
 }

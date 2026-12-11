@@ -10,7 +10,8 @@ const FIXTURES = {
 
 async function login(page: Page, email: string, password: string) {
   await submitLogin(page, email, password);
-  await expect(page).toHaveURL(/\/proyectos$/);
+  await expect(page).toHaveURL(/\/planos$/);
+  await page.goto("/proyectos");
 }
 
 /** Marca dos puntos sobre el fondo, escribe 3000 mm y guarda la escala. */

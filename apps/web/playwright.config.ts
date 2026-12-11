@@ -1,3 +1,5 @@
+import { delimiter, resolve } from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
 
 // Variables locales (.env.local) para los tests; en CI las entrega el job e2e. No se imprimen.
@@ -31,5 +33,10 @@ export default defineConfig({
     url: `${baseURL}/ingresar`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    // La IA de las pruebas es un programa de mentira que se llama igual que la CLI real.
+    env: {
+      AI_PROVIDER: "claude-cli",
+      PATH: `${resolve("e2e/bin")}${delimiter}${process.env.PATH ?? ""}`,
+    },
   },
 });

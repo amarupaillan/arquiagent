@@ -1,0 +1,101 @@
+import { spawn } from "node:child_process";
+import { resolve } from "node:path";
+
+import { type Doc, planSheet } from "@arquiagent/plan-core";
+
+export const SHEET_TYPES = {
+  pdf: "application/pdf",
+  dxf: "application/dxf",
+} as const;
+export type SheetFormat = keyof typeof SHEET_TYPES;
+
+export interface SheetData {
+  doc: Doc;
+  company: string;
+  name: string;
+  version: number;
+  /** Fecha de la versión que se exporta. */
+  createdAt: Date;
+}
+
+const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
+const TIMEOUT_MS = 60_000;
+
+/** Entrada del exportador de Python (`cad_worker.plan_sheet`). */
+export function sheetPayload(format: SheetFormat, data: SheetData): string {
+  return JSON.stringify({
+    format,
+    doc: data.doc,
+    sheet: planSheet(data.doc),
+    title: {
+      company: data.company,
+      name: data.name,
+      version: data.version,
+      date: chileanDate(data.createdAt),
+      status: "Borrador",
+    },
+  });
+}
+
+/** 11-12-2026, según el reloj de Chile y no el del servidor. */
+export function chileanDate(date: Date): string {
+  return new Intl.DateTimeFormat("es-CL", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "America/Santiago",
+  }).format(date);
+}
+
+/** `Cocina Ñuñoa` v3 → `cocina-nunoa-v3.pdf`: sirve en cualquier computador. */
+export function sheetFileName(name: string, version: number, format: SheetFormat): string {
+  const plain = name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60);
+  return `${plain || "plano"}-v${version}.${format}`;
+}
+
+/**
+ * Corre el exportador en un proceso aparte. Los datos van por la entrada estándar y el archivo
+ * vuelve por la salida: no se arma ninguna línea de comandos con lo que escribió la persona.
+ */
+export function renderSheet(
+  payload: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const python = env.CAD_PYTHON || resolve(process.cwd(), "../../.venv/bin/python");
+  return new Promise((done, fail) => {
+    const child = spawn(python, ["-I", "-m", "cad_worker.plan_sheet"], {
+      env: { PATH: env.PATH, HOME: env.HOME, MPLBACKEND: "Agg", NODE_ENV: "production" },
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: TIMEOUT_MS,
+      killSignal: "SIGKILL",
+    });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let complaint = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_OUTPUT_BYTES) child.kill("SIGKILL");
+      else chunks.push(chunk);
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      complaint = (complaint + chunk.toString("utf8")).slice(-500);
+    });
+    child.on("error", fail);
+    // Si el proceso muere antes de leer todo, el error que importa es su código de salida.
+    child.stdin.on("error", () => undefined);
+    child.on("close", (code) => {
+      if (code === 0 && size > 0 && size <= MAX_OUTPUT_BYTES) {
+        done(new Uint8Array(Buffer.concat(chunks)));
+      } else {
+        fail(new Error(`exportador: código ${code}. ${complaint.trim()}`));
+      }
+    });
+    child.stdin.end(payload);
+  });
+}

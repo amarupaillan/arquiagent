@@ -1,6 +1,9 @@
 // Reglas de acceso sin dependencias de Next ni de Supabase (se prueban con Vitest).
 // Las usan proxy.ts, requireMember y las páginas de acceso.
 
+/** Primera página con la sesión iniciada. */
+export const HOME_PATH = "/planos";
+
 /** Página para quien tiene sesión pero no pertenece a ninguna organización. */
 export const NO_ACCESS_PATH = "/sin-acceso";
 
@@ -18,7 +21,7 @@ export type AccessState = { hasUser: boolean; hasMembership: boolean };
 
 /**
  * A dónde mandar a quien entra a una página de la app. Sin sesión, a ingresar; con sesión y sin
- * membresía, a /sin-acceso (mandarlo a ingresar era un bucle: el proxy lo devuelve a /proyectos).
+ * membresía, a /sin-acceso (mandarlo a ingresar era un bucle: el proxy lo devuelve a /planos).
  */
 export function accessRedirect(state: AccessState): string | null {
   if (!state.hasUser) return "/ingresar";
@@ -35,7 +38,7 @@ export function proxyRedirect(input: {
   if (!input.hasUser && !isPublicPath(input.pathname)) {
     return `/ingresar?next=${encodeURIComponent(`${input.pathname}${input.search}`)}`;
   }
-  if (input.hasUser && input.pathname === "/ingresar") return "/proyectos";
+  if (input.hasUser && input.pathname === "/ingresar") return HOME_PATH;
   return null;
 }
 
