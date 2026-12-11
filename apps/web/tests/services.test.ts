@@ -24,6 +24,27 @@ describe("buildServices (variables de entorno)", () => {
   });
 });
 
+describe("AI_PROVIDER (proveedor por CLI, D44)", () => {
+  it("AI_PROVIDER=claude-cli configura la interpretación sin API key", () => {
+    const services = buildServices({ AI_PROVIDER: "claude-cli" });
+    expect(services.interpret?.models.interpret).toBe("claude-haiku-5-5");
+    expect(services.interpret?.ai).toBeDefined();
+  });
+
+  it("un proveedor desconocido es CONFIG_INVALID al cargar, no en una llamada", async () => {
+    const { toServicesResult } = await import("../lib/services");
+    const result = toServicesResult({ AI_PROVIDER: "openai" });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe("CONFIG_INVALID");
+  });
+
+  it("un respaldo igual al principal es CONFIG_INVALID", async () => {
+    const { toServicesResult } = await import("../lib/services");
+    const result = toServicesResult({ AI_PROVIDER: "claude-cli", AI_FALLBACK_PROVIDER: "claude-cli" });
+    expect(result.ok).toBe(false);
+  });
+});
+
 describe("STT_USD_PER_MINUTE (configuración)", () => {
   it("un valor negativo es un error de configuración", () => {
     expect(() => buildServices({ STT_USD_PER_MINUTE: "-1" })).toThrow(/STT_USD_PER_MINUTE/);

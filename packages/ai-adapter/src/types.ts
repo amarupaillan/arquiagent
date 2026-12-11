@@ -26,16 +26,29 @@ export interface ObjectRequest {
   maxTokens: number;
 }
 
+/**
+ * Cómo se cobra una llamada. `metered`: tokens × precio de API. `subscription`: la suscripción
+ * de la CLI del dueño (D44), costo registrado en USD 0.
+ */
+export type Billing = "metered" | "subscription";
+
 export interface ObjectResponse {
   output: unknown;
   usage: Usage;
   model: string;
   stopReason: string | null;
+  /** Proveedor que realmente respondió (en un respaldo, el de respaldo). */
+  provider?: string;
+  billing?: Billing;
+  /** Nombre del proveedor principal si la respuesta vino de un respaldo por límite de uso. */
+  fallbackFrom?: string;
 }
 
 /** Proveedor de texto + visión con salida JSON estructurada. */
 export interface AiProvider {
   readonly name: string;
+  /** Por defecto `metered`. Los proveedores por CLI declaran `subscription`. */
+  readonly billing?: Billing;
   generateObject(request: ObjectRequest): Promise<ObjectResponse>;
 }
 
@@ -59,7 +72,13 @@ export interface VoiceProvider {
 }
 
 export type AiErrorCode =
-  "NOT_CONFIGURED" | "UPSTREAM" | "BAD_OUTPUT" | "PRICE_UNKNOWN" | "COST_LEDGER_FAILED";
+  | "NOT_CONFIGURED"
+  | "UPSTREAM"
+  | "BAD_OUTPUT"
+  | "PRICE_UNKNOWN"
+  | "COST_LEDGER_FAILED"
+  /** Límite de uso de la suscripción alcanzado. Único código que activa el respaldo. */
+  | "USAGE_LIMIT";
 
 /** Error controlado del adaptador. Nunca lleva claves ni cuerpos de respuesta. */
 export class AiError extends Error {

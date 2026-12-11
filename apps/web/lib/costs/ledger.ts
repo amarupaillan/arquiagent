@@ -40,6 +40,8 @@ export function llmLedgerSink(writer: CostLedgerWriter): CostSink {
           input_tokens: entry.inputTokens,
           output_tokens: entry.outputTokens,
           latency_ms: entry.latencyMs,
+          billing: entry.billing ?? "metered",
+          fallback_from: entry.fallbackFrom ?? null,
         }),
         usd: entry.usd,
         at: entry.at,
