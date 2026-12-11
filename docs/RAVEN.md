@@ -63,7 +63,7 @@ Raven trae un Scheduler con cron. El lote se programa como un job con `--cron`:
 --cron "0 0 * * 2"   # martes 00:00 (zona America/Santiago, confirmar cómo Raven maneja la zona horaria)
 ```
 
-El job ejecuta `arquiagent-render` → `render.dispatch_batch` en arquiagent-mcp. **La lógica de costos y topes vive en arquiagent-mcp**, no en el prompt del agente.
+El job ejecuta `arquiagent-render`, que prepara el lote y su estimación. El despacho del lote **no lo hace un agente**: D38 prohíbe `render.dispatch_batch` a los agentes, así que lo dispara el servidor con el lote ya aprobado y su tope (se define en W27). **La lógica de costos y topes vive en el servidor**, no en el prompt del agente.
 
 ### Integración con la app
 

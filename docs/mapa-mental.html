@@ -33,13 +33,13 @@ ul.t>li:before{content:"";position:absolute;left:-14px;top:14px;width:22px;borde
 <li><div class="n c1"><h4>1 · Plano base (entrada)</h4>
 <p class="s">Llega el plano del cliente: PDF, foto o archivo CAD. La app lo convierte en un plano "inteligente" donde cada muro, puerta y cota es un objeto, no una raya.</p>
 <div class="tech"><b>Formatos:</b> PDF vectorial · PDF escaneado · JPG/PNG/HEIC · DXF · DWG<br>
-<b>PDF vectorial:</b> PyMuPDF extrae líneas, textos y cotas reales → se deduce la escala desde las cotas escritas<br>
+<b>PDF vectorial:</b> pdfplumber extrae líneas, textos y cotas reales (pypdfium2 dibuja el fondo), en un subproceso con tope de tiempo y memoria → se deduce la escala desde las cotas escritas<br>
 <b>PDF escaneado / foto:</b> fondo raster + calibración con 2 puntos; OpenCV detecta líneas; la IA de visión propone muros<br>
 <b>DXF/DWG:</b> ezdxf (DXF) · CADCraft/acadrust (DWG)<br>
 <b>Ver en el iPad:</b> pdf.js para el fondo + SVG del plano encima<br>
 <b>Guarda:</b> Supabase Storage <code>sources/</code> · tabla <code>revision(kind=plan)</code> en JSON (mm)<br>
 <b>API:</b> POST /api/projects/:id/sources → job <code>cad.import</code> (cad-worker, Python) → propuesta de importación</div>
-<div class="flow"><span>PDF</span><em>→</em><span>PyMuPDF</span><em>→</em><span>líneas + cotas</span><em>→</em><span>IA propone muros</span><em>→</em><span>papá acepta</span></div></div></li>
+<div class="flow"><span>PDF</span><em>→</em><span>pdfplumber</span><em>→</em><span>líneas + cotas</span><em>→</em><span>IA propone muros</span><em>→</em><span>papá acepta</span></div></div></li>
 
 <li><div class="n c2"><h4>2 · Plano de modificación (2D)</h4>
 <p class="s">Tu papá raya encima con el Pencil o habla: "bota este muro", "acá va una cenefa", "puerta de 90". La IA dibuja la propuesta en fantasma y él acepta, corrige o descarta.</p>
