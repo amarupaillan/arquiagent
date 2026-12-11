@@ -4,7 +4,7 @@ import { APP_NAME } from "../lib/app-name";
 import type { Member } from "../lib/auth/session";
 import { Button } from "./ui/button";
 
-export function Cabecera({ member }: { member: Member }) {
+export function AppHeader({ member }: { member: Member }) {
   const isAdmin = member.role === "admin";
   return (
     <header className="bg-card flex items-center justify-between gap-4 border-b px-4 py-3">

@@ -11,7 +11,7 @@ import {
 } from "../../../../../components/ui/card";
 import { CAN_EDIT_BACKGROUND, requireMember } from "../../../../../lib/auth/session";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
-import { SubirFondo } from "./subir-fondo";
+import { BackgroundUploadForm } from "./background-upload-form";
 
 export const metadata = { title: "Fondo del proyecto · ArquiAgent" };
 
@@ -39,7 +39,7 @@ export default async function BackgroundPage({ params }: Props) {
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <SubirFondo projectId={project.id} />
+        <BackgroundUploadForm projectId={project.id} />
         <Button asChild variant="ghost" size="sm" className="justify-self-start">
           <Link href={`/proyectos/${project.id}`}>Volver al proyecto</Link>
         </Button>

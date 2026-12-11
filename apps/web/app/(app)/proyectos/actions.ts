@@ -150,15 +150,15 @@ export async function saveBackground(input: SaveBackgroundInput): Promise<Action
   }
 
   const isPdf = input.mime === "application/pdf";
-  const fondo = backgroundSettingsSchema.safeParse({
-    tipo: isPdf ? "pdf" : "imagen",
-    ruta: input.path,
-    nombre: input.name.slice(0, 120),
-    ancho: input.width,
-    alto: input.height,
-    unidad: isPdf ? "pt" : "px",
+  const background = backgroundSettingsSchema.safeParse({
+    type: isPdf ? "pdf" : "image",
+    path: input.path,
+    name: input.name.slice(0, 120),
+    width: input.width,
+    height: input.height,
+    unit: isPdf ? "pt" : "px",
   });
-  if (!fondo.success) {
+  if (!background.success) {
     return { error: "No pudimos leer las dimensiones del archivo." };
   }
 
@@ -190,8 +190,8 @@ export async function saveBackground(input: SaveBackgroundInput): Promise<Action
   }
 
   // Un fondo nuevo invalida la calibración anterior.
-  const next: ProjectSettings = { ...settings, fondo: fondo.data };
-  delete next.calibracion;
+  const next: ProjectSettings = { ...settings, background: background.data };
+  delete next.calibration;
   const { data, error } = await supabase
     .from("project")
     .update({ settings: toSettingsJson(next) })
@@ -213,7 +213,7 @@ export async function saveBackground(input: SaveBackgroundInput): Promise<Action
 export async function getBackgroundUrl(projectId: string): Promise<BackgroundUrlResult> {
   await requireMember();
   const { supabase, project, settings } = await loadProjectSettings(projectId);
-  return signedBackgroundUrl(supabase.storage.from("sources"), project, settings.fondo);
+  return signedBackgroundUrl(supabase.storage.from("sources"), project, settings.background);
 }
 
 export type SaveCalibrationInput = {
@@ -227,16 +227,14 @@ export type SaveCalibrationInput = {
 export async function saveCalibration(input: SaveCalibrationInput): Promise<ActionResult> {
   await requireRole(CAN_EDIT_BACKGROUND);
   const { supabase, project, settings } = await loadProjectSettings(input.projectId);
-  if (!settings.fondo) {
+  const background = settings.background;
+  if (!background) {
     return { error: "Primero cargue el fondo del proyecto." };
   }
 
   const inside = [input.p1, input.p2].every(
     (point) =>
-      point.x >= 0 &&
-      point.x <= settings.fondo!.ancho &&
-      point.y >= 0 &&
-      point.y <= settings.fondo!.alto,
+      point.x >= 0 && point.x <= background.width && point.y >= 0 && point.y <= background.height,
   );
   if (!inside) {
     return { error: "Los puntos quedaron fuera del fondo." };
@@ -253,7 +251,7 @@ export async function saveCalibration(input: SaveCalibrationInput): Promise<Acti
 
   const { data, error } = await supabase
     .from("project")
-    .update({ settings: toSettingsJson({ ...settings, calibracion: calibration.data }) })
+    .update({ settings: toSettingsJson({ ...settings, calibration: calibration.data }) })
     .eq("id", project.id)
     .select("id");
   if (error || !updatedExactlyOne(data)) {

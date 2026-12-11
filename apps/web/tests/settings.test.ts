@@ -5,23 +5,23 @@ import { readProjectSettings } from "../lib/projects/settings";
 describe("readProjectSettings", () => {
   it("keeps seed keys and reads a valid background", () => {
     const settings = readProjectSettings({
-      escala: "1:50",
-      tolerancia_mm: 1,
-      fondo: {
-        tipo: "pdf",
-        ruta: "org/proj/fondo.pdf",
-        nombre: "plano.pdf",
-        ancho: 600,
-        alto: 400,
-        unidad: "pt",
+      scale: "1:50",
+      tolerance_mm: 1,
+      background: {
+        type: "pdf",
+        path: "org/proj/background.pdf",
+        name: "plano.pdf",
+        width: 600,
+        height: 400,
+        unit: "pt",
       },
     });
-    expect(settings.fondo?.tipo).toBe("pdf");
-    expect(settings).toHaveProperty("escala", "1:50");
+    expect(settings.background?.type).toBe("pdf");
+    expect(settings).toHaveProperty("scale", "1:50");
   });
 
   it("returns empty settings instead of trusting a malformed value", () => {
-    expect(readProjectSettings({ fondo: { tipo: "video" } })).toEqual({});
+    expect(readProjectSettings({ background: { type: "video" } })).toEqual({});
     expect(readProjectSettings(null)).toEqual({});
     expect(readProjectSettings("texto")).toEqual({});
   });

@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_ARCHITECT_EMAIL, e2ePassword, SEED_PROJECT_ID } from "./accounts";
 
 const FIXTURES = {
-  pdf: { file: "e2e/fixtures/plano.pdf", mime: "application/pdf", label: "PDF de fondo" },
-  image: { file: "e2e/fixtures/fondo.png", mime: "image/png", label: "Imagen de fondo" },
+  pdf: { file: "e2e/fixtures/plan.pdf", mime: "application/pdf", label: "PDF de fondo" },
+  image: { file: "e2e/fixtures/background.png", mime: "image/png", label: "Imagen de fondo" },
 } as const;
 
 async function login(page: Page, email: string, password: string) {
@@ -17,15 +17,15 @@ async function login(page: Page, email: string, password: string) {
 
 /** Marca dos puntos sobre el fondo, escribe 3000 mm y guarda la escala. */
 async function markScaleAndSave(page: Page) {
-  const area = page.getByTestId("area-calibracion");
+  const area = page.getByTestId("calibration-area");
   const box = await area.boundingBox();
   if (!box) throw new Error("El área de calibración no tiene tamaño.");
   await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.5);
   await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.5);
-  await expect(page.getByTestId("estado-puntos")).toContainText("Puntos marcados: 2");
+  await expect(page.getByTestId("points-status")).toContainText("Puntos marcados: 2");
 
   await page.getByLabel("Distancia real entre los dos puntos (mm)").fill("3000");
-  await expect(page.getByTestId("vista-previa-escala")).toContainText("mm");
+  await expect(page.getByTestId("scale-preview")).toContainText("mm");
   await page.getByRole("button", { name: "Guardar escala" }).click();
 }
 
@@ -51,7 +51,7 @@ for (const kind of ["pdf", "image"] as const) {
 
     // 2. Calibrar: el fondo aparece y se marcan dos puntos.
     await expect(page).toHaveURL(/\/proyectos\/[0-9a-f-]{36}\/calibrar$/);
-    const area = page.getByTestId("area-calibracion");
+    const area = page.getByTestId("calibration-area");
     await expect(area).toBeVisible();
     if (kind === "pdf") {
       await expect

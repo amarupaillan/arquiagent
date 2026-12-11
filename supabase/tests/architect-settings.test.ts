@@ -27,7 +27,7 @@ describe("architect: project.settings (D34)", () => {
     await assume(c, { as: "user", uid: w.users.architect });
     const r = await attempt(
       c,
-      `update public.project set settings = '{"fondo":{"tipo":"imagen"}}'::jsonb where id = $1`,
+      `update public.project set settings = '{"background":{"type":"image"}}'::jsonb where id = $1`,
       [w.projectA],
     );
     expect(r.error).toBeUndefined();
@@ -93,7 +93,7 @@ describe("architect: project.settings (D34)", () => {
     await assume(c, { as: "user", uid: w.users.viewer });
     const r = await attempt(
       c,
-      `update public.project set settings = '{"fondo":{}}'::jsonb where id = $1`,
+      `update public.project set settings = '{"background":{}}'::jsonb where id = $1`,
       [w.projectA],
     );
     expect(r.error).toBeUndefined();

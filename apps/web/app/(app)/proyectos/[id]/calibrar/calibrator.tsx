@@ -12,13 +12,13 @@ import { getBackgroundUrl, saveCalibration } from "../../actions";
 
 type Props = {
   projectId: string;
-  fondo: BackgroundSettings;
+  background: BackgroundSettings;
   current: CalibrationSettings | null;
 };
 
 const PDF_RENDER_WIDTH_PX = 1200;
 
-export function Calibrador({ projectId, fondo, current }: Props) {
+export function Calibrator({ projectId, background, current }: Props) {
   const [points, setPoints] = useState<Point[]>(current ? [current.p1, current.p2] : []);
   const [distance, setDistance] = useState(current ? String(current.distanceMm) : "");
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export function Calibrador({ projectId, fondo, current }: Props) {
         setLoadError(result.error ?? "No pudimos cargar el fondo. Recargue la página.");
         return;
       }
-      if (fondo.tipo === "imagen") {
+      if (background.type === "image") {
         setImageUrl(result.url);
         return;
       }
@@ -57,15 +57,15 @@ export function Calibrador({ projectId, fondo, current }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [projectId, fondo.ruta, fondo.tipo]);
+  }, [projectId, background.path, background.type]);
 
   function onAreaPointerDown(event: React.PointerEvent<HTMLDivElement>) {
     const area = areaRef.current;
     if (!area) return;
     const rect = area.getBoundingClientRect();
     const point: Point = {
-      x: ((event.clientX - rect.left) / rect.width) * fondo.ancho,
-      y: ((event.clientY - rect.top) / rect.height) * fondo.alto,
+      x: ((event.clientX - rect.left) / rect.width) * background.width,
+      y: ((event.clientY - rect.top) / rect.height) * background.height,
     };
     setError(null);
     setPoints((previous) => (previous.length === 1 ? [previous[0] as Point, point] : [point]));
@@ -98,7 +98,7 @@ export function Calibrador({ projectId, fondo, current }: Props) {
     });
   }
 
-  const unit = fondo.unidad;
+  const unit = background.unit;
   return (
     <div className="grid gap-4">
       {loadError ? (
@@ -109,12 +109,12 @@ export function Calibrador({ projectId, fondo, current }: Props) {
 
       <div
         ref={areaRef}
-        data-testid="area-calibracion"
+        data-testid="calibration-area"
         onPointerDown={onAreaPointerDown}
         className="relative w-full touch-none cursor-crosshair select-none overflow-hidden rounded-md border bg-white"
-        style={{ aspectRatio: `${fondo.ancho} / ${fondo.alto}` }}
+        style={{ aspectRatio: `${background.width} / ${background.height}` }}
       >
-        {fondo.tipo === "imagen" ? (
+        {background.type === "image" ? (
           imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage que vence en 15 min; no se optimiza
             <img
@@ -132,7 +132,7 @@ export function Calibrador({ projectId, fondo, current }: Props) {
           />
         )}
         <svg
-          viewBox={`0 0 ${fondo.ancho} ${fondo.alto}`}
+          viewBox={`0 0 ${background.width} ${background.height}`}
           className="pointer-events-none absolute inset-0 size-full"
           aria-hidden="true"
         >
@@ -143,7 +143,7 @@ export function Calibrador({ projectId, fondo, current }: Props) {
               x2={points[1]?.x}
               y2={points[1]?.y}
               stroke="#e11d48"
-              strokeWidth={Math.max(fondo.ancho, fondo.alto) / 400}
+              strokeWidth={Math.max(background.width, background.height) / 400}
             />
           ) : null}
           {points.map((point, index) => (
@@ -151,14 +151,14 @@ export function Calibrador({ projectId, fondo, current }: Props) {
               key={index}
               cx={point.x}
               cy={point.y}
-              r={Math.max(fondo.ancho, fondo.alto) / 80}
+              r={Math.max(background.width, background.height) / 80}
               fill="#e11d48"
             />
           ))}
         </svg>
       </div>
 
-      <p className="text-muted-foreground text-sm" data-testid="estado-puntos">
+      <p className="text-muted-foreground text-sm" data-testid="points-status">
         {points.length === 0
           ? "Marque el primer punto."
           : points.length === 1
@@ -167,9 +167,9 @@ export function Calibrador({ projectId, fondo, current }: Props) {
       </p>
 
       <div className="grid gap-2 sm:max-w-xs">
-        <Label htmlFor="distancia">Distancia real entre los dos puntos (mm)</Label>
+        <Label htmlFor="distance">Distancia real entre los dos puntos (mm)</Label>
         <Input
-          id="distancia"
+          id="distance"
           type="number"
           inputMode="decimal"
           min="1"
@@ -180,7 +180,7 @@ export function Calibrador({ projectId, fondo, current }: Props) {
       </div>
 
       {preview?.ok ? (
-        <p className="text-sm" data-testid="vista-previa-escala">
+        <p className="text-sm" data-testid="scale-preview">
           1 {unit} = {preview.value.mmPerUnit.toFixed(2)} mm
         </p>
       ) : null}

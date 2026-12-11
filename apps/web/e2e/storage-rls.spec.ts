@@ -45,7 +45,7 @@ test("un lector no puede cambiar la escala de un proyecto", async () => {
   const viewer = await signedIn(E2E_VIEWER_EMAIL, e2ePassword("VIEWER"));
   const { data, error } = await viewer
     .from("project")
-    .update({ settings: { calibracion: { mmPerUnit: 1 } } })
+    .update({ settings: { calibration: { mmPerUnit: 1 } } })
     .eq("id", SEED_PROJECT_ID)
     .select("id");
   // RLS filtra la fila: no hay filas actualizadas (puede venir o no un error).

@@ -22,7 +22,7 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
   }
 }
 
-export function SubirFondo({ projectId }: { projectId: string }) {
+export function BackgroundUploadForm({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

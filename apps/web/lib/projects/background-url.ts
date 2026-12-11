@@ -17,13 +17,13 @@ export type BackgroundUrlResult = { error?: string; url?: string };
 export async function signedBackgroundUrl(
   bucket: SignedUrlBucket,
   project: { id: string; org_id: string },
-  fondo: BackgroundSettings | undefined,
+  background: BackgroundSettings | undefined,
 ): Promise<BackgroundUrlResult> {
-  if (!fondo) return { error: "El proyecto no tiene fondo cargado." };
-  if (!isPathInProject(fondo.ruta, project.org_id, project.id)) {
+  if (!background) return { error: "El proyecto no tiene fondo cargado." };
+  if (!isPathInProject(background.path, project.org_id, project.id)) {
     return { error: "La ruta del fondo no corresponde a este proyecto." };
   }
-  const { data, error } = await bucket.createSignedUrl(fondo.ruta, SIGNED_READ_SECONDS);
+  const { data, error } = await bucket.createSignedUrl(background.path, SIGNED_READ_SECONDS);
   if (error || !data?.signedUrl) {
     return { error: "No pudimos cargar el fondo. Recargue la página." };
   }

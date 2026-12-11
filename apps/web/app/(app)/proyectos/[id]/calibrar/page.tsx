@@ -10,7 +10,7 @@ import {
 import { CAN_EDIT_BACKGROUND, requireMember } from "../../../../../lib/auth/session";
 import { readProjectSettings } from "../../../../../lib/projects/settings";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
-import { Calibrador } from "./calibrador";
+import { Calibrator } from "./calibrator";
 
 export const metadata = { title: "Calibrar escala · ArquiAgent" };
 
@@ -30,7 +30,7 @@ export default async function CalibratePage({ params }: Props) {
   if (!project) notFound();
 
   const settings = readProjectSettings(project.settings);
-  if (!settings.fondo) redirect(`/proyectos/${id}/fondo`);
+  if (!settings.background) redirect(`/proyectos/${id}/fondo`);
 
   return (
     <Card>
@@ -42,10 +42,10 @@ export default async function CalibratePage({ params }: Props) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <Calibrador
+        <Calibrator
           projectId={project.id}
-          fondo={settings.fondo}
-          current={settings.calibracion ?? null}
+          background={settings.background}
+          current={settings.calibration ?? null}
         />
       </CardContent>
     </Card>

@@ -1,5 +1,5 @@
 // Origen ficticio para resolver la ruta igual que lo hará el navegador o `new URL(next, origin)`.
-const PROBE_ORIGIN = "http://ruta-interna.invalid";
+const PROBE_ORIGIN = "http://internal-path.invalid";
 
 function hasControlCharacters(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {

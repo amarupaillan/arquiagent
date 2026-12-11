@@ -19,7 +19,7 @@ describe("backgroundObjectPath", () => {
       mime: "application/pdf",
       token: "abc123",
     });
-    expect(path).toBe(`${ORG}/${PROJECT}/fondo-abc123-planta-final.pdf`);
+    expect(path).toBe(`${ORG}/${PROJECT}/background-abc123-planta-final.pdf`);
     expect(isSafeObjectPath(path)).toBe(true);
   });
 
@@ -68,7 +68,7 @@ describe("isSafeObjectPath", () => {
     ["org/./file.png", false],
     ["org/dir/", false],
     ["org/file name with spaces.png", false],
-    [`${ORG}/${PROJECT}/fondo-1.png`, true],
+    [`${ORG}/${PROJECT}/background-1.png`, true],
   ])("isSafeObjectPath(%j) === %s", (value, expected) => {
     expect(isSafeObjectPath(value)).toBe(expected);
   });

@@ -2,8 +2,9 @@ import { z } from "zod";
 
 import type { Json } from "../database.types";
 
-// Forma de project.settings (jsonb). W11 guarda aquí el fondo y la calibración del proyecto.
-// Las claves existentes de la semilla (escala, tolerancia_mm) se conservan sin validar.
+// Forma de project.settings (jsonb). W11 guarda aquí el fondo (background) y la calibración
+// (calibration) del proyecto. Las demás claves (por ejemplo scale y tolerance_mm de la semilla)
+// se conservan sin validar.
 
 const pointSchema = z.object({
   x: z.number().finite(),
@@ -11,12 +12,12 @@ const pointSchema = z.object({
 });
 
 export const backgroundSettingsSchema = z.object({
-  tipo: z.enum(["imagen", "pdf"]),
-  ruta: z.string().min(1).max(512),
-  nombre: z.string().max(120),
-  ancho: z.number().positive().max(20000),
-  alto: z.number().positive().max(20000),
-  unidad: z.enum(["px", "pt"]),
+  type: z.enum(["image", "pdf"]),
+  path: z.string().min(1).max(512),
+  name: z.string().max(120),
+  width: z.number().positive().max(20000),
+  height: z.number().positive().max(20000),
+  unit: z.enum(["px", "pt"]),
 });
 
 export const calibrationSettingsSchema = z.object({
@@ -29,8 +30,8 @@ export const calibrationSettingsSchema = z.object({
 
 export const projectSettingsSchema = z
   .object({
-    fondo: backgroundSettingsSchema.optional(),
-    calibracion: calibrationSettingsSchema.optional(),
+    background: backgroundSettingsSchema.optional(),
+    calibration: calibrationSettingsSchema.optional(),
   })
   .loose();
 

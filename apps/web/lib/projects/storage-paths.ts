@@ -59,8 +59,8 @@ export function backgroundObjectPath(input: BackgroundPathInput): string {
     throw new Error("El token de la ruta está vacío.");
   }
   // sanitizeFileName() quita la extensión del nombre original; aquí solo importa el nombre base.
-  const stem = sanitizeFileName(input.fileName).replace(/\.[a-z0-9]+$/, "") || "fondo";
-  return `${input.orgId}/${input.projectId}/fondo-${token}-${stem}.${extension}`;
+  const stem = sanitizeFileName(input.fileName).replace(/\.[a-z0-9]+$/, "") || "background";
+  return `${input.orgId}/${input.projectId}/background-${token}-${stem}.${extension}`;
 }
 
 const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;

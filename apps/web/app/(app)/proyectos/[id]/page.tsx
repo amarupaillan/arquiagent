@@ -31,7 +31,8 @@ export default async function ProjectPage({ params }: Props) {
 
   const settings = readProjectSettings(project.settings);
   const canEdit = CAN_EDIT_BACKGROUND.includes(member.role);
-  const calibration = settings.calibracion;
+  const calibration = settings.calibration;
+  const background = settings.background;
 
   return (
     <Card>
@@ -48,21 +49,21 @@ export default async function ProjectPage({ params }: Props) {
             <dt className="text-muted-foreground">Fondo</dt>
             <dd>
               {backgroundLabel(settings)}
-              {settings.fondo ? `: ${settings.fondo.nombre}` : ""}
+              {background ? `: ${background.name}` : ""}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Escala</dt>
             <dd>
               {calibrationLabel(settings)}
-              {calibration && settings.fondo
-                ? ` · 1 ${settings.fondo.unidad} = ${calibration.mmPerUnit.toFixed(2)} mm`
+              {calibration && background
+                ? ` · 1 ${background.unit} = ${calibration.mmPerUnit.toFixed(2)} mm`
                 : ""}
             </dd>
           </div>
         </dl>
 
-        {!settings.fondo ? (
+        {!background ? (
           <p className="text-muted-foreground text-sm">
             Proyecto en blanco: la escala se define al dibujar el plano.
           </p>
@@ -72,10 +73,10 @@ export default async function ProjectPage({ params }: Props) {
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
               <Link href={`/proyectos/${project.id}/fondo`}>
-                {settings.fondo ? "Cambiar fondo" : "Cargar fondo"}
+                {background ? "Cambiar fondo" : "Cargar fondo"}
               </Link>
             </Button>
-            {settings.fondo ? (
+            {background ? (
               <Button asChild size="sm">
                 <Link href={`/proyectos/${project.id}/calibrar`}>
                   {calibration ? "Revisar escala" : "Calibrar escala"}

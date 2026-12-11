@@ -6,11 +6,11 @@ export const PHASE_LABELS: Record<string, string> = {
   entregado: "Entregado",
 };
 
-export function backgroundLabel(settings: { fondo?: { tipo: "imagen" | "pdf" } }): string {
-  if (!settings.fondo) return "Sin fondo";
-  return settings.fondo.tipo === "pdf" ? "Fondo PDF" : "Fondo de imagen";
+export function backgroundLabel(settings: { background?: { type: "image" | "pdf" } }): string {
+  if (!settings.background) return "Sin fondo";
+  return settings.background.type === "pdf" ? "Fondo PDF" : "Fondo de imagen";
 }
 
-export function calibrationLabel(settings: { calibracion?: unknown }): string {
-  return settings.calibracion ? "Escala calibrada" : "Sin escala";
+export function calibrationLabel(settings: { calibration?: unknown }): string {
+  return settings.calibration ? "Escala calibrada" : "Sin escala";
 }

@@ -8,13 +8,13 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const project = { id: PROJECT, org_id: ORG };
 
-const fondo: BackgroundSettings = {
-  tipo: "imagen",
-  ruta: `${ORG}/${PROJECT}/fondo-abc-planta.png`,
-  nombre: "planta.png",
-  ancho: 600,
-  alto: 400,
-  unidad: "px",
+const background: BackgroundSettings = {
+  type: "image",
+  path: `${ORG}/${PROJECT}/background-abc-planta.png`,
+  name: "planta.png",
+  width: 600,
+  height: 400,
+  unit: "px",
 };
 
 /** Bucket falso: registra cada firma pedida y responde lo que se le indique. */
@@ -41,14 +41,17 @@ describe("signedBackgroundUrl (D35: archivos solo por URL firmada)", () => {
       data: { signedUrl: "https://storage.example/sign/x?token=t" },
       error: null,
     });
-    const result = await signedBackgroundUrl(bucket, project, fondo);
+    const result = await signedBackgroundUrl(bucket, project, background);
     expect(result).toEqual({ url: "https://storage.example/sign/x?token=t" });
-    expect(calls).toEqual([{ path: fondo.ruta, expiresIn: 900 }]);
+    expect(calls).toEqual([{ path: background.path, expiresIn: 900 }]);
   });
 
   it("no firma una ruta de otro proyecto", async () => {
     const { bucket, calls } = fakeBucket({ data: { signedUrl: "https://x" }, error: null });
-    const otherProject = { ...fondo, ruta: `${ORG}/33333333-3333-4333-8333-333333333333/a.png` };
+    const otherProject = {
+      ...background,
+      path: `${ORG}/33333333-3333-4333-8333-333333333333/a.png`,
+    };
     const result = await signedBackgroundUrl(bucket, project, otherProject);
     expect(result.url).toBeUndefined();
     expect(result.error).toBeDefined();
@@ -64,7 +67,7 @@ describe("signedBackgroundUrl (D35: archivos solo por URL firmada)", () => {
 
   it("si Storage niega la firma (RLS), devuelve un error y ninguna URL", async () => {
     const { bucket } = fakeBucket({ data: null, error: new Error("Object not found") });
-    const result = await signedBackgroundUrl(bucket, project, fondo);
+    const result = await signedBackgroundUrl(bucket, project, background);
     expect(result.url).toBeUndefined();
     expect(result.error).toBe("No pudimos cargar el fondo. Recargue la página.");
   });
