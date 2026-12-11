@@ -16,7 +16,8 @@ Memoria, en dos capas:
 Tiempo de CPU: `RLIMIT_CPU` lo aplica el núcleo aunque el worker muera y nadie corte al hijo.
 Volcados de memoria (core) apagados: el hijo analiza entrada no confiable.
 
-Si se supera la memoria, el proceso sale con `MEMORY_EXIT_CODE` y el padre descarta su salida."""
+Si se supera la memoria, el proceso sale con `MEMORY_EXIT_CODE` y el padre descarta su salida.
+Si el vigía deja de poder medirla, sale igual: sin medición no hay límite (falla cerrado)."""
 
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from typing import NoReturn
 
 MEMORY_EXIT_CODE = 3
 POLL_S = 0.05
@@ -70,14 +72,18 @@ peak_memory_bytes: Callable[[], int] = (
 )
 
 
-def _exit_over_limit() -> None:
-    os.write(2, b"limite de memoria superado\n")
+def _exit_over_limit(reason: bytes = b"limite de memoria superado") -> NoReturn:
+    os.write(2, reason + b"\n")
     os._exit(MEMORY_EXIT_CODE)
 
 
 def _watch(limit: int) -> None:
     while True:
-        if peak_memory_bytes() > limit:
+        try:
+            over = peak_memory_bytes() > limit
+        except Exception:  # un vigía muerto dejaría al hijo sin límite
+            _exit_over_limit(b"no se pudo medir la memoria")
+        if over:
             _exit_over_limit()
         time.sleep(POLL_S)
 

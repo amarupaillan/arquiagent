@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from cad_worker.pdf_import import child, extract, import_pdf, sandbox
+from cad_worker.pdf_import.bootstrap import MEMORY_EXIT_CODE
 from cad_worker.pdf_import.sandbox import (
     BOOTSTRAP_SCRIPT,
     CHILD_SCRIPT,
@@ -208,6 +209,36 @@ def test_macos_limit_counts_own_memory_not_resident_pages(tmp_path: Path) -> Non
     )
     out = run_sandboxed(script, str(data).encode(), timeout_s=60, memory_bytes=256 * MIB)
     assert int(out) == 300 * MIB // 4096
+
+
+def test_memory_watchdog_fails_closed_when_it_cannot_measure(tmp_path: Path) -> None:
+    """Si la medición falla a mitad de camino, el vigía corta al hijo; no muere callado dejándolo
+    sin límite de memoria."""
+    script = _script(
+        tmp_path,
+        "import importlib.util, time\n"
+        f"spec = importlib.util.spec_from_file_location('boot', {str(BOOTSTRAP_SCRIPT)!r})\n"
+        "boot = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(boot)\n"
+        "calls = []\n"
+        "def flaky():\n"
+        "    calls.append(1)\n"
+        "    if len(calls) > 1:\n"
+        "        raise OSError('sin medición')\n"
+        "    return 0\n"
+        "boot.peak_memory_bytes = flaky\n"
+        "boot.apply_memory_limit(1 << 40)\n"
+        "time.sleep(5)\n",
+    )
+    proc = subprocess.run(
+        [sys.executable, "-I", str(script)],
+        capture_output=True,
+        env={"PATH": os.defpath},
+        timeout=60,
+        check=False,
+    )
+    assert proc.returncode == MEMORY_EXIT_CODE, proc.stderr[-300:]
+    assert b"no se pudo medir la memoria" in proc.stderr
 
 
 def test_child_cpu_time_is_capped_without_the_worker(tmp_path: Path) -> None:
