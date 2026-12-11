@@ -1,3 +1,70 @@
 # apps/web
 
-App Next.js (TypeScript): lienzo de tinta del iPad, visor 3D, panel del operador y API. Ver docs/ARCHITECTURE.md.
+App Next.js (TypeScript, App Router): acceso, proyectos y panel de administración de ArquiAgent.
+Interfaz en español (Chile), componentes estilo shadcn/ui (copiados a mano, ver `components/ui/`).
+Lienzo del iPad (W12), visor 3D y API de interpretación llegan en paquetes posteriores.
+
+## Rutas (W11)
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `/ingresar` | Público | Correo y contraseña |
+| `/recuperar` | Público | Envía el enlace de recuperación (misma respuesta exista o no la cuenta) |
+| `/restablecer` | Con enlace | Nueva contraseña (mínimo 12) |
+| `/auth/callback` | Enlaces de correo | Abre la sesión (PKCE o `token_hash`); si el enlace no sirve, vuelve a `/ingresar?error=enlace` con un aviso |
+| `/sin-acceso` | Con sesión, sin organización | Avisa que la cuenta no tiene organización y permite cerrar sesión |
+| `/proyectos` | Miembros | Lista de proyectos |
+| `/proyectos/nuevo` | Operador, admin | Crea proyecto en blanco, con imagen o con PDF de fondo |
+| `/proyectos/[id]/fondo` | Arquitecto, operador, admin | Sube el fondo a Storage (`sources`), tras autorizar en servidor |
+| `/proyectos/[id]/calibrar` | Arquitecto, operador, admin | Calibra la escala con dos puntos y la distancia real en mm (el servidor recalcula) |
+| `/proyectos/[id]/revisiones/[revisionId]` | Miembros | Revisión del plano con el botón Exportar (W15; la cola de trabajos aplica RLS) |
+| `/admin/proyectos` | Admin | Todos los proyectos de la organización |
+| `/admin/usuarios` | Admin | Invita usuarios (correo) y cambia roles |
+
+Fondo y escala (D34): el arquitecto sube el fondo y calibra la escala en los proyectos de su organización. La base solo le deja cambiar `project.settings` (RLS `project_update_architect` y el disparador `project_guard_architect_update`). Crear proyectos sigue siendo de operador y admin.
+
+Archivos (D35): máximo 50 MB; fondos en PNG, JPG, WEBP o PDF (el bucket `sources` acepta además DXF y DWG). Se valida el tipo declarado y la extensión antes de subir, y la firma del contenido en el servidor después de subir. El bucket tiene el mismo límite y la misma lista de tipos. El fondo se muestra con una URL firmada de 15 minutos (`getBackgroundUrl`), nunca con descarga por sesión.
+
+`project.settings` (claves en inglés, `lib/projects/settings.ts`): `background` (`type`, `path`, `name`, `width`, `height`, `unit`) y `calibration` (`p1`, `p2`, `distanceMm`, `distanceUnits`, `mmPerUnit`). Las demás claves se conservan sin validar (la semilla trae `scale` y `tolerance_mm`). El objeto del fondo en Storage se llama `background-<token>-<nombre>.<ext>`.
+
+`proxy.ts` refresca la sesión y redirige a `/ingresar` cualquier ruta no pública. Con sesión pero sin organización, las páginas llevan a `/sin-acceso`, no a `/ingresar` (eso era un bucle con el proxy). Las reglas están en `lib/auth/access.ts`.
+
+Invitación: el administrador invita desde `/admin/usuarios` (se crean la cuenta y la membresía). El correo usa `supabase/templates/invite.html`, que lleva el `token_hash` a `/auth/callback?type=invite&next=/restablecer`; ahí el invitado crea su contraseña y entra a `/proyectos`. `/restablecer` acepta una sesión abierta por un enlace en los últimos 30 minutos (`lib/auth/recovery.ts`; Supabase la marca `otp`, sea invitación o recuperación). **El proyecto alojado de Supabase necesita la misma plantilla** (Auth > Email Templates > Invite user, con el mismo enlace): con la plantilla por defecto el enlace no abre la sesión en la app.
+
+Exportar (W15): el botón llama a la acción de servidor `requestExport` (`lib/exports/actions.ts`), que toma la sesión de las cookies y pasa el JWT del usuario a la misma lógica de `POST /api/projects/:projectId/exports` (`handleExport`). La RLS de `job` decide: operador y admin encolan; el resto recibe "solo operadores pueden exportar".
+
+Un segmento dinámico se llama igual en toda la app (`/proyectos/[id]`, aunque esté en otro grupo): con dos nombres, `next build` pasa pero `next start` no arranca. `tests/route-slugs.test.ts` lo revisa.
+
+## Estructura
+
+- `lib/supabase/`: clientes (navegador, servidor con cookies, admin con service_role solo en servidor).
+- `lib/projects/`: lógica pura (calibración, rutas de Storage, tipos y firmas de archivo, URL firmadas, esquemas de `project.settings`).
+- `lib/auth/session.ts`: usuario y membresía; `requireRole` protege las páginas. `lib/auth/roles.ts`: qué rol ve cada acción. `lib/auth/access.ts`: a dónde va cada visita según sesión y membresía.
+- `lib/exports/`: exportación (W15): reglas de la petición, `handleExport` y la acción de servidor con la sesión de cookies.
+- `lib/database.types.ts`: tipos generados por W09 (no editar). `lib/supabase/database.ts` los envuelve.
+- `e2e/`: pruebas Playwright contra la base local de Supabase CLI (ver abajo).
+
+## Cómo se verifica
+
+```sh
+pnpm --filter @arquiagent/web lint
+pnpm --filter @arquiagent/web typecheck
+pnpm --filter @arquiagent/web test        # pruebas unitarias (tests/)
+pnpm --filter @arquiagent/web build
+```
+
+E2E (necesita Docker y Supabase CLI; mismos pasos que el job `e2e` de CI), desde la raíz del repo o del worktree:
+
+```sh
+# Una sola pila a la vez: los contenedores se llaman por project_id (supabase_*_arquiagent).
+supabase start -x logflare,vector,realtime,imgproxy,edge-runtime,postgres-meta,studio,supavisor,mailpit
+# Claves solo en la sesión de la terminal, nunca en archivos del repo.
+eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | sed 's/^/export /')"
+export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+pnpm --filter @arquiagent/web build
+CI=true pnpm --filter @arquiagent/web test:e2e   # CI=true: no reutiliza otro servidor en el puerto 3100
+supabase stop --no-backup
+```
+
+Las pruebas E2E se niegan a correr contra cualquier URL que no sea local. Las contraseñas de prueba se
+generan en cada corrida (`e2e/global-setup.ts`) y no quedan en el repo.

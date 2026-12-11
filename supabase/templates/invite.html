@@ -1,0 +1,12 @@
+<!-- W11: invitación a ArquiAgent. El enlace lleva el token_hash a /auth/callback, que abre la
+     sesión en el servidor y manda a /restablecer para crear la contraseña. No usar el enlace
+     de confirmación por defecto: la invitación no usa PKCE y la sesión llegaría en el fragmento. -->
+<h2>Invitación a ArquiAgent</h2>
+<p>Le invitaron a ArquiAgent.</p>
+<p>Para entrar, cree su contraseña con este enlace:</p>
+<p>
+  <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite&next=/restablecer"
+    >Crear mi contraseña</a
+  >
+</p>
+<p>El enlace se puede usar una sola vez. Si no esperaba esta invitación, ignore este correo.</p>

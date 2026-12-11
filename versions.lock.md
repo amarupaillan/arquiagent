@@ -76,6 +76,49 @@ Notas:
 - pnpm 12 no ejecuta scripts de build por defecto. `pnpm-workspace.yaml` permite solo `@embedded-postgres/darwin-arm64` y `@embedded-postgres/linux-x64` (`allowBuilds`), porque su postinstall enlaza las librerías del binario.
 - Supabase CLI: no usada en W09. Si se adopta más adelante, fijar su versión aquí y en CI.
 
+## W11 — Esqueleto web y proyectos (`apps/web`)
+
+Fecha de consulta: 2026-12-09. Versiones exactas en `apps/web/package.json` (`--save-exact`).
+
+| Dependencia | Versión exacta | Uso |
+|---|---|---|
+| @supabase/supabase-js | 2.120.0 | Cliente de Auth, base y Storage |
+| @supabase/ssr | 0.12.7 | Sesión en cookies (servidor, navegador y proxy) |
+| zod | 4.6.7 | Validación de formularios y de `project.settings` |
+| server-only | 0.0.1 | Impide importar clientes con service_role en el navegador |
+| radix-ui | 1.8.4 | Primitivas (Slot, Label) de los componentes estilo shadcn/ui |
+| class-variance-authority | 0.7.1 | Variantes de botón |
+| clsx | 2.1.1 | Utilidad `cn` |
+| tailwind-merge | 3.7.3 | Utilidad `cn` |
+| pdfjs-dist | 6.5.438 | Render de la primera página de un PDF de fondo en el navegador |
+| tailwindcss | 4.3.5 | Estilos (dev) |
+| @tailwindcss/postcss | 4.3.5 | Plugin de PostCSS (dev) |
+| @playwright/test | 1.65.2 (publicado 2026-12-01) | Pruebas E2E (dev). Misma versión en `apps/web/package.json` y `pnpm-lock.yaml` |
+
+CI (`.github/workflows/ci.yml`, job `e2e`):
+
+| Herramienta | Versión / commit | Dónde |
+|---|---|---|
+| supabase/setup-cli | v3.2.0 · `689adcfb80d947100a1eab127289b97d1fb07b13` | Instala la CLI |
+| Supabase CLI | 3.6.0 | Parámetro `version` de setup-cli. Levanta la base local (Docker del runner) |
+| actions/upload-artifact | v7.0.2 · `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | Reporte de Playwright si falla |
+
+Notas:
+- Playwright 1.66.0 (publicado 2026-12-10) quedaba dentro del `minimumReleaseAge` por defecto de pnpm 12 (1 día) cuando se fijó la versión; se fijó 1.65.2 en vez de pedir excepción. `pnpm-workspace.yaml` no tiene excepciones de Playwright. Los 7 días en pnpm quedan diferidos hasta el 2026-12-28 (D41).
+- Supabase local no corre en este equipo (sin Docker). Las pruebas E2E solo se verifican en CI.
+- uv (`pyproject.toml` raíz, D41): `exclude-newer = "7 days"` con excepciones fijadas `datamodel-code-generator` 0.111.0, `psycopg` 3.3.10, `psycopg-binary` 3.3.10 y `ruff` 0.17.7, publicadas dentro de la ventana; se revisan el 2026-12-28. Sin la excepción de `psycopg` (publicado 2026-12-08, lo usa `cad-worker`), `uv lock --upgrade` no resuelve. El bloque `[tool.uv]` va al inicio del archivo, igual que en W31 y W17, para que al mezclar dos PR no queden dos tablas `[tool.uv]` (ver `docs/LEARNINGS.md`).
+
+### Cambios transitivos de `uv.lock` por `exclude-newer` (W11)
+
+Respecto de `main` (0d2766f), el enfriamiento de 7 días baja cuatro paquetes transitivos de desarrollo. Ningún paquete se añade ni se elimina.
+
+| Paquete | En `main` | En W11 | Motivo |
+|---|---|---|---|
+| argcomplete | 3.9.1 | 3.8.0 | Publicado dentro de la ventana de 7 días |
+| black | 26.12.0 | 26.10.1 | Ídem |
+| platformdirs | 4.14.10 | 4.14.9 | Ídem |
+| typeguard | 4.7.0 | 4.6.1 | Ídem |
+
 ## Spike S6 (W08): Raven y dependencias del spike
 
 Fecha de consulta: 2026-12-09 (reloj local). Commit de Raven tomado de `EverMind-AI/Raven` rama por defecto (`gh repo clone`), revisado en código; la fecha de commit que informa git es 2026-12-10 16:52 UTC.

@@ -14,7 +14,7 @@ values (
   'Cliente ficticio',
   'Dirección ficticia, Santiago',
   'plano',
-  '{"escala": "1:50", "tolerancia_mm": 1}'
+  '{"scale": "1:50", "tolerance_mm": 1}'
 )
 on conflict (id) do nothing;
 
