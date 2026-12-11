@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
+from pathlib import Path
 from typing import Any
 
 from cad_worker.artifacts import ArtifactStore
@@ -12,6 +15,7 @@ from cad_worker.config import Settings
 from cad_worker.consumer import Handler, HandlerContext, NonRetryableError
 from cad_worker.dxf_export import EzdxfExporter
 from cad_worker.dxf_validate import validate_export
+from cad_worker.pdf_import import Calibration, import_pdf_sandboxed
 from cad_worker.queue import ClaimedJob
 
 EXPORT_FORMATS: dict[str, str] = {
@@ -19,7 +23,7 @@ EXPORT_FORMATS: dict[str, str] = {
     "dwg": "pendiente: sin vía de escritura verificada (ver Decisiones pendientes)",
     "pdf": "pendiente: sin vía de exportación autorizada (ver Decisiones pendientes)",
 }
-IMPORT_KINDS = ("dxf", "dwg")
+IMPORT_KINDS = ("dxf", "dwg", "pdf")
 
 
 def _uuid(value: Any, field: str) -> str:
@@ -75,16 +79,13 @@ def make_import_handler(store: ArtifactStore, settings: Settings) -> Handler:
     def handle(job: ClaimedJob, ctx: HandlerContext) -> dict[str, Any]:
         rel = str(job.payload.get("path", ""))
         kind = str(job.payload.get("kind", ""))
-        if kind == "pdf":
-            raise NonRetryableError(
-                "importar PDF no está disponible: sin vía verificada con CADCraft "
-                "(ver Decisiones pendientes)"
-            )
         if kind not in IMPORT_KINDS:
             raise NonRetryableError(f"tipo de importación desconocido: {kind!r}")
         src = (base / rel).resolve()
         if not src.is_relative_to(base) or not src.is_file():
             raise NonRetryableError("el archivo no está en la carpeta de importación")
+        if kind == "pdf":
+            return _import_pdf(job, ctx, store, src)
         work = store.root
         dxf_path = src
         if kind == "dwg":
@@ -117,6 +118,68 @@ def make_import_handler(store: ArtifactStore, settings: Settings) -> Handler:
         }
 
     return handle
+
+
+def _calibration(raw: Any) -> Calibration | None:
+    """Calibración opcional en puntos PDF: {"p1": [x, y], "p2": [x, y], "distance_mm": n}."""
+    if raw is None:
+        return None
+    try:
+        p1 = (float(raw["p1"][0]), float(raw["p1"][1]))
+        p2 = (float(raw["p2"][0]), float(raw["p2"][1]))
+        return Calibration(p1=p1, p2=p2, distance_mm=float(raw["distance_mm"]))
+    except (KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
+        # OverflowError: un entero JSON como 10**400 no cabe en un float.
+        raise NonRetryableError(f"calibración inválida: {exc}") from exc
+
+
+def _pdf_artifact_key(src: Path, page_index: int, calibration: Calibration | None) -> str:
+    """Clave del artefacto cuando el trabajo no trae `idem_key`: archivo, página y calibración.
+    Sin la calibración, una importación calibrada y otra sin calibrar del mismo archivo
+    escribirían el mismo artefacto y el sha256 del primer trabajo dejaría de valer (regla 5)."""
+    cal = "none"
+    if calibration is not None:
+        values = [*calibration.p1, *calibration.p2, calibration.distance_mm]
+        cal = hashlib.sha256(json.dumps(values, allow_nan=False).encode("ascii")).hexdigest()[:16]
+    return f"cad.import:{src}:pdf:{page_index}:cal={cal}"
+
+
+def _import_pdf(
+    job: ClaimedJob, ctx: HandlerContext, store: ArtifactStore, src: Path
+) -> dict[str, Any]:
+    page_index = job.payload.get("page", 0)
+    if not isinstance(page_index, int) or isinstance(page_index, bool) or page_index < 0:
+        raise NonRetryableError("page debe ser un entero mayor o igual que cero")
+    calibration = _calibration(job.payload.get("calibration"))
+    try:
+        result = import_pdf_sandboxed(src, calibration, page_index)
+    except ValueError as exc:
+        raise NonRetryableError(f"PDF no válido: {exc}") from exc
+    key = job.idem_key or _pdf_artifact_key(src, page_index, calibration)
+    dest = store.path_for(key, ".json")
+    tmp = store.tmp_for(dest, job.id)
+    body = json.dumps(result.document, ensure_ascii=False, indent=2, allow_nan=False)
+    tmp.write_text(body, encoding="utf-8")
+    artifact = store.publish(tmp, dest)
+    summary: dict[str, Any] = {
+        "source_kind": "pdf",
+        "artifact": artifact.name,
+        "sha256": artifact.sha256,
+        "size": artifact.size,
+        "mode": result.document["mode"],
+        "needs": result.document["needs"],
+        "stats": result.document["stats"],
+        "read_notes": result.document["read_notes"],
+    }
+    if result.png is not None:
+        png_dest = store.path_for(key + ":underlay", ".png")
+        png_tmp = store.tmp_for(png_dest, job.id)
+        png_tmp.write_bytes(result.png)
+        png = store.publish(png_tmp, png_dest)
+        summary["underlay_artifact"] = png.name
+        summary["underlay_sha256"] = png.sha256
+    ctx.checkpoint("artifact_published")
+    return summary
 
 
 def build_handlers(settings: Settings, store: ArtifactStore) -> dict[str, Handler]:

@@ -502,7 +502,7 @@ Ver el mapa mental en `docs/mapa-mental.html`.
 
 | Etapa | Revisión | Qué se hace |
 |---|---|---|
-| 1. Plano base | `plan` (base) | Entrada desde **PDF vectorial** (se extraen líneas, textos y cotas reales con PyMuPDF), PDF escaneado o foto (fondo + escala calibrada) o DXF/DWG. La IA propone muros, vanos, recintos y cotas; el arquitecto acepta por partes. |
+| 1. Plano base | `plan` (base) | Entrada desde **PDF vectorial** (se extraen líneas, textos y cotas reales con pdfplumber; D30), PDF escaneado o foto (fondo + escala calibrada) o DXF/DWG. La IA propone muros, vanos, recintos y cotas; el arquitecto acepta por partes. |
 | 2. Plano de modificación | `plan` | Dibujo 2D sobre el base: demoler, muros nuevos, vanos, cenefas, cielos falsos, shafts, pilares, equipos. Capas existente/demoler/nuevo. |
 | 3. Plano de levantamiento | `survey` | Alturas por recinto, caída de cenefas, antepechos y dinteles, materiales, puntos técnicos. Cada medida con fuente. |
 | 4. Maqueta de levantamiento | `survey` (perfiles) | Cortes y perfiles: techo, vigas, ductos, cielos escalonados. Sculta genera un volumen gris para validar. |
