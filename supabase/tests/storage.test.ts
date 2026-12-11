@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type pg from "pg";
 import { assume, attempt, connect, INSUFFICIENT_PRIVILEGE } from "./helpers.ts";
 import { seedWorld, type World } from "./fixtures.ts";
@@ -22,6 +25,30 @@ afterEach(async () => {
 });
 
 const path = (org: string, file: string) => `${org}/${file}`;
+
+describe("migración de Storage", () => {
+  it("las migraciones no hacen ALTER TABLE sobre storage (sus tablas son de supabase_storage_admin)", () => {
+    const dir = fileURLToPath(new URL("../migrations/", import.meta.url));
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql"))) {
+      const sql = readFileSync(join(dir, file), "utf8").replace(/--.*$/gm, "");
+      expect(sql, file).not.toMatch(/\balter\s+table\s+(if\s+exists\s+)?(only\s+)?storage\./i);
+    }
+  });
+
+  it("la verificación de la migración rechaza storage.objects sin RLS", async () => {
+    const storage = readFileSync(
+      fileURLToPath(new URL("../migrations/20261209120400_storage.sql", import.meta.url)),
+      "utf8",
+    );
+    const guard = /do \$\$\nbegin\n {2}if not exists \([\s\S]*?\nend\n\$\$;/.exec(storage)?.[0];
+    expect(guard).toBeDefined();
+    await c.query(guard!);
+    await c.query("savepoint guard");
+    await c.query("alter table storage.objects disable row level security");
+    await expect(c.query(guard!)).rejects.toThrow(/storage.objects no tiene RLS activo/);
+    await c.query("rollback to savepoint guard");
+  });
+});
 
 describe("buckets", () => {
   it("todos los buckets son privados", async () => {

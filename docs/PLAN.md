@@ -389,15 +389,15 @@ El diseño completo está en `docs/RENDER_GPU.md`. Resumen operativo:
 | Herramienta | Qué hace | Efecto |
 |---|---|---|
 | `project.list`, `project.get` | Datos del proyecto y su estado | Lectura |
-| `revision.get`, `revision.diff` | Documento y diferencias | Lectura |
-| `plan.validate` | Corre las validaciones de `plan-core` | Lectura |
+| `revision.get`, `revision.diff` | Documento y diferencias (`diff` vía puente CLI de `plan-core`, D38) | Lectura |
+| `plan.validate` | Corre las validaciones de `plan-core` por el puente CLI de Node (D38) | Lectura |
 | `proposal.create` | Crea una propuesta pendiente (2D, levantamiento o escena) | **Escribe (pendiente)** |
 | `question.ask` | Deja una pregunta para el humano en la app | Escribe |
-| `catalog.search`, `catalog.get`, `catalog.draft_upsert` | Catálogo; los cambios quedan en borrador | Escribe (borrador) |
+| `catalog.search`, `catalog.get`, `catalog.draft_create` | Catálogo; solo crea borradores (D38) | Escribe (borrador) |
 | `asset.search`, `asset.register` | Busca y registra con licencia obligatoria | Escribe |
 | `scene.generate`, `scene.preview` | Lanza trabajos de `model-worker` | Trabajo |
-| `cad.import`, `cad.export` | Lanza trabajos de `cad-worker` | Trabajo |
-| `render.estimate`, `render.enqueue`, `render.dispatch_batch`, `render.status` | Cola de render con topes | Trabajo con costo |
+| `cad.import` | Lanza trabajos de importación de `cad-worker` (`cad.export` lo lanza solo una persona, D38) | Trabajo |
+| `render.estimate`, `render.enqueue`, `render.status` | Cola de render con topes (llega con W27; `render.dispatch_batch` no se expone a agentes, D38) | Trabajo con costo |
 | `cost.summary` | Gasto del mes por fuente | Lectura |
 
 **Lo que no existe a propósito:** `revision.approve`, `proposal.accept`, `delivery.publish`. Eso solo lo hace una persona desde la app.

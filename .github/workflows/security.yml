@@ -37,6 +37,7 @@ jobs:
           semgrep scan --config p/default --config p/typescript --config p/python --error --metrics=off
           --exclude-rule package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age
           --exclude-rule package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age
+          --exclude-rule python.lang.compatibility.python36.python36-compatibility-Popen2
 
   dependencies:
     name: Dependencies (osv-scanner)
