@@ -2,6 +2,8 @@
 // "<org_uuid>/<project_uuid>/<archivo>". Este módulo solo construye y valida nombres;
 // la autorización la hace RLS en la base.
 
+import { SOURCE_MAX_BYTES } from "./source-files";
+
 const ALLOWED_BACKGROUND_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -9,8 +11,11 @@ const ALLOWED_BACKGROUND_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
-// Límite de SECURITY.md §4 (100 MB) para subidas.
-export const BACKGROUND_MAX_BYTES = 100 * 1024 * 1024;
+// Límite D35 (50 MB por archivo); misma constante que el bucket `sources`.
+export const BACKGROUND_MAX_BYTES = SOURCE_MAX_BYTES;
+
+// D35: URL firmada de lectura de 15 minutos (mismos permisos de lectura que RLS de Storage).
+export const SIGNED_READ_SECONDS = 15 * 60;
 
 export function extensionForMime(mime: string): string | null {
   return ALLOWED_BACKGROUND_TYPES[mime] ?? null;

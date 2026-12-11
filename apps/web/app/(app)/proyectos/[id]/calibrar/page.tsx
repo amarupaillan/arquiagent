@@ -7,7 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from "../../../../../components/ui/card";
-import { CAN_EDIT_PROJECTS, requireMember } from "../../../../../lib/auth/session";
+import { CAN_EDIT_BACKGROUND, requireMember } from "../../../../../lib/auth/session";
 import { readProjectSettings } from "../../../../../lib/projects/settings";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
 import { Calibrador } from "./calibrador";
@@ -19,7 +19,7 @@ type Props = { params: Promise<{ id: string }> };
 export default async function CalibratePage({ params }: Props) {
   const { id } = await params;
   const member = await requireMember();
-  if (!CAN_EDIT_PROJECTS.includes(member.role)) redirect(`/proyectos/${id}`);
+  if (!CAN_EDIT_BACKGROUND.includes(member.role)) redirect(`/proyectos/${id}`);
 
   const supabase = await createServerSupabase();
   const { data: project } = await supabase

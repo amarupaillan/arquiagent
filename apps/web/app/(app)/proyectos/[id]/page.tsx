@@ -9,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "../../../../components/ui/card";
-import { CAN_EDIT_PROJECTS, requireMember } from "../../../../lib/auth/session";
+import { CAN_EDIT_BACKGROUND, requireMember } from "../../../../lib/auth/session";
 import { backgroundLabel, calibrationLabel, PHASE_LABELS } from "../../../../lib/projects/labels";
 import { readProjectSettings } from "../../../../lib/projects/settings";
 import { createServerSupabase } from "../../../../lib/supabase/server";
@@ -30,7 +30,7 @@ export default async function ProjectPage({ params }: Props) {
   if (!project) notFound();
 
   const settings = readProjectSettings(project.settings);
-  const canEdit = CAN_EDIT_PROJECTS.includes(member.role);
+  const canEdit = CAN_EDIT_BACKGROUND.includes(member.role);
   const calibration = settings.calibracion;
 
   return (

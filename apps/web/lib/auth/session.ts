@@ -3,9 +3,10 @@ import "server-only";
 import { redirect } from "next/navigation";
 
 import { createServerSupabase } from "../supabase/server";
-import type { Database } from "../database.types";
+import type { Role } from "./roles";
 
-export type Role = Database["public"]["Enums"]["member_role"];
+// Las listas de roles por acción viven en roles.ts (sin "server-only", para poder probarlas).
+export { CAN_EDIT_BACKGROUND, CAN_EDIT_PROJECTS, type Role } from "./roles";
 
 export type Member = {
   userId: string;
@@ -53,7 +54,3 @@ export async function requireRole(roles: readonly Role[]): Promise<Member> {
   if (!roles.includes(member.role)) redirect("/proyectos");
   return member;
 }
-
-export const CAN_EDIT_PROJECTS: readonly Role[] = ["operator", "admin"];
-// Subir fondo y calibrar exigen lo mismo que actualizar el proyecto (RLS project_update_operator).
-// W09 permite a architect subir a `sources`, pero no actualizar `project`: ver PR, decisiones pendientes.

@@ -8,8 +8,7 @@ import { Label } from "../../../../../components/ui/label";
 import { renderPdfFirstPage } from "../../../../../lib/pdf-background";
 import { calibrationFromPoints, type Point } from "../../../../../lib/projects/calibration";
 import type { BackgroundSettings, CalibrationSettings } from "../../../../../lib/projects/settings";
-import { createBrowserSupabase } from "../../../../../lib/supabase/browser";
-import { saveCalibration } from "../../actions";
+import { getBackgroundUrl, saveCalibration } from "../../actions";
 
 type Props = {
   projectId: string;
@@ -29,38 +28,36 @@ export function Calibrador({ projectId, fondo, current }: Props) {
   const areaRef = useRef<HTMLDivElement | null>(null);
   const [pending, startTransition] = useTransition();
 
-  // Descarga el fondo desde Storage (RLS: miembros) y lo muestra o lo dibuja.
+  // Pide una URL firmada de 15 min (D35) y muestra la imagen o dibuja la primera página del PDF.
   useEffect(() => {
-    let revoked: string | null = null;
     let cancelled = false;
     async function load() {
-      const supabase = createBrowserSupabase();
-      const { data, error: downloadError } = await supabase.storage
-        .from("sources")
-        .download(fondo.ruta);
+      const result = await getBackgroundUrl(projectId);
       if (cancelled) return;
-      if (downloadError || !data) {
-        setLoadError("No pudimos cargar el fondo. Recargue la página.");
+      if (result.error || !result.url) {
+        setLoadError(result.error ?? "No pudimos cargar el fondo. Recargue la página.");
         return;
       }
       if (fondo.tipo === "imagen") {
-        const url = URL.createObjectURL(data);
-        revoked = url;
-        setImageUrl(url);
-      } else {
-        const bytes = await data.arrayBuffer();
-        if (cancelled || !canvasRef.current) return;
-        await renderPdfFirstPage(canvasRef.current, bytes, PDF_RENDER_WIDTH_PX);
+        setImageUrl(result.url);
+        return;
       }
+      const response = await fetch(result.url);
+      if (!response.ok) {
+        setLoadError("No pudimos cargar el fondo. Recargue la página.");
+        return;
+      }
+      const bytes = await response.arrayBuffer();
+      if (cancelled || !canvasRef.current) return;
+      await renderPdfFirstPage(canvasRef.current, bytes, PDF_RENDER_WIDTH_PX);
     }
     load().catch(() => {
       if (!cancelled) setLoadError("No pudimos dibujar el fondo. Pruebe con otro archivo.");
     });
     return () => {
       cancelled = true;
-      if (revoked) URL.revokeObjectURL(revoked);
     };
-  }, [fondo.ruta, fondo.tipo]);
+  }, [projectId, fondo.ruta, fondo.tipo]);
 
   function onAreaPointerDown(event: React.PointerEvent<HTMLDivElement>) {
     const area = areaRef.current;
@@ -119,7 +116,7 @@ export function Calibrador({ projectId, fondo, current }: Props) {
       >
         {fondo.tipo === "imagen" ? (
           imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- URL blob local, no optimizable
+            // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage que vence en 15 min; no se optimiza
             <img
               src={imageUrl}
               alt="Fondo del proyecto"

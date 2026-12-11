@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
 import {
+  E2E_ARCHITECT_EMAIL,
   E2E_OUTSIDER_EMAIL,
   E2E_VIEWER_EMAIL,
   e2ePassword,
@@ -59,4 +60,29 @@ test("quien no es miembro no ve proyectos ni archivos de la organización", asyn
 
   const { data: files } = await outsider.storage.from("sources").list(SEED_ORG_ID);
   expect(files ?? []).toHaveLength(0);
+});
+
+test("el bucket sources rechaza tipos fuera de D35 aunque el rol pueda subir", async () => {
+  const architect = await signedIn(E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
+  const folder = `${SEED_ORG_ID}/${SEED_PROJECT_ID}`;
+  const stamp = Date.now();
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  // Control: el mismo usuario sí sube un PNG (RLS lo permite).
+  const allowed = await architect.storage
+    .from("sources")
+    .upload(`${folder}/control-${stamp}.png`, new Blob([png], { type: "image/png" }), {
+      contentType: "image/png",
+    });
+  expect(allowed.error).toBeNull();
+
+  // Una ruta distinta por intento: un rechazo por nombre repetido no debe pasar por rechazo de tipo.
+  for (const [index, contentType] of ["text/html", "application/octet-stream"].entries()) {
+    const { error } = await architect.storage
+      .from("sources")
+      .upload(`${folder}/rechazo-${stamp}-${index}.bin`, new Blob([png], { type: contentType }), {
+        contentType,
+      });
+    expect(error, contentType).not.toBeNull();
+  }
 });

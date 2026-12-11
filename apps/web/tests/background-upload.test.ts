@@ -28,7 +28,7 @@ describe("planBackgroundUpload", () => {
 
   it("refuses empty and oversized files", () => {
     expect(planBackgroundUpload({ ...base, size: 0 }).ok).toBe(false);
-    expect(planBackgroundUpload({ ...base, size: 100 * 1024 * 1024 + 1 }).ok).toBe(false);
+    expect(planBackgroundUpload({ ...base, size: 50 * 1024 * 1024 + 1 }).ok).toBe(false);
   });
 
   it("refuses an empty token", () => {

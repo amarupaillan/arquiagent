@@ -1,4 +1,5 @@
-import { BACKGROUND_MAX_BYTES, backgroundObjectPath, extensionForMime } from "./storage-paths";
+import { backgroundObjectPath } from "./storage-paths";
+import { validateDeclaredSource } from "./source-files";
 
 export type BackgroundUploadRequest = {
   orgId: string;
@@ -17,14 +18,14 @@ export type BackgroundUploadPlan = { ok: true; path: string } | { ok: false; err
  * no deja objetos huérfanos: no existe política de UPDATE/DELETE para limpiarlos después.
  */
 export function planBackgroundUpload(request: BackgroundUploadRequest): BackgroundUploadPlan {
-  if (extensionForMime(request.mime) === null) {
-    return { ok: false, error: "Tipo de archivo no permitido. Use PNG, JPG, WEBP o PDF." };
-  }
-  if (!Number.isInteger(request.size) || request.size <= 0) {
-    return { ok: false, error: "El archivo está vacío." };
-  }
-  if (request.size > BACKGROUND_MAX_BYTES) {
-    return { ok: false, error: "El archivo supera 100 MB." };
+  const declared = validateDeclaredSource({
+    name: request.fileName,
+    mime: request.mime,
+    size: request.size,
+    purpose: "background",
+  });
+  if (!declared.ok) {
+    return { ok: false, error: declared.error };
   }
   try {
     const path = backgroundObjectPath(request);

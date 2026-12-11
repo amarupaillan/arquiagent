@@ -48,10 +48,10 @@ test("solo lectura no ve crear proyecto ni administración", async ({ page }) =>
   await expect(page).toHaveURL(/\/proyectos$/);
 });
 
-test("arquitecto no puede subir fondo: vuelve al proyecto sin formulario", async ({ page }) => {
+test("arquitecto ve el formulario de fondo (D34)", async ({ page }) => {
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
   await expect(page).toHaveURL(/\/proyectos$/);
   await page.goto("/proyectos/00000000-0000-4000-8000-000000000101/fondo");
-  await expect(page).toHaveURL(/\/proyectos\/00000000-0000-4000-8000-000000000101$/);
-  await expect(page.getByLabel("Archivo de fondo")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/proyectos\/00000000-0000-4000-8000-000000000101\/fondo$/);
+  await expect(page.getByLabel("Archivo de fondo")).toHaveCount(1);
 });

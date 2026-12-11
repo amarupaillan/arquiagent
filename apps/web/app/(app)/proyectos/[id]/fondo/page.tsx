@@ -9,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "../../../../../components/ui/card";
-import { CAN_EDIT_PROJECTS, requireMember } from "../../../../../lib/auth/session";
+import { CAN_EDIT_BACKGROUND, requireMember } from "../../../../../lib/auth/session";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
 import { SubirFondo } from "./subir-fondo";
 
@@ -20,7 +20,7 @@ type Props = { params: Promise<{ id: string }> };
 export default async function BackgroundPage({ params }: Props) {
   const { id } = await params;
   const member = await requireMember();
-  if (!CAN_EDIT_PROJECTS.includes(member.role)) redirect(`/proyectos/${id}`);
+  if (!CAN_EDIT_BACKGROUND.includes(member.role)) redirect(`/proyectos/${id}`);
 
   const supabase = await createServerSupabase();
   const { data: project } = await supabase
@@ -35,8 +35,7 @@ export default async function BackgroundPage({ params }: Props) {
       <CardHeader>
         <CardTitle>Fondo de {project.name}</CardTitle>
         <CardDescription>
-          Imagen (PNG, JPG o WEBP) o PDF, de hasta 100 MB. Se guarda en el bucket privado de
-          fuentes.
+          Imagen (PNG, JPG o WEBP) o PDF, de hasta 50 MB. Se guarda en el bucket privado de fuentes.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
