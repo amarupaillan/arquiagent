@@ -5,13 +5,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
+from typing import Any
 
+import pdfplumber
+import pypdfium2
 import pytest
 from cad_worker.artifacts import ArtifactStore
 from cad_worker.config import Settings
-from cad_worker.consumer import Consumer, HandlerContext, NonRetryableError
+from cad_worker.consumer import Consumer, Handler, HandlerContext, NonRetryableError
 from cad_worker.handlers import build_handlers, make_import_handler
+from cad_worker.pdf_import.sandbox import CHILD_SCRIPT
 from cad_worker.queue import ClaimedJob
 
 from tests.conftest import SeededDb
@@ -141,3 +146,96 @@ def test_pdf_import_without_database_rejects_outside_path(tmp_path: Path) -> Non
     ctx = HandlerContext(conn=None, checkpoint=lambda _point: None)  # type: ignore[arg-type]
     with pytest.raises(NonRetryableError, match="carpeta de importación"):
         handler(job, ctx)
+
+
+# --- Sin base de datos: el manejador directo -------------------------------------------------
+
+_CTX = HandlerContext(conn=None, checkpoint=lambda _point: None)  # type: ignore[arg-type]
+
+
+def _direct_handler(tmp_path: Path) -> Handler:
+    settings = Settings(
+        database_url="postgres://invalid/none",
+        artifact_dir=tmp_path / "artifacts",
+        import_dir=tmp_path / "imports",
+        cadcraft_cli=None,
+        lease_seconds=5,
+        heartbeat_seconds=1,
+    )
+    (tmp_path / "imports").mkdir(exist_ok=True)
+    return make_import_handler(ArtifactStore(settings.artifact_dir), settings)
+
+
+def _job(payload: dict[str, Any], number: int = 1) -> ClaimedJob:
+    return ClaimedJob(
+        id=f"00000000-0000-0000-0000-{number:012d}",
+        type="cad.import",
+        project_id=None,
+        idem_key=None,
+        payload=payload,
+        attempts=1,
+        max_attempts=1,
+    )
+
+
+def test_handler_parses_the_pdf_only_in_the_subprocess(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si el manejador volviera a analizar el PDF en el proceso del worker, esta prueba falla: en
+    el proceso de la prueba pdfplumber y pypdfium2 quedan inutilizables, y el hijo, que es otro
+    proceso, no se entera."""
+    plan, _ = kitchen_plan()
+    handler = _direct_handler(tmp_path)
+    write_vector_pdf(tmp_path / "imports" / "cocina.pdf", plan)
+
+    def in_process(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("el PDF se analizó en el proceso del worker")
+
+    monkeypatch.setattr(pdfplumber, "open", in_process)
+    monkeypatch.setattr(pypdfium2, "PdfDocument", in_process)
+    launched: list[list[str]] = []
+    original = subprocess.Popen
+
+    def spy(args: Any, *rest: Any, **kwargs: Any) -> subprocess.Popen[Any]:
+        launched.append([str(arg) for arg in args])
+        return original(args, *rest, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", spy)
+    summary = handler(_job({"path": "cocina.pdf", "kind": "pdf"}), _CTX)
+    assert summary["stats"]["walls"] == 5
+    assert [str(CHILD_SCRIPT) in args for args in launched] == [True]
+
+
+def test_calibrated_and_plain_imports_keep_separate_artifacts(tmp_path: Path) -> None:
+    """Sin idem_key, la clave del artefacto incluye la calibración: dos trabajos sobre el mismo
+    archivo y página no se pisan, y el sha256 de cada uno sigue siendo el de su archivo
+    (CONTEXT, regla 5)."""
+    plan, _ = kitchen_plan()
+    handler = _direct_handler(tmp_path)
+    write_vector_pdf(tmp_path / "imports" / "cocina.pdf", plan)
+    plain = handler(_job({"path": "cocina.pdf", "kind": "pdf"}, 1), _CTX)
+    calibration = {"p1": [0, 0], "p2": [100.0, 0], "distance_mm": 4000}
+    calibrated = handler(
+        _job({"path": "cocina.pdf", "kind": "pdf", "calibration": calibration}, 2), _CTX
+    )
+    assert plain["artifact"] != calibrated["artifact"]
+    for summary in (plain, calibrated):
+        data = (tmp_path / "artifacts" / summary["artifact"]).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == summary["sha256"]
+
+
+@pytest.mark.parametrize(
+    "calibration",
+    [
+        {"p1": [0, 0], "p2": [10**400, 0], "distance_mm": 1000},  # no cabe en un float
+        {"p1": [0, 0], "p2": [1e-300, 0], "distance_mm": 1e10},  # escala infinita
+    ],
+)
+def test_calibration_out_of_float_range_fails_without_retry(
+    tmp_path: Path, calibration: dict[str, Any]
+) -> None:
+    plan, _ = kitchen_plan()
+    handler = _direct_handler(tmp_path)
+    write_vector_pdf(tmp_path / "imports" / "cocina.pdf", plan)
+    with pytest.raises(NonRetryableError, match="calibración inválida"):
+        handler(_job({"path": "cocina.pdf", "kind": "pdf", "calibration": calibration}), _CTX)

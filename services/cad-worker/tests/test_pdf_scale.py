@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from cad_worker.pdf_import.scale import (
+    PT_TO_PAPER_MM,
     Calibration,
     DimensionText,
     Line,
@@ -120,3 +121,30 @@ def test_calibration_rejects_non_finite_values(
     """Un valor no finito daría una escala NaN o infinita y un JSON de propuesta inválido."""
     with pytest.raises(ValueError, match="finitos"):
         Calibration(p1=p1, p2=p2, distance_mm=distance)
+
+
+@pytest.mark.parametrize(
+    ("p2", "distance"),
+    [
+        ((1e-300, 0.0), 1e10),  # mm/pt infinito
+        ((100.0, 0.0), 0.001),  # 1e-5 mm/pt: ampliación de más de 10:1
+        ((1.0, 0.0), 1e6),  # 1e6 mm/pt: más allá de 1:20 000
+    ],
+)
+def test_calibration_rejects_scales_outside_drawing_range(
+    p2: tuple[float, float], distance: float
+) -> None:
+    """Una escala fuera de 10:1 … 1:20 000 es un error al marcar puntos o distancia, no un plano,
+    y una infinita dejaría `Infinity` en el JSON de la propuesta."""
+    with pytest.raises(ValueError, match="fuera de rango"):
+        Calibration(p1=(0.0, 0.0), p2=p2, distance_mm=distance)
+
+
+def test_calibration_accepts_both_ends_of_the_drawing_range() -> None:
+    """Un detalle 10:1 y un emplazamiento 1:20 000 (con un margen de redondeo hacia adentro)."""
+    detail_mm = 100 * PT_TO_PAPER_MM / 10 * 1.0001
+    site_mm = 100 * PT_TO_PAPER_MM * 20_000 * 0.9999
+    detail = Calibration(p1=(0.0, 0.0), p2=(100.0, 0.0), distance_mm=detail_mm)
+    site = Calibration(p1=(0.0, 0.0), p2=(100.0, 0.0), distance_mm=site_mm)
+    assert detail.to_scale().scale_denominator == pytest.approx(0.1, rel=1e-3)
+    assert site.to_scale().scale_denominator == pytest.approx(20_000, rel=1e-3)

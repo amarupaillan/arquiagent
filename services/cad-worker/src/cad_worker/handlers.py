@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from pathlib import Path
@@ -127,8 +128,20 @@ def _calibration(raw: Any) -> Calibration | None:
         p1 = (float(raw["p1"][0]), float(raw["p1"][1]))
         p2 = (float(raw["p2"][0]), float(raw["p2"][1]))
         return Calibration(p1=p1, p2=p2, distance_mm=float(raw["distance_mm"]))
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
+    except (KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
+        # OverflowError: un entero JSON como 10**400 no cabe en un float.
         raise NonRetryableError(f"calibración inválida: {exc}") from exc
+
+
+def _pdf_artifact_key(src: Path, page_index: int, calibration: Calibration | None) -> str:
+    """Clave del artefacto cuando el trabajo no trae `idem_key`: archivo, página y calibración.
+    Sin la calibración, una importación calibrada y otra sin calibrar del mismo archivo
+    escribirían el mismo artefacto y el sha256 del primer trabajo dejaría de valer (regla 5)."""
+    cal = "none"
+    if calibration is not None:
+        values = [*calibration.p1, *calibration.p2, calibration.distance_mm]
+        cal = hashlib.sha256(json.dumps(values, allow_nan=False).encode("ascii")).hexdigest()[:16]
+    return f"cad.import:{src}:pdf:{page_index}:cal={cal}"
 
 
 def _import_pdf(
@@ -137,14 +150,16 @@ def _import_pdf(
     page_index = job.payload.get("page", 0)
     if not isinstance(page_index, int) or isinstance(page_index, bool) or page_index < 0:
         raise NonRetryableError("page debe ser un entero mayor o igual que cero")
+    calibration = _calibration(job.payload.get("calibration"))
     try:
-        result = import_pdf_sandboxed(src, _calibration(job.payload.get("calibration")), page_index)
+        result = import_pdf_sandboxed(src, calibration, page_index)
     except ValueError as exc:
         raise NonRetryableError(f"PDF no válido: {exc}") from exc
-    key = job.idem_key or f"cad.import:{src}:pdf:{page_index}"
+    key = job.idem_key or _pdf_artifact_key(src, page_index, calibration)
     dest = store.path_for(key, ".json")
     tmp = store.tmp_for(dest, job.id)
-    tmp.write_text(json.dumps(result.document, ensure_ascii=False, indent=2), encoding="utf-8")
+    body = json.dumps(result.document, ensure_ascii=False, indent=2, allow_nan=False)
+    tmp.write_text(body, encoding="utf-8")
     artifact = store.publish(tmp, dest)
     summary: dict[str, Any] = {
         "source_kind": "pdf",

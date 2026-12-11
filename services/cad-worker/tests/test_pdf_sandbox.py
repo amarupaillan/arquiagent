@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from cad_worker.pdf_import import extract, import_pdf, sandbox
+from cad_worker.pdf_import import child, extract, import_pdf, sandbox
 from cad_worker.pdf_import.sandbox import (
     BOOTSTRAP_SCRIPT,
     CHILD_SCRIPT,
@@ -237,6 +237,17 @@ def test_sandbox_caps_cpu_time_from_the_timeout_and_disables_core_dumps(tmp_path
     )
     assert cpu_soft == 30 + sandbox.CPU_MARGIN_S
     assert core_soft == core_hard == 0
+
+
+def test_child_refuses_to_emit_non_finite_numbers() -> None:
+    """JSON estricto: `NaN` o `Infinity` en la propuesta no los lee ni el worker ni la app."""
+    with pytest.raises(ValueError, match="no finitos"):
+        child.encode({"ok": True, "document": {"x": float("nan")}, "png_b64": None})
+
+
+def test_worker_rejects_non_finite_numbers_in_the_response() -> None:
+    with pytest.raises(ValueError, match="no finitos"):
+        sandbox.parse_response(b'{"ok": true, "document": {"x": Infinity}, "png_b64": null}')
 
 
 def test_default_limits_follow_d35() -> None:

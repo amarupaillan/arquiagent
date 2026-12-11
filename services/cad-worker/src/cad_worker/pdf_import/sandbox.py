@@ -230,8 +230,17 @@ def import_pdf_sandboxed(
         }
     ).encode("utf-8")
     out = run_sandboxed(CHILD_SCRIPT, payload, timeout_s=timeout_s, memory_bytes=memory_bytes)
+    return parse_response(out)
+
+
+def _reject_constant(name: str) -> object:
+    raise ValueError(f"la importación devolvió números no finitos ({name})")
+
+
+def parse_response(out: bytes) -> ImportResult:
+    """Respuesta del hijo como JSON estricto: sin `NaN` ni `Infinity`."""
     try:
-        body = json.loads(out)
+        body = json.loads(out, parse_constant=_reject_constant)
     except (ValueError, UnicodeDecodeError) as exc:
         raise ValueError(f"respuesta ilegible de la importación: {exc}") from exc
     if not isinstance(body, dict) or body.get("ok") is not True:

@@ -9,6 +9,10 @@ from dataclasses import dataclass
 from statistics import median
 
 PT_TO_PAPER_MM = 25.4 / 72.0  # 1 pt sobre papel
+# Escalas de dibujo aceptadas en una calibración: de un detalle ampliado 10:1 a un plano de
+# emplazamiento 1:20 000. Fuera de eso hay un error al marcar los puntos o la distancia.
+MIN_MM_PER_PT = PT_TO_PAPER_MM / 10
+MAX_MM_PER_PT = PT_TO_PAPER_MM * 20_000
 STANDARD_DENOMINATORS = (20, 25, 50, 75, 100, 125, 200)
 MIN_DIM_MM = 50.0
 MAX_DIM_MM = 50_000.0
@@ -101,6 +105,12 @@ class Calibration:
             raise ValueError("distance_mm debe ser mayor que cero")
         if math.dist(self.p1, self.p2) <= 0:
             raise ValueError("los dos puntos de calibración son el mismo punto")
+        mm_per_pt = self.distance_mm / math.dist(self.p1, self.p2)
+        if not (math.isfinite(mm_per_pt) and MIN_MM_PER_PT <= mm_per_pt <= MAX_MM_PER_PT):
+            raise ValueError(
+                f"escala de calibración fuera de rango: {mm_per_pt:.6g} mm/pt "
+                "(se acepta de 10:1 a 1:20 000)"
+            )
 
     def to_scale(self) -> ScaleResult:
         return ScaleResult(

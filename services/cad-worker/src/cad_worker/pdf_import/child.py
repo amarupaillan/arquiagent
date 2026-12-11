@@ -29,9 +29,17 @@ def _calibration(raw: Any) -> Calibration | None:
     )
 
 
-def _emit(body: dict[str, Any]) -> None:
-    # Bytes UTF-8 explícitos: el entorno del hijo no define la configuración regional.
-    sys.stdout.buffer.write(json.dumps(body, ensure_ascii=False).encode("utf-8"))
+def encode(body: dict[str, Any]) -> bytes:
+    """JSON estricto en UTF-8 (bytes explícitos: el entorno del hijo no define la configuración
+    regional). `NaN` e `Infinity` no son JSON: ni el worker ni la app los aceptarían."""
+    try:
+        return json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except ValueError as exc:
+        raise ValueError(f"la propuesta tiene números no finitos (NaN o infinito): {exc}") from exc
+
+
+def _emit(data: bytes) -> None:
+    sys.stdout.buffer.write(data)
     sys.stdout.buffer.flush()
 
 
@@ -47,11 +55,12 @@ def main() -> int:
             _calibration(req.get("calibration")),
             int(req.get("page", 0)),
         )
+        png_b64 = base64.b64encode(result.png).decode("ascii") if result.png is not None else None
+        response = encode({"ok": True, "document": result.document, "png_b64": png_b64})
     except ValueError as exc:
-        _emit({"ok": False, "error": str(exc)})
+        _emit(encode({"ok": False, "error": str(exc)}))
         return 2
-    png_b64 = base64.b64encode(result.png).decode("ascii") if result.png is not None else None
-    _emit({"ok": True, "document": result.document, "png_b64": png_b64})
+    _emit(response)
     return 0
 
 
