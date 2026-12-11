@@ -115,10 +115,13 @@ La organización **no** sale de `app.org_id` ni de `set_config`: cualquier sesi�
 Este login es la credencial del **proceso** `arquiagent-mcp`, no de cada agente: los agentes nunca lo reciben y se autentican ante el MCP con su propio token (ver "Tokens de agente"). Alta del login, uno por organización, por el operador (fuera de las migraciones; la contraseña vive en el gestor de secretos del servidor, dentro de `AGENT_DATABASE_URL`):
 
 ```sql
-create role arquiagent_mcp_<org_corto> login password '<secreto del gestor>' in role agent_role;
+create role arquiagent_mcp_<org_corto> login password '<secreto del gestor>'
+  connection limit 20 in role agent_role;
 insert into private.agent_org_binding (role_name, org_id)
 values ('arquiagent_mcp_<org_corto>', '<org uuid>');
 ```
+
+`connection limit 20` acota las conexiones del proceso MCP (no usa pool): una ráfaga no agota las del proyecto de Supabase.
 
 Límites que quedan:
 - Quien tenga la contraseña de un login obtiene **su** organización y no puede cambiarla (no escribe la tabla ni cambia de login).
