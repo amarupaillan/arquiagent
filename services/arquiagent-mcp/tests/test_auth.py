@@ -35,10 +35,16 @@ ORG = uuid4()
 # ── Formato del token ───────────────────────────────────────
 
 
+def _secret(token: str) -> str:
+    """Secreto del token. El alfabeto base64url incluye `_`: no se puede partir por `_`."""
+    return token[len(TOKEN_PREFIX) + 32 + 1 :]
+
+
 def test_new_token_has_32_random_bytes_and_its_hash() -> None:
     issued = new_token()
     assert issued.token.startswith(TOKEN_PREFIX)
-    secret = issued.token.rsplit("_", 1)[1]
+    secret = _secret(issued.token)
+    assert len(secret) == 43
     assert len(base64.urlsafe_b64decode(secret + "=")) == 32
     assert issued.sha256 == token_digest(issued.token)
     assert len(issued.sha256) == 64
@@ -49,6 +55,12 @@ def test_parse_token_returns_public_id_and_digest() -> None:
     issued = new_token()
     parsed = parse_token(issued.token)
     assert parsed == (issued.token_id, issued.sha256)
+
+
+def test_parse_token_accepts_underscores_and_dashes_in_the_secret() -> None:
+    token_id = uuid4()
+    token = f"{TOKEN_PREFIX}{token_id.hex}_{'_-' * 21}_"
+    assert parse_token(token) == (token_id, token_digest(token))
 
 
 @pytest.mark.parametrize(
@@ -284,7 +296,7 @@ def test_auth_failures_are_logged_without_the_token(caplog: pytest.LogCaptureFix
     assert "motivo=revoked" in text and "motivo=malformed" in text
     assert "ip=203.0.113.7" in text
     assert str(issued.token_id) in text  # id público: sirve para saber qué token falló
-    secret = issued.token.rsplit("_", 1)[1]
+    secret = _secret(issued.token)
     for leaked in (issued.token, secret, issued.sha256, "basura-que-no-es-token"):
         assert leaked not in text
 

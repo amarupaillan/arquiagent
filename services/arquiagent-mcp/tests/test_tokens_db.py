@@ -55,7 +55,8 @@ def test_issued_token_is_stored_only_as_its_sha256(
     ).fetchone()
     assert row is not None
     assert row["token_sha256"] == token_digest(issued.token)
-    secret = issued.token.rsplit("_", 1)[1]
+    secret = issued.token[len("aqm_") + 33 :]  # base64url incluye `_`: no partir por `_`
+    assert len(secret) == 43
     for value in row.values():
         assert issued.token not in str(value) and secret not in str(value)
 
