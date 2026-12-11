@@ -218,10 +218,14 @@ export function fmt(value: number): string {
   return String(rounded);
 }
 
+const XML_ESCAPES: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+};
+
+/** Escapes text for SVG attribute and text nodes in a single pass. */
 function esc(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+  return text.replace(/[&<>"]/g, (ch) => XML_ESCAPES[ch] ?? ch);
 }
