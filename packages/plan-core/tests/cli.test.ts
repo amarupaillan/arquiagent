@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -154,6 +157,24 @@ describe("plan-core CLI: subcomandos y proceso", () => {
     expect(run.stdout.endsWith("\n")).toBe(true);
     expect(run.stdout.trim().split("\n")).toHaveLength(1);
     expect((JSON.parse(run.stdout) as Json).ok).toBe(true);
+  });
+
+  it("por proceso: llamado por un enlace simbólico también responde", () => {
+    // Node resuelve el enlace en import.meta.url pero no en process.argv[1].
+    const dir = mkdtempSync(join(tmpdir(), "plan-core-cli-"));
+    try {
+      const link = join(dir, "plan-core-cli.mts");
+      symlinkSync(CLI, link);
+      const run = spawnSync(process.execPath, ["--experimental-strip-types", link, "apply"], {
+        input: JSON.stringify({ ops: wallOps }),
+        encoding: "utf8",
+      });
+      expect(run.stdout).not.toBe("");
+      expect(run.status).toBe(0);
+      expect((JSON.parse(run.stdout) as Json).ok).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("por proceso: JSON mal formado en stdin sale con código 1 e INVALID_INPUT", () => {

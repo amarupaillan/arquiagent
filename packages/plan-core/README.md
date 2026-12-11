@@ -165,7 +165,7 @@ body = json.loads(run.stdout)  # una línea JSON también cuando el código es 1
 
 **`diff`.** plan-core todavía no tiene una función de diferencias entre documentos, así que el puente no ofrece `diff`. Quien la necesite (W17, `revision.diff`) la agrega primero en `src/` con sus pruebas y después como subcomando en `bin/plan-core-cli.mts` (mapa `COMMANDS`), con su fila en esta tabla.
 
-Pruebas: `tests/cli.test.ts` (por función y por proceso) y, del lado Python, `services/cad-worker/tests/test_contract_ops.py`, que aplica la propuesta de importación de PDF y la valida con este puente.
+Pruebas: `tests/cli.test.ts` (por función, por proceso y por un enlace simbólico al archivo) y, del lado Python, `services/cad-worker/tests/test_contract_ops.py`, que aplica la propuesta de importación de PDF y la valida con este puente.
 
 ## Lo que queda fuera de W10
 

@@ -9,7 +9,7 @@
 //
 // Códigos de salida: 0 correcto; 1 entrada u operación rechazada; 2 subcomando desconocido.
 // Contrato completo (códigos de error incluidos) en packages/plan-core/README.md, "Puente CLI".
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import type { Op } from "@arquiagent/ops-schema";
@@ -155,6 +155,20 @@ function main(argv: readonly string[]): void {
   process.exitCode = result.exitCode;
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** ¿Este archivo es el programa principal? Node resuelve los enlaces simbólicos en
+ * import.meta.url pero no en process.argv[1]: sin realpathSync, llamado por un enlace, el puente
+ * saldría con código 0 y sin respuesta. */
+function isMain(entry: string | undefined): boolean {
+  if (entry === undefined) {
+    return false;
+  }
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return false; // argv[1] no es un archivo (p. ej. al importar desde otra herramienta)
+  }
+}
+
+if (isMain(process.argv[1])) {
   main(process.argv);
 }
