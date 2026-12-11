@@ -1,0 +1,36 @@
+{
+  "enabledPlugins": {
+    "dev-factory@dev-factory-local": true
+  },
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.p8)",
+      "Read(**/*.pem)",
+      "Read(**/*.keystore)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(supabase db reset --linked *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr merge *)",
+      "Bash(supabase db push *)",
+      "Bash(supabase functions deploy *)",
+      "Bash(eas *)",
+      "Bash(vercel *)"
+    ],
+    "allow": [
+      "Workflow(dev-factory:propose-architecture)",
+      "Workflow(dev-factory:review-design)",
+      "Workflow(dev-factory:build-slice)",
+      "Workflow(dev-factory:review-security)",
+      "Workflow(dev-factory:review-launch)",
+      "Bash(df-verify *)"
+    ]
+  }
+}

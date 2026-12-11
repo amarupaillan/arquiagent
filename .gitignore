@@ -30,3 +30,8 @@ playwright/.cache/
 # Supabase CLI (estado local de `supabase start`)
 supabase/.branches/
 supabase/.temp/
+.dev-factory/
+.env.local
+.env.*.local
+.claude/settings.local.json
+.claude/*.lock

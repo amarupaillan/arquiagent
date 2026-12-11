@@ -1,0 +1,28 @@
+{
+  "level": 1,
+  "verify": "pnpm lint && pnpm typecheck && pnpm test && uv run ruff check . && uv run mypy && uv run pytest -q",
+  "verifyTimeoutMinutes": 15,
+  "maxLines": 600,
+  "areas": {
+    "backend": [
+      "supabase/**",
+      "services/**",
+      "packages/**",
+      "apps/web/lib/**",
+      "apps/web/app/api/**"
+    ],
+    "app": ["apps/web/app/**", "apps/web/components/**"],
+    "tests": ["**/*.test.{ts,tsx}", "**/tests/**", "apps/web/e2e/**"]
+  },
+  "protected": [
+    "docs/**",
+    ".github/**",
+    "CONTEXT.md",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "uv.lock"
+  ]
+}
