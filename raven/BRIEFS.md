@@ -1,5 +1,7 @@
 # Paquetes de trabajo para los agentes de Raven
 
+> **En pausa (2026-12-11).** Manda la decisión D50, "Versión simple primero" (`docs/DECISIONS.md`). Estos paquetes quedan como referencia y no se lanzan. No empieces nada de aquí sin que el dueño lo pida.
+
 Cada paquete es un encargo autocontenido. Se entrega a Raven tal cual, en el orden indicado. Cada uno termina en **un PR** que revisa una persona.
 
 ## Mensaje de arranque (pegar una vez al abrir la conversación en Raven)

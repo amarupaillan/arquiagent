@@ -1,5 +1,7 @@
 # Roadmap
 
+> **En pausa (2026-12-11).** Manda la decisión D50, "Versión simple primero" (`DECISIONS.md`). Estas etapas quedan como referencia; lo único activo es la prueba de croquis (S3), en la forma que define D50. No empieces nada de aquí sin que el dueño lo pida.
+
 > El detalle de cada área está en `PLAN.md`. Los paquetes de trabajo W01–W28 están en `raven/BRIEFS.md`.
 
 Sin plazo fijo. El orden importa: primero los spikes, que pueden cambiar la arquitectura.

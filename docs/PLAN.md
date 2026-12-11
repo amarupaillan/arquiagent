@@ -1,5 +1,7 @@
 # Plan maestro de ArquiAgent
 
+> **En pausa (2026-12-11).** Manda la decisión D50, "Versión simple primero" (`DECISIONS.md`). Este plan grande queda como referencia. No empieces nada de aquí sin que el dueño lo pida.
+
 > Base de trabajo de toda la plataforma. Cada área dice qué hace, cómo funciona, qué datos usa, qué expone y cómo se acepta.
 > Los paquetes de trabajo para los agentes están en `raven/BRIEFS.md`. Las cuentas y claves están en `docs/SETUP.md`. Las tablas están en `docs/DATA_MODEL.md`.
 > Estado: 2026-12-10. Partimos desde cero: no hay AutoCAD ni material previo de Techline.
