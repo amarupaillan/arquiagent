@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { convexOverlap, type Point } from "../src/geometry.ts";
 import { type Doc, type Drawing, emptyDoc, planDrawing, validate } from "../src/index.ts";
+import { isOverhead } from "../src/labels.ts";
 
 function wall(doc: Doc, id: string, a: Point, b: Point, thickness = 150): void {
   doc.walls[id] = { id, a, b, thickness, kind: "existing" };
@@ -201,5 +202,51 @@ describe("equipos uno sobre otro", () => {
     expect(codes(doc)).toEqual(["EQUIPMENT_WALL_CLASH"]);
     equipment(doc, "freidora", "Freidora", [1000, 70, 900, 800]);
     expect(codes(doc)).toContain("DOOR_BLOCKED_BY_EQUIPMENT");
+  });
+
+  it("un mesón apoyado en el muro, cruzado frente a la puerta, la tapa", () => {
+    const doc = twoRooms();
+    opening(doc, {
+      id: "door",
+      wall_id: "top",
+      offset: 1000,
+      width: 900,
+      type: "door",
+      swing: "left",
+    } as Opening);
+    // Toca la cara interior del muro: no está metido en él, pero igual no se puede pasar.
+    equipment(doc, "meson", "Mesón", [400, 75, 1900, 700]);
+    expect(codes(doc)).toEqual(["DOOR_BLOCKED_BY_EQUIPMENT"]);
+  });
+
+  it("un equipo al lado de la puerta no la tapa", () => {
+    const doc = twoRooms();
+    opening(doc, {
+      id: "door",
+      wall_id: "top",
+      offset: 1000,
+      width: 900,
+      type: "door",
+      swing: "left",
+    } as Opening);
+    equipment(doc, "meson", "Mesón", [1900, 75, 600, 700]);
+    expect(codes(doc)).toEqual([]);
+  });
+
+  it("solo cuelga lo que de verdad va en altura", () => {
+    const hanging = [
+      "Campana",
+      "CAMPANA 2,50 x 1,10",
+      "Repisa",
+      "Mueble aéreo",
+      "Mueble mural",
+      "Mural",
+      "Estante colgante",
+      "Extractor",
+      "Extractor de aire",
+    ];
+    const standing = ["Mesón mural", "Lavamanos mural", "Extractor de jugos", "Cocina", "Mesón"];
+    expect(hanging.filter((label) => !isOverhead(label))).toEqual([]);
+    expect(standing.filter((label) => isOverhead(label))).toEqual([]);
   });
 });

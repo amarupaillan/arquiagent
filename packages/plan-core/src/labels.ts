@@ -25,11 +25,20 @@ export interface LabelledBox {
 /** Ancho medio de una letra respecto de su alto, para la letra angosta del plano. */
 const LETTER_RATIO = 0.5;
 const LINE_RATIO = 1.15;
-const OVERHEAD = /^(campana|extractor|repisa)|\b(aere[oa]s?|mural(es)?|colgantes?)\b/i;
+const OVERHEAD = [
+  /^(campana|repisa)s?\b/i,
+  /\b(aere[oa]|colgante)s?\b/i,
+  // "Mural" a secas es un mueble colgado; un mesón o lavamanos mural va en el piso, contra el muro.
+  /^mural(es)?\b|\b(mueble|gabinete|estante|repisa|despensa)s? mural(es)?\b/i,
+  // El de jugos es un equipo de mesa.
+  /^extractor(es)?( (de (aire|humos?|grasa|olores)|eolico))?$/i,
+];
 
 /** ¿Va colgado? Sale del nombre, que es lo que escribe el arquitecto. */
-export const isOverhead = (label: string): boolean =>
-  OVERHEAD.test(label.trim().normalize("NFD").replace(/\p{M}/gu, ""));
+export function isOverhead(label: string): boolean {
+  const plain = label.trim().normalize("NFD").replace(/\p{M}/gu, "");
+  return OVERHEAD.some((pattern) => pattern.test(plain));
+}
 
 /** Pone nombre a todos los equipos sin que uno tape al otro, hasta donde el espacio lo permita. */
 export function placeLabels(items: readonly LabelledBox[], textMm: number): DrawingLabel[] {

@@ -35,7 +35,8 @@ LAYOUT = "Lámina"
 DOC_KEY = "ARQUIAGENT_DOC"
 XRECORD_CHUNK = 250
 GRID_MM = 0.01
-TOL_MM2 = 100.0  # 1 cm²: muy por debajo de cualquier muro y por encima del redondeo
+SLACK_MM = 0.1  # lo que el redondeo a GRID_MM puede correr una cara: en muros largos suma área
+TOL_MM2 = 100.0  # 1 cm²: muy por debajo de cualquier muro
 
 TEXT_STYLE = "ARQ"
 TITLE_STYLE = "ARQ-TITULO"
@@ -555,9 +556,9 @@ def sheet_errors(dxf: Any, doc: dict[str, Any]) -> list[str]:
         cuts.append(LineString([(x1, -y1), (x2, -y2)]).buffer(half, cap_style="flat"))
     expected = expected.difference(unary_union(cuts))
     drawn = _drawn_walls(msp)
-    if expected.difference(drawn).area > TOL_MM2:
+    if expected.difference(drawn.buffer(SLACK_MM)).area > TOL_MM2:
         errors.append("faltan muros en el DXF")
-    if drawn.difference(expected).difference(corners).area > TOL_MM2:
+    if drawn.difference(expected.buffer(SLACK_MM)).difference(corners).area > TOL_MM2:
         errors.append("sobran muros en el DXF")
     inserts = [entity.dxf.insert for entity in msp.query("INSERT")]
     placed = sorted((round(at.x, 2), round(at.y, 2)) for at in inserts)

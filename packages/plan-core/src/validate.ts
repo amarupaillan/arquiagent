@@ -26,6 +26,11 @@ export type WarningCode =
   | "AISLE_TOO_NARROW"
   | "DOOR_BLOCKED_BY_EQUIPMENT";
 
+/** Espacio libre frente a una puerta, medido desde cada cara del muro. */
+const DOOR_CLEARANCE_MM = 600;
+/** Lo que un equipo puede asomarse a un costado del hueco sin estorbar. */
+const DOOR_GRAZE_MM = 50;
+
 export interface ValidationWarning {
   code: WarningCode;
   /** Explicación en español (Chile). */
@@ -178,7 +183,12 @@ export function validate(doc: Doc, options: ValidateOptions = {}): ValidationWar
     if (opening.type !== "door") continue;
     const wall = doc.walls[opening.wall_id];
     if (wall === undefined) continue;
-    const doorShape = wallSpanPolygon(wall, opening.offset, opening.offset + opening.width);
+    // El hueco y lo que hay que dejar libre a cada lado para poder pasar.
+    const doorShape = wallSpanPolygon(
+      { ...wall, thickness: wall.thickness + 2 * DOOR_CLEARANCE_MM },
+      opening.offset + DOOR_GRAZE_MM,
+      opening.offset + opening.width - DOOR_GRAZE_MM,
+    );
     for (const piece of equipment) {
       if (isOverhead(piece.label)) continue;
       if (convexOverlap(doorShape, equipmentPolygon(piece))) {

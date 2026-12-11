@@ -6,6 +6,7 @@ import copy
 import io
 import json
 import math
+import random
 import subprocess
 import sys
 from pathlib import Path
@@ -331,3 +332,57 @@ def test_the_command_reads_stdin_and_writes_the_file() -> None:
 @pytest.mark.parametrize(("mm", "shown"), [(5200, "5,20"), (5205, "5,205"), (60, "0,06")])
 def test_metres_reads_like_a_sketch(mm: float, shown: str) -> None:
     assert plan_sheet.metres(mm) == shown
+
+
+def _room(corners: list[tuple[float, float]]) -> dict[str, Any]:
+    """Pieza cerrada de muros de 150 con esas esquinas, sin puertas ni equipos."""
+    payload = ell()
+    doc, drawing = payload["doc"], payload["sheet"]["drawing"]
+    doc["walls"], doc["openings"], doc["equipment"] = {}, {}, {}
+    drawing["walls"], drawing["openings"], drawing["equipment"] = [], [], []
+    for index, (x, y) in enumerate(corners):
+        nx, ny = corners[(index + 1) % len(corners)]
+        wall_id = f"w{index + 1}"
+        doc["walls"][wall_id] = _wall(wall_id, _pt(x, y), _pt(nx, ny))
+        length = math.hypot(nx - x, ny - y)
+        ux, uy = (nx - x) / length * 75, (ny - y) / length * 75
+        drawing["walls"].append(
+            {
+                "id": wall_id,
+                "kind": "existing",
+                "polygon": [
+                    _pt(x - ux - uy, y - uy + ux),
+                    _pt(nx + ux - uy, ny + uy + ux),
+                    _pt(nx + ux + uy, ny + uy - ux),
+                    _pt(x - ux + uy, y - uy - ux),
+                ],
+                "joints": [],
+            }
+        )
+    return payload
+
+
+def _crooked(seed: int) -> list[tuple[float, float]]:
+    """Un local de 9 x 6 m sin ninguna escuadra perfecta, como los edificios viejos."""
+    shift = random.Random(seed)
+    return [
+        (x + shift.uniform(-250, 250), y + shift.uniform(-250, 250))
+        for x, y in [(0, 0), (9000, 0), (9000, 6000), (0, 6000)]
+    ]
+
+
+def test_crooked_buildings_can_be_exported() -> None:
+    # El redondeo a centésimas en muros largos e inclinados se tomaba por un plano mal dibujado.
+    for seed in range(40):
+        plan_sheet.export_sheet(_room(_crooked(seed)))
+
+
+def test_a_wall_moved_one_millimetre_is_still_caught(tmp_path: Path) -> None:
+    corners = _crooked(1)
+    payload = _room(corners)
+    drawn = _dxf(payload, tmp_path)
+    moved = copy.deepcopy(payload["doc"])
+    for end in ("a", "b"):
+        moved["walls"]["w1"][end]["y"] += 1
+    errors = plan_sheet.sheet_errors(drawn, moved)
+    assert "faltan muros en el DXF" in errors

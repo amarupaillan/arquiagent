@@ -17,6 +17,7 @@ import {
   wallPolygon,
 } from "./geometry.ts";
 import { clearLengthsOf } from "./interior.ts";
+import { resolveRef } from "./refs.ts";
 
 /** Qué mide un número escrito en el croquis. Todas las distancias son libres (de cara a cara). */
 export type MeasureTarget =
@@ -62,6 +63,27 @@ export function checkMeasure(
   return Math.abs(actual - mm) <= MEASURE_TOLERANCE_MM
     ? { status: "ok", actual }
     : { status: "mismatch", actual };
+}
+
+/** Cota cuyo número escrito a mano no es lo que mide el plano. */
+export interface WrongDimension {
+  id: string;
+  written: number;
+  actual: number;
+}
+
+/** Las cotas dicen la verdad: un número puesto encima que no calza con el dibujo engaña en obra. */
+export function wrongDimensions(doc: Doc): WrongDimension[] {
+  const wrong: WrongDimension[] = [];
+  for (const id of sortedIds(doc.dimensions)) {
+    const dimension = doc.dimensions[id];
+    if (dimension?.value_override === undefined) continue;
+    const actual = dist(resolveRef(doc, dimension.from_ref), resolveRef(doc, dimension.to_ref));
+    if (Math.abs(actual - dimension.value_override) > MEASURE_TOLERANCE_MM) {
+      wrong.push({ id, written: dimension.value_override, actual });
+    }
+  }
+  return wrong;
 }
 
 /** Valores posibles de una medida en el plano (un muro puede dar a dos recintos). Vacío: no aplica. */

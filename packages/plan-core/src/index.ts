@@ -27,6 +27,8 @@ export {
   MEASURE_TOLERANCE_MM,
   type MeasureCheck,
   type MeasureTarget,
+  type WrongDimension,
+  wrongDimensions,
 } from "./measure.ts";
 export {
   planDrawing,

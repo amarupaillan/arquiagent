@@ -1,7 +1,14 @@
 import type { Op } from "@arquiagent/ops-schema";
 import { describe, expect, it } from "vitest";
 
-import { apply, checkMeasure, type Doc, looseEnds, planDrawing } from "../src/index.ts";
+import {
+  apply,
+  checkMeasure,
+  type Doc,
+  looseEnds,
+  planDrawing,
+  wrongDimensions,
+} from "../src/index.ts";
 import { build, pt } from "./helpers.ts";
 
 function edit(doc: Doc, ops: Op[]): Doc {
@@ -151,5 +158,27 @@ describe("planDrawing", () => {
     const drawing = planDrawing(build([]));
     expect(drawing.walls).toEqual([]);
     expect(drawing.bounds.max_x).toBeGreaterThan(drawing.bounds.min_x);
+  });
+});
+
+describe("wrongDimensions", () => {
+  const dimension = (value_override?: number): Op =>
+    ({
+      op: "dim.add",
+      id: "d1",
+      from: { kind: "wall_end", wall_id: "w1", end: "a" },
+      to: { kind: "wall_end", wall_id: "w1", end: "b" },
+      ...(value_override === undefined ? {} : { value_override }),
+    }) as Op;
+
+  it("delata un número escrito encima que no es lo que mide el plano", () => {
+    expect(wrongDimensions(edit(kitchen(), [dimension(6000)]))).toEqual([
+      { id: "d1", written: 6000, actual: 5350 },
+    ]);
+  });
+
+  it("acepta el número redondeado y la cota sin número escrito", () => {
+    expect(wrongDimensions(edit(kitchen(), [dimension(5352)]))).toEqual([]);
+    expect(wrongDimensions(edit(kitchen(), [dimension()]))).toEqual([]);
   });
 });

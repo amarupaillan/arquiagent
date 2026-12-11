@@ -9,6 +9,7 @@ import {
   looseEnds,
   type MeasureCheck,
   validate,
+  wrongDimensions,
 } from "@arquiagent/plan-core";
 
 import { buildRepairPrompt, buildSketchPrompt, type Exchange, SKETCH_SYSTEM } from "./prompt.ts";
@@ -73,7 +74,10 @@ interface Attempt {
   reply: SketchReply;
   doc: Doc;
   measurements: CheckedMeasurement[];
+  /** Para la IA: lo que tiene que corregir. */
   problems: string[];
+  /** Para la persona: lo que el cálculo encontró en el dibujo, si no estaba ya antes. */
+  notices: string[];
   model: string;
 }
 
@@ -189,31 +193,75 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
 
   const problems: string[] = [];
   for (const item of measurements) {
-    if (item.fits && item.check.status === "mismatch") {
+    if (!item.fits) continue;
+    const what = `La medida "${item.text}" (${item.what}, ${JSON.stringify(item.target)})`;
+    if (item.check.status === "mismatch") {
       problems.push(
-        `La medida "${item.text}" (${item.what}, ${JSON.stringify(item.target)}) debe dar ${item.mm} mm y en tu plano da ${Math.round(item.check.actual)} mm.`,
+        `${what} debe dar ${item.mm} mm y en tu plano da ${Math.round(item.check.actual)} mm.`,
+      );
+    } else if (
+      item.check.status === "unchecked" &&
+      item.mm !== null &&
+      item.target.kind !== "other"
+    ) {
+      problems.push(
+        `${what} no se puede comprobar: en tu plano no existe eso que mide, o el recinto no queda cerrado.`,
       );
     }
   }
-  for (const loose of looseEnds(doc)) {
-    problems.push(
-      `La punta ${loose.end} del muro ${loose.wall_id} queda a ${Math.round(loose.gap)} mm del eje del muro ${loose.near_wall_id} sin tocarlo: la esquina queda abierta.`,
-    );
-  }
-  for (const warning of validate(doc, { minAisleMm: 1 })) {
-    if (warning.code === "EQUIPMENT_WALL_CLASH" || warning.code === "EQUIPMENT_OVERLAP") {
-      problems.push(warning.message);
-    }
-  }
+  // Lo que ya venía así en el plano anterior se avisó en su momento y la persona lo dejó.
+  const known = new Set(flawsOf(base).map((flaw) => flaw.key));
+  const flaws = flawsOf(doc).filter((flaw) => !known.has(flaw.key));
+  problems.push(...flaws.flatMap((flaw) => flaw.problem ?? []));
   if (Object.keys(doc.walls).length === 0 && reply.questions.length === 0) {
     problems.push("El plano quedó sin ningún muro y no hay ninguna pregunta.");
   }
-  return { kind: "ok", value: { reply, doc, measurements, problems, model } };
+  const notices = flaws.map((flaw) => flaw.notice);
+  return { kind: "ok", value: { reply, doc, measurements, problems, notices, model } };
+}
+
+interface Flaw {
+  key: string;
+  /** null: puede ser así en el croquis; se avisa, pero no se le pide a la IA que lo cambie. */
+  problem: string | null;
+  notice: string;
+}
+
+/** Defectos del dibujo que se encuentran con cálculo. */
+function flawsOf(doc: Doc): Flaw[] {
+  const flaws: Flaw[] = looseEnds(doc).map((loose) => ({
+    key: `corner ${loose.wall_id} ${loose.end}`,
+    problem: `La punta ${loose.end} del muro ${loose.wall_id} queda a ${Math.round(loose.gap)} mm del eje del muro ${loose.near_wall_id} sin tocarlo: la esquina queda abierta.`,
+    notice: "Hay una esquina que no quedó bien cerrada.",
+  }));
+  for (const warning of validate(doc, { minAisleMm: 1 })) {
+    const names = warning.ids.flatMap((id) => {
+      const item = doc.equipment[id];
+      return item ? [`«${item.label}»`] : [];
+    });
+    const flaw = { key: `${warning.code} ${warning.ids.join(" ")}`, problem: warning.message };
+    if (warning.code === "EQUIPMENT_WALL_CLASH") {
+      flaws.push({ ...flaw, notice: `${names[0]} queda metido en un muro.` });
+    } else if (warning.code === "EQUIPMENT_OVERLAP") {
+      flaws.push({ ...flaw, notice: `${names.join(" y ")} quedan uno encima del otro.` });
+    } else if (warning.code === "DOOR_BLOCKED_BY_EQUIPMENT") {
+      flaws.push({ ...flaw, problem: null, notice: `${names[0]} tapa una puerta.` });
+    }
+  }
+  for (const wrong of wrongDimensions(doc)) {
+    flaws.push({
+      key: `dimension ${wrong.id} ${wrong.written}`,
+      problem: `La cota "${wrong.id}" dice ${wrong.written} mm y en tu plano mide ${Math.round(wrong.actual)} mm. No uses value_override: el número lo pone el cálculo.`,
+      notice: `Hay una cota que dice ${metres(wrong.written)} y en el plano mide ${metres(wrong.actual)}.`,
+    });
+  }
+  return flaws;
 }
 
 /** Lo que no se pudo corregir se dice; nunca se esconde. */
 function warningsFor(attempt: Attempt): string[] {
   const warnings: string[] = [];
+  const unverified: string[] = [];
   for (const item of attempt.measurements) {
     if (item.mm === null) {
       warnings.push(`No pude leer un número: ${item.what}.`);
@@ -223,19 +271,14 @@ function warningsFor(attempt: Attempt): string[] {
       );
     } else if (!item.sure) {
       warnings.push(`Revise «${item.text}» (${item.what}): la letra me dejó dudas.`);
+    } else if (item.check.status === "unchecked") {
+      unverified.push(`«${item.text}» (${item.what})`);
     }
   }
-  if (looseEnds(attempt.doc).length > 0) {
-    warnings.push("Hay una esquina que no quedó bien cerrada.");
+  if (unverified.length > 0) {
+    warnings.push(`No pude comprobar en el plano: ${unverified.join(", ")}.`);
   }
-  if (
-    validate(attempt.doc, { minAisleMm: 1 }).some(
-      (warning) => warning.code === "DOOR_BLOCKED_BY_EQUIPMENT",
-    )
-  ) {
-    warnings.push("Hay un equipo tapando una puerta.");
-  }
-  return warnings;
+  return [...new Set([...warnings, ...attempt.notices])];
 }
 
 export function metres(mm: number): string {

@@ -166,6 +166,98 @@ describe("leer un croquis", () => {
   });
 });
 
+describe("nada queda mal callado", () => {
+  const place = (id: string, label: string, x: number, y: number) =>
+    ({
+      op: "equipment.place",
+      id,
+      label,
+      position: { x, y },
+      rotation: 0,
+      footprint: { w: 1400, d: 800 },
+    }) as never;
+  const twice = (answer: SketchReply) => fakeAi(answer, answer);
+
+  it("si falta un muro, la medida no se puede comprobar: lo corrige o lo avisa", async () => {
+    const open = reply({ ops: room().slice(0, 3) });
+    const fixed = fakeAi(open, reply());
+    expect((await read(fixed.ai)).warnings).toEqual([]);
+    expect(fixed.requests[1]?.prompt).toContain("no se puede comprobar");
+
+    const result = await read(twice(open).ai);
+    expect(result.warnings).toContain("No pude comprobar en el plano: «5,20» (ancho de la pieza).");
+  });
+
+  it("una altura no se mide en planta: se avisa en una línea, sin gastar otra vuelta", async () => {
+    const other = { kind: "other" as const };
+    const { ai, requests } = fakeAi(
+      reply({
+        measurements: [
+          width(),
+          width({ text: "2,40", mm: 2400, what: "altura del cielo", target: other }),
+          width({ text: "90", mm: 900, what: "alto del mesón", target: other }),
+        ],
+      }),
+    );
+    const result = await read(ai);
+    expect(requests).toHaveLength(1);
+    expect(result.warnings).toEqual([
+      "No pude comprobar en el plano: «2,40» (altura del cielo), «90» (alto del mesón).",
+    ]);
+  });
+
+  it("un choque que la segunda vuelta no arregla se dice con su nombre", async () => {
+    const inWall = await read(
+      twice(reply({ ops: [...room(), place("e1", "Mesón", 2000, 150)] })).ai,
+    );
+    expect(inWall.warnings).toEqual(["«Mesón» queda metido en un muro."]);
+
+    const overlap = await read(
+      twice(
+        reply({
+          ops: [...room(), place("e1", "Mesón", 2000, 400), place("e2", "Cocina", 2700, 400)],
+        }),
+      ).ai,
+    );
+    expect(overlap.warnings).toEqual(["«Mesón» y «Cocina» quedan uno encima del otro."]);
+  });
+
+  it("un choque que ya estaba aceptado no se repite en cada corrección", async () => {
+    const before = planWith([...room(), place("e1", "Mesón", 2000, 150)]);
+    const note = { op: "note.add", id: "n1", position: { x: 900, y: 2000 }, text: "Cocina" };
+    const { ai, requests } = fakeAi(reply({ ops: [note as never], measurements: [] }));
+    expect((await read(ai, before, "esto es la cocina")).warnings).toEqual([]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("dice qué equipo tapa la puerta", async () => {
+    const door = {
+      op: "opening.add",
+      id: "p1",
+      wall_id: "w1",
+      offset: 1675,
+      width: 900,
+      type: "door",
+    } as never;
+    const { ai } = fakeAi(reply({ ops: [...room(), door, place("e1", "Mesón", 2000, 400)] }));
+    expect((await read(ai)).warnings).toEqual(["«Mesón» tapa una puerta."]);
+  });
+
+  it("una cota con un número inventado encima no pasa callada", async () => {
+    const fake = {
+      op: "dim.add",
+      id: "d1",
+      from: { kind: "wall_end", wall_id: "w1", end: "a" },
+      to: { kind: "wall_end", wall_id: "w1", end: "b" },
+      value_override: 6000,
+    } as never;
+    const { ai, requests } = twice(reply({ ops: [...room(), fake] }));
+    const result = await read(ai);
+    expect(requests).toHaveLength(2);
+    expect(result.warnings).toEqual(["Hay una cota que dice 6,00 m y en el plano mide 5,35 m."]);
+  });
+});
+
 describe("corregir un plano", () => {
   it("compara lo que se corrió con el plano de antes", async () => {
     const before = planWith([
