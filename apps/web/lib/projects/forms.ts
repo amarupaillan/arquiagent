@@ -27,6 +27,15 @@ export const inviteSchema = z.object({
   role: z.enum(INVITE_ROLES, { error: "Elija un rol válido." }),
 });
 
+/**
+ * True si el admin se está invitando a sí mismo. Invitar usa service_role, que no pasa por el
+ * disparador membership_guard_own: sin esta guarda podría cambiar su propio rol.
+ */
+export function isSelfInvite(email: string, ownEmail: string | undefined): boolean {
+  if (!ownEmail) return false;
+  return email.trim().toLowerCase() === ownEmail.trim().toLowerCase();
+}
+
 export const passwordSchema = z
   .string()
   .min(12, "La contraseña debe tener al menos 12 caracteres.")

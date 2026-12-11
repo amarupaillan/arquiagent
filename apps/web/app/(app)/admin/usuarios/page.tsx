@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "../../../../components/ui/table";
-import { getCurrentMember } from "../../../../lib/auth/session";
+import { requireRole } from "../../../../lib/auth/session";
 import { ROLE_LABELS, type InviteRole } from "../../../../lib/projects/forms";
 import { createAdminSupabase } from "../../../../lib/supabase/admin";
 import { createServerSupabase } from "../../../../lib/supabase/server";
@@ -23,12 +23,13 @@ import { RoleForm } from "./role-form";
 export const metadata = { title: "Administración · Usuarios" };
 
 export default async function AdminUsersPage() {
-  const me = await getCurrentMember();
+  // La página usa service_role (listUsers): exige admin aquí, no solo en el layout.
+  const me = await requireRole(["admin"]);
   const supabase = await createServerSupabase();
   const { data: memberships } = await supabase
     .from("membership")
     .select("user_id, role, display_name")
-    .eq("org_id", me?.orgId ?? "");
+    .eq("org_id", me.orgId);
 
   // Correos: solo del lado del servidor, con service_role, y solo para los miembros de esta organización.
   const admin = createAdminSupabase();

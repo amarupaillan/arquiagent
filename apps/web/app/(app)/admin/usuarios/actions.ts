@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 import { requireRole } from "../../../../lib/auth/session";
-import { INVITE_ROLES, inviteSchema } from "../../../../lib/projects/forms";
+import { INVITE_ROLES, inviteSchema, isSelfInvite } from "../../../../lib/projects/forms";
 import { updatedExactlyOne } from "../../../../lib/projects/updates";
 import { createAdminSupabase } from "../../../../lib/supabase/admin";
 import { createServerSupabase } from "../../../../lib/supabase/server";
@@ -29,6 +29,10 @@ export async function inviteMember(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Revise los datos." };
   }
+  // service_role no pasa por membership_guard_own: el propio rol se bloquea aquí.
+  if (isSelfInvite(parsed.data.email, member.email)) {
+    return { error: "No puede invitarse ni cambiar su propio rol." };
+  }
 
   const admin = createAdminSupabase();
   const origin = await siteOrigin();
@@ -47,6 +51,9 @@ export async function inviteMember(
     if (!userId) {
       return { error: inviteError?.message ?? "No pudimos invitar a ese correo." };
     }
+  }
+  if (userId === member.userId) {
+    return { error: "No puede invitarse ni cambiar su propio rol." };
   }
 
   const { data, error } = await admin
