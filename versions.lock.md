@@ -50,6 +50,14 @@ Notas:
 - ESLint 9.39.5 aparece como deprecado en pnpm 12. Se mantiene porque `eslint-config-next@16.5.1` y sus plugins (`eslint-plugin-react`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y`) no aceptan ESLint 10. Revisar al actualizar Next.
 - `actions/setup-python` no se usa: `uv` descarga Python 3.12 según `.python-version`.
 
+## Dependencias del spike S2 (W02)
+
+Fecha de consulta: 2026-12-09. El spike usa las mismas versiones de Next, React, TypeScript, Vitest y ESLint que `apps/web`. Solo agrega esta:
+
+| Dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| perfect-freehand | 1.2.3 | 2026-12-09 | `spikes/s2-ink/package.json` (licencia MIT) |
+
 ## W10 (ops-schema y plan-core)
 
 Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`. Verificadas con `npm view` y el índice de PyPI.
