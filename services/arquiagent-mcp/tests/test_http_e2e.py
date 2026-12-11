@@ -1,7 +1,9 @@
-"""HTTP real con token válido: uvicorn en un hilo, JSON-RPC por streamable HTTP, base de prueba.
+"""HTTP real con tokens de agente: uvicorn en un hilo, JSON-RPC por streamable HTTP, base de prueba.
 
-Cubre: sin token o con token incorrecto → 401; con token → initialize, tools/list y tools/call
-contra PostgreSQL con el login del agente. Requiere ARQUIAGENT_TEST_DATABASE_URL.
+Cubre: sin token, token incorrecto, vencido, revocado o de otra organización → 401; 10 fallos de una
+IP → 429 incluso con un token válido; con token válido → initialize, tools/list y tools/call contra
+PostgreSQL con el login del agente; la sesión queda atada al token que la creó.
+Requiere ARQUIAGENT_TEST_DATABASE_URL.
 """
 
 from __future__ import annotations
@@ -14,15 +16,28 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from typing import Any
+from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 import uvicorn
-from arquiagent_mcp.auth import token_digest
+from arquiagent_mcp.admin import issue_token, revoke_token
+from arquiagent_mcp.auth import FailureLimiter
 from arquiagent_mcp.config import Settings
 from arquiagent_mcp.server import build_http_app
+from psycopg.rows import dict_row
 
-TOKEN = "token-de-prueba-w17-no-real-0123456789"
 MCP_HEADERS = {"content-type": "application/json", "accept": "application/json, text/event-stream"}
+INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {},
+        "clientInfo": {"name": "prueba", "version": "0"},
+    },
+}
 
 
 def _free_port() -> int:
@@ -32,19 +47,24 @@ def _free_port() -> int:
 
 
 @pytest.fixture
+def admin(harness: Any) -> Iterator[psycopg.Connection[dict[str, Any]]]:
+    conn = psycopg.connect(harness.admin_dsn, autocommit=True, row_factory=dict_row)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def _token(admin: psycopg.Connection[dict[str, Any]], org_id: str, agent: str | None = None) -> str:
+    return issue_token(admin, UUID(org_id), agent or f"agente-{uuid4().hex[:8]}").token
+
+
+@pytest.fixture
 def server(harness: Any) -> Iterator[str]:
     port = _free_port()
-    settings = Settings(
-        database_url=harness.agent_dsn,
-        token_sha256=token_digest(TOKEN),
-        agent="arquiagent-qa",
-        host="127.0.0.1",
-        port=port,
-    )
-    config = uvicorn.Config(
-        build_http_app(settings), host="127.0.0.1", port=port, log_level="warning"
-    )
-    srv = uvicorn.Server(config)
+    settings = Settings(database_url=harness.agent_dsn, host="127.0.0.1", port=port)
+    app = build_http_app(settings, limiter=FailureLimiter())  # contador propio por prueba
+    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=srv.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10
@@ -78,42 +98,54 @@ def _json_from_sse(text: str) -> dict[str, Any]:
     return json.loads(text)  # type: ignore[no-any-return]
 
 
+def _bearer(token: str) -> dict[str, str]:
+    return {"authorization": f"Bearer {token}"}
+
+
+def _session(server: str, token: str) -> dict[str, str]:
+    status, headers, text = _post(server, INIT, _bearer(token))
+    assert status == 200, text
+    assert _json_from_sse(text)["result"]["serverInfo"]["name"] == "arquiagent-mcp"
+    session = {"mcp-session-id": headers["mcp-session-id"], **_bearer(token)}
+    status, _, _ = _post(server, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
+    assert status in (200, 202)
+    return session
+
+
 def test_requests_without_or_with_wrong_token_get_401(server: str) -> None:
-    body = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
-    assert _post(server, body, {})[0] == 401
-    assert _post(server, body, {"authorization": "Bearer otro-token"})[0] == 401
+    assert _post(server, INIT, {})[0] == 401
+    assert _post(server, INIT, {"authorization": "Bearer otro-token"})[0] == 401
+    forged = f"aqm_{uuid4().hex}_{'A' * 43}"
+    assert _post(server, INIT, _bearer(forged))[0] == 401
+
+
+def test_expired_revoked_or_foreign_tokens_get_401(
+    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+) -> None:
+    revoked = issue_token(admin, UUID(harness.own.org_id), f"agente-{uuid4().hex[:8]}")
+    revoke_token(admin, revoked.token_id)
+    expired = issue_token(admin, UUID(harness.own.org_id), f"agente-{uuid4().hex[:8]}")
+    admin.execute(
+        "update private.agent_token set created_at = now() - interval '91 days', "
+        "expires_at = now() - interval '1 day' where id = %s",
+        (expired.token_id,),
+    )
+    foreign = _token(admin, harness.other.org_id)
+    for token in (revoked.token, expired.token, foreign):
+        assert _post(server, INIT, _bearer(token))[0] == 401
 
 
 def test_valid_token_lists_tools_and_calls_one_against_the_database(
-    server: str, harness: Any
+    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
 ) -> None:
-    auth = {"authorization": f"Bearer {TOKEN}"}
-    status, headers, text = _post(
-        server,
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": {"name": "prueba", "version": "0"},
-            },
-        },
-        auth,
-    )
-    assert status == 200
-    session = {"mcp-session-id": headers["mcp-session-id"], **auth}
-    assert _json_from_sse(text)["result"]["serverInfo"]["name"] == "arquiagent-mcp"
+    agent = f"agente-{uuid4().hex[:8]}"
+    session = _session(server, _token(admin, harness.own.org_id, agent))
 
-    status, _, _ = _post(server, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
-    assert status in (200, 202)
-
-    status, _, text = _post(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session)
+    _, _, text = _post(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session)
     names = {t["name"] for t in _json_from_sse(text)["result"]["tools"]}
     assert "proposal.create" in names and "revision.approve" not in names
 
-    status, _, text = _post(
+    _, _, text = _post(
         server,
         {
             "jsonrpc": "2.0",
@@ -126,27 +158,17 @@ def test_valid_token_lists_tools_and_calls_one_against_the_database(
     result = _json_from_sse(text)["result"]
     assert result.get("isError") is not True
     assert harness.own.project_id in json.dumps(result)
+    # La identidad del token (no una variable de entorno) queda en la auditoría.
+    rows = admin.execute(
+        "select tool, result_summary from agent_action_log where agent = %s", (agent,)
+    ).fetchall()
+    assert rows == [{"tool": "project.get", "result_summary": "ok"}]
 
 
 def test_decision_tool_over_http_is_refused_and_changes_nothing(
-    server: str, harness: Any, admin_conn: Any
+    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
 ) -> None:
-    auth = {"authorization": f"Bearer {TOKEN}"}
-    _, headers, _ = _post(
-        server,
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": {"name": "prueba", "version": "0"},
-            },
-        },
-        auth,
-    )
-    session = {"mcp-session-id": headers["mcp-session-id"], **auth}
+    session = _session(server, _token(admin, harness.own.org_id))
     _, _, text = _post(
         server,
         {
@@ -162,7 +184,27 @@ def test_decision_tool_over_http_is_refused_and_changes_nothing(
     )
     payload = _json_from_sse(text)
     assert "error" in payload or payload.get("result", {}).get("isError") is True
-    row = admin_conn.execute(
+    row = admin.execute(
         "select status from revision where id = %s", (harness.own.revision_id,)
     ).fetchone()
     assert row is not None and row["status"] != "approved"
+
+
+def test_ten_failures_block_the_ip_even_for_a_valid_token(
+    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+) -> None:
+    valid = _token(admin, harness.own.org_id)
+    for _ in range(10):
+        assert _post(server, INIT, _bearer(f"aqm_{uuid4().hex}_{'B' * 43}"))[0] == 401
+    status, headers, _ = _post(server, INIT, _bearer(valid))
+    assert status == 429
+    assert int(headers["retry-after"]) > 800
+
+
+def test_session_is_bound_to_the_token_that_created_it(
+    server: str, harness: Any, admin: psycopg.Connection[dict[str, Any]]
+) -> None:
+    session = _session(server, _token(admin, harness.own.org_id))
+    intruder = {**session, **_bearer(_token(admin, harness.own.org_id))}
+    status, _, _ = _post(server, {"jsonrpc": "2.0", "id": 9, "method": "tools/list"}, intruder)
+    assert status == 404  # el SDK responde como si la sesión no existiera

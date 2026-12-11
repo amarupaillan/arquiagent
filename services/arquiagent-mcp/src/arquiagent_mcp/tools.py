@@ -5,17 +5,21 @@ Cada herramienta tiene: argumentos validados con Pydantic (extra prohibido), un 
 aprueban, no aceptan, no publican y no hacen UPDATE ni DELETE: los permisos de `agent_role` lo
 impiden aunque alguien agregue una herramienta por error (ver tests/test_authz_boundary.py).
 
-Herramientas de A12 sin implementar todavía (dependen de otros paquetes): `revision.diff` y
-`plan.validate` (plan-core es TypeScript), `cad.export` (no permitido a agentes por la política
-de jobs), `render.*` (W27), `delivery.publish` y `revision.approve`, `proposal.accept`, que no
-existen a propósito.
+Herramientas de A12 sin implementar todavía: `revision.diff` y `plan.validate` esperan el puente
+CLI de plan-core (W31, D38) y `render.*` espera a W27. `cad.export` y `render.dispatch_batch` no
+se exponen a agentes (D38). `revision.approve`, `proposal.accept` y `delivery.publish` no existen a
+propósito. Inventario completo: `policy.A12_INVENTORY`.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import stat
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID
 
@@ -31,10 +35,12 @@ from pydantic import (
     model_validator,
 )
 
-from arquiagent_mcp.policy import AGENT_ASSET_LICENSES, Effect
+from arquiagent_mcp.policy import AGENT_ASSET_LICENSES, PROJECT_SETTINGS_WHITELIST, Effect
 
 MAX_JSON_BYTES = 64_000
 MAX_OPS = 500
+MAX_ASSET_BYTES = 50 * 1024 * 1024  # D35: máximo 50 MB por archivo
+_HASH_CHUNK = 1024 * 1024
 
 
 class DomainRejected(Exception):
@@ -43,6 +49,12 @@ class DomainRejected(Exception):
 
 class _Args(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+def _no_control_chars(value: str | None) -> str | None:
+    if value is not None and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError("la clave de idempotencia no admite caracteres de control")
+    return value
 
 
 class ProjectListArgs(_Args):
@@ -64,12 +76,16 @@ class CostSummaryArgs(_Args):
 class ProposalCreateArgs(_Args):
     project_id: UUID
     revision_id: UUID
+    # D38: obligatoria. Si la respuesta se pierde, reintentar con la misma clave no duplica.
+    idem_key: str = Field(min_length=1, max_length=128)
     intent_id: UUID | None = None
     ops: list[dict[str, Any]] = Field(max_length=MAX_OPS)
     reading: str | None = Field(default=None, max_length=500)
     confidence: float | None = Field(default=None, ge=0, le=1)
     model: str | None = Field(default=None, max_length=100)
     latency_ms: int | None = Field(default=None, ge=0)
+
+    _idem_key_plain = field_validator("idem_key")(_no_control_chars)
 
     @field_validator("ops")
     @classmethod
@@ -90,6 +106,9 @@ class QuestionAskArgs(_Args):
     revision_id: UUID
     text: str = Field(min_length=1, max_length=500)
     options: list[str] = Field(default_factory=list, max_length=6)
+    idem_key: str | None = Field(default=None, min_length=1, max_length=128)
+
+    _idem_key_plain = field_validator("idem_key")(_no_control_chars)
 
     @field_validator("options")
     @classmethod
@@ -145,7 +164,11 @@ class AssetSearchArgs(_Args):
 
 
 class AssetRegisterArgs(_Args):
-    """Registra un asset como provisional. La licencia debe estar en lista cerrada."""
+    """Registra un asset provisional con licencia de lista cerrada.
+
+    D39: no recibe `sha256` ni `provisional`. El servidor calcula el hash del archivo ya dejado en
+    el área de assets y la licencia queda provisional hasta que una persona la confirma.
+    """
 
     kind: Literal["texture", "hdri", "model", "datasheet", "photo"]
     name: str = Field(min_length=1, max_length=200)
@@ -153,7 +176,6 @@ class AssetRegisterArgs(_Args):
     license: Literal["CC0", "CC-BY-4.0", "manufacturer"]
     attribution: str | None = Field(default=None, max_length=300)
     storage_path: str = Field(min_length=1, max_length=500)
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     meta: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -168,6 +190,7 @@ class Ctx:
     conn: Connection[dict[str, Any]]
     org_id: UUID
     agent: str
+    asset_dir: Path | None = None
 
 
 Handler = Callable[[Ctx, Any], dict[str, Any]]
@@ -219,14 +242,32 @@ def project_list(ctx: Ctx, args: ProjectListArgs) -> dict[str, Any]:
 
 
 def project_get(ctx: Ctx, args: ProjectGetArgs) -> dict[str, Any]:
-    # Sin client_name ni address: datos de cliente no se entregan a agentes (migración W17).
+    # D36: sin client_name ni address (agent_role no puede leerlos) y settings por lista blanca.
     row = _one(
         ctx,
         "select id, name, phase, settings, created_at from project where id = %s",
         (args.project_id,),
         "el proyecto",
     )
-    return {"project": _row(row)}
+    project = _row(row)
+    project["settings"] = technical_settings(project.get("settings"))
+    return {"project": project}
+
+
+def technical_settings(raw: Any) -> dict[str, Any]:
+    """D36: solo las claves técnicas de `PROJECT_SETTINGS_WHITELIST`; el resto no sale."""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for key, allowed in PROJECT_SETTINGS_WHITELIST.items():
+        if key not in raw:
+            continue
+        value = raw[key]
+        if allowed is None:
+            out[key] = value
+        elif isinstance(value, dict):
+            out[key] = {k: v for k, v in value.items() if k in allowed}
+    return out
 
 
 def revision_get(ctx: Ctx, args: RevisionGetArgs) -> dict[str, Any]:
@@ -262,10 +303,11 @@ def catalog_search(ctx: Ctx, args: CatalogSearchArgs) -> dict[str, Any]:
 
 
 def catalog_get(ctx: Ctx, args: CatalogGetArgs) -> dict[str, Any]:
+    # D36: sin price (costo interno) ni confirmed_by; agent_role tampoco puede leerlos.
     row = _one(
         ctx,
-        "select id, category, brand, model, sku, dims_mm, requirements, price, source_url, status "
-        "from catalog_item where id = %s",
+        "select id, category, brand, model, sku, dims_mm, requirements, datasheet_asset_id, "
+        "model_asset_id, source_url, status from catalog_item where id = %s",
         (args.catalog_item_id,),
         "el ítem de catálogo",
     )
@@ -301,8 +343,9 @@ def proposal_create(ctx: Ctx, args: ProposalCreateArgs) -> dict[str, Any]:
     _check_json_size(args.ops, "ops")
     row = ctx.conn.execute(
         "insert into proposal (org_id, project_id, revision_id, intent_id, source, ops, reading, "
-        "confidence, model, latency_ms) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id, status",
+        "confidence, model, latency_ms, idem_key) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+        "on conflict (org_id, idem_key) do nothing returning id, status",
         (
             ctx.org_id,
             args.project_id,
@@ -314,18 +357,21 @@ def proposal_create(ctx: Ctx, args: ProposalCreateArgs) -> dict[str, Any]:
             args.confidence,
             args.model,
             args.latency_ms,
+            args.idem_key,
         ),
     ).fetchone()
-    assert row is not None
-    return _row(row)
+    if row is None:
+        return _existing_proposal(ctx, args.idem_key, args.project_id, args.revision_id, False)
+    return {**_row(row), "duplicate": False}
 
 
 def question_ask(ctx: Ctx, args: QuestionAskArgs) -> dict[str, Any]:
     _revision_in_project(ctx, args.revision_id, args.project_id)
     question = {"text": args.text, "options": args.options}
     row = ctx.conn.execute(
-        "insert into proposal (org_id, project_id, revision_id, source, ops, question) "
-        "values (%s, %s, %s, %s, %s, %s) returning id, status",
+        "insert into proposal (org_id, project_id, revision_id, source, ops, question, idem_key) "
+        "values (%s, %s, %s, %s, %s, %s, %s) "
+        "on conflict (org_id, idem_key) do nothing returning id, status",
         (
             ctx.org_id,
             args.project_id,
@@ -333,10 +379,38 @@ def question_ask(ctx: Ctx, args: QuestionAskArgs) -> dict[str, Any]:
             f"agent:{ctx.agent}",
             Jsonb([]),
             Jsonb(question),
+            args.idem_key,
         ),
     ).fetchone()
-    assert row is not None
-    return _row(row)
+    if row is None:
+        assert args.idem_key is not None  # sin clave no hay conflicto posible
+        return _existing_proposal(ctx, args.idem_key, args.project_id, args.revision_id, True)
+    return {**_row(row), "duplicate": False}
+
+
+def _existing_proposal(
+    ctx: Ctx, idem_key: str, project_id: UUID, revision_id: UUID, is_question: bool
+) -> dict[str, Any]:
+    """Reintento con una clave ya usada en la organización: vale solo si es la misma petición.
+
+    La restricción es UNIQUE (org_id, idem_key): una clave de otra organización nunca choca ni se
+    revela.
+    """
+    existing = _one(
+        ctx,
+        "select id, status, project_id, revision_id, question from proposal "
+        "where org_id = %s and idem_key = %s",
+        (ctx.org_id, idem_key),
+        "la propuesta con esa clave",
+    )
+    same = (
+        str(existing["project_id"]) == str(project_id)
+        and str(existing["revision_id"]) == str(revision_id)
+        and (existing["question"] is not None) == is_question
+    )
+    if not same:
+        raise DomainRejected("la clave de idempotencia ya se usó para otra propuesta")
+    return {"id": str(existing["id"]), "status": existing["status"], "duplicate": True}
 
 
 # ── Catálogo y assets (borrador / provisional) ──────────────
@@ -372,15 +446,15 @@ def _check_org_path(ctx: Ctx, path: str, label: str) -> None:
     """
     prefix = f"{ctx.org_id}/"
     if not path.startswith(prefix) or ".." in path or "\\" in path:
-        raise DomainRejected("storage_path debe empezar por la organización del agente")
+        raise DomainRejected(f"{label} debe empezar por la organización del agente")
     parts = path[len(prefix) :].split("/")
     if len(parts) != 2 or not parts[1]:
-        raise DomainRejected("storage_path debe tener la forma <organización>/<proyecto>/<archivo>")
+        raise DomainRejected(f"{label} debe tener la forma <organización>/<proyecto>/<archivo>")
     try:
         project_id = UUID(parts[0])
     except ValueError as exc:
-        raise DomainRejected("el segmento de proyecto de storage_path no es un UUID") from exc
-    _one(ctx, "select id from project where id = %s", (project_id,), "el proyecto de storage_path")
+        raise DomainRejected(f"el segmento de proyecto de {label} no es un UUID") from exc
+    _one(ctx, "select id from project where id = %s", (project_id,), f"el proyecto de {label}")
 
 
 def asset_register(ctx: Ctx, args: AssetRegisterArgs) -> dict[str, Any]:
@@ -388,6 +462,7 @@ def asset_register(ctx: Ctx, args: AssetRegisterArgs) -> dict[str, Any]:
         raise DomainRejected("licencia fuera de la lista permitida")
     _check_json_size(args.meta, "meta")
     _check_org_path(ctx, args.storage_path, "storage_path")
+    digest = _staged_file_sha256(ctx, args.storage_path)
     row = ctx.conn.execute(
         "insert into asset (org_id, kind, name, source_url, license, attribution, storage_path, "
         "sha256, meta, provisional, fetched_at) "
@@ -400,12 +475,52 @@ def asset_register(ctx: Ctx, args: AssetRegisterArgs) -> dict[str, Any]:
             args.license,
             args.attribution,
             args.storage_path,
-            args.sha256,
+            digest,
             Jsonb(args.meta),
         ),
     ).fetchone()
     assert row is not None
-    return _row(row)
+    return {**_row(row), "sha256": digest}
+
+
+def _staged_file_sha256(ctx: Ctx, storage_path: str) -> str:
+    """D39: SHA-256 calculado aquí, leyendo el archivo dejado en el área de assets.
+
+    El archivo debe quedar dentro de `<ARQUIAGENT_MCP_ASSET_DIR>/<organización del agente>/`
+    después de resolver enlaces, ser un archivo regular y pesar a lo más 50 MB (D35).
+    """
+    if ctx.asset_dir is None:
+        raise DomainRejected(
+            "asset.register no está habilitado: falta ARQUIAGENT_MCP_ASSET_DIR en el servidor"
+        )
+    base = ctx.asset_dir.resolve()
+    org_root = base / str(ctx.org_id)
+    try:
+        resolved = (base / storage_path).resolve(strict=True)
+    except (FileNotFoundError, NotADirectoryError):
+        raise DomainRejected("el archivo no existe en el área de assets") from None
+    except OSError:
+        raise DomainRejected("el archivo no se puede leer en el área de assets") from None
+    if not resolved.is_relative_to(org_root):
+        raise DomainRejected("el archivo queda fuera del área de la organización")
+    try:
+        fd = os.open(resolved, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        raise DomainRejected("el archivo no se puede leer en el área de assets") from None
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise DomainRejected("la ruta no es un archivo regular")
+        if info.st_size > MAX_ASSET_BYTES:
+            raise DomainRejected("el archivo supera 50 MB (D35)")
+        digest = hashlib.sha256()
+        read = 0
+        while chunk := handle.read(_HASH_CHUNK):
+            read += len(chunk)
+            if read > MAX_ASSET_BYTES:  # creció mientras se leía
+                raise DomainRejected("el archivo supera 50 MB (D35)")
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 # ── Trabajos para workers ───────────────────────────────────
@@ -509,7 +624,8 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         "proposal.create",
         Effect.PROPOSE,
-        "Crea una propuesta pendiente sobre una revisión. Nunca la acepta.",
+        "Crea una propuesta pendiente sobre una revisión. Nunca la acepta. `idem_key` es "
+        "obligatoria: reintentar con la misma clave devuelve la misma propuesta.",
         ProposalCreateArgs,
         proposal_create,
     ),
@@ -530,7 +646,9 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         "asset.register",
         Effect.PROPOSE,
-        "Registra un asset provisional con licencia de lista cerrada.",
+        "Registra como provisional un archivo ya dejado en el área de assets "
+        "(<organización>/<proyecto>/<archivo>). El servidor calcula su SHA-256; la licencia "
+        "queda provisional hasta que una persona la confirma.",
         AssetRegisterArgs,
         asset_register,
     ),

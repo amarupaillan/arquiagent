@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
+from uuid import uuid4
 
-from arquiagent_mcp.auth import BearerAuth, token_digest
+from arquiagent_mcp.auth import AgentIdentity, TokenAuth
 from arquiagent_mcp.config import Settings
 from arquiagent_mcp.server import build_http_app, build_mcp
 from arquiagent_mcp.service import AgentService
 from arquiagent_mcp.tools import TOOLS
+
+IDENT = AgentIdentity(token_id=uuid4(), agent="arquiagent-qa", org_id=uuid4())
 
 
 class _StubConn:
@@ -27,36 +30,40 @@ class _StubConn:
 
 
 def _mcp() -> Any:
-    return build_mcp(AgentService(agent="arquiagent-qa", connect=lambda: _StubConn()))  # type: ignore[arg-type,return-value]
+    service = AgentService(connect=lambda: _StubConn())  # type: ignore[arg-type,return-value]
+    return build_mcp(service, identity_of=lambda _ctx: IDENT)
 
 
 def test_every_tool_schema_exposes_exactly_the_model_fields() -> None:
-    """El esquema MCP es plano (sin envoltorio `args`) y lista los campos del modelo, ni uno más."""
+    """El esquema MCP es plano (sin envoltorio `args`) y lista los campos del modelo, ni uno más.
+
+    El contexto MCP (de donde sale la identidad del agente) no aparece en el esquema.
+    """
     tools = {t.name: t for t in asyncio.run(_mcp().list_tools())}
     assert set(tools) == {t.name for t in TOOLS}
     for spec in TOOLS:
         props = set(tools[spec.name].input_schema.get("properties", {}))
         assert props == set(spec.args.model_fields), spec.name
-        assert "args" not in props, spec.name
+        assert "args" not in props and "mcp_context" not in props, spec.name
 
 
-def test_proposal_schema_has_ops_and_no_decision_fields() -> None:
+def test_proposal_schema_requires_an_idempotency_key_and_has_no_decision_fields() -> None:
     tool = {t.name: t for t in asyncio.run(_mcp().list_tools())}["proposal.create"]
     props = set(tool.input_schema["properties"])
-    assert {"project_id", "revision_id", "ops"} <= props
+    assert {"project_id", "revision_id", "ops", "idem_key"} <= props
+    assert "idem_key" in tool.input_schema["required"]
     assert not props & {"status", "decided_by", "decided_at", "final_ops"}
 
 
-def test_http_app_is_wrapped_by_bearer_auth_and_answers_401() -> None:
-    settings = Settings(
-        database_url="postgres://unused",
-        token_sha256=token_digest("token-de-prueba"),
-        agent="arquiagent-qa",
-        host="127.0.0.1",
-        port=8787,
-    )
+def test_asset_schema_has_no_hash_nor_provisional() -> None:
+    tool = {t.name: t for t in asyncio.run(_mcp().list_tools())}["asset.register"]
+    assert not set(tool.input_schema["properties"]) & {"sha256", "provisional"}
+
+
+def test_http_app_is_wrapped_by_token_auth_and_answers_401() -> None:
+    settings = Settings(database_url="postgres://unused", host="127.0.0.1", port=8787)
     app: Any = build_http_app(settings)
-    assert isinstance(app, BearerAuth)
+    assert isinstance(app, TokenAuth)
     sent: list[dict[str, Any]] = []
 
     async def receive() -> dict[str, Any]:
@@ -65,6 +72,6 @@ def test_http_app_is_wrapped_by_bearer_auth_and_answers_401() -> None:
     async def send(message: Any) -> None:
         sent.append(message)
 
-    scope = {"type": "http", "method": "POST", "path": "/mcp", "headers": []}
+    scope = {"type": "http", "method": "POST", "path": "/mcp", "headers": [], "client": ("x", 1)}
     asyncio.run(app(scope, receive, send))
     assert sent[0]["status"] == 401

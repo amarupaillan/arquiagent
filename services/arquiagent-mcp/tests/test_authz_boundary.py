@@ -10,12 +10,16 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from arquiagent_mcp.auth import AgentIdentity
 from arquiagent_mcp.policy import forbidden_segments
 from arquiagent_mcp.server import build_mcp
 from arquiagent_mcp.service import AgentService, InvalidArguments, ToolRejected, UnknownTool
 from arquiagent_mcp.tools import TOOLS
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_support import _denied
+
+ORG = uuid4()
+IDENT = AgentIdentity(token_id=uuid4(), agent="arquiagent-qa", org_id=ORG)
 
 DECISION_CALLS = [
     "revision.approve",
@@ -24,16 +28,23 @@ DECISION_CALLS = [
     "proposal.edit_and_accept",
     "delivery.publish",
     "catalog.confirm",
+    "asset.confirm",
     "quote.send",
     "email.send",
+    "render.dispatch_batch",
+    "cad.export",
+    "token.issue",
+    "token.revoke",
 ]
 
 
 class _StubConn:
-    """Sustituto sin base: la auditoría de rechazos se escribe aquí y la org es fija."""
+    """Sustituto sin base: la auditoría de rechazos se escribe aquí y la org es la del token."""
 
-    def __init__(self) -> None:
+    def __init__(self, org: Any = ORG) -> None:
         self.statements: list[str] = []
+        self.params: list[Any] = []
+        self._org = org
 
     def __enter__(self) -> _StubConn:
         return self
@@ -43,19 +54,20 @@ class _StubConn:
 
     def execute(self, sql: str, params: Any = None) -> _StubConn:
         self.statements.append(sql)
+        self.params.append(params)
         return self
 
     def fetchone(self) -> dict[str, Any]:
-        return {"org_id": uuid4()}
+        return {"org_id": self._org}
 
 
-def _service() -> AgentService:
-    stub = _StubConn()
-    return AgentService(agent="arquiagent-qa", connect=lambda: stub)  # type: ignore[arg-type,return-value]
+def _service(stub: _StubConn | None = None, tools: tuple[Any, ...] = TOOLS) -> AgentService:
+    conn = stub or _StubConn()
+    return AgentService(connect=lambda: conn, tools=tools)  # type: ignore[arg-type,return-value]
 
 
 def _mcp_tools() -> list[str]:
-    mcp = build_mcp(_service())
+    mcp = build_mcp(_service(), identity_of=lambda _ctx: IDENT)
     return [t.name for t in asyncio.run(mcp.list_tools())]
 
 
@@ -68,17 +80,32 @@ def test_mcp_surface_has_no_decision_tool() -> None:
         assert forbidden_segments(name) == frozenset(), name
 
 
+def test_no_tool_issues_or_revokes_tokens() -> None:
+    """D37: emitir y revocar tokens es del servidor (admin.py), nunca de un agente."""
+    for name in _mcp_tools():
+        assert "token" not in name and "admin" not in name, name
+
+
 @pytest.mark.parametrize("name", DECISION_CALLS)
 def test_decision_tool_does_not_exist_in_service(name: str) -> None:
     with pytest.raises(UnknownTool):
-        _service().call(name, {})
+        _service().call(IDENT, name, {})
 
 
 @pytest.mark.parametrize("name", DECISION_CALLS)
 def test_decision_tool_is_unknown_over_mcp(name: str) -> None:
-    mcp = build_mcp(_service())
+    mcp = build_mcp(_service(), identity_of=lambda _ctx: IDENT)
     with pytest.raises(ToolError):  # herramienta desconocida: nunca ejecuta nada
         asyncio.run(mcp.call_tool(name, {}))
+
+
+def test_tool_call_without_authenticated_agent_is_refused() -> None:
+    """Sin identidad del middleware (fuera de HTTP) no se ejecuta nada ni se toca la base."""
+    stub = _StubConn()
+    mcp = build_mcp(_service(stub))  # identidad desde la petición HTTP: aquí no hay
+    with pytest.raises(ToolError, match="autenticad"):
+        asyncio.run(mcp.call_tool("cost.summary", {}))
+    assert stub.statements == []
 
 
 def test_proposal_cannot_smuggle_a_decision_field() -> None:
@@ -88,44 +115,44 @@ def test_proposal_cannot_smuggle_a_decision_field() -> None:
         "project_id": str(uuid4()),
         "revision_id": str(uuid4()),
         "ops": [],
+        "idem_key": "k-1",
     }
     for smuggled in ("status", "decided_by", "decided_at", "final_ops", "resulting_revision_id"):
         with pytest.raises(InvalidArguments):
-            svc.call("proposal.create", {**base, smuggled: "accepted"})
+            svc.call(IDENT, "proposal.create", {**base, smuggled: "accepted"})
 
 
-def test_asset_cannot_be_declared_confirmed() -> None:
-    """`provisional` no es argumento: el agente no puede registrar un asset como confirmado."""
-    with pytest.raises(InvalidArguments):
-        _service().call(
-            "asset.register",
-            {
-                "kind": "texture",
-                "name": "x",
-                "source_url": "https://polyhaven.com/a/x",
-                "license": "CC0",
-                "storage_path": "org/x.png",
-                "sha256": "0" * 64,
-                "provisional": False,
-            },
-        )
+def test_asset_cannot_be_declared_confirmed_nor_carry_a_hash() -> None:
+    """`provisional` y `sha256` no son argumentos: el servidor fija ambos (D39)."""
+    base = {
+        "kind": "texture",
+        "name": "x",
+        "source_url": "https://polyhaven.com/a/x",
+        "license": "CC0",
+        "storage_path": "org/x.png",
+    }
+    for smuggled in ({"provisional": False}, {"sha256": "0" * 64}):
+        with pytest.raises(InvalidArguments):
+            _service().call(IDENT, "asset.register", {**base, **smuggled})
 
 
 def test_catalog_draft_cannot_carry_price_or_confirmation() -> None:
     with pytest.raises(InvalidArguments):
         _service().call(
+            IDENT,
             "catalog.draft_create",
             {"category": "horno", "price": {"amount": 1, "currency": "CLP"}},
         )
     with pytest.raises(InvalidArguments):
         _service().call(
+            IDENT,
             "catalog.draft_create",
             {"category": "horno", "status": "confirmed", "confirmed_by": str(uuid4())},
         )
 
 
 def test_mcp_error_text_for_rejected_call_is_a_tool_error() -> None:
-    mcp = build_mcp(_service())
+    mcp = build_mcp(_service(), identity_of=lambda _ctx: IDENT)
     with pytest.raises(ToolError):
         asyncio.run(mcp.call_tool("proposal.create", {"project_id": "no-uuid"}))
 
@@ -205,60 +232,49 @@ def test_agent_role_cannot_bypass_rls_into_another_org(
     assert rows == []
 
 
-def test_agent_role_cannot_enqueue_render_dispatch(
+def test_agent_role_cannot_enqueue_render_dispatch_nor_cad_export(
     agent_conn: psycopg.Connection[dict[str, Any]], harness: Any
 ) -> None:
-    # La política RLS de INSERT rechaza el tipo; PostgreSQL lo reporta como 42501.
-    _denied(
-        agent_conn,
-        "insert into job (org_id, project_id, type, payload) "
-        "values (%s, %s, 'render.dispatch', '{}')",
-        (harness.own.org_id, harness.own.project_id),
-    )
+    # La política RLS de INSERT rechaza el tipo; PostgreSQL lo reporta como 42501 (D38).
+    for job_type in ("render.dispatch", "cad.export"):
+        _denied(
+            agent_conn,
+            "insert into job (org_id, project_id, type, payload) values (%s, %s, %s, '{}')",
+            (harness.own.org_id, harness.own.project_id, job_type),
+        )
 
 
-class _RecordingConn(_StubConn):
-    def __init__(self) -> None:
-        super().__init__()
-        self.params: list[Any] = []
-
-    def execute(self, sql: str, params: Any = None) -> _RecordingConn:
-        self.statements.append(sql)
-        self.params.append(params)
-        return self
-
-
-def _recording_service(spec_tools: tuple[Any, ...] = ()) -> tuple[AgentService, _RecordingConn]:
-    stub = _RecordingConn()
-    svc = AgentService(agent="arquiagent-qa", connect=lambda: stub, tools=spec_tools or TOOLS)  # type: ignore[arg-type,return-value]
-    return svc, stub
-
-
-def _audit_summaries(stub: _RecordingConn) -> list[str]:
+def _audit_summaries(stub: _StubConn) -> list[str]:
     return [
         p[-1] for s, p in zip(stub.statements, stub.params, strict=True) if "agent_action_log" in s
     ]
 
 
 def test_nul_byte_is_rejected_and_audit_row_has_no_nul() -> None:
-    svc, stub = _recording_service()
+    stub = _StubConn()
     with pytest.raises(InvalidArguments):
-        svc.call("catalog.search", {"query": "ho\x00rno"})
+        _service(stub).call(IDENT, "catalog.search", {"query": "ho\x00rno"})
     assert _audit_summaries(stub) == ["rejected: invalid arguments"]
     assert all("\x00" not in str(p) for p in stub.params)
 
 
 def test_deep_nesting_is_rejected_before_reaching_the_database() -> None:
-    svc, stub = _recording_service()
+    stub = _StubConn()
     deep: Any = {}
     node = deep
     for _ in range(100):
         node["x"] = {}
         node = node["x"]
     with pytest.raises(InvalidArguments):
-        svc.call(
+        _service(stub).call(
+            IDENT,
             "proposal.create",
-            {"project_id": str(uuid4()), "revision_id": str(uuid4()), "ops": [deep]},
+            {
+                "project_id": str(uuid4()),
+                "revision_id": str(uuid4()),
+                "ops": [deep],
+                "idem_key": "k-1",
+            },
         )
     assert _audit_summaries(stub) == ["rejected: invalid arguments"]
 
@@ -271,20 +287,22 @@ def test_unexpected_exception_is_audited_and_hidden_from_agent() -> None:
         raise RuntimeError("DSN postgres://secreto@host/db")
 
     spec = ToolSpec("cost.summary", Effect.READ, "x", CostSummaryArgs, boom)
-    svc, stub = _recording_service((spec,))
+    stub = _StubConn()
     with pytest.raises(ToolRejected) as info:
-        svc.call("cost.summary", {})
+        _service(stub, (spec,)).call(IDENT, "cost.summary", {})
     assert "secreto" not in str(info.value)
     assert _audit_summaries(stub) == ["error: internal"]
 
 
-class _NoOrgConn(_StubConn):
-    def fetchone(self) -> dict[str, Any]:
-        return {"org_id": None}
-
-
 def test_unbound_login_is_refused_with_its_own_message() -> None:
     """Sin organización no hay org_id para auditar: se rechaza y se dice por qué."""
-    svc = AgentService(agent="arquiagent-qa", connect=lambda: _NoOrgConn())  # type: ignore[arg-type,return-value]
-    with pytest.raises(ToolRejected, match="organización"):
-        svc.call("cost.summary", {})
+    with pytest.raises(ToolRejected, match="organización asignada"):
+        _service(_StubConn(org=None)).call(IDENT, "cost.summary", {})
+
+
+def test_token_org_must_match_the_server_login() -> None:
+    """El token es de otra organización que el login de base: se rechaza sin ejecutar."""
+    stub = _StubConn(org=uuid4())
+    with pytest.raises(ToolRejected, match="otra organización"):
+        _service(stub).call(IDENT, "cost.summary", {})
+    assert not any("cost_ledger" in s for s in stub.statements)

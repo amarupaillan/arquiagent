@@ -11,6 +11,7 @@ from arquiagent_mcp.policy import (
     AGENT_ASSET_LICENSES,
     AGENT_JOB_TYPES,
     FORBIDDEN_NAME_SEGMENTS,
+    FORBIDDEN_TOOLS,
     forbidden_segments,
 )
 from arquiagent_mcp.tools import TOOLS
@@ -62,6 +63,7 @@ def test_job_types_match_agent_job_policy_in_migration() -> None:
     allowed = tuple(re.findall(r"'([^']+)'", match.group(1)))
     assert set(AGENT_JOB_TYPES) == set(allowed)
     assert "render.dispatch" not in AGENT_JOB_TYPES
+    assert "cad.export" not in AGENT_JOB_TYPES
 
 
 def test_asset_licenses_match_agent_asset_policy_in_migration() -> None:
@@ -86,44 +88,49 @@ def test_sql_in_package_is_insert_or_select_only() -> None:
     assert checked >= 10  # el escaneo sí encuentra el SQL real
 
 
+def _a12_tools() -> set[str]:
+    """Herramientas de la tabla de docs/PLAN.md A12 (primera columna)."""
+    plan = (REPO / "docs" / "PLAN.md").read_text("utf-8")
+    section = plan[plan.index("## A12") : plan.index("## A13")]
+    names: set[str] = set()
+    for line in section.splitlines():
+        if line.startswith("| `"):
+            first_cell = line.split("|")[1]
+            names.update(re.findall(r"`([a-z_]+\.[a-z_]+)`", first_cell))
+    return names
+
+
 def test_inventory_covers_every_a12_row_exactly_once() -> None:
-    """docs/PLAN.md A12 tiene 21 herramientas; el inventario las clasifica todas."""
-    a12 = [
-        "project.list",
-        "project.get",
-        "revision.get",
-        "revision.diff",
-        "plan.validate",
-        "proposal.create",
-        "question.ask",
-        "catalog.search",
-        "catalog.get",
-        "catalog.draft_upsert",
-        "asset.search",
-        "asset.register",
-        "scene.generate",
-        "scene.preview",
-        "cad.import",
-        "cad.export",
-        "render.estimate",
-        "render.enqueue",
-        "render.dispatch_batch",
-        "render.status",
-        "cost.summary",
-    ]  # noqa: E501
-    assert len(a12) == 21
-    assert set(A12_INVENTORY) == set(a12)
+    """El inventario clasifica exactamente las herramientas de la tabla A12 (D38)."""
+    a12 = _a12_tools()
+    assert len(a12) == 19
+    assert set(A12_INVENTORY) == a12
 
 
 def test_inventory_status_matches_registry() -> None:
     registered = {t.name for t in TOOLS}
     for name, (status, detail) in A12_INVENTORY.items():
-        if status in ("implemented", "renamed"):
-            assert detail in registered, name
+        if status == "implemented":
+            assert detail == name and name in registered, name
         else:
             assert status == "blocked" and detail, name
-            assert detail not in registered, name
-    blocked_in_registry = {
-        n for n, (st, _) in A12_INVENTORY.items() if st == "blocked"
-    } & registered
-    assert blocked_in_registry == set()
+            assert name not in registered, name
+    implemented = {n for n, (st, _) in A12_INVENTORY.items() if st == "implemented"}
+    assert implemented == registered
+
+
+def test_plan_core_tools_wait_for_the_cli_bridge() -> None:
+    """D38 + D27: revision.diff y plan.validate esperan el puente CLI de plan-core (PR #17)."""
+    for name in ("revision.diff", "plan.validate"):
+        status, reason = A12_INVENTORY[name]
+        assert status == "blocked"
+        assert reason == "espera el puente CLI de plan-core (W31, PR #17)"
+
+
+def test_forbidden_tools_are_never_exposed() -> None:
+    """D38: cad.export y render.dispatch_batch los lanza una persona; A12 no los ofrece."""
+    registered = {t.name for t in TOOLS}
+    assert set(FORBIDDEN_TOOLS) == {"cad.export", "render.dispatch_batch"}
+    assert not set(FORBIDDEN_TOOLS) & (registered | set(A12_INVENTORY))
+    for decision in ("revision.approve", "proposal.accept", "delivery.publish"):
+        assert decision not in registered and decision not in A12_INVENTORY

@@ -32,6 +32,13 @@ DENIED_READS = [
     "select address from project",
     "select provider from cost_ledger",
     "select ref from cost_ledger",
+    "select created_by from project",
+    "select decided_by from proposal",
+    "select price from catalog_item",
+    "select confirmed_by from catalog_item",
+    "select * from catalog_item",
+    "select token_sha256 from private.agent_token",
+    "select id, agent from private.agent_token",
 ]
 
 ALLOWED_READS = [
@@ -42,7 +49,9 @@ ALLOWED_READS = [
     "select usd, source, at from cost_ledger",
     "select id, doc, ops from revision",
     "select id, kind, name, license, provisional from asset",
-    "select id, category, status from catalog_item",
+    "select id, category, brand, model, sku, dims_mm, requirements, source_url, status "
+    "from catalog_item",
+    "select id, idem_key from proposal",
 ]
 
 
@@ -68,6 +77,17 @@ def test_agent_cannot_insert_confirmed_catalog_item(
         agent_conn,
         "insert into catalog_item (org_id, category, status) values (%s, 'horno', 'confirmed')",
         (harness.own.org_id,),
+    )
+
+
+def test_agent_cannot_insert_a_catalog_price(
+    agent_conn: psycopg.Connection[dict[str, Any]], harness: Any
+) -> None:
+    """D36: el precio es costo interno; el agente no lo lee ni lo escribe."""
+    _denied(
+        agent_conn,
+        "insert into catalog_item (org_id, category, price) values (%s, 'horno', %s)",
+        (harness.own.org_id, '{"amount": 1, "currency": "CLP"}'),
     )
 
 
