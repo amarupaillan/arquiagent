@@ -32,6 +32,7 @@ El agente lee el documento de la revisión y campos técnicos del proyecto, solo
 - `catalog_item`: todo menos `price` (costo de proveedor) y `confirmed_by`. Tampoco puede insertar `price`.
 - `cost_ledger`: solo `usd`, fuente y fecha, para el total mensual de `cost.summary`; sin `provider` ni `ref`.
 - Sin lectura de `org`, `stroke`, `source_allowlist`, `agent_task`, `agent_action_log`, `render_batch` ni `render_job`.
+- D48 precisa D36: "costos internos" son precios de costo y márgenes de equipos y cotizaciones, y el agente nunca los lee. `project.name` (etiqueta del proyecto) y `cost.summary` (gasto mensual agregado de la plataforma por fuente, sin proveedor ni referencia) sí se leen.
 
 Migración: `supabase/migrations/20261211130000_agent_role_least_privilege.sql`.
 
@@ -41,8 +42,8 @@ Migración: `supabase/migrations/20261211130000_agent_role_least_privilege.sql`.
 - **Verificación**: el middleware `TokenAuth` llama a `private.agent_token_check`, que compara el hash en tiempo constante. `agent_role` no puede leer la tabla; solo ejecuta esa función.
 - **Identidad**: el token define agente y organización. La organización debe ser la del login de base del servidor (vínculo de W09); si no, 401. Cada llamada audita el nombre del agente del token en `agent_action_log` y las propuestas quedan con `source = agent:<nombre>`.
 - **Sesión**: la sesión MCP queda atada al token que la creó; otro token no puede usarla (404).
-- **Límite de intentos**: 10 fallos de una IP en 5 min la bloquean 15 min (429 con `Retry-After`), en memoria del proceso. La IP sale de la conexión; detrás de Caddy, uvicorn usa `X-Forwarded-For` solo si la conexión viene de 127.0.0.1 o ::1.
-- **Ráfagas**: las verificaciones van por turnos, 4 a la vez (`VERIFY_CONCURRENCY`), en hilos propios que no les quitan turno a las herramientas. Cada una vuelve a mirar el bloqueo justo antes de consultar la base: una ráfaga concurrente desde una IP consulta la base a lo más 13 veces (10 fallos y 3 en curso) y el resto recibe 429.
+- **Límite de intentos (D37, D49)**: solo los intentos de adivinar cuentan por IP: 10 tokens desconocidos o malformados de una IP en 5 min la bloquean 15 min (429 con `Retry-After`). Un token real pero vencido, revocado o de otra organización recibe 401, queda en el log y cuenta solo para ese token, con el mismo límite (al décimo fallo, ese token recibe 429 sin consultar la base). Así un agente desactualizado no bloquea a los demás que comparten la IP. Una petición sin token recibe 401 y no cuenta. Todo en memoria del proceso. La IP sale de la conexión; detrás de Caddy, uvicorn usa `X-Forwarded-For` solo si la conexión viene de 127.0.0.1 o ::1.
+- **Ráfagas**: las verificaciones van por turnos, 4 a la vez (`VERIFY_CONCURRENCY`), en hilos propios que no les quitan turno a las herramientas. Cada una vuelve a mirar los bloqueos justo antes de consultar la base: una ráfaga concurrente desde una IP, o con un mismo token, consulta la base a lo más 13 veces (10 fallos y 3 en curso) y el resto recibe 429.
 - **Registro**: cada fallo queda en el log `arquiagent_mcp.auth` con motivo, IP e id público del token. Nunca el token, el secreto ni el hash. Si la base no responde, 503 sin contar fallo.
 
 ### Emitir y revocar tokens (solo en el servidor)
@@ -84,7 +85,7 @@ uv run python -m arquiagent_mcp.admin revoke --id <id del token>
 Caddy (lo configura W16):
 
 - Si el servidor escucha en 127.0.0.1 (por defecto), el SDK activa la protección contra DNS rebinding y rechaza con 421 un `Host` que no sea local: el proxy debe reenviar el del destino (`reverse_proxy 127.0.0.1:8787 { header_up Host {upstream_hostport} }`). Si escucha en otra interfaz (por ejemplo `0.0.0.0` dentro de un contenedor), esa protección no se activa; el token sigue siendo obligatorio en cada petición.
-- El límite de intentos cuenta por IP. uvicorn toma la IP de `X-Forwarded-For` solo si la conexión viene de una IP de confianza (`FORWARDED_ALLOW_IPS`, por defecto 127.0.0.1). Si Caddy corre en otro contenedor, fija `FORWARDED_ALLOW_IPS` a la IP de Caddy; si no, todos los agentes comparten la IP del proxy y 10 fallos de cualquiera bloquean a todos durante 15 min.
+- Los intentos de adivinar cuentan por IP. uvicorn toma la IP de `X-Forwarded-For` solo si la conexión viene de una IP de confianza (`FORWARDED_ALLOW_IPS`, por defecto 127.0.0.1). Si Caddy corre en otro contenedor, fija `FORWARDED_ALLOW_IPS` a la IP de Caddy; si no, todos los clientes comparten la IP del proxy y 10 tokens desconocidos o malformados de cualquiera bloquean a todos durante 15 min.
 
 ## Comandos
 
@@ -98,10 +99,10 @@ ARQUIAGENT_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
 ## Limitaciones conocidas
 
 - `revision.diff` y `plan.validate` no están: esperan el puente CLI de plan-core (W31, PR #17). Se agregan en un PR posterior cuando ese puente esté en `main`.
-- `render.*` espera a W27. `docs/RAVEN.md` todavía describe a `arquiagent-render` llamando `render.dispatch_batch`; D38 lo prohíbe y W27 debe ajustar ese flujo.
+- `render.*` espera a W27. `render.dispatch_batch` no se expone nunca (D38).
 - Un proceso sirve una organización (un login de base por organización). Multi-organización exige un proceso por organización.
 - El límite de intentos vive en memoria: un reinicio limpia los bloqueos y cada proceso cuenta por separado.
-- El límite cuenta por IP también los tokens vencidos, revocados o de otra organización (D37). Si los agentes comparten IP (misma máquina o proxy sin `FORWARDED_ALLOW_IPS`), un agente con un token viejo bloquea a todos 15 min. Al rotar con `issue`, actualiza ese agente en Raven de inmediato; reiniciar el proceso limpia los bloqueos.
+- Un token mal pegado (malformado) sí cuenta por IP (D49): si los agentes comparten IP, 10 peticiones de un agente con su token cortado bloquean a todos 15 min. Reiniciar el proceso limpia los bloqueos. Un proceso local que llame directo a 127.0.0.1 puede elegir con `X-Forwarded-For` la IP con que se le cuenta.
 - Sin pool de conexiones: la verificación del token (a lo más 4 a la vez) y cada llamada abren su conexión. Suficiente para el piloto; el login del servicio lleva `connection limit` (ver `supabase/README.md`).
 - Sin tope por agente: propuestas, preguntas, borradores, trabajos y sesiones MCP (el SDK acepta hasta 10.000 sesiones en total) no tienen cuota por token.
 - `asset.register` no descarga archivos: otro paso (W19) los deja en el área de assets. Tampoco valida el tipo de archivo contra `kind`.
