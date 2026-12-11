@@ -13,6 +13,8 @@ exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
 datamodel-code-generator = false
+psycopg = false
+psycopg-binary = false
 ruff = false
 
 [manifest]

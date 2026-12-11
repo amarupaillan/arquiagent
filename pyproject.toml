@@ -1,3 +1,8 @@
+[tool.uv]
+exclude-newer = "7 days"
+# Fijadas a versión exacta en main antes de la regla de 7 días: eximidas puntualmente.
+exclude-newer-package = { datamodel-code-generator = false, psycopg = false, psycopg-binary = false, ruff = false }
+
 [tool.uv.workspace]
 members = [
     "packages/ops-schema/python",
@@ -37,9 +42,3 @@ mypy_path = [
 
 [tool.pytest.ini_options]
 testpaths = ["services", "packages/ops-schema/python/tests"]
-
-[tool.uv]
-# Enfriamiento de dependencias (docs/LEARNINGS.md, docs/SECURITY.md §8).
-exclude-newer = "7 days"
-# Excepciones puntuales: versiones fijadas (dev) publicadas dentro de la ventana. Revisar al actualizar.
-exclude-newer-package = { datamodel-code-generator = false, ruff = false }
