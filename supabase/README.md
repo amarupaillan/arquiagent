@@ -19,7 +19,7 @@ Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano)
 ## Cómo se verifica
 
 ```sh
-pnpm --filter @arquiagent/supabase test       # 198 pruebas de permisos e integridad (W09 + W11)
+pnpm --filter @arquiagent/supabase test       # 205 pruebas de permisos e integridad (W09 + W11)
 pnpm --filter @arquiagent/supabase gen:types  # regenera apps/web/lib/database.types.ts
 ```
 
@@ -48,7 +48,8 @@ Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue 
 | Acción | viewer | architect | operator | admin |
 |---|:-:|:-:|:-:|:-:|
 | Leer datos de su organización | sí | sí | sí | sí |
-| Crear/editar proyectos | no | no | sí | sí (borrar: solo admin) |
+| Crear/editar proyectos | no | no | sí | sí |
+| Borrar proyectos de su organización (D34) | no | no | sí | sí |
 | Fondo y escala del proyecto (solo `project.settings`, D34) | no | sí | sí | sí |
 | Crear planos, trazos, intenciones | no | sí | no | sí |
 | Aceptar, editar o rechazar propuestas | no | sí | no | sí |
