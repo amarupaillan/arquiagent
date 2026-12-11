@@ -1,9 +1,12 @@
 [project]
 name = "arquiagent-cad-worker"
 version = "0.0.0"
-description = "ArquiAgent cad-worker (W01: esqueleto)"
+description = "ArquiAgent cad-worker: cola de trabajos, exportación DXF (ezdxf) e importación de calcos"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "ezdxf==1.4.5",
+    "psycopg[binary]==3.3.10",
+]
 
 [build-system]
 requires = ["hatchling==1.33.0"]

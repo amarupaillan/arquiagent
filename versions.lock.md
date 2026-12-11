@@ -9,7 +9,10 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | Blender | por fijar (W05). No instalado en S4; candidato Blender 5.3.1 (cask Homebrew, consultado 2026-12-09) | |
 | Raven | e0cdc9efc3f01047dde588e6e96a38b24bd28787 (commit de `main`; la CLI informa 0.2.9; el tag `v0.2.9` es `40e6276f587dbfc399724e481a32998c5287c450`, no usado) | 2026-12-09 (commit fechado 2026-12-10 16:52 UTC) |
 | firecrawl-mcp | 3.x | 2026-12-10 |
-| ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1) |
+| ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1; W15 `services/cad-worker`) |
+| psycopg (binary) | 3.3.10 | 2026-12-10 (W15) |
+| @supabase/supabase-js | 2.120.0 | 2026-12-10 (W15, `apps/web`) |
+| imagen postgres (CI, pruebas) | 17.12-bookworm | 2026-12-10 (W15) |
 
 ## Herramientas y dependencias directas (W01)
 
@@ -129,6 +132,21 @@ Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`. Verificadas co
 | pydantic | 2.14.4 | `packages/ops-schema/python` (dependencies) | Modelos Pydantic v2. |
 | hatchling | 1.33.0 | `packages/ops-schema/python` (build-system) | Sin cambio respecto a W01. |
 | typescript, vitest, @types/node, eslint | sin cambio | Paquetes TS | Versiones de W01. |
+
+## Cola y cad-worker (W15)
+
+Fecha de consulta: 2026-12-10. Versiones exactas consultadas en PyPI y npm.
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| ezdxf | 1.4.5 | `services/cad-worker/pyproject.toml` | Exportación DXF y validación independiente. Mismo número que el spike S1 |
+| psycopg[binary] | 3.3.10 | `services/cad-worker/pyproject.toml` | Cola sobre Postgres (`SKIP LOCKED`). Binario incluido, sin libpq del sistema |
+| @supabase/supabase-js | 2.120.0 | `apps/web/package.json` | Ruta "Exportar" con el JWT del operador (RLS). Sin clave de servicio en la web |
+| postgres (imagen CI) | 17.12-bookworm | `.github/workflows/ci.yml`, job Python | Solo pruebas, `trust`, sin datos. Misma línea mayor que Supabase |
+| CADCraft (solo import DWG) | v0.21.0 · sha256 `d429ec59…1de2a` | `services/cad-worker/src/cad_worker/cadcraft.py` | Binario fuera del repo; se verifica el sha256 antes de ejecutarlo. No se usa para exportar |
+
+Notas:
+- Pruebas de base de datos Python: requieren `ARQUIAGENT_TEST_DATABASE_URL` (PostgreSQL 17 con permiso `CREATE DATABASE`). Sin la variable se omiten con motivo explícito.
 
 ## W13 (ai-adapter, interpretar y voz)
 
