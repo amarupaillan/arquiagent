@@ -58,6 +58,21 @@ Fecha de consulta: 2026-12-09. El spike usa las mismas versiones de Next, React,
 |---|---|---|---|
 | perfect-freehand | 1.2.3 | 2026-12-09 | `spikes/s2-ink/package.json` (licencia MIT) |
 
+## Base de datos y pruebas de permisos (W09)
+
+Fecha de consulta: 2026-12-09. Sin Supabase CLI: el esquema se prueba con PostgreSQL embebido (sin Docker).
+
+| Dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| embedded-postgres | 17.12.0-beta.19 | 2026-12-09 | `supabase/package.json` (pruebas y generación de tipos; binario PostgreSQL 17.12 por plataforma) |
+| pg (node-postgres) | 8.23.1 | 2026-12-09 | `supabase/package.json` |
+| @types/pg | 8.23.1 | 2026-12-09 | `supabase/package.json` |
+
+Notas:
+- Versión de PostgreSQL usada en pruebas: 17.12 (la misma línea mayor que Supabase). Verificada con `server_version` al arrancar.
+- pnpm 12 no ejecuta scripts de build por defecto. `pnpm-workspace.yaml` permite solo `@embedded-postgres/darwin-arm64` y `@embedded-postgres/linux-x64` (`allowBuilds`), porque su postinstall enlaza las librerías del binario.
+- Supabase CLI: no usada en W09. Si se adopta más adelante, fijar su versión aquí y en CI.
+
 ## W10 (ops-schema y plan-core)
 
 Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`. Verificadas con `npm view` y el índice de PyPI.

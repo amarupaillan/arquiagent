@@ -1,0 +1,47 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { SUPABASE_DIR } from "../scripts/local-db.ts";
+
+// Lee supabase/config.toml por sección. Verifica login con email y contraseña y registro cerrado.
+async function sections(): Promise<Map<string, Map<string, string>>> {
+  const text = await readFile(join(SUPABASE_DIR, "config.toml"), "utf8");
+  const out = new Map<string, Map<string, string>>();
+  let current = "";
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/#.*$/, "").trim();
+    if (!line) continue;
+    const header = /^\[([^\]]+)\]$/.exec(line);
+    if (header?.[1]) {
+      current = header[1];
+      out.set(current, new Map());
+      continue;
+    }
+    const kv = /^([A-Za-z_]+)\s*=\s*(.+)$/.exec(line);
+    if (kv?.[1] && kv[2]) out.get(current)?.set(kv[1], kv[2].trim());
+  }
+  return out;
+}
+
+describe("supabase/config.toml: login con email y contraseña, sin registro abierto", () => {
+  it("el proveedor de email (contraseña) está habilitado", async () => {
+    const s = await sections();
+    expect(s.get("auth.email")?.get("enabled")).toBe("true");
+  });
+
+  it("el registro abierto está deshabilitado en [auth]", async () => {
+    const s = await sections();
+    expect(s.get("auth")?.get("enable_signup")).toBe("false");
+  });
+
+  it("no usa la clave deprecada enable_signup dentro de [auth.email]", async () => {
+    const s = await sections();
+    expect(s.get("auth.email")?.has("enable_signup")).toBe(false);
+  });
+
+  it("no hay usuarios anónimos y la contraseña mínima es de 12 o más", async () => {
+    const s = await sections();
+    expect(s.get("auth")?.get("enable_anonymous_sign_ins")).toBe("false");
+    expect(Number(s.get("auth")?.get("minimum_password_length"))).toBeGreaterThanOrEqual(12);
+  });
+});

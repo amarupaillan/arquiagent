@@ -36,6 +36,7 @@ arquiagent/
 ├── raven/
 │   ├── BRIEFS.md           # paquetes de trabajo W01–W28 para los agentes
 │   └── agents/             # agentes Raven de ArquiAgent (creados con `raven agents new`)
+├── supabase/               # migraciones, RLS, buckets, semilla, pruebas de permisos y tipos (W09)
 ├── infra/                  # docker-compose del VPS, Caddy, despliegue
 ├── reference/              # material de Techline (DXF, catálogo, propuesta). NO va a git si tiene datos de clientes
 └── spikes/                 # pruebas técnicas desechables (ver docs/ROADMAP.md)
