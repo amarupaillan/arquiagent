@@ -10,7 +10,7 @@ Fuente del esquema: `docs/DATA_MODEL.md`. Reglas de acceso: `docs/PLAN.md` A1 y 
 |---|---|
 | `migrations/` | Migraciones en orden. Todo el esquema inicial de DATA_MODEL, disparadores, RLS, rol de agente y Storage |
 | `seed.sql` | Una organización y un proyecto de ejemplo. Idempotente. Sin datos reales ni secretos |
-| `config.toml` | Auth con email y contraseña, registro deshabilitado, contraseña mínima de 12 |
+| `config.toml` | Auth con email y contraseña, registro deshabilitado, contraseña mínima de 12; Storage local con 50 MB por archivo |
 | `tests/` | Pruebas Vitest de cada política (positiva y negativa), disparadores, semilla y tipos |
 | `scripts/` | Arranque de PostgreSQL local y generador de tipos TypeScript |
 
@@ -19,7 +19,7 @@ Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano)
 ## Cómo se verifica
 
 ```sh
-pnpm --filter @arquiagent/supabase test       # 176 pruebas de permisos e integridad
+pnpm --filter @arquiagent/supabase test       # 205 pruebas de permisos e integridad (W09 + W11)
 pnpm --filter @arquiagent/supabase gen:types  # regenera apps/web/lib/database.types.ts
 ```
 
@@ -41,12 +41,16 @@ no se aplicó nada a un proyecto remoto. Migración verificada solo en local.
 | `service_role` | Servidor de Next.js y workers | Tiene BYPASSRLS. Nunca llega al navegador ni a una migración |
 | `agent_role` | `arquiagent-mcp` | NOLOGIN, sin superusuario, sin BYPASSRLS. Ver abajo |
 
-## Matriz de permisos (propuesta; pendiente de confirmar con el dueño)
+## Matriz de permisos
+
+Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue siendo la propuesta de W09.
 
 | Acción | viewer | architect | operator | admin |
 |---|:-:|:-:|:-:|:-:|
 | Leer datos de su organización | sí | sí | sí | sí |
-| Crear/editar proyectos | no | no | sí | sí (borrar: solo admin) |
+| Crear/editar proyectos | no | no | sí | sí |
+| Borrar proyectos de su organización (D34) | no | no | sí | sí |
+| Fondo y escala del proyecto (solo `project.settings`, D34) | no | sí | sí | sí |
 | Crear planos, trazos, intenciones | no | sí | no | sí |
 | Aceptar, editar o rechazar propuestas | no | sí | no | sí |
 | Aprobar revisiones | no | sí | no | sí |
@@ -133,7 +137,7 @@ Buckets privados (`sources`, `exports`, `scenes`, `renders`, `assets`, `snapshot
 
 | Bucket | Lee | Escribe |
 |---|---|---|
-| sources, exports | miembros | architect, operator, admin (sources y exports) |
+| sources, exports | miembros | architect, operator, admin (sources y exports). `sources`: 50 MB y solo PDF, PNG, JPEG, WEBP, DXF y DWG (D35) |
 | scenes | miembros | architect, admin |
 | assets | miembros | operator, admin |
 | renders | miembros | nadie (lo escribe el worker de render) |
@@ -148,6 +152,11 @@ job pendiente, no una política.
 existe el usuario `admin-ejemplo@ejemplo.invalid` en `auth.users`. Flujo de invitación: el operador invita
 desde Auth (API admin con `service_role`, solo en servidor) y vuelve a correr la semilla. Sin
 registro abierto (`config.toml`). La interfaz de login es de W11.
+
+Plantilla de invitación: `templates/invite.html` (registrada en `config.toml`, `[auth.email.template.invite]`)
+lleva el `token_hash` a `/auth/callback?type=invite&next=/restablecer`, donde el invitado crea su contraseña.
+El proyecto alojado necesita la misma plantilla en Auth > Email Templates > Invite user: con la plantilla por
+defecto el enlace no abre la sesión en la app.
 
 ## Convenciones y excepciones
 

@@ -120,14 +120,16 @@ def test_import_rejects_paths_outside_the_import_folder(seeded: SeededDb, tmp_pa
     assert "carpeta de importación" in row["error"]
 
 
-def test_import_of_pdf_is_not_pretended(seeded: SeededDb, tmp_path: Path) -> None:
+def test_import_of_unreadable_pdf_fails_without_retry(seeded: SeededDb, tmp_path: Path) -> None:
+    """Un PDF que no se puede abrir es error determinista: falla de una vez, sin reintento."""
     (tmp_path / "imports").mkdir()
     (tmp_path / "imports" / "plano.pdf").write_bytes(b"%PDF-1.4")
     job_id = enqueue(seeded, "cad.import", payload={"path": "plano.pdf", "kind": "pdf"})
     _run(seeded, tmp_path).run_once()
     row = job_row(seeded, job_id)
     assert row["status"] == "failed"
-    assert "no está disponible" in row["error"]
+    assert row["attempts"] == 1
+    assert "no es un PDF legible" in row["error"]
 
 
 def test_import_of_dxf_publishes_svg_with_read_notes(seeded: SeededDb, tmp_path: Path) -> None:

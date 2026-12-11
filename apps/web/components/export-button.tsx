@@ -1,8 +1,8 @@
 "use client";
 
-import { createClient } from "@supabase/supabase-js";
 import { useState } from "react";
 
+import { requestExport } from "../lib/exports/actions";
 import { AVAILABLE_EXPORT_FORMATS, EXPORT_FORMATS } from "../lib/exports/export-request";
 
 type Status =
@@ -17,35 +17,22 @@ const LABEL: Record<string, string> = {
   pdf: "PDF",
 };
 
-export function ExportButton(props: {
-  projectId: string;
-  revisionId: string;
-  supabaseUrl: string;
-  supabaseAnonKey: string;
-}) {
+export function ExportButton(props: { projectId: string; revisionId: string }) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
+  // La sesión de W11 vive en cookies: la acción de servidor la usa (no hay token en el navegador).
   async function exportAs(format: string) {
     setStatus({ kind: "sending" });
-    const supabase = createClient(props.supabaseUrl, props.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true },
-    });
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (token === undefined) {
-      setStatus({ kind: "error", message: "Inicia sesión para exportar." });
-      return;
-    }
-    const response = await fetch(`/api/projects/${props.projectId}/exports`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ revisionId: props.revisionId, format }),
-    });
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
-    if (response.status === 202) {
-      setStatus({ kind: "queued", format });
-    } else {
-      setStatus({ kind: "error", message: body.error ?? "No se pudo exportar." });
+    try {
+      const result = await requestExport(props.projectId, props.revisionId, format);
+      if (result.status === 202) {
+        setStatus({ kind: "queued", format });
+      } else {
+        const error = typeof result.body.error === "string" ? result.body.error : undefined;
+        setStatus({ kind: "error", message: error ?? "No se pudo exportar." });
+      }
+    } catch {
+      setStatus({ kind: "error", message: "No se pudo exportar. Revise su conexión." });
     }
   }
 
