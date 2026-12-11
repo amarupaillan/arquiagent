@@ -98,33 +98,44 @@ Consecuencia para la app: `select *` sobre esas tablas falla con permiso denegad
 
 ## Agente (`agent_role`)
 
-Lee su organización. Escribe solo columnas y estados acotados:
+Lee su organización con mínimo privilegio (D36, migración `20261211130000_agent_role_least_privilege.sql`): columnas técnicas de `project` (sin `client_name`, `address` ni `created_by`), `catalog_item` sin `price` ni `confirmed_by`, `cost_ledger` solo con `usd`, y nada de `org`, `stroke`, `source_allowlist`, `agent_task`, `agent_action_log`, `render_batch` ni `render_job`. Detalle en `services/arquiagent-mcp/README.md`. Escribe solo columnas y estados acotados:
 
-- `proposal`: pendiente, `source` `agent:%`. No puede escribir `decided_by`, `decided_at`, `final_ops`, `cost_usd` ni `resulting_revision_id` (sin grant).
+- `proposal`: pendiente, `source` `agent:%`. No puede escribir `decided_by`, `decided_at`, `final_ops`, `cost_usd` ni `resulting_revision_id` (sin grant). `idem_key` es única por organización (D38, `20261211130100_proposal_idem_key.sql`).
 - `asset`: siempre `provisional = true`; `license` solo `CC0`, `CC-BY-4.0` o `manufacturer`; `storage_path` debe empezar por el uuid de su organización (CHECK en la tabla).
-- `catalog_item`: solo borrador, sin `confirmed_by`. Confirmar lo hace un architect.
+- `catalog_item`: solo borrador, sin `confirmed_by` ni `price`. Confirmar lo hace un architect.
 - `job`: solo `cad.import`, `scene.generate`, `scene.preview` y `asset.normalize`, en cola. `attempts` y `max_attempts` no son escribibles; los fija el esquema.
 - `agent_action_log`.
 
 Sin `UPDATE` ni `DELETE` en ninguna tabla. Sin `revision`, `membership` ni `budget`. Las referencias de cada fila (proyecto, revisión, asset, lote, `based_on`) deben ser de su misma organización (disparadores).
 
-### Organización del agente: vínculo por login
+### Organización del servicio: vínculo por login
 
 La organización **no** sale de `app.org_id` ni de `set_config`: cualquier sesión puede fijar un GUC con `SET`, así que no es frontera de confianza. La organización sale de `private.agent_org_binding(role_name, org_id)`, buscada por `session_user` (el login con el que se conectó el servicio; `SET ROLE` no lo cambia). La tabla no tiene privilegios para ningún rol de app ni de agente. Sin fila para el login, la función devuelve null y no hay filas (falla cerrado).
 
-Alta de un agente, uno por organización, por el operador (fuera de las migraciones; el secreto vive en el gestor de secretos del VPS):
+Este login es la credencial del **proceso** `arquiagent-mcp`, no de cada agente: los agentes nunca lo reciben y se autentican ante el MCP con su propio token (ver "Tokens de agente"). Alta del login, uno por organización, por el operador (fuera de las migraciones; la contraseña vive en el gestor de secretos del servidor, dentro de `AGENT_DATABASE_URL`):
 
 ```sql
-create role arquiagent_mcp_<org_corto> login password '<secreto del gestor>' in role agent_role;
+create role arquiagent_mcp_<org_corto> login password '<secreto del gestor>'
+  connection limit 20 in role agent_role;
 insert into private.agent_org_binding (role_name, org_id)
 values ('arquiagent_mcp_<org_corto>', '<org uuid>');
 ```
+
+`connection limit 20` acota las conexiones del proceso MCP (no usa pool): una ráfaga no agota las del proyecto de Supabase.
 
 Límites que quedan:
 - Quien tenga la contraseña de un login obtiene **su** organización y no puede cambiarla (no escribe la tabla ni cambia de login).
 - Un login comprometido compromete su organización: rotar la contraseña y, si hace falta, quitar la fila del vínculo.
 - `set_config` sigue concedido como siempre (PostgREST lo usa en `authenticated`). No es frontera y las políticas no lo leen.
-- Un agente tiene una sola organización por login. Multi-organización exige un login por organización.
+- Un proceso de `arquiagent-mcp` sirve una sola organización por login. Multi-organización exige un login (y un proceso) por organización.
+
+### Tokens de agente (D37)
+
+`private.agent_token` (migración `20261211130200_agent_token.sql`) guarda un token por agente: id público, organización, nombre del agente, **solo el SHA-256** del token, creación, vencimiento (a lo más 90 días) y revocación. Un índice único permite un solo token vigente por agente y organización.
+
+- Ningún rol de app ni de agente lee la tabla (RLS activo sin políticas y sin grants).
+- `agent_role` solo ejecuta `private.agent_token_check(id, sha256)`: `security definer`, compara el hash en tiempo constante y devuelve agente, organización y estado (`ok`, `revoked`, `expired`, `other_org`). Con hash distinto o id desconocido no devuelve filas. `other_org`: el token es de otra organización que la del login que pregunta.
+- `private.agent_token_issue` y `private.agent_token_revoke` solo los ejecuta el dueño de las tablas, desde la CLI de `services/arquiagent-mcp` (`python -m arquiagent_mcp.admin`). El token en claro lo genera la CLI y se muestra una sola vez; la base nunca lo recibe.
 
 ## Storage
 

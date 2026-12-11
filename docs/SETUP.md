@@ -64,7 +64,7 @@ No se necesita Redis, ni base vectorial, ni una segunda base.
 | Sketchfab Data API | Agente de assets | `SKETCHFAB_TOKEN` |
 | Runpod Serverless | `arquiagent-mcp` (render) | `RUNPOD_API_KEY` |
 | Raven RPC (WebSocket) | `raven-bridge` | `RAVEN_RPC_TOKEN` |
-| `arquiagent-mcp` (HTTP) | Agentes de Raven | `ARQUIAGENT_MCP_TOKEN` |
+| `arquiagent-mcp` (HTTP) | Agentes de Raven | `ARQUIAGENT_MCP_TOKEN` (uno por agente, D37) |
 | CADCraft MCP, Sculta MCP | Agentes y workers (stdio, locales) | — |
 | Resend | Avisos | `RESEND_API_KEY` |
 | Sentry | Todos | `SENTRY_DSN` |
@@ -84,7 +84,8 @@ Plantilla completa en `.env.example`. Dónde va cada una:
 | `RUNPOD_API_KEY`, `RUNPOD_ENDPOINT_ID` | | | ✓ | |
 | `RENDER_CALLBACK_SECRET` | | ✓ | ✓ | |
 | `RAVEN_RPC_URL`, `RAVEN_RPC_TOKEN` | | | ✓ | |
-| `ARQUIAGENT_MCP_URL`, `ARQUIAGENT_MCP_TOKEN` | | | ✓ | |
+| `ARQUIAGENT_MCP_URL`, `ARQUIAGENT_MCP_TOKEN` (uno por agente) | | | ✓ | |
+| `ARQUIAGENT_MCP_ASSET_DIR`, `ARQUIAGENT_ADMIN_DATABASE_URL` (solo la CLI de tokens) | | | ✓ | |
 | `SKETCHFAB_TOKEN` | | | ✓ | |
 | `SENTRY_DSN`, `RESEND_API_KEY` | ✓ | ✓ | ✓ | |
 | `GHCR_TOKEN`, `VERCEL_TOKEN`, `VPS_SSH_KEY` | | | | ✓ |

@@ -1,9 +1,19 @@
 [project]
 name = "arquiagent-arquiagent-mcp"
 version = "0.0.0"
-description = "ArquiAgent arquiagent-mcp (W01: esqueleto)"
+description = "ArquiAgent arquiagent-mcp: servidor MCP del dominio para los agentes (W17)"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "arquiagent-ops",
+    "mcp==2.3.0",
+    "psycopg[binary]==3.3.10",
+]
+
+[tool.uv.sources]
+arquiagent-ops = { workspace = true }
+
+[tool.uv]
+exclude-newer = "7 days"
 
 [build-system]
 requires = ["hatchling==1.33.0"]

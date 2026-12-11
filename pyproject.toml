@@ -1,3 +1,11 @@
+[tool.uv]
+exclude-newer = "7 days"
+# Exenciones puntuales (AGENTS.md, política de antigüedad). psycopg 3.3.10 se publicó 2026-12-08:
+# el corte por fecha admite esa versión sin abrir versiones posteriores. ruff 0.17.7 y
+# datamodel-code-generator 0.111.0 (solo dev, fijados en W01) tienen fecha de publicación posterior
+# a la fecha local: ninguna marca de tiempo razonable los admite; se mantienen como `false`.
+exclude-newer-package = { datamodel-code-generator = false, ruff = false, psycopg = "2026-12-09T12:00:00Z", psycopg-binary = "2026-12-09T12:00:00Z" }
+
 [tool.uv.workspace]
 members = [
     "packages/ops-schema/python",

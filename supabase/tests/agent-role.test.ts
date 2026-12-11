@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
-import { assume, attempt, connect, INSUFFICIENT_PRIVILEGE } from "./helpers.ts";
+import { assume, attempt, connect, INSUFFICIENT_PRIVILEGE, uid } from "./helpers.ts";
 import { seedWorld, type World } from "./fixtures.ts";
 
 // agent_role (arquiagent-mcp): lectura en su organización; escritura en columnas y estados acotados.
@@ -90,11 +90,14 @@ describe("organización del agente", () => {
     expect((await attempt(c, "select id from public.project")).rowCount).toBe(0);
   });
 
-  it("lee costos del agente (A12: cost.summary); decisión pendiente en el PR", async () => {
+  it("lee solo el gasto (cost_ledger.usd) que usa cost.summary; costos internos ocultos (W17)", async () => {
     await assume(c, agent());
-    expect((await attempt(c, "select cost_usd from public.proposal")).rowCount).toBe(1);
-    expect((await attempt(c, "select usd from public.cost_ledger")).rowCount).toBe(1);
-    expect((await attempt(c, "select total_cost_usd from public.render_batch")).rowCount).toBe(1);
+    // Mínimo privilegio: migración 20261211130000 (W17). Antes había lectura de tabla completa.
+    expect((await attempt(c, "select usd from public.cost_ledger")).error).toBeUndefined();
+    expect((await attempt(c, "select cost_usd from public.proposal")).error).toBeDefined();
+    expect(
+      (await attempt(c, "select total_cost_usd from public.render_batch")).error,
+    ).toBeDefined();
   });
 
   it("no registra asset con segmentos '.' o '..' en la ruta", async () => {
@@ -378,5 +381,170 @@ describe("ruta de asset: nombres inválidos", () => {
       [w.orgA, make(w.orgA), "c".repeat(64)],
     );
     expect(r.error?.code).toBe("23514");
+  });
+});
+
+describe("lectura mínima del agente (D36)", () => {
+  it.each(["client_name", "address", "created_by"])(
+    "no lee project.%s (datos del cliente o de personas)",
+    async (column) => {
+      await assume(c, agent());
+      const r = await attempt(c, `select ${column} from public.project`);
+      expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    },
+  );
+
+  it("no lee ni escribe el precio del catálogo (costo interno)", async () => {
+    await assume(c, agent());
+    expect((await attempt(c, "select price from public.catalog_item")).error?.code).toBe(
+      INSUFFICIENT_PRIVILEGE,
+    );
+    expect((await attempt(c, "select * from public.catalog_item")).error?.code).toBe(
+      INSUFFICIENT_PRIVILEGE,
+    );
+    const columns = await attempt(c, "select id, category, brand, status from public.catalog_item");
+    expect(columns.error).toBeUndefined();
+    const priced = await attempt(
+      c,
+      `insert into public.catalog_item (org_id, category, price) values ($1, 'horno', '{"amount": 1}')`,
+      [w.orgA],
+    );
+    expect(priced.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+});
+
+describe("clave de idempotencia de propuestas (D38)", () => {
+  const insert = `insert into public.proposal (org_id, project_id, revision_id, source, ops, idem_key)
+     values ($1, $2, $3, 'agent:qa', '[]', $4)`;
+
+  it("una clave se usa una sola vez por organización", async () => {
+    await assume(c, agent());
+    const params = [w.orgA, w.projectA, w.plan1, "k-1"];
+    expect((await attempt(c, insert, params)).error).toBeUndefined();
+    expect((await attempt(c, insert, params)).error?.code).toBe("23505");
+    // proposal.create reintenta con ON CONFLICT DO NOTHING: no falla ni duplica.
+    const retry = await attempt(
+      c,
+      `${insert} on conflict (org_id, idem_key) do nothing returning id`,
+      params,
+    );
+    expect(retry.error).toBeUndefined();
+    expect(retry.rowCount).toBe(0);
+    const found = await attempt(c, "select id from public.proposal where idem_key = 'k-1'");
+    expect(found.rowCount).toBe(1);
+  });
+
+  it("la misma clave en otra organización no choca", async () => {
+    await assume(c, { as: "superuser" });
+    await c.query(insert, [w.orgB, w.projectB, w.planB, "k-2"]);
+    await assume(c, agent());
+    expect((await attempt(c, insert, [w.orgA, w.projectA, w.plan1, "k-2"])).error).toBeUndefined();
+  });
+
+  it.each([
+    ["vacía", ""],
+    ["de más de 128 caracteres", "x".repeat(129)],
+    ["con caracteres de control", "a\nb"],
+  ])("rechaza una clave %s", async (_label, key) => {
+    await assume(c, agent());
+    const r = await attempt(c, insert, [w.orgA, w.projectA, w.plan1, key]);
+    expect(r.error?.code).toBe("23514");
+  });
+});
+
+describe("tokens de agente (D37)", () => {
+  const sha = "a".repeat(64);
+  const check = "select agent, org_id, status from private.agent_token_check($1, $2)";
+
+  // El hash es único en la tabla: cada token de prueba usa el suyo.
+  async function issue(orgId: string, agentName = "arquiagent-qa", hash = sha): Promise<string> {
+    await assume(c, { as: "superuser" });
+    const id = uid();
+    await c.query("select private.agent_token_issue($1, $2, $3, $4)", [id, orgId, agentName, hash]);
+    return id;
+  }
+
+  it("la tabla guarda solo el hash del token", async () => {
+    const r = await c.query(
+      `select column_name from information_schema.columns
+        where table_schema = 'private' and table_name = 'agent_token' order by ordinal_position`,
+    );
+    expect(r.rows.map((row: { column_name: string }) => row.column_name)).toEqual([
+      "id",
+      "org_id",
+      "agent",
+      "token_sha256",
+      "created_at",
+      "expires_at",
+      "revoked_at",
+    ]);
+  });
+
+  it("el agente verifica su token: ok en su organización, other_org desde otra", async () => {
+    const id = await issue(w.orgA);
+    await assume(c, agent());
+    const ok = await attempt(c, check, [id, sha]);
+    expect(ok.rows).toEqual([{ agent: "arquiagent-qa", org_id: w.orgA, status: "ok" }]);
+    expect((await attempt(c, check, [id, "b".repeat(64)])).rowCount).toBe(0);
+    await assume(c, { as: "agent", orgId: w.orgB });
+    expect((await attempt(c, check, [id, sha])).rows[0]?.status).toBe("other_org");
+  });
+
+  it("un token revocado o vencido no sirve", async () => {
+    const revoked = await issue(w.orgA, "agente-revocado", "c".repeat(64));
+    await c.query("select private.agent_token_revoke($1)", [revoked]);
+    const expired = await issue(w.orgA, "agente-vencido", "d".repeat(64));
+    await c.query(
+      `update private.agent_token set created_at = now() - interval '91 days',
+         expires_at = now() - interval '1 day' where id = $1`,
+      [expired],
+    );
+    await assume(c, agent());
+    expect((await attempt(c, check, [revoked, "c".repeat(64)])).rows[0]?.status).toBe("revoked");
+    expect((await attempt(c, check, [expired, "d".repeat(64)])).rows[0]?.status).toBe("expired");
+  });
+
+  it("vence a lo más en 90 días", async () => {
+    await assume(c, { as: "superuser" });
+    const r = await attempt(
+      c,
+      "select private.agent_token_issue($1, $2, 'arquiagent-qa', $3, 91)",
+      [uid(), w.orgA, sha],
+    );
+    expect(r.error?.code).toBe("22023");
+  });
+
+  it("el agente no lee la tabla ni emite o revoca tokens", async () => {
+    await assume(c, agent());
+    expect((await attempt(c, "select token_sha256 from private.agent_token")).error?.code).toBe(
+      INSUFFICIENT_PRIVILEGE,
+    );
+    const issued = await attempt(
+      c,
+      "select private.agent_token_issue($1, $2, 'arquiagent-qa', $3)",
+      [uid(), w.orgA, sha],
+    );
+    expect(issued.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    const revoked = await attempt(c, "select private.agent_token_revoke($1)", [uid()]);
+    expect(revoked.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
+  it.each([
+    ["anon", { as: "anon" as const }],
+    ["service_role", { as: "service_role" as const }],
+  ])("%s no verifica ni lee tokens", async (_label, identity) => {
+    await assume(c, identity);
+    expect((await attempt(c, check, [uid(), sha])).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    expect((await attempt(c, "select * from private.agent_token")).error?.code).toBe(
+      INSUFFICIENT_PRIVILEGE,
+    );
+  });
+
+  it("un usuario de la app no verifica ni lee tokens", async () => {
+    await assume(c, { as: "user", uid: w.users.admin });
+    expect((await attempt(c, check, [uid(), sha])).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    expect((await attempt(c, "select * from private.agent_token")).error?.code).toBe(
+      INSUFFICIENT_PRIVILEGE,
+    );
   });
 });

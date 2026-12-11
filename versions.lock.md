@@ -151,3 +151,19 @@ Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejec
 Notas:
 - Blender no se instaló en S4. La versión candidata aparece arriba; la verificación queda para W05.
 - `sculta-3d` (npm, WASM) no se usa.
+
+## arquiagent-mcp (W17)
+
+Fecha de consulta: 2026-12-09; revisado el 2026-12-11. Versiones exactas; publicadas hace más de 7 días (`exclude-newer`).
+
+| Dependencia | Versión exacta | Dónde se fija | Nota |
+|---|---|---|---|
+| mcp (Python SDK) | 2.3.0 (publicada 2026-10-02) | `services/arquiagent-mcp/pyproject.toml` | `MCPServer` (la API `mcp.server.fastmcp` es de la 1.x). No se usa su flujo OAuth: el token de cada agente lo valida un middleware propio (D37) |
+| psycopg[binary] | 3.3.10 | `services/arquiagent-mcp/pyproject.toml` | Igual que W15 |
+| starlette, uvicorn, anyio, … | según `uv.lock` | transitivas de `mcp` | Sin fijar a mano |
+
+Política `exclude-newer`: la de la raíz (`pyproject.toml`, `[tool.uv]`) según D41: `exclude-newer = "7 days"` con excepciones fijadas para `ruff`, `datamodel-code-generator`, `psycopg` y `psycopg-binary`, que se revisan el 2026-12-28.
+
+Revisión 2026-12-11 (D36–D39: tokens por agente, idempotencia, hash de assets): sin dependencias nuevas. Los tokens usan solo la biblioteca estándar (`secrets`, `hashlib`). `arquiagent-ops` es un miembro interno del workspace (`packages/ops-schema/python`).
+
+Seguimiento: las transitivas de `mcp` (`httpx2`, `httpcore2`, `httpx2-jsfetch`, `truststore`, `pyjwt`, `mcp-types`, `sse-starlette`, `uvicorn`, `starlette`) no tienen revisión de publicador ni de historial. El workflow `Security` (osv-scanner) revisa vulnerabilidades conocidas del `uv.lock`; una auditoría con `supply-chain-risk-auditor` queda recomendada.
