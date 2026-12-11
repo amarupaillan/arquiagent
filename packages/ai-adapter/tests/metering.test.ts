@@ -67,6 +67,8 @@ describe("createMeteredAi", () => {
         latencyMs: 250,
         usd: 0.0002,
         ok: true,
+        fallbackFrom: null,
+        billing: "metered",
         at: "2026-12-09T12:00:00.000Z",
       },
     ]);
