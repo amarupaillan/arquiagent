@@ -1,7 +1,7 @@
 # ArquiAgent — Contexto del proyecto
 
 > Fuente de verdad del dominio. Todo agente (humano, Claude Code, Raven-Code, etc.) lee este archivo antes de trabajar.
-> Última actualización: 2026-12-10. Nombre anterior del proyecto: "Agentline by Techline" (ya no se usa).
+> Última actualización: 2026-12-11. Nombre anterior del proyecto: "Agentline by Techline" (ya no se usa).
 
 ## Qué es
 
@@ -53,7 +53,7 @@ Piloto: 1 a 3 usuarios internos.
 | Orquestación de agentes | [Raven](https://github.com/EverMind-AI/Raven) (Python) | Apache-2.0 | Harness multiagente: agentes de ArquiAgent, MCP, cron/Scheduler, memoria, UI web de tareas |
 | Scraper | Firecrawl | SaaS | Fichas técnicas, medidas y fuentes de assets |
 | Texturas / HDRI | Poly Haven, ambientCG | CC0 | Materiales y entornos sin scraping |
-| GPU | Runpod Serverless (principal) | SaaS | Workers de Blender con cobro por segundo |
+| GPU | Modal (principal) y Runpod Serverless (respaldo) (D45) | SaaS | Workers de Blender con cobro por segundo |
 
 Detalle y riesgos de cada uno: `docs/ARCHITECTURE.md`.
 
