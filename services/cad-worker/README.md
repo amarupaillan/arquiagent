@@ -59,6 +59,8 @@ El worker nunca analiza el PDF en su propio proceso: `import_pdf_sandboxed` lanz
 - **Tiempo:** 120 s. Al cumplirse se mata el grupo de procesos con SIGKILL.
 - **Memoria:** 1536 MiB. En Linux, `RLIMIT_AS` (blando y duro) hace fallar la reserva. En todas las plataformas, un vigía revisa la memoria residente máxima (`ru_maxrss`) cada 50 ms y al terminar; macOS no aplica `RLIMIT_AS`, así que allí el vigía es el límite real (hoy los workers corren en el Mac, D46). Si se supera, el hijo sale con código 3 y su salida se descarta. No se usa `preexec_fn` porque no es seguro con los hilos del worker.
 - **Entorno mínimo:** el hijo no hereda variables del worker (`DATABASE_URL`, claves); solo `PATH` por defecto y un hilo para BLAS/OpenMP. `-I` ignora `PYTHON*` y no agrega el directorio actual a `sys.path`.
+- **Salida acotada:** el worker lee la respuesta del hijo con un tope de 128 MiB (documento más el PNG del fondo en base64); si se pasa, mata al hijo y rechaza el PDF. De stderr guarda solo los últimos 64 KiB. `communicate()` lo guardaría todo en la memoria del worker: 300 MB de stderr lo llevaron a 1 GB. Además, el hijo apaga `logging`, porque pdfminer escribe un aviso por cada operador mal formado (200 000 operadores, 1,5 KB comprimidos, dan 12 MB de avisos).
+- **No aísla contra ejecución de código:** el hijo corre con el mismo usuario y ve los mismos archivos que el worker. Acota tiempo, memoria y salida, aísla las caídas y no hereda secretos por el entorno, pero una falla explotable en PDFium o pdfminer tendría los permisos del worker. Endurecerlo (usuario aparte, sin red, contenedor) queda para el despliegue (W16).
 - **Antes de lanzar el hijo** (sin gastar un proceso): archivo de más de **50 MB** o sin cabecera `%PDF-` en los primeros 1024 bytes (D35: solo se importan tipos permitidos).
 - **Dentro del hijo:** más de **200 000 entidades** en la página (trazos, rectángulos, curvas y palabras), más de 500 páginas, PDF ilegible, página inexistente, o escaneo de más de 80 MP a 150 dpi (un A0 son ~35 MP).
 - Todo rechazo llega al manejador como `ValueError` con el motivo y el trabajo queda `failed` sin reintento (`NonRetryableError`). Un fallo al lanzar el proceso (`OSError`) sí se reintenta.
@@ -80,7 +82,7 @@ El contrato de las operaciones vive en el repo (`packages/ops-schema`, D42). `te
 ## Pruebas de W31
 
 - `tests/pdf_fixtures.py` escribe PDF **sintéticos** con verdad conocida (D32): un escritor mínimo sin dependencias, con Y hacia arriba como el estándar. Son datos de prueba de lógica, no de precisión sobre planos de clientes. La meta de 80 % de muros se mide con el primer proyecto real del arquitecto (D32).
-- `tests/test_pdf_sandbox.py`: tiempo, memoria (en todas las plataformas), entorno sin secretos, tamaño y tipo antes de lanzar el subproceso, y mensajes de error. `test_bootstrap_applies_the_memory_limit` comprueba `RLIMIT_AS` y solo corre en Linux (CI).
+- `tests/test_pdf_sandbox.py`: tiempo, memoria (en todas las plataformas), entorno sin secretos, tamaño y tipo antes de lanzar el subproceso, tope de respuesta, stderr acotado, avisos de pdfminer apagados y mensajes de error. `test_bootstrap_applies_the_memory_limit` comprueba `RLIMIT_AS` y solo corre en Linux (CI).
 
 ## Limitaciones
 

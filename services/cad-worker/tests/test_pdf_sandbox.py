@@ -3,17 +3,25 @@
 from __future__ import annotations
 
 import json
+import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
-from cad_worker.pdf_import import extract, import_pdf
-from cad_worker.pdf_import.sandbox import PDF_TIMEOUT_S, import_pdf_sandboxed, run_sandboxed
+from cad_worker.pdf_import import extract, import_pdf, sandbox
+from cad_worker.pdf_import.sandbox import (
+    BOOTSTRAP_SCRIPT,
+    CHILD_SCRIPT,
+    PDF_TIMEOUT_S,
+    import_pdf_sandboxed,
+    run_sandboxed,
+)
 
-from tests.pdf_fixtures import kitchen_plan, write_scan_pdf, write_vector_pdf
+from tests.pdf_fixtures import kitchen_plan, write_content_pdf, write_scan_pdf, write_vector_pdf
 
 MIB = 1024 * 1024
 
@@ -119,6 +127,63 @@ def test_non_pdf_file_is_rejected_before_spawning(
     monkeypatch.setattr(subprocess, "Popen", no_spawn)
     with pytest.raises(ValueError, match="falta la cabecera"):
         import_pdf_sandboxed(fake)
+
+
+def test_output_over_the_cap_is_cut_without_buffering_it(tmp_path: Path) -> None:
+    """El worker no acumula una respuesta sin tope: pasado el límite corta al hijo y lo dice."""
+    script = _script(
+        tmp_path,
+        "import sys, time\n"
+        "for _ in range(64):\n"
+        "    sys.stdout.buffer.write(b'x' * 65536)\n"
+        "sys.stdout.buffer.flush()\n"
+        "time.sleep(60)\n",
+    )
+    start = time.monotonic()
+    with pytest.raises(ValueError, match="devolvió más de 1 MiB y se cortó"):
+        run_sandboxed(script, b"", timeout_s=30, memory_bytes=512 * MIB, max_output_bytes=MIB)
+    assert time.monotonic() - start < 15
+
+
+def test_stderr_keeps_only_a_bounded_tail(tmp_path: Path) -> None:
+    """Un hijo que inunda stderr no llena la memoria del worker: se guarda solo el final."""
+    flood = tmp_path / "stderr.bin"
+    flood.write_bytes(b"aviso\n" * (1024 * 1024) + b"motivo final\n")
+    tail = bytearray()
+    with flood.open("rb") as fh:
+        sandbox._read_tail(fh, 4096, tail)
+    assert len(tail) <= 4096
+    assert tail.endswith(b"motivo final\n")
+
+
+def test_stderr_flood_still_reports_the_last_line(tmp_path: Path) -> None:
+    script = _script(
+        tmp_path,
+        "import sys\n"
+        "for _ in range(20000):\n"
+        "    sys.stderr.write('aviso ' * 100 + '\\n')\n"
+        "sys.stderr.write('motivo final\\n')\n"
+        "sys.exit(1)\n",
+    )
+    with pytest.raises(ValueError, match="código 1: motivo final"):
+        run_sandboxed(script, b"", timeout_s=30, memory_bytes=512 * MIB)
+
+
+def test_child_does_not_echo_parser_warnings(tmp_path: Path) -> None:
+    """pdfminer escribe un aviso por cada operador mal formado: un PDF de pocos KB comprimido
+    puede producir GB en stderr. El hijo los calla; el motivo de un rechazo va en el JSON."""
+    pdf = write_content_pdf(tmp_path / "avisos.pdf", b"/A g\n" * 2000)
+    payload = json.dumps({"path": str(pdf), "page": 0, "calibration": None}).encode("utf-8")
+    proc = subprocess.run(
+        [sys.executable, "-I", str(BOOTSTRAP_SCRIPT), str(512 * MIB), str(CHILD_SCRIPT)],
+        input=payload,
+        capture_output=True,
+        env={"PATH": os.defpath},
+        timeout=60,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr[-500:]
+    assert proc.stderr == b""
 
 
 def test_default_limits_follow_d35() -> None:

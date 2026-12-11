@@ -4,25 +4,44 @@ Un PDF es entrada no confiable: el análisis corre fuera del proceso del worker,
 mínimo (sin `DATABASE_URL` ni claves). Si tarda más de `PDF_TIMEOUT_S` se mata el grupo de
 procesos con SIGKILL. La memoria la limita `bootstrap.py` (`RLIMIT_AS` en Linux y un vigía de
 memoria residente en todas las plataformas) antes de ejecutar `child.py`; no se usa `preexec_fn`,
-que no es seguro con los hilos del worker."""
+que no es seguro con los hilos del worker.
+
+El worker tampoco acumula sin tope lo que escribe el hijo: la respuesta (stdout) se corta en
+`PDF_OUTPUT_BYTES` y de stderr se guarda solo el final (`STDERR_TAIL_BYTES`). Sin eso, un PDF
+hostil pequeño que haga escribir avisos sin fin llenaría la memoria del worker, no la del hijo.
+
+No es un aislamiento contra ejecución de código: el hijo corre con el mismo usuario del worker y
+ve sus mismos archivos. Acota recursos, caídas y fugas de variables de entorno."""
 
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import signal
 import subprocess
 import sys
+import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import IO
 
 from cad_worker.pdf_import.bootstrap import MEMORY_EXIT_CODE
 from cad_worker.pdf_import.extract import check_input
 from cad_worker.pdf_import.propose import ImportResult
 from cad_worker.pdf_import.scale import Calibration
 
+MIB = 1024 * 1024
 PDF_TIMEOUT_S = 120.0
-PDF_MEMORY_BYTES = 1536 * 1024 * 1024
+PDF_MEMORY_BYTES = 1536 * MIB
+# Respuesta del hijo: el documento (acotado por las 200 000 entidades) y, en un escaneo, el PNG
+# del fondo en base64. Un fondo que no cabe se rechaza con motivo en vez de llenar el worker.
+PDF_OUTPUT_BYTES = 128 * MIB
+STDERR_TAIL_BYTES = 64 * 1024
+_READ_CHUNK = 64 * 1024
+_THREAD_JOIN_S = 5.0
 BOOTSTRAP_SCRIPT = Path(__file__).with_name("bootstrap.py")
 CHILD_SCRIPT = Path(__file__).with_name("child.py")
 
@@ -38,10 +57,60 @@ def _child_env() -> dict[str, str]:
     }
 
 
-def run_sandboxed(script: Path, payload: bytes, *, timeout_s: float, memory_bytes: int) -> bytes:
+def _read_capped(stream: IO[bytes], limit: int, sink: bytearray, overflow: threading.Event) -> None:
+    """Copia `stream` en `sink` hasta `limit` bytes. Si se pasa, marca `overflow` y deja de leer:
+    el hijo queda bloqueado al escribir hasta que el padre lo mata."""
+    fd = stream.fileno()
+    while chunk := os.read(fd, _READ_CHUNK):
+        if len(sink) + len(chunk) > limit:
+            overflow.set()
+            return
+        sink += chunk
+
+
+def _read_tail(stream: IO[bytes], keep: int, sink: bytearray) -> None:
+    """Lee `stream` hasta el final (el hijo nunca se bloquea) y guarda solo los últimos `keep`
+    bytes en `sink`."""
+    fd = stream.fileno()
+    while chunk := os.read(fd, _READ_CHUNK):
+        sink += chunk
+        if len(sink) > keep:
+            del sink[: len(sink) - keep]
+
+
+def _kill_group(proc: subprocess.Popen[bytes]) -> None:
+    """SIGKILL al grupo del hijo. Solo se llama antes de recogerlo con `wait`, así que su PID
+    no puede haberse reutilizado."""
+    with contextlib.suppress(ProcessLookupError):  # terminó justo antes del corte
+        os.killpg(proc.pid, signal.SIGKILL)
+
+
+def _feed(stream: IO[bytes], payload: bytes) -> None:
+    """Escribe la petición y cierra stdin. Si el hijo ya murió, su código de salida explica por
+    qué; el error de la tubería no."""
+    with contextlib.suppress(BrokenPipeError):
+        stream.write(payload)
+    with contextlib.suppress(BrokenPipeError):
+        stream.close()
+
+
+def _start_thread(target: Callable[..., None], *args: object) -> threading.Thread:
+    thread = threading.Thread(target=target, args=args, daemon=True)
+    thread.start()
+    return thread
+
+
+def run_sandboxed(
+    script: Path,
+    payload: bytes,
+    *,
+    timeout_s: float,
+    memory_bytes: int,
+    max_output_bytes: int = PDF_OUTPUT_BYTES,
+) -> bytes:
     """Ejecuta `script` con `payload` por stdin y devuelve su stdout. Lanza ValueError con el
-    motivo si expira el tiempo, si se supera la memoria, si el proceso falla o si el script
-    responde `ok: false`."""
+    motivo si expira el tiempo, si se supera la memoria o el tope de respuesta, si el proceso
+    falla o si el script responde `ok: false`."""
     argv = [sys.executable, "-I", str(BOOTSTRAP_SCRIPT), str(memory_bytes), str(script)]
     proc = subprocess.Popen(
         argv,
@@ -51,29 +120,51 @@ def run_sandboxed(script: Path, payload: bytes, *, timeout_s: float, memory_byte
         env=_child_env(),
         start_new_session=True,
     )
+    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+    deadline = time.monotonic() + timeout_s
+    out = bytearray()
+    err = bytearray()
+    overflow = threading.Event()
+    stdout_reader = _start_thread(_read_capped, proc.stdout, max_output_bytes, out, overflow)
+    stderr_reader = _start_thread(_read_tail, proc.stderr, STDERR_TAIL_BYTES, err)
+    feeder = _start_thread(_feed, proc.stdin, payload)
     try:
-        out, err = proc.communicate(payload, timeout=timeout_s)
-    except subprocess.TimeoutExpired:
+        # El lector de stdout termina cuando el hijo cierra stdout (al salir) o al pasarse del tope.
+        stdout_reader.join(max(deadline - time.monotonic(), 0.0))
+        if overflow.is_set():
+            raise ValueError(
+                f"la importación del PDF devolvió más de {max_output_bytes // MIB} MiB y se cortó"
+            )
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass  # terminó justo antes del corte
-        proc.communicate()
-        raise ValueError(f"la importación del PDF superó {timeout_s:g} s y se cortó") from None
+            proc.wait(timeout=max(deadline - time.monotonic(), 0.0))
+        except subprocess.TimeoutExpired:
+            raise ValueError(f"la importación del PDF superó {timeout_s:g} s y se cortó") from None
+    finally:
+        if proc.returncode is None:  # sigue vivo: tiempo, tope o una excepción en el worker
+            _kill_group(proc)
+            proc.wait()
+        for thread, stream in (
+            (feeder, proc.stdin),
+            (stdout_reader, proc.stdout),
+            (stderr_reader, proc.stderr),
+        ):
+            thread.join(_THREAD_JOIN_S)
+            if not thread.is_alive():
+                stream.close()
     if proc.returncode == 0:
-        return out
+        return bytes(out)
     if proc.returncode == MEMORY_EXIT_CODE:
         raise ValueError(
             f"la importación del PDF superó el límite de memoria "
-            f"({memory_bytes // (1024 * 1024)} MiB) y se cortó"
+            f"({memory_bytes // MIB} MiB) y se cortó"
         )
     if proc.returncode == 2:
-        message = _error_message(out)
+        message = _error_message(bytes(out))
         if message is not None:
             raise ValueError(message)
     if proc.returncode < 0:
         raise ValueError(f"la importación del PDF terminó por la señal {-proc.returncode}")
-    detail = _last_line(err)
+    detail = _last_line(bytes(err))
     raise ValueError(
         f"la importación del PDF falló sin resultado (código {proc.returncode}"
         + (f": {detail}" if detail else "")

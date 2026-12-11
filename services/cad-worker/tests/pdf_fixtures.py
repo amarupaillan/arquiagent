@@ -194,6 +194,14 @@ def write_blank_pdf(path: Path, *, width_pt: float = 600.0, height_pt: float = 4
     return path
 
 
+def write_content_pdf(
+    path: Path, content: bytes, *, width_pt: float = 600.0, height_pt: float = 400.0
+) -> Path:
+    """Página con un flujo de contenido escrito tal cual (operadores PDF, válidos o no)."""
+    path.write_bytes(_pdf_bytes(content, width_pt, height_pt))
+    return path
+
+
 def write_scan_pdf(path: Path, *, width_pt: float = 600.0, height_pt: float = 400.0) -> Path:
     """PDF sin vectores: una imagen raster ocupa toda la página."""
     w, h = 300, 200

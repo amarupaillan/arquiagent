@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import sys
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,10 @@ def _emit(body: dict[str, Any]) -> None:
 
 
 def main() -> int:
+    # pdfminer escribe un aviso por cada operador mal formado: un PDF hostil de pocos KB comprimido
+    # puede producir GB por stderr. El hijo no usa esos avisos (el motivo de un rechazo va en el
+    # JSON de error), así que se apaga el registro entero.
+    logging.disable(logging.CRITICAL)
     try:
         req = json.loads(sys.stdin.buffer.read())
         result = import_pdf(
