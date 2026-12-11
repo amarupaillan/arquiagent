@@ -13,7 +13,20 @@ insert into storage.buckets (id, name, public) values
   ('snapshots', 'snapshots', false)
 on conflict (id) do update set public = false;
 
-alter table storage.objects enable row level security;
+-- storage.objects es de supabase_storage_admin y ya trae RLS activo. El rol que corre migraciones
+-- (postgres, sin superusuario) no puede hacer ALTER TABLE sobre ella: 42501 "must be owner of table
+-- objects" (verificado en el proyecto de desarrollo el 2026-12-11). Se verifica en vez de activar.
+do $$
+begin
+  if not exists (
+    select 1 from pg_class
+    where oid = 'storage.objects'::regclass and relrowsecurity
+  ) then
+    raise exception 'storage.objects no tiene RLS activo';
+  end if;
+end
+$$;
+
 grant select, insert on storage.objects to authenticated;
 
 -- Lectura: cualquier miembro de la organización de la ruta, en los buckets de entregables.
