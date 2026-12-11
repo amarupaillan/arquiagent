@@ -503,8 +503,10 @@ def _staged_file_sha256(ctx: Ctx, storage_path: str) -> str:
         raise DomainRejected("el archivo no se puede leer en el área de assets") from None
     if not resolved.is_relative_to(org_root):
         raise DomainRejected("el archivo queda fuera del área de la organización")
+    # O_NONBLOCK: un FIFO no deja el hilo esperando un escritor (fstat lo rechaza abajo).
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        fd = os.open(resolved, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        fd = os.open(resolved, flags)
     except OSError:
         raise DomainRejected("el archivo no se puede leer en el área de assets") from None
     with os.fdopen(fd, "rb") as handle:

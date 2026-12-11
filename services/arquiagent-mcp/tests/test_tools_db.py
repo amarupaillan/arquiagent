@@ -188,6 +188,32 @@ def test_question_ask_creates_pending_question_and_is_idempotent(
     assert row["ops"] == []
 
 
+def test_question_key_cannot_be_reused_by_a_proposal(
+    svc: AgentService, me: AgentIdentity, harness: Any
+) -> None:
+    """Una clave usada por una pregunta no devuelve esa pregunta como si fuera la propuesta."""
+    key = _key()
+    svc.call(
+        me,
+        "question.ask",
+        {
+            "project_id": harness.own.project_id,
+            "revision_id": harness.own.revision_id,
+            "text": "¿Altura del cielo?",
+            "idem_key": key,
+        },
+    )
+    with pytest.raises(ToolRejected, match="clave de idempotencia"):
+        svc.call(me, "proposal.create", _proposal(harness, idem_key=key))
+
+
+def test_idempotency_key_with_control_characters_is_rejected(
+    svc: AgentService, me: AgentIdentity, harness: Any
+) -> None:
+    with pytest.raises(InvalidArguments, match="idem_key"):
+        svc.call(me, "proposal.create", _proposal(harness, idem_key="a\nb"))
+
+
 # ── Lectura: solo su organización y sin datos del cliente (D36) ──
 
 
@@ -443,6 +469,36 @@ def test_asset_register_requires_the_file_in_the_org_area(
             "asset.register",
             _asset(f"{harness.own.org_id}/{harness.own.project_id}/enlace.png"),
         )
+
+
+def test_asset_register_rejects_a_fifo_without_blocking(
+    svc: AgentService, me: AgentIdentity, harness: Any, asset_dir: Path
+) -> None:
+    """Un FIFO en el área de assets no debe colgar el hilo esperando un escritor."""
+    import os
+    import threading
+
+    rel = f"{harness.own.org_id}/{harness.own.project_id}/tuberia-{uuid4().hex[:6]}"
+    (asset_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(asset_dir / rel)
+    outcome: list[BaseException | None] = []
+
+    def call() -> None:
+        try:
+            svc.call(me, "asset.register", _asset(rel))
+            outcome.append(None)
+        except BaseException as exc:  # noqa: BLE001 - se inspecciona abajo
+            outcome.append(exc)
+
+    worker = threading.Thread(target=call, daemon=True)
+    worker.start()
+    worker.join(timeout=10)
+    if worker.is_alive():  # no dejar el hilo colgado: abrir y cerrar el FIFO como escritor
+        os.close(os.open(asset_dir / rel, os.O_WRONLY | os.O_NONBLOCK))
+        worker.join(timeout=5)
+        pytest.fail("asset.register se bloqueó abriendo un FIFO")
+    assert isinstance(outcome[0], ToolRejected)
+    assert "archivo regular" in str(outcome[0])
 
 
 def test_asset_register_rejects_files_over_50_mb(
