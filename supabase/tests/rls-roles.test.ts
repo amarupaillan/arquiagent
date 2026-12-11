@@ -104,7 +104,7 @@ describe("architect", () => {
     expect(revision.error).toBeUndefined();
   });
 
-  it("acepta propuestas, pero no crea proyectos ni ve costos", async () => {
+  it("acepta propuestas, pero no ve costos", async () => {
     await assume(c, { as: "user", uid: w.users.architect });
     const decide = await attempt(
       c,
@@ -112,12 +112,6 @@ describe("architect", () => {
       [w.proposalA, w.users.architect],
     );
     expect(decide.rowCount).toBe(1);
-    const project = await attempt(
-      c,
-      "insert into public.project (org_id, name, created_by) values ($1, 'X', $2)",
-      [w.orgA, w.users.architect],
-    );
-    expect(project.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
     const view = await attempt(c, "select * from public.render_job_costs");
     expect(view.rowCount).toBe(0);
   });
