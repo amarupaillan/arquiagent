@@ -43,8 +43,6 @@ interface WorkspaceProps {
 
 const BUSY_POLL_MS = 1500;
 const IDLE_POLL_MS = 15_000;
-/** Lo que demora en guardarse la versión que se exporta. */
-const AFTER_EXPORT_MS = 2000;
 
 export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) {
   const router = useRouter();
@@ -53,6 +51,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
   const [draft, setDraft] = useState<{ said: string; photo: string | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<"aceptar" | "deshacer" | "reintentar" | null>(null);
+  const [exported, setExported] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
   useKeyboardHeight();
 
@@ -64,6 +63,8 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
   const busy = deciding !== null || refreshing;
   // Aceptar no cambia el dibujo: se muestra en tinta al tiro, sin esperar al servidor.
   const pending = plan.pending && deciding !== "aceptar";
+  // Exportar también acepta, pero responde en otra pestaña o como descarga: hay que ir a mirar.
+  const exporting = plan.pending && exported === plan.seen;
   const failure = !working && unanswered ? (job?.error ?? "No alcancé a responder esto.") : null;
 
   const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
@@ -91,7 +92,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
       () => {
         if (document.visibilityState === "visible") void check();
       },
-      working || unanswered ? BUSY_POLL_MS : IDLE_POLL_MS,
+      working || unanswered || exporting ? BUSY_POLL_MS : IDLE_POLL_MS,
     );
     const back = (): void => {
       if (document.visibilityState === "visible") void check();
@@ -102,7 +103,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [check, working, unanswered]);
+  }, [check, working, unanswered, exporting]);
 
   // El mensaje recién enviado se muestra al tiro; cuando llega el guardado, se bota el borrador.
   const count = plan.messages.length;
@@ -200,7 +201,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
                   seen={plan.seen}
                   format={format}
                   disabled={working || busy}
-                  onExport={() => window.setTimeout(() => void check(), AFTER_EXPORT_MS)}
+                  onExport={() => setExported(plan.seen)}
                 />
               ))}
             </>
