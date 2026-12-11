@@ -65,6 +65,9 @@ describe("claude-cli (suscripción, sin herramientas)", () => {
     expect(argv[argv.indexOf("--tools") + 1]).toBe("");
     expect(argv).toContain("--no-session-persistence");
     expect(argv).toContain("--strict-mcp-config");
+    // Sin la configuración personal del dueño: sus plugins y hooks cambiaban las respuestas.
+    expect(argv[argv.indexOf("--setting-sources") + 1]).toBe("");
+    expect(argv).not.toContain("--effort");
     expect(argv[argv.indexOf("--input-format") + 1]).toBe("stream-json");
     expect(argv[argv.indexOf("--json-schema") + 1]).toBe(JSON.stringify(SCHEMA));
     expect(argv[argv.indexOf("--model") + 1]).toBe("claude-haiku-5-5");
@@ -80,6 +83,14 @@ describe("claude-cli (suscripción, sin herramientas)", () => {
     const blocks = message.message.content;
     expect(blocks.map((block) => block.type)).toEqual(["image", "text"]);
     expect(blocks[0]!.source?.data).toBe("iVBORw0KGgo=");
+  });
+
+  it("pasa el esfuerzo pedido", async () => {
+    const cli = fake({ stdout: claudeSuccessLines({ ok: true, n: 4 }) });
+    const provider = createClaudeCliProvider({ binary: cli.binary, timeoutMs: 10_000 });
+    await provider.generateObject({ ...request, effort: "low" });
+    const argv = cli.argv();
+    expect(argv[argv.indexOf("--effort") + 1]).toBe("low");
   });
 
   it("devuelve la salida validada, USD 0 por suscripción y tokens informados (incluida caché)", async () => {
@@ -104,7 +115,10 @@ describe("claude-cli (suscripción, sin herramientas)", () => {
   it("sin salida estructurada es BAD_OUTPUT", async () => {
     const cli = fake({
       stdout: [
-        JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "hola" }] } }),
+        JSON.stringify({
+          type: "assistant",
+          message: { content: [{ type: "text", text: "hola" }] },
+        }),
         JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "hola" }),
       ].join("\n"),
     });

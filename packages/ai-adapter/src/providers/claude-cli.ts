@@ -1,6 +1,11 @@
 import { runCli } from "../cli/run.ts";
 import { sharedLimiter } from "../cli/limiter.ts";
-import { cliMissing, cliTimedOut, CLI_TIMEOUT_MS, SERVERLESS_NOT_CONFIGURED } from "../cli/messages.ts";
+import {
+  cliMissing,
+  cliTimedOut,
+  CLI_TIMEOUT_MS,
+  SERVERLESS_NOT_CONFIGURED,
+} from "../cli/messages.ts";
 import { outputMatchesSchema } from "../cli/validate.ts";
 import {
   AiError,
@@ -65,7 +70,8 @@ function classifyFailure(events: Event[]): AiError | null {
 
 /**
  * Proveedor `claude-cli` (D44): `claude -p` sin herramientas (`--tools ""`), sin servidores MCP,
- * sin sesión persistente. La imagen viaja por stdin como bloque de imagen, nunca como ruta.
+ * sin sesión persistente y sin la configuración personal del dueño (`--setting-sources ""`): sus
+ * plugins, hooks y CLAUDE.md cambiaban cómo respondía la app. La imagen viaja por stdin como bloque de imagen, nunca como ruta.
  * La salida se fuerza con `--json-schema` y se valida de nuevo aquí.
  */
 export function createClaudeCliProvider(options: ClaudeCliOptions = {}): AiProvider {
@@ -85,7 +91,11 @@ export function createClaudeCliProvider(options: ClaudeCliOptions = {}): AiProvi
       if (request.image) {
         content.push({
           type: "image",
-          source: { type: "base64", media_type: request.image.mediaType, data: request.image.base64 },
+          source: {
+            type: "base64",
+            media_type: request.image.mediaType,
+            data: request.image.base64,
+          },
         });
       }
       content.push({ type: "text", text: request.prompt });
@@ -106,8 +116,11 @@ export function createClaudeCliProvider(options: ClaudeCliOptions = {}): AiProvi
         JSON.stringify(request.schema),
         "--no-session-persistence",
         "--strict-mcp-config",
+        "--setting-sources",
+        "",
         "--tools",
         "",
+        ...(request.effort ? ["--effort", request.effort] : []),
       ];
 
       const run = await limiter.run(() =>
@@ -125,7 +138,12 @@ export function createClaudeCliProvider(options: ClaudeCliOptions = {}): AiProvi
         throw new AiError("UPSTREAM", "La CLI de Claude no devolvió resultado.");
       }
       const raw = result.usage as
-        | { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number }
+        | {
+            input_tokens?: number;
+            output_tokens?: number;
+            cache_creation_input_tokens?: number;
+            cache_read_input_tokens?: number;
+          }
         | undefined;
       // Incluye la caché: son tokens de entrada aunque se cobren distinto en la suscripción.
       const usage: Usage = {

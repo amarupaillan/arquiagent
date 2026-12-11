@@ -108,7 +108,8 @@ async function main(): Promise<void> {
       {
         model: "claude-haiku-5-5",
         system: "Eres un intérprete de croquis de cocinas. Responde solo con la herramienta.",
-        prompt: "La imagen es un croquis sintético de planta. Cuenta los muros rectos (líneas negras) y resume qué ves en una frase.",
+        prompt:
+          "La imagen es un croquis sintético de planta. Cuenta los muros rectos (líneas negras) y resume qué ves en una frase.",
         image: { mediaType: "image/png", base64: syntheticPlanPng().toString("base64") },
         schema: SCHEMA,
         toolName: "propose_interpretation",
@@ -125,15 +126,17 @@ async function main(): Promise<void> {
           validated_output: response.output,
           matches_known_walls: (response.output as { walls: number }).walls === KNOWN_WALLS,
           usage: response.usage,
-          ledger_row: rows.map(({ provider: p, usd, ok, billing, fallbackFrom, inputTokens, outputTokens }) => ({
-            provider: p,
-            usd,
-            ok,
-            billing,
-            fallbackFrom,
-            inputTokens,
-            outputTokens,
-          })),
+          ledger_row: rows.map(
+            ({ provider: p, usd, ok, billing, fallbackFrom, inputTokens, outputTokens }) => ({
+              provider: p,
+              usd,
+              ok,
+              billing,
+              fallbackFrom,
+              inputTokens,
+              outputTokens,
+            }),
+          ),
         },
         null,
         2,
@@ -141,7 +144,21 @@ async function main(): Promise<void> {
     );
   } catch (error) {
     const code = error instanceof AiError ? error.code : "ERROR";
-    console.log(JSON.stringify({ ok: false, code, ledger_row: rows.map((row) => ({ provider: row.provider, ok: row.ok, errorCode: row.errorCode })) }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          ok: false,
+          code,
+          ledger_row: rows.map((row) => ({
+            provider: row.provider,
+            ok: row.ok,
+            errorCode: row.errorCode,
+          })),
+        },
+        null,
+        2,
+      ),
+    );
     process.exitCode = 1;
   }
 }

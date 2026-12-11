@@ -57,7 +57,8 @@ process.stdin.on("end", () => {
     binary,
     dir,
     argv: () => JSON.parse(readFileSync(join(dir, "argv.json"), "utf8")) as string[],
-    stdin: () => (existsSync(join(dir, "stdin.txt")) ? readFileSync(join(dir, "stdin.txt"), "utf8") : ""),
+    stdin: () =>
+      existsSync(join(dir, "stdin.txt")) ? readFileSync(join(dir, "stdin.txt"), "utf8") : "",
     cwd: () => readFileSync(join(dir, "cwd.txt"), "utf8"),
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };

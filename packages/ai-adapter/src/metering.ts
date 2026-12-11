@@ -170,8 +170,7 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
           inputTokens: usage?.inputTokens ?? 0,
           outputTokens: usage?.outputTokens ?? 0,
           latencyMs: Math.round(clock() - started),
-          usd:
-            usage && failedBilling === "metered" && price ? estimateUsd(price, usage) : 0,
+          usd: usage && failedBilling === "metered" && price ? estimateUsd(price, usage) : 0,
           ok: false,
           errorCode: failureCode,
           fallbackFrom: null,
@@ -194,7 +193,10 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
       const billing: Billing = response.billing ?? options.provider.billing ?? "metered";
       if (billing === "metered" && !price) {
         // Un proveedor medido sin precio no debería llegar aquí (se exige antes de llamar).
-        throw new AiError("PRICE_UNKNOWN", `El modelo ${request.model} no tiene precio registrado.`);
+        throw new AiError(
+          "PRICE_UNKNOWN",
+          `El modelo ${request.model} no tiene precio registrado.`,
+        );
       }
       const usd = billing === "subscription" || !price ? 0 : estimateUsd(price, response.usage);
       const row: CallRecord = {

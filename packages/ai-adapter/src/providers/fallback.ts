@@ -1,4 +1,10 @@
-import { AiError, type AiProvider, type Billing, type ObjectRequest, type ObjectResponse } from "../types.ts";
+import {
+  AiError,
+  type AiProvider,
+  type Billing,
+  type ObjectRequest,
+  type ObjectResponse,
+} from "../types.ts";
 
 /**
  * Principal con respaldo SOLO ante `USAGE_LIMIT` (límite de la suscripción). Cualquier otro

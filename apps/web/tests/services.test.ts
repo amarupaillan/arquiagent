@@ -40,7 +40,10 @@ describe("AI_PROVIDER (proveedor por CLI, D44)", () => {
 
   it("un respaldo igual al principal es CONFIG_INVALID", async () => {
     const { toServicesResult } = await import("../lib/services");
-    const result = toServicesResult({ AI_PROVIDER: "claude-cli", AI_FALLBACK_PROVIDER: "claude-cli" });
+    const result = toServicesResult({
+      AI_PROVIDER: "claude-cli",
+      AI_FALLBACK_PROVIDER: "claude-cli",
+    });
     expect(result.ok).toBe(false);
   });
 });

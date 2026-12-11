@@ -24,20 +24,34 @@ function parseKind(raw: string, variable: string): ProviderKind {
   );
 }
 
-function build(kind: ProviderKind, env: Env, variable: string): AiProvider | null {
+export interface SelectOptions {
+  /** Tiempo máximo de cada llamada a una CLI. Por defecto, el del adaptador. */
+  cliTimeoutMs?: number;
+}
+
+function build(
+  kind: ProviderKind,
+  env: Env,
+  variable: string,
+  options: SelectOptions,
+): AiProvider | null {
+  const timeout = options.cliTimeoutMs === undefined ? {} : { timeoutMs: options.cliTimeoutMs };
   switch (kind) {
     case "claude-cli":
-      return createClaudeCliProvider({ source: env });
+      return createClaudeCliProvider({ source: env, ...timeout });
     case "codex-cli":
       return createCodexCliProvider({
         source: env,
+        ...timeout,
         allowToolsForSyntheticOnly: env.AI_ALLOW_TOOLS_FOR_SYNTHETIC_ONLY === "1",
         model: env.AI_CODEX_MODEL || undefined,
       });
     case "anthropic":
       if (!env.ANTHROPIC_API_KEY) {
         if (variable === "AI_FALLBACK_PROVIDER") {
-          throw new Error("Configuración inválida: AI_FALLBACK_PROVIDER=anthropic requiere ANTHROPIC_API_KEY.");
+          throw new Error(
+            "Configuración inválida: AI_FALLBACK_PROVIDER=anthropic requiere ANTHROPIC_API_KEY.",
+          );
         }
         return null;
       }
@@ -56,7 +70,7 @@ function build(kind: ProviderKind, env: Env, variable: string): AiProvider | nul
  * Devuelve null si no hay proveedor utilizable (la ruta responde 503 controlado).
  * Configuración contradictoria lanza error: se detecta al arrancar, no en una llamada.
  */
-export function selectAiProvider(env: Env): SelectedAi | null {
+export function selectAiProvider(env: Env, options: SelectOptions = {}): SelectedAi | null {
   const primaryRaw = env.AI_PROVIDER?.trim() ?? "";
   const fallbackRaw = env.AI_FALLBACK_PROVIDER?.trim() ?? "";
 
@@ -71,14 +85,16 @@ export function selectAiProvider(env: Env): SelectedAi | null {
   const primaryKind = parseKind(primaryRaw, "AI_PROVIDER");
   const fallbackKind = fallbackRaw ? parseKind(fallbackRaw, "AI_FALLBACK_PROVIDER") : null;
   if (fallbackKind === primaryKind) {
-    throw new Error("Configuración inválida: AI_FALLBACK_PROVIDER debe ser distinto de AI_PROVIDER.");
+    throw new Error(
+      "Configuración inválida: AI_FALLBACK_PROVIDER debe ser distinto de AI_PROVIDER.",
+    );
   }
 
-  const primary = build(primaryKind, env, "AI_PROVIDER");
+  const primary = build(primaryKind, env, "AI_PROVIDER", options);
   if (!primary) return null;
   if (!fallbackKind) return { primary, fallback: null };
 
-  const fallback = build(fallbackKind, env, "AI_FALLBACK_PROVIDER");
+  const fallback = build(fallbackKind, env, "AI_FALLBACK_PROVIDER", options);
   if (!fallback) return { primary, fallback: null };
   return { primary: withUsageLimitFallback(primary, fallback), fallback };
 }

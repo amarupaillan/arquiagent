@@ -1,7 +1,12 @@
 import { join } from "node:path";
 
 import { sharedLimiter } from "../cli/limiter.ts";
-import { cliMissing, cliTimedOut, CLI_TIMEOUT_MS, SERVERLESS_NOT_CONFIGURED } from "../cli/messages.ts";
+import {
+  cliMissing,
+  cliTimedOut,
+  CLI_TIMEOUT_MS,
+  SERVERLESS_NOT_CONFIGURED,
+} from "../cli/messages.ts";
 import { runCli } from "../cli/run.ts";
 import { outputMatchesSchema, withoutDollarSchema } from "../cli/validate.ts";
 import {
@@ -50,7 +55,10 @@ export interface CodexCliOptions {
   model?: string;
 }
 
-const EXTENSION: Record<ImageInput["mediaType"], string> = { "image/png": "png", "image/jpeg": "jpg" };
+const EXTENSION: Record<ImageInput["mediaType"], string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+};
 
 function codexFailure(events: Array<Record<string, unknown>>): AiError | null {
   for (const event of events) {
@@ -93,7 +101,10 @@ export function createCodexCliProvider(options: CodexCliOptions = {}): AiProvide
         "schema.json": JSON.stringify(withoutDollarSchema(request.schema)),
       };
       if (request.image) {
-        files[`input.${EXTENSION[request.image.mediaType]}`] = Buffer.from(request.image.base64, "base64");
+        files[`input.${EXTENSION[request.image.mediaType]}`] = Buffer.from(
+          request.image.base64,
+          "base64",
+        );
       }
       const imageName = request.image ? `input.${EXTENSION[request.image.mediaType]}` : null;
       // Sin prompt de sistema en `codex exec`: se antepone como instrucción del mismo turno.

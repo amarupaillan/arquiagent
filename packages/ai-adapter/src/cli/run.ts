@@ -21,7 +21,9 @@ export const CLI_ENV_ALLOWLIST = [
   "TMPDIR",
 ] as const;
 
-export function cliEnv(source: Readonly<Record<string, string | undefined>>): Record<string, string> {
+export function cliEnv(
+  source: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const key of CLI_ENV_ALLOWLIST) {
     const value = source[key];

@@ -24,6 +24,8 @@ export interface ObjectRequest {
   schema: Record<string, unknown>;
   toolName: string;
   maxTokens: number;
+  /** Cuánto puede pensar el modelo antes de responder. Lo usa `claude-cli`; los demás lo ignoran. */
+  effort?: "low" | "medium" | "high";
 }
 
 /**
