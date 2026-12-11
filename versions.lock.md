@@ -5,9 +5,9 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | Dependencia | Versión / commit | Fecha |
 |---|---|---|
 | CADCraft | v0.21.0 · commit `8c0f7658a3cadea9c9b303bd1cc80b5108328bc6` · `cadcraft-cli` macOS universal, sha256 `d429ec597ecf5f0968c2fcf99b9b8775419aed33ef5f6574cfc362a6c7b1de2a` (zip `18419d96…b202`, verificado con `SHA256SUMS.txt` firmado) | 2026-12-09 (W06) |
-| Sculta | por fijar (W04) | |
-| Blender | por fijar (W05) | |
-| Raven | por fijar (SETUP paso 3) | |
+| Sculta | commit `739a894047181249f900253cc953dec98a517fd4` (crate `sculta-cli` 0.4.6, GPL-3.0-or-later) | 2026-12-09 |
+| Blender | por fijar (W05). No instalado en S4; candidato Blender 5.3.1 (cask Homebrew, consultado 2026-12-09) | |
+| Raven | e0cdc9efc3f01047dde588e6e96a38b24bd28787 (commit de `main`; la CLI informa 0.2.9; el tag `v0.2.9` es `40e6276f587dbfc399724e481a32998c5287c450`, no usado) | 2026-12-09 (commit fechado 2026-12-10 16:52 UTC) |
 | firecrawl-mcp | 3.x | 2026-12-10 |
 | ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1; W15 `services/cad-worker`) |
 | psycopg (binary) | 3.3.10 | 2026-12-10 (W15) |
@@ -53,6 +53,14 @@ Notas:
 - ESLint 9.39.5 aparece como deprecado en pnpm 12. Se mantiene porque `eslint-config-next@16.5.1` y sus plugins (`eslint-plugin-react`, `eslint-plugin-import`, `eslint-plugin-jsx-a11y`) no aceptan ESLint 10. Revisar al actualizar Next.
 - `actions/setup-python` no se usa: `uv` descarga Python 3.12 según `.python-version`.
 
+## Dependencias del spike S2 (W02)
+
+Fecha de consulta: 2026-12-09. El spike usa las mismas versiones de Next, React, TypeScript, Vitest y ESLint que `apps/web`. Solo agrega esta:
+
+| Dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| perfect-freehand | 1.2.3 | 2026-12-09 | `spikes/s2-ink/package.json` (licencia MIT) |
+
 ## Base de datos y pruebas de permisos (W09)
 
 Fecha de consulta: 2026-12-09. Sin Supabase CLI: el esquema se prueba con PostgreSQL embebido (sin Docker).
@@ -67,6 +75,19 @@ Notas:
 - Versión de PostgreSQL usada en pruebas: 17.12 (la misma línea mayor que Supabase). Verificada con `server_version` al arrancar.
 - pnpm 12 no ejecuta scripts de build por defecto. `pnpm-workspace.yaml` permite solo `@embedded-postgres/darwin-arm64` y `@embedded-postgres/linux-x64` (`allowBuilds`), porque su postinstall enlaza las librerías del binario.
 - Supabase CLI: no usada en W09. Si se adopta más adelante, fijar su versión aquí y en CI.
+
+## Spike S6 (W08): Raven y dependencias del spike
+
+Fecha de consulta: 2026-12-09 (reloj local). Commit de Raven tomado de `EverMind-AI/Raven` rama por defecto (`gh repo clone`), revisado en código; la fecha de commit que informa git es 2026-12-10 16:52 UTC.
+
+| Herramienta / dependencia | Versión exacta | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| Raven (commit) | e0cdc9efc3f01047dde588e6e96a38b24bd28787 · CLI `raven` 0.2.9 (tag `v0.2.9` = 40e6276, distinto; no usado) | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (`raven @ git+...@<sha>`) |
+| mcp (SDK Python, MCPServer) | 2.3.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=2.3.0,<3`) |
+| aiohttp (cliente WebSocket) | 3.14.5 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (Raven exige `>=3.13.4`) |
+| pytest | 9.2.0 | 2026-12-09 | `spikes/s6-raven/pyproject.toml` (grupo `dev`, igual al raíz) |
+
+Nota sobre la fecha de consulta del pin de Raven (revisión final, 2026-12-09 16:21 -03): `date` del equipo marca 2026-12-09 19:21 UTC; la cabecera `Date` de `api.github.com` marca 2026-12-11 04:26 GMT. El commit `e0cdc9e` figura como fechado 2026-12-10 16:52 UTC. Con el reloj local atrasado, las fechas de consulta de este archivo serían anteriores al commit, que es lo observado. Hipótesis sin confirmar: el reloj local está atrasado; no se verificó con otra fuente. La fecha de consulta no se cambió.
 
 ## W10 (ops-schema y plan-core)
 
@@ -129,3 +150,20 @@ Política de enfriamiento (AGENTS.md, regla de `[tool.uv]`):
 - Exenciones puntuales (`exclude-newer-package`) para versiones fijadas que caen dentro de la ventana: `datamodel-code-generator` 0.111.0, `ruff` 0.17.7, `psycopg` 3.3.10 y `psycopg-binary`. Sin ellas, `uv lock` no resuelve.
 - Efecto en el lock: `typeguard` pasa de 4.7.0 a 4.6.1 (transitiva) porque la 4.7.0 queda dentro de la ventana.
 
+
+## Spike S4 (W04): Sculta y visor three.js
+
+Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejecuta como CLI en proceso separado (GPL-3.0); no se enlaza en nuestro código.
+
+| Dependencia | Versión / commit exacto | Fecha de consulta | Dónde se fija |
+|---|---|---|---|
+| Sculta (CLI `sculta`) | commit `739a894047181249f900253cc953dec98a517fd4`, crate `sculta-cli` 0.4.6 (el tag `v0.4.6` usa el nombre anterior Forma y es un commit anterior; no se usa) | 2026-12-09 | `spikes/s4-sculta/README.md` (comando `cargo install --locked --git … --rev …`) |
+| Rust / cargo | 1.100.1 (`cargo 1.100.1 (3acc79c0c 2026-11-05)`, Homebrew `rust`) | 2026-12-09 | Entorno local. Se compiló con `cargo install --locked` |
+| three.js | 0.187.0 (publicado 2026-10-30) | 2026-12-09 | `spikes/s4-sculta/viewer/package.json` y `pnpm-lock.yaml` |
+| pnpm (spike viewer) | 12.29.0 | 2026-12-09 | `packageManager` del repo, vía `corepack pnpm@12.29.0` |
+| pytest (spike) | 9.2.0 | 2026-12-09 | `spikes/s4-sculta/pyproject.toml` y `uv.lock` (proyecto propio, no miembro del workspace raíz) |
+| ruff (lint, mismo que el CI) | 0.17.7 | 2026-12-09 | `uvx ruff@0.17.7 check .` desde la raíz (el job Python del CI corre `uv run ruff check .`, que incluye `spikes/`). `spikes/s4-sculta/pyproject.toml` declara las mismas reglas con `src` propio, así el resultado no cambia según el directorio. No es dependencia del spike |
+
+Notas:
+- Blender no se instaló en S4. La versión candidata aparece arriba; la verificación queda para W05.
+- `sculta-3d` (npm, WASM) no se usa.

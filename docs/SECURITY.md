@@ -15,7 +15,7 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 ## 2. Usuarios y acceso (simple, pero bien hecho)
 
 - **Sin registro abierto.** En Supabase Auth: *Allow new users to sign up* = desactivado. El dueño invita por correo desde `/admin/usuarios`.
-- **Roles mínimos:** `owner` (dueño: todo), `architect` (padre: dibuja, acepta, aprueba), `trainer` (solo zona de entrenamiento), `viewer`. Los agentes usan `agent_role`, que nunca puede aprobar ni aceptar.
+- **Roles mínimos (D34):** `admin` (dueño: todo), `operator` (carga planos, catálogo y renders), `architect` (padre: sube fondos, dibuja, acepta, aprueba), `trainer` (solo zona de entrenamiento), `viewer`. Los agentes usan `agent_role`, que nunca puede aprobar ni aceptar.
 - **Contraseñas:** mínimo 12 caracteres. El dueño activa **MFA (TOTP)** porque tiene acceso a costos, usuarios y claves. Para el arquitecto basta contraseña fuerte guardada en el llavero del iPad (sin MFA, para no frenarlo).
 - **Sesiones:** se mantienen en el iPad (PWA). Si se pierde el iPad: el dueño cierra sus sesiones desde Supabase y cambia la contraseña.
 - **iPad y PC:** código de bloqueo y Face ID/Touch ID activos. Es la defensa más importante cuando hay pocos usuarios.
@@ -58,9 +58,9 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 
 - CI de seguridad (`.github/workflows/security.yml`): **gitleaks** (secretos), **semgrep** (análisis estático) y **osv-scanner** (dependencias con vulnerabilidades conocidas). Corre en cada PR y cada lunes.
 - **Dependabot** semanal para Actions, npm y uv; los PR de dependencias pasan por CI como cualquier otro.
-- pnpm con `blockExoticSubdeps` y `trustPolicy: no-downgrade`. La **antigüedad mínima de 7 días** para paquetes nuevos queda pendiente: hoy las dependencias fijadas (Next.js, pnpm, turbo) tienen días de publicadas y la regla rompería la instalación. Se activa después del MVP; mientras tanto Dependabot espera 7 días antes de proponer versiones nuevas.
+- pnpm con `blockExoticSubdeps` y `trustPolicy: no-downgrade`. **Antigüedad mínima de 7 días (D41):** en Python ya rige (`exclude-newer = "7 days"` en todo `[tool.uv]`, con excepciones fijadas que se revisan el 2026-12-28). En pnpm (`minimumReleaseAge`) queda diferida hasta el 2026-12-28, porque las dependencias fijadas (Next.js, pnpm, turbo) tienen días de publicadas y la regla rompería la instalación. Mientras tanto Dependabot espera 7 días antes de proponer versiones nuevas.
 - Actions fijadas por commit (ya se hace). Dependencias con versión exacta y lockfile.
-- **Protección de `main`:** solo por PR, con los checks de CI y de seguridad obligatorios. Nadie (ni los agentes) hace push directo.
+- **Protección de `main`:** solo por PR y con los checks de CI y de seguridad en verde. Nadie hace push directo. GitHub Free no permite reglas de protección en repos privados (requiere GitHub Pro), así que hoy se cumple por proceso: los agentes de Raven no hacen merge y el integrador (D26) solo mergea con todos los checks en verde y una revisión independiente.
 - 2FA en GitHub, Vercel, Supabase, Runpod y Anthropic.
 
 ## 9. Agentes de desarrollo (Raven + Claude Code)

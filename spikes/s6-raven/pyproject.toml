@@ -1,0 +1,25 @@
+[project]
+name = "s6-raven"
+version = "0.0.0"
+description = "Spike S6 (W08): agente propio en Raven con MCP de juguete y cron de prueba"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "raven @ git+https://github.com/EverMind-AI/Raven@e0cdc9efc3f01047dde588e6e96a38b24bd28787",
+    "mcp==2.3.0",
+    "aiohttp==3.14.5",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.uv]
+# Cadena de suministro (docs/LEARNINGS.md, D41): no instalar versiones con menos de 7 días.
+exclude-newer = "7 days"
+# Spike desechable: no se empaqueta. El MCP corre con `python -m toy_mcp.server` desde este directorio.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "scripts"]

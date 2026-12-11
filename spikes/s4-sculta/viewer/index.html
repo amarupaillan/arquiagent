@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <title>S4 · Sculta scene viewer</title>
+    <style>
+      html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #eef1f5; }
+      #app { display: grid; grid-template-columns: 1fr 260px; height: 100%; }
+      #stage { position: relative; }
+      #panel { padding: 12px; background: #fff; border-left: 1px solid #d5dbe3; overflow: auto; font-size: 13px; }
+      #panel h1 { font-size: 15px; margin: 0 0 8px; }
+      #parts { list-style: none; padding: 0; margin: 8px 0; font-family: ui-monospace, monospace; }
+      #status { color: #3d4a5c; word-break: break-word; }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./node_modules/three/build/three.module.js",
+          "three/addons/": "./node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body data-status="starting">
+    <div id="app">
+      <div id="stage"></div>
+      <aside id="panel">
+        <h1>Maqueta S4</h1>
+        <label><input type="checkbox" id="toggle-ceiling" checked /> Mostrar cielo (ceiling_01)</label>
+        <ul id="parts"></ul>
+        <p id="status">Cargando scene.glb…</p>
+      </aside>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

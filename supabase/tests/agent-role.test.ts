@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type pg from "pg";
 import { assume, attempt, connect, INSUFFICIENT_PRIVILEGE } from "./helpers.ts";
 import { seedWorld, type World } from "./fixtures.ts";
@@ -30,6 +33,27 @@ describe("rol de base de datos", () => {
       "select rolcanlogin, rolsuper, rolbypassrls from pg_roles where rolname = 'agent_role'",
     );
     expect(r.rows[0]).toEqual({ rolcanlogin: false, rolsuper: false, rolbypassrls: false });
+  });
+
+  it("las migraciones no usan ALTER ROLE (Supabase no da superusuario al migrar)", () => {
+    const dir = fileURLToPath(new URL("../migrations/", import.meta.url));
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql"))) {
+      const sql = readFileSync(join(dir, file), "utf8").replace(/--.*$/gm, "");
+      expect(sql, file).not.toMatch(/\balter\s+role\b/i);
+    }
+  });
+
+  it("la verificación de la migración rechaza un agent_role con BYPASSRLS", async () => {
+    const schema = readFileSync(
+      fileURLToPath(new URL("../migrations/20261209120000_schema.sql", import.meta.url)),
+      "utf8",
+    );
+    const guard = /do \$\$\nbegin\n {2}if exists \([\s\S]*?\nend\n\$\$;/.exec(schema)?.[0];
+    expect(guard).toBeDefined();
+    await c.query("savepoint guard");
+    await c.query("alter role agent_role bypassrls");
+    await expect(c.query(guard!)).rejects.toThrow(/agent_role tiene atributos peligrosos/);
+    await c.query("rollback to savepoint guard");
   });
 });
 
