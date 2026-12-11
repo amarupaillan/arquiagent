@@ -23,7 +23,8 @@ test("el arquitecto pasa un croquis a plano, lo corrige y deshace", async ({ pag
 
   // 1. La foto y lo que es.
   await page.getByRole("link", { name: "Nuevo plano" }).click();
-  await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
+  // Un PDF demora en abrirse: el botón espera, para que el croquis nunca viaje sin su foto.
+  await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/plan.pdf");
   await page.getByLabel("Cuénteme qué es").fill("es la cocina, las medidas son por dentro");
   await page.getByLabel("Nombre del plano").fill(name);
   await page.getByRole("button", { name: "Pasar a plano" }).click();
@@ -60,6 +61,23 @@ test("el arquitecto pasa un croquis a plano, lo corrige y deshace", async ({ pag
   // 5. Queda en la lista.
   await page.getByRole("link", { name: "Mis planos" }).click();
   await expect(page.getByRole("link", { name })).toBeVisible();
+});
+
+test("si la IA falla, la foto y lo escrito quedan y se puede reintentar", async ({ page }) => {
+  const said = `es la cocina, falla una vez ${Date.now()}`;
+  await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
+  await expect(page).toHaveURL(/\/planos$/);
+  await page.goto("/planos/nuevo");
+  await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
+  await page.getByLabel("Cuénteme qué es").fill(said);
+  await page.getByRole("button", { name: "Pasar a plano" }).click();
+
+  const talk = page.getByRole("region", { name: "Conversación" });
+  await expect(talk.getByText("No pude conectarme con la IA.")).toBeVisible();
+  await expect(talk.getByText(said)).toBeVisible();
+  await expect(talk.getByAltText("Foto del croquis que mandó")).toBeVisible();
+  await talk.getByRole("button", { name: "Volver a intentar" }).click();
+  await expect(talk.getByText("Es una pieza de 5,20 por 3,80")).toBeVisible();
 });
 
 test("el arquitecto le enseña algo a la app y después lo borra", async ({ page }) => {

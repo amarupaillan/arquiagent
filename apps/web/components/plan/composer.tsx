@@ -4,7 +4,8 @@ import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { CameraIcon, CloseIcon, SendIcon } from "./icons";
-import { PHOTO_ACCEPT, type PreparedPhoto, preparePhoto } from "./photo";
+import { PHOTO_ACCEPT, type PreparedPhoto } from "./photo";
+import { usePhoto } from "./use-photo";
 
 interface ComposerProps {
   disabled: boolean;
@@ -14,12 +15,11 @@ interface ComposerProps {
 
 export function Composer({ disabled, onSend }: ComposerProps) {
   const [text, setText] = useState("");
-  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { photo, preparing, problem, choose, clear } = usePhoto();
   const [sending, setSending] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
-  const ready = !disabled && !sending && (text.trim() !== "" || photo !== null);
+  const ready = !disabled && !sending && !preparing && (text.trim() !== "" || photo !== null);
 
   useEffect(() => {
     const box = area.current;
@@ -33,7 +33,7 @@ export function Composer({ disabled, onSend }: ComposerProps) {
     setSending(true);
     if (await onSend(text, photo)) {
       setText("");
-      setPhoto(null);
+      clear();
     }
     setSending(false);
   };
@@ -61,7 +61,7 @@ export function Composer({ disabled, onSend }: ComposerProps) {
             aria-label="Quitar la foto"
             onClick={() => {
               URL.revokeObjectURL(photo.url);
-              setPhoto(null);
+              clear();
             }}
             className="bg-ink absolute -top-2 -right-4 flex size-11 items-center justify-center rounded-full text-white"
           >
@@ -69,6 +69,7 @@ export function Composer({ disabled, onSend }: ComposerProps) {
           </button>
         </div>
       ) : null}
+      {preparing ? <p className="text-ink-soft text-base">Preparando la foto…</p> : null}
       {problem ? (
         <p role="alert" className="text-redline text-base">
           {problem}
@@ -82,16 +83,10 @@ export function Composer({ disabled, onSend }: ComposerProps) {
             type="file"
             accept={PHOTO_ACCEPT}
             className="sr-only"
-            onChange={async (event) => {
+            onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              if (!file) return;
-              setProblem(null);
-              try {
-                setPhoto(await preparePhoto(file));
-              } catch {
-                setProblem("No pude abrir esa foto. Pruebe con otra.");
-              }
+              void choose(file);
             }}
           />
         </label>

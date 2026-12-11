@@ -50,3 +50,22 @@ export function jobOf(planId: string): JobState | null {
 }
 
 export const isWorking = (job: JobState | null): boolean => job !== null && job.error === null;
+
+/** Lo que la pantalla muestra de una lectura. */
+export interface JobView {
+  messageId: string;
+  step: JobStep;
+  seconds: number;
+  error: string | null;
+}
+
+export function jobView(planId: string): JobView | null {
+  const job = jobOf(planId);
+  if (job === null) return null;
+  return {
+    messageId: job.intentId,
+    step: job.step,
+    seconds: Math.round((Date.now() - job.startedAt) / 1000),
+    error: job.error,
+  };
+}

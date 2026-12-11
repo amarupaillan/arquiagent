@@ -6,19 +6,20 @@ import { useId, useState } from "react";
 
 import { Button } from "../ui/button";
 import { CameraIcon } from "./icons";
-import { PHOTO_ACCEPT, type PreparedPhoto, preparePhoto } from "./photo";
+import { PHOTO_ACCEPT } from "./photo";
 import { ask, messageForm } from "./request";
+import { usePhoto } from "./use-photo";
 
 export function NewPlanForm() {
   const router = useRouter();
-  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
+  const { photo, preparing, problem: photoProblem, choose } = usePhoto();
   const [said, setSaid] = useState("");
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const saidId = useId();
   const nameId = useId();
-  const ready = photo !== null || said.trim() !== "";
+  const ready = !preparing && (photo !== null || said.trim() !== "");
 
   const submit = async (): Promise<void> => {
     setProblem(null);
@@ -55,13 +56,15 @@ export function NewPlanForm() {
               className="object-contain p-3 pb-16"
             />
             <span className="bg-sheet border-line absolute bottom-3 rounded-lg border px-4 py-2.5 font-medium">
-              Cambiar la foto
+              {preparing ? "Preparando la foto…" : "Cambiar la foto"}
             </span>
           </>
         ) : (
           <>
             <CameraIcon />
-            <span className="text-lg font-semibold">Foto del croquis</span>
+            <span className="text-lg font-semibold">
+              {preparing ? "Preparando la foto…" : "Foto del croquis"}
+            </span>
             <span className="text-ink-soft max-w-72">
               Saque una foto derecha y con buena luz, o elija una imagen o PDF del iPad.
             </span>
@@ -71,16 +74,11 @@ export function NewPlanForm() {
           type="file"
           accept={PHOTO_ACCEPT}
           className="sr-only"
-          onChange={async (event) => {
+          aria-label="Foto del croquis"
+          onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (!file) return;
-            setProblem(null);
-            try {
-              setPhoto(await preparePhoto(file));
-            } catch {
-              setProblem("No pude abrir esa foto. Pruebe con otra.");
-            }
+            void choose(file);
           }}
         />
       </label>
@@ -114,9 +112,9 @@ export function NewPlanForm() {
             className="border-input bg-sheet focus-visible:outline-ring min-h-12 w-full rounded-lg border px-3 text-lg focus-visible:outline-2"
           />
         </div>
-        {problem ? (
+        {(problem ?? photoProblem) ? (
           <p role="alert" className="bg-redline-soft text-redline rounded-lg p-3">
-            {problem}
+            {problem ?? photoProblem}
           </p>
         ) : null}
         <Button type="submit" size="touch" disabled={!ready || busy} className="min-h-14 text-lg">

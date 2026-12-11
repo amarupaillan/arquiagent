@@ -1,6 +1,6 @@
 import { getAccess } from "../../../../../lib/auth/session";
 import { jsonError } from "../../../../../lib/http";
-import { jobOf } from "../../../../../lib/plans/jobs";
+import { jobView } from "../../../../../lib/plans/jobs";
 import { loadMarker } from "../../../../../lib/plans/marker";
 import { parseProjectId } from "../../../../../lib/project-id";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
@@ -15,19 +15,5 @@ export async function GET(
   const id = parseProjectId((await context.params).id);
   const marker = id === null ? null : await loadMarker(await createServerSupabase(), id);
   if (id === null || marker === null) return jsonError(404, "NOT_FOUND", "Ese plano no existe.");
-  const job = jobOf(id);
-  return Response.json(
-    {
-      marker,
-      job: job
-        ? {
-            messageId: job.intentId,
-            step: job.step,
-            seconds: Math.round((Date.now() - job.startedAt) / 1000),
-            error: job.error,
-          }
-        : null,
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return Response.json({ marker, job: jobView(id) }, { headers: { "Cache-Control": "no-store" } });
 }

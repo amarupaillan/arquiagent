@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
+import type { JobView } from "../../lib/plans/jobs";
 import type { PlanMessage } from "../../lib/plans/state";
 import { Button } from "../ui/button";
 import { Composer } from "./composer";
@@ -26,14 +27,9 @@ export interface WorkspacePlan {
   pending: boolean;
   canUndo: boolean;
   messages: PlanMessage[];
+  /** Lectura en curso al abrir la página; después la pantalla pregunta cómo va. */
+  job: JobView | null;
   marker: string;
-}
-
-interface Job {
-  messageId: string;
-  step: "reading" | "checking" | "repairing";
-  seconds: number;
-  error: string | null;
 }
 
 interface WorkspaceProps {
@@ -49,7 +45,7 @@ const IDLE_POLL_MS = 15_000;
 export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) {
   const router = useRouter();
   const [refreshing, startTransition] = useTransition();
-  const [job, setJob] = useState<Job | null>(null);
+  const [job, setJob] = useState<JobView | null>(plan.job);
   const [draft, setDraft] = useState<{ said: string; photo: string | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<"aceptar" | "deshacer" | null>(null);
@@ -74,7 +70,9 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
     marker.current = plan.marker;
   }, [plan.marker]);
   const check = useCallback(async () => {
-    const reply = await ask<{ marker: string; job: Job | null }>(`/api/planos/${plan.id}/estado`);
+    const reply = await ask<{ marker: string; job: JobView | null }>(
+      `/api/planos/${plan.id}/estado`,
+    );
     if (!reply.ok) return;
     setJob(reply.data.job);
     if (reply.data.marker !== marker.current) {
@@ -264,7 +262,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
   );
 }
 
-function Progress({ job, first }: { job: Job | null; first: boolean }) {
+function Progress({ job, first }: { job: JobView | null; first: boolean }) {
   const text =
     job?.step === "checking"
       ? "Revisando las medidas"

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Workspace } from "../../../../components/plan/workspace";
 import { CAN_DRAW } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
+import { jobView } from "../../../../lib/plans/jobs";
 import { markerOf } from "../../../../lib/plans/marker";
 import { listLearned, loadPlan } from "../../../../lib/plans/store";
 import { removedShapes } from "../../../../lib/plans/removed";
@@ -44,6 +45,7 @@ export default async function PlanPage({ params }: Props) {
         pending: plan.pendingId !== null,
         canUndo: plan.canUndo,
         messages: plan.messages,
+        job: jobView(id),
         marker: markerOf({
           revision: plan.current,
           intent: plan.intents.at(-1),

@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 // IA de mentira para las pruebas E2E: ocupa el lugar de `claude` en el PATH del servidor (ver
 // playwright.config.ts). No hay red, sesión ni costo. Lee el pedido igual que la CLI real y
-// responde con su mismo formato.
+// responde con su mismo formato. Si le dicen "falla una vez", la primera lectura se cae.
+
+const { createHash } = require("node:crypto");
+const { existsSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 
 const wall = (id, a, b) => ({
   op: "wall.add",
@@ -59,6 +64,17 @@ process.stdin.on("end", () => {
   const { message } = JSON.parse(input);
   const prompt = message.content.find((part) => part.type === "text").text;
   const hasPhoto = message.content.some((part) => part.type === "image");
+  if (prompt.includes("falla una vez")) {
+    const seen = join(
+      tmpdir(),
+      `arquiagent-e2e-${createHash("sha256").update(prompt).digest("hex")}`,
+    );
+    if (!existsSync(seen)) {
+      writeFileSync(seen, "");
+      process.exitCode = 1;
+      return;
+    }
+  }
   let output = ASK;
   if (prompt.includes("Todavía no hay plano")) output = hasPhoto ? SKETCH : ASK;
   else if (/50 cm a la derecha|A la derecha\./.test(prompt.split("dice ahora:").at(-1))) {
