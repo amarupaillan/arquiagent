@@ -2,9 +2,10 @@
 
 Un PDF es entrada no confiable: el análisis corre fuera del proceso del worker, con un entorno
 mínimo (sin `DATABASE_URL` ni claves). Si tarda más de `PDF_TIMEOUT_S` se mata el grupo de
-procesos con SIGKILL. La memoria la limita `bootstrap.py` (`RLIMIT_AS` en Linux y un vigía de
-memoria residente en todas las plataformas) antes de ejecutar `child.py`; no se usa `preexec_fn`,
-que no es seguro con los hilos del worker.
+procesos con SIGKILL. `bootstrap.py` fija los límites antes de ejecutar `child.py`: memoria
+(`RLIMIT_AS` en Linux y un vigía en todas las plataformas, con `phys_footprint` en macOS), tiempo
+de CPU (`RLIMIT_CPU`, por si el worker muere y nadie corta al hijo) y sin volcados de memoria. No
+se usa `preexec_fn`, que no es seguro con los hilos del worker.
 
 El worker tampoco acumula sin tope lo que escribe el hijo: la respuesta (stdout) se corta en
 `PDF_OUTPUT_BYTES` y de stderr se guarda solo el final (`STDERR_TAIL_BYTES`). Sin eso, un PDF
@@ -18,6 +19,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import json
+import math
 import os
 import signal
 import subprocess
@@ -36,6 +38,8 @@ from cad_worker.pdf_import.scale import Calibration
 MIB = 1024 * 1024
 PDF_TIMEOUT_S = 120.0
 PDF_MEMORY_BYTES = 1536 * MIB
+# CPU del hijo: el tiempo de reloj más un margen. Solo actúa si el worker ya no corta al hijo.
+CPU_MARGIN_S = 10
 # Respuesta del hijo: el documento (acotado por las 200 000 entidades) y, en un escaneo, el PNG
 # del fondo en base64. Un fondo que no cabe se rechaza con motivo en vez de llenar el worker.
 PDF_OUTPUT_BYTES = 128 * MIB
@@ -111,7 +115,15 @@ def run_sandboxed(
     """Ejecuta `script` con `payload` por stdin y devuelve su stdout. Lanza ValueError con el
     motivo si expira el tiempo, si se supera la memoria o el tope de respuesta, si el proceso
     falla o si el script responde `ok: false`."""
-    argv = [sys.executable, "-I", str(BOOTSTRAP_SCRIPT), str(memory_bytes), str(script)]
+    cpu_seconds = math.ceil(timeout_s) + CPU_MARGIN_S
+    argv = [
+        sys.executable,
+        "-I",
+        str(BOOTSTRAP_SCRIPT),
+        str(memory_bytes),
+        str(cpu_seconds),
+        str(script),
+    ]
     proc = subprocess.Popen(
         argv,
         stdin=subprocess.PIPE,
@@ -162,6 +174,8 @@ def run_sandboxed(
         message = _error_message(bytes(out))
         if message is not None:
             raise ValueError(message)
+    if proc.returncode == -signal.SIGXCPU:
+        raise ValueError(f"la importación del PDF superó {cpu_seconds} s de CPU y se cortó")
     if proc.returncode < 0:
         raise ValueError(f"la importación del PDF terminó por la señal {-proc.returncode}")
     detail = _last_line(bytes(err))

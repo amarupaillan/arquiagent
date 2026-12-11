@@ -175,7 +175,7 @@ def test_child_does_not_echo_parser_warnings(tmp_path: Path) -> None:
     pdf = write_content_pdf(tmp_path / "avisos.pdf", b"/A g\n" * 2000)
     payload = json.dumps({"path": str(pdf), "page": 0, "calibration": None}).encode("utf-8")
     proc = subprocess.run(
-        [sys.executable, "-I", str(BOOTSTRAP_SCRIPT), str(512 * MIB), str(CHILD_SCRIPT)],
+        [sys.executable, "-I", str(BOOTSTRAP_SCRIPT), str(512 * MIB), "60", str(CHILD_SCRIPT)],
         input=payload,
         capture_output=True,
         env={"PATH": os.defpath},
@@ -184,6 +184,59 @@ def test_child_does_not_echo_parser_warnings(tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, proc.stderr[-500:]
     assert proc.stderr == b""
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="phys_footprint solo existe en macOS")
+def test_macos_limit_counts_own_memory_not_resident_pages(tmp_path: Path) -> None:
+    """En macOS el tope se mide con `phys_footprint` (la memoria propia del hijo, comprimida
+    incluida), no con la residente. La residente no ve lo comprimido: con ella, un hijo llegó a
+    2,6 GB con 639 MiB residentes. Sin privilegios no se puede forzar la compresión en una
+    prueba; esta fija la medida por el otro lado: las páginas de un archivo mapeado y leído son
+    residentes pero no son memoria del hijo. Con `ru_maxrss`, este hijo se cortaba."""
+    data = tmp_path / "mapeado.bin"
+    chunk = b"\x01" * MIB
+    with data.open("wb") as fh:
+        for _ in range(300):
+            fh.write(chunk)
+    script = _script(
+        tmp_path,
+        "import mmap, sys\n"
+        "with open(sys.stdin.read(), 'rb') as fh:\n"
+        "    m = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)\n"
+        "    total = sum(m[i] for i in range(0, len(m), 4096))\n"
+        "sys.stdout.write(str(total))\n",
+    )
+    out = run_sandboxed(script, str(data).encode(), timeout_s=60, memory_bytes=256 * MIB)
+    assert int(out) == 300 * MIB // 4096
+
+
+def test_child_cpu_time_is_capped_without_the_worker(tmp_path: Path) -> None:
+    """Si el worker muere (por ejemplo con SIGTERM), nadie corta al hijo por tiempo: lo hace el
+    núcleo con RLIMIT_CPU, que fija `bootstrap.py`."""
+    script = _script(tmp_path, "while True:\n    pass\n")
+    proc = subprocess.run(
+        [sys.executable, "-I", str(BOOTSTRAP_SCRIPT), str(512 * MIB), "1", str(script)],
+        capture_output=True,
+        env={"PATH": os.defpath},
+        timeout=60,
+        check=False,
+    )
+    assert proc.returncode in (-signal.SIGXCPU, -signal.SIGKILL), proc.stderr[-300:]
+
+
+def test_sandbox_caps_cpu_time_from_the_timeout_and_disables_core_dumps(tmp_path: Path) -> None:
+    script = _script(
+        tmp_path,
+        "import json, resource, sys\n"
+        "cpu = resource.getrlimit(resource.RLIMIT_CPU)\n"
+        "core = resource.getrlimit(resource.RLIMIT_CORE)\n"
+        "sys.stdout.write(json.dumps([cpu[0], core[0], core[1]]))\n",
+    )
+    cpu_soft, core_soft, core_hard = json.loads(
+        run_sandboxed(script, b"", timeout_s=30, memory_bytes=512 * MIB)
+    )
+    assert cpu_soft == 30 + sandbox.CPU_MARGIN_S
+    assert core_soft == core_hard == 0
 
 
 def test_default_limits_follow_d35() -> None:
