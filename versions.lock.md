@@ -154,16 +154,16 @@ Notas:
 
 ## arquiagent-mcp (W17)
 
-Fecha de consulta: 2026-12-09. Versiones exactas; publicadas hace más de 7 días (`exclude-newer`).
+Fecha de consulta: 2026-12-09; revisado el 2026-12-11. Versiones exactas; publicadas hace más de 7 días (`exclude-newer`).
 
 | Dependencia | Versión exacta | Dónde se fija | Nota |
 |---|---|---|---|
-| mcp (Python SDK) | 2.3.0 (publicada 2026-10-02) | `services/arquiagent-mcp/pyproject.toml` | `MCPServer` (la API `mcp.server.fastmcp` es de la 1.x). No se usa su flujo OAuth: el token lo valida un middleware propio |
+| mcp (Python SDK) | 2.3.0 (publicada 2026-10-02) | `services/arquiagent-mcp/pyproject.toml` | `MCPServer` (la API `mcp.server.fastmcp` es de la 1.x). No se usa su flujo OAuth: el token de cada agente lo valida un middleware propio (D37) |
 | psycopg[binary] | 3.3.10 | `services/arquiagent-mcp/pyproject.toml` | Igual que W15 |
 | starlette, uvicorn, anyio, … | según `uv.lock` | transitivas de `mcp` | Sin fijar a mano |
 
-Política `exclude-newer` (raíz `pyproject.toml`, `[tool.uv]`): `exclude-newer = "7 days"`. Exenciones: `psycopg` y `psycopg-binary` con corte por fecha `2026-12-09T12:00:00Z` (3.3.10 se publicó 2026-12-08); `ruff` (0.17.7) y `datamodel-code-generator` (0.111.0), fijados en W01, con `false` porque su fecha de publicación es posterior a la fecha local. Efecto colateral en el lock: `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1 (transitivas de dev). Revisar al actualizar.
+Política `exclude-newer`: la de la raíz (`pyproject.toml`, `[tool.uv]`) según D41: `exclude-newer = "7 days"` con excepciones fijadas para `ruff`, `datamodel-code-generator`, `psycopg` y `psycopg-binary`, que se revisan el 2026-12-28.
 
-Transitivas de `mcp` sin revisar de publicador ni historial: `httpx2`, `httpcore2`, `httpx2-jsfetch`, `truststore`, `pyjwt`, `mcp-types`, `sse-starlette`, `uvicorn`, `starlette`. Pendiente: auditoría con supply-chain-risk-auditor antes de merge.
+Revisión 2026-12-11 (D36–D39: tokens por agente, idempotencia, hash de assets): sin dependencias nuevas. Los tokens usan solo la biblioteca estándar (`secrets`, `hashlib`). `arquiagent-ops` es un miembro interno del workspace (`packages/ops-schema/python`).
 
-Revisión W17 (correcciones de conformidad): sin dependencias externas nuevas. `arquiagent-ops` es un miembro interno del workspace (`packages/ops-schema/python`, pydantic 2.14.4 ya fijado). Las transitivas de `mcp` siguen pendientes de revisión de publicador (ver arriba).
+Seguimiento: las transitivas de `mcp` (`httpx2`, `httpcore2`, `httpx2-jsfetch`, `truststore`, `pyjwt`, `mcp-types`, `sse-starlette`, `uvicorn`, `starlette`) no tienen revisión de publicador ni de historial. El workflow `Security` (osv-scanner) revisa vulnerabilidades conocidas del `uv.lock`; una auditoría con `supply-chain-risk-auditor` queda recomendada.
