@@ -412,6 +412,7 @@ export type Database = {
           decided_by: string | null;
           decided_at: string | null;
           created_at: string;
+          idem_key: string | null;
         };
         Insert: {
           id?: string;
@@ -433,6 +434,7 @@ export type Database = {
           decided_by?: string | null;
           decided_at?: string | null;
           created_at?: string;
+          idem_key?: string | null;
         };
         Update: {
           id?: string;
@@ -454,6 +456,7 @@ export type Database = {
           decided_by?: string | null;
           decided_at?: string | null;
           created_at?: string;
+          idem_key?: string | null;
         };
       };
       render_batch: {
