@@ -153,6 +153,11 @@ existe el usuario `admin-ejemplo@ejemplo.invalid` en `auth.users`. Flujo de invi
 desde Auth (API admin con `service_role`, solo en servidor) y vuelve a correr la semilla. Sin
 registro abierto (`config.toml`). La interfaz de login es de W11.
 
+Plantilla de invitación: `templates/invite.html` (registrada en `config.toml`, `[auth.email.template.invite]`)
+lleva el `token_hash` a `/auth/callback?type=invite&next=/restablecer`, donde el invitado crea su contraseña.
+El proyecto alojado necesita la misma plantilla en Auth > Email Templates > Invite user: con la plantilla por
+defecto el enlace no abre la sesión en la app.
+
 ## Convenciones y excepciones
 
 - `id uuid`, `org_id`, `created_at` en todas las tablas, salvo: `membership` y `source_allowlist` (PK compuesta),

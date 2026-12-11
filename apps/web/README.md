@@ -11,7 +11,8 @@ Lienzo del iPad (W12), visor 3D y API de interpretación llegan en paquetes post
 | `/ingresar` | Público | Correo y contraseña |
 | `/recuperar` | Público | Envía el enlace de recuperación (misma respuesta exista o no la cuenta) |
 | `/restablecer` | Con enlace | Nueva contraseña (mínimo 12) |
-| `/auth/callback` | Enlaces de correo | Abre la sesión (PKCE o `token_hash`) |
+| `/auth/callback` | Enlaces de correo | Abre la sesión (PKCE o `token_hash`); si el enlace no sirve, vuelve a `/ingresar?error=enlace` con un aviso |
+| `/sin-acceso` | Con sesión, sin organización | Avisa que la cuenta no tiene organización y permite cerrar sesión |
 | `/proyectos` | Miembros | Lista de proyectos |
 | `/proyectos/nuevo` | Operador, admin | Crea proyecto en blanco, con imagen o con PDF de fondo |
 | `/proyectos/[id]/fondo` | Arquitecto, operador, admin | Sube el fondo a Storage (`sources`), tras autorizar en servidor |
@@ -24,7 +25,13 @@ Fondo y escala (D34): el arquitecto sube el fondo y calibra la escala en los pro
 
 Archivos (D35): máximo 50 MB; fondos en PNG, JPG, WEBP o PDF (el bucket `sources` acepta además DXF y DWG). Se valida el tipo declarado y la extensión antes de subir, y la firma del contenido en el servidor después de subir. El bucket tiene el mismo límite y la misma lista de tipos. El fondo se muestra con una URL firmada de 15 minutos (`getBackgroundUrl`), nunca con descarga por sesión.
 
-`proxy.ts` refresca la sesión y redirige a `/ingresar` cualquier ruta no pública.
+`project.settings` (claves en inglés, `lib/projects/settings.ts`): `background` (`type`, `path`, `name`, `width`, `height`, `unit`) y `calibration` (`p1`, `p2`, `distanceMm`, `distanceUnits`, `mmPerUnit`). Las demás claves se conservan sin validar (la semilla trae `scale` y `tolerance_mm`). El objeto del fondo en Storage se llama `background-<token>-<nombre>.<ext>`.
+
+`proxy.ts` refresca la sesión y redirige a `/ingresar` cualquier ruta no pública. Con sesión pero sin organización, las páginas llevan a `/sin-acceso`, no a `/ingresar` (eso era un bucle con el proxy). Las reglas están en `lib/auth/access.ts`.
+
+Invitación: el administrador invita desde `/admin/usuarios` (se crean la cuenta y la membresía). El correo usa `supabase/templates/invite.html`, que lleva el `token_hash` a `/auth/callback?type=invite&next=/restablecer`; ahí el invitado crea su contraseña y entra a `/proyectos`. `/restablecer` acepta una sesión abierta por un enlace en los últimos 30 minutos (`lib/auth/recovery.ts`; Supabase la marca `otp`, sea invitación o recuperación). **El proyecto alojado de Supabase necesita la misma plantilla** (Auth > Email Templates > Invite user, con el mismo enlace): con la plantilla por defecto el enlace no abre la sesión en la app.
+
+Exportar (W15): el botón llama a la acción de servidor `requestExport` (`lib/exports/actions.ts`), que toma la sesión de las cookies y pasa el JWT del usuario a la misma lógica de `POST /api/projects/:projectId/exports` (`handleExport`). La RLS de `job` decide: operador y admin encolan; el resto recibe "solo operadores pueden exportar".
 
 Un segmento dinámico se llama igual en toda la app (`/proyectos/[id]`, aunque esté en otro grupo): con dos nombres, `next build` pasa pero `next start` no arranca. `tests/route-slugs.test.ts` lo revisa.
 
@@ -32,7 +39,8 @@ Un segmento dinámico se llama igual en toda la app (`/proyectos/[id]`, aunque e
 
 - `lib/supabase/`: clientes (navegador, servidor con cookies, admin con service_role solo en servidor).
 - `lib/projects/`: lógica pura (calibración, rutas de Storage, tipos y firmas de archivo, URL firmadas, esquemas de `project.settings`).
-- `lib/auth/session.ts`: usuario y membresía; `requireRole` protege las páginas. `lib/auth/roles.ts`: qué rol ve cada acción.
+- `lib/auth/session.ts`: usuario y membresía; `requireRole` protege las páginas. `lib/auth/roles.ts`: qué rol ve cada acción. `lib/auth/access.ts`: a dónde va cada visita según sesión y membresía.
+- `lib/exports/`: exportación (W15): reglas de la petición, `handleExport` y la acción de servidor con la sesión de cookies.
 - `lib/database.types.ts`: tipos generados por W09 (no editar). `lib/supabase/database.ts` los envuelve.
 - `e2e/`: pruebas Playwright contra la base local de Supabase CLI (ver abajo).
 
