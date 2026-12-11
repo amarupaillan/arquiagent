@@ -3,10 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import http.client
+import json
+import socket
+import threading
+import time
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from arquiagent_mcp.auth import AgentIdentity, TokenAuth
+import pytest
+import uvicorn
+from arquiagent_mcp.auth import (
+    AgentIdentity,
+    FailureLimiter,
+    TokenAuth,
+    TokenStatus,
+    VerifyResult,
+    new_token,
+)
 from arquiagent_mcp.config import Settings
 from arquiagent_mcp.server import build_http_app, build_mcp
 from arquiagent_mcp.service import AgentService
@@ -75,3 +89,54 @@ def test_http_app_is_wrapped_by_token_auth_and_answers_401() -> None:
     scope = {"type": "http", "method": "POST", "path": "/mcp", "headers": [], "client": ("x", 1)}
     asyncio.run(app(scope, receive, send))
     assert sent[0]["status"] == 401
+
+
+def _ok_verifier(token_id: UUID, _digest: str) -> VerifyResult:
+    return VerifyResult(TokenStatus.OK, AgentIdentity(token_id, "arquiagent-qa", IDENT.org_id))
+
+
+@pytest.mark.parametrize(("bind", "expected"), [("127.0.0.1", 421), ("0.0.0.0", 200)])  # noqa: S104
+def test_dns_rebinding_protection_follows_the_bind_host(bind: str, expected: int) -> None:
+    """En loopback el SDK exige un Host local (421 si no); en un contenedor (0.0.0.0) no.
+
+    Simula a Caddy en otro contenedor: el Host que llega es el nombre del servicio.
+    """
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = int(sock.getsockname()[1])
+    settings = Settings(database_url="postgres://unused", host=bind, port=port)
+    app = build_http_app(settings, verifier=_ok_verifier, limiter=FailureLimiter())
+    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not srv.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        init = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "prueba", "version": "0"},
+            },
+        }
+        conn.request(
+            "POST",
+            "/mcp",
+            body=json.dumps(init),
+            headers={
+                "host": "arquiagent-mcp:8787",
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream",
+                "authorization": f"Bearer {new_token().token}",
+            },
+        )
+        assert conn.getresponse().status == expected
+        conn.close()
+    finally:
+        srv.should_exit = True
+        thread.join(timeout=10)

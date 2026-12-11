@@ -82,7 +82,7 @@ uv run python -m arquiagent_mcp.admin revoke --id <id del token>
 
 Caddy (lo configura W16):
 
-- El SDK activa protección contra DNS rebinding cuando el servidor escucha en 127.0.0.1 y rechaza con 421 un `Host` distinto. El proxy debe reenviar el `Host` del destino: `reverse_proxy 127.0.0.1:8787 { header_up Host {upstream_hostport} }`.
+- Si el servidor escucha en 127.0.0.1 (por defecto), el SDK activa la protección contra DNS rebinding y rechaza con 421 un `Host` que no sea local: el proxy debe reenviar el del destino (`reverse_proxy 127.0.0.1:8787 { header_up Host {upstream_hostport} }`). Si escucha en otra interfaz (por ejemplo `0.0.0.0` dentro de un contenedor), esa protección no se activa; el token sigue siendo obligatorio en cada petición.
 - El límite de intentos cuenta por IP. uvicorn toma la IP de `X-Forwarded-For` solo si la conexión viene de una IP de confianza (`FORWARDED_ALLOW_IPS`, por defecto 127.0.0.1). Si Caddy corre en otro contenedor, fija `FORWARDED_ALLOW_IPS` a la IP de Caddy; si no, todos los agentes comparten la IP del proxy y 10 fallos de cualquiera bloquean a todos durante 15 min.
 
 ## Comandos

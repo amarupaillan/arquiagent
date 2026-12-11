@@ -123,7 +123,8 @@ def build_http_app(
     """App ASGI: MCP por streamable HTTP envuelto en la autenticación por token (D37)."""
     connect = connect_factory(settings.database_url)
     service = AgentService(connect=connect, asset_dir=settings.asset_dir)
-    app = build_mcp(service).streamable_http_app()
+    # El SDK activa la protección contra DNS rebinding (Host local) solo si escucha en loopback.
+    app = build_mcp(service).streamable_http_app(host=settings.host)
     log.info("arquiagent-mcp listo en %s:%s", settings.host, settings.port)
     return TokenAuth(app, verifier or DbTokenVerifier(connect), limiter or FailureLimiter())
 
