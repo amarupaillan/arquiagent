@@ -7,6 +7,7 @@ Este archivo lo leen Claude Code, Raven-Code (Raven agrega `AGENTS.md`, `CLAUDE.
 1. Lee `CONTEXT.md` (dominio, glosario y reglas no negociables).
 2. Lee `docs/PLAN.md` (plan maestro por áreas) y el documento de `docs/` que corresponda a la tarea.
 3. Si la tarea cambia una decisión registrada en `docs/DECISIONS.md`, detente y pregunta.
+4. Lee `docs/LEARNINGS.md`: errores que ya ocurrieron y la regla para no repetirlos. Si cometes uno nuevo que otro agente podría repetir, agrégalo ahí en el mismo PR.
 
 ## Idioma
 
@@ -56,6 +57,8 @@ Cada carpeta tiene un `README.md` que explica su responsabilidad. No crees carpe
 - **Revisiones inmutables.** Nunca se actualiza una revisión en el mismo lugar; se crea una nueva.
 
 ## Cómo verificar
+
+- Antes de abrir un PR: merge de `origin/main` en tu rama, `pnpm install --frozen-lockfile`, y el mismo semgrep del workflow `Security` (ver `docs/LEARNINGS.md`).
 
 - Web: `pnpm lint && pnpm test && pnpm typecheck` (por definir al crear `apps/web`).
 - Python: `uv run pytest` en cada servicio.

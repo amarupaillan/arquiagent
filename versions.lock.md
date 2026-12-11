@@ -4,11 +4,12 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 
 | Dependencia | Versión / commit | Fecha |
 |---|---|---|
-| CADCraft | por fijar (W06) | |
+| CADCraft | v0.21.0 · commit `8c0f7658a3cadea9c9b303bd1cc80b5108328bc6` · `cadcraft-cli` macOS universal, sha256 `d429ec597ecf5f0968c2fcf99b9b8775419aed33ef5f6574cfc362a6c7b1de2a` (zip `18419d96…b202`, verificado con `SHA256SUMS.txt` firmado) | 2026-12-09 (W06) |
 | Sculta | por fijar (W04) | |
 | Blender | por fijar (W05) | |
 | Raven | e0cdc9efc3f01047dde588e6e96a38b24bd28787 (commit de `main`; la CLI informa 0.2.9; el tag `v0.2.9` es `40e6276f587dbfc399724e481a32998c5287c450`, no usado) | 2026-12-09 (commit fechado 2026-12-10 16:52 UTC) |
 | firecrawl-mcp | 3.x | 2026-12-10 |
+| ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1) |
 
 ## Herramientas y dependencias directas (W01)
 
@@ -39,6 +40,7 @@ Fecha de consulta: 2026-12-09 (reloj local). Las versiones se consultaron en el 
 | mypy | 2.4.1 | 2026-12-09 | Grupo `dev` (raíz) |
 | pytest | 9.2.0 | 2026-12-09 | Grupo `dev` (raíz) |
 | hatchling | 1.33.0 | 2026-12-09 | Build backend de los miembros Python |
+| ezdxf | 1.4.5 | 2026-12-09 | `spikes/s1-cadcraft/pyproject.toml` (proyecto uv propio, fuera del workspace de la raíz) |
 | actions/checkout | v7.0.1 · `3d3c42e5aac5ba805825da76410c181273ba90b1` | 2026-12-09 | `.github/workflows/ci.yml` |
 | actions/setup-node | v7.2.0 · `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | 2026-12-09 | `.github/workflows/ci.yml` |
 | pnpm/action-setup | v6.1.1 · `73e46992e05b19abd31f2f3c20e0e7370d762115` | 2026-12-09 | `.github/workflows/ci.yml` |

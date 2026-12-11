@@ -1,0 +1,8 @@
+# Artefactos del spike S1: nunca al repo
+.cache/
+out/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
