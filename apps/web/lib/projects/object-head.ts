@@ -3,16 +3,21 @@
 // Solo lo llama una acción de servidor (saveBackground).
 
 export const HEAD_BYTES = 512;
+// Plazo para conectar y leer la cabecera: si Storage no responde, la acción no queda colgada.
+export const HEAD_TIMEOUT_MS = 10_000;
 
 export async function readObjectHead(
   url: string,
   bytes: number = HEAD_BYTES,
+  timeoutMs: number = HEAD_TIMEOUT_MS,
 ): Promise<Uint8Array | null> {
+  const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;
   try {
     response = await fetch(url, {
       headers: { Range: `bytes=0-${bytes - 1}` },
       cache: "no-store",
+      signal,
     });
   } catch {
     return null;
@@ -29,6 +34,9 @@ export async function readObjectHead(
       chunks.push(value);
       total += value.length;
     }
+  } catch {
+    // Plazo vencido o conexión cortada a mitad de lectura.
+    return null;
   } finally {
     await reader.cancel().catch(() => undefined);
   }

@@ -11,6 +11,10 @@ let base: string;
 
 beforeAll(async () => {
   server = createServer((request, response) => {
+    // Storage que no responde: la acción de servidor no debe quedar colgada.
+    if (request.url === "/colgado") {
+      return;
+    }
     // Firma vencida o inválida: Storage responde 400.
     if (request.url === "/vencida") {
       response.writeHead(400, { "content-type": "application/json" });
@@ -33,6 +37,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // La conexión de "/colgado" sigue abierta: se corta para poder cerrar el servidor.
+  server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
@@ -51,6 +57,13 @@ describe("readObjectHead", () => {
   it("devuelve null si el servidor responde un error HTTP (firma vencida)", async () => {
     const head = await readObjectHead(base.replace("/obj", "/vencida"));
     expect(head).toBeNull();
+  });
+
+  it("devuelve null si Storage no responde dentro del plazo", async () => {
+    const started = Date.now();
+    const head = await readObjectHead(base.replace("/obj", "/colgado"), 512, 200);
+    expect(head).toBeNull();
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 
   it("devuelve null si no hay conexión", async () => {
