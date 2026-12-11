@@ -12,9 +12,9 @@ import { updatedExactlyOne } from "../projects/updates";
 import type { Exchange } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
-import { sketchAi } from "./ai";
+import { sketchAi, type SketchAiConfig } from "./ai";
 import { docOrEmpty } from "./doc";
-import { isWorking, jobOf, startJob } from "./jobs";
+import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
 import {
   changedIds,
   type IntentRow,
@@ -22,6 +22,7 @@ import {
   type PlanMessage,
   type ProposalRow,
   type RevisionLink,
+  stillCurrent,
   toMessages,
   undoTarget,
   withProposal,
@@ -32,7 +33,8 @@ export type Db = SupabaseClient<AppDatabase>;
 export const SKETCH_SOURCE = "sketch";
 const PROPOSAL_COLUMNS =
   "id, intent_id, revision_id, resulting_revision_id, status, ops, reading, details, created_at" as const;
-const INTENT_COLUMNS = "id, revision_id, transcript, snapshot_path, created_at" as const;
+const INTENT_COLUMNS =
+  "id, revision_id, transcript, snapshot_path, created_by, created_at" as const;
 const HISTORY_TURNS = 8;
 
 /** Error con un mensaje que la persona puede leer y el código HTTP que corresponde. */
@@ -162,8 +164,60 @@ async function insertRevision(
   return data.id;
 }
 
+/**
+ * Cambia un plano. Los cambios van de a uno y nunca mientras la IA lee, así cada cual parte de lo que
+ * dejó el anterior.
+ */
+function changing<T>(
+  db: Db,
+  planId: string,
+  change: (plan: PlanSnapshot) => Promise<T>,
+): Promise<T> {
+  return oneAtATime(planId, async () => {
+    if (isWorking(jobOf(planId))) {
+      throw new PlanError(409, "BUSY", "Todavía estoy con lo anterior. Espere a que termine.");
+    }
+    const plan = await loadPlan(db, planId);
+    if (!plan) throw new PlanError(404, "NOT_FOUND", "Ese plano no existe.");
+    return change(plan);
+  });
+}
+
+export type Decision = "aceptar" | "deshacer";
+
+/** Botones "Está bien" y "Deshacer". `seen`: lo que la persona tenía en pantalla (ver `viewOf`). */
+export function decide(
+  db: Db,
+  member: Member,
+  planId: string,
+  decision: Decision,
+  seen: string,
+): Promise<void> {
+  return changing(db, planId, async (plan) => {
+    if (!stillCurrent(seen, plan)) throw changedMeanwhile();
+    if (decision === "aceptar") await acceptPending(db, member, plan);
+    else await undo(db, member, plan);
+  });
+}
+
+/**
+ * Versión que sale en el PDF o el DXF. Exportar da por buena la propuesta que está en pantalla: el
+ * archivo es siempre de una versión guardada, y se puede volver a pedir.
+ */
+export function versionToExport(
+  db: Db,
+  member: Member,
+  planId: string,
+  seen: string,
+): Promise<string> {
+  return changing(db, planId, async (plan) => {
+    if (!stillCurrent(seen, plan)) throw changedMeanwhile();
+    return acceptPending(db, member, plan);
+  });
+}
+
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
-export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
+async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
   const pending = plan.proposals.find((row) => row.id === plan.pendingId);
   if (!pending || !plan.current) {
     if (!plan.current) throw new PlanError(409, "EMPTY", "Todavía no hay un plano.");
@@ -193,7 +247,7 @@ export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot):
 }
 
 /** Deshace lo último: descarta la propuesta, o vuelve a la versión anterior creando otra. */
-export async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
+async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
   if (plan.pendingId !== null) {
     const { data, error } = await db
       .from("proposal")
@@ -220,7 +274,7 @@ export async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<
   });
 }
 
-/** Crea el plano en blanco con su primera versión. */
+/** Crea el plano en blanco. Su primera versión nace con el primer mensaje. */
 export async function createPlan(db: Db, member: Member, name: string): Promise<string> {
   const { data, error } = await db
     .from("project")
@@ -231,12 +285,6 @@ export async function createPlan(db: Db, member: Member, name: string): Promise<
     throw new PlanError(403, "FORBIDDEN", "Su cuenta no puede crear planos.");
   }
   if (error || !data) throw unavailable();
-  await insertRevision(db, member, data.id, {
-    seq: 1,
-    parentId: null,
-    doc: emptyDoc(),
-    ops: [],
-  });
   return data.id;
 }
 
@@ -244,92 +292,145 @@ export interface NewMessage {
   said: string;
   /** Foto JPEG ya validada. */
   photo: Uint8Array | null;
+  /** Lo que la persona tenía en pantalla. null: es el primer mensaje de un plano nuevo. */
+  seen: string | null;
 }
 
 /**
  * Guarda lo que dijo el arquitecto y deja a la IA leyéndolo. Seguir corrigiendo da por buena la
  * propuesta que estaba en pantalla: lo nuevo se construye encima de ella.
  */
-export async function sendMessage(
+export function sendMessage(
   db: Db,
   member: Member,
   planId: string,
   message: NewMessage,
 ): Promise<void> {
-  if (isWorking(jobOf(planId))) {
-    throw new PlanError(409, "BUSY", "Todavía estoy con lo anterior. Espere a que termine.");
-  }
-  const plan = await requirePlan(db, planId);
-  const revisionId = plan.current
-    ? await acceptPending(db, member, plan)
-    : await insertRevision(db, member, planId, {
-        seq: 1,
-        parentId: null,
-        doc: emptyDoc(),
-        ops: [],
-      });
+  return changing(db, planId, async (plan) => {
+    const { seen } = message;
+    if (seen === null ? plan.messages.length > 0 : !stillCurrent(seen, plan)) {
+      throw changedMeanwhile();
+    }
+    const reader = await readerFor(db, member, planId);
+    const revisionId = plan.current
+      ? await acceptPending(db, member, plan)
+      : await insertRevision(db, member, planId, {
+          seq: 1,
+          parentId: null,
+          doc: emptyDoc(),
+          ops: [],
+        });
+    const intent = await insertIntent(db, member, planId, {
+      revisionId,
+      said: message.said,
+      photoPath: message.photo ? await savePhoto(db, member, planId, message.photo) : null,
+    });
+    startReading(reader, member, plan, {
+      intent,
+      photo: message.photo,
+      base: plan.doc,
+      history: historyOf(plan.messages),
+    });
+  });
+}
 
-  let photoPath: string | null = null;
-  if (message.photo) {
-    photoPath = `${member.orgId}/${planId}/croquis-${randomUUID()}.jpg`;
-    const { error } = await db.storage
-      .from("sources")
-      .upload(photoPath, message.photo, { contentType: "image/jpeg", upsert: false });
-    if (error)
-      throw new PlanError(503, "PHOTO_FAILED", "No pude guardar la foto. Intente de nuevo.");
-  }
-  const { data: intent, error } = await db
+/** Vuelve a leer el último mensaje, si quedó sin respuesta. */
+export function retryLast(db: Db, member: Member, planId: string): Promise<void> {
+  return changing(db, planId, async (plan) => {
+    const last = plan.intents.at(-1);
+    if (!last || !plan.current || plan.proposals.some((row) => row.intent_id === last.id)) {
+      throw new PlanError(409, "NOTHING_TO_RETRY", "Ese mensaje ya tiene respuesta.");
+    }
+    const reader = await readerFor(db, member, planId);
+    // La respuesta va sobre la versión del mensaje y la guarda quien lo mandó. Si el plano cambió o
+    // reintenta otra persona, el mismo mensaje se guarda de nuevo para la versión de ahora.
+    const fits = last.revision_id === plan.current.id && last.created_by === member.userId;
+    const intent = fits
+      ? last
+      : await insertIntent(db, member, planId, {
+          revisionId: plan.current.id,
+          said: last.transcript ?? "",
+          photoPath: last.snapshot_path,
+        });
+    startReading(reader, member, plan, {
+      intent,
+      photo: null,
+      base: plan.base,
+      history: historyOf(plan.messages.slice(0, -1)),
+    });
+  });
+}
+
+async function savePhoto(
+  db: Db,
+  member: Member,
+  planId: string,
+  photo: Uint8Array,
+): Promise<string> {
+  const path = `${member.orgId}/${planId}/croquis-${randomUUID()}.jpg`;
+  const { error } = await db.storage
+    .from("sources")
+    .upload(path, photo, { contentType: "image/jpeg", upsert: false });
+  if (error) throw new PlanError(503, "PHOTO_FAILED", "No pude guardar la foto. Intente de nuevo.");
+  return path;
+}
+
+async function insertIntent(
+  db: Db,
+  member: Member,
+  planId: string,
+  row: { revisionId: string; said: string; photoPath: string | null },
+): Promise<IntentRow> {
+  const { data, error } = await db
     .from("intent")
     .insert({
       org_id: member.orgId,
       project_id: planId,
-      revision_id: revisionId,
+      revision_id: row.revisionId,
       surface: "plan",
-      transcript: message.said,
-      snapshot_path: photoPath,
+      transcript: row.said,
+      snapshot_path: row.photoPath,
       created_by: member.userId,
     })
     .select(INTENT_COLUMNS)
     .single();
-  if (error || !intent) throw unavailable();
-  await launch(db, member, { ...plan, base: plan.doc }, intent, message.photo);
+  if (error || !data) throw unavailable();
+  return data;
 }
 
-/** Vuelve a leer el último mensaje, si quedó sin respuesta. */
-export async function retryLast(db: Db, member: Member, planId: string): Promise<void> {
-  if (isWorking(jobOf(planId))) return;
-  const plan = await requirePlan(db, planId);
-  const last = plan.intents.at(-1);
-  if (!last || plan.proposals.some((row) => row.intent_id === last.id)) {
-    throw new PlanError(409, "NOTHING_TO_RETRY", "Ese mensaje ya tiene respuesta.");
-  }
-  await launch(db, member, plan, last, null);
+interface Reader {
+  config: SketchAiConfig;
+  db: Db;
 }
 
-async function requirePlan(db: Db, planId: string): Promise<PlanSnapshot> {
-  const plan = await loadPlan(db, planId);
-  if (!plan) throw new PlanError(404, "NOT_FOUND", "Ese plano no existe.");
-  return plan;
-}
-
-async function launch(
-  db: Db,
-  member: Member,
-  plan: PlanSnapshot,
-  intent: IntentRow,
-  photo: Uint8Array | null,
-): Promise<void> {
-  const config = sketchAi({ orgId: member.orgId, projectId: plan.id });
+/** Lo que hace falta para leer. Se pide antes de guardar: si falta algo, no queda nada a medias. */
+async function readerFor(db: Db, member: Member, planId: string): Promise<Reader> {
+  const config = sketchAi({ orgId: member.orgId, projectId: planId });
   if (!config) {
     throw new PlanError(503, "AI_NOT_CONFIGURED", "Falta conectar la IA en el computador.");
   }
-  const background = await detachedClient(db);
-  const photoPath = [...plan.intents, intent].findLast((row) => row.snapshot_path)?.snapshot_path;
-  const base = plan.base;
+  return { config, db: await detachedClient(db) };
+}
 
-  startJob(plan.id, intent.id, async (onStep) => {
+interface Reading {
+  intent: IntentRow;
+  /** Foto recién mandada; null: se usa la última guardada. */
+  photo: Uint8Array | null;
+  base: Doc;
+  history: Exchange[];
+}
+
+/** Deja a la IA leyendo en el servidor; la respuesta queda guardada como propuesta pendiente. */
+function startReading(
+  { config, db }: Reader,
+  member: Member,
+  plan: PlanSnapshot,
+  { intent, photo, base, history }: Reading,
+): void {
+  const photoPath = [...plan.intents, intent].findLast((row) => row.snapshot_path)?.snapshot_path;
+  startJob(plan.id, async (onStep) => {
     const started = Date.now();
-    const bytes = photo ?? (photoPath ? await downloadPhoto(background, photoPath) : null);
+    const bytes = photo ?? (photoPath ? await downloadPhoto(db, photoPath) : null);
     const result = await readSketch(
       {
         doc: base,
@@ -342,12 +443,12 @@ async function launch(
               },
             }
           : {}),
-        lessons: await learnedNotes(background),
-        history: historyOf(plan, intent.id),
+        lessons: await learnedNotes(db),
+        history,
       },
       { ai: config.ai, model: config.model, effort: config.effort, onStep },
     );
-    const { error } = await background.from("proposal").insert({
+    const { error } = await db.from("proposal").insert({
       org_id: member.orgId,
       project_id: plan.id,
       revision_id: intent.revision_id,
@@ -417,18 +518,15 @@ export async function listLearned(db: Db): Promise<LearnedNote[]> {
   return data ?? [];
 }
 
-function historyOf(plan: PlanSnapshot, currentIntentId: string): Exchange[] {
-  return plan.messages
-    .filter((message) => message.id !== currentIntentId)
-    .slice(-HISTORY_TURNS)
-    .map((message) => ({
-      said: message.said || "(mandó la foto sin explicación)",
-      answered: message.reply
-        ? [
-            message.reply.understood,
-            ...message.reply.details.questions.map((question) => question.text),
-            ...(message.reply.outcome === "undone" ? ["(el arquitecto deshizo este cambio)"] : []),
-          ].join(" ")
-        : "(no alcancé a responder)",
-    }));
+function historyOf(messages: readonly PlanMessage[]): Exchange[] {
+  return messages.slice(-HISTORY_TURNS).map((message) => ({
+    said: message.said || "(mandó la foto sin explicación)",
+    answered: message.reply
+      ? [
+          message.reply.understood,
+          ...message.reply.details.questions.map((question) => question.text),
+          ...(message.reply.outcome === "undone" ? ["(el arquitecto deshizo este cambio)"] : []),
+        ].join(" ")
+      : "(no alcancé a responder)",
+  }));
 }

@@ -54,6 +54,7 @@ iPad (Safari) ── wifi ──> Mac: app web ──> claude -p (suscripción d
 
 - La IA devuelve operaciones (`ops-schema`). `plan-core` las aplica en una copia, comprueba las medidas y, si algo no cierra, se lo devuelve una vez.
 - Una versión del plano nunca se edita: aceptar o deshacer crea otra.
+- Cada cambio dice qué estaba viendo la persona. Si la pantalla quedó atrás, no se aplica nada y se muestra la última versión.
 - La app no usa la clave maestra de la base: trabaja con la sesión de cada persona y mandan las reglas de la base.
 
 ## Datos personales

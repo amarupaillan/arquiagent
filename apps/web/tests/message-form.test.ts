@@ -22,7 +22,23 @@ describe("lo que manda la pantalla", () => {
     );
     expect(result).toEqual({
       ok: true,
-      value: { said: "es una cocina", name: "Las Lomas", photo: new Uint8Array(JPEG) },
+      value: {
+        said: "es una cocina",
+        name: "Las Lomas",
+        photo: new Uint8Array(JPEG),
+        seen: null,
+        plan: null,
+      },
+    });
+  });
+
+  it("acepta qué plano tenía en pantalla, pero no un plano con cualquier id", async () => {
+    const plan = "00000000-0000-4000-8000-000000000001";
+    const result = await readMessageForm(form({ said: "corre la puerta", seen: "a|b", plan }));
+    expect(result).toMatchObject({ ok: true, value: { seen: "a|b", plan } });
+    expect(await readMessageForm(form({ said: "hola", plan: "../otro" }))).toEqual({
+      ok: false,
+      message: "Ese plano no existe.",
     });
   });
 

@@ -80,6 +80,31 @@ test("si la IA falla, la foto y lo escrito quedan y se puede reintentar", async 
   await expect(talk.getByText("Es una pieza de 5,20 por 3,80")).toBeVisible();
 });
 
+test("una pantalla que quedó atrás no acepta algo que nadie vio en ella", async ({ page }) => {
+  await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
+  await expect(page).toHaveURL(/\/planos$/);
+  await page.goto("/planos/nuevo");
+  await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
+  await page.getByRole("button", { name: "Pasar a plano" }).click();
+  await expect(page.getByText("Es una pieza de 5,20 por 3,80")).toBeVisible();
+  const planId = page.url().split("/").at(-1)!;
+
+  // La otra pantalla ve la misma propuesta y no se entera de lo que sigue.
+  const other = await page.context().newPage();
+  await other.route("**/estado", (route) => route.abort());
+  await other.goto(`/planos/${planId}`);
+  await expect(other.getByRole("button", { name: "Está bien" })).toBeVisible();
+
+  await page.getByLabel("Qué quiere cambiar").fill("corre la puerta 50 cm a la derecha");
+  await page.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.getByText("Corrí la puerta 50 cm a la derecha.")).toBeVisible();
+
+  await other.getByRole("button", { name: "Está bien" }).click();
+  await expect(other.getByText("El plano cambió en otra pantalla.")).toBeVisible();
+  await expect(other.getByText("Corrí la puerta 50 cm a la derecha.")).toBeVisible();
+  expect(await doorOffsets(planId)).toEqual([undefined, 675]);
+});
+
 test("el arquitecto le enseña algo a la app y después lo borra", async ({ page }) => {
   const lesson = `LF es lavafondos ${Date.now()}`;
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));

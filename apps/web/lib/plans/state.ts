@@ -36,6 +36,7 @@ export interface IntentRow {
   revision_id: string;
   transcript: string | null;
   snapshot_path: string | null;
+  created_by: string | null;
   created_at: string;
 }
 
@@ -78,6 +79,33 @@ export function pendingProposal(
   if (!proposal || proposal.status !== "pending") return null;
   if (proposal.revision_id !== currentRevisionId) return null;
   return (readOps(proposal.ops)?.length ?? 0) > 0 ? proposal : null;
+}
+
+/** Lo que se ve en la pantalla: una versión y, si hay, la propuesta en azul encima. */
+export const viewOf = (revisionId: string | null, pendingId: string | null): string =>
+  `${revisionId ?? ""}|${pendingId ?? ""}`;
+
+/**
+ * true si lo que la persona tenía en pantalla sigue siendo lo último. También vale si esa misma
+ * propuesta ya se aceptó (por ejemplo, al exportar): el plano vigente es justo lo que está viendo.
+ */
+export function stillCurrent(
+  seen: string,
+  now: {
+    current: { id: string } | null;
+    pendingId: string | null;
+    proposals: readonly ProposalRow[];
+  },
+): boolean {
+  const revisionId = now.current?.id ?? null;
+  if (seen === viewOf(revisionId, now.pendingId)) return true;
+  if (revisionId === null || now.pendingId !== null) return false;
+  return now.proposals.some(
+    (row) =>
+      row.status === "accepted" &&
+      row.resulting_revision_id === revisionId &&
+      seen === viewOf(row.revision_id, row.id),
+  );
 }
 
 /** Aplica la propuesta sobre el plano vigente. null: ya no se puede aplicar. */
@@ -158,7 +186,16 @@ export function toMessages(
 ): PlanMessage[] {
   const byIntent = new Map(proposals.map((proposal) => [proposal.intent_id, proposal]));
   const kept = standing(revisions);
-  return intents.map((intent) => {
+  // Reintentar puede guardar de nuevo el mismo mensaje: el que quedó sin respuesta no se repite.
+  const shown = intents.filter((intent, index) => {
+    const next = intents[index + 1];
+    return (
+      byIntent.has(intent.id) ||
+      next?.transcript !== intent.transcript ||
+      next.snapshot_path !== intent.snapshot_path
+    );
+  });
+  return shown.map((intent) => {
     const proposal = byIntent.get(intent.id);
     return {
       id: intent.id,

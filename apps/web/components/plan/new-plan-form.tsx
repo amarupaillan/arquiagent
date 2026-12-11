@@ -17,6 +17,8 @@ export function NewPlanForm() {
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Si el primer intento creó el plano pero no pudo mandar el croquis, el siguiente sigue en ese.
+  const [plan, setPlan] = useState<string | null>(null);
   const saidId = useId();
   const nameId = useId();
   const ready = !preparing && (photo !== null || said.trim() !== "");
@@ -26,9 +28,10 @@ export function NewPlanForm() {
     setBusy(true);
     const reply = await ask<{ id: string }>("/api/planos", {
       method: "POST",
-      body: messageForm({ said, name: name.trim(), photo: photo?.blob ?? null }),
+      body: messageForm({ said, name: name.trim(), photo: photo?.blob ?? null, plan }),
     });
     if (!reply.ok) {
+      setPlan(reply.data.id ?? plan);
       setProblem(reply.message);
       setBusy(false);
       return;

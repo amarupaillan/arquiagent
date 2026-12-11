@@ -26,6 +26,8 @@ export interface WorkspacePlan {
   ghosts: Ghosts | null;
   pending: boolean;
   canUndo: boolean;
+  /** Versión y propuesta que se están viendo: va con cada cambio, para no tocar algo no visto. */
+  seen: string;
   messages: PlanMessage[];
   /** Lectura en curso al abrir la página; después la pantalla pregunta cómo va. */
   job: JobView | null;
@@ -41,6 +43,8 @@ interface WorkspaceProps {
 
 const BUSY_POLL_MS = 1500;
 const IDLE_POLL_MS = 15_000;
+/** Lo que demora en guardarse la versión que se exporta. */
+const AFTER_EXPORT_MS = 2000;
 
 export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) {
   const router = useRouter();
@@ -48,7 +52,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
   const [job, setJob] = useState<JobView | null>(plan.job);
   const [draft, setDraft] = useState<{ said: string; photo: string | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [deciding, setDeciding] = useState<"aceptar" | "deshacer" | null>(null);
+  const [deciding, setDeciding] = useState<"aceptar" | "deshacer" | "reintentar" | null>(null);
   const end = useRef<HTMLDivElement>(null);
   useKeyboardHeight();
 
@@ -117,11 +121,13 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
     setDraft({ said, photo: photo?.url ?? null });
     const reply = await ask(`/api/planos/${plan.id}/mensajes`, {
       method: "POST",
-      body: messageForm({ said, photo: photo?.blob ?? null }),
+      body: messageForm({ said, photo: photo?.blob ?? null, seen: plan.seen }),
     });
     if (!reply.ok) {
       setDraft(null);
       setProblem(reply.message);
+      // La pantalla quedó atrás: se muestra la última versión y lo escrito sigue en la caja.
+      if (reply.code === "STALE") refresh();
       return false;
     }
     await check();
@@ -134,7 +140,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
     const reply = await ask(`/api/planos/${plan.id}/decidir`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision }),
+      body: JSON.stringify({ decision, seen: plan.seen }),
     });
     if (!reply.ok) setProblem(reply.message);
     startTransition(() => {
@@ -145,9 +151,11 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
 
   const retry = async (): Promise<void> => {
     setProblem(null);
+    setDeciding("reintentar");
     const reply = await ask(`/api/planos/${plan.id}/reintentar`, { method: "POST" });
     if (!reply.ok) setProblem(reply.message);
     await check();
+    setDeciding(null);
   };
 
   const rememberAndRefresh = async (text: string): Promise<string | null> => {
@@ -185,8 +193,16 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
           ) : null}
           {canDraw && plan.drawing ? (
             <>
-              <ExportButton planId={plan.id} format="pdf" disabled={working} />
-              <ExportButton planId={plan.id} format="dxf" disabled={working} />
+              {(["pdf", "dxf"] as const).map((format) => (
+                <ExportButton
+                  key={format}
+                  planId={plan.id}
+                  seen={plan.seen}
+                  format={format}
+                  disabled={working || busy}
+                  onExport={() => window.setTimeout(() => void check(), AFTER_EXPORT_MS)}
+                />
+              ))}
             </>
           ) : null}
         </div>
@@ -236,7 +252,13 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
               {failure && canDraw ? (
                 <div className="bg-redline-soft rounded-lg p-3">
                   <p>{failure}</p>
-                  <Button type="button" size="touch" className="mt-3" onClick={() => void retry()}>
+                  <Button
+                    type="button"
+                    size="touch"
+                    className="mt-3"
+                    disabled={busy}
+                    onClick={() => void retry()}
+                  >
                     Volver a intentar
                   </Button>
                 </div>
@@ -250,7 +272,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
             </p>
           ) : null}
           {canDraw ? (
-            <Composer disabled={working} onSend={send} />
+            <Composer disabled={working || busy} onSend={send} />
           ) : (
             <p className="border-line text-ink-soft border-t p-4 text-base">
               Su cuenta puede ver este plano, pero no cambiarlo.
@@ -294,20 +316,26 @@ function Progress({ job, first }: { job: JobView | null; first: boolean }) {
  */
 function ExportButton({
   planId,
+  seen,
   format,
   disabled,
+  onExport,
 }: {
   planId: string;
+  seen: string;
   format: "pdf" | "dxf";
   disabled: boolean;
+  onExport: () => void;
 }) {
   return (
     <form
       method="post"
       action={`/api/planos/${planId}/exportar`}
       target={format === "pdf" ? "_blank" : undefined}
+      onSubmit={onExport}
     >
       <input type="hidden" name="formato" value={format} />
+      <input type="hidden" name="seen" value={seen} />
       <Button type="submit" variant="outline" size="touch" disabled={disabled}>
         {format === "pdf" ? "Abrir PDF" : "Guardar DXF"}
       </Button>

@@ -40,6 +40,23 @@ describe("crear planos", () => {
     expect((await newProject(w.orgB, w.users.architect)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
+  it.each([
+    ["client_name", "Restorán Las Lomas"],
+    ["address", "Las Lomas 123"],
+    ["phase", "entregado"],
+  ])("no les pone %s: eso es del operador (D34)", async (column, value) => {
+    const insert = (createdBy: string): Promise<Outcome> =>
+      attempt(
+        c,
+        `insert into public.project (org_id, name, created_by, ${column}) values ($1, 'Cocina', $2, $3)`,
+        [w.orgA, createdBy, value],
+      );
+    await assume(c, { as: "user", uid: w.users.architect });
+    expect((await insert(w.users.architect)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    await assume(c, { as: "user", uid: w.users.operator });
+    expect((await insert(w.users.operator)).error).toBeUndefined();
+  });
+
   it("un viewer sigue sin crear planos", async () => {
     await assume(c, { as: "user", uid: w.users.viewer });
     expect((await newProject(w.orgA, w.users.viewer)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);

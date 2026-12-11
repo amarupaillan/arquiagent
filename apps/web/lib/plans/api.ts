@@ -25,11 +25,17 @@ export async function withDrawer(
   try {
     return await handler({ db: await createServerSupabase(), member });
   } catch (error) {
-    if (error instanceof PlanError) return failed(error.status, error.code, error.message);
-    const name = error instanceof Error ? error.name : "desconocido";
-    console.error(JSON.stringify({ event: "plan_route_failed", name }));
-    return failed(500, "UNEXPECTED", "Algo falló. Vuelva a intentarlo.");
+    const { status, code, message } = explain(error);
+    return failed(status, code, message);
   }
+}
+
+/** Cualquier error, con su código HTTP y en palabras simples. */
+export function explain(error: unknown): { status: number; code: string; message: string } {
+  if (error instanceof PlanError) return error;
+  const name = error instanceof Error ? error.name : "desconocido";
+  console.error(JSON.stringify({ event: "plan_route_failed", name }));
+  return { status: 500, code: "UNEXPECTED", message: "Algo falló. Vuelva a intentarlo." };
 }
 
 export function planIdOrThrow(raw: string): string {

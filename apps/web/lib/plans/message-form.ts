@@ -14,12 +14,18 @@ const textField = (max: number) =>
 const FormSchema = z.object({
   said: textField(SAID_MAX).default(""),
   name: textField(NAME_MAX).default(""),
+  seen: z.string().max(100, "Vuelva a abrir el plano.").nullable().default(null),
+  plan: z.uuid("Ese plano no existe.").nullable().default(null),
 });
 
 export interface MessageForm {
   said: string;
   name: string;
   photo: Uint8Array | null;
+  /** Lo que la persona tenía en pantalla al mandar el mensaje (ver `viewOf`). */
+  seen: string | null;
+  /** Plano que un primer intento alcanzó a crear. */
+  plan: string | null;
 }
 
 export type MessageFormResult = { ok: true; value: MessageForm } | { ok: false; message: string };
@@ -32,6 +38,8 @@ export async function readMessageForm(form: FormData): Promise<MessageFormResult
   const parsed = FormSchema.safeParse({
     said: form.get("said") ?? undefined,
     name: form.get("name") ?? undefined,
+    seen: form.get("seen") ?? undefined,
+    plan: form.get("plan") ?? undefined,
   });
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Revise el texto." };

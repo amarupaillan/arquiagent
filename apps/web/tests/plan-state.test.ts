@@ -35,6 +35,7 @@ const intent = (id: string, revisionId: string, said = "corre la puerta"): Inten
   revision_id: revisionId,
   transcript: said,
   snapshot_path: null,
+  created_by: null,
   created_at: "2026-12-11T20:00:00Z",
 });
 const ADD_WALL = {
