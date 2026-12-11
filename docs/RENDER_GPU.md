@@ -42,7 +42,7 @@ Maqueta aprobada (scene revision)
       ▼
 render_job: draft ──estimate──► estimated ──humano aprueba──► queued
                                                                  │
-        Raven Scheduler (cron martes 00:00) ──► arquiagent-render ──► render.dispatch_batch
+        Scheduler del servidor (martes 00:00) ──► despacho del lote (lo hace el servidor, nunca un agente: D38)
                                                                  │
    1. Agrupa los trabajos queued → render_batch (cap_usd)
    2. Descarta trabajos cuya revisión ya no es la última aprobada (stale)

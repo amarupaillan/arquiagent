@@ -1,5 +1,7 @@
 # Paquetes de trabajo para los agentes de Raven
 
+> **En pausa (2026-12-11).** Manda la decisión D50, "Versión simple primero" (`docs/DECISIONS.md`). Estos paquetes quedan como referencia y no se lanzan. No empieces nada de aquí sin que el dueño lo pida.
+
 Cada paquete es un encargo autocontenido. Se entrega a Raven tal cual, en el orden indicado. Cada uno termina en **un PR** que revisa una persona.
 
 ## Mensaje de arranque (pegar una vez al abrir la conversación en Raven)
@@ -236,5 +238,5 @@ Cuando estés listo, responde solo "Listo" y espera el primer paquete.
 ### W31 — Importación de PDF detallado
 - **Leer:** `docs/PLAN.md` (etapa 1).
 - **Depende de:** W10, W15.
-- **Hacer:** extraer de un PDF vectorial líneas, textos y cotas con PyMuPDF; deducir la escala desde las cotas; proponer muros, vanos y recintos; para PDF escaneado, fondo + calibración.
-- **Aceptación:** en 3 PDF de planos reales, al menos 80% de los muros propuestos correctamente.
+- **Hacer:** extraer de un PDF vectorial líneas, textos y cotas con pdfplumber, en un subproceso con tiempo y memoria limitados (D30, D35); deducir la escala desde las cotas; proponer muros, vanos y recintos (recintos como sugerencia aparte, D33); para PDF escaneado, fondo rasterizado con pypdfium2 + calibración.
+- **Aceptación:** PDF sintéticos de verdad conocida (D32). La meta de al menos 80% de los muros propuestos correctamente se mide con el primer proyecto real del arquitecto y no bloquea el merge.

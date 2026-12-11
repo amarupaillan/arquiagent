@@ -31,8 +31,8 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 
 ## 4. Archivos y Storage
 
-- Buckets `sources`, `renders`, `assets`, `exports`: **privados**. Acceso solo con URL firmadas de vencimiento corto (15 min para ver, 24 h para una entrega).
-- Validar tipo y tamaño al subir (PDF, imágenes, DXF/DWG, GLB; máx. 100 MB). Los PDF y DXF se procesan en workers, no en el navegador del servidor web.
+- Buckets `sources`, `renders`, `assets`, `exports`: **privados**. Acceso solo con URL firmadas de vencimiento corto (D35: 15 min para ver, 24 h para una entrega). La app nunca descarga archivos con la sesión: pide la URL firmada con la sesión del usuario, así RLS decide quién la obtiene. Hasta W16, un miembro todavía puede leer Storage directo o firmar una URL más larga (D47).
+- Subidas (D35): PDF, PNG, JPEG, WEBP, DXF y DWG; **máximo 50 MB por archivo**. Se valida en la app (extensión, tipo declarado y, después de subir, la firma de los primeros bytes) y en el bucket `sources` (`file_size_limit` y `allowed_mime_types`, sin `application/octet-stream`). Los renders los escribe el worker. En `scenes` (GLB) suben `architect` y `admin`, y en `assets` suben `operator` y `admin`; esos dos buckets todavía no tienen tipos ni tamaño propios (pendiente, D47). Los PDF y DXF se procesan en workers, no en el navegador del servidor web.
 - Al compartir con un cliente (post-MVP): enlace firmado con vencimiento, nunca bucket público.
 
 ## 5. IA, agentes y contenido no confiable
@@ -58,7 +58,11 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 
 - CI de seguridad (`.github/workflows/security.yml`): **gitleaks** (secretos), **semgrep** (análisis estático) y **osv-scanner** (dependencias con vulnerabilidades conocidas). Corre en cada PR y cada lunes.
 - **Dependabot** semanal para Actions, npm y uv; los PR de dependencias pasan por CI como cualquier otro.
-- pnpm con `blockExoticSubdeps` y `trustPolicy: no-downgrade`. **Antigüedad mínima de 7 días (D41):** en Python ya rige (`exclude-newer = "7 days"` en todo `[tool.uv]`, con excepciones fijadas que se revisan el 2026-12-28). En pnpm (`minimumReleaseAge`) queda diferida hasta el 2026-12-28, porque las dependencias fijadas (Next.js, pnpm, turbo) tienen días de publicadas y la regla rompería la instalación. Mientras tanto Dependabot espera 7 días antes de proponer versiones nuevas.
+- pnpm con `blockExoticSubdeps` y `trustPolicy: no-downgrade`.
+- **Antigüedad mínima de 7 días (D41):**
+  - Python: rige. Todo `[tool.uv]` lleva `exclude-newer = "7 days"`. Las únicas excepciones son versiones fijadas publicadas dentro de la ventana: `ruff`, `datamodel-code-generator`, `psycopg` y `psycopg-binary` (`exclude-newer-package` del `pyproject.toml` raíz; el spike S1 exime solo `ruff`). Se revisan el **2026-12-28**: ese día se quitan las que ya tengan más de 7 días.
+  - pnpm: los 7 días (`minimumReleaseAge: 10080`) quedan diferidos hasta el **2026-12-28**, porque las dependencias fijadas (Next.js, pnpm, turbo) tienen días de publicadas y la regla rompería la instalación. Mientras tanto rige el valor por defecto de pnpm 12 (1 día), y el SAST excluye las reglas de semgrep que piden `minimumReleaseAge`.
+  - Dependabot espera 7 días (`cooldown`) antes de proponer versiones nuevas.
 - Actions fijadas por commit (ya se hace). Dependencias con versión exacta y lockfile.
 - **Protección de `main`:** solo por PR y con los checks de CI y de seguridad en verde. Nadie hace push directo. GitHub Free no permite reglas de protección en repos privados (requiere GitHub Pro), así que hoy se cumple por proceso: los agentes de Raven no hacen merge y el integrador (D26) solo mergea con todos los checks en verde y una revisión independiente.
 - 2FA en GitHub, Vercel, Supabase, Runpod y Anthropic.
