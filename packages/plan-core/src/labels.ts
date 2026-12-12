@@ -30,8 +30,8 @@ const OVERHEAD = [
   /\b(aere[oa]|colgante)s?\b/i,
   // "Mural" a secas es un mueble colgado; un mesón o lavamanos mural va en el piso, contra el muro.
   /^mural(es)?\b|\b(mueble|gabinete|estante|repisa|despensa)s? mural(es)?\b/i,
-  // El de jugos es un equipo de mesa.
-  /^extractor(es)?( (de (aire|humos?|grasa|olores)|eolico))?$/i,
+  // El de jugos es un equipo de mesa; los demás son campanas.
+  /^extractor(es)?\b(?!.*\b(jugo|citrico)s?\b)/i,
 ];
 
 /** ¿Va colgado? Sale del nombre, que es lo que escribe el arquitecto. */

@@ -2,6 +2,7 @@ import { AiError, type ImageInput, type ObjectRequest } from "@arquiagent/ai-ada
 import type { Op } from "@arquiagent/ops-schema";
 import {
   apply,
+  canonicalJson,
   checkMeasure,
   type Doc,
   docsEqual,
@@ -209,7 +210,7 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
       );
     }
   }
-  // Lo que ya venía así en el plano anterior se avisó en su momento y la persona lo dejó.
+  // Lo que ya venía igual en el plano anterior se avisó en su momento y la persona lo dejó.
   const known = new Set(flawsOf(base).map((flaw) => flaw.key));
   const flaws = flawsOf(doc).filter((flaw) => !known.has(flaw.key));
   problems.push(...flaws.flatMap((flaw) => flaw.problem ?? []));
@@ -221,6 +222,7 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
 }
 
 interface Flaw {
+  /** Dice también cómo está cada pieza: si la corrección movió una, el defecto se mira de nuevo. */
   key: string;
   /** null: puede ser así en el croquis; se avisa, pero no se le pide a la IA que lo cambie. */
   problem: string | null;
@@ -230,7 +232,7 @@ interface Flaw {
 /** Defectos del dibujo que se encuentran con cálculo. */
 function flawsOf(doc: Doc): Flaw[] {
   const flaws: Flaw[] = looseEnds(doc).map((loose) => ({
-    key: `corner ${loose.wall_id} ${loose.end}`,
+    key: `corner ${loose.end} ${placement(doc, [loose.wall_id, loose.near_wall_id])}`,
     problem: `La punta ${loose.end} del muro ${loose.wall_id} queda a ${Math.round(loose.gap)} mm del eje del muro ${loose.near_wall_id} sin tocarlo: la esquina queda abierta.`,
     notice: "Hay una esquina que no quedó bien cerrada.",
   }));
@@ -239,7 +241,10 @@ function flawsOf(doc: Doc): Flaw[] {
       const item = doc.equipment[id];
       return item ? [`«${item.label}»`] : [];
     });
-    const flaw = { key: `${warning.code} ${warning.ids.join(" ")}`, problem: warning.message };
+    const flaw = {
+      key: `${warning.code} ${placement(doc, warning.ids)}`,
+      problem: warning.message,
+    };
     if (warning.code === "EQUIPMENT_WALL_CLASH") {
       flaws.push({ ...flaw, notice: `${names[0]} queda metido en un muro.` });
     } else if (warning.code === "EQUIPMENT_OVERLAP") {
@@ -250,12 +255,29 @@ function flawsOf(doc: Doc): Flaw[] {
   }
   for (const wrong of wrongDimensions(doc)) {
     flaws.push({
-      key: `dimension ${wrong.id} ${wrong.written}`,
+      key: `dimension ${wrong.id} ${wrong.written} ${Math.round(wrong.actual)}`,
       problem: `La cota "${wrong.id}" dice ${wrong.written} mm y en tu plano mide ${Math.round(wrong.actual)} mm. No uses value_override: el número lo pone el cálculo.`,
       notice: `Hay una cota que dice ${metres(wrong.written)} y en el plano mide ${metres(wrong.actual)}.`,
     });
   }
   return flaws;
+}
+
+/** Dónde está y cuánto mide cada pieza. Ni el nombre ni el id cuentan: cambiarlos no mueve nada. */
+function placement(doc: Doc, ids: readonly string[]): string {
+  return ids
+    .map((id) => {
+      const wall = doc.walls[id];
+      const opening = doc.openings[id];
+      const equipment = doc.equipment[id];
+      return canonicalJson([
+        wall && [wall.a, wall.b, wall.thickness],
+        opening && [opening.wall_id, opening.offset, opening.width],
+        equipment && [equipment.position, equipment.rotation, equipment.footprint],
+      ]);
+    })
+    .sort()
+    .join(" ");
 }
 
 /** Lo que no se pudo corregir se dice; nunca se esconde. */
