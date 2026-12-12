@@ -105,17 +105,18 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
     };
   }, [check, working, unanswered, exporting]);
 
-  // El mensaje recién enviado se muestra al tiro; cuando llega el guardado, se bota el borrador.
-  const count = plan.messages.length;
-  const [drawnCount, setDrawnCount] = useState(count);
-  if (count !== drawnCount) {
-    setDrawnCount(count);
+  // El mensaje recién enviado se muestra al tiro; cuando llega el guardado, se bota el borrador. Se
+  // mira cuál es el último y no cuántos hay: repetir uno que falló ocupa el lugar del anterior.
+  const lastId = last?.id;
+  const [drawnId, setDrawnId] = useState(lastId);
+  if (lastId !== drawnId) {
+    setDrawnId(lastId);
     setDraft(null);
   }
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [count, draft, last?.reply, failure]);
+  }, [lastId, draft, last?.reply, failure]);
 
   const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
     setProblem(null);

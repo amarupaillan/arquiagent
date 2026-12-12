@@ -80,6 +80,29 @@ test("si la IA falla, la foto y lo escrito quedan y se puede reintentar", async 
   await expect(talk.getByText("Es una pieza de 5,20 por 3,80")).toBeVisible();
 });
 
+test("escribir de nuevo lo que falló no deja la pantalla pensando", async ({ page }) => {
+  const said = `corre la puerta, falla una vez ${Date.now()}`;
+  await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
+  await expect(page).toHaveURL(/\/planos$/);
+  await page.goto("/planos/nuevo");
+  await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
+  await page.getByRole("button", { name: "Pasar a plano" }).click();
+  const talk = page.getByRole("region", { name: "Conversación" });
+  await expect(talk.getByText("Es una pieza de 5,20 por 3,80")).toBeVisible();
+
+  // La segunda vez también falla: para la IA es otra pregunta, porque ya sabe que no respondió.
+  const box = page.getByLabel("Qué quiere cambiar");
+  for (let time = 0; time < 2; time += 1) {
+    await box.fill(said);
+    await page.getByRole("button", { name: "Enviar" }).click();
+    await expect(box).toHaveValue("");
+    await expect(talk.getByText("No pude conectarme con la IA.")).toBeVisible();
+  }
+  await expect(talk.getByText(said)).toHaveCount(1);
+  await talk.getByRole("button", { name: "Volver a intentar" }).click();
+  await expect(talk.getByText("¿Hacia qué lado la corro?")).toBeVisible();
+});
+
 test("una pantalla que quedó atrás no acepta algo que nadie vio en ella", async ({ page }) => {
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
   await expect(page).toHaveURL(/\/planos$/);
