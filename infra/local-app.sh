@@ -3,7 +3,7 @@
 #
 #   infra/local-app.sh start    arma la última versión guardada en git y la deja en el puerto 3000
 #   infra/local-app.sh stop     la apaga
-#   infra/local-app.sh status   dice si está andando, qué versión y en qué dirección
+#   infra/local-app.sh status   dice si está andando, qué versión y en qué direcciones
 #
 # Corre como servicio de macOS (launchd), no como proceso de la terminal o del agente que la
 # encendió: sigue viva cuando esos se cierran y vuelve a partir si se cae. No parte sola después de
@@ -33,10 +33,12 @@ pid_on_port() { { lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true; } 
 
 responds() { curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:$PORT/ingresar" 2>/dev/null; }
 
+# El nombre no cambia; el número sí puede, pero sirve si el wifi no deja usar nombres.
 address() {
-  local ip
+  local ip name
   ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
-  echo "http://${ip:-localhost}:$PORT"
+  name="$(scutil --get LocalHostName | tr '[:upper:]' '[:lower:]')"
+  echo "http://$name.local:$PORT (o http://${ip:-localhost}:$PORT)"
 }
 
 # Vacío si está apagada.
