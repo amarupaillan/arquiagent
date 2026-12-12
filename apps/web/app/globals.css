@@ -1,21 +1,36 @@
 @import "tailwindcss";
 
-/* Tema neutro (sin marca; ver CONTEXT.md). Variables estilo shadcn/ui. */
+/*
+ * Tema de la mesa de dibujo (sin marca; ver CONTEXT.md). La regla que ordena todo: lo que la IA
+ * propone va en lápiz azul y lo aceptado va en tinta. El azul no se usa para nada más.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --steel: #e6eaec; /* acero: la mesa */
+  --sheet: #ffffff; /* lámina */
+  --ink: #1b2730; /* tinta: texto y plano aceptado */
+  --ink-soft: #52616c;
+  --line: #c7d0d5;
+  --pencil: #1d66c2; /* lápiz azul: propuesta */
+  --pencil-soft: #e2edfb;
+  --redline: #b3372b; /* lo que se bota y lo que no calza */
+  --redline-soft: #fbe9e6;
+  --doubt: #7d5200;
+  --doubt-soft: #fff0cd;
+
+  --background: var(--steel);
+  --foreground: var(--ink);
+  --card: var(--sheet);
+  --card-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #ffffff;
+  --muted: #eef1f3;
+  --muted-foreground: var(--ink-soft);
+  --accent: #dbe2e6;
+  --accent-foreground: var(--ink);
+  --destructive: var(--redline);
+  --border: var(--line);
+  --input: #aab6bd;
+  --ring: var(--ink);
 }
 
 @theme inline {
@@ -33,6 +48,21 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-steel: var(--steel);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-pencil: var(--pencil);
+  --color-pencil-soft: var(--pencil-soft);
+  --color-redline: var(--redline);
+  --color-redline-soft: var(--redline-soft);
+  --color-doubt: var(--doubt);
+  --color-doubt-soft: var(--doubt-soft);
+
+  --font-sans: var(--font-barlow), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-plan: var(--font-barlow-condensed), var(--font-barlow), system-ui, sans-serif;
 }
 
 @layer base {
@@ -42,10 +72,34 @@
   body {
     background: var(--background);
     color: var(--foreground);
-    font-family:
-      system-ui,
-      -apple-system,
-      "Segoe UI",
-      sans-serif;
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.45;
+    -webkit-text-size-adjust: 100%;
+  }
+  button,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+}
+
+/* Mientras la IA lee: una línea de lápiz que recorre el borde de la lámina. */
+@keyframes pencil-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+.pencil-run {
+  animation: pencil-run 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pencil-run {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
   }
 }

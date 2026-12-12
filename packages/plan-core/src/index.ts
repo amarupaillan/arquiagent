@@ -18,6 +18,27 @@ export { invert } from "./invert.ts";
 export type { UndoToken } from "./undo.ts";
 export { detectRooms, type DetectedRoom, type DetectRoomsOptions } from "./rooms.ts";
 export { render } from "./render.ts";
+export { clearLengthsOf, interiorRooms, type InteriorRoom, type RoomSide } from "./interior.ts";
+export {
+  checkMeasure,
+  looseEnds,
+  type LooseEnd,
+  measure,
+  MEASURE_TOLERANCE_MM,
+  type MeasureCheck,
+  type MeasureTarget,
+  type WrongDimension,
+  wrongDimensions,
+} from "./measure.ts";
+export {
+  planDrawing,
+  type Drawing,
+  type DrawingDim,
+  type DrawingOpening,
+  type DrawingOptions,
+} from "./drawing.ts";
+export type { DrawingLabel } from "./labels.ts";
+export { planSheet, type Sheet } from "./sheet.ts";
 export { resolveRef } from "./refs.ts";
 export {
   validate,

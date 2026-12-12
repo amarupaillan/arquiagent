@@ -1,8 +1,8 @@
 import {
   ANTHROPIC_PRICES,
-  createAnthropicProvider,
   createDeepgramVoiceProvider,
   createMeteredAi,
+  selectAiProvider,
   type MeteredAi,
   type PriceTable,
   type VoiceProvider,
@@ -38,7 +38,7 @@ export function parseUsdPerMinute(raw: string | undefined): number | null {
 }
 
 /**
- * Compone los servicios desde variables de entorno (.env.example). Sin clave, la
+ * Compone los servicios desde variables de entorno (.env.example). Sin proveedor, la
  * parte correspondiente queda en null y la ruta responde 503 controlado.
  * El almacén y el libro de costos son en memoria hasta que exista la base (W09).
  */
@@ -47,10 +47,12 @@ export function buildServices(env: Readonly<Record<string, string | undefined>>)
   const store: InterpretStore = createMemoryStore();
   const prices: PriceTable = ANTHROPIC_PRICES;
 
+  // AI_PROVIDER / AI_FALLBACK_PROVIDER (D44). Configuración contradictoria lanza error (CONFIG_INVALID).
   let interpret: InterpretDeps | null = null;
-  if (env.ANTHROPIC_API_KEY) {
+  const selected = selectAiProvider(env);
+  if (selected) {
     const ai: MeteredAi = createMeteredAi({
-      provider: createAnthropicProvider({ apiKey: env.ANTHROPIC_API_KEY }),
+      provider: selected.primary,
       prices,
       sink: llmLedgerSink(ledger),
     });

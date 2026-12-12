@@ -9,6 +9,7 @@ dependencies = [
     "pdfplumber==0.11.11",
     "pypdfium2==5.15.2",
     "shapely==2.2.0",
+    "matplotlib==3.11.2",
 ]
 
 [build-system]

@@ -18,7 +18,7 @@ export default async function LoginPage({ searchParams }: Props) {
           {notice}
         </p>
       ) : null}
-      <LoginForm next={next ?? "/proyectos"} />
+      <LoginForm next={next ?? "/planos"} />
       <p className="text-muted-foreground mt-4 text-sm">
         <Link className="underline underline-offset-4" href="/recuperar">
           Olvidé mi contraseña

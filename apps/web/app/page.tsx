@@ -7,5 +7,5 @@ export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const { hasUser, member } = await getAccess();
-  redirect(accessRedirect({ hasUser, hasMembership: member !== null }) ?? "/proyectos");
+  redirect(accessRedirect({ hasUser, hasMembership: member !== null }) ?? "/planos");
 }

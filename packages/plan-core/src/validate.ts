@@ -3,6 +3,7 @@ import type { Opening } from "@arquiagent/ops-schema";
 import { DEFAULT_MIN_AISLE_MM } from "./defaults.ts";
 import { type Doc, sortedIds } from "./doc.ts";
 import {
+  convexContains,
   convexDistance,
   convexOverlap,
   EPS,
@@ -11,6 +12,7 @@ import {
   wallSpanPolygon,
   wallLength,
 } from "./geometry.ts";
+import { isOverhead } from "./labels.ts";
 import { resolveRef } from "./refs.ts";
 import { PlanFailure } from "./errors.ts";
 import { compareText } from "./shared.ts";
@@ -23,6 +25,11 @@ export type WarningCode =
   | "EQUIPMENT_OVERLAP"
   | "AISLE_TOO_NARROW"
   | "DOOR_BLOCKED_BY_EQUIPMENT";
+
+/** Espacio libre frente a una puerta, medido desde cada cara del muro. */
+const DOOR_CLEARANCE_MM = 600;
+/** Lo que un equipo puede asomarse a un costado del hueco sin estorbar. */
+const DOOR_GRAZE_MM = 50;
 
 export interface ValidationWarning {
   code: WarningCode;
@@ -152,8 +159,12 @@ export function validate(doc: Doc, options: ValidateOptions = {}): ValidationWar
       const first = equipment[i];
       const second = equipment[j];
       if (first === undefined || second === undefined) continue;
+      // Una campana va sobre la cocina: no chocan ni dejan pasillo entre ellas.
+      if (isOverhead(first.label) !== isOverhead(second.label)) continue;
       const a = equipmentPolygon(first);
       const b = equipmentPolygon(second);
+      // Un lavaplatos dentro de un mesón está bien puesto.
+      if (convexContains(a, b) || convexContains(b, a)) continue;
       if (convexOverlap(a, b)) {
         warnings.push(
           warning(
@@ -172,8 +183,14 @@ export function validate(doc: Doc, options: ValidateOptions = {}): ValidationWar
     if (opening.type !== "door") continue;
     const wall = doc.walls[opening.wall_id];
     if (wall === undefined) continue;
-    const doorShape = wallSpanPolygon(wall, opening.offset, opening.offset + opening.width);
+    // El hueco y lo que hay que dejar libre a cada lado para poder pasar.
+    const doorShape = wallSpanPolygon(
+      { ...wall, thickness: wall.thickness + 2 * DOOR_CLEARANCE_MM },
+      opening.offset + DOOR_GRAZE_MM,
+      opening.offset + opening.width - DOOR_GRAZE_MM,
+    );
     for (const piece of equipment) {
+      if (isOverhead(piece.label)) continue;
       if (convexOverlap(doorShape, equipmentPolygon(piece))) {
         warnings.push(
           warning(

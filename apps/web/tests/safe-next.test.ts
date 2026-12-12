@@ -34,13 +34,13 @@ describe("safeNext", () => {
     [""],
     [null],
   ])("falls back for unsafe value %j", (value) => {
-    expect(safeNext(value)).toBe("/proyectos");
+    expect(safeNext(value)).toBe("/planos");
   });
 
   it.each(OPEN_REDIRECTS)(
     "falls back for %j, which the URL parser turns into //evil.example",
     (value) => {
-      expect(safeNext(value)).toBe("/proyectos");
+      expect(safeNext(value)).toBe("/planos");
     },
   );
 
@@ -62,7 +62,7 @@ describe("sameOriginRedirect", () => {
 
   it.each(OPEN_REDIRECTS)("stays on the request origin for %j", (value) => {
     expect(sameOriginRedirect(value, "https://app.example").href).toBe(
-      "https://app.example/proyectos",
+      "https://app.example/planos",
     );
   });
 });

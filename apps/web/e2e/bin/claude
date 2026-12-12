@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+// IA de mentira para las pruebas E2E: ocupa el lugar de `claude` en el PATH del servidor (ver
+// playwright.config.ts). No hay red, sesión ni costo. Lee el pedido igual que la CLI real y
+// responde con su mismo formato. Si le dicen "falla una vez", la primera lectura se cae.
+
+const { createHash } = require("node:crypto");
+const { existsSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+
+const wall = (id, a, b) => ({
+  op: "wall.add",
+  id,
+  a: { x: a[0], y: a[1] },
+  b: { x: b[0], y: b[1] },
+  thickness: 150,
+  kind: "existing",
+});
+
+const measure = (text, mm, what, target) => ({ text, mm, what, sure: true, fits: true, target });
+
+const SKETCH = {
+  understood: "Es una pieza de 5,20 por 3,80 con una puerta abajo.",
+  ops: [
+    wall("w1", [-75, -75], [5275, -75]),
+    wall("w2", [5275, -75], [5275, 3875]),
+    wall("w3", [-75, 3875], [5275, 3875]),
+    wall("w4", [-75, -75], [-75, 3875]),
+    { op: "opening.add", id: "p1", wall_id: "w3", offset: 675, width: 900, type: "door" },
+  ],
+  measurements: [
+    measure("5,20", 5200, "ancho de la pieza", { kind: "room_side", wall_id: "w1" }),
+    measure("3,80", 3800, "fondo de la pieza", { kind: "room_side", wall_id: "w4" }),
+  ],
+  assumptions: ["Puse los muros de 15 cm."],
+  questions: [],
+  lessons: [],
+};
+
+const MOVE_DOOR = {
+  understood: "Corrí la puerta 50 cm a la derecha.",
+  ops: [{ op: "opening.set", id: "p1", patch: { offset: 1175 } }],
+  measurements: [measure("50 cm", 500, "lo que se corre la puerta", { kind: "moved", id: "p1" })],
+  assumptions: [],
+  questions: [],
+  lessons: [],
+};
+
+const ASK = {
+  understood: "Necesito saber una cosa antes de seguir.",
+  ops: [],
+  measurements: [],
+  assumptions: [],
+  questions: [{ text: "¿Hacia qué lado la corro?", options: ["A la derecha", "A la izquierda"] }],
+  lessons: [],
+};
+
+let input = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  input += chunk;
+});
+process.stdin.on("end", () => {
+  const { message } = JSON.parse(input);
+  const prompt = message.content.find((part) => part.type === "text").text;
+  const hasPhoto = message.content.some((part) => part.type === "image");
+  if (prompt.includes("falla una vez")) {
+    const seen = join(
+      tmpdir(),
+      `arquiagent-e2e-${createHash("sha256").update(prompt).digest("hex")}`,
+    );
+    if (!existsSync(seen)) {
+      writeFileSync(seen, "");
+      process.exitCode = 1;
+      return;
+    }
+  }
+  let output = ASK;
+  if (prompt.includes("Todavía no hay plano")) output = hasPhoto ? SKETCH : ASK;
+  else if (/50 cm a la derecha|A la derecha\./.test(prompt.split("dice ahora:").at(-1))) {
+    output = MOVE_DOOR;
+  }
+  const result = {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    structured_output: output,
+    usage: { input_tokens: 1, output_tokens: 1 },
+    modelUsage: { "ia-de-prueba": {} },
+  };
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+});

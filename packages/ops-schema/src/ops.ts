@@ -5,6 +5,7 @@ import { LIMITS } from "./limits.ts";
 import {
   boundedMm,
   DimensionAnchor,
+  Hinge,
   Id,
   OpeningType,
   Pt,
@@ -58,6 +59,7 @@ export const OpeningAddOp = z.strictObject({
   width: boundedMm(LIMITS.openingWidthMm.min, LIMITS.openingWidthMm.max),
   type: OpeningType,
   swing: Swing.optional(),
+  hinge: Hinge.optional(),
 });
 
 export const OpeningSetOp = z.strictObject({

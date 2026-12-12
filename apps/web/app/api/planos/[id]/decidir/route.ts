@@ -1,0 +1,20 @@
+import { z } from "zod";
+
+import { jsonError } from "../../../../../lib/http";
+import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
+import { decide } from "../../../../../lib/plans/store";
+
+const Body = z.object({ decision: z.enum(["aceptar", "deshacer"]), seen: z.string().max(100) });
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  return withDrawer(async ({ db, member }) => {
+    const id = planIdOrThrow((await context.params).id);
+    const body = Body.safeParse(await request.json().catch(() => null));
+    if (!body.success) return jsonError(400, "INVALID", "No entendí esa acción.");
+    await decide(db, member, id, body.data.decision, body.data.seen);
+    return Response.json({ ok: true });
+  });
+}

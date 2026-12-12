@@ -36,8 +36,8 @@ describe("proxyRedirect", () => {
     },
   );
 
-  it("con sesión, ingresar lleva a proyectos", () => {
-    expect(proxyRedirect({ hasUser: true, pathname: "/ingresar", search: "" })).toBe("/proyectos");
+  it("con sesión, ingresar lleva a los planos", () => {
+    expect(proxyRedirect({ hasUser: true, pathname: "/ingresar", search: "" })).toBe("/planos");
   });
 
   it("con sesión, la página sin acceso no redirige (se puede cerrar sesión desde ahí)", () => {

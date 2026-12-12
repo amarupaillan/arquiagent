@@ -51,7 +51,7 @@ test("exportar DXF encola el trabajo con la sesión de la app", async ({ page })
   const revisionId = await createRevision(admin);
 
   await login(page, E2E_ADMIN_EMAIL, e2ePassword("ADMIN"));
-  await expect(page).toHaveURL(/\/proyectos$/);
+  await expect(page).toHaveURL(/\/planos$/);
   await page.goto(`/proyectos/${SEED_PROJECT_ID}/revisiones/${revisionId}`);
   await page.getByRole("button", { name: "Exportar DXF" }).click();
   await expect(page.getByRole("status")).toContainText("Exportación en cola (DXF)");
@@ -72,7 +72,7 @@ test("un lector no puede exportar: la base rechaza su sesión", async ({ page })
   const revisionId = await createRevision(admin);
 
   await login(page, E2E_VIEWER_EMAIL, e2ePassword("VIEWER"));
-  await expect(page).toHaveURL(/\/proyectos$/);
+  await expect(page).toHaveURL(/\/planos$/);
   await page.goto(`/proyectos/${SEED_PROJECT_ID}/revisiones/${revisionId}`);
   await page.getByRole("button", { name: "Exportar DXF" }).click();
   // Next agrega su propio role="alert" (anunciador de rutas): se busca dentro de la sección.

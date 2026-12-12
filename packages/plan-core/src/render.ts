@@ -11,6 +11,7 @@ import type {
 import type { Doc } from "./doc.ts";
 import { sortedIds } from "./doc.ts";
 import {
+  cross,
   dist,
   type Point,
   EPS,
@@ -129,12 +130,14 @@ function openingSvg(doc: Doc, opening: Opening | undefined): string | undefined 
     return `${gap}\n  <polygon class="vano-paso" points="${toPoints(span)}" fill="none" stroke="#1d1d1d" stroke-width="${LINE_STROKE}" stroke-dasharray="60 40"/>`;
   }
   // Puerta: hoja perpendicular en la bisagra y arco de barrido.
-  const hinge = opening.swing === "right" ? end : start;
+  const hingeAtEnd = (opening.hinge ?? (opening.swing === "right" ? "end" : "start")) === "end";
+  const hinge = hingeAtEnd ? end : start;
   const leafDir = opening.swing === "right" ? scale(n, -1) : n;
   const leafEnd = add(hinge, scale(leafDir, opening.width));
   const arcStart = leafEnd;
-  const arcEnd = opening.swing === "right" ? start : end;
-  const sweep = opening.swing === "right" ? 1 : 0;
+  const arcEnd = hingeAtEnd ? start : end;
+  // Sentido del arco en SVG (Y hacia abajo): 1 si el barrido va en el sentido de los ángulos positivos.
+  const sweep = cross(sub(arcStart, hinge), sub(arcEnd, hinge)) > 0 ? 1 : 0;
   const leaf = `  <line class="vano-puerta-hoja" x1="${fmt(hinge.x)}" y1="${fmt(hinge.y)}" x2="${fmt(leafEnd.x)}" y2="${fmt(leafEnd.y)}" stroke="#1d1d1d" stroke-width="${LINE_STROKE}"/>`;
   const arc = `  <path class="vano-puerta-arco" d="M ${fmt(arcStart.x)} ${fmt(arcStart.y)} A ${fmt(opening.width)} ${fmt(opening.width)} 0 0 ${sweep} ${fmt(arcEnd.x)} ${fmt(arcEnd.y)}" fill="none" stroke="#5a5a5a" stroke-width="${LINE_STROKE / 2}" stroke-dasharray="40 30"/>`;
   return [gap, leaf, arc].join("\n");

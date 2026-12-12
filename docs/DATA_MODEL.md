@@ -95,10 +95,11 @@ create table proposal (
   project_id uuid not null references project on delete cascade,
   revision_id uuid not null references revision,   -- revisión sobre la que se propone
   intent_id uuid references intent,
-  source text not null,                       -- 'realtime' | 'agent:<nombre>'
+  source text not null,                       -- 'sketch' | 'realtime' | 'agent:<nombre>'
   ops jsonb not null default '[]',
   question jsonb,                             -- { text, options[] } si pregunta
-  reading text,                               -- texto manuscrito que entendió
+  reading text,                               -- lo que entendió, en palabras
+  details jsonb not null default '{}',        -- medidas leídas, supuestos, preguntas, avisos y lecciones (D51)
   confidence real,
   status proposal_status not null default 'pending',
   final_ops jsonb,                            -- lo que se aplicó tras editar
@@ -106,6 +107,15 @@ create table proposal (
   model text, latency_ms int, cost_usd numeric(10,5),
   decided_by uuid references auth.users,
   decided_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- Lo que el arquitecto le enseñó a la IA: sus palabras, símbolos y costumbres (D51).
+create table learned_note (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references org on delete cascade,
+  text text not null,                         -- 1 a 240 letras
+  created_by uuid references auth.users,
   created_at timestamptz not null default now()
 );
 

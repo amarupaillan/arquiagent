@@ -29,6 +29,8 @@ export const WallKind = z.enum(["existing", "new", "demolish"]);
 export const OpeningType = z.enum(["door", "window", "pass"]);
 /** Lado de apertura de una puerta, medido desde `a` hacia `b` del muro. */
 export const Swing = z.enum(["left", "right", "double"]);
+/** Extremo del vano donde va la bisagra de una puerta: `start` es el más cercano a `a` del muro. */
+export const Hinge = z.enum(["start", "end"]);
 export const WallEnd = z.enum(["a", "b"]);
 export const OpeningEdge = z.enum(["start", "end"]);
 export const DimensionAnchor = z.enum(["from", "to", "center"]);
@@ -68,6 +70,7 @@ export type Id = z.infer<typeof Id>;
 export type WallKind = z.infer<typeof WallKind>;
 export type OpeningType = z.infer<typeof OpeningType>;
 export type Swing = z.infer<typeof Swing>;
+export type Hinge = z.infer<typeof Hinge>;
 export type Ref = z.infer<typeof Ref>;
 export type DimensionAnchor = z.infer<typeof DimensionAnchor>;
 

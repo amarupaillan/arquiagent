@@ -15,7 +15,7 @@ function hasControlCharacters(value: string): boolean {
  * resuelve los segmentos "." y ".." ("/.//x"); los dos casos terminarían en "//x", que es otro sitio.
  * Devuelve la ruta ya normalizada (ruta, consulta y fragmento), nunca una que empiece con "//".
  */
-export function safeNext(value: string | null | undefined, fallback = "/proyectos"): string {
+export function safeNext(value: string | null | undefined, fallback = "/planos"): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
     return fallback;
   }
@@ -36,7 +36,7 @@ export function safeNext(value: string | null | undefined, fallback = "/proyecto
 export function sameOriginRedirect(
   value: string | null | undefined,
   origin: string,
-  fallback = "/proyectos",
+  fallback = "/planos",
 ): URL {
   const target = new URL(safeNext(value, fallback), origin);
   return target.origin === new URL(origin).origin ? target : new URL(fallback, origin);

@@ -87,6 +87,20 @@ export function convexOverlap(p: readonly Point[], q: readonly Point[]): boolean
   return true;
 }
 
+/** ¿Está `inner` completo dentro de `outer`? Los dos son convexos; apoyarse en un borde cuenta. */
+export function convexContains(
+  outer: readonly Point[],
+  inner: readonly Point[],
+  toleranceMm = 1,
+): boolean {
+  const turn = Math.sign(signedArea(outer));
+  return outer.every((from, index) => {
+    const to = outer[(index + 1) % outer.length] as Point;
+    const edge = unit(sub(to, from));
+    return inner.every((p) => cross(edge, sub(p, from)) * turn >= -toleranceMm);
+  });
+}
+
 function project(poly: readonly Point[], axis: Point): [number, number] {
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;

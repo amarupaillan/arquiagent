@@ -1,8 +1,34 @@
 # apps/web
 
-App Next.js (TypeScript, App Router): acceso, proyectos y panel de administración de ArquiAgent.
-Interfaz en español (Chile), componentes estilo shadcn/ui (copiados a mano, ver `components/ui/`).
-Lienzo del iPad (W12), visor 3D y API de interpretación llegan en paquetes posteriores.
+App Next.js (TypeScript, App Router). Interfaz en español (Chile), componentes estilo shadcn/ui
+(copiados a mano, ver `components/ui/`). Qué hace y para quién: `docs/PRODUCTO.md`.
+
+## La app simple (D50, D51)
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `/planos` | Miembros | Mis planos. Es la primera pantalla |
+| `/planos/nuevo` | Arquitecto, admin | Foto del croquis y explicación |
+| `/planos/[id]` | Miembros | El plano, la foto y la conversación. Corregir, aceptar, deshacer y exportar: arquitecto y admin |
+| `/aprendido` | Miembros | Lo que el arquitecto le enseñó a la IA |
+| `/api/planos/**` | Arquitecto, admin | Mensajes, decisión, estado, foto y archivos |
+
+- `lib/sketch/`: instrucciones de la IA (`prompt.ts`), forma de su respuesta (`reply.ts`) y lectura con comprobación de medidas y una vuelta de corrección (`read.ts`).
+- `lib/plans/`: `state.ts` deduce de las filas qué versión vale, qué está pendiente y qué se deshizo; `store.ts` lee y guarda con la sesión de la persona (sin `service_role`); `jobs.ts` guarda en memoria las lecturas en curso (un solo proceso); `sheet-file.ts` llama al exportador de Python.
+- `components/plan/`: la pantalla.
+- Probar la lectura con una foto y la IA de verdad: `evals/sketch/run.ts`.
+
+Variables de entorno, además de las de Supabase:
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `AI_PROVIDER` | ninguno | `claude-cli` usa la suscripción de este computador (D44) |
+| `AI_MODEL_SKETCH` | `claude-opus-5-5` | modelo que lee los croquis |
+| `AI_MODEL_SKETCH_FALLBACK` | `claude-sonnet-5-5` | el que entra si el primero llega a su límite de uso |
+| `AI_SKETCH_EFFORT` | `low` | `low`, `medium` o `high` |
+| `CAD_PYTHON` | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF |
+
+Lo que sigue describe las pantallas de W11 y W15, en pausa pero accesibles por dirección.
 
 ## Rutas (W11)
 
@@ -29,7 +55,7 @@ Archivos (D35): máximo 50 MB; fondos en PNG, JPG, WEBP o PDF (el bucket `source
 
 `proxy.ts` refresca la sesión y redirige a `/ingresar` cualquier ruta no pública. Con sesión pero sin organización, las páginas llevan a `/sin-acceso`, no a `/ingresar` (eso era un bucle con el proxy). Las reglas están en `lib/auth/access.ts`.
 
-Invitación: el administrador invita desde `/admin/usuarios` (se crean la cuenta y la membresía). El correo usa `supabase/templates/invite.html`, que lleva el `token_hash` a `/auth/callback?type=invite&next=/restablecer`; ahí el invitado crea su contraseña y entra a `/proyectos`. `/restablecer` acepta una sesión abierta por un enlace en los últimos 30 minutos (`lib/auth/recovery.ts`; Supabase la marca `otp`, sea invitación o recuperación). **El proyecto alojado de Supabase necesita la misma plantilla** (Auth > Email Templates > Invite user, con el mismo enlace): con la plantilla por defecto el enlace no abre la sesión en la app.
+Invitación: el administrador invita desde `/admin/usuarios` (se crean la cuenta y la membresía). El correo usa `supabase/templates/invite.html`, que lleva el `token_hash` a `/auth/callback?type=invite&next=/restablecer`; ahí el invitado crea su contraseña y entra a `/planos`. `/restablecer` acepta una sesión abierta por un enlace en los últimos 30 minutos (`lib/auth/recovery.ts`; Supabase la marca `otp`, sea invitación o recuperación). **El proyecto alojado de Supabase necesita la misma plantilla** (Auth > Email Templates > Invite user, con el mismo enlace): con la plantilla por defecto el enlace no abre la sesión en la app.
 
 Exportar (W15): el botón llama a la acción de servidor `requestExport` (`lib/exports/actions.ts`), que toma la sesión de las cookies y pasa el JWT del usuario a la misma lógica de `POST /api/projects/:projectId/exports` (`handleExport`). La RLS de `job` decide: operador y admin encolan; el resto recibe "solo operadores pueden exportar".
 
@@ -42,7 +68,7 @@ Un segmento dinámico se llama igual en toda la app (`/proyectos/[id]`, aunque e
 - `lib/auth/session.ts`: usuario y membresía; `requireRole` protege las páginas. `lib/auth/roles.ts`: qué rol ve cada acción. `lib/auth/access.ts`: a dónde va cada visita según sesión y membresía.
 - `lib/exports/`: exportación (W15): reglas de la petición, `handleExport` y la acción de servidor con la sesión de cookies.
 - `lib/database.types.ts`: tipos generados por W09 (no editar). `lib/supabase/database.ts` los envuelve.
-- `e2e/`: pruebas Playwright contra la base local de Supabase CLI (ver abajo).
+- `e2e/`: pruebas Playwright contra la base local de Supabase CLI (ver abajo). `e2e/bin/claude` ocupa el lugar de la IA: `sketch.spec.ts` recorre la app completa sin red ni costo.
 
 ## Cómo se verifica
 

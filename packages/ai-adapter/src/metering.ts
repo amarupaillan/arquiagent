@@ -4,6 +4,7 @@ import { estimateUsd, type PriceTable } from "./pricing.ts";
 import {
   AiError,
   type AiProvider,
+  type Billing,
   type ObjectRequest,
   type ObjectResponse,
   type Usage,
@@ -33,6 +34,10 @@ export interface CallRecord extends CallMeta {
   ok: boolean;
   /** Código de error, si la llamada falló. Nunca contiene la respuesta del proveedor. */
   errorCode?: string;
+  /** Proveedor principal del que se cayó por límite de uso (respaldo), si aplica. */
+  fallbackFrom?: string | null;
+  /** Forma de cobro del proveedor que respondió. */
+  billing?: Billing;
   at: string;
 }
 
@@ -138,7 +143,8 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
   return {
     async generateObject(request, meta) {
       const price = options.prices[request.model];
-      if (!price) {
+      // Un proveedor por suscripción no cobra por token: no exige precio del modelo (D44).
+      if (!price && options.provider.billing !== "subscription") {
         throw new AiError(
           "PRICE_UNKNOWN",
           `El modelo ${request.model} no tiene precio registrado.`,
@@ -154,6 +160,7 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
         const failureCode = error instanceof AiError ? error.code : "UPSTREAM";
         // Sin clave la llamada nunca salió: no hay costo que registrar.
         if (error instanceof AiError && error.code === "NOT_CONFIGURED") throw error;
+        const failedBilling = options.provider.billing ?? "metered";
         const row: CallRecord = {
           ...meta,
           requestId,
@@ -163,9 +170,11 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
           inputTokens: usage?.inputTokens ?? 0,
           outputTokens: usage?.outputTokens ?? 0,
           latencyMs: Math.round(clock() - started),
-          usd: usage ? estimateUsd(price, usage) : 0,
+          usd: usage && failedBilling === "metered" && price ? estimateUsd(price, usage) : 0,
           ok: false,
           errorCode: failureCode,
+          fallbackFrom: null,
+          billing: failedBilling,
           at: now().toISOString(),
         };
         if (!(await writeRow(row))) {
@@ -181,18 +190,28 @@ export function createMeteredAi(options: MeterOptions): MeteredAi {
         throw error;
       }
 
-      const usd = estimateUsd(price, response.usage);
+      const billing: Billing = response.billing ?? options.provider.billing ?? "metered";
+      if (billing === "metered" && !price) {
+        // Un proveedor medido sin precio no debería llegar aquí (se exige antes de llamar).
+        throw new AiError(
+          "PRICE_UNKNOWN",
+          `El modelo ${request.model} no tiene precio registrado.`,
+        );
+      }
+      const usd = billing === "subscription" || !price ? 0 : estimateUsd(price, response.usage);
       const row: CallRecord = {
         ...meta,
         requestId,
         source: "llm",
-        provider: options.provider.name,
+        provider: response.provider ?? options.provider.name,
         model: response.model,
         inputTokens: response.usage.inputTokens,
         outputTokens: response.usage.outputTokens,
         latencyMs: Math.round(clock() - started),
         usd,
         ok: true,
+        fallbackFrom: response.fallbackFrom ?? null,
+        billing,
         at: now().toISOString(),
       };
       if (!(await writeRow(row))) {

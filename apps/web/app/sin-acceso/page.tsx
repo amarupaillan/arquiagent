@@ -12,7 +12,7 @@ export const metadata = { title: "Sin acceso · ArquiAgent" };
 export default async function NoAccessPage() {
   const { hasUser, member } = await getAccess();
   if (!hasUser) redirect("/ingresar");
-  if (member) redirect("/proyectos");
+  if (member) redirect("/planos");
 
   return (
     <AuthCard title="Sin acceso" description="Su cuenta no pertenece a ninguna organización.">

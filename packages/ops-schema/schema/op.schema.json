@@ -244,6 +244,10 @@
         },
         "swing": {
           "$ref": "#/$defs/Swing"
+        },
+        "hinge": {
+          "type": "string",
+          "enum": ["start", "end"]
         }
       },
       "required": ["op", "wall_id", "offset", "width", "type"],
@@ -295,6 +299,10 @@
         },
         "swing": {
           "$ref": "#/$defs/Swing"
+        },
+        "hinge": {
+          "type": "string",
+          "enum": ["start", "end"]
         },
         "sill": {
           "type": "number",
