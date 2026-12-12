@@ -230,6 +230,61 @@ describe("nada queda mal callado", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("si la corrección mueve lo que chocaba y sigue chocando, lo corrige o lo dice", async () => {
+    const before = planWith([...room(), place("e1", "Mesón", 2000, 150)]);
+    const moveTo = (y: number) =>
+      reply({
+        ops: [{ op: "equipment.move", id: "e1", position: { x: 2000, y } } as never],
+        measurements: [],
+      });
+
+    const fixed = fakeAi(moveTo(250), moveTo(400));
+    expect((await read(fixed.ai, before, "saca el mesón del muro")).warnings).toEqual([]);
+    expect(fixed.requests[1]?.prompt).toContain('El equipo "e1" choca con el muro "w1".');
+
+    const still = await read(twice(moveTo(250)).ai, before, "saca el mesón del muro");
+    expect(still.warnings).toEqual(["«Mesón» queda metido en un muro."]);
+  });
+
+  it("cambiarle el nombre a lo que chocaba no es tocar el choque", async () => {
+    const before = planWith([
+      ...room(),
+      place("e1", "Mesón", 2000, 150),
+      place("e2", "Cocina", 2700, 150),
+    ]);
+    // Así cambia la IA un nombre: saca el equipo y pone otro, con otro id, en el mismo lugar.
+    const rename = [
+      { op: "equipment.remove", id: "e1" } as never,
+      place("e3", "Mesón de acero", 2000, 150),
+    ];
+    const { ai, requests } = fakeAi(reply({ ops: rename, measurements: [] }));
+    expect((await read(ai, before, "el mesón es de acero")).warnings).toEqual([]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("si la esquina que le pidieron cerrar sigue abierta, lo dice", async () => {
+    const before = planWith(room(5075).map((op, i) => (i === 1 ? room()[1]! : op)));
+    const closer = { op: "wall.set", id: "w1", patch: { b: { x: 5175, y: -75 } } } as never;
+    const answer = reply({ ops: [closer], measurements: [] });
+    const result = await read(twice(answer).ai, before, "cierra la esquina de arriba");
+    expect(result.warnings).toEqual(["Hay una esquina que no quedó bien cerrada."]);
+  });
+
+  it("una cota mala se dice otra vez si cambia lo que mide", async () => {
+    const wrong = {
+      op: "dim.add",
+      id: "d1",
+      from: { kind: "wall_end", wall_id: "w1", end: "a" },
+      to: { kind: "wall_end", wall_id: "w1", end: "b" },
+      value_override: 6000,
+    } as never;
+    const before = planWith([...room(), wrong]);
+    const grow = { op: "wall.move", id: "w2", delta: { x: 500, y: 0 } } as never;
+    const answer = reply({ ops: [grow], measurements: [] });
+    const result = await read(twice(answer).ai, before, "agranda la pieza 50 cm a la derecha");
+    expect(result.warnings).toEqual(["Hay una cota que dice 6,00 m y en el plano mide 5,85 m."]);
+  });
+
   it("dice qué equipo tapa la puerta", async () => {
     const door = {
       op: "opening.add",

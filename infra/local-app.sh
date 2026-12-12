@@ -3,7 +3,7 @@
 #
 #   infra/local-app.sh start    arma la última versión guardada en git y la deja en el puerto 3000
 #   infra/local-app.sh stop     la apaga
-#   infra/local-app.sh status   dice si está andando, qué versión y en qué dirección
+#   infra/local-app.sh status   dice si está andando, qué versión y en qué direcciones
 #
 # Corre como servicio de macOS (launchd), no como proceso de la terminal o del agente que la
 # encendió: sigue viva cuando esos se cierran y vuelve a partir si se cae. No parte sola después de
@@ -15,10 +15,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SETTINGS="$ROOT/apps/web/.env.local"
 PORT="${PORT:-3000}"
 LOG="$HOME/Library/Logs/arquiagent-app.log"
 BASE="$HOME/.local/share/arquiagent"
 VERSIONS="$BASE/versions"
+# Una línea por cada vez que una versión partió bien, de la más antigua a la más nueva.
+STARTED="$BASE/started"
 LABEL="cl.techline.arquiagent"
 DOMAIN="gui/$(id -u)"
 SERVICE="$DOMAIN/$LABEL"
@@ -30,27 +33,33 @@ pid_on_port() { { lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true; } 
 
 responds() { curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:$PORT/ingresar" 2>/dev/null; }
 
+# El nombre no cambia; el número sí puede, pero sirve si el wifi no deja usar nombres.
 address() {
-  local ip
+  local ip name
   ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
-  echo "http://${ip:-localhost}:$PORT"
+  name="$(scutil --get LocalHostName | tr '[:upper:]' '[:lower:]')"
+  echo "http://$name.local:$PORT (o http://${ip:-localhost}:$PORT)"
 }
 
 # Vacío si está apagada.
 running_version() {
   { launchctl print "$SERVICE" 2>/dev/null || true; } |
-    sed -n 's|.*working directory = .*/versions/\([0-9a-f]*\)/.*|\1|p' | head -1
+    sed -n 's|.*working directory = .*/versions/\([0-9a-f-]*\)/.*|\1|p' | head -1
 }
 
-# Arma la versión en su propia carpeta; si ya estaba armada con la misma configuración, la reutiliza.
-build() { # versión
-  local dir="$VERSIONS/$1" settings="$ROOT/apps/web/.env.local"
-  if [ -f "$dir/.listo" ] && cmp -s "$settings" "$dir/apps/web/.env.local"; then return 0; fi
+# Última versión distinta de esta que partió bien. Vacío si no hay.
+previous_to() { { grep -vxF "$1" "$STARTED" 2>/dev/null || true; } | tail -1; }
+
+# Arma la versión en su propia carpeta; si ya estaba armada, la reutiliza. El nombre lleva el commit
+# y la huella de la configuración: cambiar cualquiera de los dos no toca la carpeta que está en uso.
+build() { # commit versión
+  local dir="$VERSIONS/$2"
+  if [ -f "$dir/.listo" ]; then return 0; fi
   rm -rf "$dir"
   mkdir -p "$dir"
   git -C "$ROOT" archive "$1" | tar -x -C "$dir"
   # Antes de compilar: Next deja la dirección y la clave pública dentro de las páginas.
-  install -m 600 "$settings" "$dir/apps/web/.env.local"
+  install -m 600 "$SETTINGS" "$dir/apps/web/.env.local"
   cd "$dir"
   pnpm install --frozen-lockfile
   NEXT_TELEMETRY_DISABLED=1 pnpm --filter @arquiagent/web build
@@ -96,7 +105,7 @@ stop() {
   exit 1
 }
 
-# Deja la versión nueva y la que estaba andando, por si hay que volver atrás.
+# Deja la versión nueva y la última que anduvo antes, por si hay que volver atrás.
 prune() { # nueva anterior
   find "$VERSIONS" -mindepth 1 -maxdepth 1 -type d ! -name "$1" ! -name "${2:-$1}" -exec rm -rf {} +
 }
@@ -106,18 +115,20 @@ case "${1:-status}" in
     for tool in git node pnpm uv claude; do
       command -v "$tool" >/dev/null || { echo "Falta instalar $tool." >&2; exit 1; }
     done
+    [ -f "$SETTINGS" ] || { echo "Falta la configuración: $SETTINGS" >&2; exit 1; }
     if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
       echo "Ojo: hay cambios sin guardar en git. No van en esta versión." >&2
     fi
-    version="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
-    previous="$(running_version)"
-    build "$version"
+    commit="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
+    version="$commit-$(shasum -a 256 "$SETTINGS" | cut -c1-8)"
+    build "$commit" "$version"
     stop
     write_service "$version"
     launchctl bootstrap "$DOMAIN" "$PLIST"
     for _ in $(seq 1 100); do
       if responds; then
-        prune "$version" "$previous"
+        echo "$version" >>"$STARTED"
+        prune "$version" "$(previous_to "$version")"
         echo "Andando en $(address), versión $version"
         exit 0
       fi

@@ -244,8 +244,17 @@ describe("equipos uno sobre otro", () => {
       "Estante colgante",
       "Extractor",
       "Extractor de aire",
+      "Extractor de cocina",
+      "Extractor 1,20 x 0,80",
     ];
-    const standing = ["Mesón mural", "Lavamanos mural", "Extractor de jugos", "Cocina", "Mesón"];
+    const standing = [
+      "Mesón mural",
+      "Lavamanos mural",
+      "Extractor de jugos",
+      "Extractor de cítricos",
+      "Cocina",
+      "Mesón",
+    ];
     expect(hanging.filter((label) => !isOverhead(label))).toEqual([]);
     expect(standing.filter((label) => isOverhead(label))).toEqual([]);
   });
