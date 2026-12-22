@@ -95,12 +95,35 @@ describe("menú lateral", () => {
     );
   });
 
-  it("lo que falta se nombra, pero no se puede tocar", () => {
+  it("todas las secciones se pueden abrir, y ninguna queda como pendiente", () => {
     const html = render();
-    for (const name of ["Levantamientos", "Librería", "Renders", "Entregas", "Papelera"]) {
+    for (const [href, name] of [
+      ["inicio", "Inicio"],
+      ["planos", "Mis planos"],
+      ["levantamientos", "Levantamientos"],
+      ["libreria", "Librería"],
+      ["renders", "Renders"],
+      ["entregas", "Entregas"],
+      ["papelera", "Papelera"],
+      ["aprendido", "Lo que aprendí"],
+    ]) {
+      expect(html).toContain(`href="/${href}"`);
       expect(html).toContain(name);
     }
-    expect(html).not.toMatch(/href="\/(levantamientos|libreria|renders|entregas|papelera)"/);
+    expect(html).not.toContain("Próximamente");
+  });
+
+  it("los renders son solo de quien dibuja; lo demás lo ven todos", () => {
+    expect(render(false)).not.toContain('href="/renders"');
+    expect(render(false)).toContain('href="/papelera"');
+    expect(render(false)).toContain('href="/entregas"');
+  });
+
+  it("una página de adentro marca su sección, y un nombre parecido no", () => {
+    path = "/levantamientos/123";
+    expect(render()).toMatch(/<a(?=[^>]*aria-current="page")(?=[^>]*href="\/levantamientos")/);
+    path = "/planos-viejos";
+    expect(render()).not.toContain('aria-current="page"');
   });
 
   it("a quien solo mira no le ofrece crear, y los nombres salen escapados", () => {

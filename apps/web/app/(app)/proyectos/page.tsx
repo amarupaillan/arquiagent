@@ -23,6 +23,7 @@ export default async function ProjectsPage() {
   const { data: projects, error } = await supabase
     .from("project")
     .select("id, name, client_name, phase, settings, created_at")
+    .is("trashed_at", null)
     .order("created_at", { ascending: false });
 
   const canCreate = CAN_EDIT_PROJECTS.includes(member.role);

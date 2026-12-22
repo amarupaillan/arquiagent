@@ -15,3 +15,9 @@ export const CAN_EDIT_BACKGROUND: readonly Role[] = ["admin", "operator", "archi
 
 /** Croquis, correcciones y versiones del plano (RLS `revision_insert_architect` e `intent_*`). */
 export const CAN_DRAW: readonly Role[] = ["architect", "admin"];
+
+/** Mandar un plano a la papelera y recuperarlo (D57, RLS `project_update_*`). */
+export const CAN_TRASH: readonly Role[] = ["architect", "operator", "admin"];
+
+/** Borrar para siempre (D34, RLS `project_delete_admin` y `project_delete_operator`). */
+export const CAN_DELETE_PROJECTS: readonly Role[] = ["operator", "admin"];

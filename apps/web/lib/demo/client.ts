@@ -79,8 +79,10 @@ interface Shape {
   filters: Array<[string, unknown]>;
   /** Columna con uno de varios valores. */
   among: Array<[string, readonly unknown[]]>;
+  /** Columna que tiene que estar vacía (`true`) o con algo (`false`). */
+  empty: Array<[string, boolean]>;
 }
-const blankShape = (): Shape => ({ sort: null, max: Infinity, filters: [], among: [] });
+const blankShape = (): Shape => ({ sort: null, max: Infinity, filters: [], among: [], empty: [] });
 
 class DemoQuery implements PromiseLike<Answer> {
   private readonly store: DemoStore;
@@ -121,6 +123,16 @@ class DemoQuery implements PromiseLike<Answer> {
   }
   in(column: string, values: readonly unknown[]): this {
     this.main.among.push([column, values]);
+    return this;
+  }
+  /** Solo `null`. */
+  is(column: string): this {
+    this.main.empty.push([column, true]);
+    return this;
+  }
+  /** Solo `is`, `null`. */
+  not(column: string): this {
+    this.main.empty.push([column, false]);
     return this;
   }
   order(column: string, options: { ascending: boolean; referencedTable?: string }): this {
@@ -172,11 +184,15 @@ class DemoQuery implements PromiseLike<Answer> {
       }
       const matches = pick(rows, this.main);
       if (write.kind === "delete") {
-        if (!canRemove(this.table, matches)) return refused("42501");
+        if (!canRemove(this.table, matches, tables)) return refused("42501");
         tables[this.table] = rows.filter((row) => !matches.includes(row));
         return this.answer(matches);
       }
       if (matches.some((row) => !canDecide(this.table, row, write.values))) return refused("42501");
+      if (this.table === "project") {
+        for (const row of matches) stampTrash(row, write.values);
+        return this.answer(matches);
+      }
       const decided = this.table === "proposal" ? { decided_at: new Date().toISOString() } : {};
       for (const row of matches) Object.assign(row, write.values, decided);
       return this.answer(matches);
@@ -227,11 +243,12 @@ const splitColumns = (columns: string): string[] =>
     .map((part) => part.trim())
     .filter((part) => part !== "");
 
-function pick(rows: readonly DemoRow[], { filters, among, sort, max }: Shape): DemoRow[] {
+function pick(rows: readonly DemoRow[], { filters, among, empty, sort, max }: Shape): DemoRow[] {
   const found = rows.filter(
     (row) =>
       filters.every(([column, value]) => row[column] === value) &&
-      among.every(([column, values]) => values.includes(row[column])),
+      among.every(([column, values]) => values.includes(row[column])) &&
+      empty.every(([column, wanted]) => ((row[column] ?? null) === null) === wanted),
   );
   if (sort) {
     const { column, ascending } = sort;
@@ -269,15 +286,30 @@ function refusedInsert(
   return null;
 }
 
-/** Se cambian las búsquedas, los sitios del catálogo, los productos sin confirmar y una propuesta pendiente, firmada. */
+/** La fecha y la persona las pone la base, y valen las primeras (`private.stamp_project_trash`). */
+function stampTrash(row: DemoRow, { trashed_at: asked }: DemoRow): void {
+  if (asked === null) Object.assign(row, { trashed_at: null, trashed_by: null });
+  else if ((row.trashed_at ?? null) === null) {
+    Object.assign(row, { trashed_at: new Date().toISOString(), trashed_by: DEMO_USER.id });
+  }
+}
+
+/** Se cambian la papelera de un plano, las búsquedas, los sitios del catálogo, los productos sin confirmar y una propuesta pendiente, firmada. */
 const canDecide = (table: DemoTable, row: DemoRow, values: DemoRow): boolean =>
   table === "library_search" ||
+  (table === "project" && Object.keys(values).join() === "trashed_at") ||
   (table === "source_allowlist" && row.purpose === "catalog") ||
   (table === "catalog_item" && row.status === "draft") ||
   (table === "proposal" && row.status === "pending" && values.decided_by === DEMO_USER.id);
 
-/** Se borra lo aprendido, los sitios del catálogo y los productos sin confirmar. En la base, lo que no se puede no aparece. */
-const canRemove = (table: DemoTable, rows: readonly DemoRow[]): boolean =>
+/** Se borra lo aprendido, un plano sin versiones, los sitios del catálogo y los productos sin confirmar. En la base, lo que no se puede no aparece. */
+const canRemove = (
+  table: DemoTable,
+  rows: readonly DemoRow[],
+  tables: Record<DemoTable, DemoRow[]>,
+): boolean =>
+  (table === "project" &&
+    !rows.some((row) => tables.revision.some((revision) => revision.project_id === row.id))) ||
   table === "learned_note" ||
   (table === "source_allowlist" && rows.every((row) => row.purpose === "catalog")) ||
   (table === "catalog_item" && rows.every((row) => row.status === "draft"));

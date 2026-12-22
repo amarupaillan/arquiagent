@@ -9,7 +9,7 @@ import { Button } from "../../../../components/ui/button";
 import { CAN_DRAW } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
 import { isUnreadable } from "../../../../lib/plans/doc";
-import { PlanError } from "../../../../lib/plans/errors";
+import { isInTrash, PlanError } from "../../../../lib/plans/errors";
 import { jobView } from "../../../../lib/plans/jobs";
 import { lessonFor } from "../../../../lib/plans/learning";
 import { markerOf } from "../../../../lib/plans/marker";
@@ -32,12 +32,13 @@ export default async function PlanPage({ params }: Props) {
   const db = await createServerSupabase();
   const [plan, learned] = await Promise.all([
     loadPlan(db, id, member.orgId).catch((error: unknown) => {
-      if (isUnreadable(error)) return error;
+      if (isUnreadable(error) || isInTrash(error)) return error;
       throw error;
     }),
     listLearned(db, member.orgId),
   ]);
   if (!plan) notFound();
+  if (isInTrash(plan)) return <TrashedPlan message={plan.message} />;
   if (plan instanceof PlanError) return <UnreadablePlan message={plan.message} />;
 
   const notes = learned.map((note) => note.text);
@@ -67,6 +68,32 @@ export default async function PlanPage({ params }: Props) {
         }),
       }}
     />
+  );
+}
+
+/** Se llega con un enlace guardado o desde otra pantalla que quedó abierta. */
+function TrashedPlan({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <PageHeader current={null} />
+      <main className="flex flex-1 flex-col">
+        <StatusMessage
+          title="Está en la papelera"
+          actions={
+            <>
+              <Button asChild size="lg">
+                <Link href="/papelera">Ir a la papelera</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline">
+                <Link href="/planos">Ver mis planos</Link>
+              </Button>
+            </>
+          }
+        >
+          <p>{message}</p>
+        </StatusMessage>
+      </main>
+    </div>
   );
 }
 
