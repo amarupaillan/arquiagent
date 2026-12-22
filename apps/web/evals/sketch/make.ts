@@ -1,9 +1,9 @@
 /**
  * Dibuja los croquis de respuesta conocida y los guarda como fotos.
  *
- *   node apps/web/evals/sketch/make.ts <carpeta> [--only a01]
+ *   node apps/web/evals/sketch/make.ts <carpeta> [--only a01] [--hard]
  *
- * Deja por croquis un .jpg y un .txt (la explicación). La verdad está en `truth/` (en git) y se
+ * `--hard` saca la misma foto mal tomada. Deja por croquis un .jpg y un .txt (la explicación). La verdad está en `truth/` (en git) y se
  * reescribe aquí (después, `npx prettier --write apps/web/evals/sketch/truth`). Usa el Chromium de Playwright, o Chrome si ese no está.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -18,7 +18,11 @@ import { truthOf } from "./spec.ts";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { only: { type: "string" }, browser: { type: "string" } },
+  options: {
+    only: { type: "string" },
+    browser: { type: "string" },
+    hard: { type: "boolean", default: false },
+  },
 });
 const folder = positionals[0];
 if (folder === undefined) {
@@ -37,8 +41,12 @@ try {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1200 } });
   for (const spec of SKETCHES) {
     if (values.only !== undefined && !spec.id.startsWith(values.only)) continue;
-    await page.setContent(photoPage(spec));
-    await page.screenshot({ path: join(out, `${spec.id}.jpg`), type: "jpeg", quality: 72 });
+    await page.setContent(photoPage(spec, values.hard));
+    await page.screenshot({
+      path: join(out, `${spec.id}.jpg`),
+      type: "jpeg",
+      quality: values.hard ? 38 : 72,
+    });
     writeFileSync(join(out, `${spec.id}.txt`), `${spec.said}\n`);
     writeFileSync(join(truths, `${spec.id}.json`), `${JSON.stringify(truthOf(spec), null, 2)}\n`);
   }

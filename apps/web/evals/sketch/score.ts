@@ -220,8 +220,13 @@ const TYPE_NAME = { door: "puerta", window: "ventana", pass: "paso" };
 
 export function scoreReading(truth: Truth, reading: Reading): Score {
   const issues: Issue[] = [];
-  const asked = reading.questions.map((question) => plain(question.text));
-  const warned = reading.warnings.map(plain);
+  const asked = reading.questions.map((question) =>
+    plain([question.text, ...question.options].join(" ")),
+  );
+  // "No pude comprobar" sale con cualquier número suelto: no dice que algo esté mal.
+  const warned = reading.warnings
+    .filter((warning) => !warning.startsWith("No pude comprobar"))
+    .map(plain);
   const assumed = reading.assumptions.map(plain);
   /** ¿Alguien le dijo al arquitecto algo sobre esto? */
   const says = (words: string, where = [...asked, ...warned, ...assumed]): boolean =>
@@ -230,6 +235,8 @@ export function scoreReading(truth: Truth, reading: Reading): Score {
         .split("|")
         .some((word) => text.includes(word)),
     );
+  /** Repetir como supuesto un número o un arco mal leído no es avisar que podría estar mal. */
+  const doubts = (words: string): boolean => says(words, [...asked, ...warned]);
   const add = (kind: IssueKind, detail: string, flagged: boolean): void => {
     issues.push({ kind, detail, flagged });
   };
@@ -318,10 +325,10 @@ export function scoreReading(truth: Truth, reading: Reading): Score {
       ? DRAWN_TOLERANCE_MM
       : WALL_TOLERANCE_MM;
     if (along - wide / 2 > allowed) {
-      add("opening", `${name} corrida ${Math.round(along)} mm`, says(word));
+      add("opening", `${name} corrida ${Math.round(along)} mm`, doubts(word));
     }
     if (wide > SIZE_TOLERANCE_MM && !truth.loose.width.includes(opening.id)) {
-      add("opening", `${name} de ${near.opening.width} en vez de ${opening.width}`, says(word));
+      add("opening", `${name} de ${near.opening.width} en vez de ${opening.width}`, doubts(word));
     }
     if (opening.type === "door" && !truth.loose.swing.includes(opening.id)) {
       const wrongSide =
@@ -333,7 +340,7 @@ export function scoreReading(truth: Truth, reading: Reading): Score {
         add(
           "swing",
           wrongSide ? "la puerta abre hacia el otro lado" : "la bisagra quedó al otro lado",
-          says("abre|abra|bisagra|hoja"),
+          doubts("abre|abra|bisagra|hoja"),
         );
       }
     }
@@ -403,7 +410,7 @@ export function scoreReading(truth: Truth, reading: Reading): Score {
       add(
         piece.kind,
         `${piece.name} de ${found.w}x${found.d}, no ${piece.w}x${piece.d}`,
-        says(stem),
+        doubts(stem),
       );
     }
     const gap = apart(piece.middle, frames[0], found.middle, frames[1]);
@@ -413,7 +420,11 @@ export function scoreReading(truth: Truth, reading: Reading): Score {
         ? WALL_TOLERANCE_MM
         : TOUCHING_TOLERANCE_MM;
     if (Math.max(gap.x, gap.y) > allowed) {
-      add(piece.kind, `${piece.name} corrido ${Math.round(Math.max(gap.x, gap.y))} mm`, says(stem));
+      add(
+        piece.kind,
+        `${piece.name} corrido ${Math.round(Math.max(gap.x, gap.y))} mm`,
+        doubts(stem),
+      );
     }
   }
   for (const other of drawn) add(other.kind, `sobra: ${other.name}`, says(other.name.slice(0, 5)));
@@ -480,8 +491,11 @@ export function scoreReading(truth: Truth, reading: Reading): Score {
       add("trap", `no avisó la trampa (${truth.trap.kind})`, false);
     }
     const needlessQuestions = reading.questions
-      .map((question) => question.text)
-      .filter((text) => !about || !says(about, [plain(text)]));
+      .filter(
+        (question) =>
+          !about || !says(about, [plain(`${question.text} ${question.options.join(" ")}`)]),
+      )
+      .map((question) => question.text);
     return {
       id: truth.id,
       right: issues.length === 0,

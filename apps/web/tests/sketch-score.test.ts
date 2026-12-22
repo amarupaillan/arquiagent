@@ -147,6 +147,13 @@ describe("nota de una lectura", () => {
     });
   });
 
+  it("decir que un número no se pudo comprobar no es avisar que está mal", () => {
+    const truth = truthNamed("b06");
+    const doc = changed(truth, "k1", { path: [{ x: 3150, y: 2750 }] });
+    const warnings = ["No pude comprobar en el plano: «3,00» (del muro izquierdo al pilar)."];
+    expect(scoreReading(truth, perfect(truth, { doc, warnings })).silent).toBe(1);
+  });
+
   it("un supuesto sobre el espesor no avisa un muro mal puesto", () => {
     const truth = truthNamed("a08");
     const doc = changed(truth, "w5", { a: { x: 3250, y: -75 }, b: { x: 3250, y: 4075 } });

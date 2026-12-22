@@ -44,9 +44,9 @@ const DIGITS: Record<string, string[]> = {
 const FONTS = ["Bradley Hand", "Noteworthy", "Marker Felt", "Chalkboard SE"];
 const INKS = ["#23366f", "#2b2b30", "#4a4a50", "#1f2f5c"];
 
-export function drawSketch(spec: SketchSpec): string {
+export function drawSketch(spec: SketchSpec, rough = 1): string {
   const rng = seeded(spec.id);
-  const wobble = (size: number): number => (rng() + rng() - 1) * size;
+  const wobble = (size: number): number => (rng() + rng() - 1) * size * rough;
   const pick = <T>(items: readonly T[]): T => items[Math.floor(rng() * items.length)] as T;
   const ink = pick(INKS);
   const font = pick(FONTS);
@@ -218,8 +218,8 @@ export function drawSketch(spec: SketchSpec): string {
       for (const jamb of [f, t]) line(off(jamb, -11), off(jamb, 11), 2);
       const w = Math.hypot(t[0] - f[0], t[1] - f[1]);
       if (o.type === "window") {
-        line(off(f, -5), off(t, -5), 1, thick * 0.8);
-        line(off(f, 5), off(t, 5), 1, thick * 0.8);
+        // En un muro de dos líneas el vidrio va al medio: sin esa raya parece muro.
+        for (const d of gap ? [-gap, 0, gap] : [-5, 5]) line(off(f, d), off(t, d), 1, thick * 0.8);
       } else if (o.type === "door" && o.opens) {
         const to = SIDE[o.opens];
         const side = normal[0] * to[0] + normal[1] * to[1] > 0 ? 1 : -1;
@@ -383,7 +383,9 @@ export function drawSketch(spec: SketchSpec): string {
 }
 
 /** La hoja fotografiada: papel, inclinación, sombra de la mano y ruido de cámara. */
-export function photoPage(spec: SketchSpec): string {
+/** `hard`: letra apurada y una foto movida, oscura y tomada de lado. */
+export function photoPage(spec: SketchSpec, hard = false): string {
+  const worse = hard ? 2.2 : 1;
   const rng = seeded(`${spec.id}-foto`);
   const papers = [
     "background:#f6f3ea",
@@ -395,16 +397,16 @@ export function photoPage(spec: SketchSpec): string {
     "background-color:#f8f8f3;background-image:repeating-linear-gradient(0deg,#0000 0 27px,#9db7d466 27px 28px),repeating-linear-gradient(90deg,#0000 0 27px,#9db7d466 27px 28px)";
   const paper = [papers[0], grid, papers[2], papers[3]][Math.floor(rng() * 4)];
   const desks = ["#6b4c33", "#3d3f44", "#8a8579", "#54402f"];
-  const turn = (rng() - 0.5) * 7;
-  const tiltX = (rng() - 0.5) * 16;
-  const tiltY = (rng() - 0.5) * 14;
+  const turn = (rng() - 0.5) * 7 * worse;
+  const tiltX = (rng() - 0.5) * 16 * worse;
+  const tiltY = (rng() - 0.5) * 14 * worse;
   const shade = Math.floor(rng() * 360);
   const seed = Math.floor(rng() * 900);
   return `<!doctype html><meta charset="utf-8"><style>
 *{margin:0}body{width:1600px;height:1200px;overflow:hidden;background:${desks[Math.floor(rng() * 4)]};perspective:2600px;position:relative}
-.sheet{position:absolute;left:50px;top:40px;width:${PAPER.w}px;height:${PAPER.h}px;${paper};box-shadow:0 12px 40px #0009;transform:rotateX(${tiltX.toFixed(1)}deg) rotateY(${tiltY.toFixed(1)}deg) rotate(${turn.toFixed(1)}deg) scale(.95);filter:blur(.7px)}
+.sheet{position:absolute;left:50px;top:40px;width:${PAPER.w}px;height:${PAPER.h}px;${paper};box-shadow:0 12px 40px #0009;transform:rotateX(${tiltX.toFixed(1)}deg) rotateY(${tiltY.toFixed(1)}deg) rotate(${turn.toFixed(1)}deg) scale(${hard ? 0.78 : 0.95});filter:blur(${hard ? 1.7 : 0.7}px)}
 .shade,.noise{position:absolute;inset:0}
-.shade{background:linear-gradient(${shade}deg,#0a08 0,#0000 45%),radial-gradient(circle at ${20 + rng() * 60}% ${20 + rng() * 60}%,#fff3 0,#0000 40%);mix-blend-mode:multiply;background:linear-gradient(${shade}deg,rgba(20,18,30,.5),rgba(0,0,0,0) 60%)}
-</style><div class="sheet">${drawSketch(spec)}</div><div class="shade"></div>
-<svg class="noise" width="1600" height="1200"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="${seed}"/><feColorMatrix values="0 0 0 0 0.4  0 0 0 0 0.4  0 0 0 0 0.4  0.5 0.5 0 0 -0.32"/></filter><rect width="1600" height="1200" filter="url(#n)" opacity=".55"/></svg>`;
+.shade{background:linear-gradient(${shade}deg,#0a08 0,#0000 45%),radial-gradient(circle at ${20 + rng() * 60}% ${20 + rng() * 60}%,#fff3 0,#0000 40%);mix-blend-mode:multiply;background:linear-gradient(${shade}deg,rgba(20,18,30,${hard ? 0.82 : 0.5}),rgba(0,0,0,0) 60%)}
+</style><div class="sheet">${drawSketch(spec, hard ? 1.7 : 1)}</div><div class="shade"></div>
+<svg class="noise" width="1600" height="1200"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="${seed}"/><feColorMatrix values="0 0 0 0 0.4  0 0 0 0 0.4  0 0 0 0 0.4  0.5 0.5 0 0 -0.32"/></filter><rect width="1600" height="1200" filter="url(#n)" opacity="${hard ? 1 : 0.55}"/></svg>`;
 }
