@@ -8,6 +8,8 @@ const NONE: Models = new Map();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Lo que acepta `GET /libreria?ids=`. */
 const MOST = 100;
+/** Lo que se espera a la librería. */
+const WAIT_MS = 10_000;
 
 /** Productos de la librería que hay en estos planos. Lo genérico no tiene archivo. */
 export const productsIn = (plans: ReadonlyArray<PlanDoc | null>): string[] =>
@@ -34,23 +36,34 @@ export const modelsOf = (products: readonly Product[]): Models =>
   );
 
 /**
- * Los 3D de lo que está en el plano. Si la librería no contesta no se avisa: las piezas se ven igual,
+ * Los 3D de lo que está en el plano. null: todavía no se sabe cuáles hay. Si la librería no contesta no se avisa: las piezas se ven igual,
  * con la forma dibujada y sus medidas.
  */
-export function useModels(plan: PlanDoc, proposal: PlanDoc | null): Models {
-  const [models, setModels] = useState(NONE);
+export function useModels(plan: PlanDoc, proposal: PlanDoc | null): Models | null {
+  const [found, setFound] = useState({ ids: "", models: NONE });
   const ids = productsIn([plan, proposal]).join(",");
   useEffect(() => {
     if (ids === "") return;
     const stop = new AbortController();
+    let gone = false;
+    const wait = setTimeout(() => stop.abort(), WAIT_MS);
     fetch(`/api/libreria?ids=${ids}`, { signal: stop.signal })
       .then(async (reply) => {
-        if (!reply.ok) return;
+        if (!reply.ok) return NONE;
         const { products } = (await reply.json()) as { products: Product[] };
-        setModels(modelsOf(products));
+        return modelsOf(products);
       })
-      .catch(() => undefined);
-    return () => stop.abort();
+      .catch(() => NONE)
+      .then((models) => {
+        clearTimeout(wait);
+        if (!gone) setFound({ ids, models });
+      });
+    return () => {
+      gone = true;
+      clearTimeout(wait);
+      stop.abort();
+    };
   }, [ids]);
-  return models;
+  if (ids === "") return NONE;
+  return found.ids === ids ? found.models : null;
 }

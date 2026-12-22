@@ -28,6 +28,10 @@ export class Stock {
   private readonly files = new Map<string, Object3 | null>();
   private readonly load: (url: string) => Promise<Object3>;
   private readonly onArrive: () => void;
+  /** What is still on its way. */
+  private readonly coming = new Map<string, Promise<void>>();
+  /** The files the last plan needs. */
+  private needed = new Set<string>();
   private gone = false;
 
   constructor(onArrive: () => void, load: (url: string) => Promise<Object3> = openGlb) {
@@ -44,27 +48,37 @@ export class Stock {
 
   /** The pieces of a plan that can be shown with their file right now. */
   stand(plan: Pick<PlanDoc, "equipment">, solids: readonly Solid[]): Standing[] {
+    this.needed = new Set();
     if (this.models.size === 0) return [];
     const bounds = new Map([...this.models.values()].map((model) => [model.url, model.bounds]));
     return placeModels(plan, solids, this.models).flatMap((placed) => {
+      this.needed.add(placed.url);
       const file = this.fileOf(placed.url);
       const size = bounds.get(placed.url);
       return file && size ? [{ ...placed, file, bounds: size }] : [];
     });
   }
 
+  /** Waits for what the plan needs. `false`: a piece stays with its drawn shape. */
+  async settled(): Promise<boolean> {
+    while (this.coming.size > 0) await Promise.all(this.coming.values());
+    return [...this.needed].every((url) => this.files.get(url));
+  }
+
   private fileOf(url: string): Object3 | null {
     const known = this.files.get(url);
     if (known !== undefined) return known;
     this.files.set(url, null);
-    this.load(url).then(
+    const load = this.load(url).then(
       (file) => {
+        this.coming.delete(url);
         if (this.gone) return discard(file);
         this.files.set(url, file);
         this.onArrive();
       },
-      () => undefined,
+      () => void this.coming.delete(url),
     );
+    this.coming.set(url, load);
     return null;
   }
 

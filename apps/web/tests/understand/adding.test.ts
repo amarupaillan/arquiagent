@@ -100,6 +100,54 @@ describe("agregar con la IA chica", () => {
     expect(result).toMatchObject({ kind: "escalate", reason: "invalid" });
   });
 
+  const fryer = { what: "freidora", kind: "fryer" };
+  it.each<[string, string, object[]]>([
+    [
+      "el muro del otro lado",
+      "pon una freidora en la pared de abajo",
+      [{ ...fryer, place: south }],
+    ],
+    [
+      "al lado de otra pieza",
+      "pon una freidora al lado del refrigerador",
+      [{ ...fryer, place: { kind: "beside", id: "e2" } }],
+    ],
+    ["dos si pidió una", "pon una freidora en el muro", Array(2).fill({ ...fryer, place: south })],
+    ["una si pidió dos", "pon dos freidoras en el muro", [{ ...fryer, place: south }]],
+    ["una cantidad que no dijo", "pon freidoras en el muro", [{ ...fryer, place: south }]],
+    [
+      "una medida que puede ser otra",
+      "pon una freidora de 300 en el muro",
+      [{ ...fryer, width: 300, place: south }],
+    ],
+  ])("no acepta %s", async (_, said, adds) => {
+    const doc = kitchen();
+    const [any] = Object.values(doc.equipment);
+    doc.equipment.fridge = { ...any!, id: "fridge", label: "Refrigerador" };
+    const { result, pieces } = await run(said, adds, { doc });
+    expect(pieces).toBeUndefined();
+    expect(result).toMatchObject({ kind: "escalate", reason: "invalid" });
+  });
+
+  it("al medio, solo si lo dijo", async () => {
+    const adds = [{ ...fryer, place: { kind: "middle" } }];
+    expect((await run("quiero una freidora", adds)).pieces?.[0]?.place).toEqual({ kind: "unsaid" });
+    expect((await run("quiero una freidora al medio", adds)).pieces?.[0]?.place).toEqual({
+      kind: "middle",
+    });
+  });
+
+  it("entre dos que se llaman igual pregunta, salvo que haya dicho o elegido cuál", async () => {
+    const doc = kitchen();
+    doc.equipment.twin = { ...doc.equipment.e2!, id: "twin", position: { x: 1000, y: 2500 } };
+    const adds = [{ ...fryer, place: { kind: "beside", id: "e2" } }];
+    const { label } = doc.equipment.e2!;
+    const at = async (said: string, more = {}) =>
+      (await run(said, adds, { doc, ...more })).pieces?.[0]?.place.kind;
+    expect(await at(`pon una freidora al lado de ${label}`)).toBe("unsaid");
+    expect(await at(`pon una freidora al lado de ${label} de la derecha`)).toBe("beside");
+  });
+
   it("la respuesta a una pregunta completa lo que había pedido", async () => {
     const { pieces } = await run(
       "60 por 50",

@@ -72,7 +72,9 @@ export const asksProduct = (said: string): boolean => ASKS.test(plain(said));
 export function sayProduct(input: SayInput): Said | null {
   const size = readSize(input.said);
   // Con un número que no es una medida, como el de un modelo, se lee tal cual.
-  const { text, space } = inRoom(size?.text ?? plain(input.said), input.doc);
+  const spoken = inRoom(size?.text ?? plain(input.said), input);
+  if (spoken === null) return null;
+  const { text, space } = spoken;
   const asked = ASKS.exec(text)?.[1];
   if (asked === undefined) return null;
   const { what, where } = split(asked);
@@ -103,8 +105,14 @@ export function sayProduct(input: SayInput): Said | null {
 
 const BY_WALL = /\b(?:muro|pared|muralla|tabique)(?: del?)?(?: la| el)? [a-z]+$/;
 
-/** "En la bodega" o "el muro de abajo de la bodega": el recinto, y la frase sin él. */
-function inRoom(said: string, doc: PlanDoc): { text: string; space: string | undefined } {
+/**
+ * "En la bodega" o "el muro de abajo de la bodega": el recinto, y la frase sin él. null: hay varios que
+ * se llaman así y ninguno es del que habla.
+ */
+function inRoom(
+  said: string,
+  { doc, space: here }: SayInput,
+): { text: string; space: string | undefined } | null {
   const text = `${said} `;
   for (const { id, name } of Object.values(doc.spaces)) {
     for (const joint of ["en la", "en el", "en", "de la", "del"]) {
@@ -114,7 +122,9 @@ function inRoom(said: string, doc: PlanDoc): { text: string; space: string | und
       // "Al lado de la cocina" es el equipo: solo el muro es "de la cocina".
       if (joint.startsWith("de") && !BY_WALL.test(text.slice(0, at))) continue;
       const rest = `${text.slice(0, at)} ${text.slice(at + words.length)}`;
-      return { text: rest.trim(), space: id };
+      const same = Object.values(doc.spaces).filter((other) => plain(other.name) === plain(name));
+      const space = same.length === 1 ? id : same.find((other) => other.id === here)?.id;
+      return space === undefined ? null : { text: rest.trim(), space };
     }
   }
   return { text: said, space: undefined };

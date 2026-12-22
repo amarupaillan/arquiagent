@@ -52,6 +52,8 @@ export interface Studio {
   show(plan: PlanDoc, scene: SceneDoc, options?: { phase?: Phase }): void;
   /** The 3D files of the library. Until each one arrives, its piece keeps the drawn shape. */
   useModels(models: Models): void;
+  /** Waits for those files. `false`: a piece stays with its drawn shape. */
+  filesReady(): Promise<boolean>;
   look(shot: Shot): void;
   setLens(lens: Lens): void;
   camera(): StudioCamera;
@@ -403,6 +405,7 @@ export function createStudio(options: StudioOptions): Studio {
     useModels: (models) => {
       if (stock.use(models) && shown !== undefined) draw();
     },
+    filesReady: () => stock.settled(),
     look,
     setLens: (next) => {
       lens = next;
