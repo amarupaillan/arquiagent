@@ -60,6 +60,39 @@ const DEFAULTS = {
     decided_at: null,
   },
   learned_note: { org_id: null, text: "", created_by: null },
+  asset: {
+    org_id: null,
+    kind: "",
+    name: "",
+    source_url: null,
+    license: "",
+    license_url: null,
+    attribution: null,
+    storage_path: "",
+    sha256: "",
+    meta: {},
+    provisional: false,
+  },
+  catalog_item: {
+    org_id: null,
+    category: "",
+    name: null,
+    brand: null,
+    model: null,
+    family: "equipment",
+    mount: null,
+    dims_mm: null,
+    dims_source: null,
+    model_asset_id: null,
+    photo_asset_id: null,
+    source_url: null,
+    source_key: null,
+    status: "draft",
+    confirmed_by: null,
+    created_by: null,
+  },
+  source_allowlist: { org_id: null, domain: "", purpose: null },
+  library_search: { org_id: null, query: "", candidates: [], created_by: null },
 } satisfies Record<string, DemoRow>;
 
 export type DemoTable = keyof typeof DEFAULTS;
@@ -130,6 +163,16 @@ function blankTables(): DemoTables {
     intent: [],
     proposal: [],
     learned_note: [],
+    asset: [],
+    catalog_item: [],
+    source_allowlist: [
+      demoRow(
+        "source_allowlist",
+        { org_id: DEMO_ORG.id, domain: "unox.com", purpose: "catalog" },
+        [],
+      ),
+    ],
+    library_search: [],
   };
 }
 

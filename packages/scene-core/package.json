@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./engine": "./src/engine/index.ts"
+    "./engine": "./src/engine/index.ts",
+    "./glb": "./src/engine/glb.ts"
   },
   "scripts": {
     "lint": "eslint .",
