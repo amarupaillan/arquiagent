@@ -113,7 +113,8 @@ describe("el chat según el modo", () => {
     await open("maqueta");
     await say("saca una foto");
     expect(place).toMatchObject({ mode: "render", photoAsked: true });
-    await does(() => place.onPhotoStarted());
+    await does(() => place.onPhotoAnswer("Sacando la foto."));
+    expect(answers()).toEqual(["Sacando la foto."]);
     await does(() => seen.header!.onSpace("plano"));
     await does(() => seen.header!.onSpace("render"));
     expect(place.photoAsked).toBe(false);
@@ -167,5 +168,37 @@ describe("el chat según el modo", () => {
     expect(calls.map((call) => call.path)).toEqual(["mensajes"]);
     await say("quiero ver el render");
     expect(mode()).toBe("render");
+  });
+
+  it("con una pregunta abierta, un muro pedido en la maqueta va con la vista 3D", async () => {
+    const asked = replied("a1", "croquis");
+    asked.reply!.details.questions = [{ text: "¿Qué recinto es?", options: [] }] as never;
+    const calls = server({
+      ...quiet,
+      orden: () => ({ kind: "proposed", said: "Agregué un muro.", seen: "r2|n1" }),
+    });
+    await open("maqueta", planOf(doc, { messages: [asked] }));
+    await say("agrega un muro a 1,50 del de la derecha");
+    expect(calls).toMatchObject([{ path: "orden", body: { view: { kind: "scene" } } }]);
+  });
+
+  it("en el render, hablar del render no saca una foto", async () => {
+    server({ ...quiet, orden: escalates });
+    await open("render");
+    await say("el render se ve muy oscuro");
+    expect(place.photoAsked).toBe(false);
+    expect(answers().join()).toContain("En el render");
+    await say("renderiza");
+    expect(place.photoAsked).toBe(true);
+  });
+
+  it("al pasar al render nada queda elegido: una tecla no mueve lo que no se ve", async () => {
+    server(quiet);
+    await open("plano");
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() => seen.header!.onSpace("maqueta"));
+    expect(place.selected).toBe("v1");
+    await does(() => seen.header!.onSpace("render"));
+    expect(place.selected).toBeNull();
   });
 });

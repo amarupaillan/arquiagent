@@ -1,4 +1,5 @@
 import { type PlanDoc, readPlan, type View } from "@arquiagent/plan-contract";
+import rawL from "@arquiagent/plan-contract/fixtures/cocina-en-l.json" with { type: "json" };
 import raw from "@arquiagent/plan-contract/fixtures/cocina-simple.json" with { type: "json" };
 import { createFakeAiProvider, type ScriptedReply } from "@arquiagent/ai-adapter";
 import { describe, expect, it } from "vitest";
@@ -70,6 +71,26 @@ describe("pedir un muro con la maqueta en diagonal", () => {
     expect(found).toMatchObject({ kind: "ask", text: "¿Desde cuál muro mido?", sure: true });
     expect(JSON.stringify(found)).toMatch(/w1.*w2|w2.*w1|w2.*w3|w3.*w2/);
     expect(JSON.stringify(found)).toContain('"gap":1500');
+  });
+});
+
+describe("de pie en un recinto de varios", () => {
+  it("«el de la derecha» es el de ese recinto, frente a uno", () => {
+    const loaded = readPlan(structuredClone(rawL));
+    if (!loaded.ok) throw new Error(loaded.detail);
+    const view: View = {
+      kind: "scene",
+      camera: {
+        position: { x: 1700, y: 3800, z: 1500 },
+        target: { x: 1700, y: 0, z: 1500 },
+        fov_deg: 60,
+      },
+    };
+    const said = "agrega un muro a 1 metro del de la derecha";
+    expect(newWall({ said, doc: loaded.plan, view, selected: [], hit: undefined })).toMatchObject({
+      kind: "clear",
+      command: { at: { kind: "beside", wall_id: "w4", gap: 1000, space_id: "r1" } },
+    });
   });
 });
 

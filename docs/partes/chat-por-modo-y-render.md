@@ -18,7 +18,7 @@ Rama `maqueta-y-render`, desde `integracion-2d-3d`. Pedido del dueño del 2026-1
 - AC-5 Con un cambio sin aceptar no se saca la foto, y se dice. Una foto siempre es de una versión guardada.
 - AC-6 Cada foto queda en `fotos/<organización>/<plano>/<foto>/` con `foto.jpg`, `plano.json`, `maqueta.json` y `datos.json`. El plano sale de la base, no de la pantalla. Si el plano cambia después, la foto lo dice.
 - AC-7 Nadie ve ni guarda fotos de un plano de otra organización: recibe 404.
-- AC-8 Si el equipo no tiene WebGPU, sale una foto rápida (la vista en vivo) y se avisa.
+- AC-8 Si el equipo no tiene WebGPU, o su tarjeta gráfica no puede con la foto, sale una foto rápida (la vista en vivo) y se avisa.
 
 ## Cómo está hecho
 
@@ -31,5 +31,5 @@ Rama `maqueta-y-render`, desde `integracion-2d-3d`. Pedido del dueño del 2026-1
 ## Lo que falta
 
 - Probar en el iPad. La foto buena pide WebGPU (iPadOS 26 o posterior) y una dirección con candado (https); sin eso sale la rápida.
-- Los equipos son piezas con medidas correctas y forma genérica. Los modelos reales vienen de la librería de equipos (rama `libreria-equipos`).
+- Los equipos son piezas con medidas correctas y forma genérica. Los modelos reales vienen de la librería de equipos: la rama `libreria-equipos` (917ed39) ya entrega `placeModels`, con su contrato en `docs/partes/libreria-contrato.md` de esa rama. Falta cargar esos GLB en la maqueta, en el render y en la foto.
 - Las terminaciones siguen guardadas en el navegador (P8).

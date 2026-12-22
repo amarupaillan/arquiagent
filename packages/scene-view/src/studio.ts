@@ -53,14 +53,20 @@ export interface Studio {
   setLens(lens: Lens): void;
   camera(): StudioCamera;
   view(): Extract<View, { kind: "scene" }>;
-  /** Everything the photo needs, apart from the live view: what happens here later does not touch it. */
-  still(): Promise<Still>;
+  /** Everything the photo needs, copied now: what happens here later does not touch it. */
+  still(): Still;
   /** The live view as a picture, for the devices that cannot follow the light ray by ray. */
-  picture(size: number): Promise<{ image: Blob; width: number; height: number }>;
+  picture(
+    size: number,
+    from?: StudioCamera,
+  ): Promise<{ image: Blob; width: number; height: number }>;
   dispose(): void;
 }
 
 export interface Still {
+  /** The sky may still be on its way. */
+  readonly ready: Promise<void>;
+  dispose(): void;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly aspect: number;
@@ -290,16 +296,16 @@ export function createStudio(options: StudioOptions): Studio {
     relight();
   };
 
+  const poseAt = (p: Vec, t: Vec): Pose => ({
+    mode: "inside",
+    anchor: p,
+    turn: Math.atan2(p.x - t.x, p.z - t.z),
+    tilt: Math.atan2(t.y - p.y, Math.hypot(t.x - p.x, t.z - p.z)),
+    distance: 1,
+  });
   const look = (shot: Shot): void => {
-    const { position: p, target: t } = shot;
     lens = shot.lens;
-    pose = {
-      mode: "inside",
-      anchor: p,
-      turn: Math.atan2(p.x - t.x, p.z - t.z),
-      tilt: Math.atan2(t.y - p.y, Math.hypot(t.x - p.x, t.z - p.z)),
-      distance: 1,
-    };
+    pose = poseAt(shot.position, shot.target);
     dim = true;
     options.onLook?.(shot);
     redraw();
@@ -388,20 +394,36 @@ export function createStudio(options: StudioOptions): Studio {
         },
       };
     },
-    still: async () => {
-      await skyReady.catch(() => undefined);
+    still: () => {
       const scene = new THREE.Scene();
       scene.add(copyOf(model), copyOf(lamps));
-      if (sky !== undefined) {
-        scene.background = scene.environment = sky;
-        scene.backgroundIntensity = scene.environmentIntensity = SKY;
-      }
       const eye = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
       const ratio = aspect();
       aim(eye, ratio);
-      return { scene, camera: eye, aspect: ratio, exposure: renderer.toneMappingExposure };
+      const lightIt = (): void => {
+        if (sky === undefined) return;
+        scene.background = scene.environment = sky;
+        scene.backgroundIntensity = scene.environmentIntensity = SKY;
+      };
+      return {
+        scene,
+        camera: eye,
+        aspect: ratio,
+        exposure: renderer.toneMappingExposure,
+        ready: skyReady.then(lightIt, lightIt),
+        dispose: () => {
+          scene.traverse((o) => {
+            if (o instanceof THREE.Mesh) o.geometry.dispose();
+          });
+        },
+      };
     },
-    picture: (size) => {
+    picture: (size, from) => {
+      const [now, nowLens] = [pose, lens];
+      if (from !== undefined) {
+        pose = poseAt(from.position, from.target);
+        lens = from.lens;
+      }
       const ratio = aspect();
       const width = Math.round(ratio >= 1 ? size : size * ratio);
       const height = Math.round(ratio >= 1 ? size / ratio : size);
@@ -414,6 +436,7 @@ export function createStudio(options: StudioOptions): Studio {
       const flat = document.createElement("canvas");
       [flat.width, flat.height] = [width, height];
       flat.getContext("2d")?.drawImage(canvas, 0, 0);
+      [pose, lens] = [now, nowLens];
       renderer.setPixelRatio(before);
       fit();
       return new Promise((resolve, reject) =>

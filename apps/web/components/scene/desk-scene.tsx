@@ -51,7 +51,9 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   const shown = proposal ?? plan;
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
-  const touched = hit !== null && (surface || hit.entity_id === selected) ? hit : null;
+  // El render no muestra lo que se tocó antes en la maqueta.
+  const touched =
+    mode === "maqueta" && hit !== null && (surface || hit.entity_id === selected) ? hit : null;
 
   // Otra pestaña con el mismo plano también pone terminaciones.
   useEffect(() => {
@@ -136,7 +138,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           scene={scene}
           revision={proposal === null ? place.revision : null}
           photoAsked={place.photoAsked}
-          onPhotoStarted={place.onPhotoStarted}
+          onPhotoAnswer={place.onPhotoAnswer}
         />
       ) : (
         <>

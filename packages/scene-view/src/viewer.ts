@@ -15,6 +15,7 @@ import {
 
 import { Fingers, type Touch } from "./fingers.ts";
 import { INK } from "./ink.ts";
+import { outlineOnly } from "./shells.ts";
 import { watchLoss } from "./loss.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
 import { type ScreenBox, screenBox } from "./screen.ts";
@@ -71,9 +72,6 @@ interface Piece {
 }
 
 const FOV = 45;
-/** Floors and ceilings. */
-const isShell = (solid: Solid): boolean =>
-  solid.entity_type === "ceiling" || solid.entity_type === "floor";
 
 export function createViewer(options: ViewerOptions): Viewer {
   const { three: THREE, container } = options;
@@ -381,15 +379,11 @@ export function createViewer(options: ViewerOptions): Viewer {
     const entities = new Set<string>();
     const same = (a: Solid | undefined, b: Solid | undefined): boolean =>
       a !== undefined && b !== undefined && a.hash === b.hash && a.state === b.state;
-    // A new wall also changes the floor and the ceiling it divides. In blue they would cover it.
-    const more =
-      [...pieces.values()].some(
-        (p) => !isShell(p.solid) && !same(p.solid, after.get(p.solid.id)),
-      ) || solids.some((s) => !isShell(s) && !same(s, pieces.get(s.id)?.solid));
+    const before = new Map([...pieces.values()].map((p) => [p.solid.id, p.solid]));
     for (const { solid } of pieces.values()) {
       const next = after.get(solid.id);
       if (same(next, solid)) continue;
-      if (more && isShell(solid)) continue;
+      if (outlineOnly(solid, after)) continue;
       proposed.add(solid.id);
       entities.add(solid.entity);
       if (next !== undefined) continue;
@@ -401,7 +395,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     for (const solid of solids) {
       const old = pieces.get(solid.id)?.solid;
       if (same(old, solid)) continue;
-      if (more && isShell(solid)) continue;
+      if (outlineOnly(solid, before)) continue;
       entities.add(solid.entity);
       const made = build(solid, solidPatches(solid, shown.scene, context), ghostPaint);
       made.edges.material = lines.proposal;

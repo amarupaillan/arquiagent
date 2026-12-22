@@ -50,6 +50,8 @@ const QUALITY = 0.95;
 const SECONDS = 45;
 /** With fewer rays, what cleans the grain starts to invent. */
 const FEWEST = 24;
+/** How many times the time it should take before giving up. */
+const PATIENCE = 3;
 
 export async function takePhoto(still: Still, options: PhotoOptions): Promise<Photo> {
   const { container, size = SIZE, samples = SAMPLES, seconds = SECONDS } = options;
@@ -66,7 +68,14 @@ export async function takePhoto(still: Still, options: PhotoOptions): Promise<Ph
   let cleaner: OIDNDenoiser | undefined;
   const canvas = renderer.domElement;
   try {
+    await still.ready;
     await renderer.init();
+    const lost = new AbortController();
+    const told = renderer.onDeviceLost.bind(renderer);
+    renderer.onDeviceLost = (info) => {
+      told(info);
+      lost.abort(new Error("the graphics card was taken away"));
+    };
     renderer.toneMapping = AgXToneMapping;
     renderer.toneMappingExposure = still.exposure;
     renderer.setPixelRatio(1);
@@ -80,18 +89,24 @@ export async function takePhoto(still: Still, options: PhotoOptions): Promise<Ph
     tracer.maxSamples = samples;
     tracer.dynamicLowRes = false;
     tracer.filterGlossyFactor = 0.5;
-    if (options.files !== undefined) {
+    if (options.files !== undefined && (await isThere(`${options.files}/sin-grano.tza`))) {
       cleaner = new OIDNDenoiser({
         initUNetFromURL,
         auxWeightsUrl: `${options.files}/sin-grano.tza`,
       });
-      // If it cannot be read, the photo is delivered with its grain.
-      cleaner.addEventListener("error", () => tracer?.setDenoiser(null));
+      cleaner.addEventListener("error", () =>
+        lost.abort(new Error("the grain could not be cleaned")),
+      );
       tracer.setDenoiser(cleaner);
     }
     await tracer.setScene(scene, camera);
     signal?.throwIfAborted();
-    const done = await expose(tracer, renderer, { samples, seconds, signal, onProgress });
+    const done = await expose(tracer, renderer, {
+      samples,
+      seconds,
+      signal: signal ? AbortSignal.any([signal, lost.signal]) : lost.signal,
+      onProgress,
+    });
     const image = await blobOf(canvas, tracer);
     return { image, width, height, samples: done };
   } finally {
@@ -100,11 +115,15 @@ export async function takePhoto(still: Still, options: PhotoOptions): Promise<Ph
     renderer.dispose();
     canvas.remove();
     for (const material of own) material.dispose();
-    scene.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
-    });
   }
 }
+
+/** Without what cleans the grain the photo is delivered with it, but that has to be known first. */
+const isThere = (url: string): Promise<boolean> =>
+  fetch(url).then(
+    (reply) => reply.ok,
+    () => false,
+  );
 
 interface Exposure extends Pick<PhotoOptions, "signal" | "onProgress"> {
   readonly samples: number;
@@ -117,7 +136,6 @@ function expose(
   renderer: WebGPURenderer,
   { samples, seconds, signal, onProgress }: Exposure,
 ): Promise<number> {
-  const started = performance.now();
   const small = document.createElement("canvas");
   [small.width, small.height] = [48, 32];
   const pixels = small.getContext("2d", { willReadFrequently: true });
@@ -127,8 +145,14 @@ function expose(
   return new Promise((resolve, reject) => {
     let frames = 0;
     let asking = false;
+    // Time in view: in another tab nothing advances, and that is not being slow.
+    let active = 0;
+    let before = performance.now();
     const step = (): void => {
       if (signal?.aborted) return reject(signal.reason);
+      const now = performance.now();
+      active += Math.min(1000, now - before);
+      before = now;
       try {
         tracer.renderSample();
         // With too few rays the grain makes it look darker than it is.
@@ -145,7 +169,8 @@ function expose(
       }
       frames += 1;
       if (tracer.complete) return resolve(goal);
-      const spent = (performance.now() - started) / 1000 / seconds;
+      const spent = active / 1000 / seconds;
+      if (spent >= PATIENCE) return reject(new Error("this device is too slow for the photo"));
       // Out of time: these are all the rays there will be, and the grain is cleaned with them.
       if (spent >= 1 && seen >= FEWEST && goal === samples) {
         goal = Math.min(samples, Math.ceil(seen));

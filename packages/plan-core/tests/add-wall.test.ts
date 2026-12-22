@@ -211,4 +211,19 @@ describe("add_wall", () => {
     );
     expect(ends(moved.doc.walls[wall.id]!)).toEqual([pt(3000, -75), pt(3000, 4075)]);
   });
+
+  it("desde un muro que termina dentro del recinto pregunta a qué lado", () => {
+    const at = { kind: "middle" } as const;
+    const doc = run(empty(), add({ at, run: "away", length: 1200, from: "up" })).doc;
+    const wall = added(empty(), doc);
+    const beside = { kind: "beside", wall_id: wall.id, gap: 1000 } as const;
+    const question = only(resolveCommand(doc, add({ at: beside }), PLAN), "question");
+    expect(question.options).toHaveLength(2);
+    const places = question.options.map(({ command }) => {
+      const next = run(doc, command).doc;
+      return added(doc, next).a.x;
+    });
+    // A un metro de cada cara, hasta el eje del nuevo.
+    expect(places.sort((a, b) => a - b)).toEqual([2500 - 1100, 2500 + 1100]);
+  });
 });

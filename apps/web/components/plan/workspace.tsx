@@ -20,7 +20,15 @@ import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
-import { aboutPlan, askRender, type RenderAsk, sceneHelp } from "../../lib/understand/render-talk";
+import { asksWall } from "../../lib/understand/new-wall";
+import {
+  aboutLight,
+  aboutPlan,
+  askRender,
+  ordersPiece,
+  type RenderAsk,
+  sceneHelp,
+} from "../../lib/understand/render-talk";
 import { Button } from "../ui/button";
 import { ActionBar, BarButton } from "./action-bar";
 import { answersOpen, openQuestion } from "./answers";
@@ -155,7 +163,8 @@ export function Workspace(props: WorkspaceProps) {
   const scene = useRef<SceneHandle | null>(null);
   const inScene = space !== "plano";
   const [asides, setAsides] = useState<readonly Aside[]>([]);
-  const [photoAsked, setPhotoAsked] = useState(false);
+  /** La frase con que pidió una foto, hasta que el render la contesta. */
+  const [photoAsked, setPhotoAsked] = useState<string | null>(null);
   const online = useOnline();
   const { lesson, drop: dropLesson } = useLesson(props.lesson);
   const [lessonProblem, setLessonProblem] = useState<string | null>(null);
@@ -399,7 +408,7 @@ export function Workspace(props: WorkspaceProps) {
         return true;
       case "escalate":
         // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
-        return space !== "plano" && !aboutPlan(said)
+        return space !== "plano" && !aboutPlan(said, ids.length > 0)
           ? notUnderstood(said, space, ids)
           : toReader(said, null);
       case "control":
@@ -438,18 +447,19 @@ export function Workspace(props: WorkspaceProps) {
 
   /** "Renderiza", "saca una foto": sirve desde cualquier modo. */
   const render = (said: string, wanted: RenderAsk): boolean => {
-    const photo = wanted.kind === "photo" || space === "render";
+    const photo = wanted.kind === "photo" || (wanted.kind === "render" && space === "render");
     if (space !== "render" && !go("render")) return false;
     quiet();
-    if (photo && !pending) setPhotoAsked(true);
-    note(
-      said,
-      !photo
-        ? "Este es el render. Puede moverse por dentro y sacar una foto."
-        : pending
+    // Con la foto contesta el render, que es quien sabe si la pudo empezar.
+    if (photo && !pending) setPhotoAsked(said);
+    else {
+      note(
+        said,
+        photo
           ? "Falta aceptar o deshacer el cambio. Después le saco la foto."
-          : "Sacando la foto. Demora cerca de un minuto y queda guardada con su plano y su maqueta.",
-    );
+          : "Este es el render. Puede moverse por dentro y sacar una foto.",
+      );
+    }
     return true;
   };
 
@@ -460,18 +470,20 @@ export function Workspace(props: WorkspaceProps) {
     // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
     // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
     const free = photo === null && !answersOpen(said, plan.messages);
-    const wanted = free && props.scene && now ? askRender(said) : null;
-    if (wanted) return render(said, wanted);
-    const answer = free && inScene ? (scene.current?.say(said) ?? null) : null;
+    const answer = free && inScene && !aboutLight(said) ? (scene.current?.say(said) ?? null) : null;
     if (answer !== null) {
       quiet();
       note(said, answer);
       return true;
     }
-    // Con una pregunta del plano abierta, algo corto ("a la izquierda") todavía puede ser la respuesta.
+    const wanted = free && props.scene && now ? askRender(said) : null;
+    if (wanted) return render(said, wanted);
     if (free && now && space !== "plano" && openQuestion(plan.messages) !== null) {
+      // Quien contesta la pregunta no sabe desde dónde se mira la maqueta: una orden va por su camino.
+      if (asksWall(said) || ordersPiece(said)) return order(said);
+      // Algo corto ("a la izquierda") todavía puede ser la respuesta.
       const short = said.trim().split(/\s+/).length <= 3;
-      if (!short && !aboutPlan(said)) return notUnderstood(said, space);
+      if (!short && !aboutPlan(said, chosen !== null)) return notUnderstood(said, space);
     }
     if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
       return toReader(said, photo);
@@ -626,7 +638,9 @@ export function Workspace(props: WorkspaceProps) {
     setFinding(null);
     setTool(null);
     setDim(null);
-    setPhotoAsked(false);
+    setPhotoAsked(null);
+    // En el render no se ve qué está elegido: una tecla o un "córrelo" cambiaría algo sin querer.
+    if (next === "render") letGo();
     setSpace(next);
     return true;
   };
@@ -893,8 +907,11 @@ export function Workspace(props: WorkspaceProps) {
                     planId: plan.id,
                     mode: space === "render" ? "render" : "maqueta",
                     revision: plan.versions.find((version) => version.current)?.id ?? null,
-                    photoAsked,
-                    onPhotoStarted: () => setPhotoAsked(false),
+                    photoAsked: photoAsked !== null,
+                    onPhotoAnswer: (answer) => {
+                      if (photoAsked !== null) note(photoAsked, answer);
+                      setPhotoAsked(null);
+                    },
                     onRender: () => go("render"),
                     plan: shown.base,
                     proposal: pending ? shown.doc : null,

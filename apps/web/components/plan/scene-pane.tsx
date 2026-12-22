@@ -28,9 +28,9 @@ export interface ScenePlace {
   mode: "maqueta" | "render";
   /** Versión guardada que se está viendo. null: todavía no hay ninguna. */
   revision: string | null;
-  /** Pidieron una foto en la conversación. Quien la saca avisa, para no repetirla al volver. */
+  /** Pidieron una foto en la conversación. Quien la saca contesta, y no se repite al volver. */
   photoAsked: boolean;
-  onPhotoStarted: () => void;
+  onPhotoAnswer: (answer: string) => void;
   onRender: () => void;
   /** El plano guardado. */
   plan: Doc;

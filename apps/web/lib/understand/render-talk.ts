@@ -2,8 +2,10 @@ import { tellsPast } from "./phrase.ts";
 
 /** Lo que se le puede pedir al render con palabras. */
 export type RenderAsk =
-  /** "Renderiza", "quiero ver el render". */
+  /** "Quiero ver el render": abrirlo. */
   | { kind: "open" }
+  /** "Renderiza": abrirlo; si ya está abierto, la foto. */
+  | { kind: "render" }
   /** "Saca una foto". */
   | { kind: "photo" };
 
@@ -16,39 +18,76 @@ const bare = (said: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
-const PICTURE = "(?:foto|fotos|fotografia|imagen)";
-const TAKES = new RegExp(
-  "\\b(?:saca|saque|sacar|toma|tome|tomar|haz|haga|hace|hacer|genera|genere|generar|quiero|quisiera|necesito|da|de|crea|cree)" +
-    `(?:me|le|nos|la|lo|sela|mela)*(?: (?:que|me|nos|le|sacar|tomar|hacer|ver|tener|una|un|la|otra|esta|buena|nueva|sacame|tomame))* ${PICTURE}\\b`,
-);
-const REAL =
-  /\b(?:foto|imagen|vista)s? (?:\w+ )?(?:realista|hiperrealista|fotorrealista|final)s?\b/;
-const RENDER = /\brender(?:s|iza\w*|ize\w*|ice\w*|ear?|eal[ao]|eam[eo]?|izad[ao])?\b/;
+const PICTURE = /^(?:fotos?|fotografias?|imagen|imagenes)$/;
+const TAKES =
+  /^(?:sa[cq]|tom|hag|haz|hac|gener|cre|quier|quisier|necesit|muestr|mostr|de$|deme$|da$|dame$)/;
+const REAL = /^(?:hiper|foto)?realistas?$/;
+const NOUN = /^renders?$/;
+const DOES = /^render(?:iza|ize|ice|iz|ic|e)(?:r|n)?(?:me|nos)?(?:l[aeo]s?)?$/;
 const LATER = /\bver (?:\w+ )?como (?:va a quedar|quedaria|quedara|se veria|se va a ver)\b/;
-const REFUSES = /\b(?:no|sin|ni|nunca|tampoco|todavia no)\b/;
-/** La foto del croquis, o una que se manda: no es una que haya que sacar. */
-const PAPER = /\b(?:croquis|papel|cuaderno|hoja|mand\w*|envi\w*|adjunt\w*|sub[ioa]\w*)\b/;
 
-/** Cambios del plano o de la maqueta: si vienen en la misma frase, manda el cambio. */
-const CHANGES =
-  /\b(?:agreg|anad|pon(?:ga|er|le)?\b|coloc|coloqu|muev|muev|mov|corr[eai]|borr|elimin|quit|bot[ae]|cambi|agrand|achic|alarg|acort|gir|rot|levant|constru|divid|separ|pint)/;
+/**
+ * Lo que puede acompañar al pedido sin cambiarlo. Con cualquier otra palabra la frase dice algo más
+ * ("la foto como referencia, el muro mide 3,20"; "el render se ve oscuro") y no es un pedido limpio.
+ */
+const AROUND = new Set(
+  (
+    "por favor porfa porfavor ahora ya oye oiga a al de del el la los las lo un una uno otra otro me " +
+    "nos se le te que como esto eso esta este asi proyecto cocina local plano maqueta modo todo toda " +
+    "completo completa final nuevo nueva buena buen bonita linda va quedar quedaria quedara veria ver " +
+    "vea verlo verla puede puedes podria podrias puedo podemos quiero quisiera necesito gustaria abre " +
+    "abra abrir ir vamos pasa pase pasar pasemos lleva lleve llevame lleveme en hacer tener para mi"
+  ).split(" "),
+);
 
-/** ¿Pide el render o una foto? null: es otra cosa. */
+/** ¿Pide el render o una foto, y nada más? null: es otra cosa. */
 export function askRender(said: string): RenderAsk | null {
-  const text = bare(said);
-  if (REFUSES.test(text) || CHANGES.test(text) || tellsPast(said)) return null;
-  if (PAPER.test(text)) return null;
-  if (TAKES.test(text)) return { kind: "photo" };
-  return RENDER.test(text) || REAL.test(text) || LATER.test(text) ? { kind: "open" } : null;
+  if (tellsPast(said)) return null;
+  const words = bare(said).split(" ");
+  const extra = words.filter(
+    (word) => ![PICTURE, TAKES, REAL, NOUN, DOES].some((known) => known.test(word)),
+  );
+  if (!extra.every((word) => AROUND.has(word))) return null;
+  if (words.some((word) => DOES.test(word))) return { kind: "render" };
+  if (words.some((word) => PICTURE.test(word)) && words.some((word) => TAKES.test(word))) {
+    return { kind: "photo" };
+  }
+  return words.some((word) => NOUN.test(word)) || LATER.test(words.join(" "))
+    ? { kind: "open" }
+    : null;
 }
 
+const CHANGES =
+  /\b(?:agreg|anad|pon(?:ga|er|le|gale|gales)?\b|coloc|coloqu|muev|mov|corr[eai]|borr|elimin|quit|bot[ae]|cambi|agrand|achic|alarg|acort|gir|rot|levant|constru|divid|separ|pint)/;
 const PIECES =
-  /\b(?:muro|muralla|pared|tabique|puert|ventan|vano|pasad|pasaplato|cenefa|column|pilar|viga|duct|shaft|ductaje|meson|mesa|isla|cocina|cocinilla|horno|anafe|quemador|plancha|freidora|campana|extractor|refriger|congelador|freezer|conservador|camara|lavaplato|lavamano|lavafondo|lavadero|estante|repisa|mueble|equipo|recinto|pieza|sala|bodega|bano|comedor|pasillo|cota|medida|cielo|piso|escalera|largo|ancho|alto|altura|metro|centimetro|milimetro|cm|mm)/;
+  /\b(?:muro|muralla|pared|tabique|puert|ventan|vano|pasad|pasaplato|cenefa|column|pilar|viga|duct|shaft|ductaje|meson|mesa|isla|cocina|cocinilla|horno|anafe|quemador|plancha|freidora|campana|extractor|refriger|refri|congelador|freezer|conservador|camara (?:de (?:frio|congelado)|frigorifica)|lavaplato|lavamano|lavafondo|lavadero|estante|repisa|mueble|equipo|recinto|pieza|sala|bodega|bano|comedor|pasillo|cota|medida|cielo|piso|escalera)/;
+const SIZES = /\b(?:largo|ancho|ancha|alto|alta|altura|metros?|centimetros?|milimetros?|cm|mm)\b/;
+/** Cómo se mira o se ilumina: el plano no sabe nada de eso. */
+const LOOKS =
+  /\b(?:luz|luces|ilumin\w*|camara|vista|angulo|sombras?|brillo|oscur\w*|clar[oa]|foto\w*|imagen|render\w*)\b/;
+const THAT = /l[aeo]s?\b|\b(?:est|es)[aeo]s?\b/;
 
-/** ¿Habla de algo que está o podría estar en el plano? Eso sí le sirve a quien lee el plano. */
-export function aboutPlan(said: string): boolean {
+/**
+ * ¿Habla de algo que está o podría estar en el plano? Eso sí le sirve a quien lee el plano.
+ * `picked`: hay una pieza elegida, y "córrala" habla de ella.
+ */
+export function aboutPlan(said: string, picked = false): boolean {
   const text = bare(said);
-  return PIECES.test(text) || CHANGES.test(text) || /\d/.test(text);
+  if (PIECES.test(text)) return true;
+  if (LOOKS.test(text)) return false;
+  return SIZES.test(text) || /\d/.test(text) || (CHANGES.test(text) && (picked || THAT.test(text)));
+}
+
+/** "El render se ve muy oscuro": habla de cómo se ve, no de una terminación oscura. */
+export function aboutLight(said: string): boolean {
+  const text = bare(said);
+  return /\b(?:render\w*|foto\w*|luz|luces|ilumin\w*|camara)\b/.test(text) && !PIECES.test(text);
+}
+
+/** "Corre la puerta 20": un cambio de una pieza, y no la respuesta a una pregunta. */
+export function ordersPiece(said: string): boolean {
+  const text = bare(said);
+  return CHANGES.test(text) && PIECES.test(text);
 }
 
 /** Lo que contesta la maqueta, o el render, a lo que no entendió. */

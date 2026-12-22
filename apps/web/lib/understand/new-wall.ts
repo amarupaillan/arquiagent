@@ -1,5 +1,6 @@
 import type { Command, Direction, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import { LIMITS } from "@arquiagent/ops-schema";
+import { type Doc, interiorRooms, pointInPolygon } from "@arquiagent/plan-core";
 
 import { tellsPast, wonders } from "./phrase.ts";
 import { nameTokens, nearestPoint, onScreen, type Piece, piecesOf, type Point } from "./pieces.ts";
@@ -130,7 +131,10 @@ export function newWall(input: NewWallInput): NewWall | null {
     }
   }
   const walls = piecesOf(doc).filter((piece) => piece.type === "wall");
-  const from = middleOf(doc, space, hit);
+  const standing = space === undefined && !hit ? standingIn(doc, view) : null;
+  // Con un solo recinto no hay nada que aclarar.
+  if (spaces.length > 1) space ??= standing?.space;
+  const from = standing?.from ?? middleOf(doc, space, hit);
   const side =
     "(?: (?:de |del |a )?(?:la |lado )?(derecha|izquierda|arriba|abajo|fondo|enfrente|derecho|izquierdo))?";
   const wallName = `(?:(?:el|la|este|esta|ese|esa) )?(?:(?:mismo|misma) )?(?:${WALL})?${side}`;
@@ -207,6 +211,18 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\
 const isFloor = (hit: Hit, doc: PlanDoc): boolean =>
   Object.hasOwn(doc.spaces, hit.entity_id) ||
   !piecesOf(doc).some((piece) => piece.id === hit.entity_id);
+
+/** Dentro de la maqueta o del render, "la derecha" es la del recinto donde uno está parado. */
+function standingIn(doc: PlanDoc, view: View): { space: string | undefined; from: Piece } | null {
+  if (view.kind !== "scene") return null;
+  const { x, y } = view.camera.position;
+  const room = interiorRooms(doc as unknown as Doc).find((item) =>
+    pointInPolygon({ x, y }, item.polygon),
+  );
+  if (!room) return null;
+  const space = Object.values(doc.spaces).find((item) => pointInPolygon(item.anchor, room.polygon));
+  return { space: space?.id, from: { id: "", type: "note", name: "", at: { x, y } } };
+}
 
 /** Desde dónde se mira para saber cuál es "el muro de la derecha". */
 function middleOf(doc: PlanDoc, space: string | undefined, hit: Hit | undefined): Piece {

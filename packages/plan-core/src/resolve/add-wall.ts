@@ -120,6 +120,13 @@ function beside(
   const mine = named ? seen.filter(({ room }) => holds(room, named.anchor)) : seen;
   const [first] = mine;
   if (!first) stop("Ese muro no da a ningún recinto cerrado: no sé hacia qué lado medir.");
+  const beyond = (side: RoomSide): CommandOption => {
+    const middle = add(scale(add(side.a, side.b), 0.5), scale(side.inward, at.gap));
+    const words = directionWords(frame, nearestDirection(frame, side.inward));
+    const run = nearestRun(frame, unit(sub(side.b, side.a)));
+    const point = cleanPt(add(middle, scale(side.inward, thickness / 2)));
+    return option(`El lado ${words}`, { ...command, at: { kind: "point", at: point }, run });
+  };
   if (new Set(mine.map(({ room }) => room.id)).size > 1) {
     const options = mine.flatMap(({ room, side }): CommandOption[] => {
       const id = spaceIn(doc, room);
@@ -127,14 +134,19 @@ function beside(
       if (id !== undefined && label !== undefined) {
         return [option(label, { ...command, at: { ...at, space_id: id } })];
       }
-      const middle = add(scale(add(side.a, side.b), 0.5), scale(side.inward, at.gap));
-      const words = directionWords(frame, nearestDirection(frame, side.inward));
-      const run = nearestRun(frame, unit(sub(side.b, side.a)));
-      const point = cleanPt(add(middle, scale(side.inward, thickness / 2)));
-      return [option(`El lado ${words}`, { ...command, at: { kind: "point", at: point }, run })];
+      return [beyond(side)];
     });
     ask("Ese muro da a dos recintos. ¿En cuál va el nuevo?", options);
   }
+  // Un muro que termina dentro del recinto tiene dos caras en él.
+  const faces = mine.filter(
+    ({ side }, i) => !mine.slice(0, i).some((o) => dot(o.side.inward, side.inward) > 0.99),
+  );
+  if (faces.length > 1)
+    ask(
+      "¿A qué lado de ese muro va el nuevo?",
+      faces.map(({ side }) => beyond(side)),
+    );
   const { room, side } = first;
   const dir = unit(sub(side.b, side.a));
   const middle = scale(add(side.a, side.b), 0.5);

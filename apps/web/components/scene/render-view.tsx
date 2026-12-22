@@ -28,16 +28,20 @@ interface Props {
   revision: string | null;
   /** Pidieron una foto desde la conversación. */
   photoAsked: boolean;
-  onPhotoStarted: () => void;
+  /** Lo que se le contesta: si la pudo empezar, o por qué no. */
+  onPhotoAnswer: (answer: string) => void;
   ref?: Ref<RenderHandle>;
 }
 
 type Taking =
   | { kind: "making"; done: number | null }
+  /** Ya está hecha y va en camino al disco: no se puede cancelar. */
+  | { kind: "saving" }
   /** `quick`: este equipo no pudo seguir la luz, y es la vista en vivo tal como estaba. */
   | { kind: "made"; url: string; quick: boolean; saved: SavedPhoto | null; problem: string | null };
 
 const PENDING = "Falta aceptar o deshacer el cambio. Después le saco la foto.";
+const OPEN_ROOM = "Para ver el render tiene que haber un recinto cerrado por sus muros.";
 /** La mayor medida de la foto, en píxeles. */
 const SIZE = 1920;
 
@@ -111,6 +115,11 @@ export function RenderView(props: Props) {
     if (taking?.kind === "made") URL.revokeObjectURL(taking.url);
     setTaking(null);
   };
+  /** Lo último que se mandó a dibujar, para saber si cambió mientras se preparaba la foto. */
+  const latest = useRef({ plan, scene });
+  useEffect(() => {
+    latest.current = { plan, scene };
+  }, [plan, scene]);
   const last = useEffectEvent(close);
   useEffect(
     () => () => {
@@ -121,66 +130,86 @@ export function RenderView(props: Props) {
   );
 
   const shoot = async (): Promise<void> => {
-    if (!studio || !paper.current || taking?.kind === "making") return;
+    if (!studio || !paper.current || busy) return;
     if (revision === null) return setNotice(PENDING);
     close();
     setNotice(null);
     setAlbum(false);
     const stop = new AbortController();
     cancel.current = stop;
+    /** Canceló, se fue, o ya va en otra: esta no toca más la pantalla. */
+    const over = (): boolean => stop.signal.aborted || cancel.current !== stop;
     setTaking({ kind: "making", done: null });
-    // Lo que se ve ahora: si el plano cambia mientras tanto, la foto sigue siendo de esta versión.
+    // Todo se copia ahora: si el plano cambia mientras tanto, la foto sigue siendo de esta versión.
     const camera = studio.camera();
-    let photo: Photo;
+    const still = studio.still();
+    let photo: Photo | null = null;
     try {
       const { canTakePhotos, takePhoto } = await import("@arquiagent/scene-view/photo");
-      photo = (await canTakePhotos())
-        ? await takePhoto(await studio.still(), {
-            container: paper.current,
-            files: FILES,
-            size: SIZE,
-            signal: stop.signal,
-            onProgress: (done) => {
-              if (!stop.signal.aborted) setTaking({ kind: "making", done });
-            },
-          })
-        : { ...(await studio.picture(SIZE)), samples: 0 };
+      if (await canTakePhotos()) {
+        photo = await takePhoto(still, {
+          container: paper.current,
+          files: FILES,
+          size: SIZE,
+          signal: stop.signal,
+          onProgress: (done) => {
+            if (!over()) setTaking({ kind: "making", done });
+          },
+        });
+      }
     } catch {
-      setTaking(null);
-      if (!stop.signal.aborted) setNotice("No pude terminar la foto. Vuelva a intentarlo.");
-      return;
+      // La tarjeta gráfica no pudo: queda la vista en vivo.
     }
-    if (stop.signal.aborted) return;
-    const url = URL.createObjectURL(photo.image);
+    still.dispose();
+    if (over()) return;
+    if (photo === null) {
+      const same = latest.current.plan === plan && latest.current.scene === scene;
+      photo = same
+        ? await studio.picture(SIZE, camera).then(
+            (picture) => ({ ...picture, samples: 0 }),
+            () => null,
+          )
+        : null;
+      if (over()) return;
+    }
+    if (photo === null) {
+      setTaking(null);
+      return setNotice("No pude terminar la foto. Vuelva a intentarlo.");
+    }
+    setTaking({ kind: "saving" });
     const { width, height, samples } = photo;
-    const reply = await sendPhoto(planId, photo.image, scene, {
-      revision,
-      width,
-      height,
-      samples,
-      camera,
-    });
-    if (stop.signal.aborted) return URL.revokeObjectURL(url);
+    const facts = { revision, width, height, samples, camera };
+    const reply = await sendPhoto(planId, photo.image, scene, facts);
+    if (over()) return;
     if (reply.ok) setPhotos((before) => [reply.data.photo, ...before]);
     setTaking({
       kind: "made",
-      url,
+      url: URL.createObjectURL(photo.image),
       quick: samples === 0,
       saved: reply.ok ? reply.data.photo : null,
       problem: reply.ok ? null : reply.message,
     });
   };
 
+  const busy = taking?.kind === "making" || taking?.kind === "saving";
+  const ready = studio !== null && shots !== null && shots.length > 0;
   const asked = useEffectEvent(() => {
-    props.onPhotoStarted();
+    if (failed) return props.onPhotoAnswer("No pude abrir el render, así que no hay foto.");
+    if (!ready) return props.onPhotoAnswer(OPEN_ROOM);
+    if (revision === null) return props.onPhotoAnswer(PENDING);
+    if (busy) return props.onPhotoAnswer("Todavía estoy con la foto anterior.");
+    props.onPhotoAnswer(
+      "Sacando la foto. Demora cerca de un minuto y queda guardada con su plano y su maqueta.",
+    );
     void shoot();
   });
-  const ready = studio !== null && shots !== null && shots.length > 0;
+  /** Ya se sabe si se puede o no. */
+  const settled = failed || (studio !== null && shots !== null);
   useEffect(() => {
-    if (!photoAsked || !ready) return;
+    if (!photoAsked || !settled) return;
     const turn = setTimeout(asked);
     return () => clearTimeout(turn);
-  }, [photoAsked, ready]);
+  }, [photoAsked, settled]);
 
   if (failed) {
     return (
@@ -219,7 +248,7 @@ export function RenderView(props: Props) {
 
       {shots?.length === 0 ? (
         <p className="bg-paper absolute inset-0 grid place-content-center p-6 text-center text-lg">
-          Para ver el render tiene que haber un recinto cerrado por sus muros.
+          {OPEN_ROOM}
         </p>
       ) : taking === null ? (
         <div className="absolute inset-x-3 top-3 flex flex-wrap items-start gap-2">
@@ -271,32 +300,39 @@ export function RenderView(props: Props) {
       ) : null}
 
       {album && taking === null ? (
-        <ul
-          aria-label="Fotos guardadas"
-          className="bg-sheet border-line-strong shadow-lift absolute top-18 right-3 z-10 max-h-[70%] w-[min(22rem,calc(100%-1.5rem))] space-y-3 overflow-y-auto rounded-xl border p-3"
-        >
-          {photos.map((photo) => (
-            <li key={photo.id}>
-              <a href={photoUrl(planId, photo.id)} target="_blank" rel="noreferrer">
-                <Image
-                  src={photoUrl(planId, photo.id)}
-                  alt={`Foto de la versión ${photo.version}`}
-                  unoptimized
-                  width={photo.width}
-                  height={photo.height}
-                  loading="lazy"
-                  className="h-auto w-full rounded-md"
-                />
-              </a>
-              <p className="mt-1 text-base">
-                Versión {photo.version} · {when(photo.at)}
-              </p>
-              {photo.revision === revision ? null : (
-                <p className="text-doubt text-base">El plano cambió después de esta foto.</p>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="bg-sheet border-line-strong shadow-lift absolute top-18 right-3 z-10 max-h-[70%] w-[min(22rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl border p-3">
+          <Button
+            type="button"
+            variant="ghost"
+            className="mb-2 w-full"
+            onClick={() => setAlbum(false)}
+          >
+            Cerrar las fotos
+          </Button>
+          <ul aria-label="Fotos guardadas" className="space-y-3">
+            {photos.map((photo) => (
+              <li key={photo.id}>
+                <a href={photoUrl(planId, photo.id)} target="_blank" rel="noreferrer">
+                  <Image
+                    src={photoUrl(planId, photo.id)}
+                    alt={`Foto de la versión ${photo.version}`}
+                    unoptimized
+                    width={photo.width}
+                    height={photo.height}
+                    loading="lazy"
+                    className="h-auto w-full rounded-md"
+                  />
+                </a>
+                <p className="mt-1 text-base">
+                  Versión {photo.version} · {when(photo.at)}
+                </p>
+                {photo.revision === revision ? null : (
+                  <p className="text-doubt text-base">El plano cambió después de esta foto.</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       <div
@@ -339,6 +375,8 @@ export function RenderView(props: Props) {
                 Cancelar
               </Button>
             </>
+          ) : taking?.kind === "saving" ? (
+            <p className="min-w-40 flex-1 text-lg">Guardando la foto…</p>
           ) : taking?.kind === "made" ? (
             <>
               <p className="min-w-40 flex-1 text-lg">
