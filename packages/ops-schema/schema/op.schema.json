@@ -54,6 +54,48 @@
     },
     {
       "$ref": "#/$defs/NoteDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/SoffitSetOp"
+    },
+    {
+      "$ref": "#/$defs/EquipmentSetOp"
+    },
+    {
+      "$ref": "#/$defs/OpeningMoveOp"
+    },
+    {
+      "$ref": "#/$defs/SpaceAddOp"
+    },
+    {
+      "$ref": "#/$defs/SpaceSetOp"
+    },
+    {
+      "$ref": "#/$defs/SpaceDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/CeilingAddOp"
+    },
+    {
+      "$ref": "#/$defs/CeilingSetOp"
+    },
+    {
+      "$ref": "#/$defs/CeilingDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/LevelSetOp"
+    },
+    {
+      "$ref": "#/$defs/ElementAddOp"
+    },
+    {
+      "$ref": "#/$defs/ElementSetOp"
+    },
+    {
+      "$ref": "#/$defs/ElementDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/FactSetOp"
     }
   ],
   "$defs": {
@@ -205,9 +247,16 @@
           "maximum": 1000
         },
         "height": {
-          "type": "number",
-          "minimum": 1000,
-          "maximum": 10000
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 1000,
+              "maximum": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "kind": {
           "$ref": "#/$defs/WallKind"
@@ -248,6 +297,19 @@
         "hinge": {
           "type": "string",
           "enum": ["start", "end"]
+        },
+        "sill": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "head": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "state": {
+          "$ref": "#/$defs/WallKind"
         }
       },
       "required": ["op", "wall_id", "offset", "width", "type"],
@@ -298,24 +360,59 @@
           "$ref": "#/$defs/OpeningType"
         },
         "swing": {
-          "$ref": "#/$defs/Swing"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Swing"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "hinge": {
-          "type": "string",
-          "enum": ["start", "end"]
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["start", "end"]
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "sill": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 10000
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "head": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 10000
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "state": {
-          "$ref": "#/$defs/WallKind"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WallKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -362,9 +459,97 @@
           "type": "number",
           "minimum": 20,
           "maximum": 2000
+        },
+        "state": {
+          "$ref": "#/$defs/WallKind"
+        },
+        "edge": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["square", "chamfer", "round"]
+            },
+            "size": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        "attach": {
+          "$ref": "#/$defs/Attach"
         }
       },
       "required": ["op", "polygon", "drop"],
+      "additionalProperties": false
+    },
+    "Attach": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "wall"
+                },
+                "wall_id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": ["kind", "wall_id"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "corner"
+                },
+                "wall_a": {
+                  "$ref": "#/$defs/Id"
+                },
+                "wall_b": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": ["kind", "wall_a", "wall_b"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "equipment"
+                },
+                "equipment_id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": ["kind", "equipment_id"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20000
+        },
+        "angle": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        }
+      },
+      "required": ["to", "gap"],
       "additionalProperties": false
     },
     "SoffitDeleteOp": {
@@ -409,6 +594,46 @@
         },
         "footprint": {
           "$ref": "#/$defs/Size"
+        },
+        "height": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 15000
+        },
+        "base_z": {
+          "type": "number",
+          "minimum": -5000,
+          "maximum": 15000
+        },
+        "mount": {
+          "type": "string",
+          "enum": ["floor", "counter", "wall", "ceiling"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "state": {
+          "$ref": "#/$defs/WallKind"
+        },
+        "moved_from": {
+          "type": "object",
+          "properties": {
+            "position": {
+              "$ref": "#/$defs/Pt"
+            },
+            "rotation": {
+              "type": "number",
+              "minimum": -360,
+              "maximum": 360
+            }
+          },
+          "required": ["position", "rotation"],
+          "additionalProperties": false
+        },
+        "attach": {
+          "$ref": "#/$defs/Attach"
         }
       },
       "required": ["op", "label", "position", "rotation"],
@@ -663,6 +888,942 @@
         }
       },
       "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "SoffitSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "soffit.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/SoffitPatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "SoffitPatch": {
+      "type": "object",
+      "properties": {
+        "polygon": {
+          "minItems": 3,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pt"
+          }
+        },
+        "drop": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3000
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 20,
+              "maximum": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edge": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["square", "chamfer", "round"]
+                },
+                "size": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 1000
+                }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WallKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attach": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attach"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "EquipmentSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "equipment.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/EquipmentPatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "EquipmentPatch": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "catalog_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "footprint": {
+          "$ref": "#/$defs/Size"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 15000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "base_z": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -5000,
+              "maximum": 15000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mount": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["floor", "counter", "wall", "ceiling"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WallKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "moved_from": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "$ref": "#/$defs/Pt"
+                },
+                "rotation": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                }
+              },
+              "required": ["position", "rotation"],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attach": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attach"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "OpeningMoveOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "opening.move"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "wall_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      },
+      "required": ["op", "id", "wall_id", "offset"],
+      "additionalProperties": false
+    },
+    "SpaceAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "space.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "use": {
+          "type": "string",
+          "enum": [
+            "kitchen",
+            "prep",
+            "wash",
+            "storage",
+            "cold",
+            "dining",
+            "service",
+            "bathroom",
+            "other"
+          ]
+        },
+        "anchor": {
+          "$ref": "#/$defs/Pt"
+        },
+        "floor_z": {
+          "type": "number",
+          "minimum": -5000,
+          "maximum": 5000
+        }
+      },
+      "required": ["op", "name", "anchor"],
+      "additionalProperties": false
+    },
+    "SpaceSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "space.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/SpacePatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "SpacePatch": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "use": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "kitchen",
+                "prep",
+                "wash",
+                "storage",
+                "cold",
+                "dining",
+                "service",
+                "bathroom",
+                "other"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anchor": {
+          "$ref": "#/$defs/Pt"
+        },
+        "floor_z": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -5000,
+              "maximum": 5000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "SpaceDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "space.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "CeilingAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "ceiling.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "space_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "polygon": {
+          "minItems": 3,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pt"
+          }
+        },
+        "shape": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "flat"
+                },
+                "h": {
+                  "type": "number",
+                  "minimum": 1500,
+                  "maximum": 15000
+                }
+              },
+              "required": ["kind", "h"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "profile"
+                },
+                "origin": {
+                  "$ref": "#/$defs/Pt"
+                },
+                "dir_deg": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                },
+                "points": {
+                  "minItems": 2,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProfilePoint"
+                  }
+                }
+              },
+              "required": ["kind", "origin", "dir_deg", "points"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "thickness": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "state": {
+          "$ref": "#/$defs/WallKind"
+        }
+      },
+      "required": ["op", "shape"],
+      "additionalProperties": false
+    },
+    "ProfilePoint": {
+      "type": "object",
+      "properties": {
+        "u": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "h": {
+          "type": "number",
+          "minimum": 1500,
+          "maximum": 15000
+        },
+        "bulge": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      },
+      "required": ["u", "h"],
+      "additionalProperties": false
+    },
+    "CeilingSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "ceiling.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/CeilingPatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "CeilingPatch": {
+      "type": "object",
+      "properties": {
+        "space_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "polygon": {
+          "anyOf": [
+            {
+              "minItems": 3,
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Pt"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shape": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "flat"
+                },
+                "h": {
+                  "type": "number",
+                  "minimum": 1500,
+                  "maximum": 15000
+                }
+              },
+              "required": ["kind", "h"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "profile"
+                },
+                "origin": {
+                  "$ref": "#/$defs/Pt"
+                },
+                "dir_deg": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                },
+                "points": {
+                  "minItems": 2,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ProfilePoint"
+                  }
+                }
+              },
+              "required": ["kind", "origin", "dir_deg", "points"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "thickness": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WallKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "CeilingDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "ceiling.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "LevelSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "level.set"
+        },
+        "patch": {
+          "$ref": "#/$defs/LevelPatch"
+        }
+      },
+      "required": ["op", "patch"],
+      "additionalProperties": false
+    },
+    "LevelPatch": {
+      "type": "object",
+      "properties": {
+        "ceiling_h": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 1500,
+              "maximum": 15000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "ElementAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "element.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["column", "beam", "duct", "counter", "plinth"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "path": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "y": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "z": {
+                "type": "number",
+                "minimum": -5000,
+                "maximum": 15000
+              }
+            },
+            "required": ["x", "y"],
+            "additionalProperties": false
+          }
+        },
+        "section": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "rect"
+                },
+                "w": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 5000
+                },
+                "d": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 5000
+                }
+              },
+              "required": ["kind", "w", "d"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "round"
+                },
+                "diameter": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 5000
+                }
+              },
+              "required": ["kind", "diameter"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "base_z": {
+          "type": "number",
+          "minimum": -5000,
+          "maximum": 15000
+        },
+        "height": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 15000
+        },
+        "state": {
+          "$ref": "#/$defs/WallKind"
+        }
+      },
+      "required": ["op", "type", "path", "section", "base_z"],
+      "additionalProperties": false
+    },
+    "ElementSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "element.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/ElementPatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "ElementPatch": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["column", "beam", "duct", "counter", "plinth"]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "y": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "z": {
+                "type": "number",
+                "minimum": -5000,
+                "maximum": 15000
+              }
+            },
+            "required": ["x", "y"],
+            "additionalProperties": false
+          }
+        },
+        "section": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "rect"
+                },
+                "w": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 5000
+                },
+                "d": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 5000
+                }
+              },
+              "required": ["kind", "w", "d"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "round"
+                },
+                "diameter": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 5000
+                }
+              },
+              "required": ["kind", "diameter"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "base_z": {
+          "type": "number",
+          "minimum": -5000,
+          "maximum": 15000
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 15000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WallKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "ElementDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "element.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "FactSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "fact.set"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 140,
+          "pattern": "^[^.\\s]+\\.[a-z_]+(\\.[a-z_]+)*$"
+        },
+        "fact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fact"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["op", "key", "fact"],
+      "additionalProperties": false
+    },
+    "Fact": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": ["sketch", "survey", "pen", "voice", "typed", "catalog", "import", "default"]
+        },
+        "sure": {
+          "type": "string",
+          "enum": ["verified", "read", "assumed"]
+        },
+        "error_mm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": ["source", "sure"],
       "additionalProperties": false
     }
   },

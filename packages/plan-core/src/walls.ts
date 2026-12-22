@@ -1,8 +1,9 @@
 import type { Op, Opening, OpeningPatch, Pt, Wall, WallPatch } from "@arquiagent/ops-schema";
 import { Opening as OpeningSchema, Wall as WallSchema } from "@arquiagent/ops-schema";
 
+import { releaseAttached } from "./attach.ts";
 import type { Doc } from "./doc.ts";
-import { takeId, hasId, sortedIds } from "./doc.ts";
+import { hasId, removeEntity, sortedIds, takeId } from "./doc.ts";
 import { fail } from "./errors.ts";
 import type { Point } from "./geometry.ts";
 import {
@@ -17,7 +18,7 @@ import {
   wallLength,
 } from "./geometry.ts";
 import { dimensionsReferencing, requireOpening, requireWall } from "./refs.ts";
-import { type Ctx, omitUndefined, parseEntity, round } from "./shared.ts";
+import { type Ctx, omitUndefined, parseEntity, patched, round } from "./shared.ts";
 
 export type WallEndName = "a" | "b";
 
@@ -254,12 +255,9 @@ export function wallDelete(ctx: Ctx, id: string): void {
       `No se puede borrar el muro "${id}": lo usan las cotas ${users.join(", ")}.`,
     );
   }
-  for (const openingId of sortedIds(doc.openings)) {
-    if (doc.openings[openingId]?.wall_id === id) {
-      delete doc.openings[openingId];
-    }
-  }
-  delete doc.walls[id];
+  for (const openingId of wallOpenings) removeEntity(doc, "openings", openingId);
+  releaseAttached(doc, id);
+  removeEntity(doc, "walls", id);
 }
 
 export function wallMarkDemolish(ctx: Ctx, id: string): void {
@@ -330,7 +328,7 @@ export function wallMove(ctx: Ctx, id: string, delta: Point): void {
 export function wallSet(ctx: Ctx, id: string, patch: WallPatch): void {
   const { doc } = ctx;
   const current = requireWall(doc, id);
-  const next: Wall = parseEntity(WallSchema, { ...current, ...omitUndefined(patch), id }, "muro");
+  const next: Wall = parseEntity(WallSchema, { ...patched(current, patch), id }, "muro");
   doc.walls[id] = next;
   checkWall(doc, id);
 }
@@ -386,6 +384,9 @@ export function openingAdd(ctx: Ctx, op: Extract<Op, { op: "opening.add" }>): vo
       type: op.type,
       swing: op.swing,
       hinge: op.hinge,
+      sill: op.sill,
+      head: op.head,
+      state: op.state,
     }),
     "vano",
   );
@@ -396,14 +397,20 @@ export function openingAdd(ctx: Ctx, op: Extract<Op, { op: "opening.add" }>): vo
 export function openingSet(ctx: Ctx, id: string, patch: OpeningPatch): void {
   const { doc } = ctx;
   const current = requireOpening(doc, id);
-  const next: Opening = parseEntity(
-    OpeningSchema,
-    { ...current, ...omitUndefined(patch), id },
-    "vano",
-  );
+  const next: Opening = parseEntity(OpeningSchema, { ...patched(current, patch), id }, "vano");
   requireWall(doc, next.wall_id);
   doc.openings[id] = next;
   checkWall(doc, next.wall_id);
+}
+
+/** Cambia un vano de lugar, también a otro muro. Conserva su id y todo lo demás. */
+export function openingMove(ctx: Ctx, op: Extract<Op, { op: "opening.move" }>): void {
+  const { doc } = ctx;
+  const opening = requireOpening(doc, op.id);
+  requireWall(doc, op.wall_id);
+  opening.wall_id = op.wall_id;
+  opening.offset = op.offset;
+  checkWall(doc, op.wall_id);
 }
 
 export function openingDelete(ctx: Ctx, id: string): void {
@@ -419,5 +426,5 @@ export function openingDelete(ctx: Ctx, id: string): void {
       `No se puede borrar el vano "${id}": lo usan las cotas ${users.join(", ")}.`,
     );
   }
-  delete doc.openings[id];
+  removeEntity(doc, "openings", id);
 }
