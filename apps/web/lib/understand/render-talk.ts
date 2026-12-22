@@ -1,4 +1,4 @@
-import { tellsPast } from "./phrase.ts";
+import { isVerb, tellsPast } from "./phrase.ts";
 
 /** Lo que se le puede pedir al render con palabras. */
 export type RenderAsk =
@@ -19,24 +19,31 @@ const bare = (said: string): string =>
     .trim();
 
 /** Lo que se dice antes de pedir, sin cambiar el pedido. */
-const LEAD = String.raw`(?:(?:listo|lista|ok|okey|bueno|buena|bien|perfecto|gracias|ya|ahora|entonces|y|oye|oiga|mira|mire|por favor|porfa|porfavor|si|me|nos|le|se|puede|puedes|podria|podrias|puedo|podemos|quiero|quisiera|necesito|gustaria|que|vamos a|a ver) )*`;
+const LEAD = String.raw`(?:(?:listo|lista|ok|okey|dale|esta bien|claro|eso|po|bueno|buena|bien|perfecto|gracias|ya|ahora|entonces|y|oye|oiga|mira|mire|por favor|porfa|porfavor|si|me|nos|le|se|puede|puedes|podria|podrias|puedo|podemos|quiero|quisiera|necesito|gustaria|que|vamos a|a ver) )*`;
 const TAKE = String.raw`(?:(?:sac(?:a|as|ar)|saqu(?:e|es|en)|tom(?:a|as|ar|e|es|en)|ha(?:z|ga|gas|gan|cer|ce|ces)|gener(?:a|ar|e|es)|crear?|cree)(?:me|le|les|nos)?)`;
 const SHOW = String.raw`(?:(?:quiero|quisiera|necesito|da|de|dar)(?:me)?|muestr[ae](?:me|nos)?|mostrar(?:me|nos)?)`;
 const PICTURE = "(?:fotos?|fotografias?|imagen|imagenes)";
 const A = "(?:una|otra|unas|otras|mas|nueva|buena|linda|bonita|ahora|altiro|por favor)";
 const LIKE = String.raw`(?: (?:(?:hiper|foto)?realistas?|nueva|buena|linda|bonita|final|ahora|ya|altiro|gracias|por favor|porfa))*`;
+const POLITE = String.raw`(?: (?:por favor|porfa|porfavor|gracias|ahora|ya|altiro|po|entonces))*`;
+const HERE = "(?:aqui|aca|ahi|alla|alli|asi|esto|todo|toda)";
+const THE = "(?:el|la|los|las|este|esta|ese|esa|mi|un|una)";
+/** Palabras que después de "de" o "en" hablan del papel, o de usar la foto para otra cosa. */
+const PAPER =
+  "(?!(?:base|guia|muestra|ejemplo|modelo|referencia|croquis|papel|dibujo|cuaderno|apoyo|celular|telefono)\\b)";
+/** "De la cocina", "desde la puerta": de qué, o desde dónde. Lo que siga ya es otro pedido. */
+const PLACE = `(?: (?:de|del|a|al|desde|en|hacia|por|para) (?:${HERE}|(?:${THE} )?${PAPER}[a-zñ]+))`;
 /** "La foto" también puede ser la del croquis: esa solo se pide sacándola. */
-const PHOTO = new RegExp(
-  `^${LEAD}(?:${TAKE}(?: (?:${A}|la|las))*|${SHOW}(?: ${A})+) ${PICTURE}\\b${LIKE}(?<rest>.*)$`,
-);
+const TAKING = `^${LEAD}(?:${TAKE}(?: (?:${A}|la|las))*|${SHOW}(?: ${A})+|otra) ${PICTURE}\\b`;
+const PHOTO = new RegExp(`${TAKING}${LIKE}(?: ${HERE})?${PLACE}{0,3}${LIKE}${POLITE}$`);
+/** Lo que se renderiza es un lugar: "el piso de madera" es una terminación. */
+const ROOM =
+  "(?:cocina|local|proyecto|plano|maqueta|bodega|comedor|sala|salon|pasillo|bano|terraza|barra|recinto|pieza|lugar)";
 const RENDERS = new RegExp(
-  String.raw`^${LEAD}render(?:iza|izar|ize|ice|icen)(?:me|nos)?(?:l[aeo]s?)?\b${LIKE}(?<rest>.*)$`,
+  `^${LEAD}render(?:iza|izar|ize|ice|icen)(?:me|nos)?(?:l[aeo]s?)?\\b${LIKE}(?: ${HERE})?` +
+    `(?: (?:a |de |en )?${THE} ${ROOM}(?: de (?:ventas|frio|lavado|preparacion|estar))?)?` +
+    `(?: desde (?:${HERE}|(?:${THE} )?[a-zñ]+))?${LIKE}${POLITE}$`,
 );
-/** De qué o desde dónde. No pide nada más ni habla de la foto del papel. */
-const ABOUT =
-  /^(?: (?:de|del|a|al|desde|en|hacia|por|para|el|la|los|las|lo|todo|toda|esto|asi)\b.*)?$/;
-const MORE =
-  /\d|\b(?:croquis|papel|referencia|dibujo|cuaderno|con|sin|pero|mide|miden|falta|faltan|sale|aparece)\b/;
 
 const NOUN = /^renders?$/;
 const REAL = /^(?:hiper|foto)?realistas?$/;
@@ -53,6 +60,7 @@ const ALREADY = /\bcomo (?:sale )?(?:en )?(?:el |un )?render/;
 const AROUND = new Set(
   (
     "por favor porfa porfavor ahora ya listo ok bueno gracias y oye oiga a al de del el la los las lo " +
+    "dale po bodega comedor sala salon pasillo bano terraza barra recinto " +
     "un una uno otra otro me nos se le te que como esto eso esta este asi proyecto cocina local plano " +
     "maqueta modo todo toda completo completa final nuevo nueva buena buen bonita linda va quedar " +
     "quedaria quedara veria ver vea verlo verla puede puedes podria podrias puedo podemos quiero " +
@@ -65,12 +73,8 @@ const AROUND = new Set(
 export function askRender(said: string): RenderAsk | null {
   if (tellsPast(said)) return null;
   const text = bare(said);
-  const clean = (match: RegExpExecArray | null): boolean => {
-    const rest = match?.groups?.rest;
-    return rest !== undefined && ABOUT.test(rest) && !MORE.test(rest) && !CHANGES.test(rest);
-  };
-  if (clean(PHOTO.exec(text))) return { kind: "photo" };
-  if (clean(RENDERS.exec(text))) return { kind: "render" };
+  if (PHOTO.test(text)) return { kind: "photo" };
+  if (RENDERS.test(text)) return { kind: "render" };
   if (ALREADY.test(text)) return null;
   const words = text.split(" ");
   const known = (word: string): boolean =>
@@ -78,6 +82,13 @@ export function askRender(said: string): RenderAsk | null {
   if (!words.every(known)) return null;
   return words.some((word) => NOUN.test(word)) || LATER.test(text) ? { kind: "open" } : null;
 }
+
+const TAKES = new RegExp(TAKING);
+/**
+ * "Saca una foto de la cocina y deja los muros blancos": pide una foto y algo más. No es una
+ * terminación que haya que sacar.
+ */
+export const asksPhoto = (said: string): boolean => TAKES.test(bare(said));
 
 const VERBS =
   "agreg|anad|pon(?:ga|er|le|gale|gales)?\\b|coloc|coloqu|muev|mov|corr[eai]|borr|elimin|quit|bot[ae]|cambi|agrand|achic|alarg|acort|gir|rot|levant|constru|divid|separ|pint";
@@ -90,7 +101,7 @@ const LOOKS =
   /\b(?:luz|luces|ilumin\w*|camara|vista|angulo|sombras?|brillo|oscur\w*|clar[oa]|foto\w*|imagen|render\w*)\b/;
 /** "Córralo", "lo quiero correr", "borre esto". El artículo de "los colores" no cuenta. */
 const THAT = new RegExp(
-  `\\b(?:${VERBS})\\w*l[aeo]s?\\b|\\bl[aeo]s? (?:puede|podria|quiero|quisiera|necesito|hay que)|\\b(?:est|es)[aeo]s?\\b`,
+  `\\b(?:${VERBS})\\w*l[ao]s?\\b|\\bl[ao]s? (?:puede|podria|quiero|quisiera|necesito|hay que)|\\b(?:est|es)[aeo]s?\\b`,
 );
 /** Una medida con su unidad. A la cámara también se le dicen, y esas no son del plano. */
 const MEASURED = /\d ?(?:grados?|metros?|centimetros?|milimetros?|cms?|mm|mts?|m)\b/;
@@ -120,7 +131,9 @@ export function aboutLight(said: string): boolean {
  */
 export function ordersPiece(said: string, picked = false): boolean {
   const text = bare(said);
-  return CHANGES.test(text) && (picked || PIECES.test(text));
+  // "La puerta da a la calle" no manda nada: el verbo de una orden va primero.
+  const first = text.replace(new RegExp(`^${LEAD}`), "").split(" ")[0] ?? "";
+  return (CHANGES.test(text) || isVerb(first)) && (picked || PIECES.test(text));
 }
 
 /** Lo que contesta la maqueta, o el render, a lo que no entendió. */

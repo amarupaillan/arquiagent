@@ -25,6 +25,7 @@ import {
   aboutLight,
   aboutPlan,
   askRender,
+  asksPhoto,
   ordersPiece,
   type RenderAsk,
   sceneHelp,
@@ -473,7 +474,10 @@ export function Workspace(props: WorkspaceProps) {
     // "Saca una foto del piso de porcelanato" no saca el porcelanato.
     const wanted = free && props.scene && now ? askRender(said) : null;
     if (wanted) return render(said, wanted);
-    const answer = free && inScene && !aboutLight(said) ? (scene.current?.say(said) ?? null) : null;
+    const answer =
+      free && inScene && !aboutLight(said) && !asksPhoto(said)
+        ? (scene.current?.say(said) ?? null)
+        : null;
     if (answer !== null) {
       quiet();
       note(said, answer);
