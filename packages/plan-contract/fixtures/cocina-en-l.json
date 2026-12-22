@@ -1,0 +1,158 @@
+{
+  "version": 2,
+  "level": { "ceiling_h": 2600 },
+  "walls": {
+    "w1": {
+      "id": "w1",
+      "a": { "x": -75, "y": -75 },
+      "b": { "x": 6075, "y": -75 },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w2": {
+      "id": "w2",
+      "a": { "x": 6075, "y": -75 },
+      "b": { "x": 6075, "y": 2775 },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w3": {
+      "id": "w3",
+      "a": { "x": 3575, "y": 2775 },
+      "b": { "x": 6075, "y": 2775 },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w4": {
+      "id": "w4",
+      "a": { "x": 3575, "y": 2775 },
+      "b": { "x": 3575, "y": 4575 },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w5": {
+      "id": "w5",
+      "a": { "x": -75, "y": 4575 },
+      "b": { "x": 3575, "y": 4575 },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w6": {
+      "id": "w6",
+      "a": { "x": -75, "y": -75 },
+      "b": { "x": -75, "y": 4575 },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w7": {
+      "id": "w7",
+      "a": { "x": 3575, "y": -75 },
+      "b": { "x": 3575, "y": 2775 },
+      "thickness": 100,
+      "kind": "new"
+    },
+    "w8": {
+      "id": "w8",
+      "a": { "x": -75, "y": 2500 },
+      "b": { "x": 1500, "y": 2500 },
+      "thickness": 100,
+      "kind": "demolish"
+    }
+  },
+  "openings": {
+    "p1": {
+      "id": "p1",
+      "wall_id": "w6",
+      "offset": 3200,
+      "width": 900,
+      "type": "door",
+      "swing": "left",
+      "hinge": "start",
+      "sill": 0,
+      "head": 2050
+    },
+    "p2": {
+      "id": "p2",
+      "wall_id": "w7",
+      "offset": 1000,
+      "width": 1000,
+      "type": "pass",
+      "sill": 0,
+      "head": 2100
+    },
+    "v1": {
+      "id": "v1",
+      "wall_id": "w1",
+      "offset": 800,
+      "width": 1800,
+      "type": "window",
+      "sill": 1100,
+      "head": 2100
+    }
+  },
+  "spaces": {
+    "r1": { "id": "r1", "name": "Cocina", "use": "kitchen", "anchor": { "x": 1700, "y": 1500 } },
+    "r2": { "id": "r2", "name": "Bodega", "use": "storage", "anchor": { "x": 4800, "y": 1300 } }
+  },
+  "ceilings": {
+    "c1": {
+      "id": "c1",
+      "space_id": "r1",
+      "shape": {
+        "kind": "profile",
+        "origin": { "x": 0, "y": 0 },
+        "dir_deg": 90,
+        "points": [
+          { "u": 0, "h": 2400 },
+          { "u": 4500, "h": 3200 }
+        ]
+      },
+      "thickness": 100,
+      "state": "existing"
+    },
+    "c2": { "id": "c2", "space_id": "r2", "shape": { "kind": "flat", "h": 2500 }, "thickness": 100 }
+  },
+  "soffits": {
+    "s1": {
+      "id": "s1",
+      "polygon": [
+        { "x": 0, "y": 0 },
+        { "x": 900, "y": 0 },
+        { "x": 0, "y": 900 }
+      ],
+      "drop": 300,
+      "state": "new",
+      "edge": { "kind": "chamfer", "size": 40 }
+    }
+  },
+  "equipment": {
+    "e1": {
+      "id": "e1",
+      "label": "refrigerador 2 puertas",
+      "footprint": { "w": 1400, "d": 800 },
+      "position": { "x": 4700, "y": 400 },
+      "rotation": 0,
+      "provisional": true,
+      "height": 2000,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "cold",
+      "state": "existing",
+      "moved_from": { "position": { "x": 1200, "y": 4100 }, "rotation": 180 }
+    }
+  },
+  "elements": {
+    "k1": {
+      "id": "k1",
+      "type": "column",
+      "path": [{ "x": 2200, "y": 3400 }],
+      "section": { "kind": "rect", "w": 300, "d": 300 },
+      "base_z": 0,
+      "state": "existing"
+    }
+  },
+  "dimensions": {},
+  "notes": {},
+  "underlays": {},
+  "facts": {}
+}

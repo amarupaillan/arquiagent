@@ -1,0 +1,131 @@
+import { Id, Op, Pt, Rotation } from "@arquiagent/ops-schema";
+import { z } from "zod";
+
+/**
+ * Orden relativa: lo que la persona pidió, sin coordenadas. La IA (o un botón) elige el verbo, la
+ * pieza y la referencia; `resolveCommand` (plan-core) calcula las operaciones exactas, o devuelve
+ * una pregunta. La usan igual el plano, el corte y el 3D.
+ */
+const mm = z.number().finite().min(-100_000).max(100_000);
+const size = z.number().finite().positive().max(100_000);
+
+/** Dirección como se ve en la pantalla de quien habla, no en el plano. */
+export const Direction = z.enum(["left", "right", "up", "down"]);
+
+export const Target = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("wall"), wall_id: Id }),
+  /** Esquina entre dos muros. Sin muros: la más cercana, o la que indique `where`. */
+  z.strictObject({
+    kind: z.literal("corner"),
+    wall_a: Id.optional(),
+    wall_b: Id.optional(),
+    where: z.enum(["top_left", "top_right", "bottom_left", "bottom_right"]).optional(),
+  }),
+  z.strictObject({ kind: z.literal("piece"), id: Id }),
+  z.strictObject({ kind: z.literal("point"), at: Pt }),
+]);
+
+export const Command = z.discriminatedUnion("verb", [
+  z.strictObject({ verb: z.literal("move_by"), id: Id, direction: Direction, mm }),
+  z.strictObject({
+    verb: z.literal("snap_to"),
+    id: Id,
+    target: Target,
+    gap: mm.optional(),
+    angle: Rotation.optional(),
+    /**
+     * Cómo queda en la esquina cuando hay un ángulo: girada en su lugar, o cruzando la esquina en
+     * diagonal. Sin dato y con ángulo, se pregunta.
+     */
+    how: z.enum(["rotated", "diagonal"]).optional(),
+  }),
+  /** Canto de una cenefa: "córtale el borde a 45". */
+  z.strictObject({
+    verb: z.literal("set_edge"),
+    id: Id,
+    edge: z.enum(["square", "chamfer", "round"]),
+    mm: size.optional(),
+  }),
+  z.strictObject({
+    verb: z.literal("align"),
+    id: Id,
+    with_id: Id,
+    axis: z.enum(["center", "x", "y"]).optional(),
+  }),
+  z.strictObject({ verb: z.literal("rotate"), id: Id, by_deg: Rotation }),
+  z.strictObject({
+    verb: z.literal("resize"),
+    id: Id,
+    dimension: z.enum(["width", "depth", "height", "thickness", "length", "drop", "sill", "head"]),
+    mm: size,
+    /** Lado que se queda quieto, visto en pantalla. Sin dato: el centro, o el muro que toca. */
+    keep: Direction.optional(),
+  }),
+  z.strictObject({
+    verb: z.literal("distribute"),
+    ids: z.array(Id).min(2).max(50),
+    along: Id.optional(),
+  }),
+  z.strictObject({ verb: z.literal("delete"), id: Id }),
+  z.strictObject({
+    verb: z.literal("set_state"),
+    id: Id,
+    state: z.enum(["existing", "new", "demolish"]),
+  }),
+  z.strictObject({
+    verb: z.literal("replace"),
+    id: Id,
+    label: z.string().min(1).max(120),
+    catalog_id: Id.optional(),
+  }),
+  z.strictObject({
+    verb: z.literal("set_ceiling"),
+    /** Sin dato: todo el plano. */
+    space_id: Id.optional(),
+    h: size,
+    /** Altura en el otro extremo, si es inclinado, y hacia qué lado. */
+    to: z.strictObject({ h: size, direction: Direction }).optional(),
+  }),
+  /** Lo que no calza en ninguna: operaciones directas, revisadas igual que siempre. */
+  z.strictObject({ verb: z.literal("raw"), ops: z.array(Op).min(1).max(250) }),
+]);
+
+const Pt3 = z.strictObject({ x: Pt.shape.x, y: Pt.shape.y, z: z.number().finite() });
+
+/** Lo que se tocó en 3D, para resolver "acá" y "esta esquina" sin mandar una imagen. */
+export const Hit = z.strictObject({
+  entity_id: Id,
+  part: z.string().min(1).max(64).optional(),
+  face: z.enum(["left", "right", "top", "bottom", "start", "end", "reveal"]).optional(),
+  point: Pt3,
+});
+
+/** Cómo está mirando la persona. "A la derecha" depende de esto. Todo en ejes del plano (mm, y abajo). */
+export const View = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("plan"), rotation_deg: Rotation }),
+  z.strictObject({
+    kind: z.literal("scene"),
+    camera: z.strictObject({
+      position: Pt3,
+      target: Pt3,
+      fov_deg: z.number().finite().min(1).max(170),
+    }),
+    hit: Hit.optional(),
+  }),
+]);
+
+export type Direction = z.infer<typeof Direction>;
+export type Target = z.infer<typeof Target>;
+export type Command = z.infer<typeof Command>;
+export type View = z.infer<typeof View>;
+export type Hit = z.infer<typeof Hit>;
+
+export interface CommandOption {
+  label: string;
+  command: Command;
+}
+
+export type Resolved =
+  | { kind: "ops"; ops: Op[]; /** Qué se hizo, en palabras simples. */ said: string }
+  | { kind: "question"; text: string; options: CommandOption[] }
+  | { kind: "error"; message: string };
