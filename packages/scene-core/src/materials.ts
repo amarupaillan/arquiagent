@@ -340,7 +340,10 @@ const INDEX = LIST.filter((m) => m.key !== "sin_definir").map((m) => ({
 }));
 
 /** Keys that fit what the person said or typed, best first. Empty when nothing fits. */
-export function findMaterials(text: string): string[] {
+export const findMaterials = (text: string): string[] => rankMaterials(text).map((m) => m.key);
+
+/** The same with how well each one fits: two with the same score are a question for the person. */
+export function rankMaterials(text: string): { key: string; score: number }[] {
   const query = tokens(text);
   const best = (words: readonly string[], q: string): number =>
     words.reduce((top, word) => Math.max(top, matches(q, word)), 0);
@@ -349,8 +352,5 @@ export function findMaterials(text: string): string[] {
     score: query.reduce((sum, q) => sum + Math.max(3 * best(name, q), 2 * best(other, q)), 0),
   }));
   const top = Math.max(0, ...scored.map((s) => s.score));
-  return scored
-    .filter((s) => s.score > 0 && s.score > top / 2)
-    .sort((a, b) => b.score - a.score)
-    .map((s) => s.key);
+  return scored.filter((s) => s.score > 0 && s.score > top / 2).sort((a, b) => b.score - a.score);
 }

@@ -12,3 +12,4 @@ export * from "./mesh.ts";
 export * from "./profile.ts";
 export * from "./solids.ts";
 export * from "./walls.ts";
+export * from "./talk/index.ts";
