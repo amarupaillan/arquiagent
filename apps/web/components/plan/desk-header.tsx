@@ -26,7 +26,7 @@ export function DeskHeader({
   children: ReactNode;
 }) {
   return (
-    <AppBar className="gap-1 sm:gap-2">
+    <AppBar className="flex-wrap gap-1 sm:gap-2">
       <HomeLink compact />
       <Button asChild variant="ghost" className="px-2.5 sm:px-3">
         <Link href="/planos" aria-label="Mis planos">
@@ -34,11 +34,11 @@ export function DeskHeader({
           <span className="max-sm:hidden">Mis planos</span>
         </Link>
       </Button>
-      <div className="border-line ml-1 min-w-0 flex-1 border-l pl-3">
+      <div className="border-line ml-1 min-w-24 flex-1 border-l pl-3">
         <h1 className="truncate text-lg leading-tight font-semibold">{name}</h1>
         <p className="text-ink-soft truncate text-base leading-tight">{meta.join(" · ")}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <div
           role="group"
           aria-label="Plano o maqueta"
