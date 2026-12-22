@@ -14,6 +14,8 @@ export interface InkSurface {
   repaint: () => void;
   undo: () => boolean;
   dismiss: (strokes?: readonly Stroke[]) => void;
+  /** Lee ya lo dibujado. true: quedó una marca por responder (ver `PenController.finish`). */
+  finish: () => boolean;
   /** Recorte del plano con esos trazos encima, para que lo lea la IA. */
   snapshot: (strokes: readonly Stroke[]) => Promise<Blob | null>;
   dispose: () => void;
@@ -214,6 +216,7 @@ export function createInkSurface(canvas: HTMLCanvasElement, hooks: SurfaceHooks)
     repaint,
     undo: () => pen.undo(),
     dismiss: (strokes) => pen.dismiss(strokes),
+    finish: () => pen.finish(),
     snapshot: async (strokes) => {
       const svg = plan();
       const ctm = matrix();

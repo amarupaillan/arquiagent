@@ -542,6 +542,8 @@ export function Workspace(props: WorkspaceProps) {
 
   /** Entre el plano y la maqueta. Lo elegido y lo propuesto se mantienen. */
   const go = (next: Space): void => {
+    // Una marca recién hecha se lee antes de irse. Si no se entendió, primero se responde.
+    if (next !== "plano" && ink.current?.finish()) return;
     if (doubt?.strokes) clearDoubt();
     setStrokes(0);
     setDrawing(false);

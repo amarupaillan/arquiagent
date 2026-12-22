@@ -192,6 +192,18 @@ export class PenController {
     return true;
   }
 
+  /**
+   * Lee ya lo que esperaba la pausa: la persona se va del plano. true: quedó una marca sin entender, a
+   * la vista, y hay que responderla antes de irse.
+   */
+  finish(): boolean {
+    if (this.timer === null) return false;
+    this.stopTimer();
+    const before = this.marks.filter((mark) => mark.read).length;
+    this.readFresh();
+    return this.marks.filter((mark) => mark.read && mark.fadeFrom === null).length > before;
+  }
+
   /** Desvanece trazos ya resueltos; sin lista, todos los que ya se leyeron. */
   dismiss(strokes?: readonly Stroke[]): void {
     const ids = strokes ? new Set(strokes.map((stroke) => stroke.id)) : null;
