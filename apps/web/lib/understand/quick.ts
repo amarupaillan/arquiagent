@@ -118,6 +118,12 @@ export function quickCommand(said: string, context: QuickContext): Quick {
       );
 }
 
+/** Dijo solo "deshaz" o algo igual. */
+export function saysUndo(said: string): boolean {
+  const parsed = shapeOf(said);
+  return parsed !== null && parsed.quantity === null && UNDO.test(parsed.shape);
+}
+
 function order(
   shape: string,
   quantity: Quantity | null,

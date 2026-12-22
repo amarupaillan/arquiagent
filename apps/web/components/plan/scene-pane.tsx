@@ -14,6 +14,8 @@ export interface SceneHandle {
   view: () => View | null;
   /** true: la frase era de la maqueta (una terminación) y ya se atendió. No cambia el plano. */
   say: (said: string) => boolean;
+  /** true: lo último fue una terminación y ya la sacó. false: lo que hay que deshacer es del plano. */
+  undo: () => boolean;
 }
 
 /** Lo que la mesa le pasa a la maqueta. */

@@ -14,6 +14,7 @@ import {
 } from "@arquiagent/scene-core";
 import { useImperativeHandle, useRef, useState } from "react";
 
+import { saysUndo } from "../../lib/understand/quick";
 import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
 import { Button } from "../ui/button";
@@ -37,8 +38,15 @@ function savedScene(planId: string): SceneDoc {
 interface Note {
   text: string;
   options: Array<{ label: string; ops: readonly SceneOp[] }>;
-  /** Cómo estaba antes, para deshacer solo la terminación. */
-  before?: SceneDoc;
+  /** Acaba de poner una terminación: se puede deshacer aquí mismo. */
+  finished?: boolean;
+}
+
+/** La última terminación: cómo estaba antes, y sobre qué plano se puso. */
+interface Finished {
+  before: SceneDoc;
+  plan: ScenePlace["plan"];
+  proposal: ScenePlace["proposal"];
 }
 
 /** La maqueta dentro de la mesa: tocar, y poner terminaciones por voz o por escrito. */
@@ -50,6 +58,7 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
   const [note, setNote] = useState<Note | null>(null);
   const [warnings, setWarnings] = useState<Warned[]>([]);
   const [warningsOpen, setWarningsOpen] = useState(false);
+  const [finished, setFinished] = useState<Finished | null>(null);
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(plan, hit.entity_id) === null;
   const touched = hit !== null && (surface || hit.entity_id === selected) ? hit : null;
@@ -65,8 +74,17 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
   const change = (ops: readonly SceneOp[], said: string): void => {
     const result = applySceneOps(scene, ops);
     if (!result.ok) return setNote({ text: result.message, options: [] });
-    setNote({ text: said, options: [], before: scene });
+    setNote({ text: said, options: [], finished: true });
+    setFinished({ before: scene, plan, proposal });
     keep(result.scene);
+  };
+  /** Si después cambió el plano, lo último ya no es la terminación. */
+  const undo = (): boolean => {
+    if (finished?.plan !== plan || finished.proposal !== proposal) return false;
+    keep(finished.before);
+    setFinished(null);
+    setNote(null);
+    return true;
   };
   const read = (said: string): SceneAnswer | undefined => {
     const picked = pickedAt(plan, touched ?? undefined);
@@ -85,7 +103,9 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
       const view = model.current?.view() ?? null;
       return view?.kind === "scene" && touched ? { ...view, hit: touched } : view;
     },
+    undo,
     say: (said) => {
+      if (saysUndo(said) && undo()) return true;
       const answer = read(said);
       if (!answer) {
         setNote(null);
@@ -175,15 +195,8 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
               {option.label}
             </Button>
           ))}
-          {note.before ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                if (note.before) keep(note.before);
-                setNote(null);
-              }}
-            >
+          {note.finished ? (
+            <Button type="button" variant="outline" onClick={undo}>
               Deshacer terminación
             </Button>
           ) : null}

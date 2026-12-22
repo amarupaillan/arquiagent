@@ -6,9 +6,23 @@ export type Reply<T> =
   | { ok: false; code: string | null; message: string; data: Partial<T> };
 
 const OFFLINE = "No hay conexión con el computador. Revise el wifi y vuelva a intentarlo.";
+/** Más que lo que demora la orden más lenta. Pasado esto, la red se cayó sin avisar. */
+const PATIENCE_MS = 45_000;
 const UNEXPECTED = "Algo falló. Vuelva a intentarlo.";
 
 export async function ask<T>(path: string, init?: RequestInit): Promise<Reply<T>> {
+  // Una foto con mala señal puede demorar mucho y estar llegando igual: esa no se corta.
+  if (init?.body instanceof FormData) return answered<T>(path, init);
+  const patience = new AbortController();
+  const timer = setTimeout(() => patience.abort(), PATIENCE_MS);
+  try {
+    return await answered<T>(path, { ...init, signal: patience.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function answered<T>(path: string, init: RequestInit): Promise<Reply<T>> {
   let response: Response;
   try {
     response = await fetch(path, init);
@@ -24,6 +38,8 @@ export async function ask<T>(path: string, init?: RequestInit): Promise<Reply<T>
   }
   const body = (await response.json().catch(() => null)) as
     (Partial<T> & { error?: { code?: string; message?: string } }) | null;
+  // Llegó cortada: no se sabe si quedó guardado.
+  if (response.ok && body === null) return failure(OFFLINE);
   if (response.ok) return { ok: true, data: body as T };
   return {
     ok: false,
