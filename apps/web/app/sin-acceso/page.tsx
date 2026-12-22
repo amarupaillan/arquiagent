@@ -16,11 +16,11 @@ export default async function NoAccessPage() {
 
   return (
     <AuthCard title="Sin acceso" description="Su cuenta no pertenece a ninguna organización.">
-      <p className="mb-4 text-sm">
+      <p className="mb-6 text-base">
         Pida a un administrador que lo invite. Después de la invitación, vuelva a ingresar.
       </p>
       <form action="/auth/salir" method="post">
-        <Button type="submit" variant="outline">
+        <Button type="submit" variant="outline" size="lg" className="w-full">
           Cerrar sesión
         </Button>
       </form>

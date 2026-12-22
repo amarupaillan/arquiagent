@@ -7,12 +7,13 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import type { JobView } from "../../lib/plans/jobs";
 import type { PlanMessage } from "../../lib/plans/state";
+import { AppBar, HomeLink } from "../app-bar";
 import { Button } from "../ui/button";
 import { Composer } from "./composer";
 import { Message, Said } from "./conversation";
 import { BackIcon, UndoIcon } from "./icons";
 import type { PreparedPhoto } from "./photo";
-import type { Ghosts } from "./plan-view";
+import { type Ghosts, squareMetres } from "./plan-view";
 import { ask, messageForm } from "./request";
 import { Sheet } from "./sheet";
 
@@ -53,6 +54,7 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
   const [deciding, setDeciding] = useState<"aceptar" | "deshacer" | "reintentar" | null>(null);
   const [exported, setExported] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const { container: splitBox, ...split } = useSplit();
   useKeyboardHeight();
 
   const last = plan.messages.at(-1);
@@ -169,22 +171,34 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
   const photo = plan.messages.findLast((message) => message.hasPhoto);
   const photoUrl = draft?.photo ?? (photo ? `/api/planos/${plan.id}/foto/${photo.id}` : null);
 
+  const area = plan.drawing?.rooms.reduce((sum, room) => sum + room.area_m2, 0) ?? 0;
+  const meta = [
+    `Versión ${plan.pending ? plan.version + 1 : plan.version}`,
+    area > 0 ? squareMetres(area) : null,
+    pending ? "Propuesta" : plan.drawing ? "Borrador" : null,
+  ].filter((part): part is string => part !== null);
+
   return (
     <main className="flex h-[var(--app-height,100dvh)] flex-col overflow-hidden">
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-3 lg:px-4">
-        <Button asChild variant="ghost" size="touch" className="px-3">
+      <AppBar className="gap-1 sm:gap-2">
+        <HomeLink compact />
+        <Button asChild variant="ghost" className="px-2.5 sm:px-3">
           <Link href="/planos">
             <BackIcon />
             Mis planos
           </Link>
         </Button>
-        <h1 className="sr-only">{plan.name}</h1>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="border-line ml-1 min-w-0 flex-1 border-l pl-3">
+          <h1 className="truncate text-lg leading-tight font-semibold">{plan.name}</h1>
+          <p className="text-ink-soft truncate text-sm leading-tight sm:text-base">
+            {meta.join(" · ")}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
           {canDraw && plan.canUndo && !pending ? (
             <Button
               type="button"
               variant="ghost"
-              size="touch"
               className="px-3"
               disabled={busy || working}
               onClick={() => void decide("deshacer")}
@@ -208,34 +222,41 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
             </>
           ) : null}
         </div>
-      </header>
+      </AppBar>
 
-      <div className="grid min-h-0 flex-1 grid-rows-[11fr_9fr] lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-1">
-        <Sheet
-          name={plan.name}
-          version={plan.pending ? plan.version + 1 : plan.version}
-          drawing={plan.drawing}
-          changed={pending ? plan.changed : []}
-          ghosts={pending ? plan.ghosts : null}
-          pending={pending}
-          photo={photoUrl}
-          working={working || busy}
-          canDraw={canDraw}
-          deciding={busy || working}
-          onAccept={() => void decide("aceptar")}
-          onUndo={() => void decide("deshacer")}
-        />
+      <div
+        ref={splitBox}
+        className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(22rem,27rem)] lg:grid-rows-1"
+      >
+        <div className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${split.plan} 1 0` }}>
+          <Sheet
+            name={plan.name}
+            drawing={plan.drawing}
+            changed={pending ? plan.changed : []}
+            ghosts={pending ? plan.ghosts : null}
+            pending={pending}
+            photo={photoUrl}
+            working={working || busy}
+            canDraw={canDraw}
+            deciding={busy || working}
+            onAccept={() => void decide("aceptar")}
+            onUndo={() => void decide("deshacer")}
+          />
+        </div>
+        <SplitHandle split={split} />
         <section
           aria-label="Conversación"
-          className="border-line flex min-h-0 min-w-0 flex-col border-t lg:border-t-0 lg:border-l"
+          className="bg-sheet border-line flex min-h-0 min-w-0 flex-col border-t lg:border-t-0 lg:border-l"
+          style={{ flex: `${1 - split.plan} 1 0` }}
         >
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-            <ol className="space-y-6">
-              {plan.messages.map((message) => (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5">
+            <ol className="space-y-7">
+              {plan.messages.map((message, index) => (
                 <Message
                   key={message.id}
                   planId={plan.id}
                   message={message}
+                  asked={plan.messages[index - 1]?.reply?.details.questions ?? []}
                   last={message === last && draft === null}
                   canDraw={canDraw && !working}
                   learned={learned}
@@ -245,18 +266,21 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
               ))}
               {draft ? (
                 <li>
-                  <Said text={draft.said} photo={draft.photo} />
+                  <Said
+                    text={draft.said}
+                    photo={draft.photo}
+                    asked={last?.reply?.details.questions ?? []}
+                  />
                 </li>
               ) : null}
             </ol>
-            <div aria-live="polite" className="mt-3">
+            <div aria-live="polite" className="mt-4">
               {working ? <Progress job={job} first={plan.drawing === null} /> : null}
               {failure && canDraw ? (
-                <div className="bg-redline-soft rounded-lg p-3">
+                <div className="bg-redline-soft rounded-xl p-4">
                   <p>{failure}</p>
                   <Button
                     type="button"
-                    size="touch"
                     className="mt-3"
                     disabled={busy}
                     onClick={() => void retry()}
@@ -266,10 +290,10 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
                 </div>
               ) : null}
             </div>
-            <div ref={end} />
+            <div ref={end} className="h-2" />
           </div>
           {problem ? (
-            <p role="alert" className="bg-redline-soft text-redline px-4 py-3 text-base">
+            <p role="alert" className="bg-redline-soft text-redline px-5 py-3 text-base">
               {problem}
             </p>
           ) : null}
@@ -286,6 +310,117 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
   );
 }
 
+interface Split {
+  /** Parte del alto para el plano, de 0,2 a 0,8. Solo cuenta en pantallas angostas (iPad vertical). */
+  plan: number;
+  set: (value: number) => void;
+  drag: (clientY: number) => void;
+}
+
+const SPLIT_MIN = 0.22;
+const SPLIT_MAX = 0.78;
+
+function useSplit(): Split & { container: (node: HTMLDivElement | null) => void } {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [plan, setPlan] = useState(0.52);
+  const set = useCallback(
+    (value: number) => setPlan(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, value))),
+    [],
+  );
+  return {
+    container: setBox,
+    plan,
+    set,
+    drag: (clientY) => {
+      const rect = box?.getBoundingClientRect();
+      if (!rect || rect.height === 0) return;
+      set((clientY - rect.top) / rect.height);
+    },
+  };
+}
+
+/**
+ * En el iPad vertical, plano y conversación se reparten el alto. Se arrastra la manilla, o se toca
+ * uno de los dos lados para agrandarlo. En pantallas anchas van lado a lado y esto no se muestra.
+ */
+function SplitHandle({ split }: { split: Split }) {
+  const dragging = useRef(false);
+  const percent = Math.round(split.plan * 100);
+  return (
+    <div className="bg-paper border-line flex h-12 shrink-0 items-center gap-1 border-t px-2 lg:hidden">
+      <button
+        type="button"
+        onClick={() => split.set(SPLIT_MAX)}
+        aria-label="Agrandar el plano"
+        disabled={split.plan >= SPLIT_MAX}
+        className="text-ink-soft hover:bg-paper-deep hover:text-ink flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-base font-medium disabled:opacity-40"
+      >
+        <ChevronIcon up={false} />
+        Plano
+      </button>
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Repartir el alto entre plano y conversación"
+        aria-valuemin={Math.round(SPLIT_MIN * 100)}
+        aria-valuemax={Math.round(SPLIT_MAX * 100)}
+        aria-valuenow={percent}
+        aria-valuetext={`Plano ${percent} %`}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowUp") split.set(split.plan - 0.05);
+          else if (event.key === "ArrowDown") split.set(split.plan + 0.05);
+          else return;
+          event.preventDefault();
+        }}
+        onPointerDown={(event) => {
+          dragging.current = true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (dragging.current) split.drag(event.clientY);
+        }}
+        onPointerUp={() => {
+          dragging.current = false;
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+        }}
+        className="flex h-full flex-1 cursor-row-resize touch-none items-center justify-center rounded-lg"
+      >
+        <span className="bg-line-strong h-1.5 w-16 rounded-full" />
+      </div>
+      <button
+        type="button"
+        onClick={() => split.set(SPLIT_MIN)}
+        aria-label="Agrandar la conversación"
+        disabled={split.plan <= SPLIT_MIN}
+        className="text-ink-soft hover:bg-paper-deep hover:text-ink flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-base font-medium disabled:opacity-40"
+      >
+        <ChevronIcon up />
+        Conversación
+      </button>
+    </div>
+  );
+}
+
+function ChevronIcon({ up }: { up: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="size-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={up ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+    </svg>
+  );
+}
+
 function Progress({ job, first }: { job: JobView | null; first: boolean }) {
   const text =
     job?.step === "checking"
@@ -296,7 +431,7 @@ function Progress({ job, first }: { job: JobView | null; first: boolean }) {
           ? "Leyendo el croquis"
           : "Pensando el cambio";
   return (
-    <p className="text-pencil font-medium">
+    <p className="text-pencil bg-pencil-soft rounded-xl px-4 py-3 font-medium">
       {text}…{" "}
       {job && job.seconds > 2 ? (
         <span className="text-ink-soft font-normal" aria-hidden="true">
@@ -338,8 +473,14 @@ function ExportButton({
     >
       <input type="hidden" name="formato" value={format} />
       <input type="hidden" name="seen" value={seen} />
-      <Button type="submit" variant="outline" size="touch" disabled={disabled}>
-        {format === "pdf" ? "Abrir PDF" : "Guardar DXF"}
+      <Button
+        type="submit"
+        variant="outline"
+        disabled={disabled}
+        className="px-3 sm:px-4"
+        title={format === "pdf" ? "Se abre en otra pestaña" : "Se descarga al iPad"}
+      >
+        {format === "pdf" ? "Abrir PDF" : "Descargar DXF"}
       </Button>
     </form>
   );

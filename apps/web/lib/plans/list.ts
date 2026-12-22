@@ -10,6 +10,10 @@ export interface PlanCard {
   id: string;
   name: string;
   createdAt: string;
+  /** Lo último que pasó: el plano se creó, alguien escribió o llegó una propuesta. */
+  updatedAt: string;
+  /** Lo último que escribió el arquitecto, para reconocer el plano en la lista. */
+  lastSaid: string | null;
   version: number;
   doc: Doc;
   pending: boolean;
@@ -55,10 +59,17 @@ export async function listPlans(db: Db): Promise<PlanCard[]> {
     const base = docOrEmpty(current?.doc);
     const pending = pendingProposal(current?.id ?? null, row.intent, row.proposal);
     const proposed = pending ? withProposal(base, pending) : null;
+    const times = [row.created_at, row.intent[0]?.created_at, row.proposal[0]?.created_at];
+    const updatedAt = times
+      .filter((time): time is string => typeof time === "string")
+      .reduce((latest, time) => (Date.parse(time) > Date.parse(latest) ? time : latest));
+    const said = row.intent[0]?.transcript?.trim();
     return {
       id: row.id,
       name: row.name,
       createdAt: row.created_at,
+      updatedAt,
+      lastSaid: said ? said : null,
       version: current?.seq ?? 1,
       doc: proposed ?? base,
       pending: proposed !== null,

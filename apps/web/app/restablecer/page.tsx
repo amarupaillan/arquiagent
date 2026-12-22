@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { AuthCard } from "../../components/auth-card";
+import { AuthCard, TEXT_LINK } from "../../components/auth-card";
 import { hasPasswordSetupSession } from "../../lib/auth/recovery";
 import { createServerSupabase } from "../../lib/supabase/server";
 import { SetPasswordForm } from "./set-password-form";
@@ -20,9 +20,9 @@ export default async function ResetPage() {
   if (!user || !isSetupSession) {
     return (
       <AuthCard title="Enlace vencido" description="El enlace ya no es válido.">
-        <p className="text-sm">
+        <p className="text-base">
           Pida un enlace nuevo en{" "}
-          <Link className="underline underline-offset-4" href="/recuperar">
+          <Link className={TEXT_LINK} href="/recuperar">
             recuperar contraseña
           </Link>
           . Si era una invitación, pida otra a quien lo invitó.

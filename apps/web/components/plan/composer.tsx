@@ -40,7 +40,7 @@ export function Composer({ disabled, onSend }: ComposerProps) {
 
   return (
     <form
-      className="border-line bg-sheet space-y-2 border-t p-3"
+      className="border-line bg-sheet space-y-2 border-t p-3 sm:px-4"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -76,7 +76,7 @@ export function Composer({ disabled, onSend }: ComposerProps) {
         </p>
       ) : null}
       <div className="flex items-end gap-2">
-        <label className="hover:bg-accent has-focus-visible:outline-ring flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-lg has-focus-visible:outline-2">
+        <label className="border-input hover:bg-paper-deep has-focus-visible:outline-ring flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl border has-focus-visible:outline-3 has-focus-visible:outline-offset-2">
           <CameraIcon />
           <span className="sr-only">Agregar una foto</span>
           <input
@@ -106,13 +106,13 @@ export function Composer({ disabled, onSend }: ComposerProps) {
             event.preventDefault();
             void submit();
           }}
-          className="border-input focus-visible:outline-ring min-h-12 flex-1 resize-none rounded-lg border bg-white px-3 py-2.5 text-lg leading-6 focus-visible:outline-2 focus-visible:outline-offset-1"
+          className="border-input placeholder:text-ink-soft/80 focus-visible:outline-ring bg-paper min-h-12 min-w-0 flex-1 resize-none rounded-xl border px-3.5 py-2.5 text-lg leading-6 focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
         />
         <button
           type="submit"
           aria-label="Enviar"
           disabled={!ready}
-          className="bg-ink flex size-12 shrink-0 items-center justify-center rounded-lg text-white disabled:opacity-35"
+          className="bg-ink flex size-12 shrink-0 items-center justify-center rounded-xl text-white disabled:opacity-35"
         >
           <SendIcon />
         </button>
