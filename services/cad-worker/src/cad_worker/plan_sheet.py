@@ -7,6 +7,18 @@ PDF se dibuja desde ese mismo DXF (D29), así los dos archivos muestran siempre 
 
 El modelo usa Y hacia abajo y el DXF hacia arriba (D31): `_up` es el único lugar que invierte el
 eje, y `sheet_errors` compara lo exportado contra el documento para que nunca salga espejado.
+
+El lugar y el tamaño de cada texto también vienen resueltos (`text` de cada equipo y de cada cota,
+`packages/plan-core/src/labels.ts`): aquí se dibujan tal cual, no se vuelve a decidir nada.
+
+Capas (D17), una por tipo de cosa:
+
+- `A-MURO`, `A-MURO-NUEVO`, `A-MURO-DEMOLER`: contorno y relleno de muros, cortados en los vanos.
+- `A-VANO`: todos los vanos con su símbolo: puertas (hoja y barrido), ventanas (vidrios) y pasos.
+- `A-CENEFA`: cenefas. `E-EQUIPO`: equipos. `A-COTA`: cotas.
+- `A-TEXTO`: nombres de equipos con su línea guía, y nombres de recintos.
+- `A-LAMINA`: marco, viñeta y leyenda. `A-VISTA`: borde de la vista del plano en la lámina. No se
+  imprime y no tiene que ver con las ventanas del plano (antes se llamaba `A-VENTANA`).
 """
 
 from __future__ import annotations
@@ -48,7 +60,7 @@ CAP_RATIO = 0.7  # el DXF mide la mayúscula; la pantalla, el cuerpo de la letra
 LINE_RATIO = 1.15
 
 SHEET_LAYER = "A-LAMINA"
-WINDOW_LAYER = "A-VENTANA"
+VIEW_LAYER = "A-VISTA"
 # Grosor impreso, en centésimas de mm.
 LINEWEIGHT = {
     "A-MURO": 35,
@@ -161,7 +173,7 @@ def build_dxf(payload: dict[str, Any]) -> Any:
 def _add_resources(dxf: Any, scale: float, text_mm: float) -> None:
     for layer, color in {**LAYER_COLOR, SHEET_LAYER: 7}.items():
         dxf.layers.add(layer, color=color, lineweight=LINEWEIGHT[layer])
-    dxf.layers.add(WINDOW_LAYER, color=8, plot=False)
+    dxf.layers.add(VIEW_LAYER, color=8, plot=False)
     dash, gap = 2.5 * scale, 1.25 * scale
     dxf.linetypes.add(DASHED, [dash + gap, dash, -gap], description="Segmentada __ __ __")
     for name in ("A-MURO-DEMOLER", "A-CENEFA"):
@@ -265,7 +277,19 @@ def _draw_equipment(dxf: Any, msp: Any, drawing: dict[str, Any]) -> None:
             size=float(text["size"]),
             angle=-float(text["angle"]) - rotation,
         )
+        if text.get("leader"):
+            start, end = (_turn(_minus(_up(p), center), -rotation) for p in text["leader"])
+            _add_leader(block, start, end, size=float(text["size"]))
         msp.add_blockref(block.name, center, dxfattribs={"layer": "E-EQUIPO", "rotation": rotation})
+
+
+def _add_leader(space: Any, start: Point, end: Point, *, size: float) -> None:
+    """Línea guía del equipo a su nombre, con un punto en el lado del equipo."""
+    attribs = {"layer": "A-TEXTO", "lineweight": 13}
+    space.add_line(start, end, dxfattribs=attribs)
+    dot = space.add_hatch(dxfattribs=attribs)
+    dot.set_solid_fill(color=256, style=0)
+    dot.paths.add_edge_path().add_arc(start, radius=size * 0.12, start_angle=0, end_angle=360)
 
 
 def _minus(p: Point, q: Point) -> Point:
@@ -309,7 +333,6 @@ def _text(
 
 
 def _draw_dims(msp: Any, drawing: dict[str, Any]) -> None:
-    text_mm = float(drawing["text_mm"])
     for dim in drawing["dims"]:
         a, b, line_a = _up(dim["a"]), _up(dim["b"]), _up(dim["line_a"])
         length = math.dist(a, b)
@@ -322,9 +345,8 @@ def _draw_dims(msp: Any, drawing: dict[str, Any]) -> None:
         distance = (line_a[0] - a[0]) * normal[0] + (line_a[1] - a[1]) * normal[1]
         value = float(dim["value"])
         shown = metres(value)
-        # Un tramo corto lleva la letra más chica para no pisar al de al lado.
-        size = max(text_mm * 0.62, min(text_mm, length * 0.92 / (len(shown) * 0.5)))
-        override: dict[str, Any] = {"dimtxt": size * CAP_RATIO}
+        text = dim["text"]
+        override: dict[str, Any] = {"dimtxt": float(text["size"]) * CAP_RATIO}
         if len(shown.partition(",")[2]) == 3:
             override["dimdec"] = 3
         builder = msp.add_aligned_dim(
@@ -337,6 +359,9 @@ def _draw_dims(msp: Any, drawing: dict[str, Any]) -> None:
             override=override,
             dxfattribs={"layer": "A-COTA"},
         )
+        if text["moved"]:
+            # En un tramo corto el número va corrido, para no pisar al de al lado.
+            builder.set_location(_up(text["at"]))
         builder.render()
 
 
@@ -389,7 +414,7 @@ def _draw_sheet(dxf: Any, payload: dict[str, Any]) -> None:
         size=(float(window["width"]), float(window["height"])),
         view_center_point=center,
         view_height=float(window["height"]) * scale,
-        dxfattribs={"layer": WINDOW_LAYER},
+        dxfattribs={"layer": VIEW_LAYER},
     )
     frame = {"layer": SHEET_LAYER}
     left, right, bottom, top = margin, width - margin, margin, height - margin

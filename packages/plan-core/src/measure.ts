@@ -29,6 +29,7 @@ export type MeasureTarget =
   | { kind: "opening_width"; opening_id: string }
   | { kind: "opening_from_wall"; opening_id: string; wall_id: string }
   | { kind: "openings_gap"; opening_a: string; opening_b: string }
+  /** `equipment_id` puede ser un equipo, un pilar, un ducto o una cenefa. */
   | { kind: "equipment_size"; equipment_id: string }
   | { kind: "equipment_from_wall"; equipment_id: string; wall_id: string }
   /** Cuánto se corrió algo ("corre la puerta 50 cm"): se compara con el plano anterior. */
@@ -124,20 +125,50 @@ export function measure(doc: Doc, target: MeasureTarget, before?: Doc): number[]
       return [Math.min(...first.flatMap((p) => second.map((q) => dist(p, q))))];
     }
     case "equipment_size": {
-      const equipment = own(doc.equipment, target.equipment_id);
-      return equipment ? [equipment.footprint.w, equipment.footprint.d] : [];
+      return pieceSizes(doc, target.equipment_id);
     }
     case "equipment_from_wall": {
-      const equipment = own(doc.equipment, target.equipment_id);
       const wall = wallOf(doc, target.wall_id);
-      if (!equipment || !wall) return [];
-      return [convexDistance(equipmentPolygon(equipment), wallPolygon(wall))];
+      const outline = pieceOutline(doc, target.equipment_id);
+      return outline && wall ? [convexDistance(outline, wallPolygon(wall))] : [];
     }
     case "moved":
       return before ? movedBy(before, doc, target.id) : [];
     case "other":
       return [];
   }
+}
+
+/** Lados de una pieza vista en planta. En una cenefa también cuenta cuánto baja. */
+function pieceSizes(doc: Doc, id: string): number[] {
+  const equipment = own(doc.equipment, id);
+  if (equipment) return [equipment.footprint.w, equipment.footprint.d];
+  const section = own(doc.elements, id)?.section;
+  if (section) return section.kind === "rect" ? [section.w, section.d] : [section.diameter];
+  const soffit = own(doc.soffits, id);
+  if (!soffit) return [];
+  const across = (k: "x" | "y"): number => {
+    const values = soffit.polygon.map((point) => point[k]);
+    return Math.max(...values) - Math.min(...values);
+  };
+  return [across("x"), across("y"), soffit.drop];
+}
+
+/** Contorno en planta. Un ducto redondo se mide por el cuadrado que lo encierra. */
+function pieceOutline(doc: Doc, id: string): Point[] | undefined {
+  const equipment = own(doc.equipment, id);
+  if (equipment) return equipmentPolygon(equipment);
+  const element = own(doc.elements, id);
+  const [center, ...rest] = element?.path ?? [];
+  // Lo que corre por un recorrido (viga, ducto tendido) no tiene un solo contorno; una cenefa con quiebres tampoco.
+  if (element && center && rest.length === 0) {
+    const { section } = element;
+    const [w, d] =
+      section.kind === "rect" ? [section.w, section.d] : [section.diameter, section.diameter];
+    return equipmentPolygon({ position: center, footprint: { w, d }, rotation: 0 });
+  }
+  const polygon = own(doc.soffits, id)?.polygon;
+  return polygon?.length === 4 ? polygon : undefined;
 }
 
 /** Distancia recorrida por un vano, un equipo o un muro entre dos versiones del plano. */

@@ -19,7 +19,16 @@ import {
   wallSpanPolygon,
 } from "./geometry.ts";
 import { type InteriorRoom, interiorRooms, type RoomSide } from "./interior.ts";
-import { type DrawingLabel, isOverhead, placeLabels } from "./labels.ts";
+import {
+  type DimText,
+  type DrawingLabel,
+  isInside,
+  isOverhead,
+  placeDims,
+  placeLabels,
+  placeNote,
+  textBounds,
+} from "./labels.ts";
 import { resolveRef } from "./refs.ts";
 
 /**
@@ -69,7 +78,11 @@ export interface DrawingDim {
   line_a: Point;
   line_b: Point;
   value: number;
+  /** Dónde va el número: al medio de la línea o, si el tramo es corto, donde no pise a otro. */
+  text: DimText;
 }
+
+type Measured = Omit<DrawingDim, "text">;
 
 const MIN_DIM_MM = 1;
 const SAME_LENGTH_MM = 5;
@@ -78,9 +91,49 @@ const BEHIND_WALL_MM = 100;
 export interface DrawingOptions {
   /** Alto de letra en mm del modelo. Sin él se elige uno que se lea bien en pantalla. */
   textMm?: number;
+  /** Alto de letra bajo el cual ya no se lee. Sin él, un 82 % del normal. */
+  minTextMm?: number;
 }
 
+/** El plano sin los nombres de los equipos, que son lo caro de acomodar. */
+export type Draft = Omit<Drawing, "equipment"> & {
+  equipment: Array<Omit<Drawing["equipment"][number], "text">>;
+};
+
 export function planDrawing(doc: Doc, options: DrawingOptions = {}): Drawing {
+  return labelDrawing(draftDrawing(doc, options), options);
+}
+
+const minOf = (textMm: number, options: DrawingOptions): number =>
+  options.minTextMm ?? textMm * 0.82;
+
+/** Pone los nombres y agranda los límites si alguno quedó más afuera que las cotas. */
+export function labelDrawing(draft: Draft, options: DrawingOptions = {}): Drawing {
+  const { text_mm: textMm, bounds } = draft;
+  const sizes = { label: textMm * 0.9, min: minOf(textMm, options), note: textMm };
+  const labels = placeLabels(draft, sizes);
+  const pad = textMm * 0.3;
+  const used = boundsOf([
+    { x: bounds.min_x + pad, y: bounds.min_y + pad },
+    { x: bounds.max_x - pad, y: bounds.max_y - pad },
+    ...labels.flatMap(textBounds),
+  ]);
+  return {
+    ...draft,
+    bounds: {
+      min_x: used.min_x - pad,
+      min_y: used.min_y - pad,
+      max_x: used.max_x + pad,
+      max_y: used.max_y + pad,
+    },
+    equipment: draft.equipment.map((item, index) => ({
+      ...item,
+      text: labels[index] as DrawingLabel,
+    })),
+  };
+}
+
+export function draftDrawing(doc: Doc, options: DrawingOptions = {}): Draft {
   const walls = sortedIds(doc.walls).map((id) => doc.walls[id] as Wall);
   const rooms = interiorRooms(doc);
   const shapes = walls.map((wall) => ({
@@ -115,9 +168,12 @@ export function planDrawing(doc: Doc, options: DrawingOptions = {}): Drawing {
       text: note?.text ?? "",
     };
   });
+  const named = new Map<Drawing["notes"][number], InteriorRoom>();
   for (const room of rooms) {
-    const name = notes.find((note) => note.area_m2 === undefined && inside(note.at, room.polygon));
-    if (name) name.area_m2 = room.area_m2;
+    const name = notes.find((note) => !named.has(note) && isInside(note.at, room.polygon));
+    if (name === undefined) continue;
+    name.area_m2 = room.area_m2;
+    named.set(name, room);
   }
 
   const body = [
@@ -134,15 +190,10 @@ export function planDrawing(doc: Doc, options: DrawingOptions = {}): Drawing {
   );
   const textMm = options.textMm ?? Math.round(Math.min(500, Math.max(130, span * 0.026)));
 
-  const labels = placeLabels(placed, textMm);
-  const equipment = placed.map((item, index) => ({
-    ...item,
-    text: labels[index] as DrawingLabel,
-  }));
   const openings = sortedIds(doc.openings)
     .map((id) => openingShape(doc, doc.openings[id] as Opening))
     .filter((item): item is DrawingOpening => item !== undefined);
-  const dims = [
+  const measured: Measured[] = [
     ...automaticDims(
       doc,
       rooms,
@@ -151,6 +202,14 @@ export function planDrawing(doc: Doc, options: DrawingOptions = {}): Drawing {
     ),
     ...ownDims(doc),
   ];
+  const texts = placeDims(measured, textMm, minOf(textMm, options));
+  const dims = measured.map((dim, index) => ({ ...dim, text: texts[index] as DimText }));
+  for (const room of rooms) {
+    const name = notes.find((note) => named.get(note) === room);
+    if (name === undefined) continue;
+    const scene = { walls: shapes, openings, soffits, equipment: placed, dims };
+    name.at = placeNote(name, room.polygon, scene, textMm);
+  }
   const margin = textMm * 2.2;
   const all = boundsOf([
     ...body,
@@ -169,23 +228,11 @@ export function planDrawing(doc: Doc, options: DrawingOptions = {}): Drawing {
     walls: shapes,
     openings,
     soffits,
-    equipment,
+    equipment: placed,
     dims,
     notes,
     rooms: rooms.map((room) => ({ id: room.id, polygon: room.polygon, area_m2: room.area_m2 })),
   };
-}
-
-function inside(p: Point, polygon: readonly Point[]): boolean {
-  let result = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
-    const a = polygon[i] as Point;
-    const b = polygon[j] as Point;
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
-      result = !result;
-    }
-  }
-  return result;
 }
 
 // ---------- Muros ----------
@@ -292,8 +339,8 @@ function automaticDims(
   rooms: readonly InteriorRoom[],
   furniture: readonly Point[][],
   textMm: number,
-): DrawingDim[] {
-  const dims: DrawingDim[] = [];
+): Measured[] {
+  const dims: Measured[] = [];
   const near = textMm * 1.9;
   const marksOf = openingMarks(doc, rooms, furniture, near);
   for (const room of rooms) {
@@ -339,7 +386,7 @@ function isExterior(side: RoomSide, room: InteriorRoom, rooms: readonly Interior
       add(side.a, scale(along, part)),
       scale(side.inward, -(side.thickness + BEHIND_WALL_MM)),
     );
-    return rooms.every((other) => other === room || !inside(behind, other.polygon));
+    return rooms.every((other) => other === room || !isInside(behind, other.polygon));
   });
 }
 
@@ -405,15 +452,15 @@ function dimBetween(
   from: number,
   to: number,
   offset: Point,
-): DrawingDim {
+): Measured {
   const a = add(origin, scale(direction, from));
   const b = add(origin, scale(direction, to));
   return { a, b, line_a: add(a, offset), line_b: add(b, offset), value: to - from };
 }
 
 /** Cotas que alguien agregó a mano (`dim.add`). */
-function ownDims(doc: Doc): DrawingDim[] {
-  const dims: DrawingDim[] = [];
+function ownDims(doc: Doc): Measured[] {
+  const dims: Measured[] = [];
   for (const id of sortedIds(doc.dimensions)) {
     const dimension = doc.dimensions[id];
     if (dimension === undefined) continue;

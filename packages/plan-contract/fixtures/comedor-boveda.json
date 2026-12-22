@@ -1,0 +1,112 @@
+{
+  "version": 2,
+  "level": {},
+  "walls": {
+    "w1": {
+      "id": "w1",
+      "a": { "x": -75, "y": -75 },
+      "b": { "x": 6075, "y": -75 },
+      "thickness": 150,
+      "height": 2400,
+      "kind": "existing"
+    },
+    "w2": {
+      "id": "w2",
+      "a": { "x": 6075, "y": -75 },
+      "b": { "x": 6075, "y": 3675 },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w3": {
+      "id": "w3",
+      "a": { "x": -75, "y": 3675 },
+      "b": { "x": 6075, "y": 3675 },
+      "thickness": 150,
+      "height": 2400,
+      "kind": "existing"
+    },
+    "w4": {
+      "id": "w4",
+      "a": { "x": -75, "y": -75 },
+      "b": { "x": -75, "y": 3675 },
+      "thickness": 150,
+      "kind": "existing"
+    }
+  },
+  "openings": {
+    "p1": {
+      "id": "p1",
+      "wall_id": "w4",
+      "offset": 500,
+      "width": 1600,
+      "type": "door",
+      "swing": "double",
+      "sill": 0,
+      "head": 2100
+    }
+  },
+  "spaces": {
+    "r1": { "id": "r1", "name": "Comedor", "use": "dining", "anchor": { "x": 2000, "y": 1800 } }
+  },
+  "ceilings": {
+    "c1": {
+      "id": "c1",
+      "space_id": "r1",
+      "shape": {
+        "kind": "profile",
+        "origin": { "x": 0, "y": 0 },
+        "dir_deg": 90,
+        "points": [
+          { "u": 0, "h": 2400, "bulge": -0.5 },
+          { "u": 3600, "h": 2400 }
+        ]
+      }
+    }
+  },
+  "soffits": {},
+  "equipment": {
+    "e1": {
+      "id": "e1",
+      "label": "cocina 6 platos",
+      "footprint": { "w": 1200, "d": 800 },
+      "position": { "x": 4000, "y": 400 },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "range"
+    },
+    "e2": {
+      "id": "e2",
+      "label": "campana",
+      "footprint": { "w": 1500, "d": 1000 },
+      "position": { "x": 4000, "y": 500 },
+      "rotation": 0,
+      "provisional": true,
+      "height": 400,
+      "base_z": 1900,
+      "mount": "wall",
+      "category": "hood"
+    }
+  },
+  "elements": {
+    "k1": {
+      "id": "k1",
+      "type": "duct",
+      "label": "extracción",
+      "path": [
+        { "x": 4000, "y": 500, "z": 2300 },
+        { "x": 4000, "y": 500, "z": 2700 },
+        { "x": 6300, "y": 500, "z": 2700 }
+      ],
+      "section": { "kind": "round", "diameter": 300 },
+      "base_z": 2300,
+      "state": "new"
+    }
+  },
+  "dimensions": {},
+  "notes": {},
+  "underlays": {},
+  "facts": {}
+}

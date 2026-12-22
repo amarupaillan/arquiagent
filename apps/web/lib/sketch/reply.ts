@@ -17,6 +17,7 @@ export const MeasureTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("opening_width"), opening_id: id }),
   z.object({ kind: z.literal("opening_from_wall"), opening_id: id, wall_id: id }),
   z.object({ kind: z.literal("openings_gap"), opening_a: id, opening_b: id }),
+  // `equipment_id` también puede ser un pilar, un ducto o una cenefa.
   z.object({ kind: z.literal("equipment_size"), equipment_id: id }),
   z.object({ kind: z.literal("equipment_from_wall"), equipment_id: id, wall_id: id }),
   z.object({ kind: z.literal("moved"), id }),
@@ -34,6 +35,8 @@ export const MeasurementSchema = z.object({
   sure: z.boolean(),
   /** false: el número no calza con los demás y por eso se pregunta. */
   fits: z.boolean(),
+  /** true: está tachado en el croquis; ya no vale. */
+  crossed: z.boolean().optional(),
   target: MeasureTargetSchema,
 });
 
@@ -60,7 +63,7 @@ export const SKETCH_REPLY_JSON_SCHEMA = withoutDialect(
   z.toJSONSchema(SketchReplySchema, { target: "draft-2020-12", unrepresentable: "any" }),
 );
 
-function withoutDialect(schema: object): Record<string, unknown> {
+export function withoutDialect(schema: object): Record<string, unknown> {
   const copy: Record<string, unknown> = { ...schema };
   delete copy.$schema;
   return copy;

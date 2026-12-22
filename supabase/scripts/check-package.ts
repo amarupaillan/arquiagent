@@ -1,0 +1,251 @@
+// Ensaya supabase/paquete/ en un PostgreSQL local. Nunca se conecta a un proyecto remoto.
+// Uso: node supabase/scripts/check-package.ts [--cli]
+// La base local parte con lo mismo aplicado que la alojada, y corre como `postgres` sin superusuario.
+import { execFile } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import EmbeddedPostgres from "embedded-postgres";
+import pg from "pg";
+import { buildPackage, LAST_APPLIED, PACKAGE_DIR } from "./build-package.ts";
+import { SUPABASE_DIR } from "./local-db.ts";
+
+const MIGRATIONS = join(SUPABASE_DIR, "migrations");
+const files = (await readdir(MIGRATIONS)).filter((n) => n.endsWith(".sql")).sort();
+const applySql = await readFile(join(PACKAGE_DIR, "aplicar.sql"), "utf8");
+const undoSql = await readFile(join(PACKAGE_DIR, "deshacer.sql"), "utf8");
+
+const probe = createServer().listen(0, "127.0.0.1");
+await new Promise((r) => probe.once("listening", r));
+const port = (probe.address() as AddressInfo).port;
+await new Promise((r) => probe.close(r));
+const work = await mkdtemp(join(tmpdir(), "arquiagent-package-"));
+const server = new EmbeddedPostgres({
+  databaseDir: join(work, "pg"),
+  port,
+  user: "supabase_admin",
+  password: "local",
+  persistent: false,
+  onLog: () => undefined,
+  onError: () => undefined,
+});
+const url = (db: string, user = "postgres"): string =>
+  `postgres://${user}:local@127.0.0.1:${port}/${db}`;
+
+let failures = 0;
+function check(name: string, ok: boolean, detail = ""): void {
+  if (!ok) failures++;
+  console.log(`${ok ? "OK   " : "FALLA"} ${name}${detail && !ok ? ` · ${detail}` : ""}`);
+}
+async function open(db: string, user?: string): Promise<pg.Client> {
+  const c = new pg.Client({ connectionString: url(db, user) });
+  c.on("error", () => undefined);
+  await c.connect();
+  return c;
+}
+/** El mensaje de error, o "" si salió bien. Deja la conexión fuera de la transacción fallida. */
+async function run(c: pg.Client, sql: string): Promise<string> {
+  try {
+    await c.query(sql);
+    return "";
+  } catch (e) {
+    await c.query("rollback");
+    return (e as Error).message;
+  }
+}
+
+// Todo lo que define forma y permisos, sin columnas borradas ni el orden interno.
+const OURS = "('public','private','storage','auth','levanta')";
+const CATALOG = `
+  select 'col '||a.attrelid::regclass||'.'||a.attname||' '||format_type(a.atttypid,a.atttypmod)||' '||a.attnotnull||' '||coalesce(pg_get_expr(d.adbin,d.adrelid),'')||' '||coalesce((select string_agg(x::text,',' order by x::text) from unnest(a.attacl) x),'') as x
+    from pg_attribute a join pg_class c on c.oid=a.attrelid left join pg_attrdef d on d.adrelid=c.oid and d.adnum=a.attnum
+    where a.attnum>0 and not a.attisdropped and c.relkind in ('r','v') and c.relnamespace::regnamespace::text in ${OURS}
+  union all select 'rel '||oid::regclass||' '||relrowsecurity||' '||coalesce((select string_agg(x::text,',' order by x::text) from unnest(relacl) x),'') from pg_class where relkind in ('r','v','i') and relnamespace::regnamespace::text in ${OURS}
+  union all select 'con '||conrelid::regclass||' '||conname||' '||pg_get_constraintdef(oid) from pg_constraint where conrelid<>0 and connamespace::regnamespace::text in ${OURS}
+  union all select 'pol '||schemaname||'.'||tablename||' '||policyname||' '||roles::text||' '||cmd||' '||coalesce(qual,'')||' '||coalesce(with_check,'') from pg_policies
+  union all select 'fun '||oid::regprocedure||' '||md5(pg_get_functiondef(oid))||' '||coalesce(proacl::text,'') from pg_proc where pronamespace::regnamespace::text in ${OURS}
+  union all select 'trg '||tgrelid::regclass||' '||pg_get_triggerdef(oid) from pg_trigger where not tgisinternal
+  union all select 'bkt '||id||' '||public||' '||coalesce(file_size_limit::text,'-')||' '||coalesce(allowed_mime_types::text,'-') from storage.buckets
+  union all select 'nsp '||nspname||' '||coalesce(nspacl::text,'') from pg_namespace where nspname in ${OURS}
+  union all select 'mig '||version||' '||name from supabase_migrations.schema_migrations
+  order by 1`;
+const catalog = async (c: pg.Client): Promise<string[]> =>
+  (await c.query<{ x: string }>(CATALOG)).rows.map((r) => r.x);
+const data = async (c: pg.Client): Promise<string> =>
+  (
+    await c.query<{ h: string }>(`select md5(string_agg(t, '|' order by t)) h from (
+      select p::text t from public.project p union all select r::text from public.revision r
+      union all select m::text from public.membership m union all select u::text from auth.users u
+      union all select o::text from storage.objects o) q`)
+  ).rows[0]!.h;
+const diff = (a: string[], b: string[]): string =>
+  [...a.filter((x) => !b.includes(x)), ...b.filter((x) => !a.includes(x))].join(" ; ");
+
+const dropBucket = async (db: string): Promise<void> => {
+  const admin = await open(db, "supabase_admin");
+  await admin.query("delete from storage.buckets where id = 'levanta'");
+  await admin.end();
+};
+
+async function applyAndUndo(db: string): Promise<string[]> {
+  const c = await open(db);
+  const [before, rows] = [await catalog(c), await data(c)];
+  const applied = await run(c, applySql);
+  check("el paquete se aplica entero", applied === "", applied);
+  const after = await catalog(c);
+  check("los planos, personas y archivos quedan iguales", (await data(c)) === rows);
+  const lost = before.filter((x) => !after.includes(x));
+  console.log(`      lo que ya existía y cambió:\n        ${lost.join("\n        ")}`);
+  const again = await run(c, applySql);
+  check("pegarlo dos veces no hace nada", again.includes("ya esté aplicado"), again);
+  check("  y la base sigue igual", diff(after, await catalog(c)) === "");
+
+  const withBucket = await run(c, undoSql);
+  check("deshacer pide borrar antes el bucket", withBucket.includes("bucket"), withBucket);
+  await dropBucket(db);
+  await c.query(
+    "insert into levanta.survey (id, org_id, name) select gen_random_uuid(), id, 'p' from public.org limit 1",
+  );
+  const withData = await run(c, undoSql);
+  check("deshacer se niega si hay datos nuevos", withData.includes("se perderían"), withData);
+  const undone = await run(c, undoSql.replace("discard = 'no'", "discard = 'si'"));
+  check("deshacer funciona", undone === "", undone);
+  const back = diff(before, await catalog(c));
+  check("al deshacer queda exactamente como antes", back === "" && (await data(c)) === rows, back);
+  await c.end();
+  return after;
+}
+
+async function interrupted(db: string): Promise<void> {
+  const [c, busy] = [await open(db), await open(db)];
+  const before = await catalog(c);
+  await busy.query("begin; lock table public.revision in access share mode");
+  await busy.query("lock table public.source_allowlist in access share mode");
+  const e = await run(c, applySql);
+  await busy.query("rollback");
+  check("con la app ocupada falla a los 5 s", e.includes("lock timeout"), e);
+  check("  y no deja nada a medias", diff(before, await catalog(c)) === "");
+  await c.query("delete from supabase_migrations.schema_migrations where version = $1", [
+    LAST_APPLIED,
+  ]);
+  const other = await run(c, applySql);
+  check("en una base distinta se niega", other.includes("no está como se esperaba"), other);
+  await Promise.all([c.end(), busy.end()]);
+}
+
+function supabase(args: string[]): Promise<{ ok: boolean; out: string }> {
+  const env = { ...process.env, SUPABASE_ACCESS_TOKEN: "" };
+  return new Promise((resolve) => {
+    execFile("supabase", args, { timeout: 40_000, env }, (e, out, err) =>
+      resolve({ ok: !e, out: `${out}${err}`.replace(/\s+/g, " ").slice(0, 300) }),
+    );
+  });
+}
+/** Lo mismo por el CLI, y que después del paquete el CLI no encuentre nada pendiente. */
+async function cli(byCli: string, byPackage: string): Promise<string[]> {
+  const dir = join(work, "project");
+  await mkdir(join(dir, "supabase"), { recursive: true });
+  await cp(MIGRATIONS, join(dir, "supabase", "migrations"), { recursive: true });
+  await writeFile(
+    join(dir, "supabase", "config.toml"),
+    'project_id = "x"\n[db]\nmajor_version = 17\n',
+  );
+  const push = (db: string, ...extra: string[]): ReturnType<typeof supabase> =>
+    supabase([
+      "db",
+      "push",
+      `--remote=${url(db)}?sslmode=disable`,
+      "--workdir",
+      dir,
+      "--skip-vault",
+      "--yes",
+      ...extra,
+    ]);
+  const p = await open(byPackage);
+  await run(p, applySql);
+  await p.end();
+  const [pushed, dry] = await Promise.all([push(byCli), push(byPackage, "--dry-run")]);
+  check("el CLI también las aplica", pushed.ok, pushed.out);
+  check(
+    "después del paquete, el CLI no ve nada pendiente",
+    dry.ok && dry.out.includes('"upToDate":true'),
+    dry.out,
+  );
+  const c = await open(byCli);
+  const result = await catalog(c);
+  await c.end();
+  return result;
+}
+
+try {
+  check("aplicar.sql está al día con las migraciones", applySql === (await buildPackage()));
+  await server.initialise();
+  await server.start();
+  const root = await open("postgres", "supabase_admin");
+  await root.query(
+    "create role postgres login password 'local' nosuperuser createdb createrole bypassrls",
+  );
+  await root.query("create database base owner postgres");
+  await root.end();
+  const admin = await open("base", "supabase_admin");
+  await admin.query(
+    await readFile(join(SUPABASE_DIR, "tests", "fixtures", "supabase-stub.sql"), "utf8"),
+  );
+  // En la nube, supautils deja que postgres cree políticas en storage.objects; aquí, porque es el dueño.
+  // El borrado directo de buckets está bloqueado, igual que en la nube.
+  await admin.query(`
+    alter table storage.objects owner to postgres;
+    grant usage, create on schema auth, storage to postgres;
+    grant all on all tables in schema auth, storage to postgres;
+    grant anon, authenticated, service_role to postgres;
+    alter schema public owner to postgres;
+    create function storage.protect_delete() returns trigger language plpgsql as $$
+    begin
+      if current_user = 'postgres' then raise exception 'Direct deletion from storage tables is not allowed'; end if;
+      return null;
+    end $$;
+    create trigger protect_buckets_delete before delete on storage.buckets
+      for each statement execute function storage.protect_delete();`);
+  await admin.end();
+
+  const base = await open("base");
+  await base.query(`create schema supabase_migrations;
+    create table supabase_migrations.schema_migrations (version text primary key, statements text[], name text)`);
+  for (const f of files.filter((n) => n.slice(0, 14) <= LAST_APPLIED)) {
+    await base.query(await readFile(join(MIGRATIONS, f), "utf8"));
+    await base.query(
+      "insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)",
+      [f.slice(0, 14), f.slice(15, -4)],
+    );
+  }
+  await base.query(`
+    insert into auth.users (id, email) select gen_random_uuid(), g||'@test.invalid' from generate_series(1, 3) g;
+    insert into public.org (name) values ('A'), ('B');
+    insert into public.membership (org_id, user_id, role) select (select id from public.org where name = 'A'), id, 'architect' from auth.users;
+    insert into public.project (org_id, name) select id, 'Plano '||g from public.org, generate_series(1, 28) g where org.name = 'B';
+    insert into public.revision (org_id, project_id, kind, seq, doc) select org_id, id, 'plan', s, '{}' from public.project, generate_series(1, 3) s limit 75;
+    insert into storage.objects (bucket_id, name) select 'sources', id||'/'||g||'.jpg' from public.org, generate_series(1, 27) g where org.name = 'B';`);
+  await base.end();
+  const root2 = await open("postgres", "supabase_admin");
+  for (const n of ["a", "b", "c", "d"])
+    await root2.query(`create database ${n} template base owner postgres`);
+  await root2.end();
+
+  const [byPackage, , byCli] = await Promise.all([
+    applyAndUndo("a"),
+    interrupted("b"),
+    process.argv.includes("--cli") ? cli("c", "d") : undefined,
+  ]);
+  if (byCli)
+    check(
+      "el paquete y el CLI dejan la misma base",
+      diff(byPackage, byCli) === "",
+      diff(byPackage, byCli),
+    );
+} finally {
+  await server.stop();
+  await rm(work, { recursive: true, force: true });
+}
+console.log(failures ? `${failures} comprobaciones fallaron` : "Todo en orden");
+process.exitCode = failures ? 1 : 0;

@@ -1,8 +1,9 @@
 import type { Dimension, Ref } from "@arquiagent/ops-schema";
 import { Dimension as DimensionSchema } from "@arquiagent/ops-schema";
 
+import { placeEquipment, settleAttachments } from "./attach.ts";
 import type { Doc } from "./doc.ts";
-import { takeId, hasId } from "./doc.ts";
+import { hasId, removeEntity, takeId } from "./doc.ts";
 import { fail } from "./errors.ts";
 import type { Point } from "./geometry.ts";
 import { add, dist, EPS, scale, sub, unit } from "./geometry.ts";
@@ -97,7 +98,9 @@ function moveRef(ctx: Ctx, ref: Ref, target: Point): void {
       moveEndpoint(ctx, ref.wall_id, ref.end, target);
       return;
     case "equipment":
-      requireEquipment(ctx.doc, ref.equipment_id).position = { x: target.x, y: target.y };
+      // Primero lo que ya se movió con sus muros; después, este equipo y lo que va apoyado en él.
+      settleAttachments(ctx);
+      placeEquipment(ctx, requireEquipment(ctx.doc, ref.equipment_id), target);
       return;
     default:
       throw fail(
@@ -109,7 +112,7 @@ function moveRef(ctx: Ctx, ref: Ref, target: Point): void {
 
 export function dimensionDelete(ctx: Ctx, id: string): void {
   requireDimension(ctx.doc, id);
-  delete ctx.doc.dimensions[id];
+  removeEntity(ctx.doc, "dimensions", id);
 }
 
 export function requireDimension(doc: Doc, id: string): Dimension {

@@ -22,7 +22,17 @@ export interface PlanError {
   opIndex?: number;
 }
 
-export type Result<T> = { ok: true; value: T } | { ok: false; error: PlanError };
+/** Algo que la persona debe saber de un cambio que sí se aplicó. */
+export interface PlanNotice {
+  /** La pieza ya no puede seguir a su muro: se soltó y quedó donde estaba. */
+  code: "DETACHED";
+  message: string;
+  ids: string[];
+}
+
+/** `notices` solo viene cuando hay algo que avisar. */
+export type Result<T> =
+  { ok: true; value: T; notices?: PlanNotice[] } | { ok: false; error: PlanError };
 
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 

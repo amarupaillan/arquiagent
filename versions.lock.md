@@ -171,13 +171,15 @@ Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`.
 | zod | 4.6.7 | `apps/web` (dependencies) | Misma versión que W10; ahora también la usa la web para validar las peticiones. |
 | Deepgram (API REST `api.deepgram.com/v1/listen`) | modelo `nova-3` | `packages/ai-adapter/src/voice/deepgram.ts` | Sin SDK: llamada HTTP directa. Modelo por verificar con soporte de español. |
 
-Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en https://platform.claude.com/docs/en/about-claude/pricing:
+Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 (los 5.6, el 2026-12-22) en https://platform.claude.com/docs/en/about-claude/pricing:
 
 | Modelo | Entrada | Salida |
 |---|---|---|
 | claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
 | claude-sonnet-5-5 | 2,00 | 10,00 |
 | claude-opus-5-5 | 4,00 | 20,00 |
+| claude-opus-5-6 | 4,00 | 20,00 |
+| claude-sonnet-5-6 | 2,00 | 10,00 |
 
 ## Spike S4 (W04): Sculta y visor three.js
 

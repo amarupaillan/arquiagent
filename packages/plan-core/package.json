@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./labels": "./src/labels.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -19,6 +20,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@arquiagent/ops-schema": "workspace:*"
+    "@arquiagent/ops-schema": "workspace:*",
+    "@arquiagent/plan-contract": "workspace:*"
   }
 }

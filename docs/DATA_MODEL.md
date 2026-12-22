@@ -119,6 +119,21 @@ create table learned_note (
   created_at timestamptz not null default now()
 );
 
+-- Qué se le pidió a la IA, qué entendió y cómo terminó. Contrato: packages/plan-contract/src/corrections.ts.
+-- Vence al año. Columnas completas en supabase/migrations/20261222130000_correction.sql.
+create table correction (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references org on delete cascade,
+  project_id uuid not null references project on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  app text not null default 'arquiagent',
+  at timestamptz not null default now(),
+  surface text not null,                      -- 'sketch' | 'plan' | 'section' | 'scene' | 'texture' | 'render'
+  asked jsonb not null, context jsonb not null, agent jsonb not null,
+  cost jsonb,                                 -- oculto para authenticated
+  outcome text not null default 'pending', wrong text, final jsonb
+);
+
 -- ── Catálogo y assets ───────────────────────────────────────
 create table asset (
   id uuid primary key default gen_random_uuid(),

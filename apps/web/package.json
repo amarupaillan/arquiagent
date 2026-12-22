@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "demo": "ARQUIAGENT_DEMO=1 next dev -H 127.0.0.1 -p 3461",
+    "demo:seed": "ARQUIAGENT_DEMO=1 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON lib/demo/seed-cli.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -14,7 +16,10 @@
   "dependencies": {
     "@arquiagent/ai-adapter": "workspace:*",
     "@arquiagent/ops-schema": "workspace:*",
+    "@arquiagent/plan-contract": "workspace:*",
     "@arquiagent/plan-core": "workspace:*",
+    "@arquiagent/scene-core": "workspace:*",
+    "@arquiagent/scene-view": "workspace:*",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
     "class-variance-authority": "0.7.1",

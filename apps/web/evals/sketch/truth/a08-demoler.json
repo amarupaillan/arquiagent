@@ -1,0 +1,138 @@
+{
+  "id": "a08-demoler",
+  "half": "tune",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 6575,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 6575,
+        "y": -75
+      },
+      "b": {
+        "x": 6575,
+        "y": 4075
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 4075
+      },
+      "b": {
+        "x": 6575,
+        "y": 4075
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 4075
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w3",
+      "offset": 4575,
+      "width": 900,
+      "type": "door",
+      "swing": "right",
+      "hinge": "start"
+    },
+    {
+      "op": "opening.add",
+      "id": "v1",
+      "wall_id": "w1",
+      "offset": 875,
+      "width": 1200,
+      "type": "window"
+    },
+    {
+      "op": "wall.add",
+      "id": "w5",
+      "a": {
+        "x": 3050,
+        "y": -75
+      },
+      "b": {
+        "x": 3050,
+        "y": 4075
+      },
+      "thickness": 100,
+      "kind": "demolish"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "80",
+      "mm": 800,
+      "state": "clear"
+    },
+    {
+      "text": "120",
+      "mm": 1200,
+      "state": "clear"
+    },
+    {
+      "text": "6,50",
+      "mm": 6500,
+      "state": "clear"
+    },
+    {
+      "text": "4,00",
+      "mm": 4000,
+      "state": "clear"
+    },
+    {
+      "text": "3,00",
+      "mm": 3000,
+      "state": "clear"
+    },
+    {
+      "text": "4,50",
+      "mm": 4500,
+      "state": "clear"
+    },
+    {
+      "text": "90",
+      "mm": 900,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": []
+}

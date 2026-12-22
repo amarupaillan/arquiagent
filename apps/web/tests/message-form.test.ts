@@ -28,6 +28,7 @@ describe("lo que manda la pantalla", () => {
         photo: new Uint8Array(JPEG),
         seen: null,
         plan: null,
+        answers: null,
       },
     });
   });
@@ -40,6 +41,15 @@ describe("lo que manda la pantalla", () => {
       ok: false,
       message: "Ese plano no existe.",
     });
+  });
+
+  it("acepta a qué propuesta responde, solo si es un id", async () => {
+    const answers = "00000000-0000-4000-8000-000000000002";
+    expect(await readMessageForm(form({ said: "Derecha", answers }))).toMatchObject({
+      ok: true,
+      value: { answers },
+    });
+    expect((await readMessageForm(form({ said: "Derecha", answers: "otra" }))).ok).toBe(false);
   });
 
   it("acepta solo texto o solo foto, pero no nada", async () => {

@@ -44,6 +44,44 @@ describe("pedidos de la pantalla", () => {
     });
   });
 
+  it("si el servidor no contesta nunca, avisa en vez de quedarse esperando", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        (_path: string, init: RequestInit) =>
+          new Promise((_, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new Error("abort")));
+          }),
+      );
+      const reply = ask("/api/planos/1/decidir", { method: "POST", body: "{}" });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await reply).toMatchObject({
+        ok: false,
+        message: expect.stringContaining("Revise el wifi"),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("subir una foto puede demorar lo que necesite", async () => {
+    const signals: unknown[] = [];
+    vi.stubGlobal("fetch", async (_path: string, init: RequestInit) => {
+      signals.push(init.signal);
+      return Response.json({});
+    });
+    const form = new FormData();
+    form.set("photo", new Blob(["x"]), "croquis.jpg");
+    await ask("/api/planos", { method: "POST", body: form });
+    expect(signals).toEqual([undefined]);
+  });
+
+  it("una respuesta que llega cortada no cuenta como guardada", async () => {
+    answerWith(() => new Response('{"kind":"propo'));
+    expect(await ask("/api/planos/1/cambio")).toMatchObject({ ok: false });
+  });
+
   it("cada mensaje lleva lo que había en pantalla", () => {
     expect(messageForm({ said: "corre la puerta", photo: null, seen: "v1|p1" }).get("seen")).toBe(
       "v1|p1",

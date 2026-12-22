@@ -7,11 +7,36 @@ import { MinusIcon, PlusIcon } from "./icons";
 const MAX_ZOOM = 6;
 const clamp = (value: number): number => Math.min(MAX_ZOOM, Math.max(1, value));
 
-/** Marco que se agranda con dos dedos, con los botones o con Ctrl y la rueda. Se recorre arrastrando. */
-export function ZoomPane({ label, children }: { label: string; children: ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null);
+export interface Zoom {
+  /** Se pone como `ref` del marco: el gesto y la medida se conectan cuando el marco aparece. */
+  frame: (node: HTMLDivElement | null) => void;
+  zoom: number;
+  /** Tamaño visible del marco, en px: sirve para que la letra del plano nunca quede chica. */
+  size: { width: number; height: number };
+  /** Cuánto se ha recorrido el marco, px. */
+  scroll: { left: number; top: number };
+  /** Recorre el marco, como arrastrar el papel. */
+  pan: (dx: number, dy: number) => void;
+  zoomTo: (next: number, at?: { x: number; y: number }) => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+}
+
+/**
+ * Estado del zoom de un marco. Los botones viven fuera del dibujo (en la barra de la lámina), así
+ * nunca tapan una cota; aquí queda el gesto de dos dedos y Ctrl con la rueda.
+ */
+export function useZoom(): Zoom {
+  const frame = useRef<HTMLDivElement | null>(null);
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const attach = useCallback((node: HTMLDivElement | null) => {
+    frame.current = node;
+    setElement(node);
+  }, []);
   const focus = useRef<{ x: number; y: number; rx: number; ry: number } | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [scroll, setScroll] = useState({ left: 0, top: 0 });
   const current = useRef(1);
 
   const zoomTo = useCallback((next: number, at?: { x: number; y: number }) => {
@@ -40,8 +65,14 @@ export function ZoomPane({ label, children }: { label: string; children: ReactNo
   }, [zoom]);
 
   useEffect(() => {
-    const box = frame.current;
+    const box = element;
     if (!box) return;
+    const observer = new ResizeObserver(() => {
+      setSize({ width: box.clientWidth, height: box.clientHeight });
+    });
+    observer.observe(box);
+    const scrolled = (): void => setScroll({ left: box.scrollLeft, top: box.scrollTop });
+    box.addEventListener("scroll", scrolled, { passive: true });
     let pinch: { distance: number; zoom: number } | null = null;
     const spread = (touches: TouchList): { distance: number; x: number; y: number } | null => {
       const [a, b] = [touches[0], touches[1]];
@@ -74,42 +105,78 @@ export function ZoomPane({ label, children }: { label: string; children: ReactNo
     box.addEventListener("touchmove", move, { passive: false });
     box.addEventListener("wheel", wheel, { passive: false });
     return () => {
+      observer.disconnect();
+      box.removeEventListener("scroll", scrolled);
       box.removeEventListener("touchstart", start);
       box.removeEventListener("touchmove", move);
       box.removeEventListener("wheel", wheel);
     };
-  }, [zoomTo]);
+  }, [element, zoomTo]);
 
+  const pan = useCallback((dx: number, dy: number) => frame.current?.scrollBy(dx, dy), []);
+
+  return {
+    frame: attach,
+    zoom,
+    size,
+    scroll,
+    pan,
+    zoomTo,
+    zoomIn: () => zoomTo(current.current * 1.5),
+    zoomOut: () => zoomTo(current.current / 1.5),
+  };
+}
+
+/** Marco que se agranda con dos dedos o con Ctrl y la rueda. Se recorre arrastrando. */
+export function ZoomPane({
+  label,
+  attach,
+  zoom,
+  focusable = true,
+  children,
+}: {
+  label: string;
+  /** false: lo de adentro ya recibe el foco. */
+  focusable?: boolean;
+  /** `frame` de `useZoom`. */
+  attach: (node: HTMLDivElement | null) => void;
+  zoom: number;
+  children: ReactNode;
+}) {
   const size = `${zoom * 100}%`;
   return (
-    <div className="relative h-full min-h-0 w-full min-w-0">
-      <div
-        ref={frame}
-        tabIndex={0}
-        aria-label={label}
-        role="group"
-        className="focus-visible:outline-ring h-full w-full overflow-auto overscroll-contain [touch-action:pan-x_pan-y] focus-visible:outline-2 focus-visible:-outline-offset-2"
-      >
-        <div className="relative" style={{ width: size, height: size }}>
-          {children}
-        </div>
+    <div
+      ref={attach}
+      tabIndex={focusable ? 0 : undefined}
+      aria-label={label}
+      role="group"
+      className="focus-visible:outline-ring h-full min-h-0 w-full min-w-0 overflow-auto overscroll-contain [touch-action:pan-x_pan-y] focus-visible:outline-3 focus-visible:-outline-offset-3"
+    >
+      <div className="relative" style={{ width: size, height: size }}>
+        {children}
       </div>
-      <div className="border-line bg-sheet absolute right-3 bottom-3 flex overflow-hidden rounded-lg border">
-        <ZoomButton
-          label={`Achicar ${label.toLowerCase()}`}
-          disabled={zoom <= 1}
-          onPress={() => zoomTo(current.current / 1.5)}
-        >
-          <MinusIcon />
-        </ZoomButton>
-        <ZoomButton
-          label={`Agrandar ${label.toLowerCase()}`}
-          disabled={zoom >= MAX_ZOOM}
-          onPress={() => zoomTo(current.current * 1.5)}
-        >
-          <PlusIcon />
-        </ZoomButton>
-      </div>
+    </div>
+  );
+}
+
+/** Botones − y + de un marco, para la barra de la lámina. */
+export function ZoomControls({ label, zoom }: { label: string; zoom: Zoom }) {
+  const name = label.toLowerCase();
+  return (
+    <div
+      role="group"
+      aria-label={`Zoom del ${name}`}
+      className="border-input bg-sheet flex shrink-0 items-center overflow-hidden rounded-lg border"
+    >
+      <ZoomButton label={`Achicar ${name}`} disabled={zoom.zoom <= 1} onPress={zoom.zoomOut}>
+        <MinusIcon />
+      </ZoomButton>
+      <span className="text-ink-soft border-line min-w-12 border-x text-center text-sm tabular-nums">
+        {Math.round(zoom.zoom * 100)}%
+      </span>
+      <ZoomButton label={`Agrandar ${name}`} disabled={zoom.zoom >= MAX_ZOOM} onPress={zoom.zoomIn}>
+        <PlusIcon />
+      </ZoomButton>
     </div>
   );
 }
@@ -131,7 +198,7 @@ function ZoomButton({
       aria-label={label}
       disabled={disabled}
       onClick={onPress}
-      className="hover:bg-accent border-line flex size-12 items-center justify-center not-first:border-l disabled:opacity-35"
+      className="hover:bg-paper-deep flex size-12 items-center justify-center disabled:opacity-35"
     >
       {children}
     </button>

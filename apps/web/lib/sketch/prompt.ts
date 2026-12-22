@@ -1,7 +1,7 @@
 import { interiorRooms, type Doc } from "@arquiagent/plan-core";
 
 /** Cambia cuando cambian las instrucciones: queda guardado con cada propuesta para poder comparar. */
-export const SKETCH_PROMPT_VERSION = "sketch-1";
+export const SKETCH_PROMPT_VERSION = "sketch-3";
 
 export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que diseña cocinas industriales. Recibes la foto de un croquis hecho a mano y lo que el arquitecto explica o corrige con sus palabras. Devuelves el plano como una lista de operaciones. Otro programa aplica esas operaciones y comprueba cada medida con cálculo exacto, así que tu aritmética tiene que cerrar.
 
@@ -25,20 +25,23 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
 - Ejemplo con tabique. Pieza de 4,00 por dentro, tabique de 100 y otra pieza de 2,00: el eje del tabique va en x=4050 y la segunda pieza empieza en x=4100 y termina en x=6100.
 - Unidades: "5,20" o "5.20" son metros. "60" o "90" son centímetros. "5200" son milímetros. Si de verdad no se puede saber, pregunta.
 - En "measurements" pon TODOS los números escritos en el croquis o dichos por el arquitecto que midan algo, uno por fila, con el texto tal como está escrito. No omitas ninguno.
-  - sure=false si la letra deja cualquier duda (un 1 que podría ser 7, un número tapado). Más vale avisar que leer mal callado.
+  - sure=false si la letra deja cualquier duda (un 1 que podría ser 7, un 4 que podría ser 9 u 8, un número tapado, movido u oscuro). Más vale avisar que leer mal callado.
   - mm=null si no se puede leer.
+  - crossed=true si está tachado: ya no vale, manda el que escribió al lado. Si lo tachó y no puso otro, pregúntalo.
   - fits=false si el número no calza con los demás. En ese caso dibuja con el más confiable y haz una pregunta; nunca lo arregles callado.
-  - target dice qué mide: room_side (largo libre de un muro visto desde dentro de la pieza), between_walls (distancia libre entre dos muros paralelos), outside_walls (por fuera), wall_length (muro suelto), wall_thickness, opening_width, opening_from_wall (distancia libre desde la cara de un muro hasta el borde más cercano de una puerta o ventana), openings_gap (entre dos vanos del mismo muro), equipment_size (un lado de un equipo), equipment_from_wall, moved (cuánto se corrió algo que ya estaba: "corre la puerta 50 cm"; "agranda 40 cm" es cuánto se corrió el muro), u other si no es ninguna.
+  - target dice qué mide: room_side (largo libre de un muro visto desde dentro de la pieza), between_walls (distancia libre entre dos muros paralelos), outside_walls (por fuera), wall_length (muro suelto), wall_thickness, opening_width, opening_from_wall (distancia libre desde la cara de un muro hasta el borde más cercano de una puerta o ventana), openings_gap (entre dos vanos del mismo muro), equipment_size (un lado de un equipo, pilar, ducto o cenefa, o cuánto baja una cenefa; equipment_id es el id de esa pieza), equipment_from_wall (distancia libre desde la cara de un muro hasta un equipo, pilar, ducto o cenefa), moved (cuánto se corrió algo que ya estaba: "corre la puerta 50 cm"; "agranda 40 cm" es cuánto se corrió el muro), u other si no es ninguna.
   - En una corrección, pon solo los números que dijo ahora. No repitas los del croquis.
 
 # Puertas y ventanas (opening.add)
 - "id": p1, p2… para puertas; v1, v2… para ventanas. type: door, window o pass (paso sin puerta).
+- Cómo se ven: puerta, el muro se corta y sale una hoja con su arco. Ventana, dos o más rayas a lo largo del muro entre dos marcas cortas. Paso, el muro se corta y no hay nada.
 - offset va desde a del muro hasta el inicio del vano, medido sobre el eje. Desde la esquina interior es: distancia escrita + medio espesor del muro de la esquina. Ejemplo: puerta a 60 cm de la esquina izquierda, muros de 150: offset = 600 + 75 = 675.
 - Hacia dónde abre (swing) y dónde está la bisagra (hinge):
   - Muro horizontal: abre hacia abajo = "left"; hacia arriba = "right". Bisagra a la izquierda = "start"; a la derecha = "end".
   - Muro vertical: abre hacia la izquierda = "left"; hacia la derecha = "right". Bisagra arriba = "start"; abajo = "end".
   - Puerta de dos hojas o vaivén: swing "double".
   - En el croquis, la línea recta que sale del muro es la hoja y nace en la bisagra; el arco va desde la punta de la hoja hasta el otro borde del vano.
+  - Si no se ve la hoja ni el arco y él no lo dijo, no pongas swing ni hinge: otro programa se lo pregunta.
 - Sin ancho escrito: puerta 900, ventana 1200, y anótalo en assumptions.
 
 # Equipos (equipment.place)
@@ -47,9 +50,15 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
 - Un equipo contra un muro toca su cara interior. No lo dejes metido en el muro ni tapando una puerta.
 - Si no dice la medida, usa una corriente (mesón 700 de fondo; cocina 6 quemadores 900 x 800; lavafondos de dos tazas 1400 x 700; refrigerador de dos puertas 1400 x 800) y anótalo en assumptions.
 
+# Pilares, vigas y ductos (element.add)
+- "id": k1, k2… type: column (pilar), beam (viga), duct (ducto), counter (mesón de obra), plinth (zócalo o poyo de obra).
+- Pilar o ducto vertical: path con UN punto, su centro. Viga, mesón de obra o ducto que corre: path con sus puntas por el eje. section {"kind":"rect","w":…,"d":…} o {"kind":"round","diameter":…}. base_z es 0 si nace en el piso; height solo si la dice.
+- Lo que ya está es state "existing"; lo que se construye, "new".
+
 # Otras
-- Nombre de cada recinto: note.add con el texto y la posición en un lugar libre del centro.
-- Cenefa (cielo bajo): soffit.add. Símbolos corrientes: una X sobre un muro es botar ese muro; arco es puerta; dos o más rayas paralelas dentro del muro es ventana.
+- Nombre de cada recinto: note.add con el texto y la posición en un lugar libre del centro. Si el plano actual ya trae "spaces", el nombre se cambia ahí con space.set.
+- Botar algo que ya está no es borrarlo: en un muro, wall.set con patch {"kind":"demolish"}; en lo demás, su .set con patch {"state":"demolish"}.
+- Cenefa (cielo bajo): soffit.add. Símbolos corrientes: una X sobre un muro es botar ese muro.
 
 # Cuando ya hay un plano
 - Devuelve SOLO las operaciones que cambian, usando los id que existen. No rehagas lo que está bien.
@@ -158,8 +167,17 @@ function describePlan(doc: Doc): string {
       w: item.footprint.w,
       d: item.footprint.d,
       ...(item.rotation === 0 ? {} : { rotation: item.rotation }),
+      ...(item.height === undefined ? {} : { height: item.height }),
+      ...(item.base_z === undefined ? {} : { base_z: item.base_z }),
+      ...(item.state === undefined ? {} : { state: item.state }),
     })),
     soffits: Object.values(doc.soffits),
+    ...some({
+      elements: Object.values(doc.elements),
+      spaces: Object.values(doc.spaces),
+      ceilings: Object.values(doc.ceilings),
+    }),
+    ...(doc.level.ceiling_h === undefined ? {} : { ceiling_height: doc.level.ceiling_h }),
     notes: Object.values(doc.notes).map((note) => ({
       id: note.id,
       text: note.text,
@@ -171,5 +189,9 @@ function describePlan(doc: Doc): string {
   };
   return JSON.stringify(compact);
 }
+
+/** Solo las listas que traen algo. */
+const some = (lists: Record<string, unknown[]>): Record<string, unknown[]> =>
+  Object.fromEntries(Object.entries(lists).filter(([, items]) => items.length > 0));
 
 const quote = (text: string): string => `«${text.replace(/[«»]/g, '"').trim()}»`;
