@@ -1,19 +1,23 @@
 import type { Metadata } from "next";
 
+import { ConfirmButton } from "../../../../components/menu/action-buttons";
+import { MenuIcon } from "../../../../components/menu/icons";
 import { LinkButton, PageHead } from "../../../../components/menu/parts";
 import { PlanTile } from "../../../../components/menu/plan-tile";
 import { PlanFilter } from "../../../../components/plan/plan-filter";
-import { CAN_DRAW } from "../../../../lib/auth/roles";
+import { CAN_DRAW, CAN_TRASH } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
 import { factsOf } from "../../../../lib/plans/facts";
 import { byLastChange } from "../../../../lib/plans/home";
 import { myPlans } from "../../../../lib/plans/mine";
+import { trashPlan } from "../../papelera/actions";
 
 export const metadata: Metadata = { title: "Mis planos" };
 
 export default async function PlansPage() {
   const member = await requireMember();
   const canDraw = CAN_DRAW.includes(member.role);
+  const canTrash = CAN_TRASH.includes(member.role);
   const plans = byLastChange(await myPlans());
   const now = new Date();
   return (
@@ -47,7 +51,23 @@ export default async function PlansPage() {
           items={plans.map((plan) => ({
             id: plan.id,
             text: [plan.name, ...factsOf(plan).rooms, plan.lastSaid ?? ""].join(" "),
-            card: <PlanTile plan={plan} now={now} />,
+            card: canTrash ? (
+              <div className="relative h-full">
+                <PlanTile plan={plan} now={now} />
+                <ConfirmButton
+                  action={trashPlan.bind(null, plan.id)}
+                  label={`Mandar a la papelera: ${plan.name}`}
+                  title={`¿Mandar «${plan.name}» a la papelera?`}
+                  text="Sale de sus planos y se puede recuperar cuando quiera. No se borra nada."
+                  confirm="Mandar a la papelera"
+                  className="text-ink-soft hover:text-ink absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-lg bg-white/75 hover:bg-white"
+                >
+                  <MenuIcon name="trash" />
+                </ConfirmButton>
+              </div>
+            ) : (
+              <PlanTile plan={plan} now={now} />
+            ),
           }))}
         />
       )}

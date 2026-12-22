@@ -25,10 +25,11 @@ export default async function BackgroundPage({ params }: Props) {
   const supabase = await createServerSupabase();
   const { data: project } = await supabase
     .from("project")
-    .select("id, name")
+    .select("id, name, trashed_at")
     .eq("id", id)
     .maybeSingle();
   if (!project) notFound();
+  if (project.trashed_at) redirect("/papelera");
 
   return (
     <Card className="max-w-xl">

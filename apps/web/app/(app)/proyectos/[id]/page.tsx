@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { Button } from "../../../../components/ui/button";
 import {
@@ -24,10 +24,11 @@ export default async function ProjectPage({ params }: Props) {
   const supabase = await createServerSupabase();
   const { data: project } = await supabase
     .from("project")
-    .select("id, name, client_name, address, phase, settings")
+    .select("id, name, client_name, address, phase, settings, trashed_at")
     .eq("id", id)
     .maybeSingle();
   if (!project) notFound();
+  if (project.trashed_at) redirect("/papelera");
 
   const settings = readProjectSettings(project.settings);
   const canEdit = CAN_EDIT_BACKGROUND.includes(member.role);

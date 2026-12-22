@@ -4,6 +4,7 @@ import { CAN_DRAW } from "../../../../../lib/auth/roles";
 import { getAccess } from "../../../../../lib/auth/session";
 import { explain } from "../../../../../lib/plans/api";
 import { docOrEmpty } from "../../../../../lib/plans/doc";
+import { inTrash } from "../../../../../lib/plans/errors";
 import { noticePage } from "../../../../../lib/plans/notice";
 import {
   renderSheet,
@@ -35,7 +36,7 @@ export async function GET(
   const db = await createServerSupabase();
   const [org, project, revision] = await Promise.all([
     db.from("org").select("name").eq("id", member.orgId).maybeSingle(),
-    db.from("project").select("name").eq("id", id).maybeSingle(),
+    db.from("project").select("name, trashed_at").eq("id", id).maybeSingle(),
     db
       .from("revision")
       .select("seq, doc, created_at")
@@ -45,6 +46,10 @@ export async function GET(
       .maybeSingle(),
   ]);
   if (!project.data || !revision.data) return missing();
+  if (project.data.trashed_at) {
+    const { status, message } = inTrash();
+    return noticePage(status, message);
+  }
   let doc;
   try {
     doc = docOrEmpty(revision.data.doc);

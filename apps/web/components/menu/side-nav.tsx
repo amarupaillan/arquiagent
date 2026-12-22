@@ -22,12 +22,21 @@ interface SideNavProps {
   who: string;
 }
 
-const SOON: Array<[MenuIconName, string]> = [
-  ["scan", "Levantamientos"],
-  ["box", "Librería"],
-  ["image", "Renders"],
-  ["send", "Entregas"],
-  ["trash", "Papelera"],
+/** Todas las secciones, en orden. `draws`: solo para quien puede dibujar, porque la página lo exige. */
+const SECTIONS: ReadonlyArray<{
+  href: string;
+  icon: MenuIconName;
+  text: string;
+  draws?: boolean;
+}> = [
+  { href: "/inicio", icon: "home", text: "Inicio" },
+  { href: "/planos", icon: "folder", text: "Mis planos" },
+  { href: "/levantamientos", icon: "scan", text: "Levantamientos" },
+  { href: "/libreria", icon: "box", text: "Librería" },
+  { href: "/renders", icon: "image", text: "Renders", draws: true },
+  { href: "/entregas", icon: "send", text: "Entregas" },
+  { href: "/papelera", icon: "trash", text: "Papelera" },
+  { href: "/aprendido", icon: "bulb", text: "Lo que aprendí" },
 ];
 
 /** Menú lateral. En el teléfono queda detrás de un botón; en el iPad y el computador, siempre a la vista. */
@@ -60,19 +69,23 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
     };
   }, [open]);
 
-  const item = (href: string, icon: MenuIconName, text: string, active: boolean) => (
-    <Link
-      href={href}
-      onClick={() => setOpen(false)}
-      aria-current={active ? "page" : undefined}
-      className={`flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 font-medium ${
-        active ? "bg-sheet text-ink shadow-card" : "text-ink-soft hover:bg-ink/5 hover:text-ink"
-      }`}
-    >
-      <MenuIcon name={icon} />
-      {text}
-    </Link>
-  );
+  const item = (href: string, icon: MenuIconName, text: string) => {
+    const active = path === href || path.startsWith(`${href}/`);
+    return (
+      <Link
+        key={href}
+        href={href}
+        onClick={() => setOpen(false)}
+        aria-current={active ? "page" : undefined}
+        className={`flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 font-medium ${
+          active ? "bg-sheet text-ink shadow-card" : "text-ink-soft hover:bg-ink/5 hover:text-ink"
+        }`}
+      >
+        <MenuIcon name={icon} />
+        {text}
+      </Link>
+    );
+  };
 
   return (
     <>
@@ -124,9 +137,9 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
             </button>
           ) : null}
         </div>
-        {item("/inicio", "home", "Inicio", path === "/inicio")}
-        {item("/planos", "folder", "Mis planos", path.startsWith("/planos"))}
-        {item("/aprendido", "bulb", "Lo que aprendí", path === "/aprendido")}
+        {SECTIONS.filter((section) => canDraw || !section.draws).map((section) =>
+          item(section.href, section.icon, section.text),
+        )}
 
         {plans.length > 0 || canDraw ? (
           <Caption
@@ -159,18 +172,6 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
             <span className="truncate">{plan.name}</span>
           </Link>
         ))}
-
-        <Caption text="Próximamente" />
-        <ul aria-label="Próximamente">
-          {SOON.map(([icon, text]) => (
-            <li key={text} className="text-ink-soft flex min-h-9 items-center gap-2.5 px-2.5">
-              <span className="opacity-60">
-                <MenuIcon name={icon} />
-              </span>
-              {text}
-            </li>
-          ))}
-        </ul>
 
         <form
           action="/auth/salir"

@@ -83,10 +83,12 @@ async function loadProjectSettings(projectId: string) {
   const supabase = await createServerSupabase();
   const { data: project } = await supabase
     .from("project")
-    .select("id, org_id, settings")
+    .select("id, org_id, settings, trashed_at")
     .eq("id", projectId)
     .maybeSingle();
   if (!project) notFound();
+  // En la papelera no se cambia: ahí mismo se recupera (D57).
+  if (project.trashed_at) redirect("/papelera");
   return { supabase, project, settings: readProjectSettings(project.settings) };
 }
 

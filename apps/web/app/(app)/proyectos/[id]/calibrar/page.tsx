@@ -24,10 +24,11 @@ export default async function CalibratePage({ params }: Props) {
   const supabase = await createServerSupabase();
   const { data: project } = await supabase
     .from("project")
-    .select("id, name, settings")
+    .select("id, name, settings, trashed_at")
     .eq("id", id)
     .maybeSingle();
   if (!project) notFound();
+  if (project.trashed_at) redirect("/papelera");
 
   const settings = readProjectSettings(project.settings);
   if (!settings.background) redirect(`/proyectos/${id}/fondo`);

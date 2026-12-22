@@ -17,6 +17,8 @@ export const planPort: AuthPort = {
       .select("id")
       .eq("id", projectId)
       .eq("org_id", member.orgId)
+      // Sobre un plano en la papelera no se gasta.
+      .is("trashed_at", null)
       .maybeSingle();
     // `gate` convierte esto en 503: sin respuesta de la base no se sabe si el plano es suyo.
     if (error) throw new Error("project_unavailable");

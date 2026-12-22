@@ -10,6 +10,7 @@ const ORG = "1904b9bd-19f0-48ac-a0df-1453d996d49e";
 interface FakeOptions {
   user?: boolean;
   project?: boolean;
+  trashed?: boolean;
   revision?: boolean;
   insertError?: { code: string } | null;
 }
@@ -33,7 +34,12 @@ function fakeDb(options: FakeOptions = {}) {
           : { data: { user: { id: "op-1" } }, error: null },
     },
     from(table: string) {
-      if (table === "project") return single(options.project === false ? null : { org_id: ORG });
+      if (table === "project")
+        return single(
+          options.project === false
+            ? null
+            : { org_id: ORG, trashed_at: options.trashed ? "2026-12-22T00:00:00Z" : null },
+        );
       if (table === "revision") return single(options.revision === false ? null : { id: REVISION });
       return {
         insert(row: Record<string, unknown>) {
@@ -64,6 +70,12 @@ function run(options: FakeOptions & { authorization?: string | null; body?: unkn
 }
 
 describe("handleExport", () => {
+  it("does not queue anything for a project in the trash", async () => {
+    const { result, inserted } = run({ trashed: true });
+    expect((await result).status).toBe(409);
+    expect(inserted).toEqual([]);
+  });
+
   it("queues a DXF export with the operator's org and the idempotency key", async () => {
     const { result, inserted } = run();
     const response = await result;
