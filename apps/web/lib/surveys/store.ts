@@ -13,7 +13,13 @@ export interface Survey {
   /** Día en que se midió, o en que llegó. */
   measuredAt: string;
   /** Lo último que se subió. null: la pieza existe, pero todavía no llega nada medido. */
-  latest: { id: string; seq: number; result: SurveyResult | null } | null;
+  latest: {
+    id: string;
+    seq: number;
+    /** null: no llegó, o no se entiende (`sent`). */
+    result: SurveyResult | null;
+    sent: boolean;
+  } | null;
   /** Los planos que salieron de esta pieza, del más nuevo al más antiguo. */
   plans: Array<{ planId: string; versionId: string; seq: number }>;
 }
@@ -91,6 +97,7 @@ export async function listSurveys(db: Db, orgId: string, only?: string): Promise
               seq: version.seq,
               // Una forma más nueva de guardar lo medido no se adivina.
               result: version.schema_version === 1 ? readResult(version.result) : null,
+              sent: version.result !== null,
             }
           : null,
         plans: linkRows.flatMap((link) =>

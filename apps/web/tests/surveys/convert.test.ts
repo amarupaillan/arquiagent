@@ -117,22 +117,55 @@ describe("de lo medido al plano", () => {
     expect(left[0]).toContain("ventana del muro 1");
   });
 
-  it("un pilar más angosto que el muro no se convierte a medias: avisa", () => {
-    const pilar: SurveyResult = {
+  it.each([100, 150, 200, 350])("un tabique de %i mm que entra conserva su ancho", (front) => {
+    const right = 2000 + front;
+    const tabique: SurveyResult = {
+      ...box(4000, 3000),
+      espesor: { mm: 200, con: "laser" },
+      puntos: [
+        [0, 0],
+        [0, 3000],
+        [2000, 3000],
+        [2000, 2000],
+        [right, 2000],
+        [right, 3000],
+        [4000, 3000],
+        [4000, 0],
+      ],
+      muros: [3000, 2000, 1000, front, 1000, 4000 - right, 3000, 4000].map((mm) => ({ mm })),
+    };
+    const { doc, left } = made(tabique);
+    expect(left).toEqual([]);
+    expect(interiorRooms(doc)[0]?.area_m2).toBeCloseTo(12 - front / 1000, 5);
+    expect(doc.walls.w3?.thickness).toBe(front / 2);
+    expect(doc.walls.w1?.thickness).toBe(200);
+  });
+
+  it("una puerta casi pegada a una esquina que entra queda fuera, con su razón", () => {
+    const result = ele();
+    const [, puerta] = result.vanos;
+    if (!puerta) throw new Error("sin puerta");
+    result.vanos = [{ ...puerta, muro: 2, desde: { mm: 550 }, ancho: { mm: 900 } }];
+    expect(made(result).left).toEqual([expect.stringContaining("esquina que entra")]);
+  });
+
+  it("si el plano no puede devolver las medidas, no se hace", () => {
+    // Dos caras a 5 mm: no hay muro que quepa entre ellas.
+    const rendija: SurveyResult = {
       ...box(4000, 3000),
       puntos: [
         [0, 0],
         [0, 3000],
         [2000, 3000],
         [2000, 2000],
-        [2100, 2000],
-        [2100, 3000],
+        [2005, 2000],
+        [2005, 3000],
         [4000, 3000],
         [4000, 0],
       ],
-      muros: [3000, 2000, 1000, 100, 1000, 1900, 3000, 4000].map((mm) => ({ mm })),
+      muros: Array.from({ length: 8 }, () => ({ mm: 1000 })),
     };
-    expect(planFromSurvey(pilar, "Cocina", REF).ok).toBe(false);
+    expect(planFromSurvey(rendija, "Cocina", REF).ok).toBe(false);
   });
 });
 

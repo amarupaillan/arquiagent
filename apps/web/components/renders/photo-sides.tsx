@@ -16,8 +16,8 @@ type Side = (typeof SIDES)[number];
 
 interface Props {
   photo: ReactNode;
-  drawing: ReactNode;
-  /** null: esta versión de la app no entiende lo guardado. */
+  /** null, en los dos: esta versión de la app no entiende lo guardado. */
+  drawing: ReactNode | null;
   model: { plan: Doc; scene: SceneDoc } | null;
 }
 
@@ -43,14 +43,14 @@ export function PhotoSides({ photo, drawing, model }: Props) {
       </div>
       {side === "Foto" ? (
         photo
-      ) : model === null ? (
+      ) : side === "Plano" && drawing !== null ? (
+        <div className="p-4">{drawing}</div>
+      ) : side === "Maqueta" && model !== null ? (
+        <Model {...model} />
+      ) : (
         <p className="p-6">
           Está guardado con la foto, pero esta versión de la app no lo entiende.
         </p>
-      ) : side === "Plano" ? (
-        <div className="p-4">{drawing}</div>
-      ) : (
-        <Model {...model} />
       )}
     </div>
   );

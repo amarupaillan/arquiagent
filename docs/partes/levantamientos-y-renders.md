@@ -29,4 +29,4 @@ Dos cosas distintas del diseño de `20-base-de-datos-compartida.md`: los avisos 
 - **Del dueño:** en Supabase, Settings > API > Exposed schemas, agregar `levanta`. Hasta entonces la pantalla dice "Falta conectar Levanta".
 - **Sin piezas reales:** `levanta.survey` está vacía. La app Levanta con Expo, que es la que sube las mediciones, todavía no existe. En la demostración (`pnpm demo`) hay tres piezas de ejemplo.
 - **Sin comprobar:** la lectura por la API real de Supabase, porque el esquema no está visible.
-- **Sin resolver:** un muro o pilar que entra en la pieza y es más angosto que el espesor de los muros. La app avisa y no crea el plano.
+- **Límite conocido:** una puerta o ventana a menos de medio espesor de una esquina que entra no cabe en el eje del muro. Queda fuera y la pantalla lo dice.

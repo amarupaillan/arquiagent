@@ -41,7 +41,7 @@ const TYPES = { puerta: "door", ventana: "window", paso: "pass" } as const;
 const NAMES = { puerta: "La puerta", ventana: "La ventana", paso: "El paso" } as const;
 
 const NOT_YET =
-  "No pude pasar esta pieza sin cambiar sus medidas. Suele ser un muro o un pilar que entra y es más angosto que el espesor de los muros.";
+  "No pude pasar esta pieza sin cambiar sus medidas. Dibújela como plano nuevo con las medidas de esta página.";
 
 export function planFromSurvey(result: SurveyResult, name: string, versionId: string): SurveyPlan {
   const ref = `levanta:${versionId}`;
@@ -58,10 +58,24 @@ export function planFromSurvey(result: SurveyResult, name: string, versionId: st
   const along = inner.map((a, i) => unit(a, at(inner, i + 1)));
   const { thicknessMm: thickness, known } = thicknessOf(result);
   if (result.espesor && !known) left.push("El espesor de los muros es imposible: puse 15 cm.");
+  // Un tabique o pilar que entra se dibuja por sus dos caras. Con el espesor de los demás muros se
+  // cruzarían; con medio frente cada una, se juntan justo al medio y queda del ancho medido.
+  const thin = new Map<number, number>();
+  inner.forEach((corner, i) => {
+    const [before, front, after] = [at(along, i - 1), at(along, i), at(along, i + 1)];
+    const enters = cross(before, front) < -STRAIGHT && cross(front, after) < -STRAIGHT;
+    const back = before.x * after.x + before.y * after.y < -1 + STRAIGHT;
+    const width = distance(corner, at(inner, i + 1));
+    if (!enters || !back || width >= thickness * 2 || width / 2 < LIMITS.wallThicknessMm.min)
+      return;
+    for (const wall of [i - 1, i, i + 1]) thin.set((wall + count) % count, width / 2);
+  });
+  const thicknessAt = (i: number): number => thin.get((i + count) % count) ?? thickness;
   // El recinto queda a la derecha de cada muro: hacia afuera es a la izquierda.
   const out = (i: number): Point => {
     const { x, y } = at(along, i);
-    return { x: (y * thickness) / 2, y: (-x * thickness) / 2 };
+    const half = thicknessAt(i) / 2;
+    return { x: y * half, y: -x * half };
   };
   const axis = inner.map((corner, i) =>
     meet(add(corner, out(i - 1)), at(along, i - 1), add(corner, out(i)), at(along, i)),
@@ -69,14 +83,23 @@ export function planFromSurvey(result: SurveyResult, name: string, versionId: st
 
   inner.forEach((corner, i) => {
     const id = `w${i + 1}`;
-    doc.walls[id] = { id, a: at(axis, i), b: at(axis, i + 1), thickness, kind: "existing" };
+    doc.walls[id] = {
+      id,
+      a: at(axis, i),
+      b: at(axis, i + 1),
+      thickness: thicknessAt(i),
+      kind: "existing",
+    };
     const wall = result.muros[i] as Measured;
     const agrees = Math.abs(wall.mm - distance(corner, at(inner, i + 1))) <= AGREE_MM;
     doc.facts[`${id}.length`] = measured(wall, agrees);
-    doc.facts[`${id}.thickness`] =
-      result.espesor && known
-        ? measured(result.espesor)
-        : { source: "default", sure: "assumed", ref };
+    // El de un tabique sale de su frente, que sí es una medida de la pieza.
+    if (!thin.has(i)) {
+      doc.facts[`${id}.thickness`] =
+        result.espesor && known
+          ? measured(result.espesor)
+          : { source: "default", sure: "assumed", ref };
+    }
   });
 
   result.vanos.forEach((vano, index) => {
@@ -127,7 +150,7 @@ export function planFromSurvey(result: SurveyResult, name: string, versionId: st
     const vano = result.vanos[Number(id.slice(1)) - 1];
     delete doc.openings[id];
     for (const field of ["offset", "width", "sill", "head"]) delete doc.facts[`${id}.${field}`];
-    if (vano) left.push(leftOut(vano));
+    if (vano) left.push(code === "OPENING_OUT_OF_WALL" ? byCorner(vano) : leftOut(vano));
   }
 
   return readPlan(doc).ok && keepsMeasures(doc as Doc, inner, along)
@@ -143,6 +166,10 @@ function thicknessOf({ espesor }: SurveyResult): { thicknessMm: number; known: b
 
 const leftOut = (vano: SurveyResult["vanos"][number]): string =>
   `${NAMES[vano.tipo]} del muro ${vano.muro + 1} no calza con sus medidas: agréguela en el plano.`;
+
+/** Junto a una esquina que entra, el eje del muro es más corto que su cara y el vano no cabe en él. */
+const byCorner = (vano: SurveyResult["vanos"][number]): string =>
+  `${NAMES[vano.tipo]} del muro ${vano.muro + 1} está casi pegada a una esquina que entra y no la pude poner: agréguela en el plano.`;
 
 /** ¿El plano devuelve cada medida interior? Los muros en línea se miden juntos. */
 function keepsMeasures(doc: Doc, inner: readonly Point[], along: readonly Point[]): boolean {

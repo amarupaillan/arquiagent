@@ -49,6 +49,39 @@ export default async function SurveyPage({ params }: Props) {
       : []),
     ...(facts ? (facts.plan.ok ? facts.plan.left : [facts.plan.message]) : []),
   ];
+  const made =
+    survey.plans.length > 0 ? (
+      <Panel title="Planos de esta pieza">
+        {current ? null : (
+          <p className="text-doubt px-3.5 pb-2.5">
+            Se volvió a medir después. El plano que ya hizo no cambia.
+          </p>
+        )}
+        <ul>
+          {survey.plans.map(({ planId, seq }) => {
+            const plan = plans.find((item) => item.id === planId);
+            return (
+              <li key={planId} className="border-line/70 border-t">
+                {plan ? (
+                  <Link
+                    href={`/planos/${planId}`}
+                    className="hover:bg-paper flex min-h-11 items-center gap-3 px-3.5 py-2.5"
+                  >
+                    <span className="min-w-0 flex-1">{plan.name}</span>
+                    <span className="text-ink-soft text-[0.8125rem]">Medición {seq}</span>
+                    <MenuIcon name="chevron" />
+                  </Link>
+                ) : (
+                  <p className="text-ink-soft px-3.5 py-2.5">
+                    El plano de la medición {seq} no está en su lista. Puede estar en la papelera.
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
+    ) : null;
   return (
     <>
       <BackLink href="/levantamientos">Levantamientos</BackLink>
@@ -96,39 +129,7 @@ export default async function SurveyPage({ params }: Props) {
             ) : null}
           </div>
           <div className="grid min-w-0 gap-3.5">
-            {survey.plans.length > 0 ? (
-              <Panel title="Planos de esta pieza">
-                {current ? null : (
-                  <p className="text-doubt px-3.5 pb-2.5">
-                    Se volvió a medir después. El plano que ya hizo no cambia.
-                  </p>
-                )}
-                <ul>
-                  {survey.plans.map(({ planId, seq }) => {
-                    const plan = plans.find((item) => item.id === planId);
-                    return (
-                      <li key={planId} className="border-line/70 border-t">
-                        {plan ? (
-                          <Link
-                            href={`/planos/${planId}`}
-                            className="hover:bg-paper flex min-h-11 items-center gap-3 px-3.5 py-2.5"
-                          >
-                            <span className="min-w-0 flex-1">{plan.name}</span>
-                            <span className="text-ink-soft text-[0.8125rem]">Medición {seq}</span>
-                            <MenuIcon name="chevron" />
-                          </Link>
-                        ) : (
-                          <p className="text-ink-soft px-3.5 py-2.5">
-                            El plano de la medición {seq} no está en su lista. Puede estar en la
-                            papelera.
-                          </p>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Panel>
-            ) : null}
+            {made}
             <Panel
               title="Medidas"
               action={
@@ -144,11 +145,14 @@ export default async function SurveyPage({ params }: Props) {
           </div>
         </div>
       ) : (
-        <p className="bg-sheet shadow-card max-w-prose rounded-xl p-6">
-          {latest
-            ? "Las medidas están guardadas y no se perdió nada, pero esta versión de la app no las entiende. Avísele a Amaru."
-            : "La pieza está creada, pero el teléfono todavía no sube sus medidas. Suben solas cuando Levanta se abre con señal."}
-        </p>
+        <div className="grid max-w-prose gap-3.5">
+          <p className="bg-sheet shadow-card rounded-xl p-6">
+            {latest?.sent
+              ? "Las medidas están guardadas y no se perdió nada, pero esta versión de la app no las entiende. Avísele a Amaru."
+              : "La pieza está creada, pero el teléfono todavía no sube sus medidas. Suben solas cuando Levanta se abre con señal."}
+          </p>
+          {made}
+        </div>
       )}
     </>
   );
