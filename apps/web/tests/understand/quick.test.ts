@@ -162,6 +162,13 @@ describe("una pieza nombrada", () => {
     );
   });
 
+  it("subir o bajar una pieza por su nombre puede ser su altura", () => {
+    for (const said of ["baja el mesón 10 cm", "sube el mesón 10", "súbele el mesón 10"]) {
+      expect(ask(said, [])).toEqual(UNSURE);
+    }
+    expect(ask("corre el mesón 10 hacia abajo", [])).toEqual(move("down", 100));
+  });
+
   it("con varias iguales vale la elegida", () => {
     expect(ask("corre el muro 50 a la derecha", [WALL])).toEqual(move("right", 500, "w1"));
   });
