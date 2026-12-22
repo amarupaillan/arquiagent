@@ -46,6 +46,9 @@ describe("readPlan", () => {
       ok: false,
       reason: "invalid",
     });
+    // A un plano viejo le faltan partes: no es lo mismo que estar vacío.
+    expect(readPlan({})).toMatchObject({ ok: false, reason: "invalid" });
+    expect(readPlan({ walls: {} })).toMatchObject({ ok: false, reason: "invalid" });
     expect(readPlan({ ...emptyPlan(), techos: {} })).toMatchObject({ ok: false });
     expect(readPlan(null)).toMatchObject({ ok: false, reason: "invalid" });
     expect(readPlan([])).toMatchObject({ ok: false, reason: "invalid" });

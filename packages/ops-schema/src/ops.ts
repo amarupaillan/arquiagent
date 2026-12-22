@@ -1,6 +1,18 @@
 import { z } from "zod";
 
-import { Equipment, Dimension, Note, Opening, Soffit, Wall } from "./entities.ts";
+import {
+  Ceiling,
+  Dimension,
+  Element,
+  Equipment,
+  Fact,
+  FactKey,
+  Note,
+  Opening,
+  Soffit,
+  Space,
+  Wall,
+} from "./entities.ts";
 import { LIMITS } from "./limits.ts";
 import {
   boundedMm,
@@ -17,15 +29,106 @@ import {
   WallKind,
 } from "./primitives.ts";
 
-/** Parche no vacío de un muro: nunca cambia `id`. */
+/** Parche no vacío de una entidad: nunca cambia `id`. */
 const nonEmpty = <T extends z.ZodType>(schema: T) =>
   schema.refine(
     (patch) => Object.keys(patch as object).length > 0,
     "el parche no puede estar vacío",
   );
 
-export const WallPatch = nonEmpty(Wall.omit({ id: true }).partial().strict());
-export const OpeningPatch = nonEmpty(Opening.omit({ id: true }).partial().strict());
+/** Campo opcional de una entidad dentro de un parche: sin él no cambia; con `null` se borra. */
+const clearable = <T extends z.ZodType>(field: z.ZodOptional<T>) =>
+  field.unwrap().nullable().optional();
+
+export const WallPatch = nonEmpty(
+  z.strictObject({
+    a: Pt.optional(),
+    b: Pt.optional(),
+    thickness: Wall.shape.thickness.optional(),
+    height: clearable(Wall.shape.height),
+    kind: WallKind.optional(),
+  }),
+);
+
+export const OpeningPatch = nonEmpty(
+  z.strictObject({
+    wall_id: Id.optional(),
+    offset: Opening.shape.offset.optional(),
+    width: Opening.shape.width.optional(),
+    type: OpeningType.optional(),
+    swing: clearable(Opening.shape.swing),
+    hinge: clearable(Opening.shape.hinge),
+    sill: clearable(Opening.shape.sill),
+    head: clearable(Opening.shape.head),
+    state: clearable(Opening.shape.state),
+  }),
+);
+
+export const SoffitPatch = nonEmpty(
+  z.strictObject({
+    polygon: Soffit.shape.polygon.optional(),
+    drop: Soffit.shape.drop.optional(),
+    depth: clearable(Soffit.shape.depth),
+    edge: clearable(Soffit.shape.edge),
+    state: clearable(Soffit.shape.state),
+    attach: clearable(Soffit.shape.attach),
+  }),
+);
+
+/** `provisional` no se escribe: sale de tener o no `catalog_id`. */
+export const EquipmentPatch = nonEmpty(
+  z.strictObject({
+    label: Equipment.shape.label.optional(),
+    catalog_id: clearable(Equipment.shape.catalog_id),
+    footprint: Size.optional(),
+    height: clearable(Equipment.shape.height),
+    base_z: clearable(Equipment.shape.base_z),
+    mount: clearable(Equipment.shape.mount),
+    category: clearable(Equipment.shape.category),
+    state: clearable(Equipment.shape.state),
+    moved_from: clearable(Equipment.shape.moved_from),
+    attach: clearable(Equipment.shape.attach),
+  }),
+);
+
+export const SpacePatch = nonEmpty(
+  z.strictObject({
+    name: Space.shape.name.optional(),
+    use: clearable(Space.shape.use),
+    anchor: Pt.optional(),
+    floor_z: clearable(Space.shape.floor_z),
+  }),
+);
+
+export const CeilingPatch = nonEmpty(
+  z.strictObject({
+    space_id: clearable(Ceiling.shape.space_id),
+    polygon: clearable(Ceiling.shape.polygon),
+    shape: Ceiling.shape.shape.optional(),
+    thickness: clearable(Ceiling.shape.thickness),
+    state: clearable(Ceiling.shape.state),
+  }),
+);
+
+export const ElementPatch = nonEmpty(
+  z.strictObject({
+    type: Element.shape.type.optional(),
+    label: clearable(Element.shape.label),
+    path: Element.shape.path.optional(),
+    section: Element.shape.section.optional(),
+    base_z: Element.shape.base_z.optional(),
+    height: clearable(Element.shape.height),
+    state: clearable(Element.shape.state),
+  }),
+);
+
+export const LevelPatch = nonEmpty(
+  z.strictObject({
+    ceiling_h: boundedMm(LIMITS.ceilingHeightMm.min, LIMITS.ceilingHeightMm.max)
+      .nullable()
+      .optional(),
+  }),
+);
 
 const wallThickness = boundedMm(LIMITS.wallThicknessMm.min, LIMITS.wallThicknessMm.max);
 
@@ -60,6 +163,17 @@ export const OpeningAddOp = z.strictObject({
   type: OpeningType,
   swing: Swing.optional(),
   hinge: Hinge.optional(),
+  sill: Opening.shape.sill,
+  head: Opening.shape.head,
+  state: Opening.shape.state,
+});
+
+/** Cambia el vano de lugar o de muro sin cambiarle el id. */
+export const OpeningMoveOp = z.strictObject({
+  op: z.literal("opening.move"),
+  id: Id,
+  wall_id: Id,
+  offset: Opening.shape.offset,
 });
 
 export const OpeningSetOp = z.strictObject({
@@ -78,6 +192,15 @@ export const SoffitAddOp = z.strictObject({
   polygon: Soffit.shape.polygon,
   drop: Soffit.shape.drop,
   depth: Soffit.shape.depth,
+  state: Soffit.shape.state,
+  edge: Soffit.shape.edge,
+  attach: Soffit.shape.attach,
+});
+
+export const SoffitSetOp = z.strictObject({
+  op: z.literal("soffit.set"),
+  id: Id,
+  patch: SoffitPatch,
 });
 
 export const SoffitDeleteOp = z.strictObject({ op: z.literal("soffit.delete"), id: Id });
@@ -92,6 +215,19 @@ export const EquipmentPlaceOp = z.strictObject({
   position: Pt,
   rotation: Rotation,
   footprint: Size.optional(),
+  height: Equipment.shape.height,
+  base_z: Equipment.shape.base_z,
+  mount: Equipment.shape.mount,
+  category: Equipment.shape.category,
+  state: Equipment.shape.state,
+  moved_from: Equipment.shape.moved_from,
+  attach: Equipment.shape.attach,
+});
+
+export const EquipmentSetOp = z.strictObject({
+  op: z.literal("equipment.set"),
+  id: Id,
+  patch: EquipmentPatch,
 });
 
 export const EquipmentMoveOp = z.strictObject({
@@ -135,6 +271,67 @@ export const NoteAddOp = z.strictObject({
 
 export const NoteDeleteOp = z.strictObject({ op: z.literal("note.delete"), id: Id });
 
+// ---------- Recintos, cielos y altura general ----------
+
+export const SpaceAddOp = z.strictObject({
+  op: z.literal("space.add"),
+  id: Id.optional(),
+  name: Space.shape.name,
+  use: Space.shape.use,
+  anchor: Pt,
+  floor_z: Space.shape.floor_z,
+});
+export const SpaceSetOp = z.strictObject({ op: z.literal("space.set"), id: Id, patch: SpacePatch });
+export const SpaceDeleteOp = z.strictObject({ op: z.literal("space.delete"), id: Id });
+
+/** Cubre un recinto (`space_id`), una zona (`polygon`) o los dos; sin ninguno, `apply` lo rechaza. */
+export const CeilingAddOp = z.strictObject({
+  op: z.literal("ceiling.add"),
+  id: Id.optional(),
+  space_id: Ceiling.shape.space_id,
+  polygon: Ceiling.shape.polygon,
+  shape: Ceiling.shape.shape,
+  thickness: Ceiling.shape.thickness,
+  state: Ceiling.shape.state,
+});
+export const CeilingSetOp = z.strictObject({
+  op: z.literal("ceiling.set"),
+  id: Id,
+  patch: CeilingPatch,
+});
+export const CeilingDeleteOp = z.strictObject({ op: z.literal("ceiling.delete"), id: Id });
+
+export const LevelSetOp = z.strictObject({ op: z.literal("level.set"), patch: LevelPatch });
+
+// ---------- Pilares, vigas, ductos, mesones y zócalos ----------
+
+export const ElementAddOp = z.strictObject({
+  op: z.literal("element.add"),
+  id: Id.optional(),
+  type: Element.shape.type,
+  label: Element.shape.label,
+  path: Element.shape.path,
+  section: Element.shape.section,
+  base_z: Element.shape.base_z,
+  height: Element.shape.height,
+  state: Element.shape.state,
+});
+export const ElementSetOp = z.strictObject({
+  op: z.literal("element.set"),
+  id: Id,
+  patch: ElementPatch,
+});
+export const ElementDeleteOp = z.strictObject({ op: z.literal("element.delete"), id: Id });
+
+// ---------- Origen de los datos ----------
+
+/** Anota de dónde salió un dato, o borra la anotación con `null`. */
+export const FactSetOp = z.strictObject({
+  op: z.literal("fact.set"),
+  key: FactKey,
+  fact: Fact.nullable(),
+});
+
 /**
  * Unión de operaciones (`Op`). Discriminador `op`. Cada variante es estricta:
  * una clave desconocida es un error.
@@ -162,6 +359,20 @@ export const Op = z.discriminatedUnion("op", [
   DimDeleteOp,
   NoteAddOp,
   NoteDeleteOp,
+  SoffitSetOp,
+  EquipmentSetOp,
+  OpeningMoveOp,
+  SpaceAddOp,
+  SpaceSetOp,
+  SpaceDeleteOp,
+  CeilingAddOp,
+  CeilingSetOp,
+  CeilingDeleteOp,
+  LevelSetOp,
+  ElementAddOp,
+  ElementSetOp,
+  ElementDeleteOp,
+  FactSetOp,
 ]);
 
 /** Lista cerrada de nombres de operación, en el orden de la unión. */
@@ -184,9 +395,29 @@ export const OP_NAMES = [
   "dim.delete",
   "note.add",
   "note.delete",
+  "soffit.set",
+  "equipment.set",
+  "opening.move",
+  "space.add",
+  "space.set",
+  "space.delete",
+  "ceiling.add",
+  "ceiling.set",
+  "ceiling.delete",
+  "level.set",
+  "element.add",
+  "element.set",
+  "element.delete",
+  "fact.set",
 ] as const;
 
 export type Op = z.infer<typeof Op>;
 export type OpName = Op["op"];
 export type WallPatch = z.infer<typeof WallPatch>;
 export type OpeningPatch = z.infer<typeof OpeningPatch>;
+export type SoffitPatch = z.infer<typeof SoffitPatch>;
+export type EquipmentPatch = z.infer<typeof EquipmentPatch>;
+export type SpacePatch = z.infer<typeof SpacePatch>;
+export type CeilingPatch = z.infer<typeof CeilingPatch>;
+export type ElementPatch = z.infer<typeof ElementPatch>;
+export type LevelPatch = z.infer<typeof LevelPatch>;

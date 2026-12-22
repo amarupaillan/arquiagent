@@ -104,6 +104,14 @@ describe("deshacer", () => {
     expect(undoTarget(once)).toBe(R1);
   });
 
+  it("restaurar la versión anterior no es deshacer: después se vuelve a lo que había", () => {
+    const chain = [revision(R1, 1, null), revision(R2, 2, R1), revision(R3, 3, R2)];
+    const restored = { ...revision(R4, 4, R3), based_on: { plan: R2, restored: true } };
+    expect(undoTarget([...chain, restored])).toBe(R3);
+    const two = { ...revision(R3, 3, R2), based_on: { plan: R1, restored: true } };
+    expect(undoTarget([revision(R1, 1, null), revision(R2, 2, R1), two])).toBe(R2);
+  });
+
   it("no hay nada que deshacer en la primera versión", () => {
     expect(undoTarget([revision(R1, 1, null)])).toBeNull();
     expect(undoTarget([])).toBeNull();
