@@ -123,6 +123,8 @@ export const DOOR_WORDS = "puerta|pta";
 /** "6 quemadores", "dos tazas", "taza doble": the number, or undefined when it is not said. */
 export function countInLabel(label: string, words: string): number | undefined {
   const text = plain(label);
+  // `words` is one of the constants above, never outside text.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const found = new RegExp(
     `\\b(\\d{1,3}|${Object.keys(NUMBERS).join("|")}) ?(?:${words})(?:s|es)?\\b`,
   ).exec(text)?.[1];

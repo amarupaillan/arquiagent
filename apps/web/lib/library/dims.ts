@@ -137,7 +137,9 @@ const squeeze = (text: string): string =>
 
 /** ¿Lo que sigue es de la caja? Manda lo último que se dijo. */
 function inBox(context: string, before: boolean): boolean {
+  // Solo recibe las dos expresiones fijas de este archivo.
   const last = (words: RegExp): number =>
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     Math.max(-1, ...[...context.matchAll(new RegExp(words, "gi"))].map((match) => match.index));
   const [box, outside] = [last(NOT_OUTSIDE), last(OUTSIDE)];
   return box === outside ? before : box > outside;

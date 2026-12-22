@@ -49,7 +49,7 @@ vi.stubEnv("AI_FALLBACK_PROVIDER", "");
 vi.stubEnv("ANTHROPIC_API_KEY", "");
 vi.stubEnv("STT_PROVIDER", "deepgram");
 vi.stubEnv("STT_API_KEY", "clave-de-prueba");
-vi.stubEnv("STT_USD_PER_MINUTE", "0.01");
+vi.stubEnv("STT_USD_PER_MINUTE", ""); // Como viene de fábrica: sin precio.
 vi.stubEnv("AI_DAILY_LIMIT_USD", "5");
 
 const deepgram = vi.fn(async () =>
@@ -63,12 +63,12 @@ vi.stubGlobal("fetch", deepgram);
 const { POST } = await import("../app/api/transcribe/route.ts");
 const { sharedCosts } = await import("../lib/costs/shared.ts");
 
-const speak = async (plan = PLAN) => {
+const speak = async (plan = PLAN, bytes = 3) => {
   const response = await POST(
     new Request(`http://localhost/api/transcribe?project_id=${plan}&language=es`, {
       method: "POST",
       headers: { "content-type": "audio/mp4" },
-      body: new Uint8Array([1, 2, 3]),
+      body: new Uint8Array(bytes).fill(1),
     }),
   );
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
@@ -88,7 +88,7 @@ afterAll(() => {
 describe("respaldo de voz con la sesión de la persona", () => {
   it("transcribe y deja el gasto en el registro del día", async () => {
     expect(await speak()).toMatchObject({ status: 200, body: { text: "corre la puerta" } });
-    expect(await sharedCosts().spentToday(ORG)).toBeCloseTo(0.01);
+    expect(await sharedCosts().spentToday(ORG)).toBeCloseTo(0.02);
   });
 
   it("sin sesión, con solo lectura o en un plano ajeno no sale ningún audio", async () => {
@@ -109,6 +109,14 @@ describe("respaldo de voz con la sesión de la persona", () => {
       body: { error: { code: "AUTH_UNAVAILABLE" } },
     });
     expect(deepgram).not.toHaveBeenCalled();
+  });
+
+  it("varios pedidos a la vez no pasan juntos el tope", async () => {
+    // Cada audio puede costar 2 centavos (180 KB); lo ya gastado más uno caben, dos no.
+    vi.stubEnv("AI_DAILY_LIMIT_USD", String((await sharedCosts().spentToday(ORG)) + 0.03));
+    const all = await Promise.all([1, 2, 3].map(() => speak(PLAN, 180_000)));
+    expect(all.map(({ status }) => status).sort()).toEqual([200, 429, 429]);
+    expect(deepgram).toHaveBeenCalledTimes(1);
   });
 
   it("con el tope del día gastado no llama al servicio", async () => {

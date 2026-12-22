@@ -4,6 +4,7 @@ import {
   AiError,
   type LedgerFailureEvent,
   type Logger,
+  type TranscribeRequest,
   type VoiceProvider,
 } from "@arquiagent/ai-adapter";
 
@@ -13,6 +14,8 @@ import { jsonError, readCapped } from "./http.ts";
 import { parseProjectId } from "./project-id.ts";
 
 export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+/** Audio de voz muy comprimido (24 kbps): con menos bytes por minuto no graba ningún navegador. */
+const MIN_BYTES_PER_MINUTE = 180_000;
 /** Tope de longitud del código de idioma (p. ej. "es" o "es-CL"). */
 export const MAX_LANGUAGE_LENGTH = 16;
 
@@ -23,8 +26,8 @@ export interface TranscribeDeps {
   /** Precio por minuto de audio (STT_USD_PER_MINUTE). Si falta, el costo queda en 0 y se marca. */
   usdPerMinute: number | null;
   now?: () => Date;
-  /** Dice si la organización ya gastó el tope del día. Sin él no hay tope. */
-  overLimit?: (orgId: string) => Promise<boolean>;
+  /** Aparta del tope del día lo que esto puede costar. Null: no alcanza. Lo que devuelve lo suelta. */
+  reserve?: (orgId: string, usd: number) => Promise<(() => void) | null>;
   /** Log de costos perdidos. Por defecto, stderr en JSON. Nunca recibe audio ni transcripción. */
   logger?: Logger;
 }
@@ -71,13 +74,32 @@ export async function handleTranscribe(request: Request, deps: TranscribeDeps): 
     );
   }
 
-  if (await deps.overLimit?.(access.scope.orgId)) {
+  const worst = (audio.byteLength / MIN_BYTES_PER_MINUTE) * (deps.usdPerMinute ?? 0);
+  const release = await deps.reserve?.(access.scope.orgId, worst);
+  if (release === null) {
     return jsonError(429, "DAILY_LIMIT", "Hoy ya se llegó al tope de gasto en IA.");
   }
+  try {
+    return await transcribe(deps, deps.voice, access.scope.orgId, projectId, {
+      audio,
+      mimeType,
+      language,
+    });
+  } finally {
+    release?.();
+  }
+}
 
+async function transcribe(
+  deps: TranscribeDeps,
+  voice: VoiceProvider,
+  orgId: string,
+  projectId: string,
+  request: TranscribeRequest,
+): Promise<Response> {
   let result: Awaited<ReturnType<VoiceProvider["transcribe"]>>;
   try {
-    result = await deps.voice.transcribe({ audio, mimeType, language });
+    result = await voice.transcribe(request);
   } catch (error) {
     if (error instanceof AiError && error.code === "NOT_CONFIGURED") {
       return jsonError(503, "STT_NOT_CONFIGURED", "La voz a texto no está configurada.");
@@ -94,10 +116,10 @@ export async function handleTranscribe(request: Request, deps: TranscribeDeps): 
   try {
     await deps.ledger.insert({
       request_id: requestId,
-      org_id: access.scope.orgId,
+      org_id: orgId,
       project_id: projectId,
       source: "stt",
-      provider: priced ? deps.voice.name : `${deps.voice.name}(precio-pendiente)`,
+      provider: priced ? voice.name : `${voice.name}(precio-pendiente)`,
       ref: JSON.stringify({ model: result.model, seconds: result.durationSeconds }),
       usd,
       at: (deps.now ?? (() => new Date()))().toISOString(),
@@ -108,7 +130,7 @@ export async function handleTranscribe(request: Request, deps: TranscribeDeps): 
       level: "error",
       event: "cost_ledger_failed",
       request_id: requestId,
-      provider: deps.voice.name,
+      provider: voice.name,
       model: result.model,
       purpose: "voice",
       input_tokens: 0,

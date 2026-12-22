@@ -173,8 +173,11 @@ export function wantedOf(query: string): Wanted {
         { words: term.english, must: term.must },
         { words: query, must: term.must },
       ]
-    : [{ words: query, must: new RegExp(words.join("|") || "(?!)") }];
+    : // `plain` deja solo letras, números y espacios: no hay símbolos de expresión regular.
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+      [{ words: query, must: new RegExp(words.join("|") || "(?!)") }];
   // Un código dice exactamente cuál es: va primero.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const exact = code ? [{ words: code, must: new RegExp(plain(code)) }] : [];
   return { tries: [...exact, ...general], kind };
 }

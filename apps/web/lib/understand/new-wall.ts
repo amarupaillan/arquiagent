@@ -76,8 +76,9 @@ export function newWall(input: NewWallInput): NewWall | null {
     / del? de (?=(?:la |el )?(?:derech|izquierd|arriba|abajo|fondo))/,
     " del muro de ",
   );
-  /** Saca una parte de la frase. */
+  /** Saca una parte de la frase. `part` siempre está escrita en este archivo; nunca viene de afuera. */
   const take = (part: string): RegExpExecArray | null => {
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     const found = new RegExp(`(?<= )(?:${part})(?= )`).exec(rest);
     if (found) rest = `${rest.slice(0, found.index)}~${rest.slice(found.index + found[0].length)}`;
     return found;
