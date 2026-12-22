@@ -32,28 +32,22 @@ async function heard(said: string, ids: string[] = [], doc: PlanDoc = kitchen())
 // Fallas que hoy están: al arreglar una, su prueba pasa a `it`.
 
 describe("frases que no son esa orden", () => {
-  it.fails.each(["borraste la puerta", "por qué borraste la puerta"])(
+  it.each(["borraste la puerta", "por qué borraste la puerta"])(
     "«%s» es un reclamo: no borra otra puerta",
     async (said) => expect(await heard(said)).toBe("ia"),
   );
-  it.fails("«está 20 a la derecha» cuenta algo: no la corre", async () =>
-    expect(await heard("la ventana está 20 a la derecha")).toBe("ia"),
-  );
-  it.fails("«saca el refrigerador un poco» es correrlo: no lo borra", async () =>
-    expect(await heard("saca el refrigerador un poco")).toBe("ia"),
-  );
-  it.fails("«la puerta de la derecha» no es la única puerta, que está a la izquierda", async () =>
-    expect(await heard("borra la puerta de la derecha")).toBe("ia"),
-  );
-  it.fails("«ventana de 80 a la izquierda» puede ser su ancho: no la corre 80", async () =>
-    expect(await heard("ventana de 80 a la izquierda")).not.toBeInstanceOf(Array),
-  );
-  it.fails("«agranda la puerta 90» no la deja de 1,80 sin preguntar", async () =>
-    expect(await heard("agranda la puerta 90")).not.toBeInstanceOf(Array),
-  );
-  it.fails("«la cenefa baja a 2,20» es una altura: no le da 2,20 de caída", async () =>
-    expect(await heard("la cenefa baja a 2,20")).not.toBeInstanceOf(Array),
-  );
+  it("«está 20 a la derecha» cuenta algo: no la corre", async () =>
+    expect(await heard("la ventana está 20 a la derecha")).toBe("ia"));
+  it("«saca el refrigerador un poco» es correrlo: no lo borra", async () =>
+    expect(await heard("saca el refrigerador un poco")).toBe("ia"));
+  it("«la puerta de la derecha» no es la única puerta, que está a la izquierda", async () =>
+    expect(await heard("borra la puerta de la derecha")).toBe("ia"));
+  it("«ventana de 80 a la izquierda» puede ser su ancho: no la corre 80", async () =>
+    expect(await heard("ventana de 80 a la izquierda")).not.toBeInstanceOf(Array));
+  it("«agranda la puerta 90» no la deja de 1,80 sin preguntar", async () =>
+    expect(await heard("agranda la puerta 90")).not.toBeInstanceOf(Array));
+  it("«la cenefa baja a 2,20» es una altura: no le da 2,20 de caída", async () =>
+    expect(await heard("la cenefa baja a 2,20")).not.toBeInstanceOf(Array));
 });
 
 describe("voz", () => {

@@ -7,18 +7,22 @@ import {
   DELETE,
   fitsAsOption,
   judge,
+  goesAgainst,
+  isHeight,
+  isSized,
+  leavesAway,
   LIMIT,
-  lowered,
   MAX_OPTIONS,
   OPPOSITE,
   saidDimensions,
   SMALLER,
   TAKE_OUT,
   TURN,
+  twoWays,
   usualOnly,
 } from "./check.ts";
 import { describePiece, humanMm, of, TOWARD } from "./labels.ts";
-import { type Clause, type Mention, readPhrase } from "./phrase.ts";
+import { type Clause, isVerb, type Mention, pointsElsewhere, readPhrase } from "./phrase.ts";
 import { onScreen, type Piece, piecesOf } from "./pieces.ts";
 import { type Quantity, readingsMm, toMm } from "./quantities.ts";
 import { type Dimension, type Range, typicalSize } from "./sizes.ts";
@@ -26,13 +30,14 @@ import { taughtUnit } from "./taught.ts";
 import { mayMeanHeight, narrow, wallOn } from "./which.ts";
 
 /**
- * Arma la orden desde la frase, sin IA. Si no falta nada y entendió TODAS las palabras, está clara;
- * si falta un solo dato, trae una orden completa por cada respuesta posible, para tocarlas. Todo pasa
- * después por la misma revisión que lo que contesta la IA (`check.ts`).
+ * Arma la orden desde la frase, sin IA. Está clara solo si la frase PRUEBA que es una orden
+ * (`Clause.order`), se entendieron todas las palabras y no falta nada; si falta un solo dato, trae una
+ * orden completa por cada respuesta posible, para tocarlas. Todo pasa después por la misma revisión
+ * que lo que contesta la IA (`check.ts`).
  */
 export type Draft =
   | { kind: "clear"; commands: Command[] }
-  /** `sure`: entendió todas las palabras, así que se puede preguntar sin consultar a la IA. */
+  /** `sure`: es una orden y entendió todas las palabras, así que se puede preguntar sin consultar a la IA. */
   | { kind: "ask"; text: string; commands: Command[]; sure: boolean };
 
 export function draftOf(input: CheckInput): Draft | null {
@@ -62,8 +67,9 @@ interface Part {
 /** Lo que se le hace a una pieza: varias órdenes si a la frase le falta un dato. */
 type Plan = Omit<Part, "sure"> | null;
 
-const isFiller = ({ extra, mentions, quantities, sides, text }: Clause): boolean =>
+const isFiller = ({ extra, mentions, quantities, sides, text, words }: Clause): boolean =>
   extra.length + mentions.length + quantities.length + sides.size === 0 &&
+  !words.some(isVerb) &&
   !/[a-z]{3,}l[aeo]s?\b/.test(text);
 
 function read(clause: Clause, input: CheckInput): Part | null {
@@ -73,7 +79,7 @@ function read(clause: Clause, input: CheckInput): Part | null {
   if (/\b(?:mas|menos) de #|\bo #/.test(text)) return null;
   // "Córrelas": habla de varias.
   if (clause.words.some((word) => /[aei]r?(?:me|te|se)?l[ao]s$/.test(word))) return null;
-  const sure = extra.length === 0;
+  const sure = extra.length === 0 && clause.order !== null;
   if (/\b(?:cielo|techo)\b/.test(text)) return withSure(ceiling(clause, input), sure);
 
   const targets = targetsOf(clause, input);
@@ -91,6 +97,7 @@ function targetsOf(clause: Clause, input: CheckInput): Piece[] {
   if (clause.unknownObject) return [];
   const objects = clause.mentions.filter((item) => item.role === "object");
   if (objects.length === 0) {
+    if (pointsElsewhere(clause.text)) return [];
     const [only, another] = input.selected;
     const piece = piecesOf(input.doc).find((item) => item.id === only?.id);
     return piece && !another ? [piece] : [];
@@ -101,6 +108,8 @@ function targetsOf(clause: Clause, input: CheckInput): Piece[] {
   // "Pon la ventana de 80" puede ser una que todavía no está.
   if (/\b(?:pon|ponga|poner|coloca|coloque|colocar)\b/.test(clause.text)) return [];
   const found = narrow(object, input).filter((piece) => LIMIT[piece.type] !== undefined);
+  // "La puerta nueva", y el plano no dice que lo sea: puede ser otra.
+  if (object.state && found.some((piece) => piece.state !== object.state)) return [];
   return found.length <= MAX_OPTIONS ? found : outermost(found, input);
 }
 
@@ -128,7 +137,7 @@ const RESIZE =
   /\b(?:agrand|achic|achiqu|ensanch|angost|alarg|alargu|acort|estir|encog|encoj)[a-z]*|\bmas (?:anch|angost|larg|cort|alt|baj|grande|chic|grues|delgad)[a-z]*/;
 /** "Hazla de 80", "que quede de 1,20", "déjala en un metro". */
 const MEASURE =
-  /\b(?:(?:haz|haga|hacer|dej[ae])l[ao]?|dej[ae]|quede|sea|mida|tenga) (?:[a-z]+ ){0,4}?(?:(?:de|en|a) )?(?:unos |unas |como )*#/;
+  /\b(?:(?:haz|haga|hacer|dej[ae])l[ao]?|dej[ae]|quede|sea|mida|tenga) (?:[a-z]+ ){0,4}?(?:de|en|a) (?:unos |unas |como )*#/;
 const TO_WALL =
   /\b(?:acerc|acerqu|arrim|peg|pegu|junt|tir|llev|dej|corr|muev|qued)[a-z]*|\bcontra\b/;
 
@@ -137,6 +146,10 @@ function plan(clause: Clause, piece: Piece, input: CheckInput): Plan {
   if (NOT_HERE.test(text)) return null;
   const references = mentions.filter((item) => item.role === "reference");
   if (KNOCK_DOWN.test(text) || DELETE.test(text) || TAKE_OUT.test(text)) {
+    // Borrar es lo que más cuesta notar: "saca el refri un poco" o "borrar la puerta" los lee la IA.
+    if (clause.order !== "imperative" || !clause.onlyNames) return null;
+    // "Borra…" a secas quedó a medias, aunque haya algo elegido.
+    if (mentions.length === 0 && !/l[ao]\b/.test(text)) return null;
     if (quantities.length + sides.size + references.length > 0) return null;
     return remove(text, piece);
   }
@@ -151,7 +164,7 @@ function plan(clause: Clause, piece: Piece, input: CheckInput): Plan {
     if (dimension === "drop") return piece.type === "soffit";
     return LIMIT[piece.type]?.[dimension] !== undefined;
   });
-  const measured = MEASURE.test(text) && sides.size === 0;
+  const measured = MEASURE.test(text) && sides.size === 0 && !leavesAway(text);
   if (dimensions.length > 0 || RESIZE.test(text) || measured) {
     return resize(clause, piece, [...new Set(dimensions)], input);
   }
@@ -173,6 +186,10 @@ const SIDES = ["left", "right", "up", "down"] as const;
 function move(clause: Clause, piece: Piece, input: CheckInput): Plan {
   const { text, sides, quantities } = clause;
   if (/\bmenos\b/.test(text) || quantities[0]?.unit === "deg") return null;
+  // "Baja la puerta a 2,20" dice dónde queda, no cuánto correrla.
+  if (/\ba (?:unos |unas |como )*#/.test(text)) return null;
+  // "La ventana de 80 a la izquierda": 80 puede ser su ancho.
+  if (isSized(clause)) return null;
   // "Pégala a la derecha" es contra lo que haya a ese lado, no correrla un poco.
   if (/\b(?:peg|pegu|arrim|junt|acerc|acerqu|dej)[a-z]*/.test(text)) return null;
   if (sides.size === 0 && !/\b(?:corr|muev|mov|desplaz|desplac|tir|empuj)[a-z]*/.test(text)) {
@@ -275,12 +292,12 @@ function resize(clause: Clause, piece: Piece, said: readonly Dimension[], input:
     const change = changeOf(text, dimension);
     const keep = keepOf(dimension, clause, SMALLER.test(text) || change === "minus");
     if (!range || keep === null) return [];
-    if (change !== "final" && now === null) return [];
+    if (change !== "final" && (now === null || isSized(clause))) return [];
     const base = now ?? 0;
     const final = (mm: number): number =>
       change === "plus" ? base + mm : change === "minus" ? base - mm : mm;
     const typical = change === "final" ? typicalSize(piece.type, dimension) : null;
-    const either = lowered(text, dimension, base, input, clause);
+    const either = twoWays(text, piece.type, dimension, base, input, clause);
     const put = (mm: number): Command => ({
       verb: "resize",
       id: piece.id,
@@ -289,6 +306,7 @@ function resize(clause: Clause, piece: Piece, said: readonly Dimension[], input:
       ...keep,
     });
     if (either.length > 0) return either.map(put);
+    if (isHeight(text, dimension, lengthsOf(quantities[0], null, input))) return [];
     // Sin medida solo se puede ofrecer si dijo "más" o "menos" de algo que se sabe cuánto mide.
     const steps =
       quantities.length > 0
@@ -298,8 +316,11 @@ function resize(clause: Clause, piece: Piece, said: readonly Dimension[], input:
           : [...STEPS_MM];
     return steps
       .map(final)
-      .filter((mm) => mm >= range.min && mm <= range.max)
-      .filter((mm) => said.length > 0 || change !== "final" || isUsual(mm, typical))
+      .filter((mm) => mm >= range.min && mm <= range.max && !goesAgainst(text, dimension, now, mm))
+      .filter(
+        (mm) =>
+          said.length > 0 || change !== "final" || (isUsual(mm, typical) && mm * 3 >= (now ?? 0)),
+      )
       .map(put);
   });
   if (dimensions.length === 1) {
@@ -334,9 +355,15 @@ function keepOf(
   return { keep: OPPOSITE[side] };
 }
 
+/** Lo único que se le hace a un cielo sin IA es dejarlo a una altura. */
+const CEILING =
+  /^(?!.*\b(?:bot|borr|elimin|quit|sac|saqu|demol|demuel|derrib|tumb|corr|muev|gir|peg|agrand|achic|achiqu)).*#/;
+
 function ceiling({ text, quantities, mentions, sides }: Clause, input: CheckInput): Plan {
   // "Más alto hacia la derecha" es un cielo inclinado.
   if (sides.has("left") || sides.has("right") || changeOf(text) !== "final") return null;
+  // "Bota el cielo de 7 metros" no es dejarlo a 7 metros.
+  if (!CEILING.test(text)) return null;
   const heights = lengthsOf(quantities[0], typicalSize("space", "height"), input);
   const all = piecesOf(input.doc).filter((piece) => piece.type === "space");
   const named = mentions
