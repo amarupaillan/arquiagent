@@ -26,7 +26,7 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 - La clave `service_role` solo vive en el servidor (rutas de API, workers). **Nunca** con prefijo `NEXT_PUBLIC_`.
 - Revisiones inmutables también a nivel de base (disparador que impide `UPDATE` de revisiones aprobadas).
 - Después de cada migración: revisar los **advisors** de seguridad de Supabase (el agente lo hace con el MCP; deben quedar en cero).
-- **Dos proyectos:** `arquiagent-dev` (los agentes pueden escribir con el MCP) y, cuando haya datos reales, `arquiagent-prod` (los agentes solo lectura o sin acceso). Nunca planos reales en dev.
+- **Dos proyectos:** `arquiagent-dev` (el MCP va en solo lectura) y, cuando haya datos reales, `arquiagent-prod` (los agentes solo lectura o sin acceso). Nunca planos reales en dev.
 - Respaldos: el plan gratis no tiene restauración a un punto en el tiempo. Copia diaria con `pg_dump` desde GitHub Actions a un bucket privado aparte (se implementa con W16).
 
 ## 4. Archivos y Storage
