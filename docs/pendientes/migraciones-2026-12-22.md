@@ -5,7 +5,12 @@
 | `supabase/paquete/aplicar.sql` | seis migraciones: Levanta, librería, arreglos y correcciones | **aplicado el 2026-12-22** |
 | `supabase/paquete/papelera-aplicar.sql` | la papelera de planos | **falta aplicarlo** |
 
-El primero se comprobó en la base real, solo leyendo: quedó idéntico al del repositorio, los 28 planos, 75 versiones y 27 archivos siguen ahí, ninguna tabla quedó sin protección y desapareció el aviso crítico de `private.agent_org_binding`.
+El primero se comprobó en la base real, solo leyendo:
+
+- Columnas, restricciones, índices, funciones, disparadores y reglas de acceso son idénticos a los de la base local con las mismas 15 migraciones. En permisos de tablas la única diferencia es la que Supabase le da a su clave de servidor (`service_role`), igual que antes.
+- Siguen los 28 planos, 75 versiones, 3 membresías y 27 archivos. Las tablas nuevas están vacías.
+- Sin iniciar sesión, la API rechaza `project`, `catalog_item`, `library_search`, `source_allowlist`, `correction` y `proposal_costs`. `levanta` no está visible en la API.
+- Desapareció el aviso crítico de `private.agent_org_binding`. En su lugar queda uno informativo, "RLS sin políticas", que es lo buscado: nadie entra a esa tabla por la API.
 
 ## Para aplicar la papelera
 
@@ -70,7 +75,7 @@ Con la sesión de la persona, sobre `project`. No hay función ni ruta nueva en 
 
 ## Lo que falta
 
-1. **Cerrar el registro público.** No se puede con una migración. [Panel](https://supabase.com/dashboard/project/ztvwvijaqzzyhrrwiyaj/auth/providers), apagar "Allow new users to sign up".
+1. **Protección de claves filtradas** (aviso de Supabase, opcional): rechaza contraseñas que ya aparecieron en filtraciones. Se activa en el panel, en la configuración de contraseñas; puede pedir plan pago. El registro público ya está cerrado (comprobado el 2026-12-22).
 2. **Antes de publicar la app nueva:** guardar un producto de prueba como arquitecto. Es la primera vez que las reglas nuevas pasan por la API y el Storage de verdad.
 3. **Que la app use `correction`.** Hoy sigue guardando en archivos: falta la versión de `CorrectionStore` sobre la tabla. Tiene que pedir las columnas por nombre, sin `cost`, y dejar que la base ponga autor y hora.
 4. **Cuando exista la app de Levanta:** agregar `levanta` en Settings > API > Exposed schemas, siempre después de aplicar. No usar `supabase config push`.
