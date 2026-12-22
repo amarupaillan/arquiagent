@@ -57,14 +57,17 @@ export function selectAt(
   pxPerMm: number,
   last: Tap | null,
 ): string | null {
-  const hits = hitsAt(pieces, at, pxPerMm);
+  const all = hitsAt(pieces, at, pxPerMm);
+  // El recinto está debajo de todo: solo se elige donde no hay nada más.
+  const isRoom = (id: string): boolean => pieces.find((piece) => piece.id === id)?.kind === "space";
+  const inside = all.filter((id) => !isRoom(id));
+  const hits = inside.length > 0 ? inside : all;
   const first = hits[0] ?? null;
   if (first === null || last === null || last.selected === null) return first;
   if (Math.hypot(at.x - last.at.x, at.y - last.at.y) * pxPerMm > SAME_SPOT_PX) return first;
   const index = hits.indexOf(last.selected);
   if (index < 0) return first;
   const next = hits[(index + 1) % hits.length] ?? null;
-  // Un recinto solo, tocado otra vez, se suelta: es lo más parecido a tocar el vacío.
-  const alone = next === last.selected;
-  return alone && pieces.find((piece) => piece.id === next)?.kind === "space" ? null : next;
+  // Un recinto tocado otra vez se suelta: es lo más parecido a tocar el vacío.
+  return next === last.selected && isRoom(last.selected) ? null : next;
 }

@@ -48,7 +48,10 @@ describe("elegir con un toque", () => {
     expect(selectAt(rooms, at, scale, null)).toBe("r1");
     expect(selectAt(rooms, at, scale, { at, selected: "r1" })).toBeNull();
     // Un mueble dentro del recinto le gana.
-    expect(selectAt(rooms, { x: 2200, y: 3400 }, scale, null)).toBe("k1");
+    const over = { x: 2200, y: 3400 };
+    expect(selectAt(rooms, over, scale, null)).toBe("k1");
+    // Y tocarlo otra vez no lo cambia por el recinto entero.
+    expect(selectAt(rooms, over, scale, { at: over, selected: "k1" })).toBe("k1");
   });
 });
 
