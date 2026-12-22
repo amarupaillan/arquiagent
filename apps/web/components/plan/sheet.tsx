@@ -25,6 +25,8 @@ interface SheetProps {
   banner: ReactNode;
   /** Lo que hay por decidir o contestar, debajo del plano. */
   footer: ReactNode;
+  /** La maqueta, en el lugar del plano y del croquis. */
+  scene?: ReactNode;
   children: (zoom: Zoom) => ReactNode;
 }
 
@@ -57,7 +59,7 @@ export function Sheet(props: SheetProps) {
             <div className="bg-pencil pencil-run h-full w-1/3" />
           </div>
         ) : null}
-        {drawn || photo ? (
+        {!props.scene && (drawn || photo) ? (
           <div className="border-line flex min-h-14 shrink-0 items-center gap-1 border-b px-2 py-1 sm:px-3">
             {drawn && photo ? (
               <div
@@ -93,48 +95,54 @@ export function Sheet(props: SheetProps) {
           </div>
         ) : null}
         {props.banner}
-        <div
-          className={`grid min-h-0 flex-1 grid-rows-1 ${
-            view === "ambos" && showPhoto && showPlan
-              ? "grid-cols-[2fr_3fr] portrait:max-lg:grid-cols-2"
-              : "grid-cols-1"
-          }`}
-        >
-          {showPhoto ? (
-            <div className={`bg-paper relative min-h-0 ${showPlan ? "border-line border-r" : ""}`}>
-              <ZoomPane label="Croquis" attach={photoZoom.frame} zoom={photoZoom.zoom}>
-                <Image
-                  src={photo}
-                  alt="Foto del croquis"
-                  unoptimized
-                  fill
-                  sizes="100vw"
-                  className="object-contain p-3"
-                />
-              </ZoomPane>
-              <div className="absolute right-2 bottom-2">
-                <ZoomControls label="Croquis" zoom={photoZoom} />
+        {props.scene ? (
+          <div className="relative min-h-0 flex-1">{props.scene}</div>
+        ) : (
+          <div
+            className={`grid min-h-0 flex-1 grid-rows-1 ${
+              view === "ambos" && showPhoto && showPlan
+                ? "grid-cols-[2fr_3fr] portrait:max-lg:grid-cols-2"
+                : "grid-cols-1"
+            }`}
+          >
+            {showPhoto ? (
+              <div
+                className={`bg-paper relative min-h-0 ${showPlan ? "border-line border-r" : ""}`}
+              >
+                <ZoomPane label="Croquis" attach={photoZoom.frame} zoom={photoZoom.zoom}>
+                  <Image
+                    src={photo}
+                    alt="Foto del croquis"
+                    unoptimized
+                    fill
+                    sizes="100vw"
+                    className="object-contain p-3"
+                  />
+                </ZoomPane>
+                <div className="absolute right-2 bottom-2">
+                  <ZoomControls label="Croquis" zoom={photoZoom} />
+                </div>
               </div>
-            </div>
-          ) : null}
-          {showPlan ? (
-            <div className="drafting-grid relative min-h-0 min-w-0">
-              {props.children(planZoom)}
-              {before?.showing ? (
-                <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-4 py-2 text-lg font-semibold text-white">
-                  Antes
+            ) : null}
+            {showPlan ? (
+              <div className="drafting-grid relative min-h-0 min-w-0">
+                {props.children(planZoom)}
+                {before?.showing ? (
+                  <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-4 py-2 text-lg font-semibold text-white">
+                    Antes
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {!drawn && !photo ? (
+              <div className="drafting-grid flex min-h-0 items-center justify-center p-6">
+                <p className="text-ink-soft max-w-sm text-center text-lg">
+                  Aquí va a aparecer el plano.
                 </p>
-              ) : null}
-            </div>
-          ) : null}
-          {!drawn && !photo ? (
-            <div className="drafting-grid flex min-h-0 items-center justify-center p-6">
-              <p className="text-ink-soft max-w-sm text-center text-lg">
-                Aquí va a aparecer el plano.
-              </p>
-            </div>
-          ) : null}
-        </div>
+              </div>
+            ) : null}
+          </div>
+        )}
         {props.footer}
       </div>
     </section>

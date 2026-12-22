@@ -30,7 +30,8 @@ interface Options {
   planId: string;
   seen: string;
   saved: Shown;
-  view: View;
+  /** Desde dónde se mira al dar la orden: en la maqueta cambia con cada giro. */
+  view: () => View;
   resolve: Resolver;
   /** Vuelve a pedir el plano al servidor. */
   refresh: () => void;
@@ -38,10 +39,13 @@ interface Options {
 
 interface Queued {
   command: Command;
+  view: View;
   said: string;
   selected: string[];
   correction?: string | undefined;
 }
+
+const sameView = (a: View, b: View): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Cambios hechos con botones y teclado. Cada uno se calcula aquí y se ve en azul al tiro; al servidor
@@ -81,7 +85,7 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
       const reply: Reply<Proposed> = await ask<Proposed>(`/api/planos/${planId}/cambio`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...next, view, seen: current }),
+        body: JSON.stringify({ ...next, seen: current }),
       });
       if (!reply.ok || reply.data.kind === "question") {
         // Lo azul no quedó guardado: se saca de la pantalla y se dice.
@@ -110,7 +114,7 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
     setSaving(false);
     refresh();
     return current !== "";
-  }, [planId, refresh, view]);
+  }, [planId, refresh]);
 
   /**
    * Propone una orden. true: quedó en azul; false: hubo una pregunta o no se pudo. `correction`:
@@ -121,13 +125,17 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
       setProblem(null);
       setQuestion(null);
       const now = newest.current.shown;
+      const from = view();
+      // "A la derecha" después de girar la maqueta es otro lado: no se junta con lo anterior.
       const earlier =
-        now.order?.source === "button" && continues(now.order.commands, command)
+        now.order?.source === "button" &&
+        sameView(now.order.view, from) &&
+        continues(now.order.commands, command)
           ? now.order.commands
           : null;
       const commands = earlier ? coalesce([...earlier, command]) : [command];
       const base = earlier ? now.base : now.doc;
-      const ran = runCommands(base, commands, view, resolve);
+      const ran = runCommands(base, commands, from, resolve);
       if (ran.kind === "question") {
         setQuestion({ text: ran.text, options: ran.options, ids, said, correction });
         return false;
@@ -143,16 +151,21 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
       const next: Shown =
         ran.ops.length === 0
           ? { base, doc: base, said: null, order: null }
-          : { base, doc: ran.doc, said: ran.said, order: { commands, view, source: "button" } };
+          : {
+              base,
+              doc: ran.doc,
+              said: ran.said,
+              order: { commands, view: from, source: "button" },
+            };
       newest.current.shown = next;
       setLocal({ shown: next, seen: null });
 
       const tail = queue.current.at(-1);
-      if (tail && continues([tail.command], command)) {
+      if (tail && sameView(tail.view, from) && continues([tail.command], command)) {
         const together = coalesce([tail.command, command]);
         queue.current.splice(-1, 1, ...together.map((item) => ({ ...tail, command: item })));
       } else {
-        queue.current.push({ command, said, selected: ids, correction });
+        queue.current.push({ command, view: from, said, selected: ids, correction });
       }
       sending.current ??= flush().finally(() => {
         sending.current = null;
