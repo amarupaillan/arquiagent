@@ -357,6 +357,9 @@ importers:
       '@arquiagent/ops-schema':
         specifier: workspace:*
         version: link:../ops-schema
+      '@arquiagent/plan-contract':
+        specifier: workspace:*
+        version: link:../plan-contract
     devDependencies:
       '@types/node':
         specifier: 22.20.7

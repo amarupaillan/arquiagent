@@ -47,9 +47,11 @@ const restored = apply(after.value, undo.value); // Result<Doc>, igual a doc
 
 **Igualdad exacta (A3, línea 150).** Tras `apply(doc, ops)` y `apply(after, invert(doc, ops))`, el resultado es igual a `doc` byte a byte (`canonicalJson` del documento completo, incluido `seq`). Lo prueban `public-api.test.ts`, `exact-restore.test.ts`, `invert.test.ts` y la propiedad aleatoria con semilla fija.
 
-**Política de `seq`:** es opcional y se conserva tal cual, sin normalizar la forma. Un documento sin `seq` vuelve sin `seq` tras deshacer; con `seq` (aunque sea `{}`) vuelve con el mismo valor. Los contadores solo se crean al asignar un id automático. Prefijos cerrados: `w`, `o`, `s`, `e`, `d`, `n`.
+**Política de `seq`:** es opcional y se conserva tal cual, sin normalizar la forma. Un documento sin `seq` vuelve sin `seq` tras deshacer; con `seq` (aunque sea `{}`) vuelve con el mismo valor. Los contadores solo se crean al asignar un id automático. Prefijos cerrados: `w` muro, `o` vano, `s` cenefa, `e` equipo, `d` cota, `n` nota, `r` recinto, `c` cielo, `k` elemento.
 
-**Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan solo las siete colecciones de entidades (sin `seq`).
+**Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan todo lo que dice el plano: `level`, las diez colecciones de entidades y `facts` (sin `version` ni `seq`).
+
+**Documento v2.** `Doc` es `PlanDoc` de `@arquiagent/plan-contract`. Un plano guardado antes de la versión 2 se acepta: `apply` le agrega las colecciones vacías (`completeDoc`) y deshacer lo devuelve sin ellas, byte a byte. Para leer planos guardados se usa `readPlan` del contrato.
 
 **Ya no hay operación interna.** La versión anterior restauraba el contador con una operación interna `seq.restore`. Se retiró: el snapshot restaura `seq` directamente, así que no queda ninguna desviación pendiente por ese motivo.
 
@@ -98,7 +100,7 @@ Se dibujan con trazos en `render` (`stroke-dasharray`). No se exportan a 3D (el 
 
 ### Ids y determinismo
 
-Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]` (prefijos cerrados `w`, `o`, `s`, `e`, `d`, `n`). Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Al deshacer, el token restaura el contador previo (`seq`). La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
+Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]`. Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Al deshacer, el token restaura el contador previo (`seq`). La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
 
 ## Validación (`validate`)
 
@@ -141,7 +143,7 @@ Requiere Node ≥ 22.6 (el repo fija 22.24.0 en `.nvmrc`) y `pnpm install --froz
 | `apply` | `{"ops": Op[], "doc"?: Doc}`. Sin `doc`, parte de `emptyDoc()` | `{"ok": true, "doc": Doc}` |
 | `validate` | `{"doc": Doc, "minAisleMm"?: número}` | `{"ok": true, "warnings": ValidationWarning[]}` |
 
-- `Op` es una operación de `@arquiagent/ops-schema`. `Doc` es el documento de esta librería (siete colecciones por id: `walls`, `openings`, `soffits`, `equipment`, `dimensions`, `notes`, `underlays`, y `seq` opcional). `ValidationWarning` es `{code, message, ids}` (ver "Validación").
+- `Op` es una operación de `@arquiagent/ops-schema`. `Doc` es el plano v2 (`PlanDoc`). Un `doc` sin `version` es de la versión 1: basta con sus siete colecciones y las nuevas se agregan vacías. `ValidationWarning` es `{code, message, ids}` (ver "Validación").
 - `apply` es atómico: si una operación falla, no devuelve documento.
 
 **Errores.** Siempre `{"ok": false, "error": {"code": string, "message": string, "opIndex"?: number}}`, con `message` en español:
@@ -149,7 +151,7 @@ Requiere Node ≥ 22.6 (el repo fija 22.24.0 en `.nvmrc`) y `pnpm install --froz
 | Código de salida | `error.code` | Cuándo |
 |---|---|---|
 | 1 | `PlanErrorCode` (`INVALID_OP`, `NOT_FOUND`, `OPENING_OUT_OF_WALL`, …) | `apply` rechaza una operación. `opIndex` dice cuál. Una op que no cumple el esquema es `INVALID_OP` |
-| 1 | `INVALID_INPUT` | stdin no es JSON, falta `ops` o `doc`, `doc` no trae las siete colecciones, o `minAisleMm` no es un número finito |
+| 1 | `INVALID_INPUT` | stdin no es JSON, falta `ops` o `doc`, a `doc` le falta una colección, o `minAisleMm` no es un número finito |
 | 1 | `INTERNAL` | plan-core lanzó una excepción (p. ej. una entidad con forma rota dentro de un `doc`). Es un error, no una advertencia |
 | 2 | `UNKNOWN_COMMAND` | Subcomando que no existe. No lee stdin |
 

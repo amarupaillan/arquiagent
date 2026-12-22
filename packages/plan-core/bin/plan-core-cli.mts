@@ -13,6 +13,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import type { Op } from "@arquiagent/ops-schema";
+import { PLAN_VERSION } from "@arquiagent/plan-contract";
 
 import {
   apply,
@@ -43,8 +44,8 @@ export interface CliResult {
   output: CliOutput;
 }
 
-/** Colecciones que debe traer un `doc` de entrada (las de `emptyDoc()`). */
-export const DOC_COLLECTIONS = [
+/** Colecciones que trae todo `doc` de entrada, también uno guardado antes de la versión 2. */
+export const V1_COLLECTIONS = [
   "walls",
   "openings",
   "soffits",
@@ -53,6 +54,9 @@ export const DOC_COLLECTIONS = [
   "notes",
   "underlays",
 ] as const;
+
+/** Lo que además trae un `doc` con `version`. A uno antiguo se le agrega vacío. */
+export const V2_COLLECTIONS = ["level", "spaces", "ceilings", "elements", "facts"] as const;
 
 class InvalidInput extends Error {}
 
@@ -64,13 +68,18 @@ function rejected(code: CliError["code"], message: string, exitCode: 1 | 2 = 1):
   return { exitCode, output: { ok: false, error: { code, message } } };
 }
 
-// Forma mínima: plan-core supone las siete colecciones. El contenido de cada entidad lo revisan
+// Forma mínima: que estén las colecciones que plan-core recorre. El contenido de cada entidad lo revisan
 // las reglas de plan-core (un documento roto que haga fallar plan-core sale como INTERNAL).
 function readDoc(raw: unknown, field: string): Doc {
   if (!isRecord(raw)) {
     throw new InvalidInput(`${field} debe ser un objeto`);
   }
-  for (const key of DOC_COLLECTIONS) {
+  if (raw.version !== undefined && raw.version !== PLAN_VERSION) {
+    throw new InvalidInput(`${field}.version debe ser ${PLAN_VERSION}`);
+  }
+  const required =
+    raw.version === undefined ? V1_COLLECTIONS : [...V1_COLLECTIONS, ...V2_COLLECTIONS];
+  for (const key of required) {
     if (!isRecord(raw[key])) {
       throw new InvalidInput(`${field}.${key} debe ser un objeto`);
     }
@@ -78,7 +87,7 @@ function readDoc(raw: unknown, field: string): Doc {
   if (raw.seq !== undefined && !isRecord(raw.seq)) {
     throw new InvalidInput(`${field}.seq debe ser un objeto`);
   }
-  return raw as unknown as Doc;
+  return { ...emptyDoc(), ...raw } as Doc;
 }
 
 function applyCommand(raw: unknown): CliResult {
