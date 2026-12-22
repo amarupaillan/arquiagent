@@ -280,7 +280,7 @@ export function demoScene(): RenderScene {
   b.define("green", plain([0.3, 0.46, 0.2], 0.6));
   b.define("lemon", plain([0.95, 0.78, 0.15], 0.45));
   b.define("cloth", plain([0.32, 0.42, 0.5], 1));
-  b.define("outside", plain([0.62, 0.68, 0.5], 1));
+  b.define("outside", plain([0.84, 0.83, 0.79], 1));
 
   // Room.
   const [W, H, D] = [4, 2.6, 3];
@@ -436,8 +436,8 @@ export function demoScene(): RenderScene {
       v: [0, 0, s * 2],
       radiance: [10.4, 10, 9.3],
     })),
-    sky: { zenith: [1.9, 2.6, 3.9], horizon: [4.6, 4.9, 5.2], ground: [2.4, 2.4, 2.2] },
-    sun: { direction: [-0.75, 0.75, 0.42], irradiance: [13, 11.8, 9.8], radius_deg: 0.5 },
+    sky: { zenith: [4.2, 5.4, 7.4], horizon: [9.6, 10, 10.4], ground: [5, 5, 4.6] },
+    sun: { direction: [-0.75, 0.75, 0.42], irradiance: [17, 15.4, 12.6], radius_deg: 0.5 },
     portals: [{ center: [-T / 2, (y0 + y1) / 2, (z0 + z1) / 2], u: [0, 0, z1 - z0], v: [0, y1 - y0, 0] }], // prettier-ignore
     camera: { position: [3.42, 1.5, 2.88], target: [1.62, 1.2, 0], fov_deg: 50 },
   };

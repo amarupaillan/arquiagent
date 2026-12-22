@@ -100,6 +100,8 @@ function prepare(job: DenoiseJob, y0: number, y1: number): void {
 
 /** Total weight under which a pixel found nobody like it (a full neighbourhood adds 1). */
 const LONELY = 0.3;
+/** After a pass, neighbours share samples: what noise is left is more than if they did not. */
+const KIN = 2;
 const KERNEL = [3 / 8, 1 / 4, 1 / 16] as const;
 
 function blur(job: DenoiseJob, pass: number, y0: number, y1: number): void {
@@ -147,11 +149,10 @@ function blur(job: DenoiseJob, pass: number, y0: number, y1: number): void {
       const plane = guide[g + 7]!;
       const lb = luminance(src[c]!, src[c + 1]!, src[c + 2]!);
       const lg = luminance(src[c + 4]!, src[c + 5]!, src[c + 6]!);
-      const sb = hasBody ? 1 / (4 * Math.sqrt(around(x, y, 3)) + 0.004 * lb + 1e-7) : 0;
+      const sb = hasBody ? 1 / (6 * Math.sqrt(around(x, y, 3)) + 0.004 * lb + 1e-7) : 0;
       // A clear reflection is a picture: respect smaller differences.
       const sg = hasGloss
-        ? 1 /
-          ((1.5 + 2.5 * Math.min(1, rough * 2)) * Math.sqrt(around(x, y, 7)) + 0.004 * lg + 1e-7)
+        ? 1 / ((2 + 6 * Math.min(1, rough * 2)) * Math.sqrt(around(x, y, 7)) + 0.004 * lg + 1e-7)
         : 0;
       const w0 = KERNEL[0] * KERNEL[0];
       let bw = hasBody ? w0 : 0;
@@ -251,13 +252,13 @@ function blur(job: DenoiseJob, pass: number, y0: number, y1: number): void {
         dst[c] = b0 / bw;
         dst[c + 1] = b1 / bw;
         dst[c + 2] = b2 / bw;
-        dst[c + 3] = bv / (bw * bw);
+        dst[c + 3] = Math.min(src[c + 3]!, (KIN * bv) / (bw * bw));
       }
       if (hasGloss) {
         dst[c + 4] = g0 / gw;
         dst[c + 5] = g1 / gw;
         dst[c + 6] = g2 / gw;
-        dst[c + 7] = gv / (gw * gw);
+        dst[c + 7] = Math.min(src[c + 7]!, (KIN * gv) / (gw * gw));
       }
     }
 }

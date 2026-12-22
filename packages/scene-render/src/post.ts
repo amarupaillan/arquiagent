@@ -1,7 +1,7 @@
 import { luminance } from "./pack.ts";
 
 /** Where the average of the room lands. Kitchens are white: grey-card 0.18 would look dim. */
-const KEY = 0.37;
+const KEY = 0.45;
 /** Out of these limits a scene is really dark (or burnt), and pushing it would only show noise. */
 const LIMITS = [1 / 256, 256] as const;
 
@@ -42,7 +42,7 @@ const curve = (x: number): number => {
   );
 };
 /** AgX is flat on purpose; this much contrast and colour is put back. */
-const CONTRAST = 1.22;
+const CONTRAST = 1.32;
 const SATURATION = 1.18;
 
 /** Film-like response (AgX, Troy Sobotka; fit by Benjamin Wrensch): highlights fade to white. */
@@ -64,8 +64,8 @@ export function toneMap(linear: Float32Array, exposure: number): Uint8Array {
     x = grey + (x - grey) * SATURATION;
     y = grey + (y - grey) * SATURATION;
     z = grey + (z - grey) * SATURATION;
-    // A fixed ordered pattern of half a step hides bands on smooth walls.
-    const dither = (((i * 7) % 16) + 0.5) / 16 - 0.5;
+    // Half a step up or down, always the same for a pixel, hides bands on smooth walls.
+    const dither = (Math.imul(i + 1, 0x9e3779b1) >>> 0) / 4294967296 - 0.5;
     const put = (k: number, v: number): void => {
       rgba[i * 4 + k] = Math.min(255, Math.max(0, Math.round(v * 255 + dither)));
     };

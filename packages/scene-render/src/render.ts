@@ -13,10 +13,10 @@ import type { Done, Task, WorkerData } from "./worker.ts";
 
 const TILE = 32;
 const CHUNK = 8;
-/** Share of the budget kept for cleaning and developing, and its floor per million pixels. */
-const FINISH = { ms_per_megapixel: 3000 };
+/** Part of the budget kept for cleaning and developing (2 s alone, more on a busy machine). */
+const FINISH_MS_PER_MEGAPIXEL = 5000;
 /** Brightest indirect sample, in units of the exposed picture (white is about 1). */
-const CLAMP = 12;
+const CLAMP = 4;
 
 export interface LinearImage {
   readonly width: number;
@@ -167,7 +167,7 @@ export async function renderLinear(
         ? Infinity
         : started +
           seconds * 1000 -
-          Math.min(seconds * 300, (FINISH.ms_per_megapixel * width * height) / 1e6);
+          Math.min(seconds * 300, (FINISH_MS_PER_MEGAPIXEL * width * height) / 1e6);
     let cursor = 0;
     let round = 0;
     let samples = 0;

@@ -33,7 +33,7 @@ export interface Tracer {
 /** With this many emitters or fewer, the first surface asks all of them. */
 const ASK_ALL = 6;
 /** Part of the clamp under which light is not worth a ray every time. */
-const FAINT = 0.008;
+const FAINT = 0.025;
 const MAX_SHEETS = 12;
 /** Random pairs per bounce. */
 const PAIRS = 16;
@@ -441,7 +441,7 @@ export function createTracer(scene: Packed, settings: TraceSettings): Tracer {
         }
       }
       // After a matte bounce, sharp gloss only makes bright specks nobody can clean.
-      if (soft && rough < 0.4) rough = 0.4;
+      if (soft && rough < 0.6) rough = 0.6;
       bsdf.setup(ns[0]!, ns[1]!, ns[2]!, -dx, -dy, -dz, cr, cg, cb, materials[mo + 3]!, rough);
       const primary = !surface;
       if (primary) {
