@@ -164,3 +164,18 @@ export const centroid = (points: readonly Pt[]): Pt =>
     points.reduce((sum, p) => add(sum, p), { x: 0, y: 0 }),
     1 / Math.max(1, points.length),
   );
+
+/** Centro de la superficie. Es el de una cenefa en L; el promedio de sus esquinas cae en otra parte. */
+export function areaCenter(polygon: readonly Pt[]): Pt {
+  const mean = centroid(polygon);
+  let doubled = 0;
+  let sum: Pt = { x: 0, y: 0 };
+  polygon.forEach((from, i) => {
+    const p = sub(from, mean);
+    const q = sub(polygon[(i + 1) % polygon.length] as Pt, mean);
+    const w = cross(p, q);
+    doubled += w;
+    sum = add(sum, scale(add(p, q), w));
+  });
+  return Math.abs(doubled) < 1e-6 ? mean : add(mean, scale(sum, 1 / (3 * doubled)));
+}

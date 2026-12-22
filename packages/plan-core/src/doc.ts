@@ -107,7 +107,7 @@ export const hasId = <T>(record: Record<string, T>, id: string): boolean =>
   Object.hasOwn(record, id);
 
 /** Ids en orden ascendente (orden de código): determinista. */
-export const sortedIds = <T>(record: Record<string, T>): string[] => Object.keys(record).sort();
+export const sortedIds = (record: object): string[] => Object.keys(record).sort();
 
 /**
  * Asigna un id nuevo con prefijo y avanza su contador. Solo se crea `seq` aquí, al
@@ -131,4 +131,37 @@ export function takeId<T>(doc: Doc, prefix: CounterPrefix, record: Record<string
   const next = max + 1;
   counters[prefix] = next;
   return `${prefix}${next}`;
+}
+
+/**
+ * Un id borrado no se reutiliza, tampoco si venía escrito en el documento y no del contador: si es
+ * el más alto de su prefijo, el contador avanza hasta él.
+ */
+export function retireId(doc: Doc, prefix: CounterPrefix, id: string): void {
+  if (!id.startsWith(prefix)) return;
+  const digits = id.slice(prefix.length);
+  if (!DIGITS.test(digits) || Number(digits) <= (doc.seq?.[prefix] ?? 0)) return;
+  doc.seq = { ...doc.seq, [prefix]: Number(digits) };
+}
+
+const PREFIX_OF: Partial<Record<EntityCollection, CounterPrefix>> = {
+  walls: "w",
+  openings: "o",
+  spaces: "r",
+  ceilings: "c",
+  soffits: "s",
+  equipment: "e",
+  elements: "k",
+  dimensions: "d",
+  notes: "n",
+};
+
+/** Borra una entidad con sus datos (`facts`) y retira su id. */
+export function removeEntity(doc: Doc, collection: EntityCollection, id: string): void {
+  delete doc[collection][id];
+  for (const key of Object.keys(doc.facts)) {
+    if (key.startsWith(`${id}.`)) delete doc.facts[key];
+  }
+  const prefix = PREFIX_OF[collection];
+  if (prefix !== undefined) retireId(doc, prefix, id);
 }

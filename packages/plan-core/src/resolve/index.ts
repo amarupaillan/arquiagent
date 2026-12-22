@@ -1,13 +1,133 @@
 import type { Command, Resolved, View } from "@arquiagent/plan-contract";
 
-import type { Doc } from "../doc.ts";
+import { completeDoc, type Doc, docsEqual, ENTITY_COLLECTIONS } from "../doc.ts";
+import { human } from "../names.ts";
+import { align, distribute, rotate } from "./arrange.ts";
+export { pieceCenter } from "./arrange.ts";
+import { setCeiling } from "./ceilings.ts";
+import type { Ask, CommandOf, Draft } from "./draft.ts";
+import { remove, replace, setEdge, setState } from "./edit.ts";
+import { moveBy } from "./move.ts";
+import { resize } from "./resize.ts";
+import { snapTo } from "./snap.ts";
+import { option, Stop, stop } from "./stop.ts";
+import { tryOps } from "./trial.ts";
+import { directionWords, frameOf, isVertical } from "./view.ts";
 
 /**
  * Convierte una orden relativa ("córrela 50 a la derecha") en operaciones exactas, en una pregunta
  * o en un error que se le puede mostrar a la persona. Nunca adivina y no modifica `doc`.
+ *
+ * Las operaciones que devuelve ya se probaron sobre una copia: se aplican sin error y no dejan
+ * ningún problema nuevo de los que impiden construir. `ops` vacío: ya estaba como se pidió.
  */
-export function resolveCommand(doc: Doc, command: Command, view: View): Resolved {
-  void doc;
-  void view;
-  return { kind: "error", message: `Todavía no sé hacer eso (${command.verb}).` };
+export function resolveCommand(source: Doc, command: Command, view: View): Resolved {
+  const resolved = resolveOnce(source, command, view);
+  if (resolved.kind !== "question") return resolved;
+  // Se saca lo que no se va a poder hacer mientras queden al menos dos para elegir. Si no, se dejan
+  // todas: con una sola, la persona no sabría por qué falta la que quería.
+  const options = resolved.options.filter(
+    (item) => resolveOnce(source, item.command, view).kind !== "error",
+  );
+  return options.length < 2 ? resolved : { ...resolved, options };
+}
+
+function resolveOnce(source: Doc, command: Command, view: View): Resolved {
+  const context: Ask = { doc: completeDoc(source), frame: frameOf(view) };
+  try {
+    checkIds(context.doc, command);
+    return finish(context, command, draftOf(context, command));
+  } catch (error) {
+    if (error instanceof Stop) return error.resolved;
+    throw error;
+  }
+}
+
+function draftOf(context: Ask, command: Command): Draft {
+  switch (command.verb) {
+    case "move_by":
+      return moveBy(context, command);
+    case "snap_to":
+      return snapTo(context, command);
+    case "set_edge":
+      return setEdge(context, command);
+    case "align":
+      return align(context, command);
+    case "rotate":
+      return rotate(context, command);
+    case "resize":
+      return resize(context, command);
+    case "distribute":
+      return distribute(context, command);
+    case "delete":
+      return remove(context, command);
+    case "set_state":
+      return setState(context, command);
+    case "replace":
+      return replace(context, command);
+    case "set_ceiling":
+      return setCeiling(context, command);
+    case "raw": {
+      const count = command.ops.length;
+      const said = count === 1 ? "Hice el cambio." : `Hice ${count} cambios en el plano.`;
+      return { ops: command.ops, said };
+    }
+  }
+}
+
+function checkIds(doc: Doc, command: Command): void {
+  const ids = "id" in command ? [command.id] : command.verb === "distribute" ? command.ids : [];
+  for (const id of ids) {
+    if (!ENTITY_COLLECTIONS.some((name) => Object.hasOwn(doc[name], id))) {
+      stop("Eso ya no está en el plano.");
+    }
+  }
+}
+
+function finish(context: Ask, command: Command, { ops, said }: Draft): Resolved {
+  const { doc } = context;
+  const trial = tryOps(doc, ops);
+  if (!trial.ok) return blocked(context, command, trial.message);
+  if (docsEqual(trial.after, doc)) {
+    return { kind: "ops", ops: [], said: "Ya está así: no cambié nada." };
+  }
+  const doors = trial.fresh.filter((warning) => warning.code === "DOOR_BLOCKED_BY_EQUIPMENT");
+  const extra = doors.length > 0 ? ["Ojo: ahora hay algo que estorba en una puerta."] : [];
+  return { kind: "ops", ops, said: [said, ...trial.notices, ...extra].join(" ") };
+}
+
+/** Un cambio que no se puede hacer. Si mover menos sí se puede, se ofrece; nunca se hace solo. */
+function blocked(context: Ask, command: Command, message: string): Resolved {
+  if (command.verb === "move_by" && !isVertical(context.frame, command.direction)) {
+    const room = roomToMove(context, command);
+    if (room >= 10) {
+      const direction = directionWords(context.frame, command.direction);
+      return {
+        kind: "question",
+        text: `${message} ¿Lo muevo solo hasta donde cabe?`,
+        options: [option(`Sí, ${human(room)} ${direction}`, { ...command, mm: room })],
+      };
+    }
+  }
+  return { kind: "error", message };
+}
+
+/** Mayor distancia, en mm enteros, que se puede mover sin problemas. */
+function roomToMove(context: Ask, command: CommandOf<"move_by">): number {
+  const fits = (mm: number): boolean => {
+    try {
+      return tryOps(context.doc, moveBy(context, { ...command, mm }).ops).ok;
+    } catch (error) {
+      if (error instanceof Stop) return false;
+      throw error;
+    }
+  };
+  if (command.mm <= 0) return 0;
+  let [low, high] = [0, Math.floor(command.mm)];
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(middle)) low = middle;
+    else high = middle;
+  }
+  return low;
 }

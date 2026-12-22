@@ -41,6 +41,7 @@ export const CHECKED = [
   "que ningún equipo choque con un muro o con otro equipo",
   "que los pasillos tengan al menos 90 cm",
   "que nada tape el paso de las puertas",
+  "que equipos, vanos y cenefas quepan bajo el cielo",
   "que los muros se junten en las esquinas",
   "que las cotas digan lo que mide el plano",
   "que las medidas que leí del croquis sigan calzando",
@@ -119,7 +120,19 @@ function fromWarning(warning: ValidationWarning, doc: Doc): Finding[] {
     case "DOOR_BLOCKED_BY_EQUIPMENT":
       return fix(`${capital(first)} tapa el paso de la puerta.`);
     case "REF_NOT_FOUND":
-      return fix("Una cota quedó suelta: medía algo que ya no está.");
+      return fix(
+        ids.some((id) => Object.hasOwn(doc.dimensions, id))
+          ? "Una cota quedó suelta: medía algo que ya no está."
+          : "Quedó un dato suelto de algo que ya no está en el plano.",
+      );
+    case "EQUIPMENT_ABOVE_CEILING":
+      return fix(`${capital(first)} no cabe bajo el cielo.`);
+    case "OPENING_ABOVE_CEILING":
+      return fix(`${capital(first)} pasa del cielo.`);
+    case "OPENING_HEIGHTS":
+      return fix(`${capital(first)} termina más abajo de donde empieza.`);
+    case "SOFFIT_TOO_DEEP":
+      return fix(`${capital(first)} baja más que el alto del cielo.`);
     case "AISLE_TOO_NARROW": {
       const gap = Number(/mide (\d+) mm/.exec(warning.message)?.[1]);
       if (!(gap >= TOGETHER_MM)) return [];

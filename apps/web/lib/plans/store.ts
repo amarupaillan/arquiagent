@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import { readPlan } from "@arquiagent/plan-contract";
 import { type Doc, emptyDoc } from "@arquiagent/plan-core";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -170,8 +171,16 @@ async function insertRevision(
   db: Db,
   member: Member,
   planId: string,
-  row: { seq: number; parentId: string | null; doc: Doc; ops: Json; basedOn?: string },
+  row: { seq: number; parentId: string | null; doc: Doc; ops: Json; basedOn?: Json },
 ): Promise<string> {
+  // Una versión guardada no se cambia más: si no se pudiera volver a abrir, el plano quedaría trabado.
+  if (!readPlan(row.doc).ok) {
+    throw new PlanError(
+      422,
+      "CANNOT",
+      "Ese cambio deja el plano con medidas imposibles. Toque Deshacer.",
+    );
+  }
   const { data, error } = await db
     .from("revision")
     .insert({
@@ -182,7 +191,7 @@ async function insertRevision(
       parent_id: row.parentId,
       doc: row.doc as unknown as Json,
       ops: row.ops,
-      based_on: row.basedOn ? { plan: row.basedOn } : {},
+      based_on: row.basedOn ?? {},
       created_by: member.userId,
     })
     .select("id")
@@ -286,7 +295,7 @@ async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
   if (target === null || !plan.current) {
     throw new PlanError(409, "NOTHING_TO_UNDO", "No hay nada más que deshacer.");
   }
-  await copyVersion(db, member, plan, plan.current, target);
+  await copyVersion(db, member, plan, plan.current, target, "undo");
   const undone = plan.current.id;
   await learnUndone(
     member.orgId,
@@ -313,6 +322,7 @@ async function copyVersion(
   plan: PlanSnapshot,
   current: { id: string; seq: number },
   sourceId: string,
+  how: "undo" | "restore",
 ): Promise<void> {
   const { data, error } = await db.from("revision").select("doc").eq("id", sourceId).maybeSingle();
   if (error || !data) throw unavailable();
@@ -321,7 +331,7 @@ async function copyVersion(
     parentId: current.id,
     doc: docOrEmpty(data.doc),
     ops: [],
-    basedOn: sourceId,
+    basedOn: how === "restore" ? { plan: sourceId, restored: true } : { plan: sourceId },
   });
 }
 
@@ -348,7 +358,7 @@ export function restoreVersion(
       }
       return discard(db, member, pendingId);
     }
-    await copyVersion(db, member, plan, plan.current, revisionId);
+    await copyVersion(db, member, plan, plan.current, revisionId, "restore");
     if (pendingId === null) return;
     // La versión ya quedó guardada; sin la marca, la propuesta igual no se vuelve a ofrecer.
     await discard(db, member, pendingId).catch(() => {

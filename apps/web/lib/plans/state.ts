@@ -173,14 +173,15 @@ export function changedIds(before: Doc, after: Doc): string[] {
 /**
  * Versión a la que vuelve "Deshacer". Se recorre la historia como una pila: un cambio agrega y
  * deshacer saca. Una versión que copia a otra (`based_on.plan`) es un deshacer si copia justo a la
- * anterior de la pila; si copia a cualquier otra, alguien volvió a esa versión, y eso es un cambio
- * más: deshacerlo devuelve lo que había.
+ * anterior de la pila; si copia a cualquier otra, o viene marcada como restaurada, alguien volvió a
+ * esa versión, y eso es un cambio más: deshacerlo devuelve lo que había.
  */
 export function undoTarget(revisions: readonly RevisionLink[]): string | null {
   const trail: string[] = [];
   for (const revision of [...revisions].sort((a, b) => a.seq - b.seq)) {
     const source = copiedFrom(revision);
-    if (source !== null && source === trail.at(-2)) trail.splice(-2, 2, revision.id);
+    if (source !== null && source === trail.at(-2) && !wasRestored(revision))
+      trail.splice(-2, 2, revision.id);
     else trail.push(revision.id);
   }
   return trail.at(-2) ?? null;
@@ -200,6 +201,9 @@ function standing(revisions: readonly RevisionLink[]): Set<string> {
 
 const latest = (revisions: readonly RevisionLink[]): RevisionLink | undefined =>
   [...revisions].sort((a, b) => b.seq - a.seq)[0];
+
+const wasRestored = (revision: RevisionLink): boolean =>
+  z.object({ restored: z.literal(true) }).safeParse(revision.based_on).success;
 
 function copiedFrom(revision: RevisionLink): string | null {
   const parsed = z.object({ plan: z.uuid() }).safeParse(revision.based_on);

@@ -232,6 +232,24 @@ export const Underlay = z.strictObject({
   opacity: boundedMm(LIMITS.underlayOpacity.min, LIMITS.underlayOpacity.max),
 });
 
+/** De dónde salió un dato y cuánto se le puede creer. */
+export const Fact = z.strictObject({
+  source: z.enum(["sketch", "survey", "pen", "voice", "typed", "catalog", "import", "default"]),
+  /** `verified`: medido o confirmado. `read`: leído. `assumed`: supuesto; se muestra con ≈. */
+  sure: z.enum(["verified", "read", "assumed"]),
+  /** Error típico en mm: 2 con láser, 5 con huincha. */
+  error_mm: z.number().finite().min(0).max(1000).optional(),
+  /** Mensaje, trazo, ficha o levantamiento del que viene. */
+  ref: z.string().min(1).max(200).optional(),
+});
+
+/** `<id>.<campo>` de una entidad, o `level.<campo>`. */
+export const FactKey = z
+  .string()
+  .max(140)
+  .regex(/^[^.\s]+\.[a-z_]+(\.[a-z_]+)*$/, "se espera <id>.<campo>");
+
+export type Fact = z.infer<typeof Fact>;
 export type Attach = z.infer<typeof Attach>;
 export type Space = z.infer<typeof Space>;
 export type ProfilePoint = z.infer<typeof ProfilePoint>;

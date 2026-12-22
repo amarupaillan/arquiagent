@@ -1,8 +1,10 @@
 import type { PlanDoc } from "./contract";
 import {
   add,
+  areaCenter,
   bandPolygon,
   boxPolygon,
+  centroid,
   dist,
   dot,
   type Pt,
@@ -28,6 +30,7 @@ export interface InkTarget {
   name: string;
   /** Figuras convexas, en px (mm × zoom). La primera es la principal. */
   shapes: Pt[][];
+  /** El mismo de `pieceCenter` en plan-core: desde ahí se mide una flecha. */
   center: Pt;
   state?: "existing" | "new" | "demolish";
   wall?: InkWall;
@@ -108,7 +111,7 @@ export function sceneOf(doc: InkDoc, pxPerMm: number): Scene {
       id: item.id,
       kind: "element",
       name: item.label ?? ELEMENT_NAMES[item.type],
-      center: path[Math.floor(path.length / 2)] ?? first,
+      center: centroid(path),
       shapes,
       ...(item.state ? { state: item.state } : {}),
     });
@@ -155,10 +158,7 @@ export function sceneOf(doc: InkDoc, pxPerMm: number): Scene {
       kind: "soffit",
       name: "cenefa",
       shapes: [polygon],
-      center: scale(
-        polygon.reduce((sum, p) => add(sum, p), { x: 0, y: 0 }),
-        1 / polygon.length,
-      ),
+      center: areaCenter(polygon),
     });
   }
   return { targets, walls, pxPerMm };

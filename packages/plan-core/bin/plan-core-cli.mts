@@ -1,11 +1,13 @@
 // Puente CLI de plan-core (D38): Python (cad-worker, arquiagent-mcp) llama a plan-core por este
 // proceso en vez de portarlo. Un subcomando por llamada, JSON por stdin y una línea JSON por stdout.
 //
-//   node --experimental-strip-types packages/plan-core/bin/plan-core-cli.mts apply|validate
+//   node --experimental-strip-types packages/plan-core/bin/plan-core-cli.mts <subcomando>
 //
 //   apply     stdin {"ops": [...], "doc"?: {...}}       stdout {"ok": true, "doc": {...}}
 //   validate  stdin {"doc": {...}, "minAisleMm"?: n}    stdout {"ok": true, "warnings": [...]}
-//   error     stdout {"ok": false, "error": {"code", "message", "opIndex"?}}
+//   resolve   stdin {"doc", "command", "view"?}         stdout {"ok": true, "resolved": {...}}
+//   diff      stdin {"before": {...}, "after": {...}}   stdout {"ok": true, "diff": {...}}
+//   error     stdout {"ok": false, "error": {"code", "message_es", "message", "opIndex"?}}
 //
 // Códigos de salida: 0 correcto; 1 entrada u operación rechazada; 2 subcomando desconocido.
 // Contrato completo (códigos de error incluidos) en packages/plan-core/README.md, "Puente CLI".
@@ -13,13 +15,16 @@ import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import type { Op } from "@arquiagent/ops-schema";
-import { PLAN_VERSION } from "@arquiagent/plan-contract";
+import { Command, PLAN_VERSION, readPlan, type Resolved, View } from "@arquiagent/plan-contract";
 
 import {
   apply,
+  diffDocs,
   type Doc,
+  type DocDiff,
   emptyDoc,
   type PlanErrorCode,
+  resolveCommand,
   validate,
   type ValidateOptions,
   type ValidationWarning,
@@ -30,6 +35,8 @@ export type BridgeErrorCode = "INVALID_INPUT" | "UNKNOWN_COMMAND" | "INTERNAL";
 
 export interface CliError {
   code: PlanErrorCode | BridgeErrorCode;
+  message_es: string;
+  /** El mismo texto, con el nombre que ya leen los servicios en Python. */
   message: string;
   opIndex?: number;
 }
@@ -37,6 +44,8 @@ export interface CliError {
 export type CliOutput =
   | { ok: true; doc: Doc }
   | { ok: true; warnings: ValidationWarning[] }
+  | { ok: true; resolved: Resolved }
+  | { ok: true; diff: DocDiff }
   | { ok: false; error: CliError };
 
 export interface CliResult {
@@ -65,7 +74,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function rejected(code: CliError["code"], message: string, exitCode: 1 | 2 = 1): CliResult {
-  return { exitCode, output: { ok: false, error: { code, message } } };
+  return { exitCode, output: { ok: false, error: { code, message_es: message, message } } };
 }
 
 // Forma mínima: que estén las colecciones que plan-core recorre. El contenido de cada entidad lo revisan
@@ -99,7 +108,10 @@ function applyCommand(raw: unknown): CliResult {
   // una regla de negocio: el error llega como PlanError { code, message, opIndex }.
   const result = apply(base, raw.ops as readonly Op[]);
   if (!result.ok) {
-    return { exitCode: 1, output: { ok: false, error: { ...result.error } } };
+    return {
+      exitCode: 1,
+      output: { ok: false, error: { ...result.error, message_es: result.error.message } },
+    };
   }
   return { exitCode: 0, output: { ok: true, doc: result.value } };
 }
@@ -119,9 +131,45 @@ function validateCommand(raw: unknown): CliResult {
   return { exitCode: 0, output: { ok: true, warnings: validate(doc, options) } };
 }
 
+/** Plano completo y con la forma del contrato: `resolve` calcula con él y no debe fallar a medias. */
+function readFullPlan(raw: unknown, field: string): Doc {
+  const read = readPlan(readDoc(raw, field));
+  if (!read.ok) throw new InvalidInput(`${field}: ${read.detail}`);
+  return read.plan;
+}
+
+// Una pregunta o un "no se puede" son respuestas, no fallas del puente: salen en `resolved`.
+function resolveSubcommand(raw: unknown): CliResult {
+  if (!isRecord(raw) || raw.doc === undefined || raw.command === undefined) {
+    throw new InvalidInput('resolve espera {"doc": {...}, "command": {...}, "view"?: {...}}');
+  }
+  const doc = readFullPlan(raw.doc, "doc");
+  const command = Command.safeParse(raw.command);
+  if (!command.success) throw new InvalidInput(`command: ${issueOf(command.error)}`);
+  const view = View.safeParse(raw.view ?? { kind: "plan", rotation_deg: 0 });
+  if (!view.success) throw new InvalidInput(`view: ${issueOf(view.error)}`);
+  const resolved = resolveCommand(doc, command.data, view.data);
+  return { exitCode: 0, output: { ok: true, resolved } };
+}
+
+function issueOf(error: { issues: readonly { path: PropertyKey[]; message: string }[] }): string {
+  const [issue] = error.issues;
+  return issue ? `${issue.path.map(String).join(".") || "valor"} no es válido` : "no es válido";
+}
+
+function diffSubcommand(raw: unknown): CliResult {
+  if (!isRecord(raw) || raw.before === undefined || raw.after === undefined) {
+    throw new InvalidInput('diff espera {"before": {...}, "after": {...}}');
+  }
+  const diff = diffDocs(readDoc(raw.before, "before"), readDoc(raw.after, "after"));
+  return { exitCode: 0, output: { ok: true, diff } };
+}
+
 const COMMANDS = new Map<string, (raw: unknown) => CliResult>([
   ["apply", applyCommand],
   ["validate", validateCommand],
+  ["resolve", resolveSubcommand],
+  ["diff", diffSubcommand],
 ]);
 
 /** Ejecuta un subcomando sobre la entrada ya parseada. No lee stdin ni escribe stdout. */

@@ -1,10 +1,11 @@
 import type { Op } from "@arquiagent/ops-schema";
-import { apply, type Doc, planDrawing } from "@arquiagent/plan-core";
+import { apply, type Doc, planDrawing, resolveCommand } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
 import { dimEdit } from "../components/plan/dim-target";
 import { CHECKED, reviewPlan } from "../components/plan/review";
 import { tracesOf } from "../components/plan/traces";
+import { PLAN_VIEW, runCommands } from "../lib/plans/run-command";
 import { changedIds } from "../lib/plans/state";
 import corner from "../../../packages/plan-contract/fixtures/cocina-en-l.json";
 import { kitchen } from "./stub-resolve";
@@ -159,4 +160,30 @@ describe("Revíselo", () => {
     expect(reviewPlan(doc)).toEqual([]);
     expect(CHECKED.length).toBeGreaterThan(5);
   });
+});
+
+describe("corregir el número de una cota, con el cálculo de verdad", () => {
+  const doc = kitchen();
+  const cases = planDrawing(doc).dims.flatMap((dim) => {
+    const edit = dimEdit(doc, dim);
+    return edit ? [{ dim, edit }] : [];
+  });
+
+  it("hay cotas que se pueden corregir", () => {
+    expect(cases.length).toBeGreaterThan(2);
+  });
+
+  it.each(cases.map(({ dim, edit }) => [edit.label, dim.value, edit] as const))(
+    "%s de %d queda en lo escrito",
+    (_label, value, edit) => {
+      const wanted = Math.round(value) + 100;
+      const first = runCommands(doc, [edit.command(wanted)], PLAN_VIEW, resolveCommand);
+      // Un muro unido por los dos lados pregunta por dónde se alarga: cualquiera sirve.
+      const command = first.kind === "question" ? first.options[0]?.command : undefined;
+      const ran = command ? runCommands(doc, [command], PLAN_VIEW, resolveCommand) : first;
+      if (ran.kind !== "ops") throw new Error(JSON.stringify(ran));
+      const now = planDrawing(ran.doc).dims.map((dim) => Math.round(dim.value));
+      expect(now).toContain(wanted);
+    },
+  );
 });
