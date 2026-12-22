@@ -154,6 +154,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             selectedId={selected ?? (surface ? hit.entity_id : null)}
             proposal={proposal}
             mover={place.mover}
+            misfit={place.misfit}
             onWarnings={(found) => setWarnings(readWarnings(found))}
             onSelect={(id, found) => {
               setNote(null);

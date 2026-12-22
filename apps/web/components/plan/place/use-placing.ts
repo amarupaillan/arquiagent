@@ -2,7 +2,7 @@
 
 import type { Command } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { placeProduct, whyNot } from "../../../lib/library/place";
 import type { Product } from "../../../lib/library/types";
@@ -12,10 +12,23 @@ import type { Point } from "../geometry";
 /** Cómo quedaría donde está el dedo. */
 export interface Ghost {
   id: string;
-  doc: Doc;
-  /** Ahí no cabe, y por qué. */
+  /** El plano con la pieza puesta. null: ahí no cabe. */
+  doc: Doc | null;
+  /** Por qué no cabe. */
   problem: string | null;
+  /** Lo que ocuparía donde está el dedo, mm: es lo que se muestra cuando no cabe. */
+  outline: Point[];
 }
+
+const outlineOf = ({ dims }: Product, { x, y }: Point): Point[] => {
+  const [w, d] = [(dims?.w ?? 0) / 2, (dims?.d ?? 0) / 2];
+  return [
+    { x: x - w, y: y - d },
+    { x: x + w, y: y - d },
+    { x: x + w, y: y + d },
+    { x: x - w, y: y + d },
+  ];
+};
 
 /** Un producto de la librería que se va a dejar en el plano. */
 export interface Dropped {
@@ -51,8 +64,17 @@ export function usePlacing({ doc, free, preview, run }: Options) {
   const frame = useRef(0);
   const at = useRef<Point | null>(null);
 
+  /** Un arrastre empieza con un dibujo de la pantalla y termina con otro: vale siempre lo de ahora. */
+  const latest = useRef({ doc, free, preview, run });
+  useLayoutEffect(() => {
+    latest.current = { doc, free, preview, run };
+  });
   const commandAt = (item: Product, point: Point): Command | null =>
-    placeProduct(doc, item, { id: id.current, at: point })?.[0] ?? null;
+    placeProduct(latest.current.doc, item, { id: id.current, at: point })?.[0] ?? null;
+  const trial = (item: Product, point: Point): Ran | null => {
+    const command = commandAt(item, point);
+    return command && latest.current.preview(command);
+  };
 
   const noFrame = (): void => {
     if (frame.current !== 0) cancelAnimationFrame(frame.current);
@@ -70,25 +92,26 @@ export function usePlacing({ doc, free, preview, run }: Options) {
   }, [clearGhost]);
   useEffect(() => noFrame, []);
 
-  /** Lo que se calcula por cuadro usa siempre el plano de ahora. */
-  const draw = useRef<(item: Product) => void>(() => undefined);
-  useEffect(() => {
-    draw.current = (item) => {
-      frame.current = 0;
-      if (at.current === null) return;
-      const command = commandAt(item, at.current);
-      const ran = command && preview(command);
-      setGhost((last) =>
-        ran?.kind === "ops"
-          ? { id: id.current, doc: ran.doc, problem: null }
-          : // Donde no cabe se sigue viendo el último lugar en que sí.
-            last && { ...last, problem: ran?.kind === "error" ? ran.message : "Ahí no cabe." },
-      );
-    };
-  });
+  const draw = (item: Product): void => {
+    frame.current = 0;
+    const point = at.current;
+    if (point === null) return;
+    const ran = trial(item, point);
+    const outline = outlineOf(item, point);
+    setGhost(
+      ran?.kind === "ops"
+        ? { id: id.current, doc: ran.doc, problem: null, outline }
+        : {
+            id: id.current,
+            doc: null,
+            problem: ran?.kind === "error" ? ran.message : "Ahí no cabe.",
+            outline,
+          },
+    );
+  };
 
   const start = (item: Product, byHand = false): boolean => {
-    if (!free || whyNot(item) !== null) return false;
+    if (!latest.current.free || whyNot(item) !== null) return false;
     clearGhost();
     id.current = newId();
     setProduct(item);
@@ -99,18 +122,22 @@ export function usePlacing({ doc, free, preview, run }: Options) {
   const see = (item: Product, point: Point | null): void => {
     if (point === null) return clearGhost();
     at.current = point;
-    if (frame.current === 0) frame.current = requestAnimationFrame(() => draw.current(item));
+    if (frame.current === 0) frame.current = requestAnimationFrame(() => draw(item));
   };
   /** Lo deja ahí. Si no cabe, se dice por qué y sigue elegido, salvo que viniera en la mano. */
   const drop = (item: Product, point: Point | null, byHand = false): void => {
     clearGhost();
-    const command = point && free ? commandAt(item, point) : null;
+    const command = point && latest.current.free ? commandAt(item, point) : null;
     const done =
       point !== null &&
       command !== null &&
-      run({ product: item, at: point, id: id.current, command });
+      latest.current.run({ product: item, at: point, id: id.current, command });
     if (done || byHand) stop();
   };
+
+  /** Lo pone en el primero de estos lugares donde quepa. Si no hay, dice por qué no en el primero. */
+  const dropFirst = (item: Product, points: readonly Point[]): void =>
+    drop(item, points.find((point) => trial(item, point)?.kind === "ops") ?? points[0] ?? null);
 
   return {
     /** Lo que se está poniendo. null: nada, o ahora no se puede. */
@@ -120,6 +147,7 @@ export function usePlacing({ doc, free, preview, run }: Options) {
     start,
     see,
     drop,
+    dropFirst,
     clearGhost,
     stop,
   };

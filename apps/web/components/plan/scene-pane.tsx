@@ -39,6 +39,8 @@ export interface ScenePlace {
   plan: Doc;
   /** El plano como quedaría, si hay una propuesta por aceptar. */
   proposal: Doc | null;
+  /** Donde se quiere poner un equipo y no cabe: lo que ocuparía en el piso, mm. */
+  misfit: readonly Point[] | null;
   selected: string | null;
   /** Para tomar las piezas con la mano. */
   mover: Mover;

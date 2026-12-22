@@ -120,14 +120,12 @@ export function PlanCanvas(props: PlanCanvasProps) {
   }, [live, plan.doc]);
 
   const { ghost } = props;
-  const ghostShapes = useMemo(
-    () =>
-      ghost
-        ? (piecesOf(ghost.doc, planDrawing(ghost.doc)).find((item) => item.id === ghost.id)
-            ?.shapes ?? [])
-        : [],
-    [ghost],
-  );
+  const ghostShapes = useMemo(() => {
+    if (!ghost) return [];
+    if (!ghost.doc) return [ghost.outline];
+    const pieces = piecesOf(ghost.doc, planDrawing(ghost.doc));
+    return pieces.find((item) => item.id === ghost.id)?.shapes ?? [];
+  }, [ghost]);
 
   const screenBox = (id: string): Box | null => {
     const piece = pieces.find((item) => item.id === id);

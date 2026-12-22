@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 
 import type { SearchResult } from "../../lib/library/store";
 import type { Supplier } from "../../lib/library/suppliers";
@@ -35,7 +35,34 @@ interface Round {
 }
 
 /** Ir a ver una ficha y volver no puede botar una búsqueda que costó. Dura lo que dura la página. */
-const memory: { round: Round | null } = { round: null };
+interface Outcome {
+  /** null: no resultó, y se sigue viendo lo que había. */
+  round: Round | null;
+  problem: string | null;
+  /** Sus empresas, si lo que dijo las cambió. */
+  suppliers?: Supplier[];
+}
+const memory: {
+  /** Con qué se abrió el buscador: lo que se pidió desde la librería es otra búsqueda. */
+  first: string;
+  round: Round | null;
+  /** Sigue en camino aunque se salga de la página: al volver se espera, no se paga de nuevo. */
+  running: Promise<Outcome> | null;
+} = { first: "", round: null, running: null };
+
+const remember = (round: Round | null): void => {
+  memory.round = round;
+};
+function launch(first: string, job: () => Promise<Outcome>): void {
+  memory.first = first;
+  memory.running = job()
+    .catch((): Outcome => ({ round: null, problem: "Algo falló. Vuelva a intentarlo." }))
+    .then((outcome) => {
+      memory.running = null;
+      if (outcome.round) memory.round = outcome.round;
+      return outcome;
+    });
+}
 
 interface FinderProps {
   /** false: falta la clave de Firecrawl en el servidor. */
@@ -55,8 +82,10 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
   const [where, setWhere] = useState<Where>("suppliers");
   const [text, setText] = useState(first);
   const { photo, preparing, problem: photoProblem, choose, clear } = usePhoto();
-  const [round, setRound] = useState<Round | null>(first === "" ? () => memory.round : null);
-  const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState<Round | null>(() =>
+    first === "" || memory.first === first ? memory.round : null,
+  );
+  const [busy, setBusy] = useState(() => memory.running !== null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState<{ search: string; option: number } | null>(null);
   const fieldId = useId();
@@ -66,15 +95,11 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
   const place: Where = canNarrow ? where : "internet";
 
   const keep = (next: Round | null): void => {
-    memory.round = next;
+    remember(next);
     setRound(next);
   };
   const update = (change: (round: Round) => Round): void =>
-    setRound((now) => {
-      const next = now && change(now);
-      memory.round = next;
-      return next;
-    });
+    keep(memory.round && change(memory.round));
   const setCandidate = (
     search: string,
     option: number,
@@ -89,57 +114,48 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
       ),
     }));
 
-  const find = async (said: string, image: PreparedPhoto | null, at: Where): Promise<void> => {
-    if (busy || (said.trim() === "" && image === null)) return;
-    setBusy(true);
-    setProblem(null);
-    keep(null);
-    const blank = { said: said.trim(), photo: image !== null, added: [], full: [], unsure: [] };
-    if (image) {
-      const form = messageForm({ said: said.trim(), photo: image.blob });
-      if (at === "suppliers") form.set("where", at);
-      const reply = await ask<SearchResult>(
-        "/api/libreria/buscar",
-        { method: "POST", body: form },
-        FIND_PATIENCE_MS,
-      );
-      if (reply.ok) keep({ ...blank, searches: [reply.data] });
-      else setProblem(reply.message);
-    } else {
-      const reply = await ask<Told>(
-        "/api/libreria/decir",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ said: said.trim(), where: at }),
-        },
-        FIND_PATIENCE_MS,
-      );
-      if (reply.ok) {
-        const { suppliers: listed, added, full, unsure, searches } = reply.data;
-        setSuppliers(listed);
-        setSuggested((now) => now.filter((item) => !listed.some((on) => on.site === item.site)));
-        keep({ ...blank, added, full, unsure, searches });
-      } else setProblem(reply.message);
-    }
+  const show = useEffectEvent((outcome: Outcome): void => {
     setBusy(false);
+    setProblem(outcome.problem);
+    if (outcome.round) setRound(outcome.round);
+    const { suppliers: listed } = outcome;
+    if (!listed) return;
+    setSuppliers(listed);
+    setSuggested((now) => now.filter((item) => !listed.some((on) => on.site === item.site)));
+  });
+  // Quien vuelve a mitad de una búsqueda la encuentra andando.
+  useEffect(() => {
+    let gone = false;
+    void memory.running?.then((outcome) => {
+      if (!gone) show(outcome);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [busy]);
+  /** Una a la vez, también si la pidió la página anterior. */
+  const start = (job: () => Promise<Outcome>): void => {
+    if (memory.running) return;
+    setProblem(null);
+    launch(first, job);
+    setBusy(true);
+  };
+
+  const find = (said: string, image: PreparedPhoto | null, at: Where): void => {
+    if (busy || memory.running || (said.trim() === "" && image === null)) return;
+    keep(null);
+    start(() => (image ? byPhoto(said.trim(), image, at) : byWords(said.trim(), at)));
   };
   /** Lo mismo, pero sin quedarse en sus empresas. */
-  const widen = async (search: SearchResult): Promise<void> => {
-    setBusy(true);
-    setProblem(null);
-    const reply = await ask<SearchResult>(
-      "/api/libreria/buscar",
-      { method: "POST", body: messageForm({ said: search.query.slice(0, 200), photo: null }) },
-      FIND_PATIENCE_MS,
-    );
-    setBusy(false);
-    if (!reply.ok) return setProblem(reply.message);
-    update((now) => ({
-      ...now,
-      searches: now.searches.map((item) => (item.id === search.id ? reply.data : item)),
-    }));
-  };
+  const widen = (search: SearchResult): void =>
+    start(async () => {
+      const reply = await searchFor(messageForm({ said: search.query.slice(0, 200), photo: null }));
+      if (!reply.ok) return { round: null, problem: reply.message };
+      const now = memory.round;
+      if (!now) return { round: null, problem: null };
+      const searches = now.searches.map((item) => (item.id === search.id ? reply.data : item));
+      return { round: { ...now, searches }, problem: null };
+    });
 
   const listed = (added: Supplier): void => {
     setSuppliers((now) =>
@@ -166,7 +182,7 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
         className="bg-sheet shadow-card relative z-10 space-y-2.5 rounded-xl p-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready) void find(text, photo, place);
+          if (ready) find(text, photo, place);
         }}
       >
         <label htmlFor={fieldId} className="block font-medium">
@@ -232,7 +248,7 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
             {...(planId ? { projectId: planId } : {})}
             onText={(said) => {
               setText(said);
-              void find(said, photo, place);
+              find(said, photo, place);
             }}
           />
           <ActButton type="submit" look="dark" icon="search" disabled={!ready}>
@@ -318,7 +334,7 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
               busy={busy}
               connected={connected}
               planId={planId}
-              onWiden={() => void widen(search)}
+              onWiden={() => widen(search)}
               onRead={(option, read) => setCandidate(search.id, option, () => read)}
               onChoose={(option) => setSaving({ search: search.id, option })}
             />
@@ -345,6 +361,40 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
       ) : null}
     </div>
   );
+}
+
+const searchFor = (body: FormData) =>
+  ask<SearchResult>("/api/libreria/buscar", { method: "POST", body }, FIND_PATIENCE_MS);
+
+async function byPhoto(said: string, image: PreparedPhoto, at: Where): Promise<Outcome> {
+  const form = messageForm({ said, photo: image.blob });
+  if (at === "suppliers") form.set("where", at);
+  const reply = await searchFor(form);
+  if (!reply.ok) return { round: null, problem: reply.message };
+  const searches = [reply.data];
+  return {
+    round: { said, photo: true, added: [], full: [], unsure: [], searches },
+    problem: null,
+  };
+}
+
+async function byWords(said: string, at: Where): Promise<Outcome> {
+  const reply = await ask<Told>(
+    "/api/libreria/decir",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ said, where: at }),
+    },
+    FIND_PATIENCE_MS,
+  );
+  if (!reply.ok) return { round: null, problem: reply.message };
+  const { suppliers, added, full, unsure, searches } = reply.data;
+  return {
+    round: { said, photo: false, added, full, unsure, searches },
+    problem: null,
+    suppliers,
+  };
 }
 
 function Results({

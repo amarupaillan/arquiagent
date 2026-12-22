@@ -49,6 +49,7 @@ import { Properties } from "./properties";
 import { PieceCards, type TouchedDim } from "./piece-cards";
 import type { SnapKind, Tool } from "./piece-tools";
 import { describePiece } from "./pieces";
+import { middleOut } from "./place/middle";
 import { PlaceLayer } from "./place/place-layer";
 import { usePlacing } from "./place/use-placing";
 import { type CanvasHandle, type CanvasPlan, type Placing, PlanCanvas } from "./plan-canvas";
@@ -425,13 +426,11 @@ export function Workspace(props: WorkspaceProps) {
     quiet();
     return true;
   };
-  /** Sin apuntar con la mano: al medio del recinto más grande. */
+  /** Sin apuntar con la mano: lo más al medio que quepa en el recinto más grande. */
   const placeInMiddle = (): void => {
     const room = now?.drawing.rooms.toSorted((a, b) => b.area_m2 - a.area_m2)[0];
-    const points = room?.polygon ?? (bounds ? cornersOf(bounds) : []);
-    if (!placing.product || points.length === 0) return;
-    const sum = points.reduce((all, p) => ({ x: all.x + p.x, y: all.y + p.y }), { x: 0, y: 0 });
-    placing.drop(placing.product, { x: sum.x / points.length, y: sum.y / points.length });
+    const outline = room?.polygon ?? (bounds ? cornersOf(bounds) : []);
+    if (placing.product) placing.dropFirst(placing.product, middleOut(outline));
   };
   // Viene de la ficha o del buscador, con un producto elegido para este plano.
   const bringNow = useEffectEvent((bring: Product | "gone"): void => {
@@ -1121,6 +1120,7 @@ export function Workspace(props: WorkspaceProps) {
                           onRender: () => go("render"),
                           plan: shown.base,
                           proposal: placing.ghost?.doc ?? (pending ? shown.doc : null),
+                          misfit: placing.ghost?.doc === null ? placing.ghost.outline : null,
                           selected: chosen,
                           mover: placing.product
                             ? { ...mover, hold: null, can: () => false }
@@ -1333,7 +1333,9 @@ export function Workspace(props: WorkspaceProps) {
 const PHONE_PX = 640;
 const cornersOf = (box: Drawing["bounds"]): Point[] => [
   { x: box.min_x, y: box.min_y },
+  { x: box.max_x, y: box.min_y },
   { x: box.max_x, y: box.max_y },
+  { x: box.min_x, y: box.max_y },
 ];
 
 const SHARED_DIM =

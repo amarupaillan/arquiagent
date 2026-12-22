@@ -13,7 +13,7 @@ import { ask } from "../plan/request";
 import { productPath } from "./library-view";
 import { ActButton, buttonLook, FIELD } from "./parts";
 import { dimsText, makerOf } from "./say";
-import { ProductThumb } from "./thumb";
+import { drawingOf, ProductThumb } from "./thumb";
 
 interface LibraryPanelProps {
   planId: string;
@@ -152,18 +152,18 @@ function Item({
   onDrop,
   onCancel,
 }: LibraryPanelProps & { product: Product }) {
-  /** Se arrastró: el clic que manda el navegador al soltar no es un toque. */
-  const dragged = useRef(false);
+  /** Ya se atendió con la mano: el clic que mande después el navegador no es otro toque. */
+  const handled = useRef(false);
   const problem = whyNot(product);
   const press = useCallback(
     (event: React.PointerEvent): void => {
-      dragged.current = false;
+      handled.current = false;
       if (event.pointerType === "mouse" && event.button !== 0) return;
       let at: Point | null = null;
       let taken = false;
       track(event.nativeEvent, {
         onStart: () => {
-          dragged.current = true;
+          handled.current = true;
           taken = onTake(product);
         },
         onMove: (next) => {
@@ -176,9 +176,14 @@ function Item({
         onCancel: () => {
           if (taken) onCancel();
         },
+        // Con el lápiz el iPad no manda el clic: el toque se atiende aquí.
+        onTap: () => {
+          handled.current = true;
+          onPick(product);
+        },
       });
     },
-    [product, onTake, onMove, onDrop, onCancel],
+    [product, onPick, onTake, onMove, onDrop, onCancel],
   );
 
   const face = (
@@ -195,6 +200,13 @@ function Item({
               ? "Sin medidas: póngalas aquí"
               : dimsText(product.dims)}
         </span>
+        {product.generic ? (
+          <span className="text-ink-soft block text-[0.8125rem]">Medidas supuestas</span>
+        ) : product.photo ? null : (
+          <span className="text-ink-soft block text-[0.8125rem]">
+            {drawingOf(product) ? "Dibujo, sin foto" : "Sin foto"}
+          </span>
+        )}
         {product.generic ? null : (
           <span className="text-ink-soft block truncate text-[0.8125rem]">{makerOf(product)}</span>
         )}
@@ -220,9 +232,9 @@ function Item({
         placing === product.id ? "bg-pencil-soft" : "enabled:hover:bg-ink/6"
       }`}
       onPointerDown={press}
-      onClick={() => {
-        if (!dragged.current) onPick(product);
-        dragged.current = false;
+      onClick={(event) => {
+        // El teclado y los lectores de pantalla llegan solo por aquí.
+        if (event.detail === 0 || !handled.current) onPick(product);
       }}
     >
       {face}

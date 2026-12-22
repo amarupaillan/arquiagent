@@ -139,6 +139,33 @@ describe("poner un equipo de la librería", () => {
     expect((seen.canvas!.plan.doc as Doc).equipment).toHaveProperty(ghost.id);
   });
 
+  it("donde no cabe la sombra sigue al dedo y dice por qué, también si es el primer lugar", async () => {
+    const calls = server(quiet);
+    await open();
+    await shelf();
+    const taken = Object.values(doc.equipment)[0]!.position;
+    const at = { x: taken.x + 350, y: taken.y + 350 };
+    await does(() => seen.shelf!.onTake(oven));
+    await does(() => seen.shelf!.onMove(oven, at));
+    const { ghost } = seen.canvas!;
+    expect(ghost.doc).toBeNull();
+    expect(ghost.outline[0]).toEqual({ x: at.x - 300, y: at.y - 300 });
+    expect(textOf(seen.sheet!.footer)).toContain(ghost.problem);
+    await does(() => seen.shelf!.onDrop(oven, at));
+    expect(calls).toEqual([]);
+  });
+
+  it("si se corta el plano a mitad de un arrastre, al soltar no pone nada", async () => {
+    const calls = server({ ...quiet, decidir: () => new Promise(() => undefined) });
+    await open();
+    await shelf();
+    const { onTake, onDrop } = seen.shelf!;
+    await does(() => onTake(oven));
+    await does(() => void seen.bar!.onUndo());
+    await does(() => onDrop(oven, FREE));
+    expect(calls.map((call) => call.path)).toEqual(["decidir"]);
+  });
+
   it("soltado fuera del plano no pone nada", async () => {
     const calls = server(quiet);
     await open();
