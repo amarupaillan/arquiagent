@@ -109,6 +109,12 @@ function askPlan(phrase: string): void {
       hit ? "Eso todavía no lo entiendo sin IA." : "Toque primero la pieza que quiere cambiar.",
     );
   }
+  if (said.kind === "question") {
+    return say(
+      said.text,
+      said.options.map((o) => ({ label: o.label, run: () => command(o.command) })),
+    );
+  }
   if (said.action === "accept") accept();
   else undo();
 }
