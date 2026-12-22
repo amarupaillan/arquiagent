@@ -14,6 +14,7 @@ Escritas el 2026-12-22, durante el trabajo en las ramas `redesign-ui` y `orq-3d-
 | P8 | Guardar las terminaciones elegidas en una revisión propia, atada a la revisión del plano | Nueva | Se guardan solo en ese navegador | Se pierden al cambiar de equipo |
 | P9 | Tabla `correction` en la base (`correction-table.sql`) | Nueva | Las correcciones quedan en archivos del Mac | Sirve con un solo computador |
 | P10 | Retirar las pantallas antiguas `/proyectos` y `/admin` | D50 las dejó en pausa | Siguen accesibles por dirección | Hay que mantenerlas, y su exportador saca el DXF espejado (R-4) |
+| P11 | Una segunda mirada a los números de cada foto nueva, con Sonnet 5.6 (`AI_MODEL_SKETCH_CHECK`) | Agrega una llamada a D55 | Encendida. En 36 fotos malas inventadas descubrió los 4 errores callados, con 2 preguntas de más; en 12 limpias hizo 1 de más. Cuesta USD 0,015 por croquis y no agrega espera | Se apaga dejando la variable vacía, y un número suelto mal leído vuelve a pasar callado |
 
 ## Antes de publicar esta rama
 

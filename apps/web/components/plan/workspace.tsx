@@ -347,7 +347,8 @@ export function Workspace(props: WorkspaceProps) {
       if (reply.code === "STALE") refresh();
       return false;
     }
-    setDraft((now) => now && { ...now, sent: true });
+    // Repetido: el mensaje ya había llegado, y no viene otro que se lleve el borrador.
+    setDraft((now) => (now && !reply.repeated ? { ...now, sent: true } : null));
     await check();
     return true;
   };
@@ -390,7 +391,7 @@ export function Workspace(props: WorkspaceProps) {
     switch (answer.kind) {
       case "proposed":
         // El borrador se queda hasta que llega el plano con la propuesta.
-        setDraft((now) => now && { ...now, sent: true });
+        setDraft((now) => (now && !reply.repeated ? { ...now, sent: true } : null));
         refresh();
         return true;
       case "escalate":
@@ -487,6 +488,7 @@ export function Workspace(props: WorkspaceProps) {
     const seen = await commands.settled();
     const reply = seen === null ? null : await act(seen);
     if (reply && !reply.ok) setProblem(reply.message);
+    if (reply) commands.decided();
     // No quedó guardado: se muestra así al tiro, sin esperar un plano que quizás no llegue.
     if (!reply?.ok) setDeciding(null);
     startTransition(() => {

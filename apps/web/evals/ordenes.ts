@@ -9,6 +9,7 @@
  *
  * Con `ordenes.json` y `ordenes-habladas.json` se ajusta. `ordenes-nuevas.json` y
  * `ordenes-reserva.json` no se usan para ajustar: `--quiet` guarda el resultado sin mostrarlo.
+ * `ordenes-reclamos.json` trae frases que no son una orden clara: ahí nada se puede mover solo.
  * `--model-only` se salta las reglas, para comparar modelos con todas las frases. Son frases
  * sintéticas: no reemplazan al arquitecto.
  */
@@ -44,11 +45,18 @@ import {
 import type { PlanDoc, Selected, View } from "../lib/understand/types.ts";
 import spoken from "./ordenes-habladas.json" with { type: "json" };
 import fresh from "./ordenes-nuevas.json" with { type: "json" };
+import complaints from "./ordenes-reclamos.json" with { type: "json" };
 import reserved from "./ordenes-reserva.json" with { type: "json" };
 import tuned from "./ordenes.json" with { type: "json" };
 
 const PLANS = { "cocina-en-l": kitchenL, "cocina-simple": kitchen, "comedor-boveda": dining };
-const SETS = { ajuste: tuned, nuevas: fresh, habladas: spoken, reserva: reserved };
+const SETS = {
+  ajuste: tuned,
+  nuevas: fresh,
+  habladas: spoken,
+  reserva: reserved,
+  reclamos: complaints,
+};
 
 interface Case {
   /** Sin nombre: `cocina-en-l`. */

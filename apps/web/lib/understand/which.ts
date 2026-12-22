@@ -1,7 +1,7 @@
 import type { Direction, PlanDoc, View } from "@arquiagent/plan-contract";
 
 import type { Mention } from "./phrase.ts";
-import { nearestPoint, onScreen, type Piece } from "./pieces.ts";
+import { nearestPoint, onScreen, type Piece, piecesOf } from "./pieces.ts";
 import { plain } from "./quantities.ts";
 import type { PieceType, Selected } from "./types.ts";
 
@@ -33,7 +33,11 @@ export function narrow(
   };
   // "La cocina" es el artefacto antes que el recinto.
   if (!options.keepRooms) only((piece) => !ROOMS.has(piece.type));
-  if (mention.state) only((piece) => piece.state === mention.state);
+  if (mention.state) {
+    only((piece) => piece.state === mention.state);
+    // Si el plano no dice cómo está, puede ser; si dice que está de otra forma, no es esa.
+    left = left.filter((piece) => (piece.state ?? mention.state) === mention.state);
+  }
   if (mention.plural) return left;
   if (mention.side) left = onSide(left, mention.side, scene, options.from);
   if (left.length > 1) only((piece) => chosen.has(piece.id));
@@ -61,7 +65,22 @@ function onSide(
     .sort((a, b) => b.far - a.far);
   const [first, second] = ranked;
   if (!first) return [];
-  return !second || first.far - second.far >= FAR_APART_MM ? [first.piece] : [...pieces];
+  // La única puerta está a la izquierda y dijo "la de la derecha": no es esa.
+  if (!second) return isOnSide(first.piece, side, { doc, view }) ? [first.piece] : [];
+  return first.far - second.far >= FAR_APART_MM ? [first.piece] : [...pieces];
+}
+
+/** ¿Está en esa mitad del plano, como se ve en la pantalla? */
+export function isOnSide(
+  piece: Piece,
+  side: Direction,
+  { doc, view }: Pick<Scene, "doc" | "view">,
+): boolean {
+  const walls = Object.values(doc.walls).flatMap((wall) => [wall.a, wall.b]);
+  const points = walls.length > 0 ? walls : piecesOf(doc).map((item) => item.at);
+  const middle = (values: number[]): number => (Math.min(...values) + Math.max(...values)) / 2;
+  const center = { x: middle(points.map((at) => at.x)), y: middle(points.map((at) => at.y)) };
+  return along(onScreen(center, piece.at, view), side) > 0;
 }
 
 const along = ({ x, y }: { x: number; y: number }, side: Direction): number =>

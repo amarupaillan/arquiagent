@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { jsonError } from "../../../../../lib/http";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
+import { once } from "../../../../../lib/plans/once";
 import { proposeCommand } from "../../../../../lib/plans/commands";
 
 const Body = z.strictObject({
@@ -21,18 +22,20 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  return withDrawer(async ({ db, member }) => {
-    const id = planIdOrThrow((await context.params).id);
-    const body = Body.safeParse(await request.json().catch(() => null));
-    if (!body.success) return jsonError(400, "INVALID", "No entendí ese cambio.");
-    const { command, correction, ...rest } = body.data;
-    return Response.json(
-      await proposeCommand(db, member, id, {
-        ...rest,
-        commands: [command],
-        source: "button",
-        ...(correction ? { correctionId: correction } : {}),
-      }),
-    );
-  });
+  return withDrawer(
+    once(request, async ({ db, member }) => {
+      const id = planIdOrThrow((await context.params).id);
+      const body = Body.safeParse(await request.json().catch(() => null));
+      if (!body.success) return jsonError(400, "INVALID", "No entendí ese cambio.");
+      const { command, correction, ...rest } = body.data;
+      return Response.json(
+        await proposeCommand(db, member, id, {
+          ...rest,
+          commands: [command],
+          source: "button",
+          ...(correction ? { correctionId: correction } : {}),
+        }),
+      );
+    }),
+  );
 }

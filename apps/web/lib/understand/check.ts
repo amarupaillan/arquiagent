@@ -1,13 +1,23 @@
 import type { Command, Direction, PlanDoc, View } from "@arquiagent/plan-contract";
 import { LIMITS } from "@arquiagent/ops-schema";
 
-import { type Clause, joined, type Mention, readPhrase, sideOf } from "./phrase.ts";
+import {
+  type Clause,
+  describes,
+  isVerb,
+  joined,
+  type Mention,
+  pointsElsewhere,
+  readPhrase,
+  sideOf,
+  wonders,
+} from "./phrase.ts";
 import { nameTokens, type Piece, piecesOf, screenSide } from "./pieces.ts";
 import { type LengthUnit, plain, type Quantity, readingsMm, toMm } from "./quantities.ts";
 import { type Dimension, type Range, typicalSize } from "./sizes.ts";
 import { taughtUnit } from "./taught.ts";
 import type { PieceType, Selected } from "./types.ts";
-import { mayMeanHeight, narrow, wallOn } from "./which.ts";
+import { isOnSide, mayMeanHeight, narrow, wallOn } from "./which.ts";
 
 /**
  * Comprueba las órdenes de la IA contra el plano y contra la frase: que las piezas existan, que el
@@ -96,6 +106,10 @@ export function judge(commands: readonly Command[], input: CheckInput): Judgemen
   if (refused && clauses.length === 0) {
     return blocked("Él dijo que NO lo hiciera: no cambies nada.");
   }
+  // Contestando una pregunta ("el maestro dijo que 90") ya se sabe que quiere el cambio.
+  if (!input.asked && wonders(input.said)) {
+    return blocked("Cuenta lo que dijo otro, reclama o lo está pensando: pregunta si lo quiere.");
+  }
   if (commands.length === 1) {
     const about = clauses.map(objectKey).filter((key) => key !== "");
     if (new Set(about).size > 1) return blocked("Pidió cambiar varias piezas: falta una orden.");
@@ -168,6 +182,8 @@ function inspect(command: Command, said: Clause, context: Context): Problem[] {
   if (impossible.length > 0) return impossible;
 
   const clause = answered(said, context.question);
+  const either = context.open ? null : wideOrMoved(acted, clause, context);
+  if (either) return [either];
   return [
     ...verbProblems(command, clause),
     ...(command.verb === "set_ceiling"
@@ -175,6 +191,28 @@ function inspect(command: Command, said: Clause, context: Context): Problem[] {
       : acted.flatMap((id) => actedProblems(command, id, clause, context))),
     ...evidence(command, clause, context),
   ];
+}
+
+/** "Ventana de 80 a la izquierda", sin verbo: de 80 de ancho o correrla 80. Se ofrecen las dos. */
+function wideOrMoved(
+  acted: readonly string[],
+  clause: Clause,
+  { byId, taught, lessons }: Context,
+): Problem | null {
+  const [id, another] = acted;
+  const [side, second] = clause.sides;
+  const [quantity, more] = clause.quantities;
+  if (!id || another || !side || second || !quantity || more || !isSized(clause)) return null;
+  if (clause.words.some(isVerb) || changeOf(clause.text) === "plus") return null;
+  const text = "Puede ser su ancho o cuánto correrla: pregunta cuál de las dos.";
+  const mm = toMm(quantity, { typical: null, taught: taught ?? taughtUnit(lessons) });
+  const range = LIMIT[byId.get(id)?.type ?? "note"]?.width;
+  if (mm === null || !range || mm < range.min || mm > range.max) return { text };
+  const commands: Command[] = [
+    { verb: "resize", id, dimension: "width", mm },
+    { verb: "move_by", id, direction: side, mm },
+  ];
+  return { text, ask: { text: "¿La dejo de esa medida o la corro?", commands } };
 }
 
 /** Contestando una pregunta, lo que no repite sale de ella. Dos lados en la pregunta no son ninguno. */
@@ -226,6 +264,9 @@ export function idsOf(command: Command): string[] {
 export const DELETE = /\b(?:borr|elimin|suprim)[a-z]*/;
 /** "Saca la campana" es borrarla; "sácale 10" y "saca la campana 20 a la derecha", no. */
 export const TAKE_OUT = /\b(?:quit|sac|saqu|bot)(?:a|e|ar|en|an)(?:me|nos)?(?:l[ao]s?)?\b/;
+/** "Saca el refrigerador un poco" es correrlo; "borra la mitad del muro" no es borrarlo entero. */
+const PARTLY =
+  /\bun (?:poc|poq|pel|tant|pit|resto|pedaz|troz|tram|cach)[a-z]*|\b(?:mitad|parte|pedazo|trozo|tramo|apenas|casi)\b/;
 const MOVE =
   /\b(?:corr|muev|mov|desplaz|desplac|tir|empuj|llev|acerc|acerqu|arrim|alej|separ|despeg|sub|baj|sac|saqu|pon|dej|pas)[a-z]*/;
 export const TURN = /\b(?:gir|rot|volte|vuelta|enderez|orient|incl|lade)[a-z]*|\bgrados?\b/;
@@ -245,11 +286,20 @@ const STATE = {
   existing: /\bexist|ya esta|se queda|se mantiene|conserv/,
 } as const;
 
-function verbProblems(command: Command, { text, quantities, unknownObject }: Clause): Problem[] {
+function verbProblems(command: Command, clause: Clause): Problem[] {
+  const { text, quantities, unknownObject } = clause;
+  if (describes(clause)) {
+    return [{ text: "Él cuenta cómo está, no pide cambiarlo: pregunta qué quiere hacer." }];
+  }
   const no = (what: string): Problem[] => [{ text: `Él no pidió ${what}.` }];
   const takesOut = TAKE_OUT.test(text) && quantities.length === 0;
   if (unknownObject && /^(?:delete|set_state|replace)$/.test(command.verb)) {
     return [{ text: "Lo que nombró no está en el plano: pregunta a qué se refiere." }];
+  }
+  const goes =
+    command.verb === "delete" || (command.verb === "set_state" && command.state === "demolish");
+  if (goes && PARTLY.test(text)) {
+    return [{ text: "No pidió sacarla entera: pregunta si es correrla, achicarla o borrarla." }];
   }
   switch (command.verb) {
     case "delete":
@@ -303,11 +353,16 @@ function actedProblems(command: Command, id: string, clause: Clause, context: Co
     const groups = objects.map((item) => ({ item, pieces: narrow(item, context) }));
     const own = groups.find(({ pieces }) => pieces.includes(piece));
     if (!own) {
+      const beside = context.open ? null : otherSide(piece, objects, swap, context);
+      if (beside) return [beside];
       return [{ text: `"${id}" (${piece.name}) no es la pieza que nombró.` }];
     }
     return own.pieces.length === 1 || own.item.plural || context.open
       ? []
       : [which(piece.name, swap(own.pieces))];
+  }
+  if (pointsElsewhere(clause.text) && !context.asked) {
+    return [{ text: "Habla de otra pieza, no de la seleccionada: pregunta cuál." }];
   }
   // Lo que tocó en 3D es el lugar, salvo que no haya nada más seleccionado.
   const chosen = context.selected.filter((item) => item.id !== context.hitId);
@@ -327,6 +382,27 @@ function actedProblems(command: Command, id: string, clause: Clause, context: Co
   return several && !plural
     ? [which(null, swap(ids.map((item) => context.byId.get(item as string) as Piece)))]
     : [];
+}
+
+/** "La puerta de la derecha", y la única está a la izquierda: es esa, o lo que sí hay a ese lado. */
+function otherSide(
+  piece: Piece,
+  objects: readonly Mention[],
+  swap: (pieces: readonly Piece[]) => Command[],
+  context: Context,
+): Problem | null {
+  const [object, another] = objects;
+  if (!object?.side || another) return null;
+  const { side } = object;
+  if (!narrow({ ...object, side: null }, context).includes(piece)) return null;
+  const there = context.pieces.filter(
+    (other) => other.type === piece.type && other !== piece && isOnSide(other, side, context),
+  );
+  const commands = swap([piece, ...there]);
+  const text = `"${piece.id}" (${piece.name}) no está al lado que dijo: pregunta cuál.`;
+  return there.length > 0 && commands.length <= MAX_OPTIONS
+    ? { text, ask: { text: "A ese lado no hay ninguna. ¿Cuál es?", commands } }
+    : { text };
 }
 
 function which(name: string | null, commands: Command[]): Problem {
@@ -514,6 +590,9 @@ function evidence(command: Command, clause: Clause, context: Context): Problem[]
 
   switch (command.verb) {
     case "move_by":
+      if (lengths.length === 1 && isSized(clause)) {
+        return [{ text: "Esa medida dice cuál pieza es, no cuánto correrla: pregunta cuánto." }];
+      }
       return [
         ...length(command.mm, (mm) => ({ ...command, mm })),
         ...sideProblems(command, clause, context),
@@ -783,7 +862,9 @@ function resizeProblems(
   // Una puerta "de un metro" es de ancho; en lo demás hay que decir cuál medida.
   const usual =
     (type === "opening" && dimension === "width") ||
-    (changeOf(text, dimension) === "final" && onlySensible(type, dimension, command.mm));
+    (changeOf(text, dimension) === "final" &&
+      !leavesAway(text) &&
+      onlySensible(type, dimension, command.mm));
   if (said.length > 0 ? !fitsWord(said, dimension, type) : !usual && !context.open) {
     problems.push({
       text:
@@ -799,6 +880,10 @@ function resizeProblems(
     if (now === null || Math.abs(now * times - command.mm) >= 1) {
       problems.push({ text: "No es el doble o la mitad de lo que mide ahora." });
     }
+  } else if (change !== "final" && isSized(clause)) {
+    problems.push({ text: "Esa medida dice cuál pieza es, no cuánto cambiarla: pregunta cuánto." });
+  } else if (goesAgainst(text, dimension, now, command.mm)) {
+    problems.push({ text: `Pidió lo contrario: hoy mide ${now} mm. Pregunta cuánto debe quedar.` });
   } else if (change !== "final" && now === null) {
     problems.push({ text: "No se sabe cuánto mide ahora: pregunta cuánto debe quedar." });
   } else {
@@ -806,13 +891,19 @@ function resizeProblems(
     const final = (mm: number): number =>
       change === "plus" ? base + mm : change === "minus" ? base - mm : mm;
     const typical = change === "final" ? typicalSize(type, dimension) : null;
-    const either = lowered(text, dimension, base, context, clause);
+    const either = twoWays(text, type, dimension, base, context, clause);
     if (either.length > 1 && !context.open) {
       const commands = either.map((mm) => ({ ...command, mm }));
-      const ask = { text: "¿Hasta dónde baja la cenefa?", commands };
+      const question =
+        dimension === "drop" ? "¿Hasta dónde baja la cenefa?" : "¿De qué medida queda?";
+      const ask = { text: question, commands };
       return [...problems, { text: "Puede ser hasta ahí o eso de más: pregunta.", ask }];
     }
     if (either.includes(command.mm)) return problems;
+    if (isHeight(text, dimension, [command.mm])) {
+      const height = "Esa es la altura a la que llega la cenefa, no cuánto baja: ponlo en beyond.";
+      return [...problems, { text: height }];
+    }
     problems.push(
       ...length(
         command.mm,
@@ -841,7 +932,7 @@ function resizeProblems(
  * "Baja la cenefa 40": 40 más de lo que baja hoy o, si eso ya es más que ahora, 40 en total.
  * Vacío: la frase no tiene esa duda.
  */
-export function lowered(
+function lowered(
   text: string,
   dimension: Dimension,
   now: number,
@@ -857,6 +948,61 @@ export function lowered(
   if (mm === null) return [];
   return mm > now ? [mm, now + mm] : [now + mm];
 }
+
+/**
+ * "Agranda la puerta 90" puede ser hasta 90 o 90 más, si las dos se pueden. "Agranda la ventana 20",
+ * no: ninguna queda de 20. Vacío: la frase no tiene esa duda.
+ */
+export function twoWays(
+  text: string,
+  type: PieceType | undefined,
+  dimension: Dimension,
+  now: number,
+  units: Pick<CheckInput, "taught" | "lessons">,
+  clause: Pick<Clause, "quantities">,
+): number[] {
+  if (dimension === "drop") return lowered(text, dimension, now, units, clause);
+  const [quantity, another] = clause.quantities;
+  const change = changeOf(text, dimension);
+  if (!quantity || another || now === 0 || change === "final" || !RESIZES.test(text)) return [];
+  if (/\bmas\b|\bmenos\b/.test(text)) return [];
+  const typical = typicalSize(type, dimension);
+  const mm = toMm(quantity, { typical: null, taught: units.taught ?? taughtUnit(units.lessons) });
+  if (mm === null || !typical || mm < typical.min || mm > typical.max) return [];
+  // Nadie achica una ventana de 1,80 hasta 30: eso son 30 menos.
+  if (change === "plus" ? mm < now : mm > now || mm * 3 < now) return [];
+  return [mm, change === "plus" ? now + mm : now - mm];
+}
+/** "Agranda la puerta", no "agrándale 90", que siempre es de más. */
+const RESIZES =
+  /\b(?:agrand|ensanch|alarg|alargu|aument|estir|achic|achiqu|angost|acort|reduc|reduzc|encog|encoj)(?:a|e|ar|er|ir)(?:l[ao])?\b/;
+
+/** "La ventana de 80": la medida va pegada al nombre. */
+export const isSized = ({ mentions }: Pick<Clause, "mentions">): boolean =>
+  mentions.some((item) => item.role === "object" && item.sized);
+
+/** "Deja el refrigerador a 20": a esa distancia, no de ese ancho. */
+export const leavesAway = (text: string): boolean =>
+  /\bdej[ae]/.test(text) && !/\b(?:de|en|tenga|mida|quede) (?:unos |unas |como )*#/.test(text);
+
+/** "Agranda la ventana a 90" y hoy mide 1,80: una de las dos cosas está mal dicha. */
+export function goesAgainst(
+  text: string,
+  dimension: Dimension,
+  now: number | null,
+  mm: number,
+): boolean {
+  // Una cenefa que "baja" más es más alta.
+  if (now === null || dimension === "drop") return false;
+  const [bigger, smaller] = [BIGGER.test(text), SMALLER.test(text)];
+  return bigger !== smaller && (bigger ? mm < now : mm > now);
+}
+
+/** "La cenefa baja a 2,20" es del piso: ninguna cuelga tanto. */
+export const isHeight = (text: string, dimension: Dimension, mms: readonly number[]): boolean =>
+  dimension === "drop" &&
+  /\b(?:a|en|hasta) (?:los |unos )?#/.test(text) &&
+  mms.some((mm) => mm > (typicalSize("soffit", "drop")?.max ?? 0));
 
 /** Si una sola lectura deja la pieza de un tamaño normal, es esa: "5 más" no son 5 metros. */
 export function usualOnly(

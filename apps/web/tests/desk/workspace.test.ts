@@ -240,4 +240,36 @@ describe("defectos", () => {
     await does(() => answer({ kind: "proposed", said: "", seen: "r2|n1" }));
     expect(seen.bar!.pending).toBe(false);
   });
+
+  it("lo que deshizo se va aunque el plano llegue igual que antes de proponerlo", async () => {
+    server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+      decidir: () => ({ ok: true }),
+    });
+    const desk = await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() =>
+      seen.cards!.onCommand({ verb: "move_by", id: "v1", direction: "right", mm: 200 }),
+    );
+    expect(seen.bar!.pending).toBe(true);
+    await does(() => seen.bar!.onUndo());
+    // El plano con la propuesta no alcanzó a llegar: viene otro, con el mismo `seen` del principio.
+    await desk.show(planOf(doc));
+    expect(seen.bar!.pending).toBe(false);
+    expect((seen.canvas!.plan.doc as Doc).openings.v1!.offset).toBe(doc.openings.v1!.offset);
+  });
+
+  it("si contestan que ya estaba hecho, la frase no queda en espera", async () => {
+    server({
+      ...quiet,
+      orden: () =>
+        new Response(JSON.stringify({ kind: "proposed", said: "", seen: "r2|n1" }), {
+          headers: { "Content-Type": "application/json", "X-Repeated": "1" },
+        }),
+    });
+    await open();
+    await does(() => seen.talk!.onText("corre la ventana 20 a la derecha"));
+    expect(seen.bar!.disabled).toBe(false);
+  });
 });
