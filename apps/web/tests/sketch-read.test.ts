@@ -315,6 +315,34 @@ describe("nada queda mal callado", () => {
   });
 });
 
+describe("lo que el croquis dice a medias", () => {
+  const pillar = (x: number) =>
+    ({
+      op: "element.add",
+      id: "k1",
+      type: "column",
+      path: [{ x, y: 1700 }],
+      section: { kind: "rect", w: 400, d: 400 },
+      base_z: 0,
+    }) as never;
+  const toPillar = width({
+    text: "2,80",
+    mm: 2800,
+    what: "del muro izquierdo al pilar",
+    target: { kind: "equipment_from_wall", equipment_id: "k1", wall_id: "w4" } as never,
+  });
+
+  it("comprueba dónde queda un pilar y lo hace corregir", async () => {
+    const at = (x: number) =>
+      reply({ ops: [...room(), pillar(x)], measurements: [width(), toPillar] });
+    const { ai, requests } = fakeAi(at(2800), at(3000));
+    const result = await read(ai);
+    expect(requests[1]?.prompt).toContain("debe dar 2800 mm y en tu plano da 2600 mm");
+    expect(result.warnings).toEqual([]);
+    expect(requests[0]?.system).toContain("equipo, pilar, ducto o cenefa");
+  });
+});
+
 describe("corregir un plano", () => {
   it("compara lo que se corrió con el plano de antes", async () => {
     const before = planWith([

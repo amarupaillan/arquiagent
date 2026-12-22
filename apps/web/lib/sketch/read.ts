@@ -218,7 +218,10 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
     problems.push("El plano quedó sin ningún muro y no hay ninguna pregunta.");
   }
   const notices = flaws.map((flaw) => flaw.notice);
-  return { kind: "ok", value: { reply, doc, measurements, problems, notices, model } };
+  return {
+    kind: "ok",
+    value: { reply, doc, measurements, problems, notices, model },
+  };
 }
 
 interface Flaw {
