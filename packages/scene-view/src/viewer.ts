@@ -13,7 +13,7 @@ import {
   spacesOf,
 } from "@arquiagent/scene-core";
 
-import { type Grip, gripAt, slideOf } from "./carry.ts";
+import { floorAt, type Grip, gripAt, slideOf } from "./carry.ts";
 import { Fingers, type Touch } from "./fingers.ts";
 import { INK } from "./ink.ts";
 import { outlineOnly } from "./shells.ts";
@@ -88,6 +88,8 @@ export interface Viewer {
     from: { x: number; y: number },
     to: { x: number; y: number },
   ): { x: number; y: number } | null;
+  /** The point of the floor seen at a place of the container, in millimetres. `null`: over the horizon. */
+  floorAt(x: number, y: number): { x: number; y: number } | null;
   /** While a control on top of the model is being used, the hand on the glass does not turn it. */
   rest(on: boolean): void;
   /** Lets go of the piece in the hand. `true`: there was one. */
@@ -759,6 +761,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       const [a, b] = [from, to].map((p) => slideOf(grip, rayAt(p.x, p.y, seen)));
       return a && b ? { x: b.x - a.x, y: b.y - a.y } : null;
     },
+    floorAt: (x, y) => floorAt(rayAt(x, y, look())),
     rest: (on) => {
       fingers.rest(on);
       if (on) letGo("cancel");

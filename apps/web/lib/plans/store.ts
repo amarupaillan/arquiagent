@@ -16,7 +16,7 @@ import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
 import { docOrEmpty, readDoc, readOps } from "./doc";
-import { PlanError } from "./errors";
+import { inTrash, PlanError } from "./errors";
 import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
 import { learnAccepted, learnUndone } from "./learning";
 import {
@@ -82,7 +82,8 @@ export interface PlanSnapshot {
 /**
  * Lee un plano con su conversación. null: no existe, la persona no puede verlo (RLS) o es de otra
  * organización que la de la sesión: lo que se aprende de él se guarda en la de la sesión. Lanza
- * `PlanError` si el documento guardado no se entiende: así tampoco se puede cambiar ni exportar.
+ * `PlanError` si el documento guardado no se entiende o el plano está en la papelera: así tampoco se
+ * puede cambiar ni exportar.
  */
 export async function loadPlan(
   db: Db,
@@ -92,7 +93,7 @@ export async function loadPlan(
   const [project, revisions, latest, intents, proposals] = await Promise.all([
     db
       .from("project")
-      .select("id, org_id, name, created_at")
+      .select("id, org_id, name, created_at, trashed_at")
       .eq("id", planId)
       .eq("org_id", orgId)
       .maybeSingle(),
@@ -125,6 +126,7 @@ export async function loadPlan(
   const failed = [project, revisions, latest, intents, proposals].find((result) => result.error);
   if (failed) throw unavailable();
   if (!project.data) return null;
+  if (project.data.trashed_at) throw inTrash();
 
   const current = latest.data ? { id: latest.data.id, seq: latest.data.seq } : null;
   const base = docOrEmpty(latest.data?.doc);
@@ -150,6 +152,18 @@ export async function loadPlan(
     revisions: revisions.data ?? [],
     versions: toVersions(intentRows, proposalRows, revisions.data ?? []),
   };
+}
+
+/** Para lo que lee un plano sin `loadPlan`: lanza el aviso si no se puede ver o está en la papelera. */
+export async function requireListed(db: Db, planId: string): Promise<void> {
+  const { data, error } = await db
+    .from("project")
+    .select("trashed_at")
+    .eq("id", planId)
+    .maybeSingle();
+  if (error) throw unavailable();
+  if (!data) throw new PlanError(404, "NOT_FOUND", "Ese plano no existe.");
+  if (data.trashed_at) throw inTrash();
 }
 
 /**

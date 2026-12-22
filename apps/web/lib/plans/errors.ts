@@ -10,3 +10,10 @@ export class PlanError extends Error {
     this.code = code;
   }
 }
+
+/** La base no esconde un plano en la papelera: lo tiene que decir la app. */
+export const inTrash = (): PlanError =>
+  new PlanError(409, "TRASHED", "Este plano está en la papelera. Recupérelo para seguir con él.");
+
+export const isInTrash = (error: unknown): error is PlanError =>
+  error instanceof PlanError && error.code === "TRASHED";

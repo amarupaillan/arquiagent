@@ -1,7 +1,7 @@
 import type { PlanCard } from "./list";
 
 /** Del último que cambió al más antiguo. */
-export const byLastChange = (plans: readonly PlanCard[]): PlanCard[] =>
+export const byLastChange = <P extends PlanCard>(plans: readonly P[]): P[] =>
   [...plans].sort((p, q) => Date.parse(q.updatedAt) - Date.parse(p.updatedAt));
 
 export interface HomeView {

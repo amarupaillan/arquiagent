@@ -31,6 +31,9 @@ import {
   type RenderAsk,
   sceneHelp,
 } from "../../lib/understand/render-talk";
+import { placedText, whyNot } from "../../lib/library/place";
+import type { Product } from "../../lib/library/types";
+import { LibraryPanel } from "../library/library-panel";
 import { Button } from "../ui/button";
 import { ActionBar, BarButton } from "./action-bar";
 import { answersOpen, openQuestion } from "./answers";
@@ -38,7 +41,7 @@ import { type Aside, ChatPanel, type Draft, Progress } from "./chat-panel";
 import { DeskHeader, type Space } from "./desk-header";
 import { ExportButton } from "./export-button";
 import { History } from "./history";
-import { PenIcon } from "./icons";
+import { BoxIcon, PenIcon } from "./icons";
 import { EraseStrokeButton } from "./ink/erase-stroke-button";
 import { type InkHandle, InkLayer } from "./ink/ink-layer";
 import type { PreparedPhoto } from "./photo";
@@ -46,7 +49,10 @@ import { Properties } from "./properties";
 import { PieceCards, type TouchedDim } from "./piece-cards";
 import type { SnapKind, Tool } from "./piece-tools";
 import { describePiece } from "./pieces";
-import { type CanvasPlan, type Placing, PlanCanvas } from "./plan-canvas";
+import { middleOut } from "./place/middle";
+import { PlaceLayer } from "./place/place-layer";
+import { usePlacing } from "./place/use-placing";
+import { type CanvasHandle, type CanvasPlan, type Placing, PlanCanvas } from "./plan-canvas";
 import { squareMetres } from "./format";
 import { ask, messageForm } from "./request";
 import type { Point } from "./geometry";
@@ -111,6 +117,8 @@ interface WorkspaceProps {
   resolve?: Resolver;
   /** La maqueta en 3D. Sin ella, su botón queda apagado. */
   scene?: (place: ScenePlace) => ReactNode;
+  /** Un producto de la librería que se viene a poner. "gone": ya no está. */
+  bring?: Product | "gone" | null;
 }
 
 /** Algo que hay que aclarar: una frase o una marca del lápiz que se puede entender de varias formas. */
@@ -171,6 +179,9 @@ export function Workspace(props: WorkspaceProps) {
   const [unsent, setUnsent] = useState({ text: "", count: 0 });
   const [space, setSpace] = useState<Space>("plano");
   const scene = useRef<SceneHandle | null>(null);
+  const canvasRef = useRef<CanvasHandle | null>(null);
+  /** La lista de equipos, al lado del plano. */
+  const [shelf, setShelf] = useState(false);
   const inScene = space !== "plano";
   const [asides, setAsides] = useState<readonly Aside[]>([]);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
@@ -387,6 +398,55 @@ export function Workspace(props: WorkspaceProps) {
     if (kind === "corner") run({ verb: "snap_to", id, target: { kind: "corner" } });
     else setAiming({ id, at: kind });
   };
+
+  /** Lo que se trae de la librería va al plano o a la maqueta. En el render no se ve dónde queda. */
+  const mayPlace =
+    canDraw && now !== null && !locked && !plain && aiming === null && space !== "render";
+  const placing = usePlacing({
+    doc: shown.doc,
+    free: mayPlace,
+    preview: commands.preview,
+    run: ({ command, ...placed }) => {
+      quiet();
+      const done = commands.propose(command, placedText(placed.product), [], undefined, placed);
+      if (done) {
+        setTool(null);
+        setTouched(null);
+        setPicked([placed.id]);
+        showPiece();
+      }
+      return done;
+    },
+  });
+  const pointAt = (x: number, y: number): Point | null =>
+    (inScene ? scene : canvasRef).current?.pointAt(x, y) ?? null;
+  const startPlacing = (product: Product, byHand = false): boolean => {
+    if (!placing.start(product, byHand)) return false;
+    letGo();
+    quiet();
+    return true;
+  };
+  /** Sin apuntar con la mano: lo más al medio que quepa en el recinto más grande. */
+  const placeInMiddle = (): void => {
+    const room = now?.drawing.rooms.toSorted((a, b) => b.area_m2 - a.area_m2)[0];
+    const outline = room?.polygon ?? (bounds ? cornersOf(bounds) : []);
+    if (placing.product) placing.dropFirst(placing.product, middleOut(outline));
+  };
+  // Viene de la ficha o del buscador, con un producto elegido para este plano.
+  const bringNow = useEffectEvent((bring: Product | "gone"): void => {
+    window.history.replaceState(null, "", window.location.pathname);
+    if (bring === "gone") return setProblem("Ese equipo ya no está en la librería.");
+    const why = whyNot(bring);
+    if (why) return setProblem(why.message);
+    setShelf(window.innerWidth >= PHONE_PX);
+    if (!startPlacing(bring)) setProblem("Todavía no se puede poner. Elíjalo de la lista.");
+  });
+  const { bring } = props;
+  useEffect(() => {
+    if (!bring) return;
+    const soon = setTimeout(() => bringNow(bring), 0);
+    return () => clearTimeout(soon);
+  }, [bring]);
 
   /** Lo que se marcó o se eligió, para que "esto" y "acá" se entiendan. */
   const about = (): string[] => (held.length > 0 ? held : (doubt?.ids ?? []));
@@ -720,6 +780,7 @@ export function Workspace(props: WorkspaceProps) {
     setTool(null);
     setDim(null);
     setPhotoAsked(null);
+    if (next === "render") placing.stop();
     // En el render no se ve qué está elegido: una tecla o un "córrelo" cambiaría algo sin querer.
     if (next === "render") letGo();
     setSpace(next);
@@ -738,6 +799,7 @@ export function Workspace(props: WorkspaceProps) {
   };
   const escape = (): void => {
     if (putBack()) return;
+    if (placing.product) return placing.stop();
     if (before) setBefore(false);
     else if (looking !== null) setLooking(null);
     else if (strokes > 0 && !doubt) ink.current?.undo();
@@ -754,7 +816,8 @@ export function Workspace(props: WorkspaceProps) {
       typing: target?.closest("input, textarea, select") != null,
       onControl: target?.closest("button, a, summary") != null,
       selected: chosen !== null && !plain && !aiming,
-      pending: pending && !plain,
+      // Eligiendo dónde va un equipo, Enter no acepta lo anterior.
+      pending: pending && !plain && placing.product === null,
     });
     if (!shortcut) return;
     if (shortcut.kind === "escape") return escape();
@@ -809,6 +872,12 @@ export function Workspace(props: WorkspaceProps) {
         commands.clearProblem();
       }}
     />
+  ) : placing.product ? (
+    <NoteStrip>
+      <span className="text-ink-soft">
+        {placing.ghost?.problem ?? "Lo que ponga queda en azul hasta que lo acepte."}
+      </span>
+    </NoteStrip>
   ) : looking !== null ? null : commands.question ? (
     <QuestionStrip
       text={commands.question.text}
@@ -909,6 +978,14 @@ export function Workspace(props: WorkspaceProps) {
       >
         <BannerButton onPress={() => setAiming(null)}>Cancelar</BannerButton>
       </Banner>
+    ) : placing.product && !placing.dragging ? (
+      // Con la pieza en la mano no aparece: correría el plano debajo del dedo.
+      <Banner
+        text={placing.ghost?.problem ?? `Toque dónde va: ${placedText(placing.product).slice(6)}.`}
+      >
+        <BannerButton onPress={placeInMiddle}>Al medio</BannerButton>
+        <BannerButton onPress={placing.stop}>Cancelar</BannerButton>
+      </Banner>
     ) : null;
 
   /** Junto a la pieza, sin tapar las manillas que tiene alrededor. */
@@ -927,7 +1004,7 @@ export function Workspace(props: WorkspaceProps) {
   });
   // Con la pieza en la mano no hay tarjetas: taparían dónde va a quedar.
   const cards = (place: Placing): ReactNode =>
-    inHand !== null ? null : (
+    inHand !== null || placing.product ? null : (
       <PieceCards
         doc={shown.doc}
         selected={chosen}
@@ -978,105 +1055,148 @@ export function Workspace(props: WorkspaceProps) {
           teclado abierto, no: ahí importa ver lo que escribe. */}
       <div className="flex min-h-0 flex-1 max-lg:min-h-[34rem] max-lg:flex-col max-lg:has-[:is(textarea,input):focus]:min-h-0">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-fit max-lg:has-[:is(textarea,input):focus]:min-h-0">
-          <Sheet
-            drawn={now !== null}
-            photo={looking === null ? photoUrl : null}
-            compare={pending && saves === null}
-            working={working || deciding !== null}
-            before={past && looking === null ? { showing: comparing, show: setBefore } : null}
-            onReview={
-              looking === null
-                ? () => {
-                    setFinding(null);
-                    setReviewing(true);
-                    openPanel("revision");
-                  }
-                : null
-            }
-            tools={
-              strokes > 0 && !plain ? (
-                <EraseStrokeButton count={strokes} onErase={() => ink.current?.undo()} />
-              ) : null
-            }
-            banner={banner}
-            footer={footer}
-            scene={
-              inScene && props.scene ? (
-                <ScenePane
-                  onPick={pick}
-                  floating={(place) =>
-                    aiming || !canDraw || space === "render" ? null : cards(place)
-                  }
-                >
-                  {(onPick) =>
-                    props.scene?.({
-                      planId: plan.id,
-                      mode: space === "render" ? "render" : "maqueta",
-                      revision: plan.versions.find((version) => version.current)?.id ?? null,
-                      photoAsked: photoAsked !== null,
-                      onPhotoAnswer: (answer) => {
-                        if (photoAsked !== null) note(photoAsked, answer);
-                        setPhotoAsked(null);
-                      },
-                      onRender: () => go("render"),
-                      plan: shown.base,
-                      proposal: pending ? shown.doc : null,
-                      selected: chosen,
-                      mover,
-                      onPick,
-                      handle: scene,
-                    })
-                  }
-                </ScenePane>
-              ) : null
-            }
-          >
-            {(zoom) =>
-              canvas && bounds ? (
-                <PlanCanvas
-                  name={plan.name}
-                  plan={canvas}
-                  bounds={bounds}
-                  changed={plain ? [] : change.changed}
-                  ghosts={plain ? null : change.ghosts}
-                  traces={plain ? [] : change.traces}
-                  selected={plain ? null : chosen}
-                  marked={plain ? [] : marked}
-                  tone={
-                    pointed?.level === "fix" ? "fix" : held.length > 1 && !pointed ? "pick" : "look"
-                  }
-                  readOnly={plain || !canDraw}
-                  zoom={zoom}
-                  // Con el lápiz puesto para dibujar, sobre la pieza también se dibuja.
-                  mover={plain || !canDraw || drawing ? null : mover}
-                  spot={plain ? null : (spot?.at ?? null)}
-                  onPick={pick}
-                  onDim={(edit, at) => {
-                    if (aiming) return;
-                    letGo();
-                    quiet();
-                    if (edit) setDim({ edit, at });
-                    else setProblem(SHARED_DIM);
-                  }}
-                  overlay={() =>
-                    canDraw ? (
-                      <InkLayer
-                        ref={ink}
-                        doc={shown.doc}
-                        view={PLAN_VIEW}
-                        mode={drawing ? "draw" : "view"}
-                        // Mientras se guarda se puede seguir dibujando: la marca se lee después.
-                        disabled={working || !online || plain || aiming !== null}
-                        onReading={readMark}
-                        onStrokesChange={(now) => setStrokes(now.length)}
-                      />
-                    ) : null
-                  }
-                  floating={(place) => (plain || aiming || !canDraw ? null : cards(place))}
-                />
-              ) : null
-            }
-          </Sheet>
+          <div className="relative flex min-h-0 min-w-0 flex-1 max-lg:min-h-fit max-lg:has-[:is(textarea,input):focus]:min-h-0">
+            {shelf && canDraw && now && space !== "render" ? (
+              <LibraryPanel
+                planId={plan.id}
+                placing={placing.product?.id ?? null}
+                dragging={placing.dragging}
+                disabled={!mayPlace}
+                onPick={(product) => {
+                  if (placing.product?.id === product.id) placing.stop();
+                  else if (startPlacing(product) && window.innerWidth < PHONE_PX) setShelf(false);
+                }}
+                onTake={(product) => startPlacing(product, true)}
+                onMove={(product, at) => placing.see(product, pointAt(at.x, at.y))}
+                onDrop={(product, at) => placing.drop(product, pointAt(at.x, at.y), true)}
+                onCancel={placing.stop}
+                onClose={() => {
+                  placing.stop();
+                  setShelf(false);
+                }}
+              />
+            ) : null}
+            <Sheet
+              drawn={now !== null}
+              photo={looking === null ? photoUrl : null}
+              compare={pending && saves === null}
+              working={working || deciding !== null}
+              before={past && looking === null ? { showing: comparing, show: setBefore } : null}
+              onReview={
+                looking === null
+                  ? () => {
+                      setFinding(null);
+                      setReviewing(true);
+                      openPanel("revision");
+                    }
+                  : null
+              }
+              tools={
+                strokes > 0 && !plain ? (
+                  <EraseStrokeButton count={strokes} onErase={() => ink.current?.undo()} />
+                ) : null
+              }
+              banner={banner}
+              footer={footer}
+              scene={
+                inScene && props.scene ? (
+                  <>
+                    <ScenePane
+                      onPick={pick}
+                      floating={(place) =>
+                        aiming || !canDraw || space === "render" ? null : cards(place)
+                      }
+                    >
+                      {(onPick) =>
+                        props.scene?.({
+                          planId: plan.id,
+                          mode: space === "render" ? "render" : "maqueta",
+                          revision: plan.versions.find((version) => version.current)?.id ?? null,
+                          photoAsked: photoAsked !== null,
+                          onPhotoAnswer: (answer) => {
+                            if (photoAsked !== null) note(photoAsked, answer);
+                            setPhotoAsked(null);
+                          },
+                          onRender: () => go("render"),
+                          plan: shown.base,
+                          proposal: placing.ghost?.doc ?? (pending ? shown.doc : null),
+                          misfit: placing.ghost?.doc === null ? placing.ghost.outline : null,
+                          selected: chosen,
+                          mover: placing.product
+                            ? { ...mover, hold: null, can: () => false }
+                            : mover,
+                          onPick,
+                          handle: scene,
+                        })
+                      }
+                    </ScenePane>
+                    <PlaceLayer placing={placing} pointAt={pointAt} />
+                  </>
+                ) : null
+              }
+            >
+              {(zoom) =>
+                canvas && bounds ? (
+                  <>
+                    <PlanCanvas
+                      handle={canvasRef}
+                      ghost={placing.ghost}
+                      name={plan.name}
+                      plan={canvas}
+                      bounds={bounds}
+                      changed={plain ? [] : change.changed}
+                      ghosts={plain ? null : change.ghosts}
+                      traces={plain ? [] : change.traces}
+                      selected={plain ? null : chosen}
+                      marked={plain ? [] : marked}
+                      tone={
+                        pointed?.level === "fix"
+                          ? "fix"
+                          : held.length > 1 && !pointed
+                            ? "pick"
+                            : "look"
+                      }
+                      readOnly={plain || !canDraw}
+                      zoom={zoom}
+                      // Con el lápiz puesto para dibujar, sobre la pieza también se dibuja.
+                      mover={plain || !canDraw || drawing || placing.product ? null : mover}
+                      spot={plain ? null : (spot?.at ?? null)}
+                      onPick={pick}
+                      onDim={(edit, at) => {
+                        if (aiming) return;
+                        letGo();
+                        quiet();
+                        if (edit) setDim({ edit, at });
+                        else setProblem(SHARED_DIM);
+                      }}
+                      overlay={() =>
+                        canDraw ? (
+                          <InkLayer
+                            ref={ink}
+                            doc={shown.doc}
+                            view={PLAN_VIEW}
+                            mode={drawing ? "draw" : "view"}
+                            // Mientras se guarda se puede seguir dibujando: la marca se lee después.
+                            disabled={
+                              working ||
+                              !online ||
+                              plain ||
+                              aiming !== null ||
+                              placing.product !== null
+                            }
+                            onReading={readMark}
+                            onStrokesChange={(now) => setStrokes(now.length)}
+                          />
+                        ) : null
+                      }
+                      floating={(place) => (plain || aiming || !canDraw ? null : cards(place))}
+                    />
+                    <PlaceLayer placing={placing} pointAt={pointAt} />
+                  </>
+                ) : null
+              }
+            </Sheet>
+          </div>
           {canDraw ? (
             <ActionBar
               talk={
@@ -1097,6 +1217,22 @@ export function Workspace(props: WorkspaceProps) {
                     onPress={() => setDrawing(!drawing)}
                   >
                     <PenIcon />
+                  </BarButton>
+                ) : undefined
+              }
+              library={
+                now && space !== "render" ? (
+                  <BarButton
+                    label="Equipos"
+                    name="Equipos de la librería"
+                    pressed={shelf}
+                    disabled={looking !== null}
+                    onPress={() => {
+                      if (shelf) placing.stop();
+                      setShelf(!shelf);
+                    }}
+                  >
+                    <BoxIcon />
                   </BarButton>
                 ) : undefined
               }
@@ -1192,6 +1328,15 @@ export function Workspace(props: WorkspaceProps) {
     </main>
   );
 }
+
+/** Más angosto que esto, la lista de equipos tapa el plano. */
+const PHONE_PX = 640;
+const cornersOf = (box: Drawing["bounds"]): Point[] => [
+  { x: box.min_x, y: box.min_y },
+  { x: box.max_x, y: box.min_y },
+  { x: box.max_x, y: box.max_y },
+  { x: box.min_x, y: box.max_y },
+];
 
 const SHARED_DIM =
   "Esa medida depende de varias piezas. Toque la pieza que quiere cambiar y elija Medida.";

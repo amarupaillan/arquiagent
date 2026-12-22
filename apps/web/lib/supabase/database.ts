@@ -1,4 +1,5 @@
 import type { Database } from "../database.types";
+import type { LevantaSchema } from "./levanta";
 
 // database.types.ts (W09) se genera sin `Relationships` ni `Functions`, que supabase-js 2.120 exige
 // para tipar las consultas (sin ellas, select() devuelve `never`). Esta envoltura agrega solo esas
@@ -23,4 +24,5 @@ export type AppDatabase = {
     Enums: Database["public"]["Enums"];
     CompositeTypes: Record<never, never>;
   };
+  levanta: LevantaSchema;
 };

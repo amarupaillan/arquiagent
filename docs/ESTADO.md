@@ -19,6 +19,7 @@ El dueño pidió construir sin esperar la prueba con croquis reales (etapa 2). E
 
 Unida en `integracion-final`, con el sí del dueño para publicarla (D58). Trae el rediseño (menú, inicio, lista y mesa), corregir hablando, tocando o con el lápiz, la maqueta 3D, el modo Render con fotos y la librería de equipos, que por ahora se usa hablando y no tiene pantalla.
 
+- **En la rama `pantallas-entregas-papelera`, sin unir:** Entregas, Papelera y el menú con todas las secciones (`docs/partes/papelera-y-entregas.md`). Librería, Levantamientos y Renders vienen en otras dos ramas.
 - **Antes de publicar:** respaldo de la base con `infra/backup-db.sh` (R-7).
 - **Dónde corre:** en el Mac del dueño, con `infra/local-app.sh start`, y se abre por la red privada con `tailscale serve`.
 - **Sin probar todavía:** el lápiz y el micrófono en el iPad de verdad, y los recorridos de Playwright con la base local.

@@ -44,6 +44,11 @@ describe("pedidos de la pantalla", () => {
     });
   });
 
+  it("lo borrado contesta sin cuerpo, y es que resultó", async () => {
+    answerWith(() => new Response(null, { status: 204 }));
+    expect(await ask("/api/libreria/x", { method: "DELETE" })).toEqual({ ok: true, data: {} });
+  });
+
   it("si el servidor no contesta nunca, avisa en vez de quedarse esperando", async () => {
     vi.useFakeTimers();
     try {

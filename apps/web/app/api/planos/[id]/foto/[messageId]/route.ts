@@ -1,5 +1,7 @@
 import { getAccess } from "../../../../../../lib/auth/session";
 import { jsonError } from "../../../../../../lib/http";
+import { explain } from "../../../../../../lib/plans/api";
+import { requireListed } from "../../../../../../lib/plans/store";
 import { parseProjectId } from "../../../../../../lib/project-id";
 import { createServerSupabase } from "../../../../../../lib/supabase/server";
 
@@ -16,6 +18,12 @@ export async function GET(
   const missing = jsonError(404, "NOT_FOUND", "Esa foto no existe.");
   if (planId === null || messageId === null) return missing;
   const db = await createServerSupabase();
+  try {
+    await requireListed(db, planId);
+  } catch (error) {
+    const { status, code, message } = explain(error);
+    return jsonError(status, code, message);
+  }
   const { data: message } = await db
     .from("intent")
     .select("snapshot_path")

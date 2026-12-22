@@ -20,6 +20,8 @@ export interface SceneHandle {
   say: (said: string) => string | null;
   /** true: lo último fue una terminación y ya la sacó. false: lo que hay que deshacer es del plano. */
   undo: () => boolean;
+  /** El punto del piso que se ve en ese lugar de la ventana, en mm. null: ahí no hay piso. */
+  pointAt: (clientX: number, clientY: number) => Point | null;
 }
 
 /** Lo que la mesa le pasa a la maqueta. */
@@ -37,6 +39,8 @@ export interface ScenePlace {
   plan: Doc;
   /** El plano como quedaría, si hay una propuesta por aceptar. */
   proposal: Doc | null;
+  /** Donde se quiere poner un equipo y no cabe: lo que ocuparía en el piso, mm. */
+  misfit: readonly Point[] | null;
   selected: string | null;
   /** Para tomar las piezas con la mano. */
   mover: Mover;

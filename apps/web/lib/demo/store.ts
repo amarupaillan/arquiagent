@@ -19,7 +19,17 @@ export const DEMO_ORG = {
 const DEFAULTS = {
   org: { name: "" },
   membership: { org_id: null, user_id: null, role: "viewer", display_name: null },
-  project: { org_id: null, name: "", created_by: null, settings: {} },
+  project: {
+    org_id: null,
+    name: "",
+    created_by: null,
+    client_name: null,
+    address: null,
+    phase: "plano",
+    settings: {},
+    trashed_at: null,
+    trashed_by: null,
+  },
   revision: {
     org_id: null,
     project_id: null,

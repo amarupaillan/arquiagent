@@ -16,7 +16,7 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 | `PATCH /libreria/[id]`                        | `{ name?, dims?, confirmed?: true }`                                                                                         | `{ product }`. Confirmado ya no se cambia (409)                                                                               |
 | `DELETE /libreria/[id]`                       |                                                                                                                              | 204. Lo que está en un plano no cambia                                                                                        |
 | `GET /libreria/[id]/archivo/foto` o `/modelo` |                                                                                                                              | el archivo                                                                                                                    |
-| `POST /planos/[id]/equipo`                    | `{ product, at: {x, y}, rotation?, view, seen, selected? }`; `at` es el centro, en mm del plano                              | lo mismo que `/cambio`, más `piece` (id de la pieza nueva). 422 `NO_SIZE`: faltan medidas; 422 `TOO_BIG`: más de 5 m por lado |
+| `POST /planos/[id]/equipo`                    | `{ product, at: {x, y}, rotation?, id?, view, seen, selected? }`; `at` es el centro, en mm del plano; `id`, el de la pieza nueva                              | lo mismo que `/cambio`, más `piece` (id de la pieza nueva). 422 `NO_SIZE`: faltan medidas; 422 `TOO_BIG`: más de 5 m por lado |
 
 ## Qué mostrar
 

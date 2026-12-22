@@ -1,7 +1,7 @@
 "use client";
 
 import { type Doc, type Drawing, planDrawing } from "@arquiagent/plan-core";
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useMemo, useRef } from "react";
 
 import { changedIds } from "../../lib/plans/state";
 import type { DimEdit } from "./dim-target";
@@ -14,6 +14,7 @@ import { MoveLayer } from "./move/move-layer";
 import { useCarry } from "./move/use-carry";
 import type { Mover } from "./move/use-mover";
 import { describePiece, piecesOf } from "./pieces";
+import type { Ghost } from "./place/use-placing";
 import { type Ghosts, type PlanFrame, planFrame, PlanView, viewBoxOf } from "./plan-view";
 import { SelectionLayer, type Tone } from "./selection-layer";
 import type { Trace } from "./traces";
@@ -37,6 +38,11 @@ export interface OverlayFrame {
 export interface CanvasPlan {
   doc: Doc;
   drawing: Drawing;
+}
+
+export interface CanvasHandle {
+  /** El punto del plano que se ve ahí, en mm. null: fuera del marco. */
+  pointAt: (clientX: number, clientY: number) => Point | null;
 }
 
 interface PlanCanvasProps {
@@ -64,6 +70,9 @@ interface PlanCanvasProps {
   overlay?: ((frame: OverlayFrame) => ReactNode) | undefined;
   /** Tarjetas junto a lo elegido. Reciben dónde está la pieza, en px del marco. */
   floating?: ((place: Placing) => ReactNode) | undefined;
+  /** Un equipo de la librería que se está poniendo, donde quedaría. */
+  ghost?: Ghost | null | undefined;
+  handle?: Ref<CanvasHandle>;
 }
 
 export interface Placing {
@@ -74,7 +83,7 @@ export interface Placing {
 
 /** El plano que se toca: elegir una pieza, tocar una cota, agrandar y recorrer. */
 export function PlanCanvas(props: PlanCanvasProps) {
-  const { plan, bounds, zoom } = props;
+  const { plan, bounds, zoom, handle } = props;
   const drawing = useMemo(() => ({ ...plan.drawing, bounds }), [plan.drawing, bounds]);
   const minText = minTextMm(drawing, zoom);
   const frame = useMemo(() => planFrame(drawing, minText), [drawing, minText]);
@@ -85,6 +94,14 @@ export function PlanCanvas(props: PlanCanvasProps) {
   const pieces = useMemo(() => piecesOf(plan.doc, plan.drawing), [plan]);
   const matrix = matrixOf(frame.view, zoom);
   const last = useRef<Tap | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useImperativeHandle(handle, () => ({
+    pointAt: (x, y) => {
+      const box = root.current?.getBoundingClientRect();
+      if (!box || x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+      return toPlan(matrix, { x: x - box.left, y: y - box.top });
+    },
+  }));
   const drag = useRef<{ x: number; y: number; moved: boolean; down: boolean } | null>(null);
 
   const carry = useCarry(props.mover);
@@ -101,6 +118,14 @@ export function PlanCanvas(props: PlanCanvasProps) {
     const after = piecesOf(live.doc, planDrawing(live.doc));
     return { after, ids: new Set([live.id, ...changedIds(plan.doc, live.doc)]) };
   }, [live, plan.doc]);
+
+  const { ghost } = props;
+  const ghostShapes = useMemo(() => {
+    if (!ghost) return [];
+    if (!ghost.doc) return [ghost.outline];
+    const pieces = piecesOf(ghost.doc, planDrawing(ghost.doc));
+    return pieces.find((item) => item.id === ghost.id)?.shapes ?? [];
+  }, [ghost]);
 
   const screenBox = (id: string): Box | null => {
     const piece = pieces.find((item) => item.id === id);
@@ -123,6 +148,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
 
   return (
     <div
+      ref={root}
       className="relative h-full min-h-0"
       onPointerDown={(event) => {
         const plain = event.pointerType === "mouse" && event.button === 0;
@@ -197,8 +223,34 @@ export function PlanCanvas(props: PlanCanvasProps) {
           onTap={(at) => tap(toPlan(matrix, at))}
         />
       ) : null}
+      {ghost ? (
+        <GhostMark
+          shapes={ghostShapes.map((s) => s.map(toScreen))}
+          wrong={ghost.problem !== null}
+        />
+      ) : null}
       {zoom.size.width > 0 ? props.floating?.({ frame: zoom.size, boxOf: screenBox }) : null}
     </div>
+  );
+}
+
+/** La sombra de lo que se está poniendo. Roja: ahí no cabe. */
+function GhostMark({ shapes, wrong }: { shapes: readonly Point[][]; wrong: boolean }) {
+  const colour = wrong ? "var(--redline)" : "var(--pencil)";
+  return (
+    <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full">
+      {shapes.map((shape, index) => (
+        <polygon
+          key={index}
+          points={shape.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}
+          fill={colour}
+          fillOpacity={0.18}
+          stroke={colour}
+          strokeWidth={2.5}
+          strokeLinejoin="round"
+        />
+      ))}
+    </svg>
   );
 }
 

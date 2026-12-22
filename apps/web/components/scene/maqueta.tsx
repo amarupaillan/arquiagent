@@ -18,6 +18,8 @@ export interface MaquetaHandle {
   enter: (spaceId?: string) => void;
   /** Dónde se ve una pieza, en píxeles de la maqueta, o null si queda fuera de la vista. */
   boxOf: (id: string) => ScreenBox | null;
+  /** El punto del piso que se ve ahí, en mm del plano. null: fuera de la maqueta o sobre el horizonte. */
+  pointAt: (clientX: number, clientY: number) => { x: number; y: number } | null;
 }
 
 interface Props {
@@ -32,6 +34,8 @@ interface Props {
   proposal?: PlanDoc | null | undefined;
   /** Para tomar las piezas con la mano. null: solo se miran. */
   mover?: Mover | null | undefined;
+  /** Lo que ocuparía en el piso algo que ahí no cabe, mm. Se marca en rojo. */
+  misfit?: readonly { x: number; y: number }[] | null | undefined;
   /** Lo que la maqueta tuvo que suponer o no pudo dibujar, en palabras, cada vez que se dibuja. */
   onWarnings?: ((warnings: readonly SolidWarning[]) => void) | undefined;
   ref?: Ref<MaquetaHandle>;
@@ -49,6 +53,7 @@ export function Maqueta({
   onSelect,
   proposal,
   mover = null,
+  misfit,
   onWarnings,
   ref,
 }: Props) {
@@ -143,6 +148,11 @@ export function Maqueta({
       home: () => viewer?.home(),
       enter: (spaceId) => viewer?.enter(spaceId),
       boxOf: (id) => viewer?.boxOf(id) ?? null,
+      pointAt: (x, y) => {
+        const box = frame.current?.getBoundingClientRect();
+        if (!box || x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+        return viewer?.floorAt(x - box.left, y - box.top) ?? null;
+      },
     }),
     [viewer],
   );
@@ -170,6 +180,9 @@ export function Maqueta({
           onUse={(on) => viewer.rest(on)}
         />
       ) : null}
+      {viewer && misfit ? (
+        <MisfitMark points={misfit.map((p) => viewer.toScreen({ ...p, z: 0 }))} />
+      ) : null}
       {failed ? (
         <p role="alert" className="absolute inset-x-4 top-4 text-center">
           Este equipo no pudo abrir la maqueta. El plano sigue funcionando igual.
@@ -194,5 +207,22 @@ export function Maqueta({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function MisfitMark({ points }: { points: readonly ({ x: number; y: number } | null)[] }) {
+  // Con una punta detrás de la persona no hay figura que mostrar.
+  if (points.some((p) => p === null)) return null;
+  return (
+    <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
+      <polygon
+        points={points.map((p) => `${p?.x},${p?.y}`).join(" ")}
+        fill="var(--redline)"
+        fillOpacity={0.25}
+        stroke="var(--redline)"
+        strokeWidth={2.5}
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

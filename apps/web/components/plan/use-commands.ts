@@ -4,6 +4,7 @@ import type { Command, CommandOption, View } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
+import type { Product } from "../../lib/library/types";
 import type { Proposed } from "../../lib/plans/commands";
 import { coalesce, continues, type Resolver, runCommands } from "../../lib/plans/run-command";
 import type { Order } from "../../lib/plans/state";
@@ -37,12 +38,31 @@ interface Options {
   refresh: () => void;
 }
 
+/** Un producto de la librería que se puso en el plano. */
+export interface Placed {
+  product: Product;
+  /** El centro de la pieza, mm del plano. */
+  at: { x: number; y: number };
+  /** Id de la pieza nueva. */
+  id: string;
+}
+
 interface Queued {
   command: Command;
   view: View;
   said: string;
   selected: string[];
   correction?: string | undefined;
+  /** Salió de la librería: el servidor busca el producto y calcula sus órdenes de nuevo. */
+  placed?: Placed | undefined;
+}
+
+/** Lo que se le manda al servidor por un cambio. */
+function requestOf({ placed, ...change }: Queued): { path: string; body: object } {
+  if (!placed) return { path: "cambio", body: change };
+  const { product, at, id } = placed;
+  const { view, selected } = change;
+  return { path: "equipo", body: { product: product.id, at, id, view, selected } };
 }
 
 const sameView = (a: View, b: View): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -94,10 +114,11 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
     const own = new Set([page.current, current]);
     while (queue.current.length > 0) {
       const next = queue.current.shift() as Queued;
-      const reply: Reply<Proposed> = await ask<Proposed>(`/api/planos/${planId}/cambio`, {
+      const { path, body } = requestOf(next);
+      const reply: Reply<Proposed> = await ask<Proposed>(`/api/planos/${planId}/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...next, seen: current }),
+        body: JSON.stringify({ ...body, seen: current }),
       });
       if (!reply.ok || reply.data.kind === "question") {
         // Lo azul no quedó guardado: se saca de la pantalla y se dice.
@@ -153,10 +174,16 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
 
   /**
    * Propone una orden. true: quedó en azul; false: hubo una pregunta o no se pudo. `correction`:
-   * anotación de la frase de la que salió.
+   * anotación de la frase de la que salió. `placed`: la orden pone un producto de la librería.
    */
   const propose = useCallback(
-    (command: Command, said: string, ids: string[], correction?: string): boolean => {
+    (
+      command: Command,
+      said: string,
+      ids: string[],
+      correction?: string,
+      placed?: Placed,
+    ): boolean => {
       setProblem(null);
       setQuestion(null);
       const { from, earlier, commands, base, ran } = work(command);
@@ -189,7 +216,7 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
         const together = coalesce([tail.command, command]);
         queue.current.splice(-1, 1, ...together.map((item) => ({ ...tail, command: item })));
       } else {
-        queue.current.push({ command, view: from, said, selected: ids, correction });
+        queue.current.push({ command, view: from, said, selected: ids, correction, placed });
       }
       sending.current ??= flush().finally(() => {
         sending.current = null;
