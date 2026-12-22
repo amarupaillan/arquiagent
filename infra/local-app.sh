@@ -1,5 +1,6 @@
 #!/bin/bash
-# Deja la app corriendo en este Mac para usarla desde el iPad por el wifi de la casa u oficina.
+# Deja la app corriendo en este Mac. Solo contesta en este Mac: al iPad llega por la red privada, con
+# `tailscale serve --bg 3000` (D58). Por el wifi, sin cifrar, ya no se abre.
 #
 #   infra/local-app.sh start    arma la última versión guardada en git y la deja en el puerto 3000
 #   infra/local-app.sh stop     la apaga
@@ -35,13 +36,7 @@ pid_on_port() { { lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true; } 
 
 responds() { curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:$PORT/ingresar" 2>/dev/null; }
 
-# El nombre no cambia; el número sí puede, pero sirve si el wifi no deja usar nombres.
-address() {
-  local ip name
-  ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
-  name="$(scutil --get LocalHostName | tr '[:upper:]' '[:lower:]')"
-  echo "http://$name.local:$PORT (o http://${ip:-localhost}:$PORT)"
-}
+address() { echo "http://127.0.0.1:$PORT"; }
 
 # Vacío si está apagada.
 running_version() {
@@ -82,7 +77,7 @@ plist, label, web, log, port, node, claude_dir, data = sys.argv[1:]
 service = {
     "Label": label,
     "ProgramArguments": ["/usr/bin/caffeinate", "-is", node, "node_modules/next/dist/bin/next",
-                         "start", "-H", "0.0.0.0", "-p", port],
+                         "start", "-H", "127.0.0.1", "-p", port],
     "WorkingDirectory": web,
     "EnvironmentVariables": {
         "PATH": f"{claude_dir}:/usr/bin:/bin:/usr/sbin:/sbin",
