@@ -3,7 +3,7 @@ import { apply, type Doc, emptyDoc } from "@arquiagent/plan-core";
 
 import type { Resolver } from "../lib/plans/run-command";
 
-/** Cocina de 5,20 por 3,80 con una puerta, un mesón, una cocina y su campana. */
+/** Cocina de 5,40 por 3,80 con una puerta, un mesón, una cocina y su campana. */
 export function kitchen(): Doc {
   const wall = (id: string, a: [number, number], b: [number, number]) => ({
     op: "wall.add" as const,
@@ -22,9 +22,9 @@ export function kitchen(): Doc {
     footprint: { w, d },
   });
   const built = apply(emptyDoc(), [
-    wall("w1", [-75, -75], [5275, -75]),
-    wall("w2", [5275, -75], [5275, 3875]),
-    wall("w3", [-75, 3875], [5275, 3875]),
+    wall("w1", [-75, -75], [5475, -75]),
+    wall("w2", [5475, -75], [5475, 3875]),
+    wall("w3", [-75, 3875], [5475, 3875]),
     wall("w4", [-75, -75], [-75, 3875]),
     {
       op: "opening.add",

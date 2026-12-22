@@ -1,0 +1,47 @@
+import type { Command } from "@arquiagent/plan-contract";
+import type { Doc } from "@arquiagent/plan-core";
+
+import { metres } from "./format";
+import { describePiece, STATE_NAMES } from "./pieces";
+
+const MEASURES = {
+  width: "el ancho",
+  depth: "el fondo",
+  height: "el alto",
+  thickness: "el espesor",
+  length: "el largo",
+  drop: "cuánto baja",
+  sill: "la altura del piso al vano",
+  head: "la altura hasta arriba",
+} as const;
+
+/** Lo que la persona hizo con un botón, como queda en la conversación. */
+export function saidFor(command: Command, doc: Doc): string {
+  const name = (id: string): string => describePiece(doc, id)?.name ?? "Pieza";
+  switch (command.verb) {
+    case "move_by":
+    case "snap_to":
+    case "align":
+      return `Mover: ${name(command.id)}`;
+    case "rotate":
+      return `Girar: ${name(command.id)}`;
+    case "resize":
+      return `${name(command.id)}: cambiar ${MEASURES[command.dimension]} a ${metres(command.mm)} m`;
+    case "delete":
+      return `Borrar: ${name(command.id)}`;
+    case "set_state":
+      return `${name(command.id)}: ${STATE_NAMES[command.state].toLowerCase()}`;
+    case "replace":
+      return `Cambiar ${name(command.id)} por ${command.label}`;
+    case "set_ceiling":
+      return `Cielo a ${metres(command.h)} m`;
+    default:
+      return "Cambio en el plano";
+  }
+}
+
+/** La primera frase de un texto, para una lista. */
+export function firstSentence(text: string): string {
+  const found = /^[\s\S]*?[.!?…](?=\s|$)/.exec(text.trim());
+  return (found?.[0] ?? text).trim();
+}
