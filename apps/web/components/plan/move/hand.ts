@@ -10,8 +10,13 @@ const TURN_STEP = 15;
 
 const tidy = (value: number): number => Math.round(value * 100) / 100 || 0;
 
-/** La orden que deja la pieza corrida `by` desde donde se tomó. */
-export const carriedTo = (hold: Hold, by: Point, magnet: boolean): Command => ({
+/**
+ * La orden que deja la pieza corrida `by` desde donde se tomó. La mano no da para menos de un milímetro.
+ */
+export const carriedTo = (hold: Hold, by: Point, magnet: boolean): Command =>
+  shifted(hold, { x: Math.round(by.x), y: Math.round(by.y) }, magnet);
+
+const shifted = (hold: Hold, by: Point, magnet: boolean): Command => ({
   verb: "move_to",
   id: hold.id,
   at: { x: tidy(hold.at.x + by.x), y: tidy(hold.at.y + by.y) },
@@ -39,7 +44,7 @@ export function atGap(doc: Doc, id: string, gap: Gap, mm: number): Command | nul
   const hold = holdOf(doc, id);
   if (!hold) return null;
   const by = gap.mm - mm;
-  return carriedTo(hold, { x: gap.dir.x * by, y: gap.dir.y * by }, false);
+  return shifted(hold, { x: gap.dir.x * by, y: gap.dir.y * by }, false);
 }
 
 /** "Distancia al muro", "Distancia a Cocina 4 platos". */

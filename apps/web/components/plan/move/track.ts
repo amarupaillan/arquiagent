@@ -10,6 +10,8 @@ export interface Tracking {
   onDrop: () => void;
   onCancel: () => void;
   onTap?: () => void;
+  /** Terminó, de la manera que sea. Va antes que los otros avisos. */
+  onEnd?: () => void;
 }
 
 /**
@@ -27,6 +29,7 @@ export function track(
   let moved = false;
   const end = (what: (() => void) | undefined): void => {
     stop.abort();
+    hooks.onEnd?.();
     what?.();
   };
   const listen = (names: string, act: (event: PointerEvent) => void): void => {
@@ -57,7 +60,8 @@ export function track(
   });
   listen("pointerdown", (event) => {
     if (event.pointerId === first.pointerId) return;
-    event.stopPropagation();
+    // Llegó el lápiz y lo de antes era la mano: ese toque es para lo que está debajo.
+    if (event.pointerType !== "pen") event.stopPropagation();
     if (!pen) end(moved ? hooks.onCancel : undefined);
   });
   // Para Safari el lápiz y la mano apoyada son dos dedos: movería y agrandaría el plano.
@@ -67,4 +71,33 @@ export function track(
     event.stopPropagation();
   });
   return () => stop.abort();
+}
+
+/** La mano se levanta un poco después que el lápiz, ms. */
+const PALM_AFTER_MS = 400;
+
+/** Está atento al lápiz en toda la ventana, para reconocer la mano que se apoya mientras tanto. */
+export function watchPen(view: EventTarget = window): {
+  isPalm: (event: Pick<PointerEvent, "pointerType" | "timeStamp">) => boolean;
+  stop: () => void;
+} {
+  const stop = new AbortController();
+  let until = -Infinity;
+  const listen = (name: string, next: (event: PointerEvent) => number): void =>
+    view.addEventListener(
+      name,
+      (event) => {
+        const pointer = event as PointerEvent;
+        if (pointer.pointerType === "pen") until = next(pointer);
+      },
+      { signal: stop.signal, capture: true },
+    );
+  listen("pointerdown", () => Infinity);
+  for (const name of ["pointerup", "pointercancel"]) {
+    listen(name, ({ timeStamp }) => timeStamp + PALM_AFTER_MS);
+  }
+  return {
+    isPalm: ({ pointerType, timeStamp }) => pointerType === "touch" && timeStamp < until,
+    stop: () => stop.abort(),
+  };
 }

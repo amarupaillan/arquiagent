@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { type Doc, validate } from "../src/index.ts";
-import { build, corridorDoc, pt } from "./helpers.ts";
+import { BLOCKING_CODES, type Doc, validate } from "../src/index.ts";
+import { build, corridorDoc, fixture, pt } from "./helpers.ts";
 
 const codes = (doc: Doc, options?: Parameters<typeof validate>[1]) =>
   validate(doc, options).map((w) => w.code);
@@ -151,5 +151,44 @@ describe("validate", () => {
     const [warning] = validate(doc);
     expect(warning?.message).toContain("superponen");
     expect(warning?.ids).toEqual(["e1", "e2"]);
+  });
+});
+
+describe("equipos y pilares", () => {
+  const withPillar = (more: Partial<Doc["elements"][string]> = {}): Doc => {
+    const doc = fixture("cocina-simple");
+    const { position } = doc.equipment.e1!;
+    doc.elements.k1 = {
+      id: "k1",
+      type: "column",
+      path: [{ x: position.x, y: position.y }],
+      section: { kind: "rect", w: 300, d: 300 },
+      base_z: 0,
+      ...more,
+    };
+    return doc;
+  };
+  const clashes = (doc: Doc) =>
+    validate(doc).filter(({ code }) => code === "EQUIPMENT_ELEMENT_CLASH");
+
+  it("un equipo encima de un pilar no se puede construir", () => {
+    expect(clashes(withPillar())).toMatchObject([{ ids: ["e1", "k1"] }]);
+    expect(BLOCKING_CODES.has("EQUIPMENT_ELEMENT_CLASH")).toBe(true);
+  });
+
+  it("lo que se bota, lo que pasa por arriba y un recorrido no chocan", () => {
+    expect(clashes(withPillar({ state: "demolish" }))).toEqual([]);
+    expect(clashes(withPillar({ base_z: 2100 }))).toEqual([]);
+    const { x, y } = fixture("cocina-simple").equipment.e1!.position;
+    expect(
+      clashes(
+        withPillar({
+          path: [
+            { x, y },
+            { x: x + 500, y },
+          ],
+        }),
+      ),
+    ).toEqual([]);
   });
 });

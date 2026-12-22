@@ -108,6 +108,15 @@ describe("fingers", () => {
     expect(f.end(at(1, 200))).toBe(false);
   });
 
+  it("letting go twice does not give the view back to that finger", () => {
+    const f = new Fingers();
+    f.start(at(1, 100), true);
+    f.move(at(1, 140));
+    f.release();
+    f.release();
+    expect(f.move(at(1, 200))).toBeUndefined();
+  });
+
   it("while a control on top is used, the hand on the glass does nothing", () => {
     const f = new Fingers();
     f.start(at(1, 100));

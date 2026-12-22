@@ -1,12 +1,12 @@
 "use client";
 
-import { type PointerEvent, useRef } from "react";
+import { type PointerEvent, useEffect, useRef } from "react";
 
 import type { Box, Point } from "../geometry";
 import { ArrowIcon, TurnIcon } from "../icons";
 import { along, gapText, turned } from "./hand";
 import { HANDLE_PX, layoutOf, type Project } from "./layout";
-import { track } from "./track";
+import { track, watchPen } from "./track";
 import type { Carry } from "./use-carry";
 import type { Mover } from "./use-mover";
 
@@ -41,6 +41,12 @@ const text = (shape: readonly Point[]): string =>
 export function MoveLayer(props: MoveLayerProps) {
   const { mover, carry, project, slide } = props;
   const root = useRef<HTMLDivElement>(null);
+  const pen = useRef<ReturnType<typeof watchPen> | null>(null);
+  useEffect(() => {
+    const watching = watchPen();
+    pen.current = watching;
+    return watching.stop;
+  }, []);
   const { live } = carry;
   const hold = live?.hold ?? mover.hold;
   if (!hold) return null;
@@ -61,14 +67,11 @@ export function MoveLayer(props: MoveLayerProps) {
     if (!box) return;
     event.preventDefault();
     event.stopPropagation();
+    if (pen.current?.isPalm(event.nativeEvent)) return;
     const place = (x: number, y: number): Point => ({ x: x - box.left, y: y - box.top });
     const from = place(event.clientX, event.clientY);
     let taken = false;
     props.onUse?.(true);
-    const end = (what: () => void) => (): void => {
-      props.onUse?.(false);
-      what();
-    };
     track(event.nativeEvent, {
       onStart: () => {
         taken = carry.take(hold.id);
@@ -76,13 +79,14 @@ export function MoveLayer(props: MoveLayerProps) {
       onMove: (at) => {
         if (taken) follow(from, place(at.x, at.y));
       },
-      onDrop: end(() => {
+      onDrop: () => {
         if (taken) carry.drop();
-      }),
-      onCancel: end(() => {
+      },
+      onCancel: () => {
         if (taken) carry.cancel();
-      }),
-      onTap: end(() => onTap?.(from)),
+      },
+      onTap: () => onTap?.(from),
+      onEnd: () => props.onUse?.(false),
     });
   };
   const push =

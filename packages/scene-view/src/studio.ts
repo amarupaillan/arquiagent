@@ -563,7 +563,9 @@ function copyOf(group: THREE.Group): THREE.Group {
     const mesh = new THREE.Mesh(part.geometry.clone(), part.material);
     mesh.name = part.name;
     // Each one where it is seen, whatever it hangs from in its file.
-    part.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    // The whole matrix: a turned part of a stretched file is skewed, and no turn and size say that.
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.copy(part.matrixWorld);
     copy.add(mesh);
   });
   return copy;

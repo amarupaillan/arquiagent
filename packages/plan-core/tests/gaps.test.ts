@@ -18,6 +18,14 @@ const moved = (doc: Doc, command: Omit<Extract<Command, { verb: "move_to" }>, "v
   return result.value;
 };
 
+const pillar = (at: { x: number; y: number }): Doc["elements"][string] => ({
+  id: "k1",
+  type: "column",
+  path: [at],
+  section: { kind: "rect", w: 300, d: 300 },
+  base_z: 0,
+});
+
 describe("distancias a lo que tiene alrededor", () => {
   it("de cada lado hasta la cara del muro", () => {
     const doc = moved(kitchen(), { id: "e1", at: pt(2000, 2500), magnet: false });
@@ -37,6 +45,35 @@ describe("distancias a lo que tiene alrededor", () => {
     expect(right?.mm).toBeCloseTo(stove.position.x - stove.footprint.d / 2 - 2700, 3);
     const leaned = moved(kitchen(), { id: "e1", at: pt(2000, 400) });
     expect(gapsOf(leaned, "e1").some((gap) => gap.dir.y === -1)).toBe(false);
+  });
+
+  it("un saliente que tapa solo una parte del frente también cuenta", () => {
+    const doc = moved(kitchen(), { id: "e1", at: pt(2000, 2500), magnet: false });
+    // Saliente del muro de abajo, entre x = 1300 y x = 1600: no está frente al centro.
+    const notch: Doc = structuredClone(doc);
+    const wall = notch.walls.w3!;
+    const t = wall.thickness;
+    const y = wall.a.y;
+    const [right, left] = wall.a.x > wall.b.x ? [wall.a, wall.b] : [wall.b, wall.a];
+    const line = (id: string, a: object, b: object) =>
+      (notch.walls[id] = { ...wall, id, a, b } as typeof wall);
+    delete notch.walls.w3;
+    line("n1", right, pt(1600 - t / 2, y));
+    line("n2", pt(1600 - t / 2, y), pt(1600 - t / 2, y - 600));
+    line("n3", pt(1600 - t / 2, y - 600), pt(1300 + t / 2, y - 600));
+    line("n4", pt(1300 + t / 2, y - 600), pt(1300 + t / 2, y));
+    line("n5", pt(1300 + t / 2, y), left);
+    const down = gapsOf(notch, "e1").find((gap) => gap.dir.y === 1);
+    expect(down).toMatchObject({ mm: 550, other: "n3" });
+  });
+
+  it("hasta un pilar que está antes que el muro", () => {
+    const doc = moved(kitchen(), { id: "e1", at: pt(2000, 2500), magnet: false });
+    doc.elements.k1 = pillar(pt(3500, 2500));
+    expect(gapsOf(doc, "e1").find((gap) => gap.dir.x === 1)).toMatchObject({
+      mm: 650,
+      other: "k1",
+    });
   });
 
   it("la campana no mide contra la cocina que tiene abajo", () => {

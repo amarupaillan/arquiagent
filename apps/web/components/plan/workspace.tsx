@@ -359,6 +359,8 @@ export function Workspace(props: WorkspaceProps) {
     if (aiming) return;
     if (id !== chosen) setTool(null);
     setPicked(id === null ? [] : [id]);
+    // La pregunta sigue a la vista, pero ya no se habla de esa pieza.
+    if (id === null) setDoubt((now) => now && { ...now, ids: [] });
     // Un recinto es el piso: ahí también hay un "acá". Una pieza ya dice de qué se habla.
     const floor = id === null || describePiece(shown.doc, id)?.kind === "space";
     setTouched(at && floor ? { id: id ?? FLOOR_ID, at } : null);
@@ -1077,6 +1079,7 @@ export function Workspace(props: WorkspaceProps) {
               about={[...quotesOf(shown.doc, held), ...(spot ? [SPOT] : [])]}
               onForget={(id) => {
                 if (id === SPOT.id) return setTouched(null);
+                if (doubt?.ids.includes(id)) clearDoubt();
                 letGo();
                 setPicked(held.filter((other) => other !== id));
               }}

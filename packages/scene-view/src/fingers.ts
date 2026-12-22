@@ -70,7 +70,7 @@ export class Fingers {
 
   /** Lets go of what is held, without lifting the finger. */
   release(): void {
-    this.idle = this.grip;
+    this.idle = this.grip ?? this.idle;
     this.grip = undefined;
   }
 

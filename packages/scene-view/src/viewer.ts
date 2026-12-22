@@ -624,7 +624,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     height: container.clientHeight,
   });
   /** What the hand took, by which place, and whether it already moved. */
-  let carried: { entity: string; grip: Grip; moved: boolean } | undefined;
+  let carried: { entity: string; by: number; grip: Grip; moved: boolean } | undefined;
   const letGo = (kind: "drop" | "cancel"): void => {
     const was = carried;
     carried = undefined;
@@ -634,15 +634,18 @@ export function createViewer(options: ViewerOptions): Viewer {
     canvas.setPointerCapture(event.pointerId);
     const { x, y } = spotOf(event);
     const touch = touchOf(event);
-    const free = options.mayCarry && fingers.held === undefined && !touch.slide;
+    // The pencil takes over what the hand that rests on the glass had taken.
+    const open = fingers.held === undefined || touch.type === "pen";
+    const free = options.mayCarry && open && !touch.slide;
     const hit = free ? pickAt(x, y) : undefined;
     const takes = hit !== undefined && options.mayCarry?.(hit, event.pointerType) === true;
     fingers.start(touch, takes);
-    if (carried !== undefined && fingers.held === undefined) letGo("cancel");
+    if (carried !== undefined && fingers.held !== carried.by) letGo("cancel");
     if (hit === undefined || fingers.held !== event.pointerId) return;
     const { point } = hit;
     const at = { x: point.x / 1000, y: point.z / 1000, z: point.y / 1000 };
-    carried = { entity: hit.entity_id, grip: gripAt(at, rayAt(x, y, look())), moved: false };
+    const grip = gripAt(at, rayAt(x, y, look()));
+    carried = { entity: hit.entity_id, by: event.pointerId, grip, moved: false };
   };
   const move = (event: PointerEvent): void => {
     const gesture = fingers.move(touchOf(event));
