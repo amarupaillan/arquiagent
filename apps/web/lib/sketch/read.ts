@@ -228,6 +228,8 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
   };
 }
 
+const spoken = (question: Question): string => [question.text, ...question.options].join(" ");
+
 /** Un número que se dejó de lado se dice, por si no estaba tachado de verdad. */
 function crossedNotes({ crossed, reply }: Attempt): string[] {
   return [...new Set(crossed)]
@@ -300,12 +302,18 @@ function placement(doc: Doc, ids: readonly string[]): string {
 function warningsFor(attempt: Attempt): string[] {
   const warnings: string[] = [];
   const unverified: string[] = [];
+  const asks = (text: string): boolean =>
+    attempt.reply.questions.some((question) => spoken(question).includes(text));
   for (const item of attempt.measurements) {
     if (item.mm === null) {
       warnings.push(`No pude leer un número: ${item.what}.`);
     } else if (item.check.status === "mismatch") {
       warnings.push(
         `La medida «${item.text}» (${item.what}) no calza: en el plano da ${metres(item.check.actual)}.`,
+      );
+    } else if (!item.fits && !asks(item.text)) {
+      warnings.push(
+        `La medida «${item.text}» (${item.what}) no calza con las demás: revise cuál vale.`,
       );
     } else if (!item.sure) {
       warnings.push(`Revise «${item.text}» (${item.what}): la letra me dejó dudas.`);

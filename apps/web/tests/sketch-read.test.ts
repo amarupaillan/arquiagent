@@ -358,6 +358,17 @@ describe("lo que el croquis dice a medias", () => {
     const { ai } = fakeAi(reply({ measurements: [width(), old], assumptions: [said] }));
     expect((await read(ai)).assumptions).toEqual([said]);
   });
+
+  it("un número que no calza y que nadie preguntó queda avisado", async () => {
+    const loose = width({ fits: false });
+    const quiet = await read(fakeAi(reply({ measurements: [loose] })).ai);
+    expect(quiet.warnings).toEqual([
+      "La medida «5,20» (ancho de la pieza) no calza con las demás: revise cuál vale.",
+    ]);
+    const questions = [{ text: "¿El ancho es 5,20 o 5,40?", options: [] }];
+    const asked = await read(fakeAi(reply({ measurements: [loose], questions })).ai);
+    expect(asked.warnings).toEqual([]);
+  });
 });
 
 describe("corregir un plano", () => {
