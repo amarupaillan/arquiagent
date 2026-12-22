@@ -547,6 +547,23 @@ describe("historia", () => {
   });
 });
 
+describe("un plano que después no se podría abrir", () => {
+  it("no se guarda, y Deshacer lo saca de la pantalla", async () => {
+    const far = { ...wall("w1", 0), a: { x: 600_000, y: 0 }, b: { x: 603_000, y: 0 } };
+    fake.generateObject = async () => answer(far);
+    await say("un muro");
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    fake.generateObject = async () =>
+      answer({ op: "wall.move", id: "w1", delta: { x: 500_000, y: 0 } });
+    await say("córrelo");
+    const saved = base.tables.revision.length;
+    expect(await codeOf(decide(as(ana), ana, planId, "aceptar", await seenNow()))).toBe("CANNOT");
+    expect(base.tables.revision).toHaveLength(saved);
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(wallIds(await plan())).toEqual(["w1"]);
+  });
+});
+
 describe("volver a una versión", () => {
   const versionId = async (seq: number): Promise<string> =>
     (await plan()).versions.find((version) => version.seq === seq)!.id;
@@ -583,6 +600,13 @@ describe("volver a una versión", () => {
     }
     expect(seen).toEqual([["w1", "w2", "w3"], ["w1", "w2"], ["w1"], []]);
     expect((await plan()).canUndo).toBe(false);
+  });
+
+  it("restaurar la anterior y deshacer devuelve la que había", async () => {
+    await restoreVersion(as(ana), ana, planId, await versionId(3), await seenNow());
+    expect(wallIds(await plan())).toEqual(["w1", "w2"]);
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(wallIds(await plan())).toEqual(["w1", "w2", "w3"]);
   });
 
   it("descarta la propuesta pendiente y la marca", async () => {

@@ -83,6 +83,17 @@ export const emptyPlan = (): PlanDoc => ({
   facts: {},
 });
 
+/** Todo plano de la versión 1 las trae, aunque estén vacías. */
+const V1_PARTS = [
+  "walls",
+  "openings",
+  "soffits",
+  "equipment",
+  "dimensions",
+  "notes",
+  "underlays",
+] as const;
+
 export type ReadPlan =
   | { ok: true; plan: PlanDoc; upgraded: boolean }
   /** No se entiende: hay que avisar y no dejar editar. Nunca mostrarlo como un plano vacío. */
@@ -101,6 +112,8 @@ export function readPlan(raw: unknown): ReadPlan {
     return { ok: false, reason: "newer", detail: `versión ${version}` };
   }
   const upgraded = version === undefined;
+  const missing = upgraded ? V1_PARTS.find((part) => !Object.hasOwn(raw, part)) : undefined;
+  if (missing) return { ok: false, reason: "invalid", detail: `falta ${missing}` };
   const parsed = PlanDoc.safeParse(upgraded ? { ...emptyPlan(), ...raw } : raw);
   if (parsed.success) return { ok: true, plan: parsed.data, upgraded };
   const issue = parsed.error.issues[0];

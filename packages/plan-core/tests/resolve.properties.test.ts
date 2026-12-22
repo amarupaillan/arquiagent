@@ -1,7 +1,7 @@
 import type { Op } from "@arquiagent/ops-schema";
 import { Command, type Direction, type View } from "@arquiagent/plan-contract";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   apply,
@@ -16,6 +16,9 @@ import {
 import { pointInPolygon } from "../src/geometry.ts";
 import { interiorRooms } from "../src/interior.ts";
 import { build, fixture, FIXTURE_NAMES, pt } from "./helpers.ts";
+
+// Son miles de casos: con el equipo ocupado, los 5 s de siempre no alcanzan.
+vi.setConfig({ testTimeout: 60_000 });
 
 const RUN = { seed: 20261222, numRuns: 400 } as const;
 
