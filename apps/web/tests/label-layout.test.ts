@@ -1,78 +1,112 @@
+import { type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
-import { type LabelInput, labelBox, layoutLabels } from "../components/plan/label-layout";
+import { labelBox, layoutLabels, type PlacedLabel } from "../components/plan/label-layout";
 
-const rect = (x: number, y: number, w: number, d: number) => [
-  { x, y },
-  { x: x + w, y },
-  { x: x + w, y: y + d },
-  { x, y: y + d },
-];
+type Box = ReturnType<typeof labelBox>;
 
-const item = (
-  id: string,
-  label: string,
-  x: number,
-  y: number,
-  w: number,
-  d: number,
-  overhead = false,
-): LabelInput => ({ id, label, polygon: rect(x, y, w, d), overhead });
+const wall = (doc: Doc, id: string, ax: number, ay: number, bx: number, by: number): void => {
+  doc.walls[id] = {
+    id,
+    a: { x: ax, y: ay },
+    b: { x: bx, y: by },
+    thickness: 200,
+    kind: "existing",
+  };
+};
 
-const overlaps = (
-  a: { x0: number; y0: number; x1: number; y1: number },
-  b: { x0: number; y0: number; x1: number; y1: number },
-): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+/** Pieza de 5 × 4 m con puerta, y los equipos que se le pidan: nombre, x, y, ancho y fondo. */
+function drawingOf(...items: Array<[string, number, number, number, number]>): Drawing {
+  const doc = emptyDoc();
+  wall(doc, "w1", -100, -100, 5100, -100);
+  wall(doc, "w2", 5100, -100, 5100, 4100);
+  wall(doc, "w3", 5100, 4100, -100, 4100);
+  wall(doc, "w4", -100, 4100, -100, -100);
+  doc.openings.p1 = {
+    id: "p1",
+    wall_id: "w3",
+    offset: 3200,
+    width: 900,
+    type: "door",
+    swing: "left",
+    hinge: "start",
+  } as Doc["openings"][string];
+  items.forEach(([label, x, y, w, d], index) => {
+    const id = `e${index + 1}`;
+    doc.equipment[id] = {
+      id,
+      label,
+      position: { x: x + w / 2, y: y + d / 2 },
+      rotation: 0,
+      footprint: { w, d },
+      provisional: true,
+    };
+  });
+  return planDrawing(doc);
+}
+
+const kitchen = (): Drawing =>
+  drawingOf(
+    ["mesón", 0, 0, 5000, 600],
+    ["lavaplatos", 2200, 100, 600, 400],
+    ["cocina 4 platos", 3800, 0, 800, 600],
+    ["campana", 3700, 0, 1000, 700],
+    ["mesón", 4400, 600, 600, 2650],
+  );
+
+const overlaps = (a: Box, b: Box): boolean =>
+  a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const withoutLeader = (label: PlacedLabel): Box => labelBox({ ...label, leader: null });
 
 describe("layoutLabels", () => {
-  it("keeps a label inside its equipment when it fits", () => {
-    const [label] = layoutLabels([item("a", "mesón", 0, 0, 3000, 600)], [], 100);
+  it("keeps a label centred inside its equipment when it fits", () => {
+    const [label] = layoutLabels(drawingOf(["isla", 1000, 1500, 2000, 900]), 150);
     expect(label?.leader).toBeNull();
-    expect(label?.at).toEqual({ x: 1500, y: 300 });
-    expect(label?.size).toBe(100);
+    expect(label?.at).toEqual({ x: 2000, y: 1950 });
   });
 
-  it("never draws text smaller than the minimum size", () => {
-    const [label] = layoutLabels([item("a", "lavaplatos", 0, 0, 600, 400)], [], 140);
-    expect(label?.size).toBeGreaterThanOrEqual(140);
+  it.each([100, 150, 200, 260])("keeps every label legible and apart at %i mm", (size) => {
+    const labels = layoutLabels(kitchen(), size);
+    expect(labels).toHaveLength(5);
+    const boxes = labels.map(withoutLeader);
+    boxes.forEach((box, index) => {
+      expect(labels[index]?.size).toBeGreaterThanOrEqual(size);
+      for (const other of boxes.slice(index + 1)) expect(overlaps(box, other)).toBe(false);
+    });
   });
 
-  it("moves a hood label off the cooker under it, with a leader line", () => {
-    const cooker = item("cooker", "cocina 4 platos", 4000, 200, 800, 600);
-    const hood = item("hood", "campana", 3900, 150, 1000, 700, true);
-    const labels = layoutLabels([hood, cooker], [], 110);
-    const boxes = labels.map(labelBox);
-    expect(boxes).toHaveLength(2);
-    expect(overlaps(boxes[0]!, boxes[1]!)).toBe(false);
-    const hoodLabel = labels.find((label) => label.id === "hood");
-    expect(hoodLabel?.leader).not.toBeNull();
+  it("moves a label that does not fit out of its equipment, with a leader line", () => {
+    const [label] = layoutLabels(drawingOf(["lavafondos", 2000, 1500, 300, 300]), 180);
+    expect(label?.leader).not.toBeNull();
+    const own = { x0: 2000, y0: 1500, x1: 2300, y1: 1800 };
+    expect(overlaps(withoutLeader(label!), own)).toBe(false);
   });
 
-  it("does not let labels of neighbours overlap", () => {
-    const items = [
-      item("a", "freidora doble", 0, 0, 400, 600),
-      item("b", "plancha a gas", 400, 0, 400, 600),
-      item("c", "cocina 6 platos", 800, 0, 400, 600),
-    ];
-    const boxes = layoutLabels(items, [], 120).map(labelBox);
-    for (let i = 0; i < boxes.length; i += 1) {
-      for (let j = i + 1; j < boxes.length; j += 1) {
-        expect(overlaps(boxes[i]!, boxes[j]!)).toBe(false);
-      }
-    }
+  it("keeps labels off the walls and the door swing", () => {
+    // Al lado de la puerta: el barrido va de x 1000 a 1900 y sube hasta y 3100.
+    const [label] = layoutLabels(drawingOf(["lavafondos", 1950, 3700, 300, 300]), 180);
+    const box = withoutLeader(label!);
+    expect(overlaps(box, { x0: -200, y0: 4000, x1: 5200, y1: 4200 })).toBe(false);
+    expect(overlaps(box, { x0: 1000, y0: 3400, x1: 1600, y1: 4000 })).toBe(false);
   });
 
-  it("avoids placing an outside label on top of a wall", () => {
-    // Equipo pegado a un muro arriba: la etiqueta no cabe dentro y no debe ir sobre el muro.
-    const wall = rect(-1000, -200, 4000, 200);
-    const [label] = layoutLabels([item("a", "lavafondos", 0, 0, 300, 300)], [wall], 120);
-    const box = labelBox(label!);
-    expect(overlaps(box, { x0: -1000, y0: -200, x1: 3000, y1: 0 })).toBe(false);
+  it("uses the positions of the printed sheet when there is no minimum", () => {
+    const drawing = kitchen();
+    const labels = layoutLabels(drawing, 0);
+    expect(labels.map(({ at }) => at)).toEqual(drawing.equipment.map(({ text }) => text.at));
   });
 
-  it("breaks a long name into lines to fit inside", () => {
-    const [label] = layoutLabels([item("a", "cocina 4 platos", 0, 0, 700, 700)], [], 100);
-    expect(label?.leader).toBeNull();
-    expect(label?.lines.length).toBeGreaterThan(1);
+  it("measures a turned label along its height", () => {
+    const label = {
+      id: "a",
+      lines: ["refrigerador"],
+      size: 100,
+      at: { x: 0, y: 0 },
+      angle: -90,
+      leader: null,
+    };
+    const box = labelBox(label);
+    expect(box.x1 - box.x0).toBeCloseTo(115);
+    expect(box.y1 - box.y0).toBeGreaterThan(450);
   });
 });
