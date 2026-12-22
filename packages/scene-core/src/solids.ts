@@ -1,6 +1,12 @@
 import type { Ceiling, Element, Equipment, Opening, Soffit, Wall } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { type DetectedRoom, detectRooms, type Doc, emptyDoc } from "@arquiagent/plan-core";
+import {
+  type DetectedRoom,
+  detectRooms,
+  type Doc,
+  emptyDoc,
+  interiorRooms,
+} from "@arquiagent/plan-core";
 
 import { equipmentSolids } from "./equipment.ts";
 import { shortHash } from "./hash.ts";
@@ -161,15 +167,18 @@ const metres = (mm: number): string => `${(mm / 1000).toFixed(2).replace(".", ",
 
 // --- Spaces and ceilings ------------------------------------------------------------------------
 
-function roomsOf(plan: PlanDoc, phase: Phase, warnings: SolidWarning[]): RoomInfo[] {
-  // Rooms are the ones of the phase: today with the walls that will go, afterwards without them.
+/** Rooms are the ones of the phase: today with the walls that will go, afterwards without them. */
+function phaseDoc(plan: PlanDoc, phase: Phase): Doc {
   const walls: Record<string, Wall> = {};
   for (const wall of Object.values(plan.walls)) {
     const there = phase === "today" ? wall.kind !== "new" : wall.kind !== "demolish";
     if (there) walls[wall.id] = { ...wall, kind: "existing" };
   }
-  const doc: Doc = { ...emptyDoc(), walls };
-  const detected = detectRooms(doc);
+  return { ...emptyDoc(), walls };
+}
+
+function roomsOf(plan: PlanDoc, phase: Phase, warnings: SolidWarning[]): RoomInfo[] {
+  const detected = detectRooms(phaseDoc(plan, phase));
   const spaces = byId(plan.spaces);
   const ceilings = byId(plan.ceilings)
     .filter((c) => c.polygon === undefined && inPhase(c.state ?? "new", phase))
@@ -544,6 +553,8 @@ function openingParts(o: Opening, cut: Cut, wall: Wall): Solid[] {
       : [{ s0: inner.s0, s1: inner.s1, lock: hingeAtEnd ? inner.s0 + 60 : inner.s1 - 60 }];
   const lockZ = Math.min(z0 + 1000, (z0 + z1) / 2);
   return [
+    // The floor ends at the middle of the wall: this covers the other half.
+    part("threshold", "steel", { s0, s1, k0: -half, k1: half, z0: z0 - 20, z1: z0 + 2 }),
     part("frame_start", "window_frame", { s0, s1: s0 + FRAME, ...k, z0, z1 }),
     part("frame_end", "window_frame", { s0: s1 - FRAME, s1, ...k, z0, z1 }),
     part("frame_top", "window_frame", { s0: s0 + FRAME, s1: s1 - FRAME, ...k, z0: z1 - FRAME, z1 }),
@@ -849,6 +860,36 @@ export function equipmentBox(equipment: Equipment): EquipmentParts {
       }),
     ],
   };
+}
+
+/** A closed space of the plan, with what the finishes and the cameras ask about it. */
+export interface SpaceInfo {
+  readonly id: string;
+  readonly name?: string;
+  /** Outline along the inner face of its walls. */
+  readonly inside: readonly Vec2[];
+  /** Solid of its ceiling. */
+  readonly ceiling: string;
+  readonly floor_z: number;
+  readonly height: number;
+}
+
+/** The biggest first: with nothing touched, "el piso" is the floor of that one. */
+export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
+  const inner = new Map(interiorRooms(phaseDoc(plan, phase)).map((r) => [r.id, r.polygon]));
+  const spaces = roomsOf(plan, phase, []).map(({ room, id, floor_z, cover }) => {
+    const inside = inner.get(room.id) ?? room.polygon;
+    const name = plan.spaces[id]?.name;
+    return {
+      id,
+      ...(name === undefined ? {} : { name }),
+      inside,
+      ceiling: cover.id,
+      floor_z,
+      height: heightRange(cover.profile, inside).min - floor_z,
+    };
+  });
+  return spaces.sort((a, b) => polygonArea(b.inside) - polygonArea(a.inside));
 }
 
 /**

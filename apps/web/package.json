@@ -18,6 +18,8 @@
     "@arquiagent/ops-schema": "workspace:*",
     "@arquiagent/plan-contract": "workspace:*",
     "@arquiagent/plan-core": "workspace:*",
+    "@arquiagent/scene-core": "workspace:*",
+    "@arquiagent/scene-view": "workspace:*",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
     "class-variance-authority": "0.7.1",

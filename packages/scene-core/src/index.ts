@@ -1,6 +1,7 @@
 export * from "./equipment.ts";
 export * from "./finishes.ts";
 export * from "./materials.ts";
+export * from "./patches.ts";
 export * from "./patterns.ts";
 export * from "./scene-ops.ts";
 export * from "./uv.ts";
@@ -11,3 +12,4 @@ export * from "./mesh.ts";
 export * from "./profile.ts";
 export * from "./solids.ts";
 export * from "./walls.ts";
+export * from "./talk/index.ts";

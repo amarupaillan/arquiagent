@@ -221,6 +221,12 @@ importers:
       '@arquiagent/plan-core':
         specifier: workspace:*
         version: link:../../packages/plan-core
+      '@arquiagent/scene-core':
+        specifier: workspace:*
+        version: link:../../packages/scene-core
+      '@arquiagent/scene-view':
+        specifier: workspace:*
+        version: link:../../packages/scene-view
       '@supabase/ssr':
         specifier: 0.12.7
         version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))
@@ -401,6 +407,34 @@ importers:
       fast-check:
         specifier: 4.11.0
         version: 4.11.0
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0))
+
+  packages/scene-view:
+    dependencies:
+      '@arquiagent/ops-schema':
+        specifier: workspace:*
+        version: link:../ops-schema
+      '@arquiagent/plan-contract':
+        specifier: workspace:*
+        version: link:../plan-contract
+      '@arquiagent/plan-core':
+        specifier: workspace:*
+        version: link:../plan-core
+      '@arquiagent/scene-core':
+        specifier: workspace:*
+        version: link:../scene-core
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+      eslint:
+        specifier: 9.39.5
+        version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
       typescript:
         specifier: 6.0.3
         version: 6.0.3

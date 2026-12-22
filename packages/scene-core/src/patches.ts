@@ -1,0 +1,171 @@
+import type { PlanDoc } from "@arquiagent/plan-contract";
+
+import { resolveFinish, splitAtHeight } from "./finishes.ts";
+import { lookMaterial } from "./materials.ts";
+import { meshSolid } from "./mesh.ts";
+import type { Finish, Material, SceneDoc } from "./scene.ts";
+import { type SpaceInfo, spacesOf, wallSpaces } from "./solids.ts";
+import type { FaceName, Phase, Solid, SolidMesh } from "./types.ts";
+import { type Anchor, faceUvs, orientationOf, perimeterAnchor } from "./uv.ts";
+
+/**
+ * A piece of surface with one finish, ready to draw: what the viewer and the photo both use. In
+ * glTF axes: metres, x right, y UP, z towards the bottom of the plan. No index: three corners per
+ * triangle, facing out.
+ */
+export interface Patch {
+  readonly solid: Solid;
+  readonly face: FaceName;
+  /** Opening that owns this reveal. */
+  readonly cut?: string;
+  readonly material: Material;
+  /** Nobody chose this finish. */
+  readonly assumed: boolean;
+  readonly position: Float32Array;
+  readonly normal: Float32Array;
+  readonly uv: Float32Array;
+}
+
+/** What finishes need to know about the plan around each piece. */
+export interface PatchContext {
+  readonly spaces: ReadonlyMap<string, SpaceInfo>;
+  readonly walls: ReadonlyMap<string, readonly string[]>;
+  readonly anchors: Map<string, Anchor>;
+}
+
+export function patchContext(plan: PlanDoc, phase: Phase = "design"): PatchContext {
+  return {
+    spaces: new Map(spacesOf(plan, phase).map((s) => [s.id, s])),
+    walls: wallSpaces(plan, phase),
+    anchors: new Map(),
+  };
+}
+
+/** Spaces that a face looks into. Floors and ceilings are named after theirs. */
+export function spacesSeenBy(ctx: PatchContext, solid: Solid, face: FaceName): readonly string[] {
+  if (solid.entity_type === "wall") {
+    if (face === "left" || face === "right") return ctx.walls.get(`${solid.id}:${face}`) ?? [];
+    // The end of a wall that shows (a step, a stub) goes on with the finish of its sides.
+    const sides = ["left", "right"].flatMap((side) => ctx.walls.get(`${solid.id}:${side}`) ?? []);
+    return new Set(sides).size === 1 ? sides : [];
+  }
+  if (solid.entity_type === "floor") return [solid.entity];
+  if (solid.entity_type !== "ceiling") return [];
+  return [...ctx.spaces.values()]
+    .filter((s) => s.ceiling === solid.id || s.id === solid.entity)
+    .map((s) => s.id);
+}
+
+export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): Patch[] {
+  const mesh = meshSolid(solid);
+  const orientation = orientationOf(mesh);
+  return mesh.groups.flatMap((group): Patch[] => {
+    const only: SolidMesh = { ...mesh, groups: [group] };
+    const seen = spacesSeenBy(ctx, solid, group.face);
+    const found = resolveFinish(scene, solid, group.face, { spacesOf: () => seen, cut: group.cut });
+    const base = {
+      solid,
+      face: group.face,
+      ...(group.cut === undefined ? {} : { cut: group.cut }),
+    };
+    const make = (
+      part: SolidMesh,
+      material: Material,
+      finish: Finish | undefined,
+      assumed: boolean,
+    ): Patch[] => {
+      const own = part.groups[0];
+      if (own === undefined || own.count === 0) return [];
+      const anchor = anchorOf(ctx, seen[0]);
+      const uv = faceUvs(part, () => ({ material, finish }), {
+        orientation,
+        ...(anchor === undefined ? {} : { anchor }),
+      });
+      return [
+        {
+          ...base,
+          material,
+          assumed,
+          ...corners(part, own.start, own.count),
+          uv: uv.slice(own.start * 2, (own.start + own.count) * 2),
+        },
+      ];
+    };
+    const top = found.finish?.up_to_z;
+    if (top === undefined || group.face === "top" || group.face === "bottom") {
+      return make(only, found.material, found.finish, found.assumed);
+    }
+    const { below, above } = splitAtHeight(only, top);
+    return [
+      ...make(below, found.material, found.finish, found.assumed),
+      ...make(above, lookMaterial(solid.look), undefined, true),
+    ];
+  });
+}
+
+/** Tiles go round the corners of the space without a cut. */
+function anchorOf(ctx: PatchContext, id: string | undefined): Anchor | undefined {
+  if (id === undefined) return undefined;
+  const known = ctx.anchors.get(id);
+  if (known !== undefined) return known;
+  const inside = ctx.spaces.get(id)?.inside;
+  if (inside === undefined) return undefined;
+  const anchor = perimeterAnchor(inside, "inside");
+  ctx.anchors.set(id, anchor);
+  return anchor;
+}
+
+/** Neighbours that turn less than this are one curved surface; more is an edge. */
+const CREASE = Math.cos((30 * Math.PI) / 180);
+
+function corners(
+  mesh: SolidMesh,
+  start: number,
+  count: number,
+): { position: Float32Array; normal: Float32Array } {
+  const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  for (let c = 0; c < count; c += 1) {
+    const i = (mesh.indices[start + c] as number) * 3;
+    position[c * 3] = (mesh.positions[i] as number) / 1000;
+    position[c * 3 + 1] = (mesh.positions[i + 2] as number) / 1000;
+    position[c * 3 + 2] = (mesh.positions[i + 1] as number) / 1000;
+  }
+  /** Normal of each triangle, as long as its area, and the triangles around each vertex. */
+  const faces: Triple[] = [];
+  const around = new Map<number, number[]>();
+  for (let c = 0; c + 2 < count; c += 3) {
+    const p = (k: number, axis: number): number => position[(c + k) * 3 + axis] as number;
+    const [ax, ay, az] = [p(1, 0) - p(0, 0), p(1, 1) - p(0, 1), p(1, 2) - p(0, 2)];
+    const [bx, by, bz] = [p(2, 0) - p(0, 0), p(2, 1) - p(0, 1), p(2, 2) - p(0, 2)];
+    const face = faces.push([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]) - 1;
+    for (let k = 0; k < 3; k += 1) {
+      const vertex = mesh.indices[start + c + k] as number;
+      const list = around.get(vertex);
+      if (list === undefined) around.set(vertex, [face]);
+      else list.push(face);
+    }
+  }
+  const units = faces.map(unit);
+  for (let c = 0; c < count; c += 1) {
+    const own = units[Math.floor(c / 3)] as Triple;
+    const sum: [number, number, number] = [0, 0, 0];
+    for (const other of around.get(mesh.indices[start + c] as number) ?? []) {
+      const u = units[other] as Triple;
+      if (own[0] * u[0] + own[1] * u[1] + own[2] * u[2] < CREASE) continue;
+      const n = faces[other] as Triple;
+      sum[0] += n[0];
+      sum[1] += n[1];
+      sum[2] += n[2];
+    }
+    normal.set(Math.hypot(...sum) > 0 ? unit(sum) : own, c * 3);
+  }
+  return { position, normal };
+}
+
+type Triple = readonly [number, number, number];
+
+function unit(n: Triple): Triple {
+  const length = Math.hypot(...n) || 1;
+  return [n[0] / length, n[1] / length, n[2] / length];
+}
