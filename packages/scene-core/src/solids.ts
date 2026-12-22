@@ -553,6 +553,8 @@ function openingParts(o: Opening, cut: Cut, wall: Wall): Solid[] {
       : [{ s0: inner.s0, s1: inner.s1, lock: hingeAtEnd ? inner.s0 + 60 : inner.s1 - 60 }];
   const lockZ = Math.min(z0 + 1000, (z0 + z1) / 2);
   return [
+    // The floor ends at the middle of the wall: this covers the other half.
+    part("threshold", "steel", { s0, s1, k0: -half, k1: half, z0: z0 - 20, z1: z0 + 2 }),
     part("frame_start", "window_frame", { s0, s1: s0 + FRAME, ...k, z0, z1 }),
     part("frame_end", "window_frame", { s0: s1 - FRAME, s1, ...k, z0, z1 }),
     part("frame_top", "window_frame", { s0: s0 + FRAME, s1: s1 - FRAME, ...k, z0: z1 - FRAME, z1 }),
@@ -872,9 +874,10 @@ export interface SpaceInfo {
   readonly height: number;
 }
 
+/** The biggest first: with nothing touched, "el piso" is the floor of that one. */
 export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
   const inner = new Map(interiorRooms(phaseDoc(plan, phase)).map((r) => [r.id, r.polygon]));
-  return roomsOf(plan, phase, []).map(({ room, id, floor_z, cover }) => {
+  const spaces = roomsOf(plan, phase, []).map(({ room, id, floor_z, cover }) => {
     const inside = inner.get(room.id) ?? room.polygon;
     const name = plan.spaces[id]?.name;
     return {
@@ -886,6 +889,7 @@ export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
       height: heightRange(cover.profile, inside).min - floor_z,
     };
   });
+  return spaces.sort((a, b) => polygonArea(b.inside) - polygonArea(a.inside));
 }
 
 /**

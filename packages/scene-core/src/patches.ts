@@ -76,13 +76,12 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
         orientation,
         ...(anchor === undefined ? {} : { anchor }),
       });
-      const smooth = solid.shape.kind === "tube" && group.face === "side";
       return [
         {
           ...base,
           material,
           assumed,
-          ...corners(part, own.start, own.count, smooth),
+          ...corners(part, own.start, own.count),
           uv: uv.slice(own.start * 2, (own.start + own.count) * 2),
         },
       ];
@@ -111,43 +110,57 @@ function anchorOf(ctx: PatchContext, id: string | undefined): Anchor | undefined
   return anchor;
 }
 
+/** Neighbours that turn less than this are one curved surface; more is an edge. */
+const CREASE = Math.cos((30 * Math.PI) / 180);
+
 function corners(
   mesh: SolidMesh,
   start: number,
   count: number,
-  smooth: boolean,
 ): { position: Float32Array; normal: Float32Array } {
   const position = new Float32Array(count * 3);
   const normal = new Float32Array(count * 3);
-  const sums = new Map<number, [number, number, number]>();
   for (let c = 0; c < count; c += 1) {
     const i = (mesh.indices[start + c] as number) * 3;
     position[c * 3] = (mesh.positions[i] as number) / 1000;
     position[c * 3 + 1] = (mesh.positions[i + 2] as number) / 1000;
     position[c * 3 + 2] = (mesh.positions[i + 1] as number) / 1000;
   }
+  /** Normal of each triangle, as long as its area, and the triangles around each vertex. */
+  const faces: Triple[] = [];
+  const around = new Map<number, number[]>();
   for (let c = 0; c + 2 < count; c += 3) {
     const p = (k: number, axis: number): number => position[(c + k) * 3 + axis] as number;
     const [ax, ay, az] = [p(1, 0) - p(0, 0), p(1, 1) - p(0, 1), p(1, 2) - p(0, 2)];
     const [bx, by, bz] = [p(2, 0) - p(0, 0), p(2, 1) - p(0, 1), p(2, 2) - p(0, 2)];
-    const n: [number, number, number] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+    const face = faces.push([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]) - 1;
     for (let k = 0; k < 3; k += 1) {
-      normal.set(unit(n), (c + k) * 3);
-      if (!smooth) continue;
       const vertex = mesh.indices[start + c + k] as number;
-      const sum = sums.get(vertex) ?? [0, 0, 0];
-      sums.set(vertex, [sum[0] + n[0], sum[1] + n[1], sum[2] + n[2]]);
+      const list = around.get(vertex);
+      if (list === undefined) around.set(vertex, [face]);
+      else list.push(face);
     }
   }
-  if (smooth) {
-    for (let c = 0; c < count; c += 1) {
-      normal.set(unit(sums.get(mesh.indices[start + c] as number) ?? [0, 1, 0]), c * 3);
+  const units = faces.map(unit);
+  for (let c = 0; c < count; c += 1) {
+    const own = units[Math.floor(c / 3)] as Triple;
+    const sum: [number, number, number] = [0, 0, 0];
+    for (const other of around.get(mesh.indices[start + c] as number) ?? []) {
+      const u = units[other] as Triple;
+      if (own[0] * u[0] + own[1] * u[1] + own[2] * u[2] < CREASE) continue;
+      const n = faces[other] as Triple;
+      sum[0] += n[0];
+      sum[1] += n[1];
+      sum[2] += n[2];
     }
+    normal.set(Math.hypot(...sum) > 0 ? unit(sum) : own, c * 3);
   }
   return { position, normal };
 }
 
-function unit(n: readonly [number, number, number]): [number, number, number] {
+type Triple = readonly [number, number, number];
+
+function unit(n: Triple): Triple {
   const length = Math.hypot(...n) || 1;
   return [n[0] / length, n[1] / length, n[2] / length];
 }
