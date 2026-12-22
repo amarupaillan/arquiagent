@@ -6,7 +6,7 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `GET /libreria?texto=&familia=&ids=`          | `familia`: `equipment`, `furniture`, `lighting`, `decoration`. `ids`: productos de un plano, separados por coma (máximo 100) | `{ products: Product[] }`: lo guardado y después las piezas genéricas (`id` = `base:…`, `generic: true`)                      |
 | `POST /libreria/buscar`                       | formulario con `said` (texto, máximo 200) y/o `photo` (JPEG, máximo 8 MB). Con `where=suppliers` busca solo en sus empresas  | `{ id, query, candidates: Candidate[], internet, polyhaven, suppliers }`                                                      |
-| `POST /libreria/decir`                        | `{ said }` (máximo 600): "Estas son las empresas: True, Rational y Unox. Busca abatidores"                                   | `{ suppliers, added, full, unsure, searches }`. `searches` trae hasta 3 búsquedas con la forma de `buscar`                    |
+| `POST /libreria/decir`                        | `{ said, where? }` (máximo 600): "Estas son las empresas: True, Rational y Unox. Busca abatidores"                           | `{ suppliers, added, full, unsure, searches }`. `searches` trae hasta 3 búsquedas con la forma de `buscar`                    |
 | `GET /libreria/proveedores`                   |                                                                                                                              | `{ suppliers: [{ site, name }], suggested }`. `suggested`: las principales que falta agregar                                  |
 | `POST /libreria/proveedores`                  | `{ name?, site? }`, al menos uno                                                                                             | `{ added, unsure }`. Agregar de nuevo un sitio le cambia el nombre. 409 `FULL`: caben 12                                      |
 | `DELETE /libreria/proveedores/[site]`         |                                                                                                                              | 204. Lo guardado de esa empresa sigue en la librería                                                                          |
@@ -35,6 +35,8 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 - `full`: empresas que no cupieron en la lista (máximo 12).
 - `internet: "limit"` puede venir con opciones: se usó el tope a media búsqueda y faltó abrir o mirar algo.
 - 409 `NO_SUPPLIERS`: pidió buscar y la lista está vacía. Se muestran las sugeridas.
+- `decir` acepta también el nombre solo ("horno combi"): la caja de texto manda siempre ahí. Con foto se usa `buscar`.
+- `where` en `decir`: `suppliers` (lo normal) o `internet`. Si la frase nombra una empresa ("en Unox"), manda la frase.
 - El texto de `decir` puede venir del dictado o del teclado. Se entiende con reglas, sin IA.
 
 ## Hablarle al plano

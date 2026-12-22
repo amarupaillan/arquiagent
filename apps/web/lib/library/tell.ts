@@ -21,13 +21,14 @@ export interface Told {
 
 /**
  * "Estas son las empresas: True, Rational y Unox. Busca abatidores." Anota las empresas y busca en
- * sus sitios. No guarda ningún producto: eso lo elige la persona.
+ * sus sitios, o en todo internet si se elige así y la frase no nombra dónde. No guarda ningún producto: eso lo elige la persona.
  */
 export async function tellFinder(
   db: Db,
   member: Member,
   said: string,
   outside: Outside,
+  where: "suppliers" | "internet" = "suppliers",
 ): Promise<Told> {
   const before = await listSuppliers(db, member);
   const ask = readAsk(said, before);
@@ -69,12 +70,14 @@ export async function tellFinder(
       return which && "site" in which && which.site === item.site;
     }),
   );
+  const everywhere = where === "internet" && ask.only.length === 0;
   const at = ask.only.length > 0 ? only : suppliers;
   const searches: SearchResult[] = [];
   // Si falta saber el sitio de las empresas que nombró, primero se elige y después se busca.
-  if (at.length > 0 || (unsure.length === 0 && full.length === 0)) {
+  if (everywhere || at.length > 0 || (unsure.length === 0 && full.length === 0)) {
     for (const text of ask.wanted) {
-      searches.push(await searchProducts(db, member, { text, photo: null, at }, outside));
+      const input = { text, photo: null, at: everywhere ? undefined : at };
+      searches.push(await searchProducts(db, member, input, outside));
     }
   }
   return { suppliers, added, full, unsure, searches };

@@ -424,6 +424,23 @@ describe("la lista de empresas", () => {
     expect(found.candidates.map((item) => item.state)).toEqual(["found"]);
   });
 
+  it("un nombre solo también se busca, en sus empresas o en todo internet", async () => {
+    const search = vi.fn(async () => []);
+    const pages = vi.fn(web().pages);
+    const both = { ...outside, web: web({ search, pages }) };
+    // En todo internet no hace falta tener empresas.
+    const wide = await tellFinder(db, member, "horno combi", both, "internet");
+    expect(wide.searches).toMatchObject([{ query: "horno combi", suppliers: [] }]);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(pages).not.toHaveBeenCalled();
+    // Lo que dice la frase manda sobre el selector.
+    const named = await tellFinder(db, member, "horno combi en Unox", both, "internet");
+    expect(named.searches[0]?.suppliers.map((item) => item.name)).toEqual(["Unox"]);
+    const narrow = await tellFinder(db, member, "horno combi", both);
+    expect(narrow.searches[0]?.suppliers).toHaveLength(1);
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
   it("sin empresas pide que las diga", async () => {
     await expect(tellFinder(db, member, "busca abatidores", outside)).rejects.toMatchObject({
       code: "NO_SUPPLIERS",
