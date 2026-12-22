@@ -10,10 +10,14 @@ export interface Quoted {
   size: string;
 }
 
-/** Cómo se nombra cada pieza elegida. Lo que ya no está en el plano se dice así. */
-export const quotesOf = (doc: Doc, ids: readonly string[]): Quoted[] =>
+/**
+ * Cómo se nombra cada pieza elegida. De lo que se borró se dice cómo se llamaba, si alguna de las
+ * versiones de antes la tiene.
+ */
+export const quotesOf = (doc: Doc, ids: readonly string[], older: Iterable<Doc> = []): Quoted[] =>
   ids.map((id) => {
-    const piece = describePiece(doc, id);
+    let piece = describePiece(doc, id);
+    for (const old of older) piece ??= describePiece(old, id);
     return piece
       ? { id, name: piece.name, size: piece.size }
       : { id, name: "Algo que ya no está", size: "" };

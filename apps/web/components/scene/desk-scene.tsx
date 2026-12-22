@@ -22,6 +22,7 @@ import { askedPiece } from "./about";
 import { isLast, keyOf, savedScene, saveScene, type Step, takeBack } from "./finishes";
 import { Maqueta, type MaquetaHandle } from "./maqueta";
 import { type RenderHandle, RenderView } from "./render-view";
+import { useModels } from "./use-models";
 import { readWarnings, type Warned } from "./warnings";
 
 interface Note {
@@ -49,6 +50,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   const [done, setDone] = useState<Step[]>([]);
   /** Lo que se toca es lo que se ve: con una propuesta, también lo azul. */
   const shown = proposal ?? plan;
+  const models = useModels(plan, proposal);
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
   // El render no muestra lo que se tocó antes en la maqueta.
@@ -136,6 +138,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           planId={planId}
           plan={shown}
           scene={scene}
+          models={models}
           revision={proposal === null ? place.revision : null}
           photoAsked={place.photoAsked}
           onPhotoAnswer={place.onPhotoAnswer}
@@ -146,6 +149,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             ref={model}
             plan={plan}
             scene={scene}
+            models={models}
             selectedId={selected ?? (surface ? hit.entity_id : null)}
             proposal={proposal}
             mover={place.mover}

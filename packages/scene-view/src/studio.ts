@@ -21,6 +21,7 @@ import { eyeOf, pan, type Pose, rotate, roomy, type Vec, zoom } from "./orbit.ts
 export type { Lens, Shot } from "./photographer.ts";
 import { fovOf, type Lens, type Room, type Shot, shotsOf, type Thing } from "./photographer.ts";
 import { RealMaterials } from "./real-materials.ts";
+import { type Models, placedCopy, Stock } from "./stock.ts";
 
 /**
  * The plan as it will look: real materials, the light of a cloudy patio through the windows and the
@@ -49,6 +50,8 @@ export interface StudioCamera {
 export interface Studio {
   /** Draws the plan. Called again with every change of the model. */
   show(plan: PlanDoc, scene: SceneDoc, options?: { phase?: Phase }): void;
+  /** The 3D files of the library. Until each one arrives, its piece keeps the drawn shape. */
+  useModels(models: Models): void;
   look(shot: Shot): void;
   setLens(lens: Lens): void;
   camera(): StudioCamera;
@@ -96,9 +99,11 @@ export function createStudio(options: StudioOptions): Studio {
   const world = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
   const model = new THREE.Group();
+  /** Copies of the files of the library: their shapes belong to the stock. */
+  const brought = new THREE.Group();
   const lamps = new THREE.Group();
   const bulbs = new THREE.Group();
-  world.add(model, lamps, bulbs);
+  world.add(model, brought, lamps, bulbs);
 
   const film = new Film(renderer);
 
@@ -262,11 +267,40 @@ export function createStudio(options: StudioOptions): Studio {
 
   // --- The plan ---
 
+  const stock = new Stock(() => {
+    if (shown !== undefined) draw();
+  });
+  /** The pieces on their own: a file that arrives does not move the person. */
+  const draw = (): Map<string, THREE.Box3> => {
+    empty(model);
+    brought.clear();
+    const things = new Map<string, THREE.Box3>();
+    if (shown === undefined) return things;
+    const { plan, scene, phase } = shown;
+    const { solids } = planSolids(plan, { phase });
+    const context = patchContext(plan, phase);
+    const standing = stock.stand(plan, solids);
+    const own = new Set(standing.map(({ entity }) => entity));
+    for (const solid of solids) {
+      const mesh = meshOf(solid, solidPatches(solid, scene, context), (m) =>
+        TAP.test(solid.id) ? materials.chrome() : materials.get(m),
+      );
+      if (solid.entity_type === "equipment") {
+        const box = things.get(solid.entity) ?? new THREE.Box3();
+        things.set(solid.entity, box.expandByObject(mesh));
+      }
+      if (own.has(solid.entity)) mesh.geometry.dispose();
+      else model.add(mesh);
+    }
+    for (const item of standing) brought.add(placedCopy(item));
+    relight();
+    return things;
+  };
+
   const show: Studio["show"] = (plan, scene, { phase = "design" } = {}) => {
     const first = shown === undefined;
     shown = { plan, scene, phase };
     const { solids } = planSolids(plan, { phase });
-    const context = patchContext(plan, phase);
     spaces = [...spacesOf(plan, phase)];
     rooms = spaces.map((space, i) => ({
       name: space.name ?? `Recinto ${i + 1}`,
@@ -274,17 +308,7 @@ export function createStudio(options: StudioOptions): Studio {
       height: space.height / 1000,
       outline: space.inside.map((p) => ({ x: p.x / 1000, z: p.y / 1000 })),
     }));
-    empty(model);
-    const things = new Map<string, THREE.Box3>();
-    for (const solid of solids) {
-      const mesh = meshOf(solid, solidPatches(solid, scene, context), (m) =>
-        TAP.test(solid.id) ? materials.chrome() : materials.get(m),
-      );
-      model.add(mesh);
-      if (solid.entity_type !== "equipment") continue;
-      const box = things.get(solid.entity) ?? new THREE.Box3();
-      things.set(solid.entity, box.expandByObject(mesh));
-    }
+    const things = draw();
     const shots = shotsOf(rooms, [...things.values()] as Thing[]);
     options.onShots?.(shots);
     hangLamps(solids);
@@ -293,7 +317,6 @@ export function createStudio(options: StudioOptions): Studio {
     if (first || !stillInside) {
       if (shots[0] !== undefined) look(shots[0]);
     }
-    relight();
   };
 
   const poseAt = (p: Vec, t: Vec): Pose => ({
@@ -377,6 +400,9 @@ export function createStudio(options: StudioOptions): Studio {
 
   return {
     show,
+    useModels: (models) => {
+      if (stock.use(models) && shown !== undefined) draw();
+    },
     look,
     setLens: (next) => {
       lens = next;
@@ -396,7 +422,7 @@ export function createStudio(options: StudioOptions): Studio {
     },
     still: () => {
       const scene = new THREE.Scene();
-      scene.add(copyOf(model), copyOf(lamps));
+      scene.add(copyOf(model), copyOf(lamps), copyOf(brought));
       const eye = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
       const ratio = aspect();
       aim(eye, ratio);
@@ -457,6 +483,8 @@ export function createStudio(options: StudioOptions): Studio {
       resize.disconnect();
       unwatch();
       empty(model);
+      brought.clear();
+      stock.dispose();
       for (const child of lamps.children) (child as THREE.Mesh).geometry.dispose();
       for (const child of bulbs.children) (child as THREE.SpotLight).dispose?.();
       glowing.dispose();
@@ -529,12 +557,14 @@ function empty(group: THREE.Group): void {
 /** Same shapes on their own: the live view can throw its pieces away while the photo is taken. */
 function copyOf(group: THREE.Group): THREE.Group {
   const copy = new THREE.Group();
-  for (const child of group.children as THREE.Mesh[]) {
-    const mesh = new THREE.Mesh(child.geometry.clone(), child.material);
-    mesh.name = child.name;
-    mesh.position.copy(child.position);
-    mesh.quaternion.copy(child.quaternion);
+  group.updateMatrixWorld(true);
+  group.traverseVisible((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    const mesh = new THREE.Mesh(part.geometry.clone(), part.material);
+    mesh.name = part.name;
+    // Each one where it is seen, whatever it hangs from in its file.
+    part.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
     copy.add(mesh);
-  }
+  });
   return copy;
 }

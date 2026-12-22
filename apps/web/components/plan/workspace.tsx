@@ -1080,7 +1080,7 @@ export function Workspace(props: WorkspaceProps) {
                 letGo();
                 setPicked(held.filter((other) => other !== id));
               }}
-              quote={(ids) => quotesOf(shown.doc, ids)}
+              quote={(ids) => quotesOf(shown.doc, ids, [shown.base, ...(versions?.values() ?? [])])}
               onSend={send}
               onRetry={() => void retry()}
               onRemember={keep}

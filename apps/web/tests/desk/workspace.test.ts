@@ -338,7 +338,15 @@ describe("la pieza elegida es de lo que se habla", () => {
     expect(seen.chat!.about.map((item: { id: string }) => item.id)).toEqual([a, b]);
   });
 
-  it("de una pieza que ya se borró se dice que no está", async () => {
+  it("de una pieza que se acaba de borrar se dice cómo se llamaba", async () => {
+    server(quiet);
+    const without = structuredClone(doc);
+    delete without.openings.v1;
+    await open(planOf(without, { base: doc, pendingId: "n1", seen: "r2|n1" }));
+    expect(seen.chat!.quote(["v1"])).toMatchObject([{ name: "Ventana" }]);
+  });
+
+  it("de una pieza que no está en ninguna versión se dice que no está", async () => {
     server(quiet);
     await open();
     expect(seen.chat!.quote(["nada"])).toEqual([

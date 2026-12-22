@@ -696,7 +696,7 @@
     {
       "said": "agrega un lavamanos al lado de la puerta",
       "selected": [],
-      "expect": "escalate"
+      "expect": { "adds": [{ "kinds": ["hand_sink"] }] }
     },
     {
       "said": "la puerta tiene que abrir para el otro lado",

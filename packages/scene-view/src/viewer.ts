@@ -21,6 +21,7 @@ import { watchLoss } from "./loss.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
 import { type Look, rayAt, type ScreenBox, screenBox, screenPoint } from "./screen.ts";
 import { MaterialShelf } from "./shelf.ts";
+import { type Models, placedCopy, type Standing, Stock } from "./stock.ts";
 import type { Object3, Three } from "./three.ts";
 
 /** A piece on its way with the hand. `by`: how much it has moved in the plan, millimetres. */
@@ -53,6 +54,11 @@ export interface Viewer {
   show(plan: PlanDoc, scene: SceneDoc, options?: { phase?: Phase }): readonly SolidWarning[];
   /** Draws the change on top, in blue, without touching the plan. `undefined` takes it away. */
   propose(plan: PlanDoc | undefined): readonly string[];
+  /**
+   * The 3D files of the products of the library that are in the plan. A piece shows its file as soon
+   * as it arrives; before that, or without one, its drawn shape.
+   */
+  useModels(models: Models): void;
   select(entity: string | undefined): void;
   home(): void;
   /** Stands inside a space; without one, in the biggest. */
@@ -96,6 +102,12 @@ interface Piece {
   readonly edges: Object3;
   /** Which triangles belong to which face, in order. */
   readonly ranges: readonly { until: number; patch: Patch }[];
+}
+
+/** A piece shown with its file. `outline`: the lines of the box around it, for when it is chosen. */
+interface Stand {
+  readonly shape: Object3;
+  readonly outline: Object3;
 }
 
 const FOV = 45;
@@ -142,6 +154,11 @@ export function createViewer(options: ViewerOptions): Viewer {
   let proposed = new Set<string>();
   /** What is drawn for the proposal: in blue what would be there, in red what would go. */
   let ghosts: Piece[] = [];
+  /** Pieces shown with their own file of the library. The drawn ones stay under, only to be touched. */
+  let stands = new Map<string, Stand>();
+  let ghostStands = new Map<string, Stand>();
+  let proposal: PlanDoc | undefined;
+  const stock = new Stock(() => restand());
   let frame = 0;
   const stats = { entities: 0, triangles: 0, lastShowMs: 0 };
 
@@ -195,12 +212,17 @@ export function createViewer(options: ViewerOptions): Viewer {
     for (const { solid, mesh, edges } of pieces.values()) {
       const hide = outside && inTheWay(solid, eye);
       const gone = proposed.has(solid.id);
-      mesh.visible = !hide && !gone;
+      const own = stands.has(solid.entity);
+      mesh.visible = !hide && !gone && !own;
       if (!mesh.visible) now += `,${solid.id}`;
       // From outside the ceiling lets the sun in: shadows show how things stand on the floor.
       if (solid.entity_type === "ceiling") mesh.castShadow = !outside;
-      edges.visible = !hide || solid.entity_type === "wall";
+      edges.visible = (!hide && !own) || solid.entity_type === "wall";
       edges.material = lineOf(solid, hide || gone);
+    }
+    for (const [entity, { shape }] of stands) {
+      shape.visible = !isProposed(entity);
+      if (!shape.visible) now += `,${entity}`;
     }
     // A wall that steps aside stops making shadow.
     if (now !== hidden) renderer.shadowMap.needsUpdate = true;
@@ -303,6 +325,8 @@ export function createViewer(options: ViewerOptions): Viewer {
       pieces.set(solid.id, piece);
       model.add(piece.mesh, piece.edges);
     }
+    clearStands(stands);
+    stands = standUp(ready(plan, solids), model);
     findFronts(plan);
     stats.entities = new Set(solids.map((s) => s.entity)).size;
     stats.triangles = [...pieces.values()].reduce((n, p) => n + (p.ranges.at(-1)?.until ?? 0), 0);
@@ -389,7 +413,59 @@ export function createViewer(options: ViewerOptions): Viewer {
     opacity: 0.45,
   });
 
+  /** What is being thrown away in the works is drawn in red, not as it is. */
+  const ready = (plan: PlanDoc, solids: readonly Solid[]): Standing[] =>
+    stock
+      .stand(plan, solids)
+      .filter(
+        ({ entity }) => shown?.phase !== "works" || plan.equipment[entity]?.state !== "demolish",
+      );
+  /** Puts the files in their place, over the drawn pieces. */
+  const standUp = (found: readonly Standing[], where: Object3, paint?: Object3) =>
+    new Map(
+      found.map((standing): [string, Stand] => {
+        const shape = placedCopy(standing, paint);
+        where.add(shape);
+        return [standing.entity, { shape, outline: outlineFor(standing) }];
+      }),
+    );
+  /** The box around a file: its own edges would be thousands. */
+  const outlineFor = ({ bounds: { min, max }, matrix }: Standing): Object3 => {
+    const [w, h, d] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+    const around = new THREE.BoxGeometry(w, h, d);
+    around.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+    around.applyMatrix4(new THREE.Matrix4().fromArray(matrix));
+    const outline = new THREE.EdgesGeometry(around, 25);
+    around.dispose();
+    return outline;
+  };
+  const clearStands = (gone: Map<string, Stand>): void => {
+    for (const { shape, outline } of gone.values()) {
+      shape.removeFromParent();
+      outline.dispose();
+    }
+    gone.clear();
+  };
+  const isProposed = (entity: string): boolean => {
+    for (const { solid } of pieces.values()) {
+      if (solid.entity === entity && proposed.has(solid.id)) return true;
+    }
+    return false;
+  };
+  /** A file arrived, or there are others: what was drawn is looked at again. */
+  const restand = (): void => {
+    if (shown === undefined) return;
+    clearStands(stands);
+    const solids = [...pieces.values()].map((piece) => piece.solid);
+    stands = standUp(ready(shown.plan, solids), model);
+    renderer.shadowMap.needsUpdate = true;
+    if (proposal === undefined) select(selected);
+    else propose(proposal);
+  };
+
   const clearProposal = (): void => {
+    clearStands(ghostStands);
+    proposal = undefined;
     for (const piece of ghosts) drop(piece);
     ghosts = [];
     proposed = new Set();
@@ -401,6 +477,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       select(selected);
       return [];
     }
+    proposal = plan;
     const { solids } = planSolids(plan, { phase: shown.phase });
     const context = patchContext(plan, shown.phase);
     const after = new Map(solids.map((s) => [s.id, s]));
@@ -430,6 +507,18 @@ export function createViewer(options: ViewerOptions): Viewer {
       ghost.add(made.mesh, made.edges);
       ghosts.push(made);
     }
+    const placed = ready(plan, solids).filter(({ entity }) => entities.has(entity));
+    ghostStands = standUp(placed, ghost, ghostPaint);
+    const staying = new Set(solids.map((solid) => solid.entity));
+    const leaving = ready(shown.plan, [...before.values()]).filter(
+      ({ entity }) => entities.has(entity) && !staying.has(entity),
+    );
+    for (const [entity, stand] of standUp(leaving, ghost, removedPaint)) {
+      ghostStands.set(entity, stand);
+    }
+    for (const { solid, mesh, edges } of ghosts) {
+      mesh.visible = edges.visible = !ghostStands.has(solid.entity);
+    }
     select(selected);
     return [...entities];
   };
@@ -454,7 +543,15 @@ export function createViewer(options: ViewerOptions): Viewer {
   const select = (entity: string | undefined): void => {
     selected = entity;
     marks.clear();
-    if (entity !== undefined) {
+    const own =
+      entity === undefined
+        ? undefined
+        : (ghostStands.get(entity) ?? (isProposed(entity) ? undefined : stands.get(entity)));
+    if (own !== undefined) {
+      const outline = new THREE.LineSegments(own.outline, lines.selected);
+      outline.renderOrder = 2;
+      marks.add(outline);
+    } else if (entity !== undefined) {
       for (const { mesh, edges } of entityPieces(entity)) {
         const over = new THREE.Mesh(mesh.geometry, glow);
         const outline = new THREE.LineSegments(edges.geometry, lines.selected);
@@ -603,7 +700,10 @@ export function createViewer(options: ViewerOptions): Viewer {
       1 - (y / container.clientHeight) * 2,
     );
     ray.setFromCamera(spot, camera);
-    const seen = seenPieces().filter((p) => p.mesh.visible);
+    // The drawn shape under a file is what is touched: a finger does not need every screw.
+    const seen = seenPieces().filter(
+      (p) => p.mesh.visible || stands.has(p.solid.entity) || ghostStands.has(p.solid.entity),
+    );
     const [found] = ray.intersectObjects(
       seen.map((p) => p.mesh),
       false,
@@ -617,6 +717,9 @@ export function createViewer(options: ViewerOptions): Viewer {
 
   return {
     show,
+    useModels: (models) => {
+      if (stock.use(models)) restand();
+    },
     propose,
     select,
     home,
@@ -668,6 +771,8 @@ export function createViewer(options: ViewerOptions): Viewer {
       resize.disconnect();
       unwatch();
       clearProposal();
+      clearStands(stands);
+      stock.dispose();
       for (const piece of pieces.values()) drop(piece);
       pieces.clear();
       for (const made of [glow, ghostPaint, removedPaint, ...Object.values(lines)]) made.dispose();

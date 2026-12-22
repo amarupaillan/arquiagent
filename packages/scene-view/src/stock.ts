@@ -1,0 +1,116 @@
+import type { PlanDoc } from "@arquiagent/plan-contract";
+import {
+  type LibraryModel,
+  type ModelBounds,
+  type PlacedModel,
+  placeModels,
+  type Solid,
+} from "@arquiagent/scene-core";
+
+import type { Object3 } from "./three.ts";
+
+/** Which 3D file each product of the library has, by the id of the product. */
+export type Models = ReadonlyMap<string, LibraryModel>;
+
+/** A file that is already here, and the piece of the plan it stands in for. */
+export interface Standing extends PlacedModel {
+  readonly bounds: ModelBounds;
+  /** The file as it came. Whoever draws it makes a copy. */
+  readonly file: Object3;
+}
+
+/**
+ * The 3D files of the library. Each one is asked for once, and only when a piece needs it. While it
+ * comes, and for good if it cannot be opened, the piece keeps its drawn shape.
+ */
+export class Stock {
+  private models: Models = new Map();
+  private readonly files = new Map<string, Object3 | null>();
+  private readonly load: (url: string) => Promise<Object3>;
+  private readonly onArrive: () => void;
+  private gone = false;
+
+  constructor(onArrive: () => void, load: (url: string) => Promise<Object3> = openGlb) {
+    this.onArrive = onArrive;
+    this.load = load;
+  }
+
+  /** `false`: they are the ones it already had. */
+  use(models: Models): boolean {
+    if (models === this.models) return false;
+    this.models = models;
+    return true;
+  }
+
+  /** The pieces of a plan that can be shown with their file right now. */
+  stand(plan: Pick<PlanDoc, "equipment">, solids: readonly Solid[]): Standing[] {
+    if (this.models.size === 0) return [];
+    const bounds = new Map([...this.models.values()].map((model) => [model.url, model.bounds]));
+    return placeModels(plan, solids, this.models).flatMap((placed) => {
+      const file = this.fileOf(placed.url);
+      const size = bounds.get(placed.url);
+      return file && size ? [{ ...placed, file, bounds: size }] : [];
+    });
+  }
+
+  private fileOf(url: string): Object3 | null {
+    const known = this.files.get(url);
+    if (known !== undefined) return known;
+    this.files.set(url, null);
+    this.load(url).then(
+      (file) => {
+        if (this.gone) return discard(file);
+        this.files.set(url, file);
+        this.onArrive();
+      },
+      () => undefined,
+    );
+    return null;
+  }
+
+  dispose(): void {
+    this.gone = true;
+    for (const file of this.files.values()) if (file) discard(file);
+    this.files.clear();
+  }
+}
+
+async function openGlb(url: string): Promise<Object3> {
+  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+  return (await new GLTFLoader().loadAsync(url)).scene;
+}
+
+/** A copy in its place. It shares shapes and finishes with the file: only the stock frees them. */
+export function placedCopy({ file, matrix, entity }: Standing, paint?: Object3): Object3 {
+  const copy = file.clone(true);
+  copy.traverse((part: Object3) => {
+    // A file can bring its own lamps and cameras: the light of the room is ours.
+    if (part.isLight) part.visible = false;
+    if (!part.isMesh) return;
+    part.castShadow = paint === undefined;
+    part.receiveShadow = true;
+    if (paint !== undefined) part.material = paint;
+  });
+  copy.name = entity;
+  copy.matrixAutoUpdate = false;
+  // The file can come with a place of its own at the top: ours goes before it, not instead.
+  const own = file.matrix.clone();
+  copy.matrix.fromArray(matrix).multiply(own);
+  copy.updateMatrixWorld(true);
+  return copy;
+}
+
+function discard(file: Object3): void {
+  file.traverse((part: Object3) => {
+    if (!part.isMesh) return;
+    part.geometry.dispose();
+    for (const material of [part.material].flat()) {
+      for (const value of Object.values(material)) {
+        if ((value as { isTexture?: boolean } | null)?.isTexture) {
+          (value as { dispose(): void }).dispose();
+        }
+      }
+      material.dispose();
+    }
+  });
+}
