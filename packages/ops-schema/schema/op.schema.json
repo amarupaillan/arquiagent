@@ -313,6 +313,9 @@
           "type": "number",
           "minimum": 0,
           "maximum": 10000
+        },
+        "state": {
+          "$ref": "#/$defs/WallKind"
         }
       },
       "additionalProperties": false,

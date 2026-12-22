@@ -75,6 +75,7 @@ class OpeningPatch(BaseModel):
     hinge: Literal["start", "end"] | None = None
     sill: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
     head: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
+    state: WallKind | None = None
 
 
 class OpeningDeleteOp(BaseModel):
