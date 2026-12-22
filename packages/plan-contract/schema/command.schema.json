@@ -1,0 +1,614 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "move_by" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "direction": { "type": "string", "enum": ["left", "right", "up", "down"] },
+        "mm": { "type": "number", "minimum": -100000, "maximum": 100000 }
+      },
+      "required": ["verb", "id", "direction", "mm"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "snap_to" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "target": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "const": "wall" },
+                "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+              },
+              "required": ["kind", "wall_id"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "const": "corner" },
+                "wall_a": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "wall_b": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "where": {
+                  "type": "string",
+                  "enum": ["top_left", "top_right", "bottom_left", "bottom_right"]
+                }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "const": "piece" },
+                "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+              },
+              "required": ["kind", "id"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "const": "point" },
+                "at": {
+                  "type": "object",
+                  "properties": {
+                    "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                    "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                  },
+                  "required": ["x", "y"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["kind", "at"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "gap": { "type": "number", "minimum": -100000, "maximum": 100000 },
+        "angle": { "type": "number", "minimum": -360, "maximum": 360 },
+        "how": { "type": "string", "enum": ["rotated", "diagonal"] }
+      },
+      "required": ["verb", "id", "target"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "set_edge" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "edge": { "type": "string", "enum": ["square", "chamfer", "round"] },
+        "mm": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 }
+      },
+      "required": ["verb", "id", "edge"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "align" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "with_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "axis": { "type": "string", "enum": ["center", "x", "y"] }
+      },
+      "required": ["verb", "id", "with_id"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "rotate" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "by_deg": { "type": "number", "minimum": -360, "maximum": 360 }
+      },
+      "required": ["verb", "id", "by_deg"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "resize" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "dimension": {
+          "type": "string",
+          "enum": ["width", "depth", "height", "thickness", "length", "drop", "sill", "head"]
+        },
+        "mm": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+        "keep": { "type": "string", "enum": ["left", "right", "up", "down"] }
+      },
+      "required": ["verb", "id", "dimension", "mm"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "distribute" },
+        "ids": {
+          "minItems": 2,
+          "maxItems": 50,
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "along": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["verb", "ids"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "delete" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["verb", "id"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "set_state" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
+      },
+      "required": ["verb", "id", "state"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "replace" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "catalog_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["verb", "id", "label"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "set_ceiling" },
+        "space_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+        "to": {
+          "type": "object",
+          "properties": {
+            "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+            "direction": { "type": "string", "enum": ["left", "right", "up", "down"] }
+          },
+          "required": ["h", "direction"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["verb", "h"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "raw" },
+        "ops": {
+          "minItems": 1,
+          "maxItems": 250,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "wall.add" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "a": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  },
+                  "b": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  },
+                  "thickness": { "type": "number", "minimum": 10, "maximum": 1000 },
+                  "kind": { "type": "string", "enum": ["existing", "new", "demolish"] }
+                },
+                "required": ["op", "a", "b", "thickness"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "wall.delete" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "wall.mark_demolish" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "wall.move" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "delta": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["op", "id", "delta"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "wall.set" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "patch": {
+                    "type": "object",
+                    "properties": {
+                      "a": {
+                        "type": "object",
+                        "properties": {
+                          "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                          "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                        },
+                        "required": ["x", "y"],
+                        "additionalProperties": false
+                      },
+                      "b": {
+                        "type": "object",
+                        "properties": {
+                          "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                          "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                        },
+                        "required": ["x", "y"],
+                        "additionalProperties": false
+                      },
+                      "thickness": { "type": "number", "minimum": 10, "maximum": 1000 },
+                      "height": { "type": "number", "minimum": 1000, "maximum": 10000 },
+                      "kind": { "type": "string", "enum": ["existing", "new", "demolish"] }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["op", "id", "patch"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "opening.add" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "offset": { "type": "number", "minimum": 0, "maximum": 1000000 },
+                  "width": { "type": "number", "minimum": 300, "maximum": 6000 },
+                  "type": { "type": "string", "enum": ["door", "window", "pass"] },
+                  "swing": { "type": "string", "enum": ["left", "right", "double"] },
+                  "hinge": { "type": "string", "enum": ["start", "end"] }
+                },
+                "required": ["op", "wall_id", "offset", "width", "type"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "opening.set" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "patch": {
+                    "type": "object",
+                    "properties": {
+                      "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                      "offset": { "type": "number", "minimum": 0, "maximum": 1000000 },
+                      "width": { "type": "number", "minimum": 300, "maximum": 6000 },
+                      "type": { "type": "string", "enum": ["door", "window", "pass"] },
+                      "swing": { "type": "string", "enum": ["left", "right", "double"] },
+                      "hinge": { "type": "string", "enum": ["start", "end"] },
+                      "sill": { "type": "number", "minimum": 0, "maximum": 10000 },
+                      "head": { "type": "number", "minimum": 0, "maximum": 10000 },
+                      "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["op", "id", "patch"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "opening.delete" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "soffit.add" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "polygon": {
+                    "minItems": 3,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                        "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                      },
+                      "required": ["x", "y"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "drop": { "type": "number", "minimum": 0, "maximum": 3000 },
+                  "depth": { "type": "number", "minimum": 20, "maximum": 2000 }
+                },
+                "required": ["op", "polygon", "drop"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "soffit.delete" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "equipment.place" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+                  "catalog_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  },
+                  "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+                  "footprint": {
+                    "type": "object",
+                    "properties": {
+                      "w": { "type": "number", "minimum": 50, "maximum": 5000 },
+                      "d": { "type": "number", "minimum": 50, "maximum": 5000 }
+                    },
+                    "required": ["w", "d"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["op", "label", "position", "rotation"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "equipment.move" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  },
+                  "rotation": { "type": "number", "minimum": -360, "maximum": 360 }
+                },
+                "required": ["op", "id", "position"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "equipment.remove" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "dim.add" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "from": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "point" },
+                          "at": {
+                            "type": "object",
+                            "properties": {
+                              "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                              "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                            },
+                            "required": ["x", "y"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["kind", "at"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "wall_end" },
+                          "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                          "end": { "type": "string", "enum": ["a", "b"] }
+                        },
+                        "required": ["kind", "wall_id", "end"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "opening_edge" },
+                          "opening_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                          "edge": { "type": "string", "enum": ["start", "end"] }
+                        },
+                        "required": ["kind", "opening_id", "edge"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "equipment" },
+                          "equipment_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                        },
+                        "required": ["kind", "equipment_id"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "to": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "point" },
+                          "at": {
+                            "type": "object",
+                            "properties": {
+                              "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                              "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                            },
+                            "required": ["x", "y"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["kind", "at"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "wall_end" },
+                          "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                          "end": { "type": "string", "enum": ["a", "b"] }
+                        },
+                        "required": ["kind", "wall_id", "end"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "opening_edge" },
+                          "opening_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                          "edge": { "type": "string", "enum": ["start", "end"] }
+                        },
+                        "required": ["kind", "opening_id", "edge"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "equipment" },
+                          "equipment_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                        },
+                        "required": ["kind", "equipment_id"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "offset": { "type": "number", "minimum": -100000, "maximum": 100000 },
+                  "value_override": { "type": "number", "minimum": 1, "maximum": 1000000 }
+                },
+                "required": ["op", "from", "to"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "dim.set" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "value": { "type": "number", "minimum": 1, "maximum": 1000000 },
+                  "anchor": { "type": "string", "enum": ["from", "to", "center"] }
+                },
+                "required": ["op", "id", "value", "anchor"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "dim.delete" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "note.add" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  },
+                  "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "stroke_ids": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+                  }
+                },
+                "required": ["op", "position", "text"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "note.delete" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": ["verb", "ops"],
+      "additionalProperties": false
+    }
+  ],
+  "title": "Command"
+}
