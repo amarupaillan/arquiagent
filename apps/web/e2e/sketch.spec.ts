@@ -52,7 +52,8 @@ test("el arquitecto pasa un croquis a plano, lo corrige y deshace", async ({ pag
 
   // 4. Aceptar crea otra versión y deshacer vuelve a la anterior, sin borrar ninguna.
   await page.getByRole("button", { name: "Está bien" }).click();
-  await expect(page.getByRole("button", { name: "Está bien" })).toHaveCount(0);
+  // El botón queda siempre en su lugar; sin nada que aceptar, apagado.
+  await expect(page.getByRole("button", { name: "Está bien" })).toBeDisabled();
   await expect.poll(() => doorOffsets(planId)).toEqual([undefined, 675, 1175]);
   await page.getByRole("button", { name: "Deshacer" }).click();
   await expect(talk.getByText("Lo deshizo. El plano quedó como antes.")).toBeVisible();
@@ -109,22 +110,27 @@ test("una pantalla que quedó atrás no acepta algo que nadie vio en ella", asyn
   await page.goto("/planos/nuevo");
   await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
   await page.getByRole("button", { name: "Pasar a plano" }).click();
-  await expect(page.getByText("Es una pieza de 5,20 por 3,80")).toBeVisible();
+  const talk = page.getByRole("region", { name: "Conversación" });
+  await expect(talk.getByText("Es una pieza de 5,20 por 3,80")).toBeVisible();
   const planId = page.url().split("/").at(-1)!;
 
   // La otra pantalla ve la misma propuesta y no se entera de lo que sigue.
   const other = await page.context().newPage();
   await other.route("**/estado", (route) => route.abort());
   await other.goto(`/planos/${planId}`);
-  await expect(other.getByRole("button", { name: "Está bien" })).toBeVisible();
+  await expect(other.getByRole("button", { name: "Está bien" })).toBeEnabled();
 
   await page.getByLabel("Qué quiere cambiar").fill("corre la puerta 50 cm a la derecha");
   await page.getByRole("button", { name: "Enviar" }).click();
-  await expect(page.getByText("Corrí la puerta 50 cm a la derecha.")).toBeVisible();
+  await expect(talk.getByText("Corrí la puerta 50 cm a la derecha.")).toBeVisible();
 
   await other.getByRole("button", { name: "Está bien" }).click();
   await expect(other.getByText("El plano cambió en otra pantalla.")).toBeVisible();
-  await expect(other.getByText("Corrí la puerta 50 cm a la derecha.")).toBeVisible();
+  await expect(
+    other
+      .getByRole("region", { name: "Conversación" })
+      .getByText("Corrí la puerta 50 cm a la derecha."),
+  ).toBeVisible();
   expect(await doorOffsets(planId)).toEqual([undefined, 675]);
 });
 

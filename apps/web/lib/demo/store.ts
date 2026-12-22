@@ -39,6 +39,7 @@ const DEFAULTS = {
     surface: "plan",
     transcript: null,
     snapshot_path: null,
+    selected_entity_ids: [],
     created_by: null,
   },
   proposal: {

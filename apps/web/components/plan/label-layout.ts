@@ -1,6 +1,12 @@
 import type { Drawing } from "@arquiagent/plan-core";
 // Solo las etiquetas: el paquete completo llevaría sus validadores al navegador.
-import { type DrawingLabel, placeLabels, textWidth } from "@arquiagent/plan-core/labels";
+import {
+  type DimText,
+  type DrawingLabel,
+  placeDims,
+  placeLabels,
+  textWidth,
+} from "@arquiagent/plan-core/labels";
 
 /**
  * Nombres de los equipos en la pantalla: siempre legibles y sin taparse.
@@ -28,24 +34,34 @@ const OTHER_TEXT = 0.92;
 const SLACK = 1.08;
 
 /** Lo último que se calculó de cada plano: al escribir un mensaje se vuelve a dibujar todo. */
-const known = new WeakMap<Drawing, { minSize: number; labels: PlacedLabel[] }>();
+const known = new WeakMap<Drawing, { minSize: number; texts: PlanTexts }>();
+
+export interface PlanTexts {
+  labels: PlacedLabel[];
+  /** El número de cada cota, en el orden de `drawing.dims`. */
+  dims: DimText[];
+}
+
+/** Un nombre por equipo, con letra de `minSize` mm o más. */
+export const layoutLabels = (drawing: Drawing, minSize: number): PlacedLabel[] =>
+  layoutTexts(drawing, minSize).labels;
 
 /**
- * Un nombre por equipo, con letra de `minSize` mm o más. Sin mínimo (0) quedan donde los puso
- * `plan-core` para el papel.
+ * Nombres y números de las cotas con letra de `minSize` mm o más. Sin mínimo (0) quedan donde los
+ * puso `plan-core` para el papel.
  */
-export function layoutLabels(drawing: Drawing, minSize: number): PlacedLabel[] {
+export function layoutTexts(drawing: Drawing, minSize: number): PlanTexts {
   const last = known.get(drawing);
-  if (last?.minSize === minSize) return last.labels;
-  let labels = place(drawing, minSize);
+  if (last?.minSize === minSize) return last.texts;
+  let texts = place(drawing, minSize);
   // Un nombre que sale de los límites achica todo el dibujo, y la letra con él: se compensa.
   for (let tries = 0; tries < 4 && minSize > 0; tries += 1) {
-    const needed = (minSize * growth(drawing, labels)) / SLACK;
-    if (labels.every((label) => label.size >= needed)) break;
-    labels = place(drawing, needed * 1.02);
+    const needed = (minSize * growth(drawing, texts.labels)) / SLACK;
+    if (texts.labels.every((label) => label.size >= needed)) break;
+    texts = place(drawing, needed * 1.02);
   }
-  known.set(drawing, { minSize, labels });
-  return labels;
+  known.set(drawing, { minSize, texts });
+  return texts;
 }
 
 /** Cuánto más grande queda el dibujo con sus nombres, en el sentido en que más creció. */
@@ -61,21 +77,31 @@ function growth({ bounds: b }: Drawing, labels: readonly PlacedLabel[]): number 
   return Math.max(width / (b.max_x - b.min_x), height / (b.max_y - b.min_y));
 }
 
-function place(drawing: Drawing, minSize: number): PlacedLabel[] {
-  const text = Math.max(drawing.text_mm, minSize * OTHER_TEXT);
+function place(drawing: Drawing, minSize: number): PlanTexts {
+  const dims = screenDims(drawing, minSize * OTHER_TEXT);
   const placed =
     minSize > 0
-      ? placeLabels(drawing, {
-          label: Math.max(drawing.text_mm * 0.9, minSize),
-          min: minSize,
-          note: text,
-          dims: text,
-        })
+      ? placeLabels(
+          { ...drawing, dims: drawing.dims.map((dim, index) => ({ ...dim, text: dims[index] })) },
+          {
+            label: Math.max(drawing.text_mm * 0.9, minSize),
+            min: minSize,
+            note: Math.max(drawing.text_mm, minSize * OTHER_TEXT),
+          },
+        )
       : drawing.equipment.map((item) => item.text);
-  return drawing.equipment.flatMap((item, index) => {
+  const labels = drawing.equipment.flatMap((item, index) => {
     const label = placed[index];
     return label && label.lines.length > 0 ? [{ ...label, id: item.id }] : [];
   });
+  return { labels, dims };
+}
+
+/** Si la letra del papel ya se lee, las cotas quedan igual que en el PDF. */
+function screenDims(drawing: Drawing, min: number): DimText[] {
+  const own = drawing.dims.map((dim) => dim.text);
+  if (own.every((text) => text.size >= min)) return own;
+  return placeDims(drawing.dims, Math.max(drawing.text_mm, min), min);
 }
 
 /** Lo que ocupa un nombre con su línea guía. Un texto girado ocupa a lo alto. */

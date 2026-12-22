@@ -1,60 +1,67 @@
 "use client";
 
-import type { Drawing } from "@arquiagent/plan-core";
 import Image from "next/image";
 import { type ReactNode, useState } from "react";
 
 import { Button } from "../ui/button";
-import { type Ghosts, PlanView } from "./plan-view";
+import { EyeIcon, ReviewIcon } from "./icons";
 import { useZoom, type Zoom, ZoomControls, ZoomPane } from "./zoom-pane";
 
 type View = "plano" | "foto" | "ambos";
 
-/** Alto mínimo de letra en la pantalla, px. */
-const MIN_TEXT_PX = 14;
-
 interface SheetProps {
-  name: string;
-  drawing: Drawing | null;
-  changed: readonly string[];
-  ghosts: Ghosts | null;
-  pending: boolean;
+  /** false: todavía no hay nada dibujado. */
+  drawn: boolean;
   photo: string | null;
+  /** Recién leído: conviene ver el croquis al lado para comparar. */
+  compare: boolean;
   working: boolean;
-  canDraw: boolean;
-  deciding: boolean;
-  onAccept: () => void;
-  onUndo: () => void;
+  /** null: no hay un antes que mostrar. */
+  before: { showing: boolean; show: (on: boolean) => void } | null;
+  onReview: (() => void) | null;
+  /** Lo del lápiz: va en la barra, fuera del dibujo. */
+  tools?: ReactNode;
+  /** Avisos sobre el plano: qué versión se está mirando, qué hay que tocar. */
+  banner: ReactNode;
+  /** Lo que hay por decidir o contestar, debajo del plano. */
+  footer: ReactNode;
+  children: (zoom: Zoom) => ReactNode;
 }
 
 /**
  * La lámina: el plano, la foto del croquis o los dos lado a lado. Arriba, una barra con qué ver y el
- * zoom, fuera del dibujo para que nunca tape una cota. Abajo, la propuesta por decidir.
+ * zoom, fuera del dibujo para que nunca tape una cota.
  */
 export function Sheet(props: SheetProps) {
-  const { drawing, photo, pending } = props;
+  const { drawn, photo, before } = props;
   const [picked, setPicked] = useState<View | null>(null);
   const planZoom = useZoom();
   const photoZoom = useZoom();
-  // Mientras no hay plano se ve la foto; después, los dos, para poder comparar.
-  const fallback: View = drawing === null ? "foto" : photo === null ? "plano" : "ambos";
-  const view: View = picked === null || drawing === null || photo === null ? fallback : picked;
+  // Mientras no hay plano se ve la foto. Recién leído, los dos; después manda el plano.
+  const fallback: View = !drawn
+    ? "foto"
+    : photo === null
+      ? "plano"
+      : props.compare
+        ? "ambos"
+        : "plano";
+  const view: View = picked === null || !drawn || photo === null ? fallback : picked;
   const showPhoto = photo !== null && view !== "plano";
-  const showPlan = drawing !== null && view !== "foto";
+  const showPlan = drawn && view !== "foto";
 
   return (
-    <section aria-label="Plano" className="flex min-h-0 min-w-0 flex-1 flex-col p-3 lg:p-4">
-      <div className="bg-sheet border-line shadow-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border">
+    <section aria-label="Plano" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="bg-sheet relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {props.working ? (
-          <div className="absolute inset-x-0 top-0 z-10 h-1 overflow-hidden">
+          <div className="absolute inset-x-0 top-0 z-30 h-1 overflow-hidden">
             <div className="bg-pencil pencil-run h-full w-1/3" />
           </div>
         ) : null}
-        {drawing || photo ? (
-          <div className="border-line flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1">
-            {drawing && photo ? (
+        {drawn || photo ? (
+          <div className="border-line flex min-h-14 shrink-0 items-center gap-1 border-b px-2 py-1 sm:px-3">
+            {drawn && photo ? (
               <div
-                className="bg-paper-deep flex rounded-lg p-0.5"
+                className="bg-paper-deep mr-1 flex shrink-0 rounded-lg p-0.5"
                 role="group"
                 aria-label="Qué ver"
               >
@@ -68,30 +75,33 @@ export function Sheet(props: SheetProps) {
                   Los dos
                 </ViewButton>
               </div>
-            ) : (
-              <p className="text-ink-soft px-2 font-medium">
-                {drawing ? "Plano" : "Croquis que mandó"}
-              </p>
-            )}
-            <div className="ml-auto flex items-center gap-2">
-              {showPhoto && showPlan ? (
-                <span className="text-ink-soft hidden text-sm md:inline">Croquis</span>
-              ) : null}
-              {showPhoto ? <ZoomControls label="Croquis" zoom={photoZoom} /> : null}
-              {showPhoto && showPlan ? (
-                <span className="text-ink-soft hidden pl-2 text-sm md:inline">Plano</span>
-              ) : null}
-              {showPlan ? <ZoomControls label="Plano" zoom={planZoom} /> : null}
-            </div>
+            ) : null}
+            {!drawn ? <p className="text-ink-soft px-2 font-medium">Croquis que mandó</p> : null}
+            {showPlan && props.onReview ? (
+              <Button type="button" variant="ghost" className="px-3" onClick={props.onReview}>
+                <ReviewIcon />
+                Revíselo
+              </Button>
+            ) : null}
+            {showPlan && before ? <BeforeButton {...before} /> : null}
+            {showPlan ? props.tools : null}
+            {showPlan ? (
+              <div className="ml-auto">
+                <ZoomControls label="Plano" zoom={planZoom} />
+              </div>
+            ) : null}
           </div>
         ) : null}
+        {props.banner}
         <div
-          className={`grid min-h-0 flex-1 ${
-            view === "ambos" ? "grid-cols-[2fr_3fr] portrait:max-lg:grid-cols-2" : "grid-cols-1"
+          className={`grid min-h-0 flex-1 grid-rows-1 ${
+            view === "ambos" && showPhoto && showPlan
+              ? "grid-cols-[2fr_3fr] portrait:max-lg:grid-cols-2"
+              : "grid-cols-1"
           }`}
         >
           {showPhoto ? (
-            <div className={`bg-paper min-h-0 ${view === "ambos" ? "border-line border-r" : ""}`}>
+            <div className={`bg-paper relative min-h-0 ${showPlan ? "border-line border-r" : ""}`}>
               <ZoomPane label="Croquis" attach={photoZoom.frame} zoom={photoZoom.zoom}>
                 <Image
                   src={photo}
@@ -102,23 +112,22 @@ export function Sheet(props: SheetProps) {
                   className="object-contain p-3"
                 />
               </ZoomPane>
+              <div className="absolute right-2 bottom-2">
+                <ZoomControls label="Croquis" zoom={photoZoom} />
+              </div>
             </div>
           ) : null}
           {showPlan ? (
-            <div className="drafting-grid min-h-0">
-              <ZoomPane label="Plano" attach={planZoom.frame} zoom={planZoom.zoom}>
-                <PlanView
-                  drawing={drawing}
-                  changed={props.changed}
-                  ghosts={props.ghosts}
-                  label={`Plano ${props.name}`}
-                  minTextMm={minTextMm(drawing, planZoom)}
-                  className="absolute inset-0 h-full w-full p-3"
-                />
-              </ZoomPane>
+            <div className="drafting-grid relative min-h-0 min-w-0">
+              {props.children(planZoom)}
+              {before?.showing ? (
+                <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-4 py-2 text-lg font-semibold text-white">
+                  Antes
+                </p>
+              ) : null}
             </div>
           ) : null}
-          {!drawing && !photo ? (
+          {!drawn && !photo ? (
             <div className="drafting-grid flex min-h-0 items-center justify-center p-6">
               <p className="text-ink-soft max-w-sm text-center text-lg">
                 Aquí va a aparecer el plano.
@@ -126,42 +135,50 @@ export function Sheet(props: SheetProps) {
             </div>
           ) : null}
         </div>
-        {pending && props.canDraw ? (
-          <div className="bg-pencil-soft border-line flex shrink-0 flex-wrap items-center gap-3 border-t px-4 py-3">
-            <p className="min-w-48 flex-1">
-              <span className="text-pencil font-semibold">Lo azul es mi propuesta.</span>{" "}
-              {props.ghosts ? "Lo rojo se borra. " : ""}
-              Si falta algo, dígamelo y lo corrijo.
-            </p>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={props.deciding}
-                onClick={props.onUndo}
-              >
-                Deshacer
-              </Button>
-              <Button type="button" disabled={props.deciding} onClick={props.onAccept}>
-                Está bien
-              </Button>
-            </div>
-          </div>
-        ) : null}
+        {props.footer}
       </div>
     </section>
   );
 }
 
-/** Cuántos mm del plano tiene que medir la letra para verse de 13 px con el zoom de ahora. */
-function minTextMm(drawing: Drawing, zoom: Zoom): number {
-  const { width, height } = zoom.size;
-  if (width === 0 || height === 0) return 0;
-  const b = drawing.bounds;
-  // Con el margen interior del marco (p-3) y algo de holgura para lo que sale afuera.
-  const scale =
-    zoom.zoom * Math.min((width - 24) / (b.max_x - b.min_x), (height - 24) / (b.max_y - b.min_y));
-  return scale > 0 ? (MIN_TEXT_PX * 1.08) / scale : 0;
+/** Un toque más corto que esto deja puesto el "antes"; uno más largo lo suelta al levantar. */
+const HOLD_MS = 350;
+
+/** Antes / Ahora: mantener apretado para mirar. Un toque corto, o el teclado, lo deja puesto. */
+function BeforeButton({ showing, show }: { showing: boolean; show: (on: boolean) => void }) {
+  const [press, setPress] = useState<{ at: number; was: boolean } | null>(null);
+  const release = (at: number): void => {
+    if (!press) return;
+    show(at - press.at < HOLD_MS ? !press.was : false);
+    setPress(null);
+  };
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      aria-pressed={showing}
+      title="Manténgalo apretado para ver cómo estaba antes"
+      className={`touch-none px-3 select-none ${showing ? "bg-ink text-white hover:bg-ink hover:text-white" : ""}`}
+      onContextMenu={(event) => event.preventDefault()}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setPress({ at: event.timeStamp, was: showing });
+        show(true);
+      }}
+      onPointerUp={(event) => release(event.timeStamp)}
+      onPointerCancel={() => {
+        setPress(null);
+        show(false);
+      }}
+      // El teclado y los lectores de pantalla llegan sin puntero (`detail` 0).
+      onClick={(event) => {
+        if (event.detail === 0) show(!showing);
+      }}
+    >
+      <EyeIcon />
+      {showing ? "Ver ahora" : "Ver antes"}
+    </Button>
+  );
 }
 
 function ViewButton({
@@ -181,7 +198,7 @@ function ViewButton({
       type="button"
       aria-pressed={active}
       onClick={() => onPick(value)}
-      className={`min-h-12 rounded-md px-4 text-base font-medium transition-colors sm:px-5 ${
+      className={`min-h-12 rounded-md px-3 text-base font-medium whitespace-nowrap transition-colors sm:px-4 ${
         active ? "bg-sheet text-ink shadow-card" : "text-ink-soft hover:text-ink"
       }`}
     >
