@@ -71,7 +71,9 @@ describe("pedidos de la pantalla", () => {
       signals.push(init.signal);
       return Response.json({});
     });
-    await ask("/api/planos", { method: "POST", body: new FormData() });
+    const form = new FormData();
+    form.set("photo", new Blob(["x"]), "croquis.jpg");
+    await ask("/api/planos", { method: "POST", body: form });
     expect(signals).toEqual([undefined]);
   });
 

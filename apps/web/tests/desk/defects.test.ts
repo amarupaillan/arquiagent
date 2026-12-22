@@ -29,7 +29,7 @@ async function heard(said: string, ids: string[] = [], doc: PlanDoc = kitchen())
   return answer.kind === "ops" ? answer.commands : answer.kind === "escalate" ? "ia" : answer.kind;
 }
 
-// Fallas que hoy están: al arreglar una, su prueba pasa a `it`.
+// Las marcadas `it.fails` siguen pendientes: al arreglar una, pasa a `it`.
 
 describe("frases que no son esa orden", () => {
   it.fails.each(["borraste la puerta", "por qué borraste la puerta"])(
@@ -90,7 +90,7 @@ describe("voz", () => {
     return { talk, onText, wait: (ms: number) => (now += ms) };
   };
 
-  it.fails.each(["network", "aborted", "no-speech"])(
+  it.each(["network", "aborted", "no-speech"])(
     "si se corta (%s) con algo ya entendido, no se pierde",
     (error) => {
       const { talk, onText } = setup();
@@ -104,7 +104,7 @@ describe("voz", () => {
     },
   );
 
-  it.fails("si el reconocimiento termina solo con el botón apretado, no manda la mitad", () => {
+  it("si el reconocimiento termina solo con el botón apretado, no manda la mitad", () => {
     const { talk, onText, wait } = setup();
     talk.press();
     wait(2000);
@@ -115,7 +115,7 @@ describe("voz", () => {
   });
 });
 
-it.fails("un mensaje sin foto no espera para siempre a un servidor que no contesta", async () => {
+it("un mensaje sin foto no espera para siempre a un servidor que no contesta", async () => {
   const signals: unknown[] = [];
   vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
     signals.push(init.signal);
@@ -136,7 +136,7 @@ describe("lápiz", () => {
   if (!read.ok) throw new Error(read.detail);
   const doc = read.plan;
 
-  it.fails("si el plano sale de la pantalla, avisa que ya no quedan trazos", () => {
+  it("si el plano sale de la pantalla, avisa que ya no quedan trazos", () => {
     const changes: number[] = [];
     const pen = new PenController({
       matrix: () => ({ a: 0.1, b: 0, c: 0, d: 0.1, e: 100, f: 100 }),

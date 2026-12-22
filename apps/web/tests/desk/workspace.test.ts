@@ -100,7 +100,7 @@ const afterSpeaking = () =>
 
 /** Fallas que hoy están: al arreglar una, su prueba pasa a `it`. */
 describe("defectos", () => {
-  it.fails("una cota tocada antes de hablar deja la distancia que se escribe", async () => {
+  it("una cota tocada antes de hablar deja la distancia que se escribe", async () => {
     server({
       ...quiet,
       orden: () => spoken,
@@ -119,7 +119,7 @@ describe("defectos", () => {
     if (card) expect(offset).toBe(1075);
   });
 
-  it.fails("lo que dijo no se pierde si no se pudo mandar", async () => {
+  it("lo que dijo no se pierde si no se pudo mandar", async () => {
     server({ ...quiet, orden: () => refused("STALE", "El plano cambió en otra pantalla.") });
     await open();
     await does(() => seen.talk!.onText("corre la ventana 20 a la derecha"));
@@ -127,27 +127,24 @@ describe("defectos", () => {
     expect(onScreen()).toContain("corre la ventana 20 a la derecha");
   });
 
-  it.fails(
-    "mientras se entiende una frase, el mensaje del botón anterior no suelta los botones",
-    async () => {
-      server({
-        ...quiet,
-        cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
-        orden: forever,
-      });
-      const desk = await open();
-      await does(() => seen.canvas!.onPick("v1"));
-      await does(() =>
-        seen.cards!.onCommand({ verb: "move_by", id: "v1", direction: "right", mm: 200 }),
-      );
-      await does(() => seen.talk!.onText("y la puerta un poco más arriba"));
-      expect(seen.bar!.disabled).toBe(true);
-      await desk.show(afterSpeaking());
-      expect(seen.bar!.disabled).toBe(true);
-    },
-  );
+  it("mientras se entiende una frase, el mensaje del botón anterior no suelta los botones", async () => {
+    server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+      orden: forever,
+    });
+    const desk = await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() =>
+      seen.cards!.onCommand({ verb: "move_by", id: "v1", direction: "right", mm: 200 }),
+    );
+    await does(() => seen.talk!.onText("y la puerta un poco más arriba"));
+    expect(seen.bar!.disabled).toBe(true);
+    await desk.show(afterSpeaking());
+    expect(seen.bar!.disabled).toBe(true);
+  });
 
-  it.fails("después de una frase, tocar un muro no le pega la pieza de antes", async () => {
+  it("después de una frase, tocar un muro no le pega la pieza de antes", async () => {
     const calls = server({
       ...quiet,
       orden: () => spoken,
@@ -162,7 +159,7 @@ describe("defectos", () => {
     expect(calls.map((call) => call.path)).toEqual(["orden"]);
   });
 
-  it.fails("con el antes puesto, una opción de la pregunta sirve o se ve apagada", async () => {
+  it("con el antes puesto, una opción de la pregunta sirve o se ve apagada", async () => {
     const calls = server({
       ...quiet,
       versiones: () => ({
@@ -185,7 +182,7 @@ describe("defectos", () => {
     expect(disabled || calls.length > 0).toBe(true);
   });
 
-  it.fails("si no pudo volver a una versión, lo dice", async () => {
+  it("si no pudo volver a una versión, lo dice", async () => {
     server({
       ...quiet,
       versiones: () => ({
@@ -211,30 +208,27 @@ describe("defectos", () => {
     expect(textOf(seen.sheet!.footer) + String(seen.chat!.problem)).toContain("El plano cambió");
   });
 
-  it.fails(
-    "Deshacer sirve después de mirar el croquis con una marca del lápiz a la vista",
-    async () => {
-      const calls = server({ ...quiet, decidir: () => ({ ok: true }) });
-      await open();
-      const stroke = { id: "ink-1", points: [], pointer: "pen" };
-      await does(() => {
-        seen.ink!.onStrokesChange([stroke]);
-        seen.ink!.onReading({ kind: "unknown", nearby: [] }, [stroke]);
-      });
-      // "Croquis" saca el plano de la pantalla y "Plano" pone una capa de lápiz nueva, sin trazos.
-      (seen.ink!.ref as { current: unknown }).current = {
-        undo: () => false,
-        dismiss() {},
-        finish: () => false,
-      };
-      await does(() => seen.bar!.onUndo());
-      await does(() => seen.bar!.onUndo());
-      await does(() => seen.bar!.onUndo());
-      expect(calls.map((call) => call.path)).toContain("decidir");
-    },
-  );
+  it("Deshacer sirve después de mirar el croquis con una marca del lápiz a la vista", async () => {
+    const calls = server({ ...quiet, decidir: () => ({ ok: true }) });
+    await open();
+    const stroke = { id: "ink-1", points: [], pointer: "pen" };
+    await does(() => {
+      seen.ink!.onStrokesChange([stroke]);
+      seen.ink!.onReading({ kind: "unknown", nearby: [] }, [stroke]);
+    });
+    // "Croquis" saca el plano de la pantalla y "Plano" pone una capa de lápiz nueva, sin trazos.
+    (seen.ink!.ref as { current: unknown }).current = {
+      undo: () => false,
+      dismiss() {},
+      finish: () => false,
+    };
+    await does(() => seen.bar!.onUndo());
+    await does(() => seen.bar!.onUndo());
+    await does(() => seen.bar!.onUndo());
+    expect(calls.map((call) => call.path)).toContain("decidir");
+  });
 
-  it.fails("si otra pestaña aceptó mientras se guardaba, no queda como propuesta", async () => {
+  it("si otra pestaña aceptó mientras se guardaba, no queda como propuesta", async () => {
     let answer: (value: unknown) => void = () => undefined;
     server({ ...quiet, cambio: () => new Promise((resolve) => (answer = resolve)) });
     const desk = await open();

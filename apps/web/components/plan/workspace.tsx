@@ -149,6 +149,7 @@ export function Workspace(props: WorkspaceProps) {
   const [tab, setTab] = useState<Tab>("conversacion");
   const [panel, setPanel] = useState<PanelState>("auto");
   const [writing, setWriting] = useState(0);
+  const [unsent, setUnsent] = useState({ text: "", count: 0 });
   const [space, setSpace] = useState<Space>("plano");
   const scene = useRef<SceneHandle | null>(null);
   const inScene = space === "maqueta";
@@ -207,7 +208,9 @@ export function Workspace(props: WorkspaceProps) {
   const [drawnId, setDrawnId] = useState(lastId);
   if (lastId !== drawnId) {
     setDrawnId(lastId);
-    setDraft(null);
+    // El que llega puede ser el de un botón anterior: esa frase todavía se está entendiendo.
+    const fresh = plan.messages.slice(plan.messages.findIndex((item) => item.id === drawnId) + 1);
+    if (draft?.sent || fresh.some((item) => item.said === draft?.said.trim())) setDraft(null);
   }
 
   // ---------- Lo que se dibuja ----------
@@ -275,6 +278,9 @@ export function Workspace(props: WorkspaceProps) {
     clearDoubt();
     setBefore(false);
     setFinding(null);
+    // La cota y el "toque el muro" son de antes: el plano puede ser otro cuando llegue la respuesta.
+    setDim(null);
+    setAiming(null);
     commands.dismiss();
     commands.clearProblem();
   };
@@ -284,10 +290,9 @@ export function Workspace(props: WorkspaceProps) {
     said = saidFor(command, shown.doc),
     correction?: string | undefined,
   ): void => {
-    if (locked || plain) return;
+    // Con el "antes" puesto se puede contestar una pregunta: `quiet` vuelve a lo de ahora.
+    if (locked || looking !== null) return;
     quiet();
-    setDim(null);
-    setAiming(null);
     commands.propose(command, said, "id" in command ? [command.id] : [], correction);
   };
 
@@ -342,6 +347,7 @@ export function Workspace(props: WorkspaceProps) {
       if (reply.code === "STALE") refresh();
       return false;
     }
+    setDraft((now) => now && { ...now, sent: true });
     await check();
     return true;
   };
@@ -384,6 +390,7 @@ export function Workspace(props: WorkspaceProps) {
     switch (answer.kind) {
       case "proposed":
         // El borrador se queda hasta que llega el plano con la propuesta.
+        setDraft((now) => now && { ...now, sent: true });
         refresh();
         return true;
       case "escalate":
@@ -404,6 +411,8 @@ export function Workspace(props: WorkspaceProps) {
 
   /** Lo escrito y lo hablado siguen el mismo camino. */
   const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
+    // Lo recuperado ya está en la caja: que no vuelva a aparecer si la caja se abre de nuevo.
+    setUnsent((before) => ({ ...before, text: "" }));
     if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
       return toReader(said, photo);
     }
@@ -412,6 +421,13 @@ export function Workspace(props: WorkspaceProps) {
       return true;
     }
     return order(said);
+  };
+
+  /** Lo que se dijo no está escrito en ninguna parte: si no se pudo mandar, queda en la caja. */
+  const say = async (said: string, how = send): Promise<void> => {
+    if (await how(said, null)) return;
+    setUnsent((before) => ({ text: said, count: before.count + 1 }));
+    write();
   };
 
   const readMark = (result: Reading, marks: Stroke[]): void => {
@@ -559,8 +575,10 @@ export function Workspace(props: WorkspaceProps) {
   /** Lo último que hizo: si es una marca sin responder, se borra ella y no una versión guardada. */
   const undo = (): void => {
     if (doubt?.strokes) clearDoubt();
-    else if (strokes > 0) ink.current?.undo();
-    else void decide("deshacer");
+    else if (strokes === 0 || !ink.current?.undo()) {
+      setStrokes(0);
+      if (pending || plan.canUndo) void decide("deshacer");
+    }
   };
   const escape = (): void => {
     if (before) setBefore(false);
@@ -628,7 +646,7 @@ export function Workspace(props: WorkspaceProps) {
       <span className="font-semibold">Sin conexión.</span> Puede mirar el plano. Para cambiarlo hay
       que esperar a que vuelva internet.
     </NoteStrip>
-  ) : looking !== null ? null : notice && !(problem && inChat) ? (
+  ) : notice && !(problem && inChat) ? (
     <ProblemStrip
       text={notice}
       onClose={() => {
@@ -636,7 +654,7 @@ export function Workspace(props: WorkspaceProps) {
         commands.clearProblem();
       }}
     />
-  ) : commands.question ? (
+  ) : looking !== null ? null : commands.question ? (
     <QuestionStrip
       text={commands.question.text}
       options={commands.question.options}
@@ -662,7 +680,7 @@ export function Workspace(props: WorkspaceProps) {
       close={doubt.cannot ? "Cerrar" : doubt.strokes ? "Borrar la marca" : "Ninguna"}
       disabled={locked}
       onChoose={(option) => {
-        if (doubt.cannot && doubt.heard) void toReader(doubt.heard, null);
+        if (doubt.cannot && doubt.heard) void say(doubt.heard, toReader);
         else clearUp(option);
       }}
       onClose={clearDoubt}
@@ -884,6 +902,7 @@ export function Workspace(props: WorkspaceProps) {
               canDraw={canDraw}
               busy={deciding !== null || !online}
               focus={writing}
+              unsent={unsent}
               learned={learned}
               onSend={send}
               onRetry={() => void retry()}
@@ -923,7 +942,7 @@ export function Workspace(props: WorkspaceProps) {
               <TalkButton
                 projectId={plan.id}
                 disabled={locked || looking !== null}
-                onText={(text) => void send(text, null)}
+                onText={(text) => void say(text)}
               />
             ) : undefined
           }

@@ -12,6 +12,8 @@ import type { PreparedPhoto } from "./photo";
 export interface Draft {
   said: string;
   photo: string | null;
+  /** El servidor ya la recibió: el próximo mensaje que llegue es este. */
+  sent?: boolean;
 }
 
 interface ChatPanelProps {
@@ -27,6 +29,7 @@ interface ChatPanelProps {
   canDraw: boolean;
   busy: boolean;
   focus: number;
+  unsent: { text: string; count: number };
   learned: readonly string[];
   onSend: (said: string, photo: PreparedPhoto | null) => Promise<boolean>;
   onRetry: () => void;
@@ -88,7 +91,12 @@ export function ChatPanel(props: ChatPanelProps) {
         </p>
       ) : null}
       {canDraw ? (
-        <Composer disabled={working || busy} focus={props.focus} onSend={props.onSend} />
+        <Composer
+          disabled={working || busy}
+          focus={props.focus}
+          unsent={props.unsent}
+          onSend={props.onSend}
+        />
       ) : (
         <p className="border-line text-ink-soft border-t p-4 text-base">
           Su cuenta puede ver este plano, pero no cambiarlo.
