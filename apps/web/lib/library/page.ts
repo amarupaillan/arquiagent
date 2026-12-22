@@ -21,6 +21,9 @@ const MAX_TITLE = 400;
 const FORMATS = ["glb", "step", "dwg", "rfa", "skp", "fbx", "zip"] as const;
 type Format = (typeof FORMATS)[number];
 
+const GENERIC_HEAD =
+  /^(?:dimensions?|dimensiones|medidas|specifications?|especificaciones|values?|valor|imperial|metric|m[eé]tric[ao]|models?|modelo)\b/i;
+
 const LINK = /\[([^\]\n]{0,200})\]\(\s*<?(https?:\/\/[^\s)>]{1,2000})/g;
 
 export type Read = Pick<
@@ -43,7 +46,7 @@ export function readPage(url: URL, page: Page, fallbackTitle: string): Read {
     .slice(0, MAX_TEXT)
     .replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : " "));
   const fullTitle = (page.title ?? fallbackTitle).slice(0, MAX_TITLE);
-  const title = columnTitle(text) ?? titleOf(fullTitle);
+  const title = columnTitle(text, fullTitle) ?? titleOf(fullTitle);
   const { dims, source, unclear } = readDims(text);
   const file = fileIn(url, text);
   return {
@@ -64,16 +67,17 @@ export function readPage(url: URL, page: Page, fallbackTitle: string): Read {
  * Página con todos los modelos de una línea que muestra las medidas de uno solo (Rational): el nombre
  * es el de esa columna, no el de la línea. Si no, las medidas de uno pasarían por las de todos.
  */
-function columnTitle(text: string): string | null {
+function columnTitle(text: string, page: string): string | null {
   const names = new Set<string>();
   const table = /^\| *\|([^|\n]{2,80})\|(?: *\|)*\n\|[ :|-]+\n((?:\|[^\n]*\n?){1,40})/gm;
   for (const [, name = "", rows = ""] of text.matchAll(table)) {
     if (/^\| *(?:width|ancho|anchura|frente) *\|/im.test(rows)) names.add(tidy(name));
   }
   const [only = ""] = names;
-  return names.size === 1 && /\p{L}/u.test(only) && !/^(?:mm|cm|metric|m[eé]tric)/i.test(only)
-    ? only
-    : null;
+  // "Dimensions" o "Value" también encabezan columnas: un modelo parte como la línea de la página.
+  const line = plain(only).split(" ")[0] ?? "";
+  const known = line.length > 2 && plain(page).split(" ").includes(line);
+  return names.size === 1 && known && !GENERIC_HEAD.test(only) ? only : null;
 }
 
 const tidy = (raw: string): string => raw.slice(0, MAX_TITLE).replace(/\s+/g, " ").trim();

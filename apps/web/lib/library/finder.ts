@@ -82,20 +82,26 @@ export async function findAtSuppliers(
   if (!web) {
     return { candidates: [], internet: "not_connected", polyhaven: "ok", suppliers: [] };
   }
-  const { words, must, kind } = wantedOf(query);
+  const { tries, kind } = wantedOf(query);
+  let limited = false;
+  const open = async (item: Candidate): Promise<Candidate> => {
+    const { candidate, limit } = await tryCandidate(item, web);
+    limited ||= limit;
+    return candidate;
+  };
   const each = Math.min(MAX_EACH, Math.max(1, Math.floor(MAX_OPTIONS / suppliers.length)));
   const results = await Promise.all(
     suppliers.map(async (supplier) => {
       try {
         let pages: ReturnType<typeof pagesOf> = [];
-        for (const word of words) {
-          pages = pagesOf(supplier.site, await web.pages(supplier.site, word), must, each);
+        for (const { words, must } of tries) {
+          pages = pagesOf(supplier.site, await web.pages(supplier.site, words), must, each);
           if (pages.length > 0) break;
         }
         const candidates = await Promise.all(
           pages.map(({ url, title }, i) => {
             const item: Candidate = { ...blocked(url, title, kind), state: "found" };
-            return i < readEach(suppliers.length) ? tryCandidate(item, web) : item;
+            return i < readEach(suppliers.length) ? open(item) : item;
           }),
         );
         const state = candidates.length > 0 ? ("ok" as const) : ("nothing" as const);
@@ -109,13 +115,13 @@ export async function findAtSuppliers(
   const states = results.map((item) => item.supplier.state);
   return {
     candidates: results.flatMap((item) => item.candidates).sort((a, b) => rank(a) - rank(b)),
-    // Con uno que contestó ya hay respuesta; el detalle va en cada proveedor.
+    // El tope se dice aunque haya opciones: faltó buscar o abrir algo.
     internet:
-      states.some((state) => state === "ok" || state === "nothing") || states.length === 0
-        ? "ok"
-        : states.includes("limit")
-          ? "limit"
-          : "failed",
+      limited || states.includes("limit")
+        ? "limit"
+        : states.length > 0 && states.every((state) => state === "failed")
+          ? "failed"
+          : "ok",
     polyhaven: "ok",
     suppliers: results.map((item) => item.supplier),
   };
@@ -149,10 +155,19 @@ async function onTheWeb(
     })
     .slice(0, MAX_WEB);
   const readable = options.filter((item) => item.state === "found").slice(0, MAX_READ);
+  let limited = false;
   const candidates = await Promise.all(
-    options.map((item) => (readable.includes(item) ? tryCandidate(item, web) : item)),
+    options.map(async (item) => {
+      if (!readable.includes(item)) return item;
+      const { candidate, limit } = await tryCandidate(item, web);
+      limited ||= limit;
+      return candidate;
+    }),
   );
-  return { candidates: candidates.sort((a, b) => rank(a) - rank(b)), internet: "ok" };
+  return {
+    candidates: candidates.sort((a, b) => rank(a) - rank(b)),
+    internet: limited ? "limit" : "ok",
+  };
 }
 
 /** Un resultado que todavía no se abre: solo se sabe su dirección y su título. */
@@ -182,11 +197,18 @@ function blocked(url: URL, title: string, kind: Kind): Candidate {
 }
 
 /** Si una página falla, las demás opciones siguen sirviendo. */
-const tryCandidate = (item: Candidate, web: Web): Promise<Candidate> =>
-  readCandidate(item, web).catch((error: unknown) => {
-    if (error instanceof WebError) return { ...item, state: "failed" };
-    throw error;
-  });
+const tryCandidate = (
+  item: Candidate,
+  web: Web,
+): Promise<{ candidate: Candidate; limit: boolean }> =>
+  readCandidate(item, web).then(
+    (candidate) => ({ candidate, limit: false }),
+    (error: unknown) => {
+      if (!(error instanceof WebError)) throw error;
+      // Con el tope usado la página no falló: se puede abrir mañana.
+      return { candidate: item, limit: true };
+    },
+  );
 
 /**
  * Abre la página de una opción y completa lo que dice. Quien llama ya revisó que el sitio se permite.

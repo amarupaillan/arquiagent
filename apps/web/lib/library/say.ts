@@ -122,7 +122,7 @@ export function sayProduct(input: SayInput): Said | null {
   const [spot] = spots;
   if (!spot)
     return { kind: "cannot", message: `No hay espacio ahí para ${article(labelOf(first))}.` };
-  if (where.kind === "unsaid" || (where.kind === "here" && !input.hit)) {
+  if (spot.ask || where.kind === "unsaid" || (where.kind === "here" && !input.hit)) {
     return {
       kind: "question",
       text: `¿Dónde pongo ${article(labelOf(first))}?`,
@@ -165,6 +165,8 @@ function wanted(what: string, products: readonly Product[]): Product[] {
 interface Spot {
   label: string;
   command: Command;
+  /** No es exactamente lo que dijo: se pregunta antes de proponerlo. */
+  ask?: boolean;
 }
 
 /** Lugares donde queda bien, el mejor primero. Vacío: no cabe. null: no se entiende el lugar. */
@@ -199,13 +201,30 @@ function locate(input: SayInput, product: Product, where: Where): Spot[] | null 
         if (product.mount === "floor" || product.mount === null) return null;
         return put("Encima", piece.position, more);
       }
-      return besides(piece, product, where.side, view).flatMap((at) => put("Al lado", at, more));
+      const sides = besides(piece, product, view);
+      const said = sides.filter(({ to }) => where.side === null || to === where.side);
+      if (said.length > 0) return said.flatMap(({ at }) => put("Al lado", at, more));
+      // Contra un muro del costado, sus lados quedan arriba y abajo en la pantalla.
+      return sides.flatMap(({ at, to }) =>
+        put(to === "up" ? "Más arriba" : "Más abajo", at, more).map((spot) => ({
+          ...spot,
+          ask: true,
+        })),
+      );
     }
   }
 }
 
 function onlyOne(doc: PlanDoc, name: string): Equipment | null {
-  const found = mentioned(piecesOf(doc), name).filter((piece) => piece.type === "equipment");
+  // "El horno combi" no es el de convección: tienen que estar todas las palabras.
+  const words = name.replace(FILLER, " ").split(" ").filter(Boolean);
+  const found = mentioned(piecesOf(doc), name).filter((piece) => {
+    const have = plain(piece.name).split(" ");
+    return (
+      piece.type === "equipment" &&
+      words.every((word) => have.some((other) => other.startsWith(word)))
+    );
+  });
   return found.length === 1 ? (doc.equipment[found[0]?.id ?? ""] ?? null) : null;
 }
 
@@ -213,23 +232,22 @@ function onlyOne(doc: PlanDoc, name: string): Equipment | null {
 function besides(
   { position, rotation, footprint }: Equipment,
   { dims }: Product,
-  side: "left" | "right" | null,
   view: View,
-): Point[] {
+): Array<{ at: Point; to: Direction }> {
   if (!dims) return [];
   const angle = (rotation * Math.PI) / 180;
   const wide = { x: Math.cos(angle), y: Math.sin(angle) };
   const back = { x: wide.y, y: -wide.x };
   const far = (footprint.w + dims.w) / 2;
   const behind = (footprint.d - dims.d) / 2;
-  return [1, -1].flatMap((way) => {
+  return [1, -1].map((way) => {
     const at = {
       x: position.x + wide.x * far * way + back.x * behind,
       y: position.y + wide.y * far * way + back.y * behind,
     };
-    const seen = onScreen({ x: 0, y: 0 }, { x: wide.x * way, y: wide.y * way }, view).x;
-    if (side !== null && (side === "right" ? seen : -seen) < 0.5) return [];
-    return [at];
+    const seen = onScreen({ x: 0, y: 0 }, { x: wide.x * way, y: wide.y * way }, view);
+    if (Math.abs(seen.x) >= 0.5) return { at, to: seen.x > 0 ? "right" : "left" };
+    return { at, to: seen.y > 0 ? "down" : "up" };
   });
 }
 

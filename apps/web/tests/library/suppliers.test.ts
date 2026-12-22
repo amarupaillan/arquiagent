@@ -104,19 +104,25 @@ const web = (over: Partial<Web> = {}): Web => ({
 
 describe("qué se busca", () => {
   it("dice en inglés lo que se pide en español, y un código va solo", () => {
+    const words = (query: string) => wantedOf(query).tries.map((item) => item.words);
+    expect(words("abatidores")).toEqual(["blast chiller", "abatidores"]);
     expect(wantedOf("abatidores")).toMatchObject({
-      words: ["blast chiller", "abatidores"],
       kind: { category: "abatidor", family: "equipment" },
     });
-    expect(wantedOf("Hornos combi").words[0]).toBe("combi oven");
-    expect(wantedOf("mesón refrigerado").words[0]).toBe("undercounter refrigerator");
-    expect(wantedOf("horno unox xevc-0711-gplm").words).toEqual(["XEVC-0711-GPLM"]);
-    expect(wantedOf("cortadora de fiambre")).toMatchObject({ words: ["cortadora de fiambre"] });
+    expect(words("Hornos combi")[0]).toBe("combi oven");
+    expect(words("mesón refrigerado")[0]).toBe("undercounter refrigerator");
+    expect(words("horno unox xevc-0711-gplm")[0]).toBe("XEVC-0711-GPLM");
+    expect(words("cortadora de fiambre")).toEqual(["cortadora de fiambre"]);
+    for (const query of ["horno combi 380V", "horno combi de 20L", "horno combi GN1/1"]) {
+      expect(words(query)[0]).toBe("combi oven");
+    }
   });
 
   it("deja las fichas, una por equipo y no una por idioma", () => {
     const paths = (site: string, query: string) =>
-      pagesOf(site, REAL[site] ?? [], wantedOf(query).must, 12).map((item) => item.url.pathname);
+      pagesOf(site, REAL[site] ?? [], wantedOf(query).tries.at(-1)!.must, 12).map(
+        (item) => item.url.pathname,
+      );
     expect(paths("unox.com", "horno combi")).toEqual([
       "/en_gb/ovens/cheftop-mindmaps-plus-xevc-0711-gplm-ms",
     ]);
@@ -226,6 +232,13 @@ describe("páginas de Rational", () => {
     ).toMatchObject({ title: "iCombi Classic 6-1/1", dims: { w: 850, d: 842, h: 754 } });
   });
 
+  it("el título de una tabla no es el nombre del producto", () => {
+    for (const head of ["Dimensions", "Value", "Imperial"]) {
+      const { title } = read("XEVC-0711 | Unox", table(head, ["750 mm", "783 mm", "843 mm"]));
+      expect(title).toBe("XEVC-0711");
+    }
+  });
+
   it("una medida entre paréntesis con su fracción", () => {
     expect(
       readDims('Width 29-1/2" (749 mm) Depth 30.5 in (775 mm) Height 33 3/16" (843 mm)').dims,
@@ -243,7 +256,7 @@ describe("páginas de Rational", () => {
 describe("lo que se le dice", () => {
   const ask = (said: string) => {
     const { companies, wanted, only } = readAsk(said, []);
-    return { companies, wanted, only: only.map((item) => item.name) };
+    return { companies, wanted, only };
   };
   it.each([
     ["Las empresas son True, Rational y Unox", ["True", "Rational", "Unox"], [], []],
@@ -257,6 +270,15 @@ describe("lo que se le dice", () => {
     ["agrega www.hoshizaki.com", ["www.hoshizaki.com"], [], []],
     ["busca abatidores", [], ["abatidores"], []],
     ["búscame un horno combi en Unox y Rational", [], ["horno combi"], ["Unox", "Rational"]],
+    ["Busca abatidores. Las empresas son True y Unox", ["True", "Unox"], ["abatidores"], []],
+    ["Las empresas son True y Unox, busca abatidores", ["True", "Unox"], ["abatidores"], []],
+    ["True y Unox son las empresas", ["True", "Unox"], [], []],
+    ["Necesito agregar la empresa Fagor", ["Fagor"], [], []],
+    ["busca un mesón de 1,5 metros", [], ["mesón de 1,5 metros"], []],
+    ["busca hornos en Zanussi", [], ["hornos"], ["Zanussi"]],
+    ["busca hornos de la marca Rational", [], ["hornos"], ["Rational"]],
+    ["horno marca Unox", [], ["horno"], ["Unox"]],
+    ["horno de 10 bandejas en unox", [], ["horno de 10 bandejas"], ["unox"]],
     ["horno para pizzas", [], ["horno para pizzas"], []],
     [
       "busca abatidores, hornos combi y freidoras",
@@ -267,6 +289,12 @@ describe("lo que se le dice", () => {
     ["busca mesas de acero en la bodega", [], ["mesas de acero en la bodega"], []],
   ])("%s", (said, companies, wanted, only) => {
     expect(ask(said)).toEqual({ companies, wanted, only });
+  });
+
+  it("sacar una empresa no la agrega", () => {
+    for (const said of ["Quita la empresa Unox", "saca a True de la lista", "ya no usamos Unox"]) {
+      expect(readAsk(said, [])).toMatchObject({ removing: true, companies: [], wanted: [] });
+    }
   });
 
   it("reconoce una dirección y rechaza lo que no se abre", () => {
@@ -359,6 +387,41 @@ describe("la lista de empresas", () => {
     const only = await tellFinder(db, member, "busca hornos combi en Unox", outside);
     expect(only.added).toEqual([]);
     expect(only.searches[0]?.suppliers.map((item) => item.name)).toEqual(["Unox"]);
+  });
+
+  it("una guardada no se vuelve a preguntar, y una nueva se pregunta antes de buscar", async () => {
+    await addSupplier(db, member, { site: "zanussi.com", name: "Zanussi" });
+    const search = vi.fn(async () => []);
+    const asked = { ...outside, web: web({ search }) };
+    const told = await tellFinder(db, member, "Las empresas son Zanussi y True", asked);
+    expect(told).toMatchObject({ added: [TRUE], unsure: [] });
+    expect(search).not.toHaveBeenCalled();
+    const next = await tellFinder(db, member, "busca hornos en Fagor", asked);
+    expect(next.searches).toEqual([]);
+    expect(next.unsure.map((item) => item.name)).toEqual(["Fagor"]);
+  });
+
+  it("con la lista llena avisa cuál no cupo y busca igual", async () => {
+    for (let i = 1; i < MAX_SUPPLIERS; i++) {
+      await addSupplier(db, member, { site: `e${i}.com`, name: `E${i}` });
+    }
+    const told = await tellFinder(
+      db,
+      member,
+      "Las empresas son True y Unox. Busca abatidores",
+      outside,
+    );
+    expect(told).toMatchObject({ added: [TRUE], full: [UNOX] });
+    expect(told.searches).toHaveLength(1);
+  });
+
+  it("con el tope usado al abrir, la opción queda por abrir y se dice", async () => {
+    const read = async () => {
+      throw new WebError("limit");
+    };
+    const found = await findAtSuppliers("horno combi", [UNOX], web({ read }));
+    expect(found.internet).toBe("limit");
+    expect(found.candidates.map((item) => item.state)).toEqual(["found"]);
   });
 
   it("sin empresas pide que las diga", async () => {

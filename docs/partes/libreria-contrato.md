@@ -2,21 +2,21 @@
 
 Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y `message` se puede mostrar tal cual. Los `POST` aceptan `x-request-id`, igual que los de `/planos`. Tipos en `apps/web/lib/library/types.ts`.
 
-| Pedido | Entra | Sale |
-|---|---|---|
-| `GET /libreria?texto=&familia=&ids=` | `familia`: `equipment`, `furniture`, `lighting`, `decoration`. `ids`: productos de un plano, separados por coma (máximo 100) | `{ products: Product[] }`: lo guardado y después las piezas genéricas (`id` = `base:…`, `generic: true`) |
-| `POST /libreria/buscar` | formulario con `said` (texto, máximo 200) y/o `photo` (JPEG, máximo 8 MB). Con `where=suppliers` busca solo en sus empresas | `{ id, query, candidates: Candidate[], internet, polyhaven, suppliers }` |
-| `POST /libreria/decir` | `{ said }` (máximo 600): "Estas son las empresas: True, Rational y Unox. Busca abatidores" | `{ suppliers, added, unsure, searches }`. `searches` trae hasta 3 búsquedas con la forma de `buscar` |
-| `GET /libreria/proveedores` | | `{ suppliers: [{ site, name }], suggested }`. `suggested`: las principales que falta agregar |
-| `POST /libreria/proveedores` | `{ name?, site? }`, al menos uno | `{ added, unsure }`. Agregar de nuevo un sitio le cambia el nombre. 409 `FULL`: caben 12 |
-| `DELETE /libreria/proveedores/[site]` | | 204. Lo guardado de esa empresa sigue en la librería |
-| `POST /libreria/buscar/[id]/leer` | `{ option }`: posición en `candidates` | `{ candidate }`. Deja permitido ese sitio y lee su página |
-| `GET /libreria/buscar/[id]/foto/[n]` | posición en `candidates` | la foto de esa opción, si `candidate.photo` no es null |
-| `POST /libreria/guardar` | `{ search, option, name?, category?, dims? }` | `{ product, repeated, missing }`. `missing`: `photo` o `model` que no se pudo bajar; guardar de nuevo lo reintenta |
-| `PATCH /libreria/[id]` | `{ name?, dims?, confirmed?: true }` | `{ product }`. Confirmado ya no se cambia (409) |
-| `DELETE /libreria/[id]` | | 204. Lo que está en un plano no cambia |
-| `GET /libreria/[id]/archivo/foto` o `/modelo` | | el archivo |
-| `POST /planos/[id]/equipo` | `{ product, at: {x, y}, rotation?, view, seen, selected? }`; `at` es el centro, en mm del plano | lo mismo que `/cambio`, más `piece` (id de la pieza nueva). 422 `NO_SIZE`: faltan medidas; 422 `TOO_BIG`: más de 5 m por lado |
+| Pedido                                        | Entra                                                                                                                        | Sale                                                                                                                          |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /libreria?texto=&familia=&ids=`          | `familia`: `equipment`, `furniture`, `lighting`, `decoration`. `ids`: productos de un plano, separados por coma (máximo 100) | `{ products: Product[] }`: lo guardado y después las piezas genéricas (`id` = `base:…`, `generic: true`)                      |
+| `POST /libreria/buscar`                       | formulario con `said` (texto, máximo 200) y/o `photo` (JPEG, máximo 8 MB). Con `where=suppliers` busca solo en sus empresas  | `{ id, query, candidates: Candidate[], internet, polyhaven, suppliers }`                                                      |
+| `POST /libreria/decir`                        | `{ said }` (máximo 600): "Estas son las empresas: True, Rational y Unox. Busca abatidores"                                   | `{ suppliers, added, full, unsure, searches }`. `searches` trae hasta 3 búsquedas con la forma de `buscar`                    |
+| `GET /libreria/proveedores`                   |                                                                                                                              | `{ suppliers: [{ site, name }], suggested }`. `suggested`: las principales que falta agregar                                  |
+| `POST /libreria/proveedores`                  | `{ name?, site? }`, al menos uno                                                                                             | `{ added, unsure }`. Agregar de nuevo un sitio le cambia el nombre. 409 `FULL`: caben 12                                      |
+| `DELETE /libreria/proveedores/[site]`         |                                                                                                                              | 204. Lo guardado de esa empresa sigue en la librería                                                                          |
+| `POST /libreria/buscar/[id]/leer`             | `{ option }`: posición en `candidates`                                                                                       | `{ candidate }`. Deja permitido ese sitio y lee su página                                                                     |
+| `GET /libreria/buscar/[id]/foto/[n]`          | posición en `candidates`                                                                                                     | la foto de esa opción, si `candidate.photo` no es null                                                                        |
+| `POST /libreria/guardar`                      | `{ search, option, name?, category?, dims? }`                                                                                | `{ product, repeated, missing }`. `missing`: `photo` o `model` que no se pudo bajar; guardar de nuevo lo reintenta            |
+| `PATCH /libreria/[id]`                        | `{ name?, dims?, confirmed?: true }`                                                                                         | `{ product }`. Confirmado ya no se cambia (409)                                                                               |
+| `DELETE /libreria/[id]`                       |                                                                                                                              | 204. Lo que está en un plano no cambia                                                                                        |
+| `GET /libreria/[id]/archivo/foto` o `/modelo` |                                                                                                                              | el archivo                                                                                                                    |
+| `POST /planos/[id]/equipo`                    | `{ product, at: {x, y}, rotation?, view, seen, selected? }`; `at` es el centro, en mm del plano                              | lo mismo que `/cambio`, más `piece` (id de la pieza nueva). 422 `NO_SIZE`: faltan medidas; 422 `TOO_BIG`: más de 5 m por lado |
 
 ## Qué mostrar
 
@@ -32,6 +32,8 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 
 - `suppliers` en una búsqueda dice cómo le fue a cada una: `ok` (con `found` opciones), `nothing` (se buscó y no tiene), `limit`, `failed`. Con `nothing` hay que decirlo: "Unox no tiene abatidores en su sitio".
 - `unsure`: empresa que se nombró y cuyo sitio no se sabe. `options` trae hasta 4 sitios para elegir; al tocar uno se manda `POST /proveedores` con `{ name, site }`. Sin opciones, `why` dice el motivo y se pide la dirección.
+- `full`: empresas que no cupieron en la lista (máximo 12).
+- `internet: "limit"` puede venir con opciones: se usó el tope a media búsqueda y faltó abrir o mirar algo.
 - 409 `NO_SUPPLIERS`: pidió buscar y la lista está vacía. Se muestran las sugeridas.
 - El texto de `decir` puede venir del dictado o del teclado. Se entiende con reglas, sin IA.
 
@@ -49,11 +51,11 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 
 ## Variables del servidor
 
-| Nombre | Para qué | Sin ella |
-|---|---|---|
-| `FIRECRAWL_API_KEY` | buscar en internet | el buscador usa solo Poly Haven y lo dice |
-| `FIRECRAWL_USD_PER_CREDIT` | precio para el registro de costos | 0,006 |
-| `AI_MODEL_LIBRARY` | modelo que mira la foto | `claude-sonnet-5-6` |
-| `ARQUIAGENT_DEMO_FIND=real` | que la demostración busque de verdad | usa tres páginas de mentira |
+| Nombre                      | Para qué                             | Sin ella                                  |
+| --------------------------- | ------------------------------------ | ----------------------------------------- |
+| `FIRECRAWL_API_KEY`         | buscar en internet                   | el buscador usa solo Poly Haven y lo dice |
+| `FIRECRAWL_USD_PER_CREDIT`  | precio para el registro de costos    | 0,006                                     |
+| `AI_MODEL_LIBRARY`          | modelo que mira la foto              | `claude-sonnet-5-6`                       |
+| `ARQUIAGENT_DEMO_FIND=real` | que la demostración busque de verdad | usa tres páginas de mentira               |
 
 El tope es el mismo de la IA (`AI_DAILY_LIMIT_USD`).

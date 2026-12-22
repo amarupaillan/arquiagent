@@ -4,6 +4,7 @@ import type { Member } from "../auth/session";
 import { PlanError } from "../plans/errors";
 import type { Db } from "../plans/store";
 import { type Web, WebError } from "./firecrawl";
+import { plain } from "./kinds";
 import { titleOf } from "./page";
 import { isNever, publicUrl, siteOf } from "./sites";
 import { knownSupplier, nameOfSite, siteIn, SUGGESTED, type Supplier } from "./suppliers";
@@ -87,7 +88,13 @@ export interface Unsure {
 const MAX_SITES = 4;
 
 /** De lo que se dijo a una empresa con su sitio. Adivinar el sitio sería permitir uno ajeno. */
-export async function whichSupplier(text: string, web: Web | null): Promise<Supplier | Unsure> {
+export async function whichSupplier(
+  text: string,
+  web: Web | null,
+  listed: readonly Supplier[] = [],
+): Promise<Supplier | Unsure> {
+  const now = listed.find((item) => plain(item.name) === plain(text));
+  if (now) return now;
   const site = siteIn(text);
   if (site) return { site, name: nameOfSite(site) };
   const known = knownSupplier(text);
