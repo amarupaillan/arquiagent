@@ -273,3 +273,57 @@ describe("defectos", () => {
     expect(seen.bar!.disabled).toBe(false);
   });
 });
+
+describe("la pieza elegida es de lo que se habla", () => {
+  const escalates = () => ({ kind: "escalate", correction_id: null });
+
+  it("aparece citada en el chat y va con lo escrito y con lo hablado", async () => {
+    const calls = server({ ...quiet, orden: () => spoken });
+    await open();
+    expect(seen.chat!.about).toEqual([]);
+    await does(() => seen.canvas!.onPick("v1"));
+    expect(seen.chat!.about).toMatchObject([{ id: "v1", name: "Ventana" }]);
+    expect(textOf(seen.sheet!.footer)).toContain("Ventana");
+    await does(() => seen.talk!.onText("córrela 20 a la derecha"));
+    expect(calls).toMatchObject([{ path: "orden", body: { selected: ["v1"] } }]);
+    expect(seen.chat!.quote(seen.chat!.draft.about)).toMatchObject([{ name: "Ventana" }]);
+  });
+
+  it("también le llega a la IA que lee el plano completo", async () => {
+    const calls = server({ ...quiet, orden: escalates, mensajes: () => ({ ok: true }) });
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() => seen.chat!.onSend("hazla como la del living", null));
+    expect(calls.map(({ path }) => path)).toEqual(["orden", "mensajes"]);
+    expect(calls[1]!.body.about).toEqual(["v1"]);
+  });
+
+  it("al soltarla con la equis, lo que sigue ya no habla de ella", async () => {
+    const calls = server({ ...quiet, orden: () => spoken });
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() => seen.chat!.onForget("v1"));
+    expect(seen.chat!.about).toEqual([]);
+    expect(seen.canvas!.selected).toBeNull();
+    await does(() => seen.talk!.onText("córrela 20 a la derecha"));
+    expect(calls).toMatchObject([{ path: "orden", body: { selected: [] } }]);
+  });
+
+  it("con varias se citan todas, y se puede soltar una", async () => {
+    server(quiet);
+    await open();
+    const [a, b] = Object.keys(doc.equipment);
+    await does(() => seen.ink!.onReading({ kind: "select", ids: [a, b, "v1"] }, []));
+    expect(seen.chat!.about).toHaveLength(3);
+    await does(() => seen.chat!.onForget("v1"));
+    expect(seen.chat!.about.map((item: { id: string }) => item.id)).toEqual([a, b]);
+  });
+
+  it("de una pieza que ya se borró se dice que no está", async () => {
+    server(quiet);
+    await open();
+    expect(seen.chat!.quote(["nada"])).toEqual([
+      { id: "nada", name: "Algo que ya no está", size: "" },
+    ]);
+  });
+});

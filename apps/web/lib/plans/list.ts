@@ -48,7 +48,7 @@ export async function listPlans(db: Db): Promise<PlanCard[]> {
     .select(
       `id, name, created_at,
        revision(id, seq, doc),
-       intent(id, revision_id, transcript, snapshot_path, created_by, created_at),
+       intent(id, revision_id, transcript, snapshot_path, selected_entity_ids, created_by, created_at),
        proposal(id, intent_id, revision_id, status, ops, reading, details, created_at)`,
     )
     .eq("revision.kind", "plan")

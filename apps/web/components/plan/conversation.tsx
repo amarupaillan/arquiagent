@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { answersOnly } from "./answers";
 import { FoldIcon } from "./icons";
 import { metres } from "./plan-view";
+import { type Quoted, QuoteLine } from "./quote";
 
 const SUMMARY =
   "text-ink-soft hover:text-ink -ml-1 flex min-h-12 cursor-pointer list-none items-center gap-1 rounded-lg font-medium [&::-webkit-details-marker]:hidden";
@@ -25,6 +26,7 @@ interface MessageProps {
   last: boolean;
   canDraw: boolean;
   learned: readonly string[];
+  quote: (ids: readonly string[]) => Quoted[];
   onAnswer: (text: string) => void;
   onRemember: (text: string) => Promise<string | null>;
 }
@@ -36,6 +38,7 @@ export function Message({
   last,
   canDraw,
   learned,
+  quote,
   onAnswer,
   onRemember,
 }: MessageProps) {
@@ -45,6 +48,7 @@ export function Message({
         text={message.said}
         photo={message.hasPhoto ? `/api/planos/${planId}/foto/${message.id}` : null}
         asked={asked}
+        quotes={quote(message.about)}
       />
       {message.reply ? (
         <Reply
@@ -65,10 +69,12 @@ export function Said({
   text,
   photo,
   asked,
+  quotes = [],
 }: {
   text: string;
   photo: string | null;
   asked: Questions;
+  quotes?: readonly Quoted[];
 }) {
   const answers = photo ? null : answersOnly(text, asked);
   if (answers) {
@@ -87,6 +93,7 @@ export function Said({
   }
   return (
     <div className="bg-paper-deep ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md px-4 py-3">
+      <QuoteLine quotes={quotes} />
       {photo ? (
         <Image
           src={photo}
@@ -119,7 +126,7 @@ function Reply({
   onRemember,
 }: {
   reply: NonNullable<PlanMessage["reply"]>;
-} & Omit<MessageProps, "planId" | "message" | "asked">) {
+} & Omit<MessageProps, "planId" | "message" | "asked" | "quote">) {
   const { details, outcome } = reply;
   const undone = outcome === "undone";
   // Preguntó antes de dibujar: "0 de 2 medidas calzan" sonaría a error y todavía no hay nada que calce.

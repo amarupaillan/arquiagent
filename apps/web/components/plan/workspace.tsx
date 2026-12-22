@@ -47,6 +47,7 @@ import { describePiece } from "./pieces";
 import { type CanvasPlan, type Placing, PlanCanvas } from "./plan-canvas";
 import { squareMetres } from "./format";
 import { ask, messageForm } from "./request";
+import { quotesOf } from "./quote";
 import { reviewPlan } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
@@ -365,10 +366,14 @@ export function Workspace(props: WorkspaceProps) {
   const about = (): string[] => (held.length > 0 ? held : (doubt?.ids ?? []));
 
   /** La frase la lee la IA completa, con la conversación. */
-  const toReader = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
+  const toReader = async (
+    said: string,
+    photo: PreparedPhoto | null,
+    ids = about(),
+  ): Promise<boolean> => {
     quiet();
     setLooking(null);
-    setDraft({ said, photo: photo?.url ?? null });
+    setDraft({ said, photo: photo?.url ?? null, about: ids });
     const seen = await commands.settled();
     if (seen === null) {
       setDraft(null);
@@ -382,6 +387,7 @@ export function Workspace(props: WorkspaceProps) {
         seen,
         // Con una pregunta abierta, tocar una opción o escribir abajo la responde: no acepta nada.
         answers: openQuestion(plan.messages),
+        about: ids,
       }),
     });
     if (!reply.ok) {
@@ -404,7 +410,7 @@ export function Workspace(props: WorkspaceProps) {
     const asked = doubt?.heard && !doubt.cannot ? `${doubt.heard}. ${doubt.text}` : undefined;
     quiet();
     setLooking(null);
-    setDraft({ said, photo: null });
+    setDraft({ said, photo: null, about: ids });
     const seen = await commands.settled();
     if (seen === null) {
       setDraft(null);
@@ -423,7 +429,7 @@ export function Workspace(props: WorkspaceProps) {
     });
     if (!reply.ok) {
       if (reply.code === "ORDERS_NOT_READY" || reply.code === "UNKNOWN_PIECE") {
-        return toReader(said, null);
+        return toReader(said, null, ids);
       }
       setDraft(null);
       setProblem(reply.message);
@@ -442,7 +448,7 @@ export function Workspace(props: WorkspaceProps) {
         // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
         return space !== "plano" && !aboutPlan(said, ids.length > 0)
           ? notUnderstood(said, space, ids)
-          : toReader(said, null);
+          : toReader(said, null, ids);
       case "control":
         setDraft(null);
         return decide(answer.action === "accept" ? "aceptar" : "deshacer");
@@ -833,7 +839,7 @@ export function Workspace(props: WorkspaceProps) {
     <NoteStrip>
       <span className="text-ink-soft">
         {chosen
-          ? "Elija qué hacer, o dígalo."
+          ? `${quotesOf(shown.doc, [chosen])[0]?.name}: elija qué hacer, o dígalo.`
           : space === "render"
             ? "Arrastre para mirar y junte dos dedos para caminar. Diga qué quiere cambiar."
             : "Toque una pieza para cambiarla, o diga qué quiere."}
@@ -1053,6 +1059,12 @@ export function Workspace(props: WorkspaceProps) {
               focus={writing}
               unsent={unsent}
               learned={learned}
+              about={quotesOf(shown.doc, held)}
+              onForget={(id) => {
+                letGo();
+                setPicked(held.filter((other) => other !== id));
+              }}
+              quote={(ids) => quotesOf(shown.doc, ids)}
               onSend={send}
               onRetry={() => void retry()}
               onRemember={keep}

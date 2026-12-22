@@ -29,6 +29,7 @@ describe("lo que manda la pantalla", () => {
         seen: null,
         plan: null,
         answers: null,
+        about: [],
       },
     });
   });
@@ -50,6 +51,14 @@ describe("lo que manda la pantalla", () => {
       value: { answers },
     });
     expect((await readMessageForm(form({ said: "Derecha", answers: "otra" }))).ok).toBe(false);
+  });
+
+  it("acepta de qué piezas habla, hasta donde un id puede ser", async () => {
+    const data = form({ said: "sácale las patas" });
+    data.append("about", "e1");
+    data.append("about", "e2");
+    expect(await readMessageForm(data)).toMatchObject({ ok: true, value: { about: ["e1", "e2"] } });
+    expect((await readMessageForm(form({ said: "hola", about: "e".repeat(200) }))).ok).toBe(false);
   });
 
   it("acepta solo texto o solo foto, pero no nada", async () => {

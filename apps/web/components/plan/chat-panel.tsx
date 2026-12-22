@@ -8,10 +8,13 @@ import { Button } from "../ui/button";
 import { Composer } from "./composer";
 import { Answer, Message, Said } from "./conversation";
 import type { PreparedPhoto } from "./photo";
+import type { Quoted } from "./quote";
 
 export interface Draft {
   said: string;
   photo: string | null;
+  /** Ids de las piezas de que hablaba. */
+  about?: readonly string[];
   /** El servidor ya la recibió: el próximo mensaje que llegue es este. */
   sent?: boolean;
 }
@@ -41,6 +44,10 @@ interface ChatPanelProps {
   focus: number;
   unsent: { text: string; count: number };
   learned: readonly string[];
+  /** Lo que tiene elegido: de eso habla lo próximo que diga. */
+  about: readonly Quoted[];
+  onForget: (id: string) => void;
+  quote: (ids: readonly string[]) => Quoted[];
   onSend: (said: string, photo: PreparedPhoto | null) => Promise<boolean>;
   onRetry: () => void;
   onRemember: (text: string) => Promise<string | null>;
@@ -68,6 +75,7 @@ export function ChatPanel(props: ChatPanelProps) {
                 last={message === last && draft === null}
                 canDraw={canDraw && !working && !busy}
                 learned={props.learned}
+                quote={props.quote}
                 onAnswer={(text) => void props.onSend(text, null)}
                 onRemember={props.onRemember}
               />
@@ -80,6 +88,7 @@ export function ChatPanel(props: ChatPanelProps) {
               <Said
                 text={draft.said}
                 photo={draft.photo}
+                quotes={props.quote(draft.about ?? [])}
                 asked={last?.reply?.details.questions ?? []}
               />
             </li>
@@ -108,6 +117,8 @@ export function ChatPanel(props: ChatPanelProps) {
           disabled={working || busy}
           focus={props.focus}
           unsent={props.unsent}
+          about={props.about}
+          onForget={props.onForget}
           onSend={props.onSend}
         />
       ) : (

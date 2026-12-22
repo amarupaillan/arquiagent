@@ -46,7 +46,7 @@ const between = (a: Point, b: Point): { u: Point; length: number } => {
 };
 
 /** Más lejos que esto, la manilla ya no parece de la pieza. */
-const FAR_PX = 240;
+const FAR_PX = 130;
 /**
  * Desde `from` hacia `u`, cuánto hay que alejarse para no quedar encima de la pieza: en 3D el alto de la
  * pieza tapa lo que tiene detrás, y quien la quiere tomar tomaría una flecha.
