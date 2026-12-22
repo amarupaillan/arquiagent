@@ -83,7 +83,12 @@ export interface InkReading {
 export interface RecogniseOptions {
   /** Zoom: cuántos px de pantalla mide un milímetro del plano (`pxPerMm` de la matriz del SVG). */
   pxPerMm: number;
+  /** Pausa que separa dos marcas; sin dato, `GROUP_GAP_MS`. */
+  gapMs?: number;
 }
+
+/** Menos que esto es un toque o el lápiz que se apoyó, no una marca. */
+const DOT_PX = 8;
 
 /** Desde aquí se hace sin preguntar. */
 export const SURE = 0.6;
@@ -136,7 +141,8 @@ export function recognise(
     px: options.pxPerMm,
     unknown: { kind: "unknown", nearby: nearbyIds(scene, shapes) },
   };
-  if (shapes.length === 0 || shapes.some((shape) => shape.path.length < 2)) return context.unknown;
+  if (shapes.length === 0) return context.unknown;
+  if (shapes.every((shape) => shape.size < DOT_PX)) return readDot(context);
   return (
     readCross(context) ??
     readTicks(context) ??
@@ -160,7 +166,9 @@ export function readInk(
     strokes: group,
     result: recognise(group, doc, options),
   }));
-  return holdAnnotated(readings, doc, options);
+  // Un punto en lo vacío no es nada: no se le pregunta a nadie por él.
+  const marks = readings.filter((r) => r.result.kind !== "unknown" || isInk(r, options));
+  return holdAnnotated(marks, doc, options);
 }
 
 // ---------- Marcas de varios trazos ----------
@@ -219,9 +227,8 @@ function holdAnnotated(
   ];
 }
 
-/** Un punto suelto (el lápiz que se apoyó) no es una nota. */
 const isInk = (reading: InkReading, options: RecogniseOptions): boolean =>
-  reading.strokes.some((stroke) => shapeOf(stroke, options.pxPerMm).size >= 8);
+  reading.strokes.some((stroke) => shapeOf(stroke, options.pxPerMm).size >= DOT_PX);
 
 function nearbyIds(scene: Scene, shapes: readonly Shape[]): string[] {
   const points = shapes.flatMap((shape) => simplify(shape.path, 4));
@@ -400,6 +407,17 @@ function readLoop(context: Context): Reading | null {
       covered(target, region) >= 0.15,
   );
   return under.length > 0 ? { kind: "select", ids: under.map((target) => target.id) } : null;
+}
+
+/** Tocar una pieza con el lápiz la elige. */
+function readDot(context: Context): Reading {
+  const at = context.shapes.at(-1)?.path[0];
+  if (!at) return context.unknown;
+  const ids = context.scene.targets
+    .filter((target) => ["equipment", "element", "opening"].includes(target.kind))
+    .filter((target) => distanceTo(at, target) < 0)
+    .map((target) => target.id);
+  return ids.length > 0 ? { kind: "select", ids } : context.unknown;
 }
 
 // ---------- Mover y girar ----------

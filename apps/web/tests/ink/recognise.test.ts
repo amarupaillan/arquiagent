@@ -313,6 +313,16 @@ describe("readInk", () => {
       pointer: "pen",
       points: [{ x: Number.NaN, y: 0, p: 0, t: 0 }],
     };
-    expect(readInk([broken], kitchen, at100)[0]?.result.kind).toBe("unknown");
+    expect(recognise([broken], kitchen, at100).kind).toBe("unknown");
+    expect(readInk([broken], kitchen, at100)).toEqual([]);
+  });
+
+  it("selects the piece the pencil taps, and ignores a tap on nothing", () => {
+    const tap = (x: number, y: number): Stroke => line(p(x, y), p(x + 10, y + 10));
+    expect(readInk([tap(2500, 300)], kitchen, at100)[0]?.result).toEqual({
+      kind: "select",
+      ids: ["e1"],
+    });
+    expect(readInk([tap(2000, 2600)], kitchen, at100)).toEqual([]);
   });
 });
