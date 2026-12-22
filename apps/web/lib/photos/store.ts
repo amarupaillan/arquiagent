@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { readPlan } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
-import type { SceneDoc } from "@arquiagent/scene-core";
+import { SceneDoc } from "@arquiagent/scene-core";
 
 import { PhotoFacts, type SavedPhoto } from "./types.ts";
 
@@ -19,6 +20,23 @@ export interface PhotoStore {
   list(place: PhotoPlace): Promise<SavedPhoto[]>;
   /** null: no existe. */
   image(place: PhotoPlace, id: string): Promise<Uint8Array | null>;
+  /** Las últimas de varios planos, juntas, y cuántas hay guardadas de cada uno. */
+  recent(orgId: string, planIds: readonly string[], max: number): Promise<RecentPhotos>;
+  /** Una foto con el plano y la maqueta de los que salió. null: no existe. */
+  open(place: PhotoPlace, id: string): Promise<OpenPhoto | null>;
+}
+
+export interface RecentPhotos {
+  photos: Array<{ planId: string; photo: SavedPhoto }>;
+  /** Solo los planos que tienen alguna. */
+  counts: Map<string, number>;
+}
+
+export interface OpenPhoto {
+  photo: SavedPhoto;
+  /** null: está guardado, pero esta versión de la app no lo entiende. */
+  plan: Doc | null;
+  scene: SceneDoc | null;
 }
 
 /** Los dos salen de la sesión y de la base, nunca de lo que mande la pantalla. */
@@ -83,18 +101,45 @@ export function createPhotoStore(root: string, now: () => Date = () => new Date(
     },
     async list(place) {
       const folder = folderOf(place);
+      const read = await Promise.all((await ids(folder)).map((id) => factsIn(folder, id)));
+      return read.filter((photo) => photo !== null);
+    },
+    async recent(orgId, planIds, max) {
+      const found = await Promise.all(
+        planIds.map(async (planId) => ({ planId, ids: await ids(folderOf({ orgId, planId })) })),
+      );
+      // El nombre parte con la fecha: ordena sin abrir las fotos que no se van a mostrar.
+      const latest = found
+        .flatMap(({ planId, ids: mine }) => mine.map((id) => ({ planId, id })))
+        .sort((a, b) => (a.id < b.id ? 1 : -1))
+        .slice(0, max);
       const read = await Promise.all(
-        (await ids(folder)).map(async (id) => {
-          try {
-            const facts = JSON.parse(await readFile(join(folder, id, "datos.json"), "utf8"));
-            const { at } = facts as { at: string };
-            return { ...PhotoFacts.parse(facts), id, at };
-          } catch {
-            return null;
-          }
+        latest.map(async ({ planId, id }) => {
+          const photo = await factsIn(folderOf({ orgId, planId }), id);
+          return photo && { planId, photo };
         }),
       );
-      return read.filter((photo) => photo !== null);
+      return {
+        photos: read.filter((item) => item !== null),
+        counts: new Map(
+          found.filter((item) => item.ids.length > 0).map((item) => [item.planId, item.ids.length]),
+        ),
+      };
+    },
+    async open(place, id) {
+      if (!PHOTO_ID.test(id)) return null;
+      const folder = folderOf(place);
+      const photo = await factsIn(folder, id);
+      if (!photo) return null;
+      const [plan, scene] = await Promise.all([
+        jsonIn(folder, id, "plano.json").then(readPlan),
+        jsonIn(folder, id, "maqueta.json").then((raw) => SceneDoc.safeParse(raw)),
+      ]);
+      return {
+        photo,
+        plan: plan.ok ? (plan.plan as Doc) : null,
+        scene: scene.success ? scene.data : null,
+      };
     },
     async image(place, id) {
       if (!PHOTO_ID.test(id)) return null;
@@ -105,6 +150,21 @@ export function createPhotoStore(root: string, now: () => Date = () => new Date(
       }
     },
   };
+}
+
+/** null: no está, o no es JSON. */
+async function jsonIn(folder: string, id: string, file: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(join(folder, id, file), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+async function factsIn(folder: string, id: string): Promise<SavedPhoto | null> {
+  const raw = await jsonIn(folder, id, "datos.json");
+  const facts = PhotoFacts.safeParse(raw);
+  return facts.success ? { ...facts.data, id, at: (raw as { at: string }).at } : null;
 }
 
 export class PhotosFull extends Error {}

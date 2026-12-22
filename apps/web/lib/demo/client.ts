@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AppDatabase } from "../supabase/database.ts";
+import { demoLevanta } from "./levanta.ts";
 import {
   DEMO_USER,
   type DemoRow,
@@ -44,6 +45,7 @@ export function demoClient(): SupabaseClient<AppDatabase> {
       signOut: async () => ({ error: null }),
     },
     storage: { from: (bucket: string) => bucketOf(store, bucket) },
+    schema: () => demoLevanta(store),
   };
   return client as unknown as SupabaseClient<AppDatabase>;
 }
