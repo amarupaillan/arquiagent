@@ -773,7 +773,7 @@ export function Workspace(props: WorkspaceProps) {
   );
 
   return (
-    <main className="flex h-[var(--app-height,100dvh)] flex-col overflow-hidden">
+    <main className="flex h-[var(--app-height,100dvh)] flex-col overflow-x-hidden overflow-y-auto">
       <DeskHeader
         name={plan.name}
         meta={meta}
@@ -795,7 +795,9 @@ export function Workspace(props: WorkspaceProps) {
           : null}
       </DeskHeader>
 
-      <div className="flex min-h-0 flex-1 max-lg:flex-col">
+      {/* Con la letra muy grande no cabe todo: el plano conserva su alto y la página baja. Con el
+          teclado abierto, no: ahí importa ver lo que escribe. */}
+      <div className="flex min-h-0 flex-1 max-lg:min-h-[420px] max-lg:flex-col max-lg:has-[textarea:focus]:min-h-0">
         <Sheet
           drawn={now !== null}
           photo={looking === null ? photoUrl : null}
