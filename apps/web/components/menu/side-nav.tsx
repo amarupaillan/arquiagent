@@ -37,16 +37,27 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
   const opener = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
 
+  // Abierto, el menú es lo único que se puede usar: el resto queda inerte hasta cerrarlo.
   useEffect(() => {
     if (!open) return;
+    const close = () => setOpen(false);
+    const button = opener.current;
+    const page = document.querySelector("main");
+    page?.setAttribute("inert", "");
     panel.current?.querySelector<HTMLElement>("a, button")?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      opener.current?.focus();
+      if (event.key === "Escape") close();
     };
+    // Al girar el teléfono el menú ya cabe al lado: no tiene que quedar encima.
+    const wide = window.matchMedia("(min-width: 40rem)");
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    wide.addEventListener("change", close);
+    return () => {
+      page?.removeAttribute("inert");
+      document.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", close);
+      button?.focus();
+    };
   }, [open]);
 
   const item = (href: string, icon: MenuIconName, text: string, active: boolean) => (
@@ -65,7 +76,7 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
 
   return (
     <>
-      <div className="flex items-center gap-1 px-2 pt-2 sm:hidden">
+      <div inert={open} className="flex items-center gap-1 px-2 pt-2 sm:hidden">
         <button
           ref={opener}
           type="button"
@@ -106,10 +117,7 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
             <button
               type="button"
               aria-label="Cerrar el menú"
-              onClick={() => {
-                setOpen(false);
-                opener.current?.focus();
-              }}
+              onClick={() => setOpen(false)}
               className="hover:bg-ink/5 grid size-11 place-items-center rounded-lg sm:hidden"
             >
               <MenuIcon name="close" />

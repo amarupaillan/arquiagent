@@ -19,7 +19,20 @@
   --doubt-soft: #fdf2dc;
   --font-barlow: var(--font-geist);
   --font-barlow-condensed: var(--font-geist);
-  --shadow-card: 0 0 0 0.5px rgb(18 22 30 / 0.1), 0 1px 3px rgb(18 22 30 / 0.06);
+
+  /* En globals.css estos se calculan en :root: hay que repetirlos para que tomen los de aquí. */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card-foreground: var(--ink);
+  --primary: var(--ink);
+  --muted: var(--paper-deep);
+  --muted-foreground: var(--ink-soft);
+  --accent: var(--paper-deep);
+  --accent-foreground: var(--ink);
+  --destructive: var(--redline);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--ink);
 
   position: relative;
   isolation: isolate;

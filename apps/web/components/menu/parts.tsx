@@ -51,16 +51,14 @@ export function LinkButton({
 export function Panel({
   title,
   action = null,
-  className = "",
   children,
 }: {
   title: string;
   action?: ReactNode;
-  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className={`bg-sheet shadow-card min-w-0 overflow-hidden rounded-xl ${className}`}>
+    <section className="bg-sheet shadow-card min-w-0 overflow-hidden rounded-xl">
       <div className="flex min-h-12 items-center justify-between gap-3 pr-1.5 pl-3.5">
         <h2 className="text-[0.9375rem] font-semibold tracking-tight">{title}</h2>
         {action}

@@ -23,13 +23,44 @@ export default async function HomePage() {
   const canDraw = CAN_DRAW.includes(member.role);
   const { recent, toDecide, said } = homeOf(plans);
   const now = new Date();
+  // En el iPad vertical va antes que los planos; en horizontal, en la columna derecha. Se escribe en los
+  // dos lugares y se muestra uno, para que el teclado y el lector sigan el mismo orden que se ve.
+  const decide = (
+    <Panel title="Por decidir">
+      {toDecide.length === 0 ? (
+        <p className="text-ink-soft px-3.5 pb-4">No hay nada esperando.</p>
+      ) : (
+        <ul>
+          {toDecide.map((plan) => (
+            <li key={plan.id} className="border-line/70 border-t">
+              <Link
+                href={`/planos/${plan.id}`}
+                className="hover:bg-paper flex items-center gap-3 px-3.5 py-2.5"
+              >
+                <span className="bg-pencil-soft text-pencil grid size-8 shrink-0 place-items-center rounded-lg">
+                  <MenuIcon name="eye" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2">{plan.name}</span>
+                  <span className="text-ink-soft block text-[0.8125rem]">
+                    {canDraw ? "Propuesta por revisar" : "Propuesta sin revisar"}
+                  </span>
+                </span>
+                <MenuIcon name="chevron" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
   return (
     <>
       <PageHead title={greeting(now)} text={longDay(now)} />
       <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
-        <div className="grid min-w-0 gap-3.5 max-lg:contents">
+        <div className="grid min-w-0 gap-3.5">
           {canDraw ? (
-            <section className="menu-hero max-lg:order-1 rounded-[14px] p-5">
+            <section className="menu-hero rounded-[14px] p-5">
               <h2 className="text-[1.0625rem] font-semibold tracking-tight">Empezar un plano</h2>
               <p className="mt-1 mb-4 max-w-prose text-white/85">
                 Con la foto de un croquis, o contándome qué es. Le propongo el plano con sus medidas
@@ -40,7 +71,8 @@ export default async function HomePage() {
               </LinkButton>
             </section>
           ) : null}
-          <section className="max-lg:order-3">
+          <div className="lg:hidden">{decide}</div>
+          <section>
             <div className="flex min-h-11 items-center justify-between">
               <h2 className="text-[0.9375rem] font-semibold tracking-tight">Planos en curso</h2>
               {plans.length > 0 ? <MoreLink href="/planos">Ver todos</MoreLink> : null}
@@ -63,7 +95,7 @@ export default async function HomePage() {
             )}
           </section>
           {said.length > 0 ? (
-            <Panel title="Lo último que pidió" className="max-lg:order-4">
+            <Panel title="Lo último que pidió">
               <ul>
                 {said.map((plan) => (
                   <li key={plan.id} className="border-line/70 border-t">
@@ -83,37 +115,10 @@ export default async function HomePage() {
             </Panel>
           ) : null}
         </div>
-        <div className="grid min-w-0 gap-3.5 max-lg:contents">
-          <Panel title="Por decidir" className="max-lg:order-2">
-            {toDecide.length === 0 ? (
-              <p className="text-ink-soft px-3.5 pb-4">No hay nada esperando.</p>
-            ) : (
-              <ul>
-                {toDecide.map((plan) => (
-                  <li key={plan.id} className="border-line/70 border-t">
-                    <Link
-                      href={`/planos/${plan.id}`}
-                      className="hover:bg-paper flex items-center gap-3 px-3.5 py-2.5"
-                    >
-                      <span className="bg-pencil-soft text-pencil grid size-8 shrink-0 place-items-center rounded-lg">
-                        <MenuIcon name="eye" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2">{plan.name}</span>
-                        <span className="text-ink-soft block text-[0.8125rem]">
-                          {canDraw ? "Propuesta por revisar" : "Propuesta sin revisar"}
-                        </span>
-                      </span>
-                      <MenuIcon name="chevron" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
+        <div className="grid min-w-0 gap-3.5">
+          <div className="max-lg:hidden">{decide}</div>
           <Panel
             title="Lo que aprendí de usted"
-            className="max-lg:order-5"
             action={<MoreLink href="/aprendido">Ver todo</MoreLink>}
           >
             {notes.length === 0 ? (
