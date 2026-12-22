@@ -113,6 +113,20 @@ function commandArb(doc: Doc): fc.Arbitrary<Command> {
     { weight: 4, arbitrary: moveArb(ids) },
     { weight: 4, arbitrary: snapArb(pieces, walls) },
     {
+      weight: 4,
+      arbitrary: fc
+        .record({
+          id,
+          at: fc.record({
+            x: fc.integer({ min: -500, max: 6000 }),
+            y: fc.integer({ min: -500, max: 5000 }),
+          }),
+          rotation: maybe(fc.constantFrom(0, 30, 90, -90, 180)),
+          magnet: maybe(fc.constant(false)),
+        })
+        .map((fields) => command({ verb: "move_to", ...fields })),
+    },
+    {
       weight: 2,
       arbitrary: fc
         .record({ id, with_id: id, axis: maybe(fc.constantFrom("center", "x", "y")) })

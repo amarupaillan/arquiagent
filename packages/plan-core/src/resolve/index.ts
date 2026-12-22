@@ -11,6 +11,7 @@ import { setCeiling } from "./ceilings.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { remove, replace, setEdge, setState } from "./edit.ts";
 import { moveBy } from "./move.ts";
+import { moveTo } from "./move-to.ts";
 import { resize } from "./resize.ts";
 import { snapTo } from "./snap.ts";
 import { option, Stop, stop } from "./stop.ts";
@@ -65,6 +66,8 @@ function draftOf(context: Ask, command: Command): Draft {
   switch (command.verb) {
     case "move_by":
       return moveBy(context, command);
+    case "move_to":
+      return moveTo(context, command);
     case "snap_to":
       return snapTo(context, command);
     case "set_edge":

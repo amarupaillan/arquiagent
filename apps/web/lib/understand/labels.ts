@@ -12,6 +12,8 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
   switch (command.verb) {
     case "move_by":
       return `Correr ${name(command.id)} ${humanMm(command.mm)} ${TOWARD[command.direction]}`;
+    case "move_to":
+      return `Mover ${name(command.id)} al lugar donde se soltó`;
     case "snap_to": {
       const place: Name = (id) => facing(id, command.id, doc, view) ?? name(id);
       const where =

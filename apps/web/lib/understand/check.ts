@@ -55,6 +55,7 @@ interface Problem {
 const MOVABLE: readonly PieceType[] = ["wall", "opening", "equipment", "soffit", "element"];
 const ALLOWED: Readonly<Record<Exclude<Command["verb"], "raw">, readonly PieceType[]>> = {
   move_by: MOVABLE,
+  move_to: MOVABLE,
   snap_to: MOVABLE,
   set_edge: ["soffit"],
   align: MOVABLE,

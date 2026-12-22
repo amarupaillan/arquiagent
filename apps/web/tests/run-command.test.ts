@@ -47,6 +47,18 @@ describe("juntar ajustes seguidos", () => {
     });
     expect(coalesce([width(1200), width(1300)])).toEqual([width(1300)]);
   });
+  it("de varios arrastres vale el último, y no se juntan con los de otra pieza", () => {
+    const drag = (x: number, id = "e1"): Command => ({
+      verb: "move_to",
+      id,
+      at: { x, y: 500 },
+      rotation: 0,
+    });
+    expect(coalesce([drag(1000), drag(2000), drag(1500)])).toEqual([drag(1500)]);
+    expect(coalesce([drag(1000), drag(2000, "e2")])).toEqual([drag(1000), drag(2000, "e2")]);
+    expect(continues([drag(1000)], drag(2000))).toBe(true);
+    expect(continues([drag(1000)], move("right", 10))).toBe(false);
+  });
   it("sabe si una orden sigue ajustando lo mismo", () => {
     expect(continues([move("right", 10)], move("up", 10))).toBe(true);
     expect(continues([move("right", 10)], move("up", 10, "e2"))).toBe(false);

@@ -20,6 +20,7 @@ export function saidFor(command: Command, doc: Doc): string {
   const name = (id: string): string => describePiece(doc, id)?.name ?? "Pieza";
   switch (command.verb) {
     case "move_by":
+    case "move_to":
     case "snap_to":
     case "align":
       return `Mover: ${name(command.id)}`;

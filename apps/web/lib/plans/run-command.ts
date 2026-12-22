@@ -64,14 +64,17 @@ function drawnText(command: Command): string | null {
   }
 }
 
-type Nudge = Extract<Command, { verb: "move_by" | "rotate" | "resize" }>;
+type Nudge = Extract<Command, { verb: "move_by" | "move_to" | "rotate" | "resize" }>;
 
 /**
- * Ajustes que se repiten sobre lo mismo hasta que queda bien: correr de a poco, girar o volver a
- * escribir la misma medida.
+ * Ajustes que se repiten sobre lo mismo hasta que queda bien: correr de a poco, arrastrar, girar o
+ * volver a escribir la misma medida.
  */
 const isNudge = (command: Command): command is Nudge =>
-  command.verb === "move_by" || command.verb === "rotate" || command.verb === "resize";
+  command.verb === "move_by" ||
+  command.verb === "move_to" ||
+  command.verb === "rotate" ||
+  command.verb === "resize";
 
 const sameKind = (a: Nudge, b: Nudge): boolean =>
   a.id === b.id &&
@@ -93,7 +96,7 @@ const sideways = (direction: keyof typeof OPPOSITE): boolean =>
 
 /**
  * Junta ajustes seguidos de la misma pieza en el menor número de órdenes: diez toques de 1 cm son una
- * orden de 10 cm, e ir y volver no es ninguna.
+ * orden de 10 cm, ir y volver no es ninguna, y de varios arrastres vale el último.
  */
 export function coalesce(commands: readonly Command[]): Command[] {
   const out: Command[] = [];
