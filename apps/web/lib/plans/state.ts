@@ -40,6 +40,8 @@ export interface IntentRow {
   revision_id: string;
   transcript: string | null;
   snapshot_path: string | null;
+  /** Lo que tenía elegido al decirlo. */
+  selected_entity_ids: string[];
   created_by: string | null;
   created_at: string;
 }
@@ -158,6 +160,10 @@ const CHANGING = [
   "notes",
 ] as const;
 
+/** De esas piezas, las que están en el plano. */
+export const standingIds = (doc: Doc, ids: readonly string[]): string[] =>
+  ids.filter((id) => CHANGING.some((key) => Object.hasOwn(doc[key], id)));
+
 /** Ids de lo que cambió o es nuevo entre dos versiones: en la pantalla van en azul. */
 export function changedIds(before: Doc, after: Doc): string[] {
   const ids: string[] = [];
@@ -227,6 +233,8 @@ export interface PlanMessage {
   id: string;
   said: string;
   hasPhoto: boolean;
+  /** Ids de las piezas de que hablaba. Con un botón va vacío: el texto ya la nombra. */
+  about: string[];
   at: string;
   reply: {
     /** Id de la propuesta: va en `answers` cuando el mensaje siguiente la responde. */
@@ -258,16 +266,18 @@ export function toMessages(
   });
   return shown.map((intent) => {
     const proposal = byIntent.get(intent.id);
+    const details = readDetails(proposal?.details);
     return {
       id: intent.id,
       said: intent.transcript ?? "",
       hasPhoto: intent.snapshot_path !== null,
+      about: details.order?.source === "button" ? [] : intent.selected_entity_ids,
       at: intent.created_at,
       reply: proposal
         ? {
             id: proposal.id,
             understood: proposal.reading ?? "",
-            details: readDetails(proposal.details),
+            details,
             outcome: outcomeOf(proposal, context),
           }
         : null,

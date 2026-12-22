@@ -54,6 +54,7 @@ function blockedMessage(doc: Doc, warning: ValidationWarning): string {
   switch (warning.code) {
     case "EQUIPMENT_WALL_CLASH":
       return `No se puede: ${first} chocaría con un muro.`;
+    case "EQUIPMENT_ELEMENT_CLASH":
     case "EQUIPMENT_OVERLAP":
       return `No se puede: ${first} chocaría con ${second}.`;
     case "EQUIPMENT_ABOVE_CEILING":

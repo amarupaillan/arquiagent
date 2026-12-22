@@ -5,9 +5,11 @@ import { AppBar, HomeLink } from "../app-bar";
 import { Button } from "../ui/button";
 import { BackIcon, PanelIcon } from "./icons";
 
-export type Space = "plano" | "maqueta";
+export type Space = "plano" | "maqueta" | "render";
 
-/** Cabecera de la mesa: de qué plano se trata, plano o maqueta, y los archivos. */
+const NAMES: Record<Space, string> = { plano: "Plano", maqueta: "Maqueta", render: "Render" };
+
+/** Cabecera de la mesa: de qué plano se trata, cómo se mira, y los archivos. */
 export function DeskHeader({
   name,
   meta,
@@ -41,26 +43,24 @@ export function DeskHeader({
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <div
           role="group"
-          aria-label="Plano o maqueta"
+          aria-label="Plano, maqueta o render"
           className="bg-paper-deep flex rounded-lg p-0.5 max-sm:hidden"
         >
-          {(["plano", "maqueta"] as const).map((item) => (
+          {(["plano", "maqueta", "render"] as const).map((item) => (
             <button
               key={item}
               type="button"
               aria-pressed={space === item}
-              disabled={item === "maqueta" && onSpace === null}
+              disabled={item !== "plano" && onSpace === null}
               title={
-                item === "maqueta" && onSpace === null
-                  ? "La maqueta en 3D todavía no está lista"
-                  : undefined
+                item !== "plano" && onSpace === null ? "Primero hay que tener el plano" : undefined
               }
               onClick={() => onSpace?.(item)}
               className={`min-h-12 rounded-md px-3 text-base font-medium disabled:opacity-60 lg:px-4 ${
                 space === item ? "bg-sheet text-ink shadow-card" : "text-ink-soft"
               }`}
             >
-              {item === "plano" ? "Plano" : "Maqueta"}
+              {NAMES[item]}
             </button>
           ))}
         </div>

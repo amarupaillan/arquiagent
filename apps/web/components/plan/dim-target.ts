@@ -11,6 +11,8 @@ export interface DimEdit {
   /** Pieza que se va a mover o a cambiar de medida. */
   id: string;
   label: string;
+  /** Título de la tarjeta, si no es una medida de la pieza. */
+  title?: string;
   current: number;
   command: (mm: number) => Command;
 }

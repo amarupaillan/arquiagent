@@ -10,11 +10,13 @@ Escritas el 2026-12-22, durante el trabajo en las ramas `redesign-ui` y `orq-3d-
 | P4 | Borrar algo que ya existe en el local lo marca "para demoler" en vez de quitarlo | Nueva | Así funciona con muros y piezas marcadas como existentes | Se borra del plano, y se pierde en la obra |
 | P5 | Seguir hablando da por buena la propuesta en pantalla, salvo que la frase responda una pregunta de la IA | Precisa D53 | Así funciona | Habría que tocar "Está bien" cada vez |
 | P6 | "Deshacer" llega hasta la primera versión dibujada, no hasta la hoja en blanco | Precisa D53 y AC-5 | Así funciona. La hoja en blanco sigue en el historial | Un toque de más deja el plano vacío |
-| P7 | Sumar `three` 0.187.0 a la app, para la maqueta | Dependencia nueva | En la demostración se lee de otra carpeta; la app no la instala | La maqueta no se puede publicar |
+| P7 | Sumar `three` 0.188.0, `three-mesh-bvh` 0.10.1, `three-gpu-pathtracer` 0.0.31 y `oidn-webgpu` 0.7.1, para la maqueta y el render | Dependencias nuevas | Instaladas en la rama `maqueta-y-render`, con permiso del dueño para esa rama | La maqueta y el render no se pueden publicar |
 | P8 | Guardar las terminaciones elegidas en una revisión propia, atada a la revisión del plano | Nueva | Se guardan solo en ese navegador | Se pierden al cambiar de equipo |
 | P9 | Tabla `correction` en la base (`correction-table.sql`) | Nueva | Las correcciones quedan en archivos del Mac | Sirve con un solo computador |
 | P10 | Retirar las pantallas antiguas `/proyectos` y `/admin` | D50 las dejó en pausa | Siguen accesibles por dirección | Hay que mantenerlas, y su exportador saca el DXF espejado (R-4) |
 | P11 | Una segunda mirada a los números de cada foto nueva, con Sonnet 5.6 (`AI_MODEL_SKETCH_CHECK`) | Agrega una llamada a D55 | Encendida. En 36 fotos malas inventadas descubrió los 4 errores callados, con 2 preguntas de más; en 12 limpias hizo 1 de más. Cuesta USD 0,015 por croquis y no agrega espera | Se apaga dejando la variable vacía, y un número suelto mal leído vuelve a pasar callado |
+| P12 | Las fotos del proyecto se hacen en el navegador, sin Blender ni GPU arrendada | Deja D45 y los lotes de `RENDER_GPU.md` para después | Así funciona en `maqueta-y-render`: unos 50 segundos por foto en el Mac, sin costo | Hay que montar Modal para tener una foto |
+| P13 | Cada foto se guarda en una carpeta de este computador, con su plano y su maqueta | Nueva | En `ARQUIAGENT_DATA_DIR/fotos/`, hasta 200 por plano. No entran en el respaldo de la base | Se guardan solo descargándolas |
 
 ## Antes de publicar esta rama
 

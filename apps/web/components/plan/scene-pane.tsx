@@ -6,24 +6,40 @@ import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } fro
 
 import { cardSpot, type ScreenRect } from "./card-spot";
 import type { Point } from "./geometry";
+import type { Mover } from "./move/use-mover";
 import type { Placing } from "./plan-canvas";
 
 /** Lo que la mesa le puede pedir a la maqueta. */
 export interface SceneHandle {
   /** Desde dónde se está mirando: de eso depende "a la derecha". null: todavía no abre. */
   view: () => View | null;
-  /** true: la frase era de la maqueta (una terminación) y ya se atendió. No cambia el plano. */
-  say: (said: string) => boolean;
+  /**
+   * Lo que contesta, si la frase era de la maqueta (una terminación) y ya se atendió: no cambia el
+   * plano. null: no era de ella.
+   */
+  say: (said: string) => string | null;
+  /** true: lo último fue una terminación y ya la sacó. false: lo que hay que deshacer es del plano. */
+  undo: () => boolean;
 }
 
 /** Lo que la mesa le pasa a la maqueta. */
 export interface ScenePlace {
   planId: string;
+  /** La maqueta para trabajar, o el render: el mismo modelo, como va a quedar. */
+  mode: "maqueta" | "render";
+  /** Versión guardada que se está viendo. null: todavía no hay ninguna. */
+  revision: string | null;
+  /** Pidieron una foto en la conversación. Quien la saca contesta, y no se repite al volver. */
+  photoAsked: boolean;
+  onPhotoAnswer: (answer: string) => void;
+  onRender: () => void;
   /** El plano guardado. */
   plan: Doc;
   /** El plano como quedaría, si hay una propuesta por aceptar. */
   proposal: Doc | null;
   selected: string | null;
+  /** Para tomar las piezas con la mano. */
+  mover: Mover;
   /** `seen`: dónde se ve la pieza dentro de la maqueta, en píxeles. Sin él, manda el dedo. */
   onPick: PickInScene;
   handle: RefObject<SceneHandle | null>;

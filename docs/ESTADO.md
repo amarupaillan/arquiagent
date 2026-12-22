@@ -22,3 +22,4 @@ Nada de esto está en la app que se usa. Lo que hay que decidir está en `docs/p
 - **`redesign-ui`:** el rediseño aprobado por el dueño el 2026-12-22: menú lateral, inicio (`/inicio`) y lista de planos listos; falta el editor. Además, la mesa nueva. Se corrige tocando, hablando, escribiendo o con el lápiz; la app pregunta de a una cosa, guarda qué entendió mal y muestra el historial.
 - **`orq-3d-render`:** la maqueta que sale del plano, con terminaciones y foto fija.
 - **`integracion-2d-3d`:** las dos juntas, para probarlas en este computador con planos de ejemplo.
+- **`maqueta-y-render`:** sale de la anterior. El chat atiende según el modo, la maqueta agrega y corre muros, y hay un modo Render con fotos. Encargo en `docs/partes/chat-por-modo-y-render.md`.

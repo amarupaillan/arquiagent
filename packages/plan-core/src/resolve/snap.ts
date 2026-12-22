@@ -95,7 +95,7 @@ function askHow({ doc }: Ask, command: Snap, body: Body): void {
 // ---------- Orientación ----------
 
 /** Giro que deja una pieza con su espalda plana contra una cara, sin contar el ángulo pedido. */
-function flatTurn(doc: Doc, body: Body, normal: Point, asked: number): number {
+export function flatTurn(doc: Doc, body: Body, normal: Point, asked: number): number {
   if (body.kind === "equipment") {
     // Con rotación 0 el frente mira hacia +y: el frente queda hacia donde apunta la normal.
     const facing = (Math.atan2(-normal.x, normal.y) * 180) / Math.PI;
@@ -127,13 +127,13 @@ function tiltOf(body: Body, asked: number): number {
   return Math.abs(angle) % 90 === 0 && asked === 0 ? 0 : angle;
 }
 
-const attachOf = (to: Attach["to"], gap: number, angle: number): Attach => {
+export const attachOf = (to: Attach["to"], gap: number, angle: number): Attach => {
   const turn = normalDeg(angle);
   return { to, gap, ...(turn === 0 ? {} : { angle: turn }) };
 };
 
 /** Solo equipos y cenefas guardan en qué se apoyan; se omite si no cambia. */
-function newAttach(body: Body, attach: Attach): Attach | undefined {
+export function newAttach(body: Body, attach: Attach): Attach | undefined {
   if (body.kind === "element") return undefined;
   return JSON.stringify(sorted(body.attach)) === JSON.stringify(sorted(attach))
     ? undefined

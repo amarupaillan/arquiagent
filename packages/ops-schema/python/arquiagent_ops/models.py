@@ -156,6 +156,15 @@ class MovedFrom(BaseModel):
     rotation: Annotated[float, Field(ge=-360.0, le=360.0)]
 
 
+class Build(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    stand: Literal["wall", "base"] | None = None
+    shelf: bool | None = None
+    splashback: bool | None = None
+
+
 class Size(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -275,6 +284,7 @@ class EquipmentPatch(BaseModel):
     state: WallKind | None = None
     moved_from: MovedFrom | None = None
     attach: Attach | None = None
+    build: Build | None = None
 
 
 class OpeningMoveOp(BaseModel):
@@ -568,6 +578,7 @@ class EquipmentPlaceOp(BaseModel):
     state: WallKind | None = None
     moved_from: MovedFrom | None = None
     attach: Attach | None = None
+    build: Build | None = None
 
 
 class RefWallEnd(BaseModel):

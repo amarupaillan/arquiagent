@@ -88,6 +88,7 @@ export const EquipmentPatch = nonEmpty(
     state: clearable(Equipment.shape.state),
     moved_from: clearable(Equipment.shape.moved_from),
     attach: clearable(Equipment.shape.attach),
+    build: clearable(Equipment.shape.build),
   }),
 );
 
@@ -222,6 +223,7 @@ export const EquipmentPlaceOp = z.strictObject({
   state: Equipment.shape.state,
   moved_from: Equipment.shape.moved_from,
   attach: Equipment.shape.attach,
+  build: Equipment.shape.build,
 });
 
 export const EquipmentSetOp = z.strictObject({

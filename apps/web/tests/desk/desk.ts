@@ -1,9 +1,9 @@
 import type { Doc } from "@arquiagent/plan-core";
-import { act, createElement, type ReactElement, type ReactNode } from "react";
+import { act, type ComponentProps, createElement, type ReactElement, type ReactNode } from "react";
 import { vi } from "vitest";
 
 import type { PlanMessage } from "../../lib/plans/state.ts";
-import type { WorkspacePlan } from "../../components/plan/workspace.tsx";
+import type { Workspace, WorkspacePlan } from "../../components/plan/workspace.tsx";
 import { fakeDom } from "./fake-dom.ts";
 
 type Props = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -24,6 +24,7 @@ export const replied = (id: string, said: string): PlanMessage => ({
   id: `m-${id}`,
   said,
   hasPhoto: false,
+  about: [],
   at: "2026-12-22T12:00:00Z",
   reply: {
     id,
@@ -67,7 +68,13 @@ export function server(routes: Record<string, Handler>): Array<{ path: string; b
   const calls: Array<{ path: string; body: Props }> = [];
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const name = path.split("?")[0]?.split("/").at(-1) ?? "";
-    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Props) : {};
+    const sent = init?.body;
+    const body: Props =
+      typeof sent === "string"
+        ? (JSON.parse(sent) as Props)
+        : sent instanceof FormData
+          ? { ...Object.fromEntries(sent), about: sent.getAll("about") }
+          : {};
     if (name !== "estado" && name !== "versiones") calls.push({ path: name, body });
     const handler = routes[name];
     if (!handler)
@@ -81,7 +88,10 @@ export const refused = (code: string, message: string): Response =>
   Response.json({ error: { code, message } }, { status: 409 });
 
 /** Monta la mesa de verdad. `show` hace llegar otro plano del servidor. */
-export async function mount(plan: WorkspacePlan) {
+export async function mount(
+  plan: WorkspacePlan,
+  scene?: ComponentProps<typeof Workspace>["scene"],
+) {
   for (const name of Object.keys(seen)) delete seen[name];
   const container = fakeDom();
   const { createRoot } = await import("react-dom/client");
@@ -96,12 +106,17 @@ export async function mount(plan: WorkspacePlan) {
           lesson: null,
           canDraw: true,
           remember: async () => null,
+          ...(scene ? { scene } : {}),
         }),
       );
     });
   await show(plan);
   return { show, close: () => act(async () => root.unmount()) };
 }
+
+/** Aprieta una tecla. */
+export const press = (key: string): void =>
+  (window as unknown as { press: (key: string) => void }).press(key);
 
 /** Hace algo en la pantalla y espera a que todo lo que se pueda resolver se resuelva. */
 export const does = (what: () => unknown): Promise<void> =>

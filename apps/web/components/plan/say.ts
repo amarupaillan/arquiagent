@@ -15,11 +15,18 @@ const MEASURES = {
   head: "la altura hasta arriba",
 } as const;
 
+const PARTS = {
+  legs: "las patas",
+  shelf: "la repisa de abajo",
+  splashback: "el respaldo",
+} as const;
+
 /** Lo que la persona hizo con un botón, como queda en la conversación. */
 export function saidFor(command: Command, doc: Doc): string {
   const name = (id: string): string => describePiece(doc, id)?.name ?? "Pieza";
   switch (command.verb) {
     case "move_by":
+    case "move_to":
     case "snap_to":
     case "align":
       return `Mover: ${name(command.id)}`;
@@ -31,10 +38,14 @@ export function saidFor(command: Command, doc: Doc): string {
       return `Borrar: ${name(command.id)}`;
     case "set_state":
       return `${name(command.id)}: ${STATE_NAMES[command.state].toLowerCase()}`;
+    case "set_part":
+      return `${name(command.id)}: ${command.on ? "poner" : "sacar"} ${PARTS[command.part]}`;
     case "replace":
       return `Cambiar ${name(command.id)} por ${command.label}`;
     case "set_ceiling":
       return `Cielo a ${metres(command.h)} m`;
+    case "add_wall":
+      return "Agregar un muro";
     case "raw":
       return drawn(command.ops[0]);
     default:

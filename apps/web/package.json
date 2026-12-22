@@ -18,6 +18,8 @@
     "@arquiagent/ops-schema": "workspace:*",
     "@arquiagent/plan-contract": "workspace:*",
     "@arquiagent/plan-core": "workspace:*",
+    "@arquiagent/scene-core": "workspace:*",
+    "@arquiagent/scene-view": "workspace:*",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
     "class-variance-authority": "0.7.1",
@@ -29,6 +31,7 @@
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
     "tailwind-merge": "3.7.3",
+    "three": "0.188.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -37,6 +40,7 @@
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.5",

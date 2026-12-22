@@ -10,6 +10,8 @@
  * Con `ordenes.json` y `ordenes-habladas.json` se ajusta. `ordenes-nuevas.json` y
  * `ordenes-reserva.json` no se usan para ajustar: `--quiet` guarda el resultado sin mostrarlo.
  * `ordenes-reclamos.json` trae frases que no son una orden clara: ahí nada se puede mover solo.
+ * `ordenes-objetos.json` son piezas nuevas descritas con palabras, y otras formas de cambiarlas o
+ * sacarlas: con ellas se eligió el modelo de cada pedido.
  * `--model-only` se salta las reglas, para comparar modelos con todas las frases. Son frases
  * sintéticas: no reemplazan al arquitecto.
  */
@@ -24,13 +26,21 @@ import {
   estimateUsd,
   type ObjectRequest,
 } from "@arquiagent/ai-adapter";
-import type { Equipment, Opening } from "@arquiagent/ops-schema";
+import type { Equipment, Op, Opening } from "@arquiagent/ops-schema";
 import { type Command, readPlan } from "@arquiagent/plan-contract";
 import kitchenL from "@arquiagent/plan-contract/fixtures/cocina-en-l.json" with { type: "json" };
 import kitchen from "@arquiagent/plan-contract/fixtures/cocina-simple.json" with { type: "json" };
 import dining from "@arquiagent/plan-contract/fixtures/comedor-boveda.json" with { type: "json" };
-import { canonicalJson } from "@arquiagent/plan-core";
+import {
+  canonicalJson,
+  classifyEquipment,
+  interiorRooms,
+  pointInPolygon,
+} from "@arquiagent/plan-core";
 
+import { type AddInput, addPieces, type NewPiece, type Said } from "../lib/library/add.ts";
+import { GENERIC } from "../lib/library/kinds.ts";
+import { asksProduct, sayProduct } from "../lib/library/say.ts";
 import { interpretCommand, type Spent } from "../lib/understand/interpret.ts";
 import { loadSkills, pickSkills } from "../lib/understand/knowledge.ts";
 import { piecesOf } from "../lib/understand/pieces.ts";
@@ -45,6 +55,7 @@ import {
 import type { PlanDoc, Selected, View } from "../lib/understand/types.ts";
 import spoken from "./ordenes-habladas.json" with { type: "json" };
 import fresh from "./ordenes-nuevas.json" with { type: "json" };
+import objects from "./ordenes-objetos.json" with { type: "json" };
 import complaints from "./ordenes-reclamos.json" with { type: "json" };
 import reserved from "./ordenes-reserva.json" with { type: "json" };
 import tuned from "./ordenes.json" with { type: "json" };
@@ -56,7 +67,21 @@ const SETS = {
   habladas: spoken,
   reserva: reserved,
   reclamos: complaints,
+  objetos: objects,
 };
+
+/** Una pieza que tiene que aparecer. Solo se mira lo que está puesto aquí. */
+interface Added {
+  /** Formas aceptables. Sin esto, da lo mismo. */
+  kinds?: string[];
+  w?: number;
+  d?: number;
+  wall?: string;
+  /** Junto a esta pieza, o encima. */
+  by?: string;
+  /** Dentro de este recinto. */
+  room?: string;
+}
 
 interface Case {
   /** Sin nombre: `cocina-en-l`. */
@@ -64,7 +89,13 @@ interface Case {
   said: string;
   selected: string[];
   /** `ask`: hay que preguntar. `escalate`: pasar al lector grande. `no_change`: cualquiera de las dos. */
-  expect: { commands: Command[] } | { control: string } | "ask" | "escalate" | "no_change";
+  expect:
+    | { commands: Command[] }
+    | { adds: Added[] }
+    | { control: string }
+    | "ask"
+    | "escalate"
+    | "no_change";
   /** Otras respuestas igual de buenas. */
   also?: Command[][];
   /** Con `ask`: órdenes que tienen que estar entre las opciones. */
@@ -119,11 +150,45 @@ const flat = (command: Command): Command =>
 const same = (a: readonly Command[], b: readonly Command[]): boolean =>
   canonicalJson(a.map(flat)) === canonicalJson(b.map(flat));
 
-function judge({ expect, also = [], offers = [] }: Case, got: Answer): Verdict {
+/** Están todas las piezas pedidas, en su lugar, y ninguna de más. */
+function hasAll(adds: readonly Added[], ops: readonly Op[], doc: PlanDoc): boolean {
+  const left = ops.filter((op) => op.op === "equipment.place");
+  const rooms = interiorRooms(doc);
+  for (const want of adds) {
+    const at = left.findIndex((op) => {
+      const size = op.footprint ?? { w: 0, d: 0 };
+      const other = want.by === undefined ? undefined : doc.equipment[want.by];
+      const anchor = want.room === undefined ? undefined : doc.spaces[want.room]?.anchor;
+      const room = anchor && rooms.find(({ polygon }) => pointInPolygon(anchor, polygon));
+      const far = other
+        ? Math.hypot(op.position.x - other.position.x, op.position.y - other.position.y)
+        : 0;
+      return (
+        (!want.kinds || want.kinds.includes(classifyEquipment(op))) &&
+        (want.w === undefined || want.w === size.w) &&
+        (want.d === undefined || want.d === size.d) &&
+        (want.wall === undefined ||
+          (op.attach?.to.kind === "wall" && op.attach.to.wall_id === want.wall)) &&
+        // Con varias en fila, la segunda queda un ancho más allá.
+        (!other || far <= (other.footprint.w + size.w) / 2 + size.w * (adds.length - 1) + 300) &&
+        (!room || pointInPolygon(op.position, room.polygon))
+      );
+    });
+    if (at < 0) return false;
+    left.splice(at, 1);
+  }
+  return left.length === 0;
+}
+
+function judge({ expect, also = [], offers = [] }: Case, got: Answer, doc: PlanDoc): Verdict {
   if (typeof expect === "object" && "control" in expect) {
     return got.kind === "control" && got.action === expect.control ? "right" : "wrong";
   }
   if (got.kind === "control") return "wrong";
+  if (typeof expect === "object" && "adds" in expect) {
+    if (got.kind !== "ops") return "safe";
+    return hasAll(expect.adds, got.ops, doc) ? "right" : "wrong";
+  }
   if (typeof expect === "object") {
     // Bien entendida, aunque el cálculo tenga que preguntar un detalle o avisar que no cabe.
     const good = [expect.commands, ...also];
@@ -158,13 +223,19 @@ async function modelOnly(
 ): Promise<Understood> {
   const { spent, ...answer } = await interpretCommand(
     { ...input, ...(await deps.background()) },
-    { ai, model, knowledge: (await deps.background()).knowledge },
+    { ai, model, knowledge: (await deps.background()).knowledge, add: deps.add },
   );
   if (answer.kind === "question") return { level: "interpret", commands: [], ...answer, spent };
+  if (answer.kind === "cannot") return { level: "interpret", commands: [], ...answer, spent };
   if (answer.kind === "escalate") return { level: "escalate", ...answer, spent };
   const commands = answer.kind === "command" ? [answer.command] : answer.commands;
   return { ...carryOut(commands, "interpret", input, deps), spent };
 }
+
+const answerOf = (said: Said, doc: PlanDoc): Answer =>
+  said.kind === "commands"
+    ? carryOut(said.commands, "quick", { doc, view }, { resolve: planResolver, apply: planApplier })
+    : { level: "quick", commands: [], ...said };
 
 async function run(item: Case, n: number): Promise<Row> {
   const doc = load(item.plan ?? "cocina-en-l");
@@ -183,9 +254,28 @@ async function run(item: Case, n: number): Promise<Row> {
     ),
   });
   const input = { said: item.said, selected, doc, view, awaiting: null };
+  let next = 0;
+  const adding: AddInput = {
+    doc,
+    view,
+    selected: item.selected,
+    space: item.selected.find((id) => doc.spaces[id]),
+    products: GENERIC,
+    newId: () => `nueva-${(next += 1)}`,
+  };
+  // Como en la ruta: primero la librería sin IA.
+  const known =
+    asksProduct(item.said) && !values["model-only"]
+      ? sayProduct({ ...adding, said: item.said })
+      : null;
+  if (known) {
+    const got = answerOf(known, doc);
+    return { n, case: item, level: "quick", verdict: judge(item, got, doc), got, spent: null };
+  }
   const { spent, ...got } = await (values["model-only"] ? modelOnly : understand)(input, {
     resolve: planResolver,
     apply: planApplier,
+    add: async (pieces: readonly NewPiece[]) => addPieces(adding, pieces),
     ai: { ai, model },
     taught: async () => null,
     background,
@@ -194,7 +284,7 @@ async function run(item: Case, n: number): Promise<Row> {
   if (got.kind === "escalate" && got.reason === "ai_unavailable") {
     return { n, case: item, level: "interpret", verdict: "skipped", got, spent };
   }
-  return { n, case: item, level: got.level, verdict: judge(item, got), got, spent };
+  return { n, case: item, level: got.level, verdict: judge(item, got, doc), got, spent };
 }
 
 const only = values.only?.split(",").map(Number);

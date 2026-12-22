@@ -47,6 +47,18 @@ describe("juntar ajustes seguidos", () => {
     });
     expect(coalesce([width(1200), width(1300)])).toEqual([width(1300)]);
   });
+  it("de varios arrastres vale el último, y no se juntan con los de otra pieza", () => {
+    const drag = (x: number, id = "e1"): Command => ({
+      verb: "move_to",
+      id,
+      at: { x, y: 500 },
+      rotation: 0,
+    });
+    expect(coalesce([drag(1000), drag(2000), drag(1500)])).toEqual([drag(1500)]);
+    expect(coalesce([drag(1000), drag(2000, "e2")])).toEqual([drag(1000), drag(2000, "e2")]);
+    expect(continues([drag(1000)], drag(2000))).toBe(true);
+    expect(continues([drag(1000)], move("right", 10))).toBe(false);
+  });
   it("sabe si una orden sigue ajustando lo mismo", () => {
     expect(continues([move("right", 10)], move("up", 10))).toBe(true);
     expect(continues([move("right", 10)], move("up", 10, "e2"))).toBe(false);
@@ -99,6 +111,11 @@ describe("calcular una orden", () => {
       return ran.kind === "ops" ? ran.said : null;
     };
     expect(said({ op: "equipment.place", label: "Horno" })).toBe("Agregué: horno.");
+    const box = { op: "equipment.place", footprint: { w: 1500, d: 700 } };
+    expect(said({ ...box, label: "Mesón" })).toBe("Agregué: mesón (1,50 × 0,70 m).");
+    expect(said({ ...box, label: "Tandoor" })).toBe(
+      "Agregué: tandoor (1,50 × 0,70 m, dibujado como una caja).",
+    );
     expect(said({ op: "wall.add" })).toBe("Agregué el muro.");
     expect(said({ op: "opening.add" })).toBe("Agregué el vano.");
     expect(said({ op: "wall.delete" })).toBe("Hice el cambio.");

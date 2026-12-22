@@ -71,6 +71,7 @@ const ownWords = (said: string): string[] =>
 const DIRECTION = { left: "la izquierda", right: "la derecha", up: "arriba", down: "abajo" };
 const VERB: Readonly<Record<Command["verb"], string>> = {
   move_by: "correr la pieza",
+  move_to: "mover la pieza",
   snap_to: "dejar la pieza pegada",
   set_edge: "cambiar el canto",
   align: "alinear la pieza",
@@ -79,8 +80,10 @@ const VERB: Readonly<Record<Command["verb"], string>> = {
   distribute: "repartir las piezas",
   delete: "borrar la pieza",
   set_state: "cambiar el estado de la pieza",
+  set_part: "sacar o poner una parte",
   replace: "cambiar el equipo por otro",
   set_ceiling: "cambiar la altura del cielo",
+  add_wall: "agregar un muro",
   raw: "",
 };
 const DIMENSION = {

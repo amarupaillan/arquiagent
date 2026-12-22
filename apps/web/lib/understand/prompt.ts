@@ -4,12 +4,13 @@ import { mentioned, nearestPoint, type Piece, piecesOf, screenSide } from "./pie
 import { type LengthUnit, plain, type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
 import { changeOf, currentSize, saidDimensions } from "./check.ts";
 import { type Range, typicalSize } from "./sizes.ts";
+import { wallsOf } from "./rooms.ts";
 import { taughtUnit } from "./taught.ts";
 import { wallOn } from "./which.ts";
 import type { Selected } from "./types.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMMAND_PROMPT_VERSION = "orden-4";
+export const COMMAND_PROMPT_VERSION = "orden-7";
 
 /** Texto fijo: va siempre primero e igual, para que se pueda reutilizar de una llamada a otra. */
 export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chileno, que corrige un plano de cocina industrial, en una orden exacta. Otro programa calcula las coordenadas y mueve la pieza: tú solo eliges el verbo, la pieza y la referencia.
@@ -23,8 +24,16 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 - set_edge: canto de una cenefa. chamfer es cortado a 45, round redondeado, square recto. mm solo si dijo cuánto.
 - distribute: repartir varias piezas a la misma distancia.
 - delete: borrar del plano. set_state: demolish si dice botar o demoler algo que ya está; new si es por construir; existing si ya está.
+- set_part: sacarle (on false) o ponerle (on true) una parte a un equipo. legs, las patas; shelf, la repisa de abajo; splashback, el respaldo contra el muro. "Sácale las patas" es esto, nunca delete. hold solo si dice cómo queda sin patas: wall, en voladizo o afirmado al muro; base, cerrado hasta el piso.
 - replace: cambiar un equipo por otro. label es el nombre del equipo nuevo.
 - set_ceiling: altura del cielo de un recinto (space_id), o de todo el plano sin space_id. to solo si es inclinado.
+- add_wall: agregar un muro nuevo dentro de un recinto; llega solo de muro a muro. at dice por dónde: beside, paralelo a otro muro (wall_id) a una distancia (gap); middle, por la mitad ("que divida la cocina en dos"); here si dice "acá" y marcó un lugar. run es el sentido como se ve: across de lado a lado u horizontal, away hacia el fondo o vertical; con beside no hace falta. length solo si dijo un largo; thickness solo si dijo un espesor.
+
+# Agregar
+Un equipo o mueble que todavía no está va en add, con commands vacío y question null: "falta un lavafondos", "ponme dos mesones al lado de la cocina" son dos en add. what es como lo llama él, en singular y sin medidas, pero con sus platos, tazas o puertas ("cocina 4 platos"). kind es la forma más parecida; unknown si ninguna se parece. width, depth y height solo si dijo esa medida: "de 1,50 por 70" es width y depth; "de 40" a secas es width.
+place: wall, contra un muro que nombró; beside, al lado de un equipo, con side solo si dijo cuál lado; over, encima de un equipo; here si dice "acá" y marcó un lugar; middle, al medio; unsaid si no dijo dónde. No elijas tú el lugar ni preguntes: con unsaid, el programa le ofrece lugares. space_id solo si nombró el recinto ("en la bodega"): ahí el muro es uno de los de ese recinto, en "Recintos".
+"Al lado de la cocina" y "sobre la cocina" son el equipo; "en la cocina", el recinto.
+"Pon la campana al lado de la cocina", si la campana ya está, es moverla. Un muro nuevo es add_wall.
 
 # Reglas
 - Una frase puede traer varias órdenes: devuélvelas en commands, en el orden en que las dijo.
@@ -48,6 +57,7 @@ Lo que respondas se le muestra dibujado en azul y él lo acepta o lo deshace. Si
 
 # Preguntar
 Responde con question, y commands vacío, solo cuando:
+- pide un muro y no dice por dónde va, o dice al medio y no en qué sentido;
 - no dice cuánto ("un poco", "más allá") o no dice hacia qué lado;
 - no se sabe cuál pieza: dice "la puerta" y hay dos sin seleccionar, o no hay ninguna seleccionada;
 - dice "al muro" sin decir cuál, o habla de un cielo sin decir de qué recinto;
@@ -57,7 +67,7 @@ text es una pregunta corta, de usted, sin id ni palabras técnicas. options: sie
 No preguntes lo que ya dijo. Si pide dejar algo en la esquina con un ángulo, es snap_to con corner y angle: no preguntes cómo queda, el programa lo pregunta.
 
 # Cuando no calza
-Pon el motivo en beyond, con commands vacío y question null, si pide algo que estos verbos no hacen: agregar una pieza, un muro o una puerta, cambiar hacia dónde abre una puerta, rehacer una parte, o si solo pregunta o comenta algo.
+Pon el motivo en beyond, con commands vacío y question null, si pide algo que estos verbos no hacen: agregar una puerta, una ventana o un paso, cambiar hacia dónde abre una puerta, rehacer una parte, o si solo pregunta o comenta algo.
 
 confidence: de 0 a 1, qué tan seguro estás de que eso es lo que quiso decir.
 
@@ -206,7 +216,11 @@ function describeSurroundings({ doc, selected, view, hit, said }: CommandPromptI
       )
       .join("\n")}`,
   ];
-  const rooms = Object.values(doc.spaces).map((space) => ({ id: space.id, nombre: space.name }));
+  const rooms = Object.values(doc.spaces).map((space) => ({
+    id: space.id,
+    nombre: space.name,
+    muros: wallsOf(doc, space.id, view).map((wall) => ({ id: wall.id, lado: SIDE[wall.side] })),
+  }));
   if (rooms.length > 0) lines.push(`Recintos: ${JSON.stringify(rooms)}`);
   return lines.join("\n");
 }
@@ -241,6 +255,7 @@ function facts(doc: PlanDoc, piece: Piece): Record<string, unknown> {
       add("fondo", size("depth"));
       add("alto", size("height"));
       add("estado", doc.equipment[piece.id]?.state);
+      add("hecho", doc.equipment[piece.id]?.build);
       break;
     case "soffit":
       add("baja", size("drop"));

@@ -1,6 +1,8 @@
 import type { Command, Direction, PlanDoc, View } from "@arquiagent/plan-contract";
 import { LIMITS } from "@arquiagent/ops-schema";
 
+import { asksWall } from "./new-wall.ts";
+import { namesPart, partProblem } from "./parts.ts";
 import {
   type Clause,
   describes,
@@ -54,6 +56,7 @@ interface Problem {
 const MOVABLE: readonly PieceType[] = ["wall", "opening", "equipment", "soffit", "element"];
 const ALLOWED: Readonly<Record<Exclude<Command["verb"], "raw">, readonly PieceType[]>> = {
   move_by: MOVABLE,
+  move_to: MOVABLE,
   snap_to: MOVABLE,
   set_edge: ["soffit"],
   align: MOVABLE,
@@ -62,8 +65,10 @@ const ALLOWED: Readonly<Record<Exclude<Command["verb"], "raw">, readonly PieceTy
   distribute: ["opening", "equipment", "element"],
   delete: [...MOVABLE, "ceiling", "space", "note"],
   set_state: [...MOVABLE, "ceiling"],
+  set_part: ["equipment"],
   replace: ["equipment"],
   set_ceiling: ["space"],
+  add_wall: [],
 };
 
 export const LIMIT: Partial<Record<PieceType, Partial<Record<Dimension, Range>>>> = {
@@ -182,6 +187,7 @@ function inspect(command: Command, said: Clause, context: Context): Problem[] {
   if (impossible.length > 0) return impossible;
 
   const clause = answered(said, context.question);
+  if (command.verb === "set_part") return partProblems(command, clause, context);
   const either = context.open ? null : wideOrMoved(acted, clause, context);
   if (either) return [either];
   return [
@@ -232,6 +238,7 @@ function answered(said: Clause, question: Clause | null): Clause {
 export function actedOn(command: Command): string[] {
   switch (command.verb) {
     case "raw":
+    case "add_wall":
       return [];
     case "distribute":
       return command.ids;
@@ -247,6 +254,11 @@ export function idsOf(command: Command): string[] {
   const ids = [...actedOn(command)];
   if (command.verb === "align") ids.push(command.with_id);
   if (command.verb === "distribute" && command.along) ids.push(command.along);
+  if (command.verb === "add_wall") {
+    const { at } = command;
+    if (at.kind === "beside") ids.push(at.wall_id);
+    if (at.kind !== "point" && at.space_id) ids.push(at.space_id);
+  }
   if (command.verb === "snap_to") {
     const { target } = command;
     if (target.kind === "wall") ids.push(target.wall_id);
@@ -298,6 +310,9 @@ function verbProblems(command: Command, clause: Clause): Problem[] {
   }
   const goes =
     command.verb === "delete" || (command.verb === "set_state" && command.state === "demolish");
+  if (goes && namesPart(text)) {
+    return [{ text: "Habló de una parte de la pieza, no de la pieza entera: es set_part." }];
+  }
   if (goes && PARTLY.test(text)) {
     return [{ text: "No pidió sacarla entera: pregunta si es correrla, achicarla o borrarla." }];
   }
@@ -324,6 +339,8 @@ function verbProblems(command: Command, clause: Clause): Problem[] {
         : no("repartir nada");
     case "set_ceiling":
       return /\bcielos?\b|\btechos?\b|\balturas?\b/.test(text) ? [] : no("cambiar un cielo");
+    case "add_wall":
+      return asksWall(text) ? [] : no("agregar un muro");
     case "move_by":
     case "snap_to": {
       const other =
@@ -343,6 +360,21 @@ function verbProblems(command: Command, clause: Clause): Problem[] {
 }
 
 // ---------- Qué pieza ----------
+
+/** "Sácale las patas al mesón": las patas no son una pieza del plano, el mesón sí. */
+function partProblems(
+  command: Extract<Command, { verb: "set_part" }>,
+  clause: Clause,
+  context: Context,
+): Problem[] {
+  const wrong = partProblem(command, clause.text);
+  if (wrong) return [{ text: wrong }];
+  const mentions = clause.mentions
+    .filter((item) => item.candidates.some((piece) => piece.type === "equipment"))
+    // "Las patas al mesón" es del mesón, no hacia el mesón.
+    .map((item): Mention => ({ ...item, role: "object" }));
+  return actedProblems(command, command.id, { ...clause, mentions }, context);
+}
 
 function actedProblems(command: Command, id: string, clause: Clause, context: Context): Problem[] {
   const piece = context.byId.get(id) as Piece;
@@ -525,6 +557,10 @@ function sense(command: Command, { byId }: Context): string[] {
           ]
         : [];
     }
+    case "add_wall":
+      return command.at.kind === "beside" && typeOf(command.at.wall_id) !== "wall"
+        ? [`"${command.at.wall_id}" no es un muro.`]
+        : [];
     case "set_ceiling": {
       const { min, max } = LIMITS.ceilingHeightMm;
       const heights = [command.h, ...(command.to ? [command.to.h] : [])];
@@ -617,6 +653,33 @@ function evidence(command: Command, clause: Clause, context: Context): Problem[]
             context,
           )
         : [];
+    case "add_wall": {
+      const { at, length: long, thickness } = command;
+      // "Un muro" es el nuevo: no dice desde cuál se mide.
+      const others = { ...clause, mentions: clause.mentions.filter((item) => !item.any) };
+      return [
+        ...(long === undefined ? [] : length(long, (mm) => ({ ...command, length: mm }))),
+        ...(thickness === undefined
+          ? []
+          : length(
+              thickness,
+              (mm) => ({ ...command, thickness: mm }),
+              typicalSize("wall", "thickness"),
+            )),
+        ...(at.kind === "beside"
+          ? [
+              ...length(at.gap, (gap) => ({ ...command, at: { ...at, gap } })),
+              ...referenceProblems(
+                command,
+                at.wall_id,
+                (wall_id) => ({ ...command, at: { ...at, wall_id } }),
+                others,
+                context,
+              ),
+            ]
+          : []),
+      ];
+    }
     case "set_edge":
       return command.mm === undefined ? [] : length(command.mm, (mm) => ({ ...command, mm }));
     case "rotate":

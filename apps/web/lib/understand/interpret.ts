@@ -1,7 +1,9 @@
 import { AiError, type ObjectRequest, type ObjectResponse } from "@arquiagent/ai-adapter";
 import type { Command, CommandOption, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 
+import type { NewPiece, Said } from "../library/add.ts";
 import { DailyLimitError } from "../costs/shared.ts";
+import { checkAdds } from "./adding.ts";
 import { type CheckInput, fitsAsOption, judge } from "./check.ts";
 import { draftOf } from "./draft.ts";
 import { labelOf } from "./labels.ts";
@@ -32,6 +34,8 @@ export interface InterpretDeps {
   model: string;
   /** Textos de `knowledge/` que tocan a este pedido. */
   knowledge?: readonly string[];
+  /** Pone piezas nuevas en el plano. Sin esto, agregar es del lector grande. */
+  add?: ((pieces: readonly NewPiece[]) => Promise<Said | null>) | undefined;
   clock?: () => number;
 }
 
@@ -46,6 +50,8 @@ export type Interpretation =
   | { kind: "command"; command: Command; confidence: number }
   | { kind: "commands"; commands: Command[]; confidence: number }
   | { kind: "question"; text: string; options: CommandOption[] }
+  /** Se entendió, pero no cabe o no se puede. */
+  | { kind: "cannot"; message: string }
   | { kind: "escalate"; reason: EscalateReason };
 
 /** Lo que costó entender, para el registro de correcciones. */
@@ -115,7 +121,7 @@ export async function interpretCommand(
       continue;
     }
 
-    const read = readReply(output, input);
+    const read = await readReply(output, input, deps.add);
     if (read.ok) return finish(read.value);
     reason = read.reason;
     bare = read.bare ?? bare;
@@ -134,7 +140,11 @@ type Read =
       bare?: Interpretation;
     };
 
-function readReply(output: unknown, input: InterpretInput): Read {
+async function readReply(
+  output: unknown,
+  input: InterpretInput,
+  add: InterpretDeps["add"],
+): Promise<Read> {
   const invalid = (problems: string[]): Read => ({ ok: false, reason: "invalid", problems });
   const parsed = ReplySchema.safeParse(output);
   if (!parsed.success) {
@@ -144,6 +154,23 @@ function readReply(output: unknown, input: InterpretInput): Read {
   const reply = parsed.data;
   if (reply.beyond !== null) {
     return { ok: true, value: { kind: "escalate", reason: "beyond" } };
+  }
+  if (reply.add && reply.add.length > 0) {
+    if (reply.commands.length > 0 || reply.question !== null) {
+      // Agregar y además cambiar otra cosa: el lector grande lo hace de una vez.
+      return { ok: true, value: { kind: "escalate", reason: "beyond" } };
+    }
+    if (!add) return { ok: true, value: { kind: "escalate", reason: "beyond" } };
+    const checked = checkAdds(reply.add, input);
+    if (!checked.ok) return invalid(checked.problems);
+    if (reply.confidence < MIN_CONFIDENCE) return unsure();
+    const answer = await add(checked.pieces);
+    if (answer === null) return { ok: true, value: { kind: "escalate", reason: "beyond" } };
+    if (answer.kind !== "commands") return { ok: true, value: answer };
+    return {
+      ok: true,
+      value: { kind: "commands", commands: answer.commands, confidence: reply.confidence },
+    };
   }
   if (reply.question !== null) {
     return reply.commands.length > 0
@@ -167,15 +194,7 @@ function readReply(output: unknown, input: InterpretInput): Read {
   const { problems, ask } = judge(commands, checkInput(input));
   if (ask) return { ok: true, value: questionOf(ask.text, ask.commands, input) };
   if (problems.length > 0) return invalid(problems);
-  if (reply.confidence < MIN_CONFIDENCE) {
-    return {
-      ok: false,
-      reason: "low_confidence",
-      problems: [
-        "Dijiste que no estás seguro. Si hay más de una forma de entenderlo, pregunta; si no, responde lo que entiendes.",
-      ],
-    };
-  }
+  if (reply.confidence < MIN_CONFIDENCE) return unsure();
   return {
     ok: true,
     value:
@@ -184,6 +203,14 @@ function readReply(output: unknown, input: InterpretInput): Read {
         : { kind: "commands", commands, confidence: reply.confidence },
   };
 }
+
+const unsure = (): Read => ({
+  ok: false,
+  reason: "low_confidence",
+  problems: [
+    "Dijiste que no estás seguro. Si hay más de una forma de entenderlo, pregunta; si no, responde lo que entiendes.",
+  ],
+});
 
 const checkInput = (input: InterpretInput): CheckInput => ({
   doc: input.doc,

@@ -1,9 +1,16 @@
-import { readPlan } from "@arquiagent/plan-contract";
+import { randomUUID } from "node:crypto";
+
+import { type Hit, type PlanDoc, readPlan } from "@arquiagent/plan-contract";
 
 import type { Member } from "../../../../../lib/auth/session";
 import { corrections } from "../../../../../lib/corrections/store";
 import { DailyLimitError } from "../../../../../lib/costs/shared";
 import { jsonError } from "../../../../../lib/http";
+import { type AddInput, addPieces } from "../../../../../lib/library/add";
+import { GENERIC } from "../../../../../lib/library/kinds";
+import { asksProduct, sayProduct } from "../../../../../lib/library/say";
+import { listProducts } from "../../../../../lib/library/store";
+import type { Product } from "../../../../../lib/library/types";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
 import { once } from "../../../../../lib/plans/once";
 import { proposeCommand } from "../../../../../lib/plans/commands";
@@ -12,6 +19,7 @@ import { stillCurrent } from "../../../../../lib/plans/state";
 import { type Db, learnedNotes, loadPlan } from "../../../../../lib/plans/store";
 import { commandAi } from "../../../../../lib/understand/ai";
 import { alone } from "../../../../../lib/understand/alone";
+import { standingIn } from "../../../../../lib/understand/new-wall";
 import { OrderBody, takeOrder } from "../../../../../lib/understand/order";
 import { planApplier, planResolver } from "../../../../../lib/understand/resolver";
 
@@ -49,6 +57,32 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
   }
 
   const questions = plan.messages.at(-1)?.reply?.details.questions.length ?? 0;
+  const adding = async (): Promise<AddInput> => ({
+    doc: read.plan,
+    view: order.view,
+    hit: pointOf(order, read.plan),
+    selected: order.selected,
+    // El recinto elegido, o aquel donde está parado en la maqueta.
+    space:
+      order.selected.find((item) => read.plan.spaces[item]) ??
+      standingIn(read.plan, order.view)?.space,
+    products: await productsOf(db, member),
+    newId: () => `e-${randomUUID().slice(0, 8)}`,
+  });
+  // "Pon un horno Unox acá": lo que está en la librería se pone sin IA. null: que siga la frase.
+  const product =
+    questions > 0 || order.asked || !asksProduct(order.said)
+      ? null
+      : sayProduct({ ...(await adding()), said: order.said });
+  if (product && product.kind !== "commands") {
+    return Response.json({ ...product, correction_id: null });
+  }
+  if (product) {
+    const { said, seen, view, selected } = order;
+    const { commands } = product;
+    const input = { commands, view, said, seen, selected, source: "phrase" } as const;
+    return Response.json({ ...(await proposeCommand(db, member, id, input)), correction_id: null });
+  }
   try {
     const result = await takeOrder(
       order,
@@ -64,6 +98,7 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
       {
         resolve: planResolver,
         apply: planApplier,
+        add: async (pieces) => addPieces(await adding(), pieces),
         ai: commandAi({ orgId: member.orgId, projectId: id }),
         corrections: corrections(),
         lessons: () => learnedNotes(db, member.orgId),
@@ -90,3 +125,17 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
     throw error;
   }
 }
+
+/** El punto que tocó. Si tocó la pieza elegida, eso dice de cuál habla y no dónde poner otra. */
+function pointOf({ hit, view, selected }: OrderBody, doc: PlanDoc): Hit | undefined {
+  const at = hit ?? (view.kind === "scene" ? view.hit : undefined);
+  return at && doc.equipment[at.entity_id] && selected.includes(at.entity_id) ? undefined : at;
+}
+
+/** Sin librería todavía quedan las piezas genéricas: hablarle al plano no depende de ella. */
+const productsOf = (db: Db, member: Member): Promise<readonly Product[]> =>
+  listProducts(db, member).catch((error: unknown) => {
+    const name = error instanceof Error ? error.name : "desconocido";
+    console.error(JSON.stringify({ event: "library_unavailable", name }));
+    return GENERIC;
+  });

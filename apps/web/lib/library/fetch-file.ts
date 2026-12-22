@@ -1,0 +1,160 @@
+import { lookup } from "node:dns";
+import { get } from "node:https";
+import { BlockList, isIPv4, type LookupFunction } from "node:net";
+
+import { publicUrl } from "./sites.ts";
+
+/** Redes que no son internet: el propio servidor, su red local, la nube donde corre. */
+const PRIVATE = new BlockList();
+for (const [net, bits] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
+  ["192.88.99.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["224.0.0.0", 3],
+] as const) {
+  PRIVATE.addSubnet(net, bits, "ipv4");
+}
+/** En IPv6 solo se acepta lo asignado a internet, y dentro de eso no los túneles hacia IPv4. */
+const PUBLIC6 = new BlockList();
+PUBLIC6.addSubnet("2000::", 3, "ipv6");
+const TUNNEL6 = new BlockList();
+TUNNEL6.addSubnet("2001::", 32, "ipv6");
+TUNNEL6.addSubnet("2001:db8::", 32, "ipv6");
+TUNNEL6.addSubnet("2002::", 16, "ipv6");
+
+export const isPublicIp = (address: string): boolean =>
+  isIPv4(address)
+    ? !PRIVATE.check(address, "ipv4")
+    : PUBLIC6.check(address, "ipv6") && !TUNNEL6.check(address, "ipv6");
+
+/**
+ * Resuelve el nombre y se niega si apunta a una red privada. Es la misma resolución que usa la
+ * conexión, así que el nombre no puede cambiar de dirección entre la revisión y la descarga.
+ */
+const publicLookup: LookupFunction = (hostname, options, callback) => {
+  lookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error, "", 0);
+    const [first] = addresses;
+    if (!first || !addresses.every((item) => isPublicIp(item.address))) {
+      return callback(new Error("dirección no pública"), "", 0);
+    }
+    if (options.all) callback(null, addresses);
+    else callback(null, first.address, first.family);
+  });
+};
+
+export interface Opened {
+  status: number;
+  location: string | undefined;
+  body: AsyncIterable<Uint8Array> & { destroy(): unknown };
+}
+export type Open = (url: URL, signal: AbortSignal) => Promise<Opened>;
+
+/** Poly Haven pide que cada programa diga quién es. Un nombre genérico: no se manda nada nuestro. */
+export const USER_AGENT = "interior-design-library/1.0";
+
+const openHttps: Open = (url, signal) =>
+  new Promise((resolve, reject) => {
+    const headers = { accept: "*/*", "accept-encoding": "identity", "user-agent": USER_AGENT };
+    get(url, { lookup: publicLookup, headers, signal }, (response) => {
+      response.on("error", () => undefined);
+      resolve({
+        status: response.statusCode ?? 0,
+        location: response.headers.location,
+        body: response,
+      });
+    }).on("error", reject);
+  });
+
+const MAX_REDIRECTS = 3;
+const TIMEOUT_MS = 45_000;
+
+/**
+ * Baja un archivo de internet. `allowed` se revisa en cada salto, no solo al partir. null: no se
+ * pudo, no está permitido o pesa más que `max`.
+ */
+export async function fetchFile(
+  raw: string,
+  {
+    max,
+    allowed = () => true,
+    open = openHttps,
+  }: {
+    max: number;
+    allowed?: (url: URL) => boolean;
+    open?: Open;
+  },
+): Promise<Uint8Array | null> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  let url = publicUrl(raw);
+  try {
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      if (url === null || !allowed(url)) return null;
+      const { status, location, body } = await open(url, signal);
+      if (status >= 300 && status < 400 && location !== undefined) {
+        body.destroy();
+        url = publicUrl(location, url.href);
+        continue;
+      }
+      if (status !== 200) {
+        body.destroy();
+        return null;
+      }
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for await (const chunk of body) {
+        size += chunk.byteLength;
+        // Salir del ciclo cierra la conexión.
+        if (size > max) return null;
+        chunks.push(chunk);
+      }
+      const file = new Uint8Array(size);
+      let at = 0;
+      for (const chunk of chunks) {
+        file.set(chunk, at);
+        at += chunk.byteLength;
+      }
+      return file;
+    }
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "desconocido";
+    console.error(JSON.stringify({ event: "library_download_failed", name }));
+  }
+  return null;
+}
+
+const ascii = (bytes: Uint8Array, at: number, length: number): string =>
+  String.fromCharCode(...bytes.subarray(at, at + length));
+
+/** Qué es un archivo por lo que trae dentro, no por cómo se llama. null: nada que guardemos. */
+export function formatOf(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpg";
+  if (ascii(bytes, 0, 4) === "\x89PNG") return "png";
+  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") return "webp";
+  if (ascii(bytes, 0, 4) === "glTF") return "glb";
+  if (/^AC10\d\d$/.test(ascii(bytes, 0, 6))) return "dwg";
+  if (ascii(bytes, 0, 4) === "PK\x03\x04") return "zip";
+  // Revit guarda sus familias en un contenedor de Microsoft.
+  if (ascii(bytes, 0, 4) === "\xd0\xcf\x11\xe0") return "rfa";
+  if (ascii(bytes, 0, 12) === "ISO-10303-21") return "step";
+  if (ascii(bytes, 0, 11) === "Kaydara FBX") return "fbx";
+  // SketchUp empieza con su nombre en letras de dos bytes.
+  if (ascii(bytes, 0, 4) === "\xff\xfe\xff\x0e" && bytes[4] === 0x53) return "skp";
+  return null;
+}
+
+export const IMAGE_TYPES: Readonly<Record<string, string>> = {
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};

@@ -90,6 +90,11 @@ export function fakeDom(): Element {
     clearTimeout: (id: number) => clearTimeout(id),
     setInterval: (run: () => void, ms: number) => setInterval(run, ms),
     clearInterval: (id: number) => clearInterval(id),
+    /** Aprieta una tecla, como si llegara del teclado. */
+    press: (key: string) => {
+      const event = { key, target: null, defaultPrevented: false, preventDefault() {} };
+      for (const listen of [...keys]) listen(event);
+    },
   };
   page.defaultView = view;
   vi.stubGlobal("window", view);

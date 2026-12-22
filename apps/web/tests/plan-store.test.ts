@@ -201,6 +201,31 @@ describe("mandar un mensaje", () => {
   });
 });
 
+describe("de qué pieza habla", () => {
+  it("queda guardada con el mensaje, la IA la recibe, y al reintentar también", async () => {
+    await say("un muro");
+    let prompt = "";
+    const works = fake.generateObject!;
+    const about = ["w1", "de_otro_plano"];
+    const seen = await seenNow();
+    fake.generateObject = async () => {
+      throw new Error("sin conexión");
+    };
+    await sendMessage(as(ana), ana, planId, { said: "bótalo", photo: null, seen, about });
+    await settled();
+    expect((await plan()).messages.at(-1)?.about).toEqual(["w1"]);
+    fake.generateObject = async (request) => {
+      prompt = JSON.stringify(request);
+      return works(request);
+    };
+    await retryLast(as(beto), beto, planId);
+    await settled();
+    expect(prompt).toContain("tiene elegido: w1.");
+    expect(prompt).not.toContain("de_otro_plano");
+    expect((await plan()).messages.at(-1)?.about).toEqual(["w1"]);
+  });
+});
+
 describe("responder una pregunta (AC-3)", () => {
   const QUESTION = { text: "¿Hacia qué lado?", options: ["Derecha", "Izquierda"] };
   /** La próxima lectura propone estas operaciones y, si se pide, pregunta algo. */

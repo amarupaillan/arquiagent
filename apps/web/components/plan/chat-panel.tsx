@@ -1,24 +1,37 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 
 import type { JobView } from "../../lib/plans/jobs";
 import type { PlanMessage } from "../../lib/plans/state";
 import { Button } from "../ui/button";
 import { Composer } from "./composer";
-import { Message, Said } from "./conversation";
+import { Answer, Message, Said } from "./conversation";
 import type { PreparedPhoto } from "./photo";
+import type { Quoted } from "./quote";
 
 export interface Draft {
   said: string;
   photo: string | null;
+  /** Ids de las piezas de que hablaba. */
+  about?: readonly string[];
   /** El servidor ya la recibió: el próximo mensaje que llegue es este. */
   sent?: boolean;
+}
+
+/** Lo que contestó la maqueta o el render. No cambia el plano, así que vive solo en esta visita. */
+export interface Aside {
+  id: number;
+  /** Último mensaje que había. */
+  after: string | null;
+  said: string;
+  answer: string;
 }
 
 interface ChatPanelProps {
   planId: string;
   messages: readonly PlanMessage[];
+  asides: readonly Aside[];
   draft: Draft | null;
   working: boolean;
   job: JobView | null;
@@ -31,6 +44,10 @@ interface ChatPanelProps {
   focus: number;
   unsent: { text: string; count: number };
   learned: readonly string[];
+  /** Lo que tiene elegido: de eso habla lo próximo que diga. */
+  about: readonly Quoted[];
+  onForget: (id: string) => void;
+  quote: (ids: readonly string[]) => Quoted[];
   onSend: (said: string, photo: PreparedPhoto | null) => Promise<boolean>;
   onRetry: () => void;
   onRemember: (text: string) => Promise<string | null>;
@@ -38,35 +55,40 @@ interface ChatPanelProps {
 
 /** Lo conversado sobre el plano y la caja para escribir. */
 export function ChatPanel(props: ChatPanelProps) {
-  const { messages, draft, working, failure, canDraw, busy } = props;
+  const { messages, asides, draft, working, failure, canDraw, busy } = props;
   const end = useRef<HTMLDivElement>(null);
   const last = messages.at(-1);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [last?.id, draft, last?.reply, failure]);
+  }, [last?.id, draft, last?.reply, failure, asides]);
 
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5">
         <ol className="space-y-7">
           {messages.map((message, index) => (
-            <Message
-              key={message.id}
-              planId={props.planId}
-              message={message}
-              asked={messages[index - 1]?.reply?.details.questions ?? []}
-              last={message === last && draft === null}
-              canDraw={canDraw && !working && !busy}
-              learned={props.learned}
-              onAnswer={(text) => void props.onSend(text, null)}
-              onRemember={props.onRemember}
-            />
+            <Fragment key={message.id}>
+              <Message
+                planId={props.planId}
+                message={message}
+                asked={messages[index - 1]?.reply?.details.questions ?? []}
+                last={message === last && draft === null}
+                canDraw={canDraw && !working && !busy}
+                learned={props.learned}
+                quote={props.quote}
+                onAnswer={(text) => void props.onSend(text, null)}
+                onRemember={props.onRemember}
+              />
+              <Asides items={asides.filter((item) => item.after === message.id)} />
+            </Fragment>
           ))}
+          <Asides items={asides.filter((item) => !messages.some(({ id }) => id === item.after))} />
           {draft ? (
             <li>
               <Said
                 text={draft.said}
                 photo={draft.photo}
+                quotes={props.quote(draft.about ?? [])}
                 asked={last?.reply?.details.questions ?? []}
               />
             </li>
@@ -95,6 +117,8 @@ export function ChatPanel(props: ChatPanelProps) {
           disabled={working || busy}
           focus={props.focus}
           unsent={props.unsent}
+          about={props.about}
+          onForget={props.onForget}
           onSend={props.onSend}
         />
       ) : (
@@ -105,6 +129,14 @@ export function ChatPanel(props: ChatPanelProps) {
     </>
   );
 }
+
+const Asides = ({ items }: { items: readonly Aside[] }) =>
+  items.map((item) => (
+    <li key={item.id} className="space-y-4">
+      <Said text={item.said} photo={null} asked={[]} />
+      <Answer text={item.answer} />
+    </li>
+  ));
 
 const workingText = (job: JobView | null, first: boolean): string =>
   job?.step === "checking"

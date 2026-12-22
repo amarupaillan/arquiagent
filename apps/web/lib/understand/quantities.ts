@@ -210,6 +210,13 @@ function quantityAt(
 
   if (words[at] === "medio" && own(UNITS, words[at + 1]) === "m") return make(0.5, "m", at + 2);
   if (words[at] === "metro" && half(at + 1)) return make(1.5, "m", at + 3);
+  // "de metro veinte": uno veinte. Con otra unidad detrás son dos medidas.
+  if (words[at] === "metro") {
+    const cents = belowHundred(words, at + 1);
+    if (cents && cents.value >= 10 && own(UNITS, words[cents.next]) === undefined) {
+      return make(1 + cents.value / 100, "m", cents.next);
+    }
+  }
 
   const first = figure(words, at);
   if (!first) return null;

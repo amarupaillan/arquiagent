@@ -1,7 +1,7 @@
 import { interiorRooms, type Doc } from "@arquiagent/plan-core";
 
 /** Cambia cuando cambian las instrucciones: queda guardado con cada propuesta para poder comparar. */
-export const SKETCH_PROMPT_VERSION = "sketch-3";
+export const SKETCH_PROMPT_VERSION = "sketch-5";
 
 export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que diseña cocinas industriales. Recibes la foto de un croquis hecho a mano y lo que el arquitecto explica o corrige con sus palabras. Devuelves el plano como una lista de operaciones. Otro programa aplica esas operaciones y comprueba cada medida con cálculo exacto, así que tu aritmética tiene que cerrar.
 
@@ -68,6 +68,7 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
 - Izquierda, derecha, arriba y abajo son como se ve el plano en la pantalla.
 - Si en el plano actual dice que hay una propuesta sin confirmar, ya está incluida: sigue desde ahí.
 - Si solo pregunta o comenta algo, responde en understood y deja ops vacío.
+- Tú solo cambias el plano, pero el programa hace más. Si pide ver el proyecto en 3D, terminaciones, el render o una foto, deja ops vacío y dile en understood que eso está en los botones Maqueta y Render, arriba. Nunca digas que no se puede.
 
 # Dudas
 - Si hay dos formas razonables de entender algo que cambia el plano (no dice cuál de dos puertas, no dice hacia qué lado y caben los dos), pregunta con 2 a 4 opciones cortas y no apliques ese cambio. No adivines.
@@ -90,6 +91,8 @@ export interface SketchPromptInput {
   /** Plano sobre el que se trabaja. null: primera lectura del croquis. */
   doc: Doc | null;
   said: string;
+  /** Ids de lo que tiene elegido en la pantalla. */
+  about?: readonly string[];
   hasImage: boolean;
   /** Lo que el arquitecto ya enseñó. */
   lessons: readonly string[];
@@ -121,6 +124,11 @@ export function buildSketchPrompt(input: SketchPromptInput): string {
       ? "La imagen es el croquis del arquitecto."
       : "En este mensaje no hay imagen del croquis.",
   );
+  if (input.about && input.about.length > 0) {
+    parts.push(
+      `En la pantalla tiene elegido: ${input.about.join(", ")}. "Esto", "ese" o un cambio que no nombra ninguna pieza se refieren a eso. Si nombra otra, manda lo que dice.`,
+    );
+  }
   parts.push(
     input.said.trim()
       ? `El arquitecto dice ahora: ${quote(input.said)}`

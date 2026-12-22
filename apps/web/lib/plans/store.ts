@@ -27,6 +27,7 @@ import {
   type PlanVersion,
   type ProposalRow,
   type RevisionLink,
+  standingIds,
   startsBlank,
   stillCurrent,
   toMessages,
@@ -43,7 +44,7 @@ export const SKETCH_SOURCE = "sketch";
 const PROPOSAL_COLUMNS =
   "id, intent_id, revision_id, resulting_revision_id, status, ops, reading, details, created_at" as const;
 const INTENT_COLUMNS =
-  "id, revision_id, transcript, snapshot_path, created_by, created_at" as const;
+  "id, revision_id, transcript, snapshot_path, selected_entity_ids, created_by, created_at" as const;
 const HISTORY_TURNS = 8;
 /** Dibujos que muestra el historial. Los más antiguos siguen guardados. */
 const VERSIONS_MAX = 60;
@@ -413,6 +414,8 @@ export interface NewMessage {
   seen: string | null;
   /** Propuesta cuya pregunta responde este mensaje; sin ella, es una corrección nueva. */
   answers?: string | null;
+  /** Ids de lo que tenía elegido. */
+  about?: readonly string[];
 }
 
 /**
@@ -451,6 +454,7 @@ export function sendMessage(
       revisionId,
       said: message.said,
       photoPath: message.photo ? await savePhoto(db, member, planId, message.photo) : null,
+      selected: standingIds(plan.doc, message.about ?? []),
     });
     startReading(reader, member, plan, {
       intent,
@@ -478,6 +482,7 @@ export function retryLast(db: Db, member: Member, planId: string): Promise<void>
           revisionId: plan.current.id,
           said: last.transcript ?? "",
           photoPath: last.snapshot_path,
+          selected: standingIds(plan.doc, last.selected_entity_ids),
         });
     startReading(reader, member, plan, {
       intent,
@@ -592,6 +597,7 @@ function startReading(
               },
             }
           : {}),
+        about: standingIds(plan.doc, intent.selected_entity_ids),
         lessons: await learnedNotes(db, member.orgId),
         history,
       },

@@ -169,13 +169,13 @@ describe("understand", () => {
   });
 
   it("sin IA, o si no calza, pasa al lector grande", async () => {
-    expect(await ask("agrega un muro", null).answer).toEqual({
+    expect(await ask("agrega una puerta", null).answer).toEqual({
       level: "escalate",
       kind: "escalate",
       reason: "ai_unavailable",
       spent: null,
     });
-    const { answer } = ask("agrega un muro", [reply({ beyond: "agregar" })]);
+    const { answer } = ask("agrega una puerta", [reply({ beyond: "agregar" })]);
     expect(await answer).toMatchObject({ level: "escalate", reason: "beyond" });
   });
 

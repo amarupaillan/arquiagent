@@ -173,8 +173,10 @@ La IA, el lápiz o un botón dicen *qué* se pidió (`Command`, sin coordenadas)
 |---|---|
 | Direcciones | Son las de la pantalla. En un plano se deshace `rotation_deg`. En 3D, derecha y fondo salen de la cámara y se toma el eje de la pieza más parecido; "arriba" es hacia el fondo. Solo para lo colgado (cenefas, ventanas, piezas con `base_z` mayor que 0), y si se mira con menos de 45° hacia abajo, es hacia el cielo |
 | Mover un muro | Corre de lado. Los que llegan a él se estiran por su propio eje, el que sigue en su línea corre con él y los vanos no cambian de lugar. A lo largo solo corre si está suelto |
+| Agregar un muro (`add_wall`) | Va de cara interior a cara interior del recinto. `beside`: paralelo a otro, a `gap` de su cara. `middle`: por la mitad, o pregunta el sentido. `point`: por donde se tocó. Si divide un recinto, el nuevo queda con nombre |
 | Mover un vano | A lo largo de su muro. Si no cabe, llega al tope y lo dice |
 | Si choca | Se ofrece correrla hasta donde cabe. Una pieza no puede terminar fuera de los muros |
+| `move_to` | Arrastrada con la mano: `at` es el **centro** donde se soltó. A menos de 200 mm de un muro le da la espalda y se apoya; a menos de 80 mm calza con el canto del vecino. Un muro corre solo de lado y un vano solo por su muro. `magnet: false`: queda exacto donde se soltó |
 | `snap_to` muro o esquina | La espalda queda plana contra la **cara interior**. Esquinas: las de los muros nombrados, la de `where`, la que se tocó en 3D o la más cercana; con otra a menos de 20 % más de distancia, pregunta |
 | `snap_to` punto | `at` es el **centro** que se quiere para la pieza (`pieceCenter`). Un vano se proyecta sobre su muro |
 | `snap_to` pieza | Al costado, espaldas en línea; por el lado más cercano donde quepa. A un vano: contra su muro y centrada en él. Una campana queda sobre su equipo y `gap` es la altura libre |
