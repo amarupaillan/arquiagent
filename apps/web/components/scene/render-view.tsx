@@ -2,7 +2,6 @@
 
 import type { PlanDoc, View } from "@arquiagent/plan-contract";
 import type { SceneDoc } from "@arquiagent/scene-core";
-import type { Models } from "@arquiagent/scene-view";
 import type { Photo } from "@arquiagent/scene-view/photo";
 import type { Shot, Studio } from "@arquiagent/scene-view/studio";
 import Image from "next/image";
@@ -11,6 +10,7 @@ import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useSt
 import type { SavedPhoto } from "../../lib/photos/types";
 import { Button } from "../ui/button";
 import { listPhotos, photoUrl, sendPhoto } from "./photos";
+import type { Library } from "./use-models";
 
 /** La luz del día y las texturas. Fuentes y licencias en public/estudio/LICENCIAS.md. */
 const FILES = "/estudio";
@@ -25,8 +25,8 @@ interface Props {
   /** Lo que se ve: con una propuesta por aceptar, el plano como quedaría. */
   plan: PlanDoc;
   scene: SceneDoc;
-  /** Los 3D de la librería, por producto. */
-  models: Models;
+  /** Los 3D de los productos de la librería. */
+  library: Library;
   /** Versión guardada del plano. null: no hay, o falta aceptar un cambio. */
   revision: string | null;
   /** Pidieron una foto desde la conversación. */
@@ -46,6 +46,8 @@ type Taking =
       kind: "made";
       url: string;
       quick: boolean;
+      /** El 3D de un producto no llegó. */
+      plain: boolean;
       saving: boolean;
       saved: SavedPhoto | null;
       problem: string | null;
@@ -57,11 +59,15 @@ const OPEN_ROOM = "Para ver el render tiene que haber un recinto cerrado por sus
 const SIZE = 1920;
 /** Lo que se espera el cielo para una foto rápida. */
 const SKY_MS = 15_000;
+/** Lo que se esperan los 3D de la librería antes de sacar cualquier foto. */
+const FILES_MS = 15_000;
+const CHANGED = "El plano cambió mientras preparaba la foto. Sáquela de nuevo.";
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** El proyecto como va a quedar: se camina por dentro y se le sacan fotos. */
 export function RenderView(props: Props) {
-  const { planId, plan, scene, models, revision, photoAsked, ref } = props;
+  const { planId, plan, scene, library, revision, photoAsked, ref } = props;
+  const { models } = library;
   const frame = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [studio, setStudio] = useState<Studio | null>(null);
@@ -115,7 +121,7 @@ export function RenderView(props: Props) {
     studio?.show(plan, scene);
   }, [studio, plan, scene]);
   useEffect(() => {
-    studio?.useModels(models);
+    if (models) studio?.useModels(models);
   }, [studio, models]);
 
   useEffect(() => {
@@ -163,6 +169,13 @@ export function RenderView(props: Props) {
     /** Canceló, se fue, o ya va en otra: esta no toca más la pantalla. */
     const over = (): boolean => stop.signal.aborted || cancel.current !== stop;
     setTaking({ kind: "making", done: null });
+    // Lo de la librería viene por la red: sin esperarlo saldría con la forma simple.
+    const whole = await Promise.race([studio.filesReady(), wait(FILES_MS).then(() => false)]);
+    if (over()) return;
+    if (latest.current.plan !== plan || latest.current.scene !== scene) {
+      setTaking(null);
+      return setNotice(CHANGED);
+    }
     // Todo se copia ahora: si el plano cambia mientras tanto, la foto sigue siendo de esta versión.
     const camera = studio.camera();
     const still = studio.still();
@@ -203,7 +216,12 @@ export function RenderView(props: Props) {
     }
     const { image, width, height, samples } = photo;
     const url = URL.createObjectURL(image);
-    const made = { kind: "made", url, quick: samples === 0 } as const;
+    const made = {
+      kind: "made",
+      url,
+      quick: samples === 0,
+      plain: !whole || library.failed,
+    } as const;
     setTaking({ ...made, saving: true, saved: null, problem: null });
     const facts = { revision, width, height, samples, camera };
     const reply = await sendPhoto(planId, image, scene, facts);
@@ -232,7 +250,7 @@ export function RenderView(props: Props) {
     void shoot();
   });
   /** Ya se sabe si se puede o no. */
-  const settled = failed || (studio !== null && shots !== null);
+  const settled = failed || (studio !== null && shots !== null && models !== null);
   useEffect(() => {
     if (!photoAsked || !settled) return;
     const turn = setTimeout(asked);
@@ -320,7 +338,7 @@ export function RenderView(props: Props) {
                 {photos.length === 1 ? "1 foto" : `${photos.length} fotos`}
               </Button>
             ) : null}
-            <Button type="button" disabled={!ready} onClick={() => void shoot()}>
+            <Button type="button" disabled={!ready || models === null} onClick={() => void shoot()}>
               Foto
             </Button>
           </div>
@@ -413,6 +431,9 @@ export function RenderView(props: Props) {
                     : `La foto no quedó guardada. ${taking.problem}`}{" "}
                 <span className="text-ink-soft text-base">
                   {taking.quick ? "Es una foto rápida: este equipo no puede sacar la buena. " : ""}
+                  {taking.plain
+                    ? "Un producto de la librería salió con su forma simple: su 3D no llegó. "
+                    : ""}
                   La luz y la vista de afuera son de muestra.
                 </span>
               </p>

@@ -47,6 +47,28 @@ describe("the 3D files of the library", () => {
     expect(arrived).not.toHaveBeenCalled();
   });
 
+  it("says when all that the plan needs is here, and whether something is missing", async () => {
+    let bring = undefined as unknown as (file: THREE.Group) => void;
+    const slow = new Stock(vi.fn(), () => new Promise((done) => (bring = done)));
+    slow.use(models);
+    slow.stand(plan, solids);
+    let whole: boolean | undefined;
+    void slow.settled().then((is) => (whole = is));
+    await soon();
+    expect(whole).toBeUndefined();
+    bring(chair());
+    await soon();
+    expect(whole).toBe(true);
+
+    const broken = new Stock(vi.fn(), async () => Promise.reject(new Error("damaged")));
+    broken.use(models);
+    broken.stand(plan, solids);
+    expect(await broken.settled()).toBe(false);
+    // The piece that was missing is no longer in the plan.
+    broken.stand({ equipment: {} }, []);
+    expect(await broken.settled()).toBe(true);
+  });
+
   it("one that comes after closing is thrown away", async () => {
     const file = chair();
     const freed = vi.spyOn((file.children[0] as THREE.Mesh).geometry, "dispose");

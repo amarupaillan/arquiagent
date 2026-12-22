@@ -73,20 +73,66 @@ function bodyGaps(doc: Doc, body: Body): Gap[] {
     .flatMap((dir) => {
       const across = leftNormal(dir);
       const [mine, band] = [rangeOf(outline, dir), rangeOf(outline, across)];
-      const wall = hit(center, dir, faces);
+      const wall = firstFace(faces, dir, mine.high, band) ?? hitFrom(center, dir, faces);
       const found = others.flatMap((other) => {
         const [theirs, row] = [rangeOf(other.outline, dir), rangeOf(other.outline, across)];
         const mm = theirs.low - mine.high;
         if (apart(band, row) > -EPS || mm < -EPS) return [];
         return [{ mm, at: middle(band, row), other: other.id }];
       });
-      const reached = mine.high - dot(center, dir);
-      if (wall) found.push({ mm: wall.t - reached, at: dot(center, across), other: wall.other });
+      if (wall) found.push({ mm: wall.far - mine.high, at: wall.at, other: wall.other });
       const [near] = found.sort((x, y) => x.mm - y.mm);
       if (near === undefined) return [];
       const from = add(scale(dir, mine.high), scale(across, near.at));
       return gap(dir, from, near.mm, near.other);
     });
+}
+
+interface Reached {
+  /** Hasta dónde llega, medido en el sentido en que se mira. */
+  far: number;
+  at: number;
+  other: string;
+}
+
+/** La primera cara de muro frente a todo el ancho de la pieza, no solo frente a su centro. */
+function firstFace(
+  faces: readonly Edge[],
+  dir: Point,
+  from: number,
+  band: Range,
+): Reached | undefined {
+  const across = leftNormal(dir);
+  let best: Reached | undefined;
+  for (const { a, b, other } of faces) {
+    const [start, end] = [dot(a, across), dot(b, across)];
+    const row = rangeOf([a, b], across);
+    // De canto no tapa nada: lo que va a lo largo pasa por el lado.
+    if (row.high - row.low < EPS || apart(band, row) > -EPS) continue;
+    const at = (side: number): number => {
+      const part = (side - start) / (end - start);
+      return dot(a, dir) + (dot(b, dir) - dot(a, dir)) * part;
+    };
+    const [low, high] = [Math.max(band.low, row.low), Math.min(band.high, row.high)];
+    const [first, last] = [at(low), at(high)];
+    const far = Math.min(first, last);
+    if (far < from - EPS || (best && far >= best.far - EPS)) continue;
+    const side = Math.abs(first - last) < EPS ? (low + high) / 2 : first < last ? low : high;
+    best = { far, at: side, other: other(add(scale(dir, far), scale(across, side))) };
+  }
+  return best;
+}
+
+/** Lo que hay justo frente al centro. */
+function hitFrom(center: Point, dir: Point, faces: readonly Edge[]): Reached | undefined {
+  const found = hit(center, dir, faces);
+  return (
+    found && {
+      far: dot(center, dir) + found.t,
+      at: dot(center, leftNormal(dir)),
+      other: found.other,
+    }
+  );
 }
 
 /** Al medio de lo que comparten dos franjas. */

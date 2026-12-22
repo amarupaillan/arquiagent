@@ -2,7 +2,7 @@ import { type Doc, gapsOf, holdOf } from "@arquiagent/plan-core";
 import { describe, expect, it, vi } from "vitest";
 
 import { along, atGap, carriedTo, mayTake, turned } from "../components/plan/move/hand";
-import { track } from "../components/plan/move/track";
+import { track, watchPen } from "../components/plan/move/track";
 import { kitchen } from "./stub-resolve";
 
 describe("llevar una pieza con la mano", () => {
@@ -18,6 +18,13 @@ describe("llevar una pieza con la mano", () => {
     });
     expect(carriedTo(hold, { x: 0, y: 0 }, false)).toMatchObject({ magnet: false });
     expect(carriedTo(holdOf(doc, "w1")!, { x: 0, y: 0 }, true)).not.toHaveProperty("rotation");
+  });
+
+  it("a mano se corre en milímetros enteros; lo que ya traía no se redondea", () => {
+    const hold = { ...holdOf(doc, "e1")!, at: { x: 10.25, y: 20 } };
+    expect(carriedTo(hold, { x: 100.37, y: -0.4 }, false)).toMatchObject({
+      at: { x: 110.25, y: 20 },
+    });
   });
 
   it("una flecha solo corre por su eje", () => {
@@ -75,6 +82,7 @@ describe("seguir al dedo", () => {
       onDrop: vi.fn(),
       onCancel: vi.fn(),
       onTap: vi.fn(),
+      onEnd: vi.fn(),
     };
     track({ pointerId: 1, pointerType: type, clientX: 0, clientY: 0 }, hooks, view);
     return { hooks, send: (e: Event) => view.dispatchEvent(e) };
@@ -114,6 +122,44 @@ describe("seguir al dedo", () => {
     pen.send(event("pointerup", 1, 30, "pen"));
     expect(pen.hooks.onDrop).toHaveBeenCalledOnce();
     expect(pen.hooks.onCancel).not.toHaveBeenCalled();
+  });
+
+  it("siempre avisa que terminó, aunque se corte antes de correr", () => {
+    const cut = [event("pointerdown", 2, 200), event("pointercancel", 1), event("pointerup", 1)];
+    for (const last of cut) {
+      const { hooks, send } = follow("touch");
+      send(last);
+      expect(hooks.onEnd).toHaveBeenCalledOnce();
+      expect(hooks.onCancel).not.toHaveBeenCalled();
+    }
+  });
+
+  it("el lápiz le quita la manilla a la mano apoyada, y llega a lo que toca", () => {
+    const { hooks, send } = follow("touch");
+    const pen = event("pointerdown", 2, 200, "pen");
+    const stopped = vi.spyOn(pen, "stopPropagation");
+    send(pen);
+    expect(hooks.onEnd).toHaveBeenCalledOnce();
+    expect(stopped).not.toHaveBeenCalled();
+  });
+
+  it("con el lápiz abajo, y un momento después, un dedo es la mano apoyada", () => {
+    const view = new EventTarget();
+    const palm = watchPen(view);
+    const at = (pointerType: string, timeStamp: number) => ({ pointerType, timeStamp });
+    const pen = (name: string, time: number) => {
+      const sent = event(name, 1, 0, "pen");
+      Object.defineProperty(sent, "timeStamp", { value: time });
+      view.dispatchEvent(sent);
+    };
+    expect(palm.isPalm(at("touch", 0))).toBe(false);
+    pen("pointerdown", 100);
+    expect(palm.isPalm(at("touch", 5000))).toBe(true);
+    expect(palm.isPalm(at("pen", 5000))).toBe(false);
+    pen("pointerup", 6000);
+    expect(palm.isPalm(at("touch", 6200))).toBe(true);
+    expect(palm.isPalm(at("touch", 6600))).toBe(false);
+    palm.stop();
   });
 
   it("si el sistema se lleva el dedo, no se suelta nada", () => {

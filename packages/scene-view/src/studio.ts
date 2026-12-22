@@ -52,6 +52,8 @@ export interface Studio {
   show(plan: PlanDoc, scene: SceneDoc, options?: { phase?: Phase }): void;
   /** The 3D files of the library. Until each one arrives, its piece keeps the drawn shape. */
   useModels(models: Models): void;
+  /** Waits for those files. `false`: a piece stays with its drawn shape. */
+  filesReady(): Promise<boolean>;
   look(shot: Shot): void;
   setLens(lens: Lens): void;
   camera(): StudioCamera;
@@ -403,6 +405,7 @@ export function createStudio(options: StudioOptions): Studio {
     useModels: (models) => {
       if (stock.use(models) && shown !== undefined) draw();
     },
+    filesReady: () => stock.settled(),
     look,
     setLens: (next) => {
       lens = next;
@@ -563,7 +566,9 @@ function copyOf(group: THREE.Group): THREE.Group {
     const mesh = new THREE.Mesh(part.geometry.clone(), part.material);
     mesh.name = part.name;
     // Each one where it is seen, whatever it hangs from in its file.
-    part.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    // The whole matrix: a turned part of a stretched file is skewed, and no turn and size say that.
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.copy(part.matrixWorld);
     copy.add(mesh);
   });
   return copy;

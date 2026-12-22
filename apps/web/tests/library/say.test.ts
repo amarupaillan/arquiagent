@@ -98,6 +98,17 @@ describe("hablarle a la librería", () => {
     expect(placed(say("pon un horno acá", { hit })).attach?.to).toMatchObject({ wall_id: "w" });
   });
 
+  it("con dos recintos que se llaman igual, solo si se sabe de cuál habla", () => {
+    const doc = room();
+    const bath = (id: string, x: number) =>
+      ({ id, name: "Baño", anchor: { x, y: 2000 } }) as PlanDoc["spaces"][string];
+    doc.spaces = { b1: bath("b1", 1000), b2: bath("b2", 4000) };
+    const input = { said: "pon un horno en el baño", doc, view: PLAN_VIEW, selected: [] };
+    const more = { products: [unox, ...GENERIC], newId: () => "e-1" };
+    expect(sayProduct({ ...input, ...more })).toBeNull();
+    expect(sayProduct({ ...input, ...more, space: "b2" })).not.toBeNull();
+  });
+
   it("al lado de otra pieza, con las espaldas parejas", () => {
     const right = placed(say("pon un horno a la derecha de la cocina"));
     expect(right.position.x).toBeCloseTo(2500 + 450 + 375, 0);

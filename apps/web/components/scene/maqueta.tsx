@@ -24,7 +24,7 @@ interface Props {
   plan: PlanDoc;
   scene?: SceneDoc | undefined;
   /** Los 3D de la librería, por producto. */
-  models?: Models | undefined;
+  models?: Models | null | undefined;
   phase?: Phase | undefined;
   selectedId: string | null;
   onSelect: (id: string | null, hit?: Hit) => void;

@@ -115,6 +115,7 @@ function fromWarning(warning: ValidationWarning, doc: Doc): Finding[] {
       return fix(`${capital(first)} y ${second} se pisan.`);
     case "EQUIPMENT_WALL_CLASH":
       return fix(`${capital(first)} se mete en un muro.`);
+    case "EQUIPMENT_ELEMENT_CLASH":
     case "EQUIPMENT_OVERLAP":
       return fix(`${capital(first)} y ${second} se pisan.`);
     case "DOOR_BLOCKED_BY_EQUIPMENT":

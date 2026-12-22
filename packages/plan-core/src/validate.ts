@@ -25,6 +25,8 @@ import {
 import { interiorRooms } from "./interior.ts";
 import { isOverhead } from "./labels.ts";
 import { resolveRef } from "./refs.ts";
+import { bodyOf } from "./resolve/body.ts";
+import { apart, heightOf, standingElements } from "./resolve/neighbours.ts";
 import { PlanFailure } from "./errors.ts";
 import { compareText } from "./shared.ts";
 import { factTargetExists } from "./spaces.ts";
@@ -34,6 +36,7 @@ export type WarningCode =
   | "OPENING_OVERLAP"
   | "REF_NOT_FOUND"
   | "EQUIPMENT_WALL_CLASH"
+  | "EQUIPMENT_ELEMENT_CLASH"
   | "EQUIPMENT_OVERLAP"
   | "AISLE_TOO_NARROW"
   | "DOOR_BLOCKED_BY_EQUIPMENT"
@@ -51,6 +54,7 @@ export const BLOCKING_CODES: ReadonlySet<WarningCode> = new Set<WarningCode>([
   "OPENING_OVERLAP",
   "REF_NOT_FOUND",
   "EQUIPMENT_WALL_CLASH",
+  "EQUIPMENT_ELEMENT_CLASH",
   "EQUIPMENT_OVERLAP",
   "EQUIPMENT_ABOVE_CEILING",
   "OPENING_ABOVE_CEILING",
@@ -188,6 +192,22 @@ export function validate(source: Doc, options: ValidateOptions = {}): Validation
       } else {
         checkAisle(warnings, piece.id, wall.id, convexDistance(shape, wallShape), minAisle);
       }
+    }
+  }
+  for (const id of standingElements(doc)) {
+    const outline = bodyOf(doc, id)?.outline;
+    const level = heightOf(doc, id);
+    if (outline === undefined) continue;
+    for (const piece of equipment) {
+      if (apart(level, heightOf(doc, piece.id)) > -EPS) continue;
+      if (!convexOverlap(equipmentPolygon(piece), outline)) continue;
+      warnings.push(
+        warning(
+          "EQUIPMENT_ELEMENT_CLASH",
+          `El equipo "${piece.id}" choca con el elemento "${id}".`,
+          [piece.id, id],
+        ),
+      );
     }
   }
   for (let i = 0; i < equipment.length; i += 1) {
