@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifyEquipment,
+  defaultSize,
+  EQUIPMENT_KINDS,
+  type EquipmentKind,
+} from "../../src/equipment.ts";
+import { equipment, LABELS } from "./helpers.ts";
+
+describe("classifyEquipment", () => {
+  it.each(Object.entries(LABELS))("%s: %s", (kind, label) => {
+    expect(classifyEquipment(equipment(label))).toBe(kind);
+  });
+
+  it.each<[string, EquipmentKind]>([
+    ["COCINA INDUSTRIAL 4 PLATOS", "range"],
+    ["Cocinas a gas", "range"],
+    ["anafe 2 platos", "range"],
+    ["campanas", "hood"],
+    ["campana sobre cocina", "hood"],
+    ["lavaplatos", "sink"],
+    ["Lavafondo doble", "sink"],
+    ["lavavajilla bajo mesón", "dishwasher"],
+    ["refrigeradores", "refrigerator"],
+    ["refrigerador vertical con freezer", "refrigerator"],
+    ["freezer horizontal", "freezer"],
+    ["meson", "counter"],
+    ["mesones de apoyo", "counter"],
+    ["mesón de cocina", "counter"],
+    ["mesón refrigerado 3 puertas", "refrigerated_counter"],
+    ["horno de convección", "convection_oven"],
+    ["hornos combinados", "combi_oven"],
+    ["horno pizzero", "convection_oven"],
+    ["horno microondas", "unknown"],
+    ["freidoras 2 canastillos", "fryer"],
+    ["plancha churrasquera", "griddle"],
+    ["parrillas", "grill"],
+    ["repisas", "wall_shelf"],
+    ["repisa sobre mesón", "wall_shelf"],
+    ["estanterias", "shelving"],
+    ["vitrina refrigerada", "display_case"],
+    ["maquina de hielos", "ice_machine"],
+    ["batidora 20 litros", "mixer"],
+    ["bano maria", "bain_marie"],
+    ["carros bandejeros", "tray_trolley"],
+    ["basureros", "bin"],
+    ["equipo raro", "unknown"],
+  ])("%s is %s", (label, kind) => {
+    expect(classifyEquipment(equipment(label))).toBe(kind);
+  });
+
+  it("falls back to the category, in the plan's English or in Spanish", () => {
+    const of = (category: string) => classifyEquipment(equipment("equipo 1", { category }));
+    expect(of("range")).toBe("range");
+    expect(of("hood")).toBe("hood");
+    expect(of("wash")).toBe("sink");
+    expect(of("cold")).toBe("refrigerator");
+    expect(of("campana")).toBe("hood");
+    expect(of("tray_trolley")).toBe("tray_trolley");
+    expect(of("constructor")).toBe("unknown");
+  });
+
+  it("trusts the label over a broader category", () => {
+    expect(classifyEquipment(equipment("mesa refrigerada", { category: "cold" }))).toBe(
+      "refrigerated_counter",
+    );
+  });
+});
+
+describe("defaultSize", () => {
+  it("has a usable display size for every kind", () => {
+    for (const kind of EQUIPMENT_KINDS) {
+      const size = defaultSize(kind);
+      expect(size.height).toBeGreaterThan(0);
+      expect(size.base_z).toBeGreaterThanOrEqual(0);
+      if (size.mount === "floor") expect(size.base_z).toBe(0);
+    }
+    expect(defaultSize("counter").height).toBe(900);
+    expect(defaultSize("hood")).toMatchObject({ base_z: 2000, mount: "wall" });
+  });
+});

@@ -1,0 +1,138 @@
+import { lookMaterial, materialOf } from "./materials.ts";
+import type { Finish, Material, SceneDoc } from "./scene.ts";
+import type { FaceName, Solid, SolidMesh } from "./types.ts";
+
+export interface FinishContext {
+  /** Spaces that a face looks into, the main one first. */
+  readonly spacesOf?: (solid: Solid, face: FaceName) => readonly string[];
+  /** Opening that owns this reveal (`SolidMesh.groups[].cut`). */
+  readonly cut?: string | undefined;
+}
+
+export interface ResolvedFinish {
+  readonly material: Material;
+  /** The choice of the person. With `up_to_z`, above it goes `lookMaterial(solid.look)`. */
+  readonly finish?: Finish;
+  /** Nobody chose this: it is only the default look. */
+  readonly assumed: boolean;
+}
+
+/** Exact face > part > whole piece > space > default look. */
+export function resolveFinish(
+  scene: SceneDoc,
+  solid: Solid,
+  face: FaceName,
+  ctx: FinishContext = {},
+): ResolvedFinish {
+  const targets = [
+    ...(face === "reveal" && ctx.cut ? [`${ctx.cut}:reveal`] : []),
+    `${solid.id}:${face}`,
+    `${solid.entity}:${face}`,
+    solid.id,
+    solid.entity,
+  ];
+  const slot = spaceSlot(solid, face);
+  if (slot) for (const space of ctx.spacesOf?.(solid, face) ?? []) targets.push(`${space}:${slot}`);
+  for (const target of targets) {
+    const finish = Object.hasOwn(scene.materials, target) ? scene.materials[target] : undefined;
+    const material = finish && materialOf(finish.material);
+    if (material) return { material, finish, assumed: false };
+  }
+  return { material: lookMaterial(solid.look), assumed: true };
+}
+
+function spaceSlot(solid: Solid, face: FaceName): "walls" | "floor" | "ceiling" | undefined {
+  if (solid.entity_type === "wall" && face !== "top" && face !== "bottom") return "walls";
+  if (solid.entity_type === "floor" && face === "top") return "floor";
+  if (solid.entity_type === "ceiling" && face === "bottom") return "ceiling";
+  return undefined;
+}
+
+type Group = SolidMesh["groups"][number];
+
+/** Closer to the plane than this counts as on it: no slivers. */
+const ON_PLANE_MM = 1e-6;
+
+/**
+ * Cuts the triangles at a height, for a finish with `up_to_z`: `below` takes the finish and
+ * `above` the default look. Groups that `applies` turns down stay whole in `below`. The parts are
+ * open, so ask `orientationOf` the original mesh and pass it to `faceUvs`.
+ */
+export function splitAtHeight(
+  mesh: SolidMesh,
+  z: number,
+  applies: (group: Group) => boolean = () => true,
+): { below: SolidMesh; above: SolidMesh } {
+  const positions = Array.from(mesh.positions);
+  const crossings = new Map<string, number>();
+  const height = (i: number): number => {
+    const d = (positions[i * 3 + 2] ?? 0) - z;
+    return Math.abs(d) <= ON_PLANE_MM ? 0 : d;
+  };
+  /** Vertex where an edge meets the plane. The same one for the two triangles that share it. */
+  const crossing = (a: number, b: number): number => {
+    const [i, j] = a < b ? [a, b] : [b, a];
+    const key = `${i} ${j}`;
+    const known = crossings.get(key);
+    if (known !== undefined) return known;
+    const t = height(i) / (height(i) - height(j));
+    const read = (v: number, k: number) => positions[v * 3 + k] ?? 0;
+    const made = positions.length / 3;
+    positions.push(
+      read(i, 0) + (read(j, 0) - read(i, 0)) * t,
+      read(i, 1) + (read(j, 1) - read(i, 1)) * t,
+      z,
+    );
+    crossings.set(key, made);
+    return made;
+  };
+
+  const parts = { below: newPart(), above: newPart() };
+  for (const group of mesh.groups) {
+    const cut = applies(group);
+    const from = { below: parts.below.indices.length, above: parts.above.indices.length };
+    for (let c = group.start; c + 2 < group.start + group.count; c += 3) {
+      const triangle = [mesh.indices[c] ?? 0, mesh.indices[c + 1] ?? 0, mesh.indices[c + 2] ?? 0];
+      const heights = triangle.map(height);
+      if (!cut || heights.every((h) => h <= 0)) parts.below.indices.push(...triangle);
+      else if (heights.every((h) => h >= 0)) parts.above.indices.push(...triangle);
+      else {
+        const low: number[] = [];
+        const high: number[] = [];
+        triangle.forEach((vertex, k) => {
+          const next = triangle[(k + 1) % 3] ?? 0;
+          const [h, n] = [heights[k] ?? 0, heights[(k + 1) % 3] ?? 0];
+          if (h <= 0) low.push(vertex);
+          if (h >= 0) high.push(vertex);
+          if (h * n < 0) {
+            const middle = crossing(vertex, next);
+            low.push(middle);
+            high.push(middle);
+          }
+        });
+        fan(low, parts.below.indices);
+        fan(high, parts.above.indices);
+      }
+    }
+    for (const side of ["below", "above"] as const) {
+      const count = parts[side].indices.length - from[side];
+      if (count > 0) parts[side].groups.push({ ...group, start: from[side], count });
+    }
+  }
+  const shared = Float64Array.from(positions);
+  const build = (part: ReturnType<typeof newPart>): SolidMesh => ({
+    id: mesh.id,
+    positions: shared,
+    indices: Uint32Array.from(part.indices),
+    groups: part.groups,
+  });
+  return { below: build(parts.below), above: build(parts.above) };
+}
+
+const newPart = (): { indices: number[]; groups: Group[] } => ({ indices: [], groups: [] });
+
+function fan(polygon: readonly number[], out: number[]): void {
+  const [first, ...rest] = polygon;
+  if (first === undefined) return;
+  for (let i = 0; i + 1 < rest.length; i += 1) out.push(first, rest[i] ?? 0, rest[i + 1] ?? 0);
+}
