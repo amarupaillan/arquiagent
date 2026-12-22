@@ -15,6 +15,8 @@ App Next.js (TypeScript, App Router). Interfaz en español (Chile), componentes 
 
 - `lib/sketch/`: instrucciones de la IA (`prompt.ts`), forma de su respuesta (`reply.ts`) y lectura con comprobación de medidas y una vuelta de corrección (`read.ts`).
 - `lib/plans/`: `state.ts` deduce de las filas qué versión vale, qué está pendiente y qué se deshizo; `store.ts` lee y guarda con la sesión de la persona (sin `service_role`); `jobs.ts` guarda en memoria las lecturas en curso (un solo proceso); `sheet-file.ts` llama al exportador de Python.
+- `lib/understand/`: órdenes cortas (`POST /api/planos/[id]/orden`): reglas sin IA (`quick.ts`), modelo chico (`interpret.ts`) y comprobación de lo que respondió contra lo que se dijo (`check.ts`). Una a la vez por plano.
+- `lib/corrections/`: qué se pidió, qué se entendió y cómo terminó. `lib/costs/shared.ts`: registro de costos del proceso y tope diario.
 - `components/plan/`: la pantalla.
 - Probar la lectura con una foto y la IA de verdad: `evals/sketch/run.ts`.
 
@@ -26,6 +28,9 @@ Variables de entorno, además de las de Supabase:
 | `AI_MODEL_SKETCH` | `claude-opus-5-5` | modelo que lee los croquis |
 | `AI_MODEL_SKETCH_FALLBACK` | `claude-sonnet-5-5` | el que entra si el primero llega a su límite de uso |
 | `AI_SKETCH_EFFORT` | `low` | `low`, `medium` o `high` |
+| `AI_MODEL_COMMAND` | `claude-haiku-5-5` | modelo chico que entiende las órdenes cortas ("córrela 50 a la derecha") |
+| `AI_DAILY_LIMIT_USD` | `5` | tope de gasto en IA por organización y por día (hora de Chile). Se revisa antes de cada llamada, a precio de API aunque se use la suscripción. `0` apaga la IA; un valor que no se entiende vale 5 |
+| `ARQUIAGENT_DATA_DIR` | ninguna | carpeta, fuera del repo, con el registro de costos (`costs/`) y el de correcciones (`corrections/`), un archivo por organización. Sin ella los dos viven en memoria y **se pierden al reiniciar**, también lo gastado en el día |
 | `CAD_PYTHON` | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF |
 
 ### Qué guarda cada mensaje

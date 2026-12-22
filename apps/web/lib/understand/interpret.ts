@@ -1,6 +1,7 @@
 import { AiError, type ObjectRequest, type ObjectResponse } from "@arquiagent/ai-adapter";
 import type { Command, CommandOption, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 
+import { DailyLimitError } from "../costs/shared.ts";
 import { type CheckInput, fitsAsOption, judge } from "./check.ts";
 import { labelOf } from "./labels.ts";
 import { buildCommandPrompt, buildCommandRetry, COMMAND_SYSTEM, type Example } from "./prompt.ts";
@@ -102,8 +103,8 @@ export async function interpretCommand(
       output = response.output;
     } catch (error) {
       if (!(error instanceof AiError)) throw error;
-      // Sin registro de costo no se sigue gastando.
-      if (error.code === "COST_LEDGER_FAILED") throw error;
+      // Sin registro de costo no se sigue gastando, y con el tope del día usado, tampoco.
+      if (error.code === "COST_LEDGER_FAILED" || error instanceof DailyLimitError) throw error;
       spent.input_tokens += error.usage?.inputTokens ?? 0;
       spent.output_tokens += error.usage?.outputTokens ?? 0;
       if (error.code !== "BAD_OUTPUT") {

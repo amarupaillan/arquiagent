@@ -1,14 +1,8 @@
 import "server-only";
 
-import {
-  AiError,
-  ANTHROPIC_PRICES,
-  createMeteredAi,
-  type ObjectRequest,
-  selectAiProvider,
-} from "@arquiagent/ai-adapter";
+import { AiError, type ObjectRequest, selectAiProvider } from "@arquiagent/ai-adapter";
 
-import { createMemoryLedger, llmLedgerSink } from "../costs/ledger";
+import { limitedAi } from "../costs/shared";
 import type { SketchAi } from "../sketch/read";
 
 const EFFORTS: ReadonlyArray<NonNullable<ObjectRequest["effort"]>> = ["low", "medium", "high"];
@@ -28,23 +22,17 @@ export function sketchAi(
 ): SketchAiConfig | null {
   const selected = selectAiProvider(env, { cliTimeoutMs: TIMEOUT_MS });
   if (selected === null) return null;
-  const metered = createMeteredAi({
-    provider: selected.primary,
-    prices: ANTHROPIC_PRICES,
-    sink: llmLedgerSink(createMemoryLedger()),
-  });
+  const limited = limitedAi({ provider: selected.primary, meta: { ...meta, purpose: "sketch" } });
   const model = env.AI_MODEL_SKETCH || "claude-opus-5-5";
   const fallback = env.AI_MODEL_SKETCH_FALLBACK || "claude-sonnet-5-5";
   const effort = EFFORTS.find((value) => value === env.AI_SKETCH_EFFORT) ?? "low";
-  const call = (request: ObjectRequest) =>
-    metered.generateObject(request, { ...meta, purpose: "sketch" });
   return {
     model,
     effort,
     ai: {
       async generateObject(request) {
         try {
-          return await call(request);
+          return await limited.generateObject(request);
         } catch (error) {
           // La suscripción tiene un límite propio para el modelo grande: el otro sigue disponible.
           if (
@@ -52,7 +40,7 @@ export function sketchAi(
             error.code === "USAGE_LIMIT" &&
             request.model !== fallback
           ) {
-            return await call({ ...request, model: fallback });
+            return await limited.generateObject({ ...request, model: fallback });
           }
           throw error;
         }
