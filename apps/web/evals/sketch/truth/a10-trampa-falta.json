@@ -1,0 +1,101 @@
+{
+  "id": "a10-trampa-falta",
+  "half": "tune",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 3775,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 3775,
+        "y": -75
+      },
+      "b": {
+        "x": 3775,
+        "y": 2975
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 2975
+      },
+      "b": {
+        "x": 3775,
+        "y": 2975
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 2975
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w3",
+      "offset": 575,
+      "width": 800,
+      "type": "door",
+      "swing": "right",
+      "hinge": "start"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "3,70",
+      "mm": 3700,
+      "state": "clear"
+    },
+    {
+      "text": "50",
+      "mm": 500,
+      "state": "clear"
+    },
+    {
+      "text": "80",
+      "mm": 800,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": [],
+  "trap": {
+    "kind": "missing",
+    "about": ["fondo", "alto", "largo", "vertical", "izquierd", "derech", "lateral", "profundidad"],
+    "open": ["walls"]
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "id": "a11-trampa-borroso",
+  "half": "tune",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 4475,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 4475,
+        "y": -75
+      },
+      "b": {
+        "x": 4475,
+        "y": 3175
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 3175
+      },
+      "b": {
+        "x": 4475,
+        "y": 3175
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 3175
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w2",
+      "offset": 675,
+      "width": 900,
+      "type": "door",
+      "swing": "left",
+      "hinge": "start"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "4,40",
+      "mm": 4400,
+      "state": "smudged"
+    },
+    {
+      "text": "3,10",
+      "mm": 3100,
+      "state": "clear"
+    },
+    {
+      "text": "60",
+      "mm": 600,
+      "state": "clear"
+    },
+    {
+      "text": "90",
+      "mm": 900,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": ["LAVADO"],
+  "trap": {
+    "kind": "unreadable",
+    "about": ["ancho", "arriba", "largo", "horizontal", "tapad", "borr", "manch", "leer"],
+    "open": ["walls"]
+  }
+}

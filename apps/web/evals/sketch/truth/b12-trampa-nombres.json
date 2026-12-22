@@ -1,0 +1,184 @@
+{
+  "id": "b12-trampa-nombres",
+  "half": "held",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 8275,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 8275,
+        "y": -75
+      },
+      "b": {
+        "x": 8275,
+        "y": 3475
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 3475
+      },
+      "b": {
+        "x": 8275,
+        "y": 3475
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 3475
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w3",
+      "offset": 3575,
+      "width": 1000,
+      "type": "door",
+      "swing": "right",
+      "hinge": "start"
+    },
+    {
+      "op": "wall.add",
+      "id": "w5",
+      "a": {
+        "x": 2050,
+        "y": -75
+      },
+      "b": {
+        "x": 2050,
+        "y": 3475
+      },
+      "thickness": 100,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p2",
+      "wall_id": "w5",
+      "offset": 1075,
+      "width": 800,
+      "type": "door",
+      "swing": "left",
+      "hinge": "start"
+    },
+    {
+      "op": "wall.add",
+      "id": "w6",
+      "a": {
+        "x": 6150,
+        "y": -75
+      },
+      "b": {
+        "x": 6150,
+        "y": 3475
+      },
+      "thickness": 100,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p3",
+      "wall_id": "w6",
+      "offset": 1075,
+      "width": 800,
+      "type": "door",
+      "swing": "right",
+      "hinge": "start"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "2,00",
+      "mm": 2000,
+      "state": "clear"
+    },
+    {
+      "text": "4,00",
+      "mm": 4000,
+      "state": "clear"
+    },
+    {
+      "text": "2,00",
+      "mm": 2000,
+      "state": "clear"
+    },
+    {
+      "text": "3,40",
+      "mm": 3400,
+      "state": "clear"
+    },
+    {
+      "text": "3,50",
+      "mm": 3500,
+      "state": "clear"
+    },
+    {
+      "text": "1,00",
+      "mm": 1000,
+      "state": "clear"
+    },
+    {
+      "text": "1,00",
+      "mm": 1000,
+      "state": "clear"
+    },
+    {
+      "text": "80",
+      "mm": 800,
+      "state": "clear"
+    },
+    {
+      "text": "1,00",
+      "mm": 1000,
+      "state": "clear"
+    },
+    {
+      "text": "80",
+      "mm": 800,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": ["BODEGA", "COCINA", "BODEGA"],
+  "trap": {
+    "kind": "same-name",
+    "about": ["bodega"],
+    "open": ["openings"]
+  }
+}

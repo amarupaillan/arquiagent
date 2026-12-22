@@ -1,0 +1,122 @@
+{
+  "id": "b11-trampa-puerta",
+  "half": "held",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 5175,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 5175,
+        "y": -75
+      },
+      "b": {
+        "x": 5175,
+        "y": 3775
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 3775
+      },
+      "b": {
+        "x": 5175,
+        "y": 3775
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 3775
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w4",
+      "offset": 1475,
+      "width": 900,
+      "type": "door"
+    },
+    {
+      "op": "opening.add",
+      "id": "v1",
+      "wall_id": "w1",
+      "offset": 1675,
+      "width": 1900,
+      "type": "window"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "1,60",
+      "mm": 1600,
+      "state": "clear"
+    },
+    {
+      "text": "1,90",
+      "mm": 1900,
+      "state": "clear"
+    },
+    {
+      "text": "5,10",
+      "mm": 5100,
+      "state": "clear"
+    },
+    {
+      "text": "3,70",
+      "mm": 3700,
+      "state": "clear"
+    },
+    {
+      "text": "1,40",
+      "mm": 1400,
+      "state": "clear"
+    },
+    {
+      "text": "P. 90",
+      "mm": 900,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": ["p1"],
+    "size": []
+  },
+  "names": [],
+  "trap": {
+    "kind": "door-side",
+    "about": ["abre", "abra", "bisagra", "hoja"],
+    "open": ["swing"]
+  }
+}

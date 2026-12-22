@@ -315,6 +315,173 @@ describe("nada queda mal callado", () => {
   });
 });
 
+describe("lo que el croquis dice a medias", () => {
+  const pillar = (x: number) =>
+    ({
+      op: "element.add",
+      id: "k1",
+      type: "column",
+      path: [{ x, y: 1700 }],
+      section: { kind: "rect", w: 400, d: 400 },
+      base_z: 0,
+    }) as never;
+  const toPillar = width({
+    text: "2,80",
+    mm: 2800,
+    what: "del muro izquierdo al pilar",
+    target: { kind: "equipment_from_wall", equipment_id: "k1", wall_id: "w4" } as never,
+  });
+
+  it("comprueba dónde queda un pilar y lo hace corregir", async () => {
+    const at = (x: number) =>
+      reply({ ops: [...room(), pillar(x)], measurements: [width(), toPillar] });
+    const { ai, requests } = fakeAi(at(2800), at(3000));
+    const result = await read(ai);
+    expect(requests[1]?.prompt).toContain("debe dar 2800 mm y en tu plano da 2600 mm");
+    expect(result.warnings).toEqual([]);
+    expect(requests[0]?.system).toContain("equipo, pilar, ducto o cenefa");
+  });
+
+  it("un número tachado no se avisa como dudoso, pero se dice que no se usó", async () => {
+    const old = width({ text: "5,60", mm: 5600, what: "ancho, tachado", crossed: true } as never);
+    const { ai, requests } = fakeAi(reply({ measurements: [width(), old] }));
+    const result = await read(ai);
+    expect(requests).toHaveLength(1);
+    expect(result.measurements.map((item) => item.text)).toEqual(["5,20"]);
+    expect(result.warnings).toEqual([]);
+    expect(result.assumptions).toEqual(["No usé «5,60»: está tachado."]);
+  });
+
+  it("no repite lo tachado si la IA ya lo dijo", async () => {
+    const old = width({ text: "5,60", mm: 5600, what: "ancho", crossed: true } as never);
+    const said = "Usé 5,20 porque el 5,60 está tachado.";
+    const { ai } = fakeAi(reply({ measurements: [width(), old], assumptions: [said] }));
+    expect((await read(ai)).assumptions).toEqual([said]);
+  });
+
+  it("un número que no calza y que nadie preguntó queda avisado", async () => {
+    const loose = width({ fits: false });
+    const quiet = await read(fakeAi(reply({ measurements: [loose] })).ai);
+    expect(quiet.warnings).toEqual([
+      "La medida «5,20» (ancho de la pieza) no calza con las demás: revise cuál vale.",
+    ]);
+    const questions = [{ text: "¿El ancho es 5,20 o 5,40?", options: [] }];
+    const asked = await read(fakeAi(reply({ measurements: [loose], questions })).ai);
+    expect(asked.warnings).toEqual([]);
+  });
+
+  it("dos números que no miden nada del plano: falta algo y manda a mirar de nuevo", async () => {
+    const other = { kind: "other" as const };
+    const chain = [
+      width({ text: "1,00", mm: 1000, what: "primer tramo a la izquierda", target: other }),
+      width({ text: "1,60", mm: 1600, what: "segundo tramo a la izquierda", target: other }),
+    ];
+    const { ai, requests } = fakeAi(reply({ measurements: [width(), ...chain] }), reply());
+    expect((await read(ai)).warnings).toEqual([]);
+    expect(requests[1]?.prompt).toContain('"1,00" (primer tramo a la izquierda), "1,60"');
+
+    const one = fakeAi(reply({ measurements: [width(), chain[0]!] }));
+    await read(one.ai);
+    expect(one.requests).toHaveLength(1);
+  });
+
+  it("si una suma no cierra por un 1 que parece 7, lo dice para leerlo de nuevo", async () => {
+    // Arriba dice 2,10 + 3,10 = 5,20 y se leyó 2,70: el resto da 60 cm menos.
+    const window = {
+      op: "opening.add",
+      id: "v1",
+      wall_id: "w1",
+      offset: 2775,
+      width: 1000,
+      type: "window",
+    } as never;
+    const wrong = [
+      width(),
+      width({
+        text: "2,70",
+        mm: 2700,
+        what: "hasta la ventana",
+        target: { kind: "opening_from_wall", opening_id: "v1", wall_id: "w4" } as never,
+      }),
+      width({
+        text: "2,10",
+        mm: 2100,
+        what: "de la ventana a la derecha",
+        fits: false,
+        target: { kind: "opening_from_wall", opening_id: "v1", wall_id: "w2" } as never,
+      }),
+    ];
+    const answer = reply({ ops: [...room(), window], measurements: wrong });
+    const { ai, requests } = fakeAi(answer, answer);
+    const result = await read(ai);
+    expect(requests[1]?.prompt).toContain("«2,70» fuera «2,10»");
+    expect(result.warnings).toEqual([
+      "La medida «2,10» (de la ventana a la derecha) no calza: en el plano da 1,50 m. Calzaría si «2,70» fuera «2,10» o «2,10» fuera «2,70».",
+    ]);
+  });
+
+  it("si ninguna cifra parecida lo explica, no gasta otra vuelta", async () => {
+    const odd = width({ text: "5,40", mm: 5400, fits: false });
+    const { ai, requests } = fakeAi(reply({ measurements: [width(), odd] }));
+    expect((await read(ai)).warnings).toEqual([
+      "La medida «5,40» (ancho de la pieza) no calza: en el plano da 5,20 m.",
+    ]);
+    expect(requests).toHaveLength(1);
+  });
+
+  const door = (id: string, over: object = {}) =>
+    ({
+      op: "opening.add",
+      id,
+      wall_id: "w3",
+      offset: id === "p1" ? 675 : 2675,
+      width: 900,
+      type: "door",
+      ...over,
+    }) as never;
+
+  it("si no se ve hacia dónde abre una puerta, lo pregunta el código", async () => {
+    const result = await read(fakeAi(reply({ ops: [...room(), door("p1")] })).ai);
+    expect(result.questions).toEqual([
+      {
+        text: "¿Hacia dónde abre la puerta de 90 cm del muro de abajo?",
+        options: [
+          "Hacia arriba, bisagra a la izquierda",
+          "Hacia arriba, bisagra a la derecha",
+          "Hacia abajo, bisagra a la izquierda",
+          "Hacia abajo, bisagra a la derecha",
+        ],
+      },
+    ]);
+  });
+
+  it("no pregunta por la puerta si ya se sabe, si la IA preguntó o si venía así", async () => {
+    const known = door("p1", { swing: "right", hinge: "start" });
+    expect((await read(fakeAi(reply({ ops: [...room(), known] })).ai)).questions).toEqual([]);
+
+    const questions = [{ text: "¿La puerta abre hacia adentro?", options: ["Sí", "No"] }];
+    const asked = await read(fakeAi(reply({ ops: [...room(), door("p1")], questions })).ai);
+    expect(asked.questions).toEqual(questions);
+
+    const before = planWith([...room(), door("p1")]);
+    const note = { op: "note.add", id: "n1", position: { x: 900, y: 900 }, text: "Bar" } as never;
+    const later = fakeAi(reply({ ops: [note], measurements: [] }));
+    expect((await read(later.ai, before, "es el bar")).questions).toEqual([]);
+  });
+
+  it("varias puertas sin sentido son una sola pregunta", async () => {
+    const result = await read(
+      fakeAi(reply({ ops: [...room(), door("p1"), door("p2", { wall_id: "w4", width: 800 })] })).ai,
+    );
+    expect(result.questions).toEqual([
+      {
+        text: "¿Hacia dónde abren estas puertas: la de 90 cm del muro de abajo y la de 80 cm del muro de la izquierda?",
+        options: [],
+      },
+    ]);
+  });
+});
+
 describe("corregir un plano", () => {
   it("compara lo que se corrió con el plano de antes", async () => {
     const before = planWith([

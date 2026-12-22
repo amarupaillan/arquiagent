@@ -1,0 +1,157 @@
+{
+  "id": "b08-demoler",
+  "half": "held",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 5875,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 5875,
+        "y": -75
+      },
+      "b": {
+        "x": 5875,
+        "y": 4275
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 4275
+      },
+      "b": {
+        "x": 5875,
+        "y": 4275
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 4275
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "v1",
+      "wall_id": "w2",
+      "offset": 1375,
+      "width": 1600,
+      "type": "window"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w3",
+      "offset": 2575,
+      "width": 900,
+      "type": "door",
+      "swing": "right",
+      "hinge": "end"
+    },
+    {
+      "op": "wall.add",
+      "id": "w5",
+      "a": {
+        "x": -75,
+        "y": 1750
+      },
+      "b": {
+        "x": 2250,
+        "y": 1750
+      },
+      "thickness": 100,
+      "kind": "demolish"
+    },
+    {
+      "op": "wall.add",
+      "id": "w6",
+      "a": {
+        "x": 2250,
+        "y": -75
+      },
+      "b": {
+        "x": 2250,
+        "y": 1750
+      },
+      "thickness": 100,
+      "kind": "demolish"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "2,20",
+      "mm": 2200,
+      "state": "clear"
+    },
+    {
+      "text": "5,80",
+      "mm": 5800,
+      "state": "clear"
+    },
+    {
+      "text": "1,70",
+      "mm": 1700,
+      "state": "clear"
+    },
+    {
+      "text": "420",
+      "mm": 4200,
+      "state": "clear"
+    },
+    {
+      "text": "1,30",
+      "mm": 1300,
+      "state": "clear"
+    },
+    {
+      "text": "1,60",
+      "mm": 1600,
+      "state": "clear"
+    },
+    {
+      "text": "2,50",
+      "mm": 2500,
+      "state": "clear"
+    },
+    {
+      "text": "90",
+      "mm": 900,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": []
+}
