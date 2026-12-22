@@ -25,7 +25,7 @@ export function ReviewPanel({
     findings.some((finding) => finding.level === level),
   );
   return (
-    <div className="space-y-6 px-4 py-5 sm:px-5">
+    <div className="space-y-4 px-3.5 py-2">
       {findings.length === 0 ? (
         <p className="text-lg font-semibold">No encontré nada que corregir.</p>
       ) : (
@@ -39,7 +39,7 @@ export function ReviewPanel({
       {levels.map((level) => (
         <section key={level} aria-label={TITLES[level]}>
           <h3 className="mb-2 font-semibold">{TITLES[level]}</h3>
-          <ul className="border-line divide-line divide-y overflow-hidden rounded-xl border">
+          <ul className="border-line divide-line divide-y overflow-hidden rounded-lg border bg-white/70">
             {findings.map((finding, index) =>
               finding.level === level ? (
                 <li key={index}>
@@ -48,13 +48,13 @@ export function ReviewPanel({
                     aria-pressed={picked === index}
                     disabled={finding.ids.length === 0}
                     onClick={() => onPick(index)}
-                    className={`flex min-h-14 w-full items-start gap-3 px-4 py-3 text-left leading-snug ${
+                    className={`flex min-h-12 w-full items-start gap-2.5 px-3 py-2.5 text-left leading-snug ${
                       picked === index ? "bg-paper-deep" : "enabled:hover:bg-paper"
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className={`mt-1.5 size-3 shrink-0 rounded-full ${DOTS[level]}`}
+                      className={`mt-1.5 size-2 shrink-0 rounded-full ${DOTS[level]}`}
                     />
                     {finding.text}
                   </button>
@@ -70,10 +70,7 @@ export function ReviewPanel({
           {CHECKED.map((item) => (
             <li key={item} className="flex gap-2 leading-snug">
               {/* Un punto y no un visto: también se revisó lo que sí tenía un problema. */}
-              <span
-                aria-hidden="true"
-                className="bg-ink-soft mt-2.5 size-1.5 shrink-0 rounded-full"
-              />
+              <span aria-hidden="true" className="bg-ink-soft mt-2 size-1 shrink-0 rounded-full" />
               {item.charAt(0).toUpperCase() + item.slice(1)}.
             </li>
           ))}

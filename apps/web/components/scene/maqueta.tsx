@@ -88,6 +88,8 @@ export function Maqueta({
         made = createViewer({
           three,
           container,
+          // El fondo con grano de la mesa se ve detrás.
+          seeThrough: true,
           onPick: (hit) => select.current(hit?.entity_id ?? null, hit),
           onStopped: setStopped,
           mayCarry: (hit, pointer) => hand.current.mover?.can(hit.entity_id, pointer) ?? false,

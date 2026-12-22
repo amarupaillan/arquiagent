@@ -301,7 +301,7 @@ export function RenderView(props: Props) {
           <div
             role="group"
             aria-label="Desde dónde mirar"
-            className="bg-sheet/95 shadow-card flex flex-wrap rounded-lg p-0.5"
+            className="glass flex flex-wrap rounded-lg p-0.5"
           >
             {shots?.map((item) => (
               <Choice key={item.name} on={shot === item.name} onPress={() => studio?.look(item)}>
@@ -309,11 +309,7 @@ export function RenderView(props: Props) {
               </Choice>
             ))}
           </div>
-          <div
-            role="group"
-            aria-label="Lente"
-            className="bg-sheet/95 shadow-card flex rounded-lg p-0.5"
-          >
+          <div role="group" aria-label="Lente" className="glass flex rounded-lg p-0.5">
             {LENSES.map((mm) => (
               <Choice
                 key={mm}
@@ -346,7 +342,7 @@ export function RenderView(props: Props) {
       ) : null}
 
       {album && taking === null ? (
-        <div className="bg-sheet border-line-strong shadow-lift absolute top-18 right-3 z-10 max-h-[70%] w-[min(22rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl border p-3">
+        <div className="glass bg-white/94! absolute top-18 right-3 z-10 max-h-[70%] w-[min(22rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-3">
           <Button
             type="button"
             variant="ghost"
@@ -401,7 +397,7 @@ export function RenderView(props: Props) {
       {taking || notice ? (
         <div
           role="status"
-          className="bg-sheet border-line-strong shadow-lift absolute inset-x-3 bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border p-3"
+          className="glass bg-white/94! absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
         >
           {taking?.kind === "making" ? (
             <>

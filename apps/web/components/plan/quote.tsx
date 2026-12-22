@@ -1,6 +1,6 @@
 import type { Doc } from "@arquiagent/plan-core";
 
-import { CloseIcon } from "./icons";
+import { CloseIcon, QuoteIcon } from "./icons";
 import { describePiece } from "./pieces";
 
 /** Una pieza de la que se está hablando. */
@@ -36,21 +36,25 @@ export function QuoteBar({
 }) {
   if (quotes.length === 0) return null;
   return (
-    <ul aria-label="Está hablando de" className="flex max-h-28 flex-wrap gap-2 overflow-y-auto">
+    <ul
+      aria-label="Está hablando de"
+      className="flex max-h-28 flex-wrap gap-1 overflow-y-auto p-1 pb-0"
+    >
       {quotes.map(({ id, name, size }) => (
         <li
           key={id}
-          className="border-pencil bg-pencil-soft flex max-w-full items-center rounded-lg border-l-4 pl-3"
+          className="bg-pencil-soft flex max-w-full items-center gap-1.5 rounded-md pl-2 text-[#173ea8]"
         >
+          <QuoteIcon />
           <span className="min-w-0 truncate text-base">
-            <span className="font-semibold">{name}</span>{" "}
-            <span className="text-ink-soft">{size}</span>
+            <span className="font-medium">{name}</span>
+            {size ? ` · ${size}` : ""}
           </span>
           <button
             type="button"
             aria-label={`Dejar de hablar de ${name}`}
             onClick={() => onForget(id)}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg"
+            className="-my-1.5 flex size-12 shrink-0 items-center justify-center rounded-lg"
           >
             <CloseIcon />
           </button>
@@ -64,7 +68,8 @@ export function QuoteBar({
 export function QuoteLine({ quotes }: { quotes: readonly Quoted[] }) {
   if (quotes.length === 0) return null;
   return (
-    <p className="border-pencil text-ink-soft mb-1.5 border-l-4 pl-2 text-base">
+    <p className="mb-0.5 flex items-center gap-1.5 text-sm text-[#c9ccd2]">
+      <QuoteIcon />
       {quotes.map(({ name }) => name).join(", ")}
     </p>
   );

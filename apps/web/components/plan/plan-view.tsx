@@ -102,6 +102,10 @@ export function PlanView({
       className={className}
       style={{ fontFamily: "var(--font-plan)", fontWeight: 500 }}
     >
+      {drawing.rooms.map((room, index) => (
+        <polygon key={index} points={points(room.polygon)} fill="var(--sheet)" />
+      ))}
+
       {drawing.soffits.map((soffit) => (
         <polygon
           key={soffit.id}

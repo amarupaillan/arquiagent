@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, type ReactNode, useEffect, useRef } from "react";
 
 import type { JobView } from "../../lib/plans/jobs";
 import type { PlanMessage } from "../../lib/plans/state";
@@ -51,21 +51,38 @@ interface ChatPanelProps {
   onSend: (said: string, photo: PreparedPhoto | null) => Promise<boolean>;
   onRetry: () => void;
   onRemember: (text: string) => Promise<string | null>;
+  /** Lo que va en lugar de lo conversado: las propiedades, el historial o la revisión. */
+  children?: ReactNode;
 }
 
-/** Lo conversado sobre el plano y la caja para escribir. */
+/**
+ * Lo conversado sobre el plano y la caja para escribir. La caja no se va nunca: en cualquier pestaña se
+ * puede pedir algo, y cambiar de una a otra no borra lo escrito.
+ */
 export function ChatPanel(props: ChatPanelProps) {
   const { messages, asides, draft, working, failure, canDraw, busy } = props;
   const end = useRef<HTMLDivElement>(null);
   const last = messages.at(-1);
+  const instead = props.children != null;
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [last?.id, draft, last?.reply, failure, asides]);
+    // En un panel bajo, lo que viene después de la pregunta no la puede dejar fuera de la vista.
+    end.current?.parentElement
+      ?.querySelector("fieldset[data-active]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [last?.id, draft, last?.reply, failure, asides, instead]);
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5">
-        <ol className="space-y-7">
+      {instead ? (
+        <div className="panel-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {props.children}
+        </div>
+      ) : null}
+      <div
+        className={`panel-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 ${instead ? "hidden" : ""}`}
+      >
+        <ol className="space-y-5">
           {messages.map((message, index) => (
             <Fragment key={message.id}>
               <Message
@@ -97,7 +114,7 @@ export function ChatPanel(props: ChatPanelProps) {
         <div aria-live="polite" className="mt-4">
           {working ? <Progress job={props.job} first={props.first} /> : null}
           {failure && canDraw ? (
-            <div className="bg-redline-soft rounded-xl p-4">
+            <div className="bg-redline-soft rounded-lg p-3">
               <p>{failure}</p>
               <Button type="button" className="mt-3" disabled={busy} onClick={props.onRetry}>
                 Volver a intentar
@@ -108,7 +125,7 @@ export function ChatPanel(props: ChatPanelProps) {
         <div ref={end} className="h-2" />
       </div>
       {props.problem ? (
-        <p role="alert" className="bg-redline-soft text-redline px-5 py-3 text-base">
+        <p role="alert" className="bg-redline-soft text-redline px-3.5 py-2 text-base">
           {props.problem}
         </p>
       ) : null}
@@ -132,7 +149,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
 const Asides = ({ items }: { items: readonly Aside[] }) =>
   items.map((item) => (
-    <li key={item.id} className="space-y-4">
+    <li key={item.id} className="space-y-2.5">
       <Said text={item.said} photo={null} asked={[]} />
       <Answer text={item.answer} />
     </li>
@@ -159,7 +176,7 @@ export function Progress({
 }) {
   return (
     <p
-      className={`text-pencil font-medium ${said === undefined ? "bg-pencil-soft rounded-xl px-4 py-3" : ""}`}
+      className={`text-pencil font-medium ${said === undefined ? "bg-pencil-soft rounded-lg px-3 py-2" : ""}`}
     >
       {said ? <span className="text-ink font-semibold">«{said}» </span> : null}
       {workingText(job, first)}…{" "}

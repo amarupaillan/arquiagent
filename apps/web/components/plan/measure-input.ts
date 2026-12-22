@@ -56,3 +56,16 @@ export function press(text: string, key: string): string {
   const next = text === "0" ? key : text + key;
   return next.replace(",", "").length > 5 ? text : next;
 }
+
+/**
+ * Lo escrito en una casilla que dice "cm". "1,20" en una medida de 90 cm son metros y "5,5" en un muro de
+ * 15 cm son centímetros: con decimales manda lo que quede más cerca de lo que había.
+ */
+export function readField(text: string, current: number | null): number | null {
+  const plain = Number(text.trim().replace(",", "."));
+  const near =
+    current !== null && current > 0 && plain > 0 && plain < 10 && !/^\d+$/.test(text.trim());
+  const off = (mm: number): number => Math.abs(Math.log(mm / (current ?? 1)));
+  const unit = near ? (off(plain * 1000) < off(plain * 10) ? "m" : "cm") : null;
+  return readMeasure(text, { current, unit })?.mm ?? null;
+}

@@ -28,7 +28,7 @@ export function History({
 }) {
   if (versions.length <= 1) {
     return (
-      <p className="text-ink-soft px-4 py-5 sm:px-5">
+      <p className="text-ink-soft px-3.5 py-3">
         Todavía no hay cambios. Cada vez que acepte uno, queda aquí y puede volver a él.
       </p>
     );
@@ -36,7 +36,7 @@ export function History({
   const seqOf = (id: string | null): number | undefined =>
     versions.find((version) => version.id === id)?.seq;
   return (
-    <div className="px-2 py-3 sm:px-3">
+    <div className="px-2 py-1">
       {docs.kind === "error" ? (
         <div role="alert" className="bg-redline-soft mx-1 mb-3 rounded-xl p-4">
           <p>No pude traer los dibujos de las versiones.</p>
@@ -56,7 +56,7 @@ export function History({
                 aria-current={version.current ? "true" : undefined}
                 disabled={!doc}
                 onClick={() => onLook(version.id)}
-                className={`flex w-full items-start gap-3 rounded-xl p-2 text-left ${
+                className={`flex w-full items-start gap-3 rounded-lg p-1.5 text-left ${
                   looking === version.id ? "bg-paper-deep" : "enabled:hover:bg-paper"
                 }`}
               >

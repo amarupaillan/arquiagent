@@ -47,6 +47,8 @@ export interface ViewerOptions {
   readonly onStopped?: (stopped: boolean) => void;
   /** Pixels of one repeat of a finish. 512 is enough at the distance of a room. */
   readonly textureSize?: number;
+  /** Nothing is painted behind the model: what the page has under it is seen. */
+  readonly seeThrough?: boolean;
 }
 
 export interface Viewer {
@@ -114,7 +116,10 @@ const FOV = 45;
 
 export function createViewer(options: ViewerOptions): Viewer {
   const { three: THREE, container } = options;
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: options.seeThrough ?? false,
+  });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1;
@@ -127,7 +132,7 @@ export function createViewer(options: ViewerOptions): Viewer {
   container.append(canvas);
 
   const world = new THREE.Scene();
-  world.background = new THREE.Color(INK.paper);
+  if (!options.seeThrough) world.background = new THREE.Color(INK.paper);
   world.environment = studioLight(THREE, renderer);
   world.environmentIntensity = 0.62;
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 300);

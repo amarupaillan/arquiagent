@@ -30,7 +30,7 @@ export function ExportButton({
         type="submit"
         variant="outline"
         disabled={disabled}
-        className="px-3 xl:px-4"
+        className="border-ink/14 px-3"
         aria-label={format === "pdf" ? "Abrir PDF" : "Descargar DXF"}
         title={format === "pdf" ? "Se abre en otra pestaña" : "Se descarga al iPad"}
       >

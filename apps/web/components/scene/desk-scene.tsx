@@ -163,10 +163,20 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             }}
           />
           <div className="absolute top-3 left-3 flex gap-2">
-            <Button type="button" variant="outline" onClick={() => model.current?.home()}>
+            <Button
+              type="button"
+              variant="ghost"
+              className="glass"
+              onClick={() => model.current?.home()}
+            >
               Ver entera
             </Button>
-            <Button type="button" variant="outline" onClick={() => model.current?.enter()}>
+            <Button
+              type="button"
+              variant="ghost"
+              className="glass"
+              onClick={() => model.current?.enter()}
+            >
               Entrar
             </Button>
             <Button type="button" onClick={place.onRender}>
@@ -175,7 +185,8 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             {warnings.length > 0 ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
+                className="glass"
                 aria-expanded={warningsOpen}
                 onClick={() => setWarningsOpen(!warningsOpen)}
               >
@@ -184,7 +195,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             ) : null}
           </div>
           {warningsOpen && warnings.length > 0 ? (
-            <ul className="bg-sheet border-line-strong shadow-lift absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl border p-2">
+            <ul className="glass bg-white/94! absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-2">
               {warnings.map((warning) => {
                 const id =
                   warning.id !== null && describePiece(shown, warning.id) !== null
@@ -216,7 +227,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
       {note ? (
         <div
           role="status"
-          className="bg-sheet border-line-strong shadow-lift absolute inset-x-3 bottom-3 z-30 flex flex-wrap items-center gap-2 rounded-xl border p-3"
+          className="glass bg-white/94! absolute inset-x-3 bottom-3 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
         >
           <p className="min-w-40 flex-1 text-lg">{note.text}</p>
           {note.options.map((option) => (

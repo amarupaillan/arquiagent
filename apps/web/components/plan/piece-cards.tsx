@@ -38,6 +38,11 @@ interface PieceCardsProps {
   onCommand: (command: Command) => void;
   onTool: (tool: Tool | null) => void;
   onSnap: (id: string, kind: SnapKind) => void;
+  /**
+   * Con lo de la pieza a la vista en el panel, aquí solo van los teclados. `phone`: en el teléfono el
+   * panel está recogido, y ahí sí hace falta.
+   */
+  strip: "always" | "phone" | "never";
   magnet: boolean;
   onMagnet: (on: boolean) => void;
   /** Cierra todo y suelta la pieza. */
@@ -69,6 +74,7 @@ export function PieceCards(props: PieceCardsProps) {
   const info = selected === null ? null : describePiece(doc, selected);
   const box = selected === null ? null : place.boxOf(selected);
   if (selected === null || !info || !box) return null;
+  if (tool === null && props.strip === "never") return null;
   const id = selected;
   const back = (): void => onTool(null);
 
@@ -78,6 +84,7 @@ export function PieceCards(props: PieceCardsProps) {
       beside={box}
       frame={place.frame}
       hold={tool !== null}
+      className={tool === null && props.strip === "phone" ? "sm:hidden" : ""}
       label={info.name}
     >
       {tool === "move" ? (

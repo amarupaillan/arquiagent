@@ -123,9 +123,9 @@ export function MoveLayer(props: MoveLayerProps) {
           />
         ))}
         {rulers.map(({ gap, a, b }) => (
-          <g key={`${gap.dir.x} ${gap.dir.y}`} stroke="var(--ink)" strokeWidth={1.5}>
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeDasharray="5 4" />
-            <circle cx={b.x} cy={b.y} r={3} fill="var(--ink)" stroke="none" />
+          <g key={`${gap.dir.x} ${gap.dir.y}`} stroke="var(--gauge)" strokeWidth={1.2}>
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeDasharray="4 3" />
+            <circle cx={b.x} cy={b.y} r={3} fill="var(--gauge)" stroke="none" />
           </g>
         ))}
         {props.body?.map((shape, index) => (
@@ -145,11 +145,12 @@ export function MoveLayer(props: MoveLayerProps) {
           key={`${gap.dir.x} ${gap.dir.y}`}
           type="button"
           aria-label={`Distancia: ${gapText(gap)}. Cambiar`}
-          style={{ left: label.x, top: label.y }}
+          // Cerca del borde se corre hacia adentro: el número se lee entero.
+          style={{ left: `clamp(2rem, ${label.x}px, calc(100% - 2rem))`, top: label.y }}
           onClick={() => mover.onGap(gap)}
           className={`absolute flex h-11 -translate-x-1/2 -translate-y-1/2 items-center ${live ? "" : "pointer-events-auto"}`}
         >
-          <span className="bg-sheet border-line-strong rounded-md border px-1.5 text-base leading-7 font-semibold tabular-nums">
+          <span className="rounded-[5px] bg-[var(--gauge)] px-1.5 text-sm leading-[1.35rem] font-medium whitespace-nowrap text-white tabular-nums">
             {gapText(gap)}
           </span>
         </button>
@@ -170,7 +171,7 @@ export function MoveLayer(props: MoveLayerProps) {
         <p
           role="status"
           style={{ left: center.x, top: center.y }}
-          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-md px-2 text-base leading-7 font-semibold whitespace-nowrap text-white ${wrong ? "bg-redline" : "bg-pencil"} ${wrong || turning(live, mover) ? "" : "hidden"}`}
+          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-[5px] px-2 text-sm leading-6 font-medium whitespace-nowrap text-white ${wrong ? "bg-redline" : "bg-pencil"} ${wrong || turning(live, mover) ? "" : "hidden"}`}
         >
           {wrong ? "Ahí no cabe" : `${Math.round(live.hold.rotation ?? 0)}°`}
         </p>
@@ -200,7 +201,7 @@ function Handle({
       style={{ left: at.x, top: at.y, width: HANDLE_PX, height: HANDLE_PX }}
       className="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
     >
-      <span className="bg-sheet border-line-strong text-ink shadow-card flex size-9 items-center justify-center rounded-full border [&_svg]:size-5">
+      <span className="border-pencil text-pencil flex size-8 items-center justify-center rounded-full border-[1.7px] bg-white [&_svg]:size-4!">
         {children}
       </span>
     </div>

@@ -144,6 +144,19 @@ export const ChevronIcon = ({ up }: { up: boolean }) => (
   </Icon>
 );
 
+/** Imán; con una raya encima cuando está sacado. */
+export const MagnetIcon = ({ off = false }: { off?: boolean }) => (
+  <Icon>
+    <path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" />
+    {off ? <path d="M3 21L21 3" /> : null}
+  </Icon>
+);
+export const QuoteIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-3.5 shrink-0" fill="currentColor">
+    <path d="M10 6C6.500 7.500 4 10.500 4 14.500A3.500 3.500 0 1 0 7.500 11c.2-1.500 1.300-2.800 3-3.600zM20 6c-3.500 1.500-6 4.500-6 8.500a3.500 3.500 0 1 0 3.500-3.500c.2-1.500 1.300-2.800 3-3.600z" />
+  </svg>
+);
+
 export const KeyboardIcon = () => (
   <Icon>
     <rect x="3" y="6" width="18" height="12" rx="2" />
