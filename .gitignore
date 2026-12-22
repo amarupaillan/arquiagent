@@ -35,3 +35,6 @@ supabase/.temp/
 .env.*.local
 .claude/settings.local.json
 .claude/*.lock
+
+# Codex local config (holds an API key)
+.codex/
