@@ -141,6 +141,34 @@ describe("una pieza nombrada", () => {
     expect(ask(said, [HOOD])).toEqual(UNSURE);
   });
 
+  it("«la puerta derecha» es cuál puerta, no hacia dónde", () => {
+    for (const said of ["corre la puerta derecha 50", "mueve la ventana izquierda 20 cm"]) {
+      expect(ask(said, [])).toEqual(UNSURE);
+      expect(ask(said, [DOOR])).toEqual(UNSURE);
+    }
+    expect(ask("corre la puerta a la derecha 50", [])).toEqual(move("right", 500, "p1"));
+  });
+
+  it("un número que es parte del nombre no es la medida", () => {
+    const numbered = kitchen();
+    const table = numbered.equipment.e2;
+    if (!table) throw new Error("falta el mesón");
+    numbered.equipment.e2 = { ...table, label: "Mesón 700" };
+    const said = "corre el mesón 700 a la derecha";
+    expect(ask(said, [], { doc: numbered })).toEqual(UNSURE);
+    expect(ask(said, [TABLE], { doc: numbered })).toEqual(UNSURE);
+    expect(ask("corre el mesón 50 a la derecha", [], { doc: numbered })).toEqual(
+      move("right", 500),
+    );
+  });
+
+  it("subir o bajar una pieza por su nombre puede ser su altura", () => {
+    for (const said of ["baja el mesón 10 cm", "sube el mesón 10", "súbele el mesón 10"]) {
+      expect(ask(said, [])).toEqual(UNSURE);
+    }
+    expect(ask("corre el mesón 10 hacia abajo", [])).toEqual(move("down", 100));
+  });
+
   it("con varias iguales vale la elegida", () => {
     expect(ask("corre el muro 50 a la derecha", [WALL])).toEqual(move("right", 500, "w1"));
   });

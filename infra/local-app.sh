@@ -27,6 +27,8 @@ DOMAIN="gui/$(id -u)"
 SERVICE="$DOMAIN/$LABEL"
 # Fuera de ~/Library/LaunchAgents a propósito: ahí partiría sola en cualquier red.
 PLIST="$BASE/$LABEL.plist"
+# Gasto del día y correcciones. Fuera de las versiones: sobrevive a reinicios y a versiones nuevas.
+DATA="$BASE/data"
 
 # Sin nadie en el puerto, lsof termina con error: no es una falla.
 pid_on_port() { { lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true; } | head -1; }
@@ -69,12 +71,14 @@ build() { # commit versión
 }
 
 write_service() { # versión
+  mkdir -p "$DATA"
+  chmod 700 "$DATA"
   /usr/bin/python3 - "$PLIST" "$LABEL" "$VERSIONS/$1/apps/web" "$LOG" "$PORT" \
-    "$(command -v node)" "$(dirname "$(command -v claude)")" <<'PY'
+    "$(command -v node)" "$(dirname "$(command -v claude)")" "$DATA" <<'PY'
 import plistlib
 import sys
 
-plist, label, web, log, port, node, claude_dir = sys.argv[1:]
+plist, label, web, log, port, node, claude_dir, data = sys.argv[1:]
 service = {
     "Label": label,
     "ProgramArguments": ["/usr/bin/caffeinate", "-is", node, "node_modules/next/dist/bin/next",
@@ -83,6 +87,7 @@ service = {
     "EnvironmentVariables": {
         "PATH": f"{claude_dir}:/usr/bin:/bin:/usr/sbin:/sbin",
         "NEXT_TELEMETRY_DISABLED": "1",
+        "ARQUIAGENT_DATA_DIR": data,
     },
     "RunAtLoad": True,
     "KeepAlive": True,
