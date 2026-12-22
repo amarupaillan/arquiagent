@@ -26,7 +26,9 @@ export function SurveyTile({ survey, now }: { survey: Survey; now: Date }) {
           />
         ) : (
           <p className="text-ink absolute inset-0 m-auto h-fit px-4 text-center">
-            {survey.latest?.sent ? "Está guardada, pero no la puedo mostrar" : "Todavía sin medidas"}
+            {survey.latest?.sent
+              ? "Está guardada, pero no la puedo mostrar"
+              : "Todavía sin medidas"}
           </p>
         )}
       </div>
