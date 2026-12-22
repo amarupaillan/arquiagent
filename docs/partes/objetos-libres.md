@@ -1,6 +1,6 @@
 # Objetos: agarrar, citar y pedir
 
-Rama `objetos-libres`, desde `maqueta-y-render`. Pedido del dueño del 2026-12-22. Estado: construida, en revisión. Falta probarla en un iPad real.
+Rama `objetos-libres`, desde `maqueta-y-render`. Pedido del dueño del 2026-12-22. Estado: construida y revisada. Falta probarla en un iPad real y que el dueño la apruebe.
 
 ## Qué se pidió
 
@@ -73,3 +73,18 @@ Los tres dejan la misma frase sin hacer: pide un congelador y un estante contra 
 ## Fuera de esta parte
 
 Rediseño visual (lo lleva `redesign-ui`), aplicar migraciones, buscar productos en internet desde el chat, y dibujar formas nuevas que la librería no tenga.
+
+## Cómo quedó
+
+- Revisión independiente: 12 hallazgos, y otros 8 al revisar los arreglos. Todos corregidos, los de comportamiento con su prueba. Los últimos 8 arreglos no tuvieron una tercera revisión.
+- Los pilares ahora cuentan como obstáculo en todo el plano, no solo al arrastrar. En un plano ya guardado con un equipo encima de un pilar, "Revíselo" lo va a decir.
+- Las palabras del modelo chico se contrastan con la frase: lado del muro, pieza, cantidad y medida. Si no calzan, se le pide otra vez; si sigue mal, pasa al lector grande.
+- La foto espera hasta 15 segundos los 3D de la librería. Si uno no llega, sale con la forma simple y lo dice.
+
+Probado en Chrome sin pantalla, con la demostración: arrastrar con mouse, dedo y lápiz simulados, la mano apoyada en una manilla, citar, agregar, borrar, "sácale las patas", y una silla real de Poly Haven en maqueta, render y foto.
+
+Sin probar: iPad real, base de datos real (la migración de la librería no está aplicada), Playwright del repo, semgrep, y agregar con la IA desde el navegador (la IA se midió aparte, con las frases).
+
+## Cómo probarlo
+
+Desde `apps/web`, la primera vez `pnpm --filter @arquiagent/web demo:seed`, y después `ARQUIAGENT_DEMO=1 npx next dev -H 127.0.0.1 -p 3474`. Abrir `http://127.0.0.1:3474/planos`.
