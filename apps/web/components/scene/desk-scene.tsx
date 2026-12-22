@@ -1,0 +1,155 @@
+"use client";
+
+import type { Hit } from "@arquiagent/plan-contract";
+import {
+  applySceneOps,
+  emptyScene,
+  finishTalk,
+  pickedAt,
+  type SceneAnswer,
+  SceneDoc,
+  type SceneOp,
+  spacesOf,
+  wallSpaces,
+} from "@arquiagent/scene-core";
+import { useImperativeHandle, useRef, useState } from "react";
+
+import { describePiece } from "../plan/pieces";
+import type { ScenePlace } from "../plan/scene-pane";
+import { Button } from "../ui/button";
+import { Maqueta, type MaquetaHandle } from "./maqueta";
+
+/** Las terminaciones se guardan en este equipo hasta que la base tenga dónde. */
+const keyOf = (planId: string): string => `maqueta:${planId}`;
+
+function savedScene(planId: string): SceneDoc {
+  try {
+    const text = window.localStorage.getItem(keyOf(planId));
+    const read = text === null ? null : SceneDoc.safeParse(JSON.parse(text));
+    if (read?.success) return read.data;
+  } catch {
+    // Sin almacenamiento o con algo ilegible guardado: se parte sin terminaciones.
+  }
+  return emptyScene(planId);
+}
+
+interface Note {
+  text: string;
+  options: Array<{ label: string; ops: readonly SceneOp[] }>;
+  /** Cómo estaba antes, para deshacer solo la terminación. */
+  before?: SceneDoc;
+}
+
+/** La maqueta dentro de la mesa: tocar, y poner terminaciones por voz o por escrito. */
+export function DeskScene({ place, three }: { place: ScenePlace; three: string }) {
+  const { planId, plan, proposal, selected, onPick } = place;
+  const model = useRef<MaquetaHandle>(null);
+  const [scene, setScene] = useState(() => savedScene(planId));
+  const [hit, setHit] = useState<Hit | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
+  // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
+  const surface = hit !== null && describePiece(plan, hit.entity_id) === null;
+  const touched = hit !== null && (surface || hit.entity_id === selected) ? hit : null;
+
+  const keep = (next: SceneDoc): void => {
+    setScene(next);
+    try {
+      window.localStorage.setItem(keyOf(planId), JSON.stringify(next));
+    } catch {
+      // Se ve igual; solo que no queda para la próxima vez.
+    }
+  };
+  const change = (ops: readonly SceneOp[], said: string): void => {
+    const result = applySceneOps(scene, ops);
+    if (!result.ok) return setNote({ text: result.message, options: [] });
+    setNote({ text: said, options: [], before: scene });
+    keep(result.scene);
+  };
+  const read = (said: string): SceneAnswer | undefined => {
+    const picked = pickedAt(plan, touched ?? undefined);
+    const faces = wallSpaces(plan);
+    const space = picked?.spaces[0] ?? spacesOf(plan)[0]?.id;
+    return finishTalk(said, {
+      scene,
+      ...(picked ? { picked } : {}),
+      ...(space ? { space } : {}),
+      facesOf: (id) => [...faces].filter(([, seen]) => seen.includes(id)).map(([key]) => key),
+    });
+  };
+
+  useImperativeHandle(place.handle, () => ({
+    view: () => {
+      const view = model.current?.view() ?? null;
+      return view?.kind === "scene" && touched ? { ...view, hit: touched } : view;
+    },
+    say: (said) => {
+      const answer = read(said);
+      if (!answer) {
+        setNote(null);
+        return false;
+      }
+      if (answer.kind === "ops") change(answer.ops, answer.said);
+      else setNote({ text: answer.text, options: [...answer.options] });
+      return true;
+    },
+  }));
+
+  return (
+    <div className="absolute inset-0">
+      <Maqueta
+        ref={model}
+        plan={plan}
+        scene={scene}
+        selectedId={selected ?? (surface ? hit.entity_id : null)}
+        proposal={proposal}
+        loadThree={() => import(/* webpackIgnore: true */ /* turbopackIgnore: true */ three)}
+        onSelect={(id, found) => {
+          setNote(null);
+          setHit(found ?? null);
+          onPick(id !== null && describePiece(plan, id) !== null ? id : null);
+        }}
+      />
+      <div className="absolute top-3 left-3 flex gap-2">
+        <Button type="button" variant="outline" onClick={() => model.current?.home()}>
+          Ver entera
+        </Button>
+        <Button type="button" variant="outline" onClick={() => model.current?.enter()}>
+          Entrar
+        </Button>
+      </div>
+      {note ? (
+        <div
+          role="status"
+          className="bg-sheet border-line-strong shadow-lift absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border p-3"
+        >
+          <p className="min-w-40 flex-1 text-lg">{note.text}</p>
+          {note.options.map((option) => (
+            <Button
+              key={option.label}
+              type="button"
+              variant="outline"
+              onClick={() => change(option.ops, option.label)}
+            >
+              {option.label}
+            </Button>
+          ))}
+          {note.before ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                if (note.before) keep(note.before);
+                setNote(null);
+              }}
+            >
+              Deshacer terminación
+            </Button>
+          ) : null}
+          <Button type="button" variant="ghost" onClick={() => setNote(null)}>
+            Cerrar
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

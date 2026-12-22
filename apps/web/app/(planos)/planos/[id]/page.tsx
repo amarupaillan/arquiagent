@@ -3,11 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "../../../../components/plan/page-header";
-import { Workspace } from "../../../../components/plan/workspace";
+import { PlanDesk } from "../../../../components/scene/plan-desk";
 import { StatusMessage } from "../../../../components/status-page";
 import { Button } from "../../../../components/ui/button";
 import { CAN_DRAW } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
+import { demoMode } from "../../../../lib/demo/flag";
 import { isUnreadable } from "../../../../lib/plans/doc";
 import { PlanError } from "../../../../lib/plans/errors";
 import { jobView } from "../../../../lib/plans/jobs";
@@ -43,7 +44,11 @@ export default async function PlanPage({ params }: Props) {
   const notes = learned.map((note) => note.text);
   const lastProposal = plan.proposals.at(-1);
   return (
-    <Workspace
+    <PlanDesk
+      // Hasta que three.js se apruebe como dependencia, la maqueta solo se abre en la demostración.
+      three={
+        demoMode() && process.env.ARQUIAGENT_THREE_DIR ? "/api/demo/three/three.module.js" : null
+      }
       canDraw={CAN_DRAW.includes(member.role)}
       learned={notes}
       lesson={await lessonFor(member.orgId, notes)}
