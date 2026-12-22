@@ -35,6 +35,7 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
   const { planId, plan, proposal, selected, onPick } = place;
   const model = useRef<MaquetaHandle>(null);
   const [scene, setScene] = useState(() => savedScene(planId) ?? emptyScene(planId));
+  const stored = useRef(true);
   const [hit, setHit] = useState<Hit | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [warnings, setWarnings] = useState<Warned[]>([]);
@@ -58,10 +59,12 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
 
   const keep = (next: SceneDoc): void => {
     setScene(next);
-    saveScene(planId, next);
+    stored.current = saveScene(planId, next);
   };
+  /** Con lo que puso otra pestaña. Si aquí no se puede guardar, vale lo que se ve. */
+  const latest = (): SceneDoc => (stored.current ? savedScene(planId) : null) ?? scene;
   const change = (ops: readonly SceneOp[], said: string): void => {
-    const result = applySceneOps(savedScene(planId) ?? scene, ops);
+    const result = applySceneOps(latest(), ops);
     if (!result.ok) return setNote({ text: result.message, options: [] });
     setNote({ text: said, options: [], finished: true });
     setDone([...done, { inverse: result.inverse, plan, proposal }]);
@@ -70,7 +73,7 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
   const undoFinish = (): void => {
     const step = done.at(-1);
     if (!step) return;
-    keep(takeBack(savedScene(planId) ?? scene, step));
+    keep(takeBack(latest(), step));
     setDone(done.slice(0, -1));
     setNote(null);
   };

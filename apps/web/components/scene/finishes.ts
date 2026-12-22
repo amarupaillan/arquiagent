@@ -16,11 +16,13 @@ export function savedScene(planId: string): SceneDoc | null {
   }
 }
 
-export function saveScene(planId: string, scene: SceneDoc): void {
+/** false: no se pudo guardar. Se ve igual; solo que no queda para la próxima vez. */
+export function saveScene(planId: string, scene: SceneDoc): boolean {
   try {
     window.localStorage.setItem(keyOf(planId), JSON.stringify(scene));
+    return true;
   } catch {
-    // Se ve igual; solo que no queda para la próxima vez.
+    return false;
   }
 }
 

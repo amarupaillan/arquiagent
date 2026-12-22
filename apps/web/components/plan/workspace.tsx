@@ -22,7 +22,7 @@ import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
 import { Button } from "../ui/button";
 import { ActionBar, BarButton } from "./action-bar";
-import { openQuestion } from "./answers";
+import { answersOpen, openQuestion } from "./answers";
 import { ChatPanel, type Draft, Progress } from "./chat-panel";
 import { DeskHeader, type Space } from "./desk-header";
 import { ExportButton } from "./export-button";
@@ -414,8 +414,10 @@ export function Workspace(props: WorkspaceProps) {
   const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
     // Lo recuperado ya está en la caja: que no vuelva a aparecer si la caja se abre de nuevo.
     setUnsent((before) => ({ ...before, text: "" }));
-    // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí.
-    if (photo === null && inScene && scene.current?.say(said)) {
+    // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
+    // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
+    const finish = photo === null && inScene && !answersOpen(said, plan.messages);
+    if (finish && scene.current?.say(said)) {
       quiet();
       return true;
     }
