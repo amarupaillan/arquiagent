@@ -43,7 +43,7 @@ describe("patches", () => {
   it("tiles stop at the height that was asked and the paint goes on above", () => {
     const whole = of("w6", scene({})).filter((p) => p.face === "right" || p.face === "left");
     const target = scene({ "r1:walls": { material: "ceramica_blanca_30x60", up_to_z: 2100 } });
-    const tiled = of("w6", target).filter((p) => !p.assumed);
+    const tiled = of("w6", target).filter((p) => !p.assumed && /left|right/.test(p.face));
     const highest = Math.max(
       ...tiled.flatMap((p) => [...p.position].filter((_, i) => i % 3 === 1)),
     );

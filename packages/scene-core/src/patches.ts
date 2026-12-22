@@ -43,7 +43,12 @@ export function patchContext(plan: PlanDoc, phase: Phase = "design"): PatchConte
 
 /** Spaces that a face looks into. Floors and ceilings are named after theirs. */
 export function spacesSeenBy(ctx: PatchContext, solid: Solid, face: FaceName): readonly string[] {
-  if (solid.entity_type === "wall") return ctx.walls.get(`${solid.id}:${face}`) ?? [];
+  if (solid.entity_type === "wall") {
+    if (face === "left" || face === "right") return ctx.walls.get(`${solid.id}:${face}`) ?? [];
+    // The end of a wall that shows (a step, a stub) goes on with the finish of its sides.
+    const sides = ["left", "right"].flatMap((side) => ctx.walls.get(`${solid.id}:${side}`) ?? []);
+    return new Set(sides).size === 1 ? sides : [];
+  }
   if (solid.entity_type === "floor") return [solid.entity];
   if (solid.entity_type !== "ceiling") return [];
   return [...ctx.spaces.values()]

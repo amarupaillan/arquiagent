@@ -215,9 +215,18 @@ importers:
       '@arquiagent/ops-schema':
         specifier: workspace:*
         version: link:../../packages/ops-schema
+      '@arquiagent/plan-contract':
+        specifier: workspace:*
+        version: link:../../packages/plan-contract
       '@arquiagent/plan-core':
         specifier: workspace:*
         version: link:../../packages/plan-core
+      '@arquiagent/scene-core':
+        specifier: workspace:*
+        version: link:../../packages/scene-core
+      '@arquiagent/scene-view':
+        specifier: workspace:*
+        version: link:../../packages/scene-view
       '@supabase/ssr':
         specifier: 0.12.7
         version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))
