@@ -17,6 +17,7 @@ import {
 
 import { Fingers, type Touch } from "./fingers.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
+import { type ScreenBox, screenBox } from "./screen.ts";
 import type { Object3, Three } from "./three.ts";
 
 /** The colours of the 2D plan. They mean the same here. */
@@ -53,6 +54,8 @@ export interface Viewer {
   view(): Extract<View, { kind: "scene" }>;
   /** Touches the screen at a place, as a finger would. */
   pickAt(x: number, y: number): Hit | undefined;
+  /** Where a piece is in the container, in CSS pixels, or `null` when it is out of view. */
+  boxOf(entity: string): ScreenBox | null;
   picture(): string;
   readonly stats: { entities: number; triangles: number; lastShowMs: number };
   dispose(): void;
@@ -526,6 +529,13 @@ export function createViewer(options: ViewerOptions): Viewer {
       };
     },
     pickAt,
+    boxOf: (entity) => {
+      const around = new THREE.Box3();
+      for (const { mesh } of entityPieces(entity)) around.expandByObject(mesh);
+      if (around.isEmpty() || pose === undefined) return null;
+      const { clientWidth: width, clientHeight: height } = container;
+      return screenBox(around, { ...eyeOf(pose), fov_deg: camera.fov, width, height });
+    },
     picture: () => {
       render();
       return canvas.toDataURL("image/png");

@@ -1,8 +1,8 @@
 "use client";
 
 import type { Hit, PlanDoc, View } from "@arquiagent/plan-contract";
-import { emptyScene, type Phase, type SceneDoc } from "@arquiagent/scene-core";
-import { createViewer, type Viewer } from "@arquiagent/scene-view";
+import { emptyScene, type Phase, type SceneDoc, type SolidWarning } from "@arquiagent/scene-core";
+import { createViewer, type ScreenBox, type Viewer } from "@arquiagent/scene-view";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 /** Lo que la pantalla le puede pedir a la maqueta. */
@@ -11,6 +11,8 @@ export interface MaquetaHandle {
   view: () => View | null;
   home: () => void;
   enter: (spaceId?: string) => void;
+  /** Dónde se ve una pieza, en píxeles de la maqueta, o null si queda fuera de la vista. */
+  boxOf: (id: string) => ScreenBox | null;
 }
 
 interface Props {
@@ -21,6 +23,8 @@ interface Props {
   onSelect: (id: string | null, hit?: Hit) => void;
   /** El plano como quedaría. Se ve en azul, encima, hasta que se acepta. */
   proposal?: PlanDoc | null | undefined;
+  /** Lo que la maqueta tuvo que suponer o no pudo dibujar, en palabras, cada vez que se dibuja. */
+  onWarnings?: ((warnings: readonly SolidWarning[]) => void) | undefined;
   /**
    * three.js todavía no es dependencia de la app: lo entrega quien monta la maqueta. Cuando se
    * apruebe, queda `() => import("three")`.
@@ -39,6 +43,7 @@ export function Maqueta({
   selectedId,
   onSelect,
   proposal,
+  onWarnings,
   loadThree,
   ref,
 }: Props) {
@@ -46,10 +51,12 @@ export function Maqueta({
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [failed, setFailed] = useState(false);
   const select = useRef(onSelect);
+  const warn = useRef(onWarnings);
   const load = useRef(loadThree);
   useEffect(() => {
     select.current = onSelect;
-  }, [onSelect]);
+    warn.current = onWarnings;
+  }, [onSelect, onWarnings]);
 
   useEffect(() => {
     const container = frame.current;
@@ -78,7 +85,10 @@ export function Maqueta({
   }, []);
 
   useEffect(() => {
-    viewer?.show(plan, scene, { phase });
+    if (viewer) {
+      const warnings = viewer.show(plan, scene, { phase });
+      warn.current?.(warnings);
+    }
   }, [viewer, plan, scene, phase]);
   // Después de `show`, que borra la propuesta anterior.
   useEffect(() => {
@@ -94,6 +104,7 @@ export function Maqueta({
       view: () => viewer?.view() ?? null,
       home: () => viewer?.home(),
       enter: (spaceId) => viewer?.enter(spaceId),
+      boxOf: (id) => viewer?.boxOf(id) ?? null,
     }),
     [viewer],
   );
