@@ -29,8 +29,6 @@ async function heard(said: string, ids: string[] = [], doc: PlanDoc = kitchen())
   return answer.kind === "ops" ? answer.commands : answer.kind === "escalate" ? "ia" : answer.kind;
 }
 
-// Las marcadas `it.fails` siguen pendientes: al arreglar una, pasa a `it`.
-
 describe("frases que no son esa orden", () => {
   it.each(["borraste la puerta", "por qué borraste la puerta"])(
     "«%s» es un reclamo: no borra otra puerta",
