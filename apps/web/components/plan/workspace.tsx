@@ -51,6 +51,9 @@ import { reviewPlan } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
 import { type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
+import { atGap, gapLabel } from "./move/hand";
+import { AROUND_PX } from "./move/layout";
+import { useMover } from "./move/use-mover";
 import { Sheet } from "./sheet";
 import { type PanelState, SidePanel, type Tab } from "./side-panel";
 import { shortcutOf } from "./shortcuts";
@@ -302,12 +305,40 @@ export function Workspace(props: WorkspaceProps) {
     command: Command,
     said = saidFor(command, shown.doc),
     correction?: string | undefined,
-  ): void => {
+  ): boolean => {
     // Con el "antes" puesto se puede contestar una pregunta: `quiet` vuelve a lo de ahora.
-    if (locked || looking !== null) return;
+    if (locked || looking !== null) return false;
     quiet();
-    commands.propose(command, said, "id" in command ? [command.id] : [], correction);
+    return commands.propose(command, said, "id" in command ? [command.id] : [], correction);
   };
+
+  const {
+    mover,
+    held: inHand,
+    setMagnet,
+    letGo: putBack,
+  } = useMover({
+    doc: shown.doc,
+    selected: chosen,
+    free: !locked && !plain && aiming === null,
+    preview: commands.preview,
+    run: (command) => run(command),
+    onGap: (gap) => {
+      if (chosen === null) return;
+      quiet();
+      setTool(null);
+      setDim({
+        edit: {
+          id: chosen,
+          title: "Mover",
+          label: gapLabel(shown.doc, gap),
+          current: gap.mm,
+          command: (mm) => atGap(shown.doc, chosen, gap, mm) as Command,
+        },
+        at: null,
+      });
+    },
+  });
 
   const pick = (id: string | null): void => {
     if (aiming && id !== null && id !== aiming.id) {
@@ -511,7 +542,8 @@ export function Workspace(props: WorkspaceProps) {
     }
     switch (result.kind) {
       case "command":
-        return run(result.command);
+        run(result.command);
+        return;
       case "select":
         quiet();
         setTool(null);
@@ -661,6 +693,7 @@ export function Workspace(props: WorkspaceProps) {
     }
   };
   const escape = (): void => {
+    if (putBack()) return;
     if (before) setBefore(false);
     else if (looking !== null) setLooking(null);
     else if (strokes > 0 && !doubt) ink.current?.undo();
@@ -836,20 +869,38 @@ export function Workspace(props: WorkspaceProps) {
       </Banner>
     ) : null;
 
-  const cards = (place: Placing): ReactNode => (
-    <PieceCards
-      doc={shown.doc}
-      selected={chosen}
-      tool={tool}
-      dim={dim}
-      place={place}
-      disabled={locked}
-      onCommand={run}
-      onTool={setTool}
-      onSnap={snap}
-      onClose={letGo}
-    />
-  );
+  /** Junto a la pieza, sin tapar las manillas que tiene alrededor. */
+  const clear = ({ frame, boxOf }: Placing): Placing => ({
+    frame,
+    boxOf: (id) => {
+      const box = boxOf(id);
+      if (!box || !mover.hold) return box;
+      return {
+        x0: box.x0 - AROUND_PX,
+        y0: box.y0 - AROUND_PX,
+        x1: box.x1 + AROUND_PX,
+        y1: box.y1 + AROUND_PX,
+      };
+    },
+  });
+  // Con la pieza en la mano no hay tarjetas: taparían dónde va a quedar.
+  const cards = (place: Placing): ReactNode =>
+    inHand !== null ? null : (
+      <PieceCards
+        doc={shown.doc}
+        selected={chosen}
+        tool={tool}
+        dim={dim}
+        place={clear(place)}
+        magnet={mover.magnet}
+        onMagnet={setMagnet}
+        disabled={locked}
+        onCommand={run}
+        onTool={setTool}
+        onSnap={snap}
+        onClose={() => (dim && chosen ? setDim(null) : letGo())}
+      />
+    );
 
   return (
     <main className="flex h-[var(--app-height,100dvh)] flex-col overflow-x-hidden overflow-y-auto">
@@ -921,6 +972,7 @@ export function Workspace(props: WorkspaceProps) {
                     plan: shown.base,
                     proposal: pending ? shown.doc : null,
                     selected: chosen,
+                    mover,
                     onPick,
                     handle: scene,
                   })
@@ -945,6 +997,8 @@ export function Workspace(props: WorkspaceProps) {
                 }
                 readOnly={plain || !canDraw}
                 zoom={zoom}
+                // Con el lápiz puesto para dibujar, sobre la pieza también se dibuja.
+                mover={plain || !canDraw || drawing ? null : mover}
                 onPick={pick}
                 onDim={(edit, at) => {
                   if (aiming) return;

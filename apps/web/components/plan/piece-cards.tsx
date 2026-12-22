@@ -23,7 +23,8 @@ import type { Placing } from "./plan-canvas";
 /** Número que se tocó en el plano, y dónde estaba en ese momento. */
 export interface TouchedDim {
   edit: DimEdit;
-  at: Box;
+  /** null: junto a la pieza, que es lo que se va a mover. */
+  at: Box | null;
 }
 
 interface PieceCardsProps {
@@ -37,6 +38,8 @@ interface PieceCardsProps {
   onCommand: (command: Command) => void;
   onTool: (tool: Tool | null) => void;
   onSnap: (id: string, kind: SnapKind) => void;
+  magnet: boolean;
+  onMagnet: (on: boolean) => void;
   /** Cierra todo y suelta la pieza. */
   onClose: () => void;
 }
@@ -46,12 +49,14 @@ export function PieceCards(props: PieceCardsProps) {
   const { doc, selected, tool, dim, place, disabled, onCommand, onTool, onClose } = props;
   if (dim) {
     const { id, label, current, command } = dim.edit;
+    const at = dim.at ?? place.boxOf(id);
+    if (!at) return null;
     return (
-      <Floating key="dim" beside={dim.at} frame={place.frame} hold label={label}>
+      <Floating key="dim" beside={at} frame={place.frame} hold label={label}>
         <ShapedMeasure
-          at={dim.at}
+          at={at}
           frame={place.frame}
-          title="Medida"
+          title={dim.edit.title ?? "Medida"}
           name={describePiece(doc, id)?.name ?? ""}
           measures={[{ label, mm: current, assumed: false }]}
           disabled={disabled}
@@ -83,6 +88,8 @@ export function PieceCards(props: PieceCardsProps) {
           disabled={disabled}
           onMove={(direction, mm) => onCommand({ verb: "move_by", id, direction, mm })}
           onSnap={(kind) => props.onSnap(id, kind)}
+          magnet={props.magnet}
+          onMagnet={props.onMagnet}
           onClose={back}
         />
       ) : tool === "measure" ? (
@@ -107,6 +114,7 @@ export function PieceCards(props: PieceCardsProps) {
       ) : tool === "turn" ? (
         <TurnPad
           info={info}
+          angle={doc.equipment[id]?.rotation ?? null}
           disabled={disabled}
           onTurn={(by_deg) => onCommand({ verb: "rotate", id, by_deg })}
           onClose={back}

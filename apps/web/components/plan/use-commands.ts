@@ -132,14 +132,9 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
     return current !== "";
   }, [planId, refresh]);
 
-  /**
-   * Propone una orden. true: quedó en azul; false: hubo una pregunta o no se pudo. `correction`:
-   * anotación de la frase de la que salió.
-   */
-  const propose = useCallback(
-    (command: Command, said: string, ids: string[], correction?: string): boolean => {
-      setProblem(null);
-      setQuestion(null);
+  /** Cómo quedaría con esa orden, tal como la calcularía `propose`. No cambia nada. */
+  const work = useCallback(
+    (command: Command) => {
       const now = newest.current.shown;
       const from = view();
       // "A la derecha" después de girar la maqueta es otro lado: no se junta con lo anterior.
@@ -151,7 +146,20 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
           : null;
       const commands = earlier ? coalesce([...earlier, command]) : [command];
       const base = earlier ? now.base : now.doc;
-      const ran = runCommands(base, commands, from, resolve);
+      return { from, earlier, commands, base, ran: runCommands(base, commands, from, resolve) };
+    },
+    [resolve, view],
+  );
+
+  /**
+   * Propone una orden. true: quedó en azul; false: hubo una pregunta o no se pudo. `correction`:
+   * anotación de la frase de la que salió.
+   */
+  const propose = useCallback(
+    (command: Command, said: string, ids: string[], correction?: string): boolean => {
+      setProblem(null);
+      setQuestion(null);
+      const { from, earlier, commands, base, ran } = work(command);
       if (ran.kind === "question") {
         setQuestion({ text: ran.text, options: ran.options, ids, said, correction });
         return false;
@@ -188,7 +196,7 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
       });
       return true;
     },
-    [flush, resolve, view],
+    [flush, work],
   );
 
   /**
@@ -208,6 +216,7 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
     question,
     problem,
     propose,
+    preview: useCallback((command: Command) => work(command).ran, [work]),
     settled,
     dismiss: useCallback(() => setQuestion(null), []),
     clearProblem: useCallback(() => setProblem(null), []),

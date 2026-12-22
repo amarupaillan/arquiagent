@@ -3,8 +3,11 @@
 import type { Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import { emptyScene, type Phase, type SceneDoc, type SolidWarning } from "@arquiagent/scene-core";
 import { createViewer, type ScreenBox, type Viewer } from "@arquiagent/scene-view";
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
+import { MoveLayer } from "../plan/move/move-layer";
+import { useCarry } from "../plan/move/use-carry";
+import type { Live, Mover } from "../plan/move/use-mover";
 import { Button } from "../ui/button";
 
 /** Lo que la pantalla le puede pedir a la maqueta. */
@@ -25,6 +28,8 @@ interface Props {
   onSelect: (id: string | null, hit?: Hit) => void;
   /** El plano como quedaría. Se ve en azul, encima, hasta que se acepta. */
   proposal?: PlanDoc | null | undefined;
+  /** Para tomar las piezas con la mano. null: solo se miran. */
+  mover?: Mover | null | undefined;
   /** Lo que la maqueta tuvo que suponer o no pudo dibujar, en palabras, cada vez que se dibuja. */
   onWarnings?: ((warnings: readonly SolidWarning[]) => void) | undefined;
   ref?: Ref<MaquetaHandle>;
@@ -40,6 +45,7 @@ export function Maqueta({
   selectedId,
   onSelect,
   proposal,
+  mover = null,
   onWarnings,
   ref,
 }: Props) {
@@ -50,10 +56,23 @@ export function Maqueta({
   const [attempt, setAttempt] = useState(0);
   const select = useRef(onSelect);
   const warn = useRef(onWarnings);
+  /** Cada vez que la vista cambia, lo que va encima se vuelve a ubicar. */
+  const [, setDrawn] = useState(0);
+  const show = useCallback(
+    (live: Live | null): void => {
+      if (live) return void viewer?.propose(live.doc);
+      viewer?.dropCarry();
+      viewer?.propose(proposal ?? undefined);
+    },
+    [viewer, proposal],
+  );
+  const carry = useCarry(mover, show);
+  const hand = useRef({ mover, carry });
   useEffect(() => {
     select.current = onSelect;
     warn.current = onWarnings;
-  }, [onSelect, onWarnings]);
+    hand.current = { mover, carry };
+  });
 
   useEffect(() => {
     const container = frame.current;
@@ -68,6 +87,20 @@ export function Maqueta({
           container,
           onPick: (hit) => select.current(hit?.entity_id ?? null, hit),
           onStopped: setStopped,
+          mayCarry: (hit, pointer) => hand.current.mover?.can(hit.entity_id, pointer) ?? false,
+          onCarry: (now) => {
+            const { carry } = hand.current;
+            if (now.kind === "move") {
+              if (carry.holding() || carry.take(now.entity)) carry.to(now.by);
+            } else if (now.kind === "cancel") carry.cancel();
+            else {
+              carry.drop();
+              select.current(now.entity);
+            }
+          },
+          onView: () => {
+            if (hand.current.mover?.hold || hand.current.carry.holding()) setDrawn((n) => n + 1);
+          },
         });
         setViewer(made);
       })
@@ -109,6 +142,26 @@ export function Maqueta({
   return (
     <div className="relative h-full min-h-0 w-full">
       <div ref={frame} className="absolute inset-0" role="img" aria-label="Maqueta 3D del plano" />
+      {viewer && mover ? (
+        <MoveLayer
+          mover={mover}
+          carry={carry}
+          project={(p, z) => viewer.toScreen({ ...p, z })}
+          slide={(at, from, to) => viewer.slide(at, from, to)}
+          boxOf={(id) => {
+            const seen = viewer.boxOf(id);
+            return (
+              seen && {
+                x0: seen.left,
+                y0: seen.top,
+                x1: seen.left + seen.width,
+                y1: seen.top + seen.height,
+              }
+            );
+          }}
+          onUse={(on) => viewer.rest(on)}
+        />
+      ) : null}
       {failed ? (
         <p role="alert" className="absolute inset-x-4 top-4 text-center">
           Este equipo no pudo abrir la maqueta. El plano sigue funcionando igual.

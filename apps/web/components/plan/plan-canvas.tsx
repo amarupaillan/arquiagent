@@ -1,14 +1,18 @@
 "use client";
 
-import type { Doc, Drawing } from "@arquiagent/plan-core";
+import { type Doc, type Drawing, planDrawing } from "@arquiagent/plan-core";
 import { type ReactNode, useMemo, useRef } from "react";
 
+import { changedIds } from "../../lib/plans/state";
 import type { DimEdit } from "./dim-target";
 import { dimEdit } from "./dim-target";
 import { planExtras } from "./extras";
 import { type Box, boxOf, type Point } from "./geometry";
 import { selectAt, type Tap } from "./hit";
 import { boxToScreen, matrixOf, toPlan } from "./matrix";
+import { MoveLayer } from "./move/move-layer";
+import { useCarry } from "./move/use-carry";
+import type { Mover } from "./move/use-mover";
 import { describePiece, piecesOf } from "./pieces";
 import { type Ghosts, type PlanFrame, planFrame, PlanView, viewBoxOf } from "./plan-view";
 import { SelectionLayer, type Tone } from "./selection-layer";
@@ -51,6 +55,8 @@ interface PlanCanvasProps {
   zoom: Zoom;
   onPick: (id: string | null) => void;
   onDim: (edit: DimEdit | null, at: Box) => void;
+  /** Para tomar lo elegido con la mano. null: solo se mira, o se está dibujando. */
+  mover: Mover | null;
   /** Capa del lápiz. Va sobre el plano y debajo de las tarjetas. */
   overlay?: ((frame: OverlayFrame) => ReactNode) | undefined;
   /** Tarjetas junto a lo elegido. Reciben dónde está la pieza, en px del marco. */
@@ -77,6 +83,21 @@ export function PlanCanvas(props: PlanCanvasProps) {
   const matrix = matrixOf(frame.view, zoom);
   const last = useRef<Tap | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean; down: boolean } | null>(null);
+
+  const carry = useCarry(props.mover);
+  const { live } = carry;
+  const toScreen = (p: Point): Point => ({
+    x: p.x * matrix.scale + matrix.x,
+    y: p.y * matrix.scale + matrix.y,
+  });
+  const shapesOf = (id: string, from = pieces): Point[][] =>
+    from.find((item) => item.id === id)?.shapes.map((shape) => shape.map(toScreen)) ?? [];
+  // Todo lo que se va con ella: la campana sobre la cocina, las puertas de un muro.
+  const going = useMemo(() => {
+    if (!live) return null;
+    const after = piecesOf(live.doc, planDrawing(live.doc));
+    return { after, ids: new Set([live.id, ...changedIds(plan.doc, live.doc)]) };
+  }, [live, plan.doc]);
 
   const screenBox = (id: string): Box | null => {
     const piece = pieces.find((item) => item.id === id);
@@ -158,6 +179,20 @@ export function PlanCanvas(props: PlanCanvasProps) {
           })}
         </div>
       </ZoomPane>
+      {zoom.size.width > 0 && props.mover ? (
+        <MoveLayer
+          mover={props.mover}
+          carry={carry}
+          project={toScreen}
+          slide={(_, from, to) => ({
+            x: (to.x - from.x) / matrix.scale,
+            y: (to.y - from.y) / matrix.scale,
+          })}
+          body={props.selected === null ? [] : shapesOf(props.selected)}
+          shapes={going ? [...going.ids].flatMap((id) => shapesOf(id, going.after)) : []}
+          onTap={(at) => tap(toPlan(matrix, at))}
+        />
+      ) : null}
       {zoom.size.width > 0 ? props.floating?.({ frame: zoom.size, boxOf: screenBox }) : null}
     </div>
   );

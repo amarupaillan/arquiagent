@@ -76,7 +76,11 @@ function letGo(doc: Doc, body: Body, center: Point, deg: number, name: string): 
     }
   }
   const moved = dist(center, body.center);
-  return { ops, said: moved < 1 ? `Giré ${name}.` : `Moví ${name} ${human(moved)}.` };
+  return {
+    ops,
+    said:
+      moved < 1 ? `Giré ${name}.` : `Moví ${name} ${human(moved < 100 ? moved : round(moved))}.`,
+  };
 }
 
 /** En qué sigue apoyada: corrió a lo largo de su muro, o sigue sobre el equipo del que cuelga. */

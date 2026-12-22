@@ -107,6 +107,10 @@ export async function mount(
   return { show, close: () => act(async () => root.unmount()) };
 }
 
+/** Aprieta una tecla. */
+export const press = (key: string): void =>
+  (window as unknown as { press: (key: string) => void }).press(key);
+
 /** Hace algo en la pantalla y espera a que todo lo que se pueda resolver se resuelva. */
 export const does = (what: () => unknown): Promise<void> =>
   act(async () => {

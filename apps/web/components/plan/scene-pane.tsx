@@ -6,6 +6,7 @@ import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } fro
 
 import { cardSpot, type ScreenRect } from "./card-spot";
 import type { Point } from "./geometry";
+import type { Mover } from "./move/use-mover";
 import type { Placing } from "./plan-canvas";
 
 /** Lo que la mesa le puede pedir a la maqueta. */
@@ -37,6 +38,8 @@ export interface ScenePlace {
   /** El plano como quedaría, si hay una propuesta por aceptar. */
   proposal: Doc | null;
   selected: string | null;
+  /** Para tomar las piezas con la mano. */
+  mover: Mover;
   /** `seen`: dónde se ve la pieza dentro de la maqueta, en píxeles. Sin él, manda el dedo. */
   onPick: PickInScene;
   handle: RefObject<SceneHandle | null>;
