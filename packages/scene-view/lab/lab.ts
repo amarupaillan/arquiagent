@@ -1,4 +1,5 @@
-import { type Hit, type PlanDoc, readPlan } from "@arquiagent/plan-contract";
+import { type Command, type Hit, type PlanDoc, readPlan } from "@arquiagent/plan-contract";
+import { apply, resolveCommand } from "@arquiagent/plan-core";
 import {
   applySceneOps,
   drawPattern,
@@ -8,6 +9,7 @@ import {
   MATERIALS,
   type Phase,
   type Picked,
+  pickedAt,
   planSolids,
   type SceneDoc,
   type SceneOp,
@@ -18,6 +20,8 @@ import {
 // @ts-expect-error three.js comes through the import map of the page, not from a dependency.
 import * as THREE from "three";
 
+import { quickCommand } from "../../../apps/web/lib/understand/quick.ts";
+import type { PieceType } from "../../../apps/web/lib/understand/types.ts";
 import { createViewer } from "../src/index.ts";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -31,11 +35,14 @@ const past: Moment[] = [];
 let phase: Phase = "design";
 let hit: Hit | undefined;
 let solids: readonly Solid[] = [];
+/** The plan as it would be. Nothing changes until it is accepted. */
+let proposal: { plan: PlanDoc; said: string } | undefined;
 
 const viewer = createViewer({
   three: THREE,
   container: $("stage"),
   onPick: (found) => {
+    dismiss();
     hit = found;
     viewer.select(found?.entity_id);
     describe();
@@ -57,6 +64,7 @@ async function open(name: string): Promise<void> {
 
 function draw(): void {
   if (now === undefined) return;
+  proposal = undefined;
   solids = planSolids(now.plan, { phase }).solids;
   const warnings = viewer.show(now.plan, now.scene, { phase });
   $<HTMLButtonElement>("undo").disabled = past.length === 0;
@@ -80,20 +88,62 @@ function changeScene(ops: readonly SceneOp[], said: string): void {
   change({ plan: now.plan, scene: result.scene }, said);
 }
 
-function picked(): Picked | undefined {
-  if (hit === undefined || now === undefined) return undefined;
-  const { entity_id, face } = hit;
-  const solid = solids.find((s) => s.entity === entity_id);
-  if (solid === undefined) return undefined;
-  const spaces =
-    solid.entity_type === "wall"
-      ? (wallSpaces(now.plan, phase).get(`${entity_id}:${face ?? ""}`) ?? [])
-      : solid.entity_type === "floor"
-        ? [entity_id]
-        : spacesOf(now.plan, phase)
-            .filter((s) => s.ceiling === solid.id)
-            .map((s) => s.id);
-  return { entity_id, entity_type: solid.entity_type, ...(face ? { face } : {}), spaces };
+const picked = (): Picked | undefined => now && pickedAt(now.plan, hit, phase);
+
+/** What the finishes do not understand is a change of the plan: same interpreter as the 2D side. */
+function askPlan(phrase: string): void {
+  if (now === undefined) return;
+  const type = solids.find((s) => s.entity === hit?.entity_id)?.entity_type;
+  const said = quickCommand(phrase, {
+    selected:
+      hit && type && type !== "floor" ? [{ id: hit.entity_id, type: type as PieceType }] : [],
+    doc: now.plan,
+    view: viewer.view(),
+    awaiting: proposal ? "proposal" : null,
+  });
+  if (said.kind === "command") return command(said.command);
+  if (said.kind === "unsure") {
+    return say(
+      hit ? "Eso todavía no lo entiendo sin IA." : "Toque primero la pieza que quiere cambiar.",
+    );
+  }
+  if (said.action === "accept") accept();
+  else $("undo").click();
+}
+
+function command(order: Command): void {
+  if (now === undefined) return;
+  dismiss();
+  const view = { ...viewer.view(), ...(hit ? { hit } : {}) };
+  const answer = resolveCommand(now.plan, order, view);
+  if (answer.kind === "error") return say(answer.message);
+  if (answer.kind === "question") {
+    return say(
+      answer.text,
+      answer.options.map((o) => ({ label: o.label, run: () => command(o.command) })),
+    );
+  }
+  if (answer.ops.length === 0) return say(answer.said);
+  const result = apply(now.plan, answer.ops);
+  if (!result.ok) return say("Ese cambio no se puede hacer.");
+  proposal = { plan: result.value, said: answer.said };
+  viewer.propose(proposal.plan);
+  say(answer.said, [
+    { label: "Aceptar", run: accept },
+    { label: "No era eso", run: () => (dismiss(), say("Quedó como estaba.")) },
+  ]);
+}
+
+function accept(): void {
+  if (now === undefined || proposal === undefined) return;
+  const { plan, said } = proposal;
+  proposal = undefined;
+  change({ plan, scene: now.scene }, said);
+}
+
+function dismiss(): void {
+  if (proposal !== undefined) viewer.propose(undefined);
+  proposal = undefined;
 }
 
 function ask(phrase: string): void {
@@ -108,7 +158,8 @@ function ask(phrase: string): void {
     ...(space ? { space } : {}),
     facesOf: (id) => [...faces].filter(([, seen]) => seen.includes(id)).map(([key]) => key),
   });
-  if (answer === undefined) return say("Todavía no sé hacer eso en la maqueta.");
+  if (answer === undefined) return askPlan(phrase);
+  dismiss();
   if (answer.kind === "ops") return changeScene(answer.ops, answer.said);
   say(
     answer.text,
@@ -279,7 +330,22 @@ async function photograph(seconds?: number): Promise<void> {
 }
 cameraButton.addEventListener("click", () => void photograph());
 
-Object.assign(window, { lab: { viewer, ask, photograph, state: () => now, hit: () => hit } });
+Object.assign(window, {
+  lab: {
+    viewer,
+    ask,
+    accept,
+    photograph,
+    state: () => now,
+    hit: () => hit,
+    proposal: () => proposal,
+    touch: (found: Hit) => {
+      hit = found;
+      viewer.select(found.entity_id);
+      describe();
+    },
+  },
+});
 const asked = new URLSearchParams(location.search).get("plano");
 const chooser = $<HTMLSelectElement>("plan");
 if (asked !== null && [...chooser.options].some((o) => o.value === asked)) chooser.value = asked;

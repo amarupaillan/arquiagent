@@ -9,11 +9,12 @@ Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de ve
 | `apply(doc, ops, options?) → Result<Doc>` | Aplica un lote de operaciones. Puro, atómico, valida cada operación. |
 | `invert(before, ops, options?) → Result<UndoToken>` | Token opaco que deshace `ops` aplicadas sobre `before` (se usa con `apply(doc, token)`). |
 | `validate(doc, options?) → ValidationWarning[]` | Advertencias deterministas. No modifica el documento. |
+| `ceilingHeightAt(doc, punto) → mm \| undefined` | Altura del cielo sobre un punto: plano, inclinado o curvo. |
 | `detectRooms(doc, options?) → DetectedRoom[]` | Recintos derivados de los muros (no se guardan). |
 | `render(doc) → string` | SVG por capas: calco, muros, vanos, cenefas, equipos, cotas, notas. |
 | `canonicalJson`, `canonicalEntities`, `docsEqual`, `entitiesOf`, `emptyDoc`, `cloneDoc` | Utilidades del documento. |
 
-`Result<T>` es `{ ok: true, value }` o `{ ok: false, error: { code, message, opIndex? } }`. Los errores tienen códigos estables (`ZERO_LENGTH`, `OPENING_OUT_OF_WALL`, `OPENING_OVERLAP`, `REF_IN_USE`, `NOT_FOUND`, `ID_EXISTS`, `INVALID_OP`, `INVALID_ENTITY`, `DIM_DEGENERATE`, `DIM_REF_FIXED`, `DIM_CANNOT_CLOSE`, `SOFFIT_DEGENERATE`) y un mensaje en español.
+`Result<T>` es `{ ok: true, value, notices? }` o `{ ok: false, error: { code, message, opIndex? } }`. Los errores tienen códigos estables (`ZERO_LENGTH`, `OPENING_OUT_OF_WALL`, `OPENING_OVERLAP`, `REF_IN_USE`, `NOT_FOUND`, `ID_EXISTS`, `INVALID_OP`, `INVALID_ENTITY`, `DIM_DEGENERATE`, `DIM_REF_FIXED`, `DIM_CANNOT_CLOSE`, `SOFFIT_DEGENERATE`) y un mensaje en español.
 
 ## Decisiones de diseño
 
@@ -47,9 +48,11 @@ const restored = apply(after.value, undo.value); // Result<Doc>, igual a doc
 
 **Igualdad exacta (A3, línea 150).** Tras `apply(doc, ops)` y `apply(after, invert(doc, ops))`, el resultado es igual a `doc` byte a byte (`canonicalJson` del documento completo, incluido `seq`). Lo prueban `public-api.test.ts`, `exact-restore.test.ts`, `invert.test.ts` y la propiedad aleatoria con semilla fija.
 
-**Política de `seq`:** es opcional y se conserva tal cual, sin normalizar la forma. Un documento sin `seq` vuelve sin `seq` tras deshacer; con `seq` (aunque sea `{}`) vuelve con el mismo valor. Los contadores solo se crean al asignar un id automático. Prefijos cerrados: `w`, `o`, `s`, `e`, `d`, `n`.
+**Política de `seq`:** es opcional y se conserva tal cual, sin normalizar la forma. Un documento sin `seq` vuelve sin `seq` tras deshacer; con `seq` (aunque sea `{}`) vuelve con el mismo valor. Los contadores solo se crean al asignar un id automático. Prefijos cerrados: `w` muro, `o` vano, `s` cenefa, `e` equipo, `d` cota, `n` nota, `r` recinto, `c` cielo, `k` elemento.
 
-**Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan solo las siete colecciones de entidades (sin `seq`).
+**Igualdad de planos:** `docsEqual` y `canonicalEntities` comparan todo lo que dice el plano: `level`, las diez colecciones de entidades y `facts` (sin `version` ni `seq`).
+
+**Documento v2.** `Doc` es `PlanDoc` de `@arquiagent/plan-contract`. Un plano guardado antes de la versión 2 se acepta: `apply` le agrega las colecciones vacías (`completeDoc`) y deshacer lo devuelve sin ellas, byte a byte. Para leer planos guardados se usa `readPlan` del contrato.
 
 **Ya no hay operación interna.** La versión anterior restauraba el contador con una operación interna `seq.restore`. Se retiró: el snapshot restaura `seq` directamente, así que no queda ninguna desviación pendiente por ese motivo.
 
@@ -92,13 +95,43 @@ Cambia la distancia real entre `from` y `to` a `value` (mm):
 - `provisional = (sin catalog_id)`. Un equipo sin catálogo es un dato sin confirmar. Invariante del documento: `provisional === (catalog_id === undefined)`.
 - `position` es el centro del footprint. `rotation` gira alrededor de ese centro.
 
+- `equipment.set` cambia todo menos el lugar; `provisional` se recalcula solo. `equipment.move` cambia el lugar.
+
+### Apoyos (`attach`)
+
+Un equipo o una cenefa puede estar apoyado en un muro, en una esquina o en otro equipo. Sirve para que se mueva junto con él.
+
+- **Se mueve el muro** (`wall.move`, `wall.set`, `dim.set`): la pieza se corre lo mismo que la **cara** del muro de su lado, también si el muro cambia de espesor. A lo largo lo acompaña solo si el muro se movió entero; si se alargó o se acortó, la pieza se queda en su lugar. Si el muro gira, la pieza gira en torno al extremo que menos se movió.
+- **Esquina:** la pieza se corre lo mismo que el cruce de las dos caras.
+- **Varias operaciones de muro seguidas cuentan como un solo cambio**: los apoyos se resuelven al terminar la racha (o antes de la siguiente operación que toque piezas).
+- **Se suelta y se queda donde estaba**, con un aviso `DETACHED` en `notices`, si el centro de la pieza queda fuera del largo del muro, o si la esquina se abrió o cambió de ángulo.
+- **Se mueve la pieza:** sigue ligada, con el `gap` y el `angle` nuevos. Así, moverla y devolverla deja todo igual. Solo se suelta si queda metida en el muro. En una esquina `gap` no alcanza para describir el corrimiento y no cambia.
+- **Se mueve un equipo que sostiene a otros** (la campana sobre la cocina): van con él, también al girar.
+
+### Borrar
+
+Borrar una entidad borra sus `facts` y retira su id. Además:
+
+| Se borra | Qué pasa con lo que apuntaba a eso |
+|---|---|
+| Muro | Se borran sus vanos (y sus datos). Lo apoyado se suelta y no se mueve. |
+| Equipo | Lo apoyado en él se suelta y no se mueve. |
+| Recinto | Se borra el cielo que lo cubría entero. Un cielo con zona propia se queda, sin recinto. |
+| Muro, vano o equipo con cotas | No se borra: `REF_IN_USE`. Primero se borran las cotas. |
+
+Un id retirado no vuelve a salir del contador, aunque la entidad viniera con id escrito en el documento.
+
+### Cielo
+
+`ceilingHeightAt` usa la zona más chica que cubre el punto; si no hay, el cielo de su recinto; si no, `level.ceiling_h`; si no, `undefined`. Un recinto llega hasta la cara interior de los muros que rodean su `anchor`. `bulge` es el de DXF con `u` a la derecha y `h` hacia arriba: negativo, el arco sube.
+
 ### Muros demolish
 
 Se dibujan con trazos en `render` (`stroke-dasharray`). No se exportan a 3D (el 3D no existe aún: regla para A9). En `validate` no cuentan para choques ni pasillos. En `detectRooms` **no forman contorno**: un recinto que depende de un muro demolido desaparece.
 
 ### Ids y determinismo
 
-Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]` (prefijos cerrados `w`, `o`, `s`, `e`, `d`, `n`). Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Al deshacer, el token restaura el contador previo (`seq`). La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
+Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.seq[prefijo]`. Hacia adelante el contador nunca retrocede, así que un id borrado **no se reutiliza** (CONTEXT.md: ID estable), y se prueba con muros y vanos borrados. Al deshacer, el token restaura el contador previo (`seq`). La asignación es interna a `apply` y no se exporta. Si hay ids explícitos por encima del contador, se salta por encima de ellos. `apply` valida la entrada con el esquema y devuelve `INVALID_OP` con el índice de la operación.
 
 ## Validación (`validate`)
 
@@ -108,11 +141,17 @@ Advertencias con código estable, ids ordenados y mensaje en español:
 |---|---|
 | `OPENING_OUT_OF_WALL` | Vano fuera de su muro (documento construido fuera de `apply`). |
 | `OPENING_OVERLAP` | Dos vanos solapados en el mismo muro. |
-| `REF_NOT_FOUND` | Vano apuntando a un muro inexistente, o cota con referencia rota. |
+| `REF_NOT_FOUND` | Vano, cota, apoyo, cielo o dato (`facts`) que apunta a algo que no existe. |
 | `EQUIPMENT_WALL_CLASH` | Equipo que atraviesa un muro (rectángulo contra muro engrosado). |
-| `EQUIPMENT_OVERLAP` | Dos equipos que se superponen. |
+| `EQUIPMENT_OVERLAP` | Dos equipos que se superponen. No cuenta si uno va colgado sobre el otro o si sus alturas no se tocan. |
+| `EQUIPMENT_ABOVE_CEILING` | Equipo o campana más alto que el cielo que tiene encima. |
+| `OPENING_ABOVE_CEILING` | Vano cuyo dintel queda sobre el cielo de un recinto al que da. |
+| `OPENING_HEIGHTS` | Vano con el antepecho a la altura del dintel o más arriba. |
+| `SOFFIT_TOO_DEEP` | Cenefa que baja tanto o más que la altura del cielo. |
 | `AISLE_TOO_NARROW` | Pasillo (distancia libre) menor que el mínimo, entre equipos o entre equipo y muro. Por defecto **900 mm**, configurable con `minAisleMm`. Distancia cero (pegado) no cuenta. |
 | `DOOR_BLOCKED_BY_EQUIPMENT` | Puerta cuyo hueco se superpone con un equipo. Ventanas y pasos no. |
+
+Lo que no se sabe no se avisa: sin altura del equipo o del cielo no hay error. Los equipos `demolish` no cuentan. `BLOCKING_CODES` son los errores de verdad; los demás (pasillo, puerta tapada) son avisos.
 
 ## Recintos (`detectRooms`)
 
@@ -125,6 +164,27 @@ Caras del grafo planar de los muros: nodos = extremos (agrupados dentro de la to
 ## Render (`render`)
 
 SVG determinista, coordenadas en mm, eje Y hacia abajo. Capas en orden: `calco`, `muros`, `vanos`, `cenefas`, `equipos`, `cotas`, `notas`. Textos escapados. Números con 2 decimales y sin `-0`.
+
+## Órdenes relativas: `resolveCommand(doc, command, view)`
+
+La IA, el lápiz o un botón dicen *qué* se pidió (`Command`, sin coordenadas); esto calcula *dónde* queda. Devuelve operaciones, una pregunta con opciones o un motivo para mostrarle a la persona. Nunca elige por ella cuando hay dos lecturas. Antes de responder prueba las operaciones en una copia: siempre se aplican y no agregan problemas de los que bloquean (`BLOCKING_CODES`). `ops: []` significa que ya estaba así.
+
+| Tema | Regla |
+|---|---|
+| Direcciones | Son las de la pantalla. En un plano se deshace `rotation_deg`. En 3D, derecha y fondo salen de la cámara y se toma el eje de la pieza más parecido; "arriba" es hacia el fondo si se mira con más de 45° hacia abajo, y si no, hacia el cielo |
+| Mover un muro | Corre de lado. Los que llegan a él se estiran por su propio eje, el que sigue en su línea corre con él y los vanos no cambian de lugar. A lo largo solo corre si está suelto |
+| Mover un vano | A lo largo de su muro. Si no cabe, llega al tope y lo dice |
+| Si choca | Se ofrece correrla hasta donde cabe. Una pieza no puede terminar fuera de los muros |
+| `snap_to` muro o esquina | La espalda queda plana contra la **cara interior**. Esquinas: las de los muros nombrados, la de `where`, la que se tocó en 3D o la más cercana; con otra a menos de 20 % más de distancia, pregunta |
+| `snap_to` punto | `at` es el **centro** que se quiere para la pieza (`pieceCenter`). Un vano se proyecta sobre su muro |
+| `snap_to` pieza | Al costado, espaldas en línea; por el lado más cercano donde quepa. A un vano: contra su muro y centrada en él. Una campana queda sobre su equipo y `gap` es la altura libre |
+| Ángulo sin `how` | Si no es múltiplo de 90°, pregunta: girada, cruzando la esquina o (cenefas) solo el canto |
+| `diagonal` | Equipo: centrado en la bisectriz, tocando con las esquinas de su espalda. Cenefa: triángulo de lados iguales por cada muro, con la misma área y redondeado al centímetro; si no cabe, hasta donde termina el muro más corto, y lo dice |
+| `resize` | Se queda quieto el lado `keep`; si no, el que toca un muro; si no, el centro. Una cenefa triangular crece pareja desde la esquina. Muro: largo libre por dentro si está unido por las dos puntas (y pregunta cuál se corre) |
+| `distribute` | Misma luz libre. Con `along`, también en las puntas del muro; sin él, la primera y la última no se mueven |
+| `set_ceiling` | Sin recinto y plano: la altura general y todos los cielos. Inclinado: de cara a cara del recinto |
+
+Pruebas: `tests/resolve.test.ts` (casos con números) y `tests/resolve.properties.test.ts` (resolver, aplicar y deshacer; ida y vuelta; pegar dos veces; plano girado).
 
 ## Puente CLI para Python (D38)
 
@@ -140,16 +200,20 @@ Requiere Node ≥ 22.6 (el repo fija 22.24.0 en `.nvmrc`) y `pnpm install --froz
 |---|---|---|
 | `apply` | `{"ops": Op[], "doc"?: Doc}`. Sin `doc`, parte de `emptyDoc()` | `{"ok": true, "doc": Doc}` |
 | `validate` | `{"doc": Doc, "minAisleMm"?: número}` | `{"ok": true, "warnings": ValidationWarning[]}` |
+| `resolve` | `{"doc": Doc, "command": Command, "view"?: View}`. Sin `view`, el plano sin girar | `{"ok": true, "resolved": Resolved}` |
+| `diff` | `{"before": Doc, "after": Doc}` | `{"ok": true, "diff": DocDiff}` |
 
-- `Op` es una operación de `@arquiagent/ops-schema`. `Doc` es el documento de esta librería (siete colecciones por id: `walls`, `openings`, `soffits`, `equipment`, `dimensions`, `notes`, `underlays`, y `seq` opcional). `ValidationWarning` es `{code, message, ids}` (ver "Validación").
+- `Op` es una operación de `@arquiagent/ops-schema`. `Doc` es el plano v2 (`PlanDoc`). Un `doc` sin `version` es de la versión 1: basta con sus siete colecciones y las nuevas se agregan vacías. `ValidationWarning` es `{code, message, ids}` (ver "Validación").
 - `apply` es atómico: si una operación falla, no devuelve documento.
+- `Command`, `View` y `Resolved` son de `@arquiagent/plan-contract`. Que haya que preguntar o que no se pueda es una respuesta (`resolved.kind` `question` o `error`, código 0), no una falla del puente.
+- `DocDiff` es `{added, removed, changed, level, facts}`: piezas como `{collection, id}`, las cambiadas con sus `fields`, y los campos del nivel y las procedencias que cambiaron. No mira `seq`.
 
-**Errores.** Siempre `{"ok": false, "error": {"code": string, "message": string, "opIndex"?: number}}`, con `message` en español:
+**Errores.** Siempre `{"ok": false, "error": {"code": string, "message_es": string, "message": string, "opIndex"?: number}}`. `message` repite `message_es` para los servicios que ya lo leían:
 
 | Código de salida | `error.code` | Cuándo |
 |---|---|---|
 | 1 | `PlanErrorCode` (`INVALID_OP`, `NOT_FOUND`, `OPENING_OUT_OF_WALL`, …) | `apply` rechaza una operación. `opIndex` dice cuál. Una op que no cumple el esquema es `INVALID_OP` |
-| 1 | `INVALID_INPUT` | stdin no es JSON, falta `ops` o `doc`, `doc` no trae las siete colecciones, o `minAisleMm` no es un número finito |
+| 1 | `INVALID_INPUT` | stdin no es JSON, falta `ops` o `doc`, a `doc` le falta una colección, `command` o `view` no cumplen el contrato, o `minAisleMm` no es un número finito |
 | 1 | `INTERNAL` | plan-core lanzó una excepción (p. ej. una entidad con forma rota dentro de un `doc`). Es un error, no una advertencia |
 | 2 | `UNKNOWN_COMMAND` | Subcomando que no existe. No lee stdin |
 
@@ -163,13 +227,11 @@ run = subprocess.run(
 body = json.loads(run.stdout)  # una línea JSON también cuando el código es 1 o 2
 ```
 
-**`diff`.** plan-core todavía no tiene una función de diferencias entre documentos, así que el puente no ofrece `diff`. Quien la necesite (W17, `revision.diff`) la agrega primero en `src/` con sus pruebas y después como subcomando en `bin/plan-core-cli.mts` (mapa `COMMANDS`), con su fila en esta tabla.
-
 Pruebas: `tests/cli.test.ts` (por función, por proceso y por un enlace simbólico al archivo) y, del lado Python, `services/cad-worker/tests/test_contract_ops.py`, que aplica la propuesta de importación de PDF y la valida con este puente.
 
 ## Lo que queda fuera de W10
 
-- Levantamiento (`level.set`, perfiles, pendientes) y escena 3D (`scene.*`): A7 y A10.
+- Escena 3D (`scene.*`): A10.
 - Cruces en X (un muro que atraviesa a otro sin extremo en el cruce) y uniones en T de `wall.move`/`wall.set`.
 - Área libre de recintos (restar espesores).
 - Exportación a DXF/GLB y cualquier salida 3D.

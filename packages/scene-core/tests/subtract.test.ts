@@ -34,7 +34,10 @@ it("covers exactly what is in the room and not in the zones", () => {
     fc.property(fc.array(zone, { minLength: 1, maxLength: 3 }), (zones) => {
       const holes = zones.map(([x, y, w, d, turn]) => {
         const [c, s] = [Math.cos(turn / 57), Math.sin(turn / 57)];
-        return rect(0, 0, w, d).map((p) => ({ x: x + p.x * c - p.y * s, y: y + p.x * s + p.y * c }));
+        return rect(0, 0, w, d).map((p) => ({
+          x: x + p.x * c - p.y * s,
+          y: y + p.x * s + p.y * c,
+        }));
       });
       const l = [...ROOM.slice(0, 2), { x: 4000, y: 1400 }, { x: 2200, y: 1400 }, { x: 2200, y: 3000 }, { x: 0, y: 3000 }]; // prettier-ignore
       const rest = subtract(l, holes);
@@ -43,7 +46,8 @@ it("covers exactly what is in the room and not in the zones", () => {
           const p = { x, y };
           const wanted = insidePolygon(p, l) && !holes.some((h) => insidePolygon(p, h)) ? 1 : 0;
           const edge = [l, ...holes].some((r) => near(p, r));
-          if (!edge) expect(rest.filter((r) => insidePolygon(p, r)).length, `${x},${y}`).toBe(wanted);
+          if (!edge)
+            expect(rest.filter((r) => insidePolygon(p, r)).length, `${x},${y}`).toBe(wanted);
         }
       }
     }),

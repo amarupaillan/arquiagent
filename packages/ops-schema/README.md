@@ -6,7 +6,7 @@ Contrato de operaciones del plano (W10, A3). Define las entidades y la unión `O
 
 - `src/limits.ts`: límites de validación (espesor 10–1000 mm, vano 300–6000 mm, coordenadas ±1 km, etc.). Cambiar un límite cambia el contrato.
 - `src/primitives.ts`: `Id` (no vacío, máximo 64, nunca `__proto__`), `Pt`, `Vec`, `Size`, `Ref`, `WallKind`, `OpeningType`, `Swing`, `DimensionAnchor`.
-- `src/entities.ts`: `Wall`, `Opening`, `Soffit`, `Equipment`, `Dimension`, `Note`, `Room`, `Underlay`.
+- `src/entities.ts`: `Wall`, `Opening`, `Space`, `Ceiling`, `Soffit`, `Equipment`, `Element`, `Attach`, `Dimension`, `Note`, `Room`, `Underlay`, `Fact`.
 - `src/ops.ts`: la unión `Op` (discriminador `op`, todas las variantes en modo estricto) y `OP_NAMES`.
 - `src/json-schema.ts`: `buildOpJsonSchema()`, JSON Schema draft 2020-12 determinista.
 - `schema/op.schema.json`: JSON Schema commiteado. Lo regenera el script.
@@ -16,6 +16,10 @@ Contrato de operaciones del plano (W10, A3). Define las entidades y la unión `O
 ## Operaciones
 
 Las 15 de A3, más `soffit.delete`, `dim.delete` y `note.delete` (ver desviaciones): `wall.add`, `wall.delete`, `wall.mark_demolish`, `wall.move`, `wall.set`, `opening.add`, `opening.set`, `opening.delete`, `soffit.add`, `equipment.place`, `equipment.move`, `equipment.remove`, `dim.add`, `dim.set`, `note.add`.
+
+Del plano v2 (2D y 3D con el mismo documento): `space.add/set/delete`, `ceiling.add/set/delete`, `element.add/set/delete`, `level.set`, `soffit.set`, `equipment.set`, `opening.move` y `fact.set`. `opening.add`, `soffit.add` y `equipment.place` aceptan los campos opcionales nuevos.
+
+**Parches (`*.set`).** Un campo que no viene no cambia. Un campo opcional se borra con `null` explícito. Un campo obligatorio no acepta `null`. El parche vacío se rechaza. `equipment.set` no acepta `provisional`: sale de tener o no `catalog_id`.
 
 ### Desviaciones de A3 (para revisión)
 
@@ -30,7 +34,7 @@ La decisión queda registrada aquí y no en `docs/DECISIONS.md` (solo lectura pa
 
 ### Fuera de W10
 
-- Operaciones de levantamiento (`level.set`, `roof.set`…) y de escena (`scene.*`): pendientes de A7 y A10.
+- Operaciones de escena (`scene.*`): pendientes de A10.
 - Operaciones de `underlay`: A3 no las define. Los calcos existen en el documento pero no los cambia ninguna operación.
 
 ## Generar y verificar

@@ -1,22 +1,39 @@
 import type { Op } from "@arquiagent/ops-schema";
-import {
-  Equipment as EquipmentSchema,
-  Note as NoteSchema,
-  Op as OpSchema,
-  Soffit as SoffitSchema,
-} from "@arquiagent/ops-schema";
+import { Note as NoteSchema, Op as OpSchema } from "@arquiagent/ops-schema";
 
-import { DEFAULT_EQUIPMENT_FOOTPRINT_MM, DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
-import { cloneDoc, type Doc, hasId, takeId } from "./doc.ts";
+import { placeEquipment, settleAttachments, wallShapes } from "./attach.ts";
+import { DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
+import { cloneDoc, completeDoc, type Doc, hasId, removeEntity, takeId } from "./doc.ts";
 import { dimensionAdd, dimensionDelete, dimensionSet } from "./dimensions.ts";
-import { fail, ok, PlanFailure, type PlanError, type Result } from "./errors.ts";
+import { fail, ok, PlanFailure, type PlanError, type PlanNotice, type Result } from "./errors.ts";
+import { capital, nameOf } from "./names.ts";
+import {
+  equipmentPlace,
+  equipmentRemove,
+  equipmentSet,
+  soffitAdd,
+  soffitDelete,
+  soffitSet,
+} from "./pieces.ts";
+import { requireEquipment } from "./refs.ts";
+import { type Ctx, parseEntity, patched } from "./shared.ts";
+import {
+  ceilingAdd,
+  ceilingDelete,
+  ceilingSet,
+  elementAdd,
+  elementDelete,
+  elementSet,
+  factSet,
+  spaceAdd,
+  spaceDelete,
+  spaceSet,
+} from "./spaces.ts";
 import { isUndoToken, restoreUndo, type UndoToken } from "./undo.ts";
-import { type Point, signedArea } from "./geometry.ts";
-import { dimensionsReferencing, requireEquipment } from "./refs.ts";
-import { type Ctx, omitUndefined, parseEntity } from "./shared.ts";
 import {
   openingAdd,
   openingDelete,
+  openingMove,
   openingSet,
   wallAdd,
   wallDelete,
@@ -83,10 +100,12 @@ function runOps(doc: Doc, ops: readonly unknown[], options: ApplyOptions): Resul
     parsed.push(result.data);
   }
 
-  const work = cloneDoc(doc);
-  const ctx: Ctx = { doc: work, tol };
+  const work = cloneDoc(completeDoc(doc));
+  const ctx: Ctx = { doc: work, tol, detached: new Set() };
   for (const [index, op] of parsed.entries()) {
     try {
+      if (MOVES_WALLS.has(op.op)) ctx.wallsBefore ??= wallShapes(work);
+      else if (TOUCHES_PIECES.has(op.op)) settleAttachments(ctx);
       applyOne(ctx, op);
     } catch (error) {
       if (error instanceof PlanFailure) {
@@ -96,7 +115,39 @@ function runOps(doc: Doc, ops: readonly unknown[], options: ApplyOptions): Resul
       throw error;
     }
   }
-  return ok(work);
+  settleAttachments(ctx);
+  const notices = detachNotices(ctx);
+  return notices.length === 0 ? ok(work) : { ok: true, value: work, notices };
+}
+
+/** Cambian la geometría de los muros: lo que está apoyado en ellos los sigue al terminar la racha. */
+const MOVES_WALLS: ReadonlySet<Op["op"]> = new Set(["wall.move", "wall.set", "dim.set"]);
+
+/** Leen o mueven piezas apoyadas: antes, cada una tiene que estar donde la dejó su muro. */
+const TOUCHES_PIECES: ReadonlySet<Op["op"]> = new Set([
+  "wall.delete",
+  "soffit.add",
+  "soffit.set",
+  "soffit.delete",
+  "equipment.place",
+  "equipment.move",
+  "equipment.set",
+  "equipment.remove",
+]);
+
+/** Una pieza que se volvió a apoyar en el mismo lote no quedó suelta: no se avisa. */
+function detachNotices({ doc, detached }: Ctx): PlanNotice[] {
+  return [...detached]
+    .sort()
+    .filter((id) => {
+      const piece = doc.equipment[id] ?? doc.soffits[id];
+      return piece !== undefined && piece.attach === undefined;
+    })
+    .map((id) => ({
+      code: "DETACHED",
+      message: `${capital(nameOf(doc, id))} ya no se mueve junto con su muro: no calza donde quedó.`,
+      ids: [id],
+    }));
 }
 
 function applyOne(ctx: Ctx, op: Op): void {
@@ -118,67 +169,45 @@ function applyOne(ctx: Ctx, op: Op): void {
       return openingSet(ctx, op.id, op.patch);
     case "opening.delete":
       return openingDelete(ctx, op.id);
-    case "soffit.add": {
-      const id = op.id ?? takeId(doc, "s", doc.soffits);
-      if (hasId(doc.soffits, id)) throw fail("ID_EXISTS", `Ya existe una cenefa con id "${id}".`);
-      const polygon: Point[] = op.polygon.map((p) => ({ x: p.x, y: p.y }));
-      if (Math.abs(signedArea(polygon)) < 1) {
-        throw fail(
-          "SOFFIT_DEGENERATE",
-          `La cenefa "${id}" tiene área cero: sus vértices están alineados.`,
-        );
-      }
-      doc.soffits[id] = parseEntity(
-        SoffitSchema,
-        omitUndefined({ id, polygon: op.polygon, drop: op.drop, depth: op.depth }),
-        "cenefa",
-      );
-      return;
-    }
+    case "opening.move":
+      return openingMove(ctx, op);
+    case "soffit.add":
+      return soffitAdd(ctx, op);
+    case "soffit.set":
+      return soffitSet(ctx, op.id, op.patch);
     case "soffit.delete":
-      if (!hasId(doc.soffits, op.id)) throw fail("NOT_FOUND", `No existe la cenefa "${op.id}".`);
-      delete doc.soffits[op.id];
+      return soffitDelete(ctx, op.id);
+    case "equipment.place":
+      return equipmentPlace(ctx, op);
+    case "equipment.move":
+      return placeEquipment(ctx, requireEquipment(doc, op.id), op.position, op.rotation);
+    case "equipment.set":
+      return equipmentSet(ctx, op.id, op.patch);
+    case "equipment.remove":
+      return equipmentRemove(ctx, op.id);
+    case "space.add":
+      return spaceAdd(ctx, op);
+    case "space.set":
+      return spaceSet(ctx, op.id, op.patch);
+    case "space.delete":
+      return spaceDelete(ctx, op.id);
+    case "ceiling.add":
+      return ceilingAdd(ctx, op);
+    case "ceiling.set":
+      return ceilingSet(ctx, op.id, op.patch);
+    case "ceiling.delete":
+      return ceilingDelete(ctx, op.id);
+    case "level.set":
+      doc.level = patched(doc.level, op.patch);
       return;
-    case "equipment.place": {
-      const id = op.id ?? takeId(doc, "e", doc.equipment);
-      if (hasId(doc.equipment, id)) throw fail("ID_EXISTS", `Ya existe un equipo con id "${id}".`);
-      doc.equipment[id] = parseEntity(
-        EquipmentSchema,
-        omitUndefined({
-          id,
-          label: op.label,
-          catalog_id: op.catalog_id,
-          footprint: op.footprint ?? { ...DEFAULT_EQUIPMENT_FOOTPRINT_MM },
-          position: { x: op.position.x, y: op.position.y },
-          rotation: op.rotation,
-          // Sin catálogo = dato sin confirmar (provisional). Ver README.
-          provisional: op.catalog_id === undefined,
-        }),
-        "equipo",
-      );
-      return;
-    }
-    case "equipment.move": {
-      const equipment = requireEquipment(doc, op.id);
-      equipment.position = { x: op.position.x, y: op.position.y };
-      if (op.rotation !== undefined) equipment.rotation = op.rotation;
-      return;
-    }
-    case "equipment.remove": {
-      requireEquipment(doc, op.id);
-      const users = dimensionsReferencing(
-        doc,
-        (ref) => ref.kind === "equipment" && ref.equipment_id === op.id,
-      );
-      if (users.length > 0) {
-        throw fail(
-          "REF_IN_USE",
-          `No se puede quitar el equipo "${op.id}": lo usan las cotas ${users.join(", ")}.`,
-        );
-      }
-      delete doc.equipment[op.id];
-      return;
-    }
+    case "element.add":
+      return elementAdd(ctx, op);
+    case "element.set":
+      return elementSet(ctx, op.id, op.patch);
+    case "element.delete":
+      return elementDelete(ctx, op.id);
+    case "fact.set":
+      return factSet(ctx, op.key, op.fact);
     case "dim.add":
       return dimensionAdd(ctx, op);
     case "dim.set":
@@ -202,7 +231,7 @@ function applyOne(ctx: Ctx, op: Op): void {
     }
     case "note.delete":
       if (!hasId(doc.notes, op.id)) throw fail("NOT_FOUND", `No existe la nota "${op.id}".`);
-      delete doc.notes[op.id];
+      removeEntity(doc, "notes", op.id);
       return;
   }
 }

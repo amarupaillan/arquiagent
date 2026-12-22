@@ -1,3 +1,4 @@
+import type { WallShape } from "./attach.ts";
 import type { Doc } from "./doc.ts";
 import { fail } from "./errors.ts";
 
@@ -5,6 +6,10 @@ import { fail } from "./errors.ts";
 export interface Ctx {
   readonly doc: Doc;
   readonly tol: number;
+  /** Muros antes de la primera operación de muro sin asentar (ver `settleAttachments`). */
+  wallsBefore?: ReadonlyMap<string, WallShape> | undefined;
+  /** Piezas que se soltaron de su apoyo en este lote. */
+  readonly detached: Set<string>;
 }
 
 /**
@@ -42,6 +47,16 @@ export function omitUndefined<T extends object>(value: T): T {
     if (item !== undefined) out[key] = item;
   }
   return out as T;
+}
+
+/** Aplica un parche: `undefined` no cambia nada y `null` borra el campo. */
+export function patched<T extends object>(current: T, patch: object): Record<string, unknown> {
+  const out = { ...current } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete out[key];
+    else if (value !== undefined) out[key] = value;
+  }
+  return out;
 }
 
 /** Comparador de texto por código de carácter (determinista, sin locale). */

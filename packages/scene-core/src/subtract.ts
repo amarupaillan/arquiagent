@@ -90,7 +90,10 @@ function merge(pieces: readonly (readonly Vec2[])[]): Vec2[][] {
       }
     });
   }
-  const loops = walk([...sides].map((s) => s.split(" ").map(Number) as [number, number]), points);
+  const loops = walk(
+    [...sides].map((s) => s.split(" ").map(Number) as [number, number]),
+    points,
+  );
   const hole = loops.find((l) => area2(l) < 0 && polygonArea(l) > SCRAP);
   if (hole !== undefined) {
     const xs = hole.map((p) => p.x);
@@ -101,7 +104,9 @@ function merge(pieces: readonly (readonly Vec2[])[]): Vec2[][] {
     ];
     return ([1, -1] as const).flatMap((sign) =>
       merge(
-        pieces.map((p) => half(p, a, b, sign)).filter((p) => p.length > 2 && polygonArea(p) > SCRAP),
+        pieces
+          .map((p) => half(p, a, b, sign))
+          .filter((p) => p.length > 2 && polygonArea(p) > SCRAP),
       ),
     );
   }

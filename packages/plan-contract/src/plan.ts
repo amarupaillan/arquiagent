@@ -3,6 +3,8 @@ import {
   Dimension,
   Element,
   Equipment,
+  Fact,
+  FactKey,
   Id,
   LIMITS,
   Note,
@@ -14,25 +16,11 @@ import {
 } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
+// Viven en ops-schema porque `fact.set` los usa; el contrato del plano los sigue publicando.
+export { Fact, FactKey };
+
 /** Versión del contrato. Sube con cada cambio de forma (ver COORDINACION.md). */
 export const PLAN_VERSION = 2 as const;
-
-/** De dónde salió un dato y cuánto se le puede creer. */
-export const Fact = z.strictObject({
-  source: z.enum(["sketch", "survey", "pen", "voice", "typed", "catalog", "import", "default"]),
-  /** `verified`: medido o confirmado. `read`: leído. `assumed`: supuesto; se muestra con ≈. */
-  sure: z.enum(["verified", "read", "assumed"]),
-  /** Error típico en mm: 2 con láser, 5 con huincha. */
-  error_mm: z.number().finite().min(0).max(1000).optional(),
-  /** Mensaje, trazo, ficha o levantamiento del que viene. */
-  ref: z.string().min(1).max(200).optional(),
-});
-
-/** `<id>.<campo>` de una entidad, o `level.<campo>`. */
-export const FactKey = z
-  .string()
-  .max(140)
-  .regex(/^[^.\s]+\.[a-z_]+(\.[a-z_]+)*$/, "se espera <id>.<campo>");
 
 export const Level = z.strictObject({
   /** Altura general del cielo, para lo que no cubre ningún `Ceiling`. Sin dato es una pregunta pendiente. */
@@ -76,7 +64,6 @@ export const PlanDoc = z.strictObject({
   seq: z.record(z.string(), z.number().int().nonnegative()).optional(),
 });
 
-export type Fact = z.infer<typeof Fact>;
 export type Level = z.infer<typeof Level>;
 export type PlanDoc = z.infer<typeof PlanDoc>;
 
@@ -96,6 +83,17 @@ export const emptyPlan = (): PlanDoc => ({
   facts: {},
 });
 
+/** Todo plano de la versión 1 las trae, aunque estén vacías. */
+const V1_PARTS = [
+  "walls",
+  "openings",
+  "soffits",
+  "equipment",
+  "dimensions",
+  "notes",
+  "underlays",
+] as const;
+
 export type ReadPlan =
   | { ok: true; plan: PlanDoc; upgraded: boolean }
   /** No se entiende: hay que avisar y no dejar editar. Nunca mostrarlo como un plano vacío. */
@@ -114,6 +112,8 @@ export function readPlan(raw: unknown): ReadPlan {
     return { ok: false, reason: "newer", detail: `versión ${version}` };
   }
   const upgraded = version === undefined;
+  const missing = upgraded ? V1_PARTS.find((part) => !Object.hasOwn(raw, part)) : undefined;
+  if (missing) return { ok: false, reason: "invalid", detail: `falta ${missing}` };
   const parsed = PlanDoc.safeParse(upgraded ? { ...emptyPlan(), ...raw } : raw);
   if (parsed.success) return { ok: true, plan: parsed.data, upgraded };
   const issue = parsed.error.issues[0];

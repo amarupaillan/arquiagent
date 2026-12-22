@@ -434,7 +434,11 @@ function touches(wall: Wall, polygon: readonly Vec2[]): boolean {
 }
 
 /** The ceiling of a room, open where a higher zone is and thick enough to close its sides. */
-function roomCover({ room, cover }: RoomInfo, zones: readonly Cover[], walls: readonly Solid[]): Solid[] {
+function roomCover(
+  { room, cover }: RoomInfo,
+  zones: readonly Cover[],
+  walls: readonly Solid[],
+): Solid[] {
   const above = zones.filter((z) => opens(z, cover));
   const whole = polygonArea(cover.polygon) - 100;
   if (above.length === 0 || total(subtract(cover.polygon, polygonsOf(above))) > whole) {
