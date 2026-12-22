@@ -1,12 +1,15 @@
 import { emptyPlan, type PlanDoc, readPlan } from "@arquiagent/plan-contract";
 import fc from "fast-check";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { buildModel, locateSculta } from "../src/engine/index.ts";
 import { meshSolid, meshVolume, openEdges } from "../src/mesh.ts";
 import { polygonArea } from "../src/polygon.ts";
 import { ceilingProfile, heightAtU } from "../src/profile.ts";
-import { planSolids, wallSpaces } from "../src/solids.ts";
+import { equipmentBox, planSolids, wallSpaces } from "../src/solids.ts";
 import type { Phase, PrismShape, Solid, Vec2 } from "../src/types.ts";
 
 const load = (name: string): PlanDoc => {
@@ -28,6 +31,14 @@ const find = (solids: readonly Solid[], id: string): Solid => {
 };
 const volume = (solid: Solid): number => meshVolume(meshSolid(solid));
 const m3 = 1e9;
+const hasSculta = (): boolean => {
+  try {
+    locateSculta();
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const room = (w: number, d: number, extra: Partial<PlanDoc> = {}): PlanDoc => ({
   ...emptyPlan(),
@@ -249,7 +260,7 @@ describe("ceilings", () => {
 
 describe("the L-shaped kitchen", () => {
   it("keeps every piece where the plan has it, not mirrored", () => {
-    const { solids } = planSolids(load("cocina-en-l"));
+    const { solids } = planSolids(load("cocina-en-l"), { equipment: equipmentBox });
     const fridge = meshSolid(find(solids, "e1")).positions;
     const xs = [...fridge].filter((_, i) => i % 3 === 0);
     const ys = [...fridge].filter((_, i) => i % 3 === 1);
@@ -266,7 +277,10 @@ describe("the L-shaped kitchen", () => {
     expect(ids("design")).toContain("w7");
     expect(ids("design")).not.toContain("w8");
     expect(ids("works")).toEqual(expect.arrayContaining(["w7", "w8", "s1"]));
-    const before = find(planSolids(load("cocina-en-l"), { phase: "today" }).solids, "e1");
+    const before = find(
+      planSolids(load("cocina-en-l"), { phase: "today", equipment: equipmentBox }).solids,
+      "e1",
+    );
     expect(Math.min(...[...meshSolid(before).positions].filter((_, i) => i % 3 === 1))).toBeCloseTo(
       3700,
     );
@@ -283,6 +297,25 @@ describe("the L-shaped kitchen", () => {
     // w7 goes down the page between the kitchen (west) and the store (east).
     expect(spaces.get("w7:left")).toEqual(["r1"]);
     expect(spaces.get("w7:right")).toEqual(["r2"]);
+  });
+});
+
+describe.skipIf(!hasSculta())("our mesh and the one from Sculta", () => {
+  it.each(NAMES)("%s has the same pieces with the same volume", async (name) => {
+    const out = mkdtempSync(join(tmpdir(), "maqueta-"));
+    try {
+      const plan = load(name);
+      const { report } = await buildModel(plan, { outDir: out, formats: ["glb"] });
+      expect(report.fallbacks).toEqual([]);
+      const theirs = new Map(report.solids.map((s) => [s.id, s.volume]));
+      for (const solid of planSolids(plan).solids) {
+        const other = theirs.get(solid.id);
+        expect(other, solid.id).toBeDefined();
+        expect(Math.abs(volume(solid) / (other as number) - 1), solid.id).toBeLessThan(1e-3);
+      }
+    } finally {
+      rmSync(out, { recursive: true });
+    }
   });
 });
 

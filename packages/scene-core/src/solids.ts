@@ -2,6 +2,7 @@ import type { Ceiling, Element, Equipment, Opening, Soffit, Wall } from "@arquia
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import { type DetectedRoom, detectRooms, type Doc, emptyDoc } from "@arquiagent/plan-core";
 
+import { equipmentSolids } from "./equipment.ts";
 import { shortHash } from "./hash.ts";
 import {
   area2,
@@ -61,7 +62,7 @@ export interface EquipmentParts {
 
 export interface PlanSolidsOptions {
   readonly phase?: Phase;
-  /** Detailed pieces for the equipment. Without it each one is a plain box. */
+  /** Pieces of each equipment. By default the detailed ones; `equipmentBox` gives plain boxes. */
   readonly equipment?: (equipment: Equipment) => EquipmentParts;
 }
 
@@ -798,7 +799,8 @@ function equipmentAt(
     placed.base_z === undefined && placed.mount === "ceiling"
       ? { ...placed, base_z: Math.max(0, ceiling - height) }
       : placed;
-  const parts = (options.equipment ?? equipmentBox)({ ...known, state });
+  const draw = options.equipment ?? ((e) => equipmentSolids(e, { hash: shortHash }));
+  const parts = draw({ ...known, state });
   if (parts.assumed.length > 0) {
     warnings.push({
       code: "HEIGHT_ASSUMED",

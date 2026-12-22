@@ -1,5 +1,5 @@
 import { area2, distance, meetLines, NEAR, triangulate } from "./polygon.ts";
-import { alongProfile, heightAt } from "./profile.ts";
+import { heightAt } from "./profile.ts";
 import type {
   Cut,
   ExtrusionShape,
