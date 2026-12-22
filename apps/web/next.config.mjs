@@ -19,5 +19,6 @@ export default function config(phase) {
   if (process.env.ARQUIAGENT_DEMO === "1" && phase !== PHASE_DEVELOPMENT_SERVER) {
     throw new Error("ARQUIAGENT_DEMO=1 solo sirve con `next dev` (ver lib/demo/flag.ts).");
   }
-  return nextConfig;
+  // En la demostración, el globo de Next tapa los botones de abajo. Los errores se muestran igual.
+  return process.env.ARQUIAGENT_DEMO === "1" ? { ...nextConfig, devIndicators: false } : nextConfig;
 }

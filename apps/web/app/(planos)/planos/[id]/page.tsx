@@ -1,4 +1,3 @@
-import { planDrawing } from "@arquiagent/plan-core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,12 +11,11 @@ import { requireMember } from "../../../../lib/auth/session";
 import { isUnreadable } from "../../../../lib/plans/doc";
 import { PlanError } from "../../../../lib/plans/errors";
 import { jobView } from "../../../../lib/plans/jobs";
+import { lessonFor } from "../../../../lib/plans/learning";
 import { markerOf } from "../../../../lib/plans/marker";
 import { listLearned, loadPlan } from "../../../../lib/plans/store";
-import { removedShapes } from "../../../../lib/plans/removed";
 import { viewOf } from "../../../../lib/plans/state";
 import { parseProjectId } from "../../../../lib/project-id";
-import { hasPlan } from "../../../../lib/sketch/prompt";
 import { createServerSupabase } from "../../../../lib/supabase/server";
 import { remember } from "../../aprendido/actions";
 
@@ -42,24 +40,25 @@ export default async function PlanPage({ params }: Props) {
   if (!plan) notFound();
   if (plan instanceof PlanError) return <UnreadablePlan message={plan.message} />;
 
-  const drawing = hasPlan(plan.doc) ? planDrawing(plan.doc) : null;
+  const notes = learned.map((note) => note.text);
   const lastProposal = plan.proposals.at(-1);
   return (
     <Workspace
       canDraw={CAN_DRAW.includes(member.role)}
-      learned={learned.map((note) => note.text)}
+      learned={notes}
+      lesson={await lessonFor(member.orgId, notes)}
       remember={remember}
       plan={{
         id: plan.id,
         name: plan.name,
         version: plan.current?.seq ?? 1,
-        drawing,
-        changed: plan.changed,
-        ghosts: plan.pendingId === null ? null : removedShapes(plan.base, plan.doc),
-        pending: plan.pendingId !== null,
+        doc: plan.doc,
+        base: plan.base,
+        pendingId: plan.pendingId,
         canUndo: plan.canUndo,
         seen: viewOf(plan.current?.id ?? null, plan.pendingId),
         messages: plan.messages,
+        versions: plan.versions,
         job: jobView(id),
         marker: markerOf({
           revision: plan.current,

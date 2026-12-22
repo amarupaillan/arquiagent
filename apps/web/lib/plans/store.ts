@@ -15,9 +15,10 @@ import type { Exchange } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
-import { docOrEmpty, readOps } from "./doc";
+import { docOrEmpty, readDoc, readOps } from "./doc";
 import { PlanError } from "./errors";
 import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
+import { learnAccepted, learnUndone } from "./learning";
 import {
   changedIds,
   type IntentRow,
@@ -43,14 +44,16 @@ const PROPOSAL_COLUMNS =
 const INTENT_COLUMNS =
   "id, revision_id, transcript, snapshot_path, created_by, created_at" as const;
 const HISTORY_TURNS = 8;
+/** Dibujos que muestra el historial. Los más antiguos siguen guardados. */
+const VERSIONS_MAX = 60;
 
-const unavailable = (): PlanError =>
+export const unavailable = (): PlanError =>
   new PlanError(
     503,
     "DB_UNAVAILABLE",
     "No pude guardar. Revise la conexión y vuelva a intentarlo.",
   );
-const changedMeanwhile = (): PlanError =>
+export const changedMeanwhile = (): PlanError =>
   new PlanError(409, "STALE", "El plano cambió en otra pantalla. Mire la última versión.");
 
 export interface PlanSnapshot {
@@ -137,6 +140,33 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
   };
 }
 
+/**
+ * Los dibujos guardados desde la versión `from`, para el historial. Uno que no se entiende se salta:
+ * no puede dejar sin historial a los demás.
+ */
+export async function versionDocs(
+  db: Db,
+  planId: string,
+  from: number,
+): Promise<Array<{ id: string; doc: Doc }>> {
+  const { data, error } = await db
+    .from("revision")
+    .select("id, seq, doc")
+    .eq("project_id", planId)
+    .eq("kind", "plan")
+    .order("seq", { ascending: false })
+    .limit(VERSIONS_MAX);
+  if (error) throw unavailable();
+  return (data ?? []).flatMap((row) => {
+    if (row.seq < from) return [];
+    try {
+      return [{ id: row.id, doc: readDoc(row.doc) }];
+    } catch {
+      return [];
+    }
+  });
+}
+
 async function insertRevision(
   db: Db,
   member: Member,
@@ -176,7 +206,7 @@ async function insertRevision(
  * Cambia un plano. Los cambios van de a uno y nunca mientras la IA lee, así cada cual parte de lo que
  * dejó el anterior.
  */
-function changing<T>(
+export function changing<T>(
   db: Db,
   planId: string,
   change: (plan: PlanSnapshot) => Promise<T>,
@@ -225,7 +255,7 @@ export function versionToExport(
 }
 
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
-async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
+export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
   const pending = pendingOf(plan);
   if (!pending || !plan.current) {
     if (!plan.current) throw new PlanError(409, "EMPTY", "Todavía no hay un plano.");
@@ -251,21 +281,30 @@ async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promis
   if (error || !updatedExactlyOne(data)) {
     console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: pending.id }));
   }
+  await learnAccepted(member.orgId, plan, pending, revisionId);
   return revisionId;
 }
 
 /** Deshace lo último: descarta la propuesta, o vuelve a la versión anterior creando otra. */
 async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
-  if (plan.pendingId !== null) return discard(db, member, plan.pendingId);
+  if (plan.pendingId !== null) {
+    await discard(db, member, plan.pendingId);
+    return learnUndone(member.orgId, pendingOf(plan) ?? undefined);
+  }
   const target = undoTarget(plan.revisions);
   if (target === null || !plan.current) {
     throw new PlanError(409, "NOTHING_TO_UNDO", "No hay nada más que deshacer.");
   }
   await copyVersion(db, member, plan, plan.current, target, "undo");
+  const undone = plan.current.id;
+  await learnUndone(
+    member.orgId,
+    plan.proposals.find((row) => row.resulting_revision_id === undone),
+  );
 }
 
 /** Descarta la propuesta pendiente. El plano guardado no cambia. */
-async function discard(db: Db, member: Member, proposalId: string): Promise<void> {
+export async function discard(db: Db, member: Member, proposalId: string): Promise<void> {
   const { data, error } = await db
     .from("proposal")
     .update({ status: "rejected", decided_by: member.userId })
@@ -426,7 +465,7 @@ export function retryLast(db: Db, member: Member, planId: string): Promise<void>
   });
 }
 
-const pendingOf = (plan: PlanSnapshot): ProposalRow | null =>
+export const pendingOf = (plan: PlanSnapshot): ProposalRow | null =>
   plan.proposals.find((row) => row.id === plan.pendingId) ?? null;
 
 async function savePhoto(
@@ -443,11 +482,11 @@ async function savePhoto(
   return path;
 }
 
-async function insertIntent(
+export async function insertIntent(
   db: Db,
   member: Member,
   planId: string,
-  row: { revisionId: string; said: string; photoPath: string | null },
+  row: { revisionId: string; said: string; photoPath: string | null; selected?: string[] },
 ): Promise<IntentRow> {
   const { data, error } = await db
     .from("intent")
@@ -458,6 +497,7 @@ async function insertIntent(
       surface: "plan",
       transcript: row.said,
       snapshot_path: row.photoPath,
+      ...(row.selected ? { selected_entity_ids: row.selected } : {}),
       created_by: member.userId,
     })
     .select(INTENT_COLUMNS)
@@ -562,7 +602,7 @@ function startReading(
 }
 
 /** Marca la propuesta que otra reemplazó. Si falla no importa: solo vale la última. */
-async function supersede(db: Db, member: Member, proposalId: string): Promise<void> {
+export async function supersede(db: Db, member: Member, proposalId: string): Promise<void> {
   const { data, error } = await db
     .from("proposal")
     .update({ status: "superseded", decided_by: member.userId })
