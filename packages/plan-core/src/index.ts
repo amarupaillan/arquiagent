@@ -45,6 +45,7 @@ export { type LabelScene, type LabelSizes, placeLabels, textWidth } from "./labe
 export { planSheet, type Sheet } from "./sheet.ts";
 export { resolveRef } from "./refs.ts";
 export { pieceCenter, resolveCommand } from "./resolve/index.ts";
+export { type Gap, gapsOf } from "./resolve/gaps.ts";
 export {
   BLOCKING_CODES,
   validate,

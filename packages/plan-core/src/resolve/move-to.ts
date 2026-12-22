@@ -1,6 +1,6 @@
-import type { Opening, Wall } from "@arquiagent/ops-schema";
+import type { Attach, Opening, Wall } from "@arquiagent/ops-schema";
 
-import type { Face } from "../attach.ts";
+import { clearance, type Face, faceToward } from "../attach.ts";
 import { roomAt } from "../ceiling.ts";
 import { type Doc, sortedIds } from "../doc.ts";
 import {
@@ -17,12 +17,14 @@ import {
   scale,
   sub,
   unit,
+  wallLength,
 } from "../geometry.ts";
 import { interiorRooms } from "../interior.ts";
 import { human, nameOf } from "../names.ts";
 import { axesOf, type Body, bodyOf, own, placeOps, reach, relativeOutline } from "./body.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { moveWallOps } from "./move-wall.ts";
+import { apart, heightOf, othersOf, rangeOf } from "./neighbours.ts";
 import { freeSpan, openingCenter, openingMove, openingRange, wallOf } from "./openings.ts";
 import { type Side, sideOfWall, sidesOf, wallNear } from "./sides.ts";
 import { attachOf, flatTurn, newAttach } from "./snap.ts";
@@ -62,13 +64,11 @@ export function moveTo(context: Ask, command: MoveTo): Draft {
   return letGo(doc, body, near, held, name);
 }
 
-/** Queda suelta en el piso. Lo que colgaba sobre otro equipo y sigue sobre él no se suelta. */
+/** Queda donde se soltó. Si ya no está junto a lo que la sostenía, deja de estar apoyada. */
 function letGo(doc: Doc, body: Body, center: Point, deg: number, name: string): Draft {
-  const ops = placeOps(doc, body, center, deg);
-  const to = body.attach?.to;
-  const host = to?.kind === "equipment" ? bodyOf(doc, to.equipment_id) : undefined;
-  const stays = body.attach === undefined || (host && pointInPolygon(center, host.outline));
-  if (ops.length > 0 && !stays) {
+  const attach = keptAttach(doc, body, center, deg);
+  const ops = placeOps(doc, body, center, deg, attach && newAttach(body, attach));
+  if (ops.length > 0 && body.attach !== undefined && attach === undefined) {
     if (body.kind === "equipment") {
       ops.push({ op: "equipment.set", id: body.id, patch: { attach: null } });
     } else if (body.kind === "soffit") {
@@ -77,6 +77,32 @@ function letGo(doc: Doc, body: Body, center: Point, deg: number, name: string): 
   }
   const moved = dist(center, body.center);
   return { ops, said: moved < 1 ? `Giré ${name}.` : `Moví ${name} ${human(moved)}.` };
+}
+
+/** En qué sigue apoyada: corrió a lo largo de su muro, o sigue sobre el equipo del que cuelga. */
+function keptAttach(doc: Doc, body: Body, center: Point, deg: number): Attach | undefined {
+  const { attach } = body;
+  if (attach === undefined) return undefined;
+  const { to } = attach;
+  if (to.kind === "equipment") {
+    const host = bodyOf(doc, to.equipment_id);
+    return host && pointInPolygon(center, host.outline) ? attach : undefined;
+  }
+  if (Math.abs(deg) > EPS) return undefined;
+  const after = relativeOutline(body).map((p) => add(center, p));
+  const beside = (id: string): boolean => {
+    const wall = own(doc.walls, id);
+    if (wall === undefined) return false;
+    const face = faceToward(wall, body.center);
+    const along = dot(sub(center, wall.a), face.dir);
+    const same = Math.abs(clearance(face, after) - clearance(face, body.outline)) < EPS;
+    return same && along > 0 && along < wallLength(wall);
+  };
+  if (to.kind === "wall") return beside(to.wall_id) ? attach : undefined;
+  const kept = [to.wall_a, to.wall_b].filter(beside);
+  if (kept.length === 2) return attach;
+  const [wall_id] = kept;
+  return wall_id === undefined ? undefined : { ...attach, to: { kind: "wall", wall_id } };
 }
 
 // ---------- Muros cercanos ----------
@@ -119,8 +145,7 @@ function lean(context: Ask, body: Body, at: Point, held: number): Draft | null {
   const { side, deg, outline, depth, low, high } = near;
   const { normal, dir } = side.face;
   const last = side.length - high;
-  const place = (along: number): Point =>
-    add(add(side.a, scale(dir, along)), scale(normal, depth));
+  const place = (along: number): Point => add(add(side.a, scale(dir, along)), scale(normal, depth));
   const wanted = Math.min(last, Math.max(low, near.along));
   const pulls = [low - wanted, last - wanted, ...edges(doc, body, outline, place(wanted), dir)];
   const along = Math.min(last, Math.max(low, pulled(wanted, pulls)));
@@ -149,16 +174,6 @@ function pulled(wanted: number, pulls: readonly number[]): number {
   return least === undefined ? round(wanted) : wanted + least;
 }
 
-interface Range {
-  low: number;
-  high: number;
-}
-const rangeOf = (points: readonly Point[], axis: Point): Range => {
-  const all = points.map((p) => dot(p, axis));
-  return { low: Math.min(...all), high: Math.max(...all) };
-};
-const apart = (a: Range, b: Range): number => Math.max(a.low - b.high, b.low - a.high);
-
 /** Cuánto correrla por `dir` para calzar con lo que tiene al lado: canto con canto. */
 function edges(
   doc: Doc,
@@ -184,31 +199,6 @@ function edges(
     // Espalda con espalda, como en una isla: las puntas en la misma línea.
     return between <= EDGE_PULL ? [theirs.low - mine.low, theirs.high - mine.high] : [];
   });
-}
-
-/** Alto que ocupa. Lo que no lo dice, parte del piso. */
-function heightOf(doc: Doc, id: string): Range {
-  const piece = own(doc.equipment, id);
-  const low = piece?.base_z ?? 0;
-  return { low, high: low + (piece?.height ?? 900) };
-}
-
-const othersOf = (doc: Doc, id: string): Body[] =>
-  sortedIds(doc.equipment)
-    // Lo que va colgado de ella se mueve con ella.
-    .filter((other) => other !== id && !hangsFrom(doc, other, id))
-    .flatMap((other) => bodyOf(doc, other) ?? []);
-
-function hangsFrom(doc: Doc, id: string, host: string): boolean {
-  const seen = new Set<string>();
-  for (let next = id; !seen.has(next); ) {
-    seen.add(next);
-    const to = own(doc.equipment, next)?.attach?.to;
-    if (to?.kind !== "equipment") return false;
-    if (to.equipment_id === host) return true;
-    next = to.equipment_id;
-  }
-  return false;
 }
 
 /** Lejos de los muros: calza con sus vecinos en los dos sentidos. */

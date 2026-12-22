@@ -85,6 +85,17 @@ describe("arrastrar un equipo", () => {
     expect(doc.equipment.e3?.position).toEqual(pt(2900, 2000));
   });
 
+  it("corrida exacto a lo largo de su muro sigue apoyada en él", () => {
+    const leaned = run(kitchen(), { id: "e1", at: pt(1500, 480) }).doc;
+    const { doc } = run(leaned, { id: "e1", at: pt(1723, 350), magnet: false });
+    expect(doc.equipment.e1).toMatchObject({
+      position: pt(1723, 350),
+      attach: { to: { kind: "wall", wall_id: "w1" }, gap: 0 },
+    });
+    const off = run(doc, { id: "e1", at: pt(1723, 351), magnet: false }).doc;
+    expect(off.equipment.e1?.attach).toBeUndefined();
+  });
+
   it("puesto en ángulo a mano, se apoya sin enderezarse", () => {
     const { doc } = run(kitchen(), { id: "e1", at: pt(2500, 900), rotation: 30 });
     expect(doc.equipment.e1?.rotation).toBe(30);
