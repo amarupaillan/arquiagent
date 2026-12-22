@@ -171,7 +171,7 @@ La IA, el lápiz o un botón dicen *qué* se pidió (`Command`, sin coordenadas)
 
 | Tema | Regla |
 |---|---|
-| Direcciones | Son las de la pantalla. En un plano se deshace `rotation_deg`. En 3D, derecha y fondo salen de la cámara y se toma el eje de la pieza más parecido; "arriba" es hacia el fondo si se mira con más de 45° hacia abajo, y si no, hacia el cielo |
+| Direcciones | Son las de la pantalla. En un plano se deshace `rotation_deg`. En 3D, derecha y fondo salen de la cámara y se toma el eje de la pieza más parecido; "arriba" es hacia el fondo. Solo para lo colgado (cenefas, ventanas, piezas con `base_z` mayor que 0), y si se mira con menos de 45° hacia abajo, es hacia el cielo |
 | Mover un muro | Corre de lado. Los que llegan a él se estiran por su propio eje, el que sigue en su línea corre con él y los vanos no cambian de lugar. A lo largo solo corre si está suelto |
 | Mover un vano | A lo largo de su muro. Si no cabe, llega al tope y lo dice |
 | Si choca | Se ofrece correrla hasta donde cabe. Una pieza no puede terminar fuera de los muros |

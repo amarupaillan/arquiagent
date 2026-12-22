@@ -147,6 +147,34 @@ describe("move_by mirando el 3D", () => {
     );
     expect(pushed.doc.soffits.s1?.polygon[0]).toEqual(pt(0, 100));
   });
+
+  it("lo que está apoyado en el piso nunca se despega de él, se mire como se mire", () => {
+    const away: Command = { verb: "move_by", id: "e1", direction: "down", mm: 200 };
+    for (const steep of [false, true]) {
+      for (const base_z of [undefined, 0]) {
+        const doc = simple();
+        delete doc.equipment.e1!.base_z;
+        if (base_z !== undefined) doc.equipment.e1!.base_z = base_z;
+        const moved = run(doc, away, camera([2500, 3500], [2500, 100], steep));
+        expect(moved.doc.equipment.e1?.position).toEqual(pt(2500, 550));
+        expect(moved.doc.equipment.e1?.base_z).toBe(base_z);
+        expect(moved.said).toBe("Corrí el lavaplatos 20 cm hacia usted.");
+      }
+    }
+  });
+
+  it("lo colgado sí sube, y un muro corre de lado en vez de reclamar", () => {
+    const front = camera([2500, 3500], [2500, 100]);
+    const hung = simple();
+    hung.equipment.e1 = { ...hung.equipment.e1!, base_z: 1400 };
+    const up: Command = { verb: "move_by", id: "e1", direction: "up", mm: 100 };
+    expect(run(hung, up, front).doc.equipment.e1).toMatchObject({
+      base_z: 1500,
+      position: hung.equipment.e1.position,
+    });
+    const wall = run(simple(), { ...up, id: "w1" }, front);
+    expect(wall.said).toBe("Corrí el muro 10 cm hacia el fondo.");
+  });
 });
 
 describe("snap_to", () => {
