@@ -1,6 +1,7 @@
 import type { Command, Correction } from "@arquiagent/plan-contract";
 
 import { type Quantity, tokenize } from "../understand/quantities.ts";
+import { unitLesson } from "../understand/taught.ts";
 import { commandOf } from "./similar.ts";
 import { contentWords } from "./words.ts";
 
@@ -46,7 +47,7 @@ function lessonsIn(correction: Correction): string[] {
 
   if (correction.wrong === "unit") {
     const unit = bareUnit(said, right);
-    return unit ? [`Cuando dice un número sin unidad, son ${unit}.`] : [];
+    return unit ? [unitLesson(unit)] : [];
   }
   if (correction.wrong !== "vocabulary" && correction.wrong !== "direction") return [];
   const meaning = meaningOf(understood, right);
@@ -121,7 +122,7 @@ function meaningOf(understood: Command, right: Command): string | null {
 }
 
 /** Unidad en que estaba el único número de la frase, si lo dijo sin unidad. */
-function bareUnit(said: string, right: Command): string | null {
+function bareUnit(said: string, right: Command): Parameters<typeof unitLesson>[0] | null {
   const quantities = tokenize(said).filter((token): token is Quantity => token.kind === "quantity");
   const only = quantities[0];
   if (quantities.length !== 1 || !only || only.unit !== null || !("mm" in right)) return null;

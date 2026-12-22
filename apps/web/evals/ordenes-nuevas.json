@@ -1,0 +1,572 @@
+{
+  "about": "Frases SINTÉTICAS escritas antes de probarlas y que NO se usan para ajustar reglas ni prompt. Si una falla y se corrige el código por ella, muévala a ordenes.json y escriba otra.",
+  "extra": {
+    "equipment": [
+      {
+        "id": "h2",
+        "label": "refrigerador vertical",
+        "footprint": {
+          "w": 700,
+          "d": 800
+        },
+        "position": {
+          "x": 5550,
+          "y": 2200
+        },
+        "rotation": 0,
+        "provisional": true
+      },
+      {
+        "id": "h3",
+        "label": "mesón de la derecha",
+        "footprint": {
+          "w": 1200,
+          "d": 700
+        },
+        "position": {
+          "x": 2700,
+          "y": 350
+        },
+        "rotation": 0,
+        "provisional": true
+      },
+      {
+        "id": "h4",
+        "label": "mesón",
+        "footprint": {
+          "w": 1200,
+          "d": 700
+        },
+        "position": {
+          "x": 1300,
+          "y": 350
+        },
+        "rotation": 0,
+        "provisional": true
+      },
+      {
+        "id": "h5",
+        "label": "horno",
+        "footprint": {
+          "w": 900,
+          "d": 900
+        },
+        "position": {
+          "x": 2700,
+          "y": 3900
+        },
+        "rotation": 0,
+        "provisional": true
+      },
+      {
+        "id": "h6",
+        "label": "campana",
+        "footprint": {
+          "w": 1200,
+          "d": 900
+        },
+        "position": {
+          "x": 2700,
+          "y": 450
+        },
+        "rotation": 0,
+        "provisional": true,
+        "mount": "wall",
+        "base_z": 2000
+      },
+      {
+        "id": "h7",
+        "label": "lavafondos",
+        "footprint": {
+          "w": 1400,
+          "d": 700
+        },
+        "position": {
+          "x": 900,
+          "y": 3900
+        },
+        "rotation": 0,
+        "provisional": true
+      }
+    ],
+    "openings": [
+      {
+        "id": "p3",
+        "wall_id": "w5",
+        "offset": 1700,
+        "width": 800,
+        "type": "door",
+        "swing": "left",
+        "hinge": "start"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "said": "no muevas la campana, mueve el horno 40 a la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "h5",
+            "direction": "left",
+            "mm": 400
+          }
+        ]
+      },
+      "note": "negación y después la orden"
+    },
+    {
+      "said": "no, no la gires, súbela 30",
+      "selected": ["h7"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "h7",
+            "direction": "up",
+            "mm": 300
+          }
+        ]
+      },
+      "note": "negación y después la orden"
+    },
+    {
+      "said": "no toques el mesón",
+      "selected": ["h4"],
+      "expect": "no_change",
+      "note": "solo negación"
+    },
+    {
+      "said": "mejor no la borres",
+      "selected": ["h5"],
+      "expect": "no_change",
+      "note": "solo negación"
+    },
+    {
+      "said": "borra el horno no, el lavafondos",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "delete",
+            "id": "h7"
+          }
+        ]
+      },
+      "note": "se corrige a mitad de frase"
+    },
+    {
+      "said": "saca el refrigerador",
+      "selected": [],
+      "expect": "ask",
+      "offers": [
+        {
+          "verb": "delete",
+          "id": "e1"
+        },
+        {
+          "verb": "delete",
+          "id": "h2"
+        }
+      ],
+      "note": "hay dos refrigeradores"
+    },
+    {
+      "said": "el refrigerador vertical córrelo 25 a la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "h2",
+            "direction": "left",
+            "mm": 250
+          }
+        ]
+      },
+      "note": "dos parecidas, el apellido decide"
+    },
+    {
+      "said": "la otra puerta córrela 30 a la derecha",
+      "selected": ["p1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "p3",
+            "direction": "right",
+            "mm": 300
+          }
+        ]
+      },
+      "note": "dos parecidas"
+    },
+    {
+      "said": "bota el muro",
+      "selected": [],
+      "expect": "ask",
+      "note": "hay varios muros"
+    },
+    {
+      "said": "corre el mesón de la derecha 30 a la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "h3",
+            "direction": "left",
+            "mm": 300
+          }
+        ]
+      },
+      "note": "lado dentro del nombre"
+    },
+    {
+      "said": "el mesón de la derecha bájalo 20",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "h3",
+            "direction": "down",
+            "mm": 200
+          }
+        ]
+      },
+      "note": "lado dentro del nombre"
+    },
+    {
+      "said": "gira el mesón de la derecha 90 grados",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "rotate",
+            "id": "h3",
+            "by_deg": 90
+          }
+        ]
+      },
+      "note": "lado dentro del nombre"
+    },
+    {
+      "said": "hazla 15 menos ancha",
+      "selected": ["h4"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "h4",
+            "dimension": "width",
+            "mm": 1050
+          }
+        ]
+      },
+      "note": "menos"
+    },
+    {
+      "said": "dale 25 más de fondo",
+      "selected": ["h4"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "h4",
+            "dimension": "depth",
+            "mm": 950
+          }
+        ]
+      },
+      "note": "más"
+    },
+    {
+      "said": "quítale 10 de ancho al horno",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "h5",
+            "dimension": "width",
+            "mm": 800
+          }
+        ]
+      },
+      "note": "menos"
+    },
+    {
+      "said": "que la cenefa baje 5 más",
+      "selected": ["s1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "s1",
+            "dimension": "drop",
+            "mm": 350
+          }
+        ]
+      },
+      "note": "más"
+    },
+    {
+      "said": "que el horno tenga 80 de ancho",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "h5",
+            "dimension": "width",
+            "mm": 800
+          }
+        ]
+      },
+      "note": "medida final, no diferencia"
+    },
+    {
+      "said": "déjala de 2 de ancho",
+      "selected": ["h4"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "h4",
+            "dimension": "width",
+            "mm": 2000
+          }
+        ]
+      },
+      "note": "solo 2 m sirve para un mesón"
+    },
+    {
+      "said": "córrela 3 a la izquierda",
+      "selected": ["h4"],
+      "expect": "ask",
+      "offers": [
+        {
+          "verb": "move_by",
+          "id": "h4",
+          "direction": "left",
+          "mm": 30
+        },
+        {
+          "verb": "move_by",
+          "id": "h4",
+          "direction": "left",
+          "mm": 3000
+        }
+      ],
+      "note": "3 cm o 3 m"
+    },
+    {
+      "said": "córrela 150 a la izquierda",
+      "selected": ["h5"],
+      "expect": "ask",
+      "offers": [
+        {
+          "verb": "move_by",
+          "id": "h5",
+          "direction": "left",
+          "mm": 150
+        },
+        {
+          "verb": "move_by",
+          "id": "h5",
+          "direction": "left",
+          "mm": 1500
+        }
+      ],
+      "note": "150 mm o 1,5 m"
+    },
+    {
+      "said": "córrela 0,8 a la izquierda",
+      "selected": ["h5"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "h5",
+            "direction": "left",
+            "mm": 800
+          }
+        ]
+      },
+      "note": "número sin unidad"
+    },
+    {
+      "said": "mueve el horno 35 milímetros a la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "h5",
+            "direction": "left",
+            "mm": 35
+          }
+        ]
+      },
+      "note": "unidad dicha"
+    },
+    {
+      "said": "el antepecho a 90",
+      "selected": ["v1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "v1",
+            "dimension": "sill",
+            "mm": 900
+          }
+        ]
+      },
+      "note": "número sin unidad"
+    },
+    {
+      "said": "la puerta que sea de 80",
+      "selected": ["p1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 800
+          }
+        ]
+      },
+      "note": "número sin unidad"
+    },
+    {
+      "said": "arrima el horno a la muralla de la derecha",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "snap_to",
+            "id": "h5",
+            "target": {
+              "kind": "wall",
+              "wall_id": "w4"
+            }
+          }
+        ]
+      },
+      "note": "el muro que está frente al horno, no el de más arriba"
+    },
+    {
+      "said": "pega el lavafondos al muro de abajo",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "snap_to",
+            "id": "h7",
+            "target": {
+              "kind": "wall",
+              "wall_id": "w5"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "said": "deja el horno a 10 del lavafondos",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "snap_to",
+            "id": "h5",
+            "target": {
+              "kind": "piece",
+              "id": "h7"
+            },
+            "gap": 100
+          }
+        ]
+      }
+    },
+    {
+      "said": "gírala 45 para la derecha",
+      "selected": ["h5"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "rotate",
+            "id": "h5",
+            "by_deg": 45
+          }
+        ]
+      }
+    },
+    {
+      "said": "gira el horno un cuarto de vuelta a la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "rotate",
+            "id": "h5",
+            "by_deg": -90
+          }
+        ]
+      }
+    },
+    {
+      "said": "manda el lavafondos a la esquina de abajo a la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "snap_to",
+            "id": "h7",
+            "target": {
+              "kind": "corner",
+              "where": "bottom_left"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "said": "cambia el horno por una freidora",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "replace",
+            "id": "h5",
+            "label": "freidora"
+          }
+        ]
+      }
+    },
+    {
+      "said": "el cielo de la cocina déjalo a 2,50",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "set_ceiling",
+            "space_id": "r1",
+            "h": 2500
+          }
+        ]
+      },
+      "note": "solo ese recinto"
+    },
+    {
+      "said": "más a la izquierda",
+      "selected": ["h4"],
+      "expect": "ask",
+      "note": "no dice cuánto"
+    }
+  ]
+}
