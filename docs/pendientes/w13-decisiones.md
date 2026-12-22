@@ -14,7 +14,7 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 3. **Columnas de tokens y latencia en `cost_ledger`.** `docs/DATA_MODEL.md` solo tiene `usd`, `source`, `provider`
    y `ref`. Mientras tanto, tokens y latencia van en `ref` (JSON) y en la propuesta. **Decidir** si se agregan
    columnas explícitas `input_tokens`, `output_tokens`, `latency_ms` (requiere cambiar DATA_MODEL, no DECISIONS).
-4. **Control de acceso (decisión del dueño).** Hoy las rutas `/api/interpret` y `/api/transcribe` quedan
+4. **Control de acceso. Resuelto para la voz el 2026-12-22:** `/api/transcribe` usa la sesión real (`lib/auth/plan-port.ts`); `/api/interpret` sigue cerrada. Antes las rutas `/api/interpret` y `/api/transcribe` quedan
    **cerradas (503 AUTH_NOT_CONFIGURED)** porque `services.auth` es null: no existe aún el mecanismo de sesión
    (email y contraseña, RLS de W09). La organización sale siempre de la sesión autorizada (`AuthPort` en
    `apps/web/lib/auth.ts`), nunca del cuerpo ni de la query. Decisión: (a) mantener fail-closed hasta W09, o
@@ -23,7 +23,7 @@ depende de otro paquete. Ninguna de estas decisiones cambia `docs/DECISIONS.md`.
 
 ## Decisiones del dueño
 
-5. **Clave de voz.** El encargo menciona `DEEPGRAM_API_KEY`, pero `.env.example` ya define `STT_API_KEY` con
+5. **Clave de voz. Resuelto el 2026-12-22 (D58): `STT_API_KEY`.** El encargo menciona `DEEPGRAM_API_KEY`, pero `.env.example` ya define `STT_API_KEY` con
    `STT_PROVIDER=deepgram`. Se usó `STT_API_KEY` y no se agregó otra variable. **Confirmar el nombre.**
 6. **Precio de Deepgram.** No está verificado. Se agregó `STT_USD_PER_MINUTE` vacío en `.env.example`. Sin precio,
    cada transcripción se guarda con `usd = 0` y proveedor `deepgram(precio-pendiente)`. **Definir el precio real.**

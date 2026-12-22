@@ -29,3 +29,7 @@ Se abre en `http://127.0.0.1:3461/planos` y se cierra con Ctrl+C. No usa la base
 ## Servidor (en pausa, W16)
 
 Docker Compose del VPS (Caddy, Raven, workers, arquiagent-mcp, raven-bridge) y despliegue.
+
+## Respaldo de la base
+
+`infra/backup-db.sh` copia la base real a `~/.local/share/arquiagent/backups/`, la restaura en una base temporal de este Mac y compara los conteos. Solo lee. Pide la dirección del "Session pooler" de Supabase y la contraseña de la base; no guarda ninguna. No incluye los archivos de Storage.
