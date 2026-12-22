@@ -19,6 +19,7 @@ App Next.js (TypeScript, App Router). Interfaz en español (Chile), componentes 
 - `lib/corrections/`: qué se pidió, qué se entendió y cómo terminó. `lib/costs/shared.ts`: registro de costos del proceso y tope diario.
 - `components/plan/`: la pantalla.
 - Probar la lectura con una foto y la IA de verdad: `evals/sketch/run.ts`.
+- Medir la lectura con croquis de respuesta conocida: `evals/sketch/make.ts` dibuja las fotos y `evals/sketch/measure.ts` las lee con la IA de verdad y pone nota. Lo que más importa son los errores callados.
 
 Variables de entorno, además de las de Supabase:
 

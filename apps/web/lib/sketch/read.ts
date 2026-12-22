@@ -79,6 +79,10 @@ interface Attempt {
   problems: string[];
   /** Para la persona: lo que el cálculo encontró en el dibujo, si no estaba ya antes. */
   notices: string[];
+  /** Números tachados: no se usan ni se comprueban, solo se cuentan. */
+  crossed: string[];
+  /** Lo que falta para dibujar bien y la IA no preguntó. */
+  doubts: Question[];
   model: string;
 }
 
@@ -154,8 +158,8 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
     doc: best.doc,
     understood: best.reply.understood,
     measurements: best.measurements,
-    assumptions: best.reply.assumptions,
-    questions: best.reply.questions,
+    assumptions: [...best.reply.assumptions, ...crossedNotes(best)],
+    questions: [...best.reply.questions, ...best.doubts],
     lessons: best.reply.lessons,
     warnings: warningsFor(best),
     model: best.model,
@@ -184,7 +188,8 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
     return { kind: "invalid", problems: [`${where}${applied.error.message}`] };
   }
   const doc = applied.value;
-  const measurements = reply.measurements.map((measurement) => ({
+  const standing = reply.measurements.filter((measurement) => measurement.crossed !== true);
+  const measurements = standing.map((measurement) => ({
     ...measurement,
     check:
       measurement.mm === null
@@ -194,6 +199,13 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
 
   const problems: string[] = [];
   for (const item of measurements) {
+    const lookalikes = lookalikesFor(item, measurements);
+    if (lookalikes) {
+      problems.push(
+        `La medida "${item.text}" (${item.what}) no calza, pero cerraría si ${lookalikes}. Vuelve a mirar esos números en la foto. Si alguno estaba mal leído, corrígelo con sure=false. Si no, pregúntalo y ofrece esa lectura entre las opciones.`,
+      );
+      continue;
+    }
     if (!item.fits) continue;
     const what = `La medida "${item.text}" (${item.what}, ${JSON.stringify(item.target)})`;
     if (item.check.status === "mismatch") {
@@ -210,6 +222,17 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
       );
     }
   }
+  const stray = measurements.filter(
+    (item) =>
+      item.target.kind === "other" &&
+      item.mm !== null &&
+      !UPRIGHT.test(`${item.text} ${item.what}`),
+  );
+  if (stray.length >= 2) {
+    problems.push(
+      `Hay varios números que no miden nada de tu plano: ${stray.map((item) => `"${item.text}" (${item.what})`).join(", ")}. Casi siempre es una ventana, una puerta o un paso que falta dibujar en ese muro. Vuelve a mirarlo en la foto: si está, agrégalo y di qué mide cada número. Si de verdad no hay nada, déjalo igual.`,
+    );
+  }
   // Lo que ya venía igual en el plano anterior se avisó en su momento y la persona lo dejó.
   const known = new Set(flawsOf(base).map((flaw) => flaw.key));
   const flaws = flawsOf(doc).filter((flaw) => !known.has(flaw.key));
@@ -218,8 +241,82 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
     problems.push("El plano quedó sin ningún muro y no hay ninguna pregunta.");
   }
   const notices = flaws.map((flaw) => flaw.notice);
-  return { kind: "ok", value: { reply, doc, measurements, problems, notices, model } };
+  const crossed = reply.measurements.filter((item) => item.crossed).map((item) => item.text);
+  const doubts = doorDoubts(base, doc, reply.questions);
+  return {
+    kind: "ok",
+    value: { reply, doc, measurements, problems, notices, crossed, doubts, model },
+  };
 }
+
+/**
+ * Una puerta sin sentido se dibuja igual con una hoja, y parece leída del croquis. Si la IA no
+ * preguntó, pregunta el código.
+ */
+function doorDoubts(base: Doc, doc: Doc, asked: readonly Question[]): Question[] {
+  if (asked.some((question) => /\b(abr[ea]n?|bisagras?)\b/i.test(spoken(question)))) return [];
+  const doors = Object.values(doc.openings).filter(
+    (opening) =>
+      opening.type === "door" &&
+      opening.swing === undefined &&
+      !(base.openings[opening.id]?.type === "door" && !base.openings[opening.id]?.swing),
+  );
+  const [first] = doors;
+  if (first === undefined) return [];
+  const names = doors.map((door) => `la de ${short(door.width)} ${wallPlace(doc, door.wall_id)}`);
+  if (doors.length > 1) {
+    const list = `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
+    return [{ text: `¿Hacia dónde abren estas puertas: ${list}?`.slice(0, 300), options: [] }];
+  }
+  const wall = doc.walls[first.wall_id];
+  const flat = wall !== undefined && isFlat(wall);
+  const sides = flat ? ["arriba", "abajo"] : ["la derecha", "la izquierda"];
+  const hinges = flat ? ["a la izquierda", "a la derecha"] : ["arriba", "abajo"];
+  return [
+    {
+      text: `¿Hacia dónde abre la puerta de ${short(first.width)} ${wallPlace(doc, first.wall_id)}?`,
+      options: sides.flatMap((side) => hinges.map((hinge) => `Hacia ${side}, bisagra ${hinge}`)),
+    },
+  ];
+}
+
+const isFlat = (wall: Doc["walls"][string]): boolean =>
+  Math.abs(wall.b.x - wall.a.x) >= Math.abs(wall.b.y - wall.a.y);
+
+/** "del muro de abajo", como se ve en la pantalla. */
+function wallPlace(doc: Doc, wallId: string): string {
+  const wall = doc.walls[wallId];
+  if (wall === undefined) return "de un muro";
+  const axis = isFlat(wall) ? "y" : "x";
+  const middle = (item: Doc["walls"][string]): number => (item.a[axis] + item.b[axis]) / 2;
+  const all = Object.values(doc.walls).flatMap((item) => [item.a[axis], item.b[axis]]);
+  const [near, far] = [Math.min(...all), Math.max(...all)];
+  if (Math.abs(middle(wall) - near) <= wall.thickness) {
+    return axis === "y" ? "del muro de arriba" : "del muro de la izquierda";
+  }
+  if (Math.abs(middle(wall) - far) <= wall.thickness) {
+    return axis === "y" ? "del muro de abajo" : "del muro de la derecha";
+  }
+  return "de un muro de adentro";
+}
+
+const spoken = (question: Question): string => [question.text, ...question.options].join(" ");
+
+/** "90 cm" o "1,20 m". */
+const short = (mm: number): string =>
+  mm < 1000 ? `${(mm / 10).toLocaleString("es-CL", { maximumFractionDigits: 1 })} cm` : metres(mm);
+
+/** Un número que se dejó de lado se dice, por si no estaba tachado de verdad. */
+function crossedNotes({ crossed, reply }: Attempt): string[] {
+  return [...new Set(crossed)]
+    .filter(
+      (text) => !reply.assumptions.some((said) => /tachad/i.test(said) && said.includes(text)),
+    )
+    .map((text) => `No usé «${text}»: está tachado.`);
+}
+
+/** Una altura no se ve en planta: que no mida nada del plano es normal. */
+const UPRIGHT = /\balt(o|a|ura)s?\b|\bcielo\b|\bbaja\b|\bantepecho\b|\bh\s*=/i;
 
 interface Flaw {
   /** Dice también cómo está cada pieza: si la corrección movió una, el defecto se mira de nuevo. */
@@ -280,16 +377,63 @@ function placement(doc: Doc, ids: readonly string[]): string {
     .join(" ");
 }
 
+/** Cifras que se confunden en letra de mano. */
+const LOOKALIKES: Readonly<Record<string, string>> = {
+  "1": "7",
+  "7": "1",
+  "4": "9",
+  "9": "4",
+  "3": "8",
+  "8": "3",
+  "0": "6",
+  "6": "0",
+};
+const LOOKALIKE_SLACK_MM = 6;
+
+/**
+ * Una suma que no cierra por la diferencia justa entre dos cifras parecidas casi siempre es un número
+ * mal leído, no un croquis contradictorio. Devuelve cuáles y qué dirían.
+ */
+function lookalikesFor(
+  wrong: CheckedMeasurement,
+  all: readonly CheckedMeasurement[],
+): string | undefined {
+  if (wrong.mm === null || wrong.check.status !== "mismatch") return undefined;
+  const off = Math.abs(wrong.check.actual - wrong.mm);
+  const found = new Set<string>();
+  for (const item of all) {
+    const value = Number(item.text.replace(",", "."));
+    if (item.mm === null || !(value > 0)) continue;
+    for (const [index, digit] of [...item.text].entries()) {
+      const other = LOOKALIKES[digit];
+      if (other === undefined) continue;
+      const maybe = item.text.slice(0, index) + other + item.text.slice(index + 1);
+      const change = Math.abs(Number(maybe.replace(",", ".")) - value) * (item.mm / value);
+      if (Math.abs(change - off) <= LOOKALIKE_SLACK_MM) {
+        found.add(`«${item.text}» fuera «${maybe}»`);
+      }
+    }
+  }
+  return found.size > 0 ? [...found].slice(0, 3).join(" o ") : undefined;
+}
+
 /** Lo que no se pudo corregir se dice; nunca se esconde. */
 function warningsFor(attempt: Attempt): string[] {
   const warnings: string[] = [];
   const unverified: string[] = [];
+  const asks = (text: string): boolean =>
+    attempt.reply.questions.some((question) => spoken(question).includes(text));
   for (const item of attempt.measurements) {
     if (item.mm === null) {
       warnings.push(`No pude leer un número: ${item.what}.`);
     } else if (item.check.status === "mismatch") {
+      const lookalikes = lookalikesFor(item, attempt.measurements);
       warnings.push(
-        `La medida «${item.text}» (${item.what}) no calza: en el plano da ${metres(item.check.actual)}.`,
+        `La medida «${item.text}» (${item.what}) no calza: en el plano da ${metres(item.check.actual)}.${lookalikes ? ` Calzaría si ${lookalikes}.` : ""}`,
+      );
+    } else if (!item.fits && !asks(item.text)) {
+      warnings.push(
+        `La medida «${item.text}» (${item.what}) no calza con las demás: revise cuál vale.`,
       );
     } else if (!item.sure) {
       warnings.push(`Revise «${item.text}» (${item.what}): la letra me dejó dudas.`);

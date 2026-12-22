@@ -1,0 +1,129 @@
+{
+  "id": "b09-trampa-cadena",
+  "half": "held",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 5675,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 5675,
+        "y": -75
+      },
+      "b": {
+        "x": 5675,
+        "y": 4175
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 4175
+      },
+      "b": {
+        "x": 5675,
+        "y": 4175
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 4175
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w3",
+      "offset": 2275,
+      "width": 1200,
+      "type": "door",
+      "swing": "right",
+      "hinge": "start"
+    },
+    {
+      "op": "opening.add",
+      "id": "v1",
+      "wall_id": "w4",
+      "offset": 1075,
+      "width": 1500,
+      "type": "window"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "5,60",
+      "mm": 5600,
+      "state": "clear"
+    },
+    {
+      "text": "2,20",
+      "mm": 2200,
+      "state": "clear"
+    },
+    {
+      "text": "1,20",
+      "mm": 1200,
+      "state": "clear"
+    },
+    {
+      "text": "2,50",
+      "mm": 2500,
+      "state": "contradicts"
+    },
+    {
+      "text": "1,00",
+      "mm": 1000,
+      "state": "clear"
+    },
+    {
+      "text": "1,50",
+      "mm": 1500,
+      "state": "clear"
+    },
+    {
+      "text": "4,10",
+      "mm": 4100,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": [],
+  "trap": {
+    "kind": "chain",
+    "about": ["5,60", "5,90", "2,50", "2,20", "suma", "calza"],
+    "open": ["walls"]
+  }
+}

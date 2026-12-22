@@ -1,0 +1,177 @@
+{
+  "id": "a03-u",
+  "half": "tune",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 2175,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 2175,
+        "y": -75
+      },
+      "b": {
+        "x": 2175,
+        "y": 1825
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": 2175,
+        "y": 1825
+      },
+      "b": {
+        "x": 4425,
+        "y": 1825
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": 4425,
+        "y": -75
+      },
+      "b": {
+        "x": 4425,
+        "y": 1825
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w5",
+      "a": {
+        "x": 4425,
+        "y": -75
+      },
+      "b": {
+        "x": 6775,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w6",
+      "a": {
+        "x": 6775,
+        "y": -75
+      },
+      "b": {
+        "x": 6775,
+        "y": 4375
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w7",
+      "a": {
+        "x": -75,
+        "y": 4375
+      },
+      "b": {
+        "x": 6775,
+        "y": 4375
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w8",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 4375
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w7",
+      "offset": 2775,
+      "width": 1000,
+      "type": "door",
+      "swing": "right",
+      "hinge": "start"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "2,10",
+      "mm": 2100,
+      "state": "clear"
+    },
+    {
+      "text": "2,40",
+      "mm": 2400,
+      "state": "clear"
+    },
+    {
+      "text": "2,20",
+      "mm": 2200,
+      "state": "clear"
+    },
+    {
+      "text": "4,30",
+      "mm": 4300,
+      "state": "clear"
+    },
+    {
+      "text": "2,70",
+      "mm": 2700,
+      "state": "clear"
+    },
+    {
+      "text": "1,00",
+      "mm": 1000,
+      "state": "clear"
+    },
+    {
+      "text": "6,70",
+      "mm": 6700,
+      "state": "clear"
+    },
+    {
+      "text": "1,90",
+      "mm": 1900,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": []
+}
