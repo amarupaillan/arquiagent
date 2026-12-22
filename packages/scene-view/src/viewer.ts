@@ -16,6 +16,7 @@ import {
 } from "@arquiagent/scene-core";
 
 import { Fingers, type Touch } from "./fingers.ts";
+import { watchLoss } from "./loss.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
 import { type ScreenBox, screenBox } from "./screen.ts";
 import type { Object3, Three } from "./three.ts";
@@ -34,6 +35,11 @@ export interface ViewerOptions {
   readonly container: HTMLElement;
   /** Something was touched, or nothing (undefined). */
   readonly onPick?: (hit: Hit | undefined) => void;
+  /**
+   * The browser took the drawing memory away and did not give it back in about two seconds (`true`):
+   * nothing is seen until the viewer is made again. `false` if it comes back after that.
+   */
+  readonly onStopped?: (stopped: boolean) => void;
   /** Pixels of one repeat of a finish. 512 is enough at the distance of a room. */
   readonly textureSize?: number;
 }
@@ -111,6 +117,8 @@ export function createViewer(options: ViewerOptions): Viewer {
   let spaces: SpaceInfo[] = [];
   let standing: SpaceInfo | undefined;
   let pose: Pose | undefined;
+  /** The last whole view given. While the person does not move it, it follows the size of the screen. */
+  let whole: Pose | undefined;
   let selected: string | undefined;
   let proposed = new Set<string>();
   /** What is drawn for the proposal: in blue what would be there, in red what would go. */
@@ -138,6 +146,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     if (w === 0 || h === 0) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    if (pose !== undefined && pose === whole) pose = whole = wholeView();
     camera.updateProjectionMatrix();
     redraw();
   });
@@ -152,7 +161,11 @@ export function createViewer(options: ViewerOptions): Viewer {
     renderer.shadowMap.needsUpdate = true;
     redraw();
   };
-  canvas.addEventListener("webglcontextrestored", restored);
+  const unwatch = watchLoss(canvas, {
+    onBack: restored,
+    onStopped: (stopped) => options.onStopped?.(stopped),
+    hidden: () => document.hidden,
+  });
 
   /** From outside, the ceilings and the walls in front would hide everything: they step aside. */
   let hidden = "";
@@ -429,9 +442,12 @@ export function createViewer(options: ViewerOptions): Viewer {
 
   // --- Camera ---
 
+  // From the size of the container: the first model can arrive before the camera knows it.
+  const wholeView = (): Pose =>
+    homePose(box(), FOV, container.clientWidth / container.clientHeight || 1);
   const home = (): void => {
     standing = undefined;
-    pose = homePose(box(), FOV, camera.aspect || 1);
+    pose = whole = wholeView();
     camera.fov = FOV;
     camera.updateProjectionMatrix();
     light();
@@ -567,7 +583,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     dispose: () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
-      canvas.removeEventListener("webglcontextrestored", restored);
+      unwatch();
       clearProposal();
       for (const piece of pieces.values()) drop(piece);
       pieces.clear();
