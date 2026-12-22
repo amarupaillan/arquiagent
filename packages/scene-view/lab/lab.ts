@@ -14,7 +14,9 @@ import {
   type SceneDoc,
   type SceneOp,
   type Solid,
+  solidAt,
   spacesOf,
+  targetAt,
   wallSpaces,
 } from "@arquiagent/scene-core";
 // @ts-expect-error three.js comes through the import map of the page, not from a dependency.
@@ -93,7 +95,7 @@ const picked = (): Picked | undefined => now && pickedAt(now.plan, hit, phase);
 /** What the finishes do not understand is a change of the plan: same interpreter as the 2D side. */
 function askPlan(phrase: string): void {
   if (now === undefined) return;
-  const type = solids.find((s) => s.entity === hit?.entity_id)?.entity_type;
+  const type = solidAt(solids, hit)?.entity_type;
   const said = quickCommand(phrase, {
     selected:
       hit && type && type !== "floor" ? [{ id: hit.entity_id, type: type as PieceType }] : [],
@@ -108,7 +110,7 @@ function askPlan(phrase: string): void {
     );
   }
   if (said.action === "accept") accept();
-  else $("undo").click();
+  else undo();
 }
 
 function command(order: Command): void {
@@ -194,7 +196,7 @@ const TYPE = {
 const cm = (mm: number): string => String(Math.round(mm / 10));
 
 function describe(): void {
-  const solid = solids.find((s) => s.entity === hit?.entity_id);
+  const solid = solidAt(solids, hit);
   const box = $("piece");
   const strip = $("swatches");
   box.hidden = solid === undefined || now === undefined;
@@ -239,14 +241,8 @@ function swatches(solid: Solid): void {
       button.addEventListener("click", () => {
         const who = picked();
         if (who === undefined) return;
-        const target =
-          who.entity_type === "wall" && who.face
-            ? `${who.entity_id}:${who.face}`
-            : who.entity_type === "floor"
-              ? `${who.entity_id}:floor`
-              : who.entity_id;
         const finish = { material: material.key };
-        changeScene([{ op: "finish.set", target, finish }], `${material.name}.`);
+        changeScene([{ op: "finish.set", target: targetAt(who), finish }], `${material.name}.`);
       });
       return button;
     }),
@@ -277,14 +273,20 @@ function swatch(material: Material): HTMLCanvasElement {
 $("plan").addEventListener("change", (e) => void open((e.target as HTMLSelectElement).value));
 $("home").addEventListener("click", () => viewer.home());
 $("enter").addEventListener("click", () => viewer.enter(picked()?.spaces[0]));
-$("undo").addEventListener("click", () => {
+/** With a proposal open, that is what is taken back: what was accepted before it stays. */
+function undo(): void {
+  if (proposal !== undefined) {
+    dismiss();
+    return say("Quedó como estaba.");
+  }
   const before = past.pop();
-  if (before === undefined) return;
+  if (before === undefined) return say("No hay nada que deshacer.");
   now = before;
   draw();
   describe();
   say("Volvió a como estaba.");
-});
+}
+$("undo").addEventListener("click", undo);
 $("say").addEventListener("submit", (event) => {
   event.preventDefault();
   const input = $<HTMLInputElement>("phrase");
@@ -303,27 +305,37 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-phase]"
 }
 
 const cameraButton = $<HTMLButtonElement>("photo");
+const TAKING = "Sacando la foto. Demora cerca de un minuto; puede seguir trabajando.";
+/** The photo ends whenever it ends: it never takes away a question or a proposal that is waiting. */
+function photoDone(problem = ""): void {
+  const line = $("answer");
+  if (line.textContent === TAKING) return say(problem);
+  if (problem !== "") {
+    line.textContent = `${line.textContent} ${problem}`.trim();
+    line.hidden = false;
+  }
+}
 async function photograph(seconds?: number): Promise<void> {
   if (now === undefined) return;
   // From outside there are only walls.
   if (!viewer.inside) viewer.enter(picked()?.spaces[0]);
   const { camera } = viewer.view();
   cameraButton.disabled = true;
-  say("Sacando la foto. Demora cerca de un minuto; puede seguir trabajando.");
+  say(TAKING);
   try {
     const response = await fetch("/api/photo", {
       method: "POST",
       body: JSON.stringify({ ...now, phase, camera, seconds }),
     });
-    if (!response.ok) return say(((await response.json()) as { error: string }).error);
+    if (!response.ok) return photoDone(((await response.json()) as { error: string }).error);
     const image = $<HTMLImageElement>("picture-image");
     URL.revokeObjectURL(image.src);
     image.src = URL.createObjectURL(await response.blob());
     await image.decode();
-    say("");
+    photoDone();
     $<HTMLDialogElement>("picture").showModal();
   } catch {
-    say("No se pudo sacar la foto. Pruebe de nuevo.");
+    photoDone("No se pudo sacar la foto. Pruebe de nuevo.");
   } finally {
     cameraButton.disabled = false;
   }
