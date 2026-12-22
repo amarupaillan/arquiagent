@@ -369,6 +369,58 @@ describe("lo que el croquis dice a medias", () => {
     const asked = await read(fakeAi(reply({ measurements: [loose], questions })).ai);
     expect(asked.warnings).toEqual([]);
   });
+
+  const door = (id: string, over: object = {}) =>
+    ({
+      op: "opening.add",
+      id,
+      wall_id: "w3",
+      offset: id === "p1" ? 675 : 2675,
+      width: 900,
+      type: "door",
+      ...over,
+    }) as never;
+
+  it("si no se ve hacia dónde abre una puerta, lo pregunta el código", async () => {
+    const result = await read(fakeAi(reply({ ops: [...room(), door("p1")] })).ai);
+    expect(result.questions).toEqual([
+      {
+        text: "¿Hacia dónde abre la puerta de 90 cm del muro de abajo?",
+        options: [
+          "Hacia arriba, bisagra a la izquierda",
+          "Hacia arriba, bisagra a la derecha",
+          "Hacia abajo, bisagra a la izquierda",
+          "Hacia abajo, bisagra a la derecha",
+        ],
+      },
+    ]);
+  });
+
+  it("no pregunta por la puerta si ya se sabe, si la IA preguntó o si venía así", async () => {
+    const known = door("p1", { swing: "right", hinge: "start" });
+    expect((await read(fakeAi(reply({ ops: [...room(), known] })).ai)).questions).toEqual([]);
+
+    const questions = [{ text: "¿La puerta abre hacia adentro?", options: ["Sí", "No"] }];
+    const asked = await read(fakeAi(reply({ ops: [...room(), door("p1")], questions })).ai);
+    expect(asked.questions).toEqual(questions);
+
+    const before = planWith([...room(), door("p1")]);
+    const note = { op: "note.add", id: "n1", position: { x: 900, y: 900 }, text: "Bar" } as never;
+    const later = fakeAi(reply({ ops: [note], measurements: [] }));
+    expect((await read(later.ai, before, "es el bar")).questions).toEqual([]);
+  });
+
+  it("varias puertas sin sentido son una sola pregunta", async () => {
+    const result = await read(
+      fakeAi(reply({ ops: [...room(), door("p1"), door("p2", { wall_id: "w4", width: 800 })] })).ai,
+    );
+    expect(result.questions).toEqual([
+      {
+        text: "¿Hacia dónde abren estas puertas: la de 90 cm del muro de abajo y la de 80 cm del muro de la izquierda?",
+        options: [],
+      },
+    ]);
+  });
 });
 
 describe("corregir un plano", () => {

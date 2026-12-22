@@ -81,6 +81,8 @@ interface Attempt {
   notices: string[];
   /** Números tachados: no se usan ni se comprueban, solo se cuentan. */
   crossed: string[];
+  /** Lo que falta para dibujar bien y la IA no preguntó. */
+  doubts: Question[];
   model: string;
 }
 
@@ -157,7 +159,7 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
     understood: best.reply.understood,
     measurements: best.measurements,
     assumptions: [...best.reply.assumptions, ...crossedNotes(best)],
-    questions: best.reply.questions,
+    questions: [...best.reply.questions, ...best.doubts],
     lessons: best.reply.lessons,
     warnings: warningsFor(best),
     model: best.model,
@@ -222,13 +224,69 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
   }
   const notices = flaws.map((flaw) => flaw.notice);
   const crossed = reply.measurements.filter((item) => item.crossed).map((item) => item.text);
+  const doubts = doorDoubts(base, doc, reply.questions);
   return {
     kind: "ok",
-    value: { reply, doc, measurements, problems, notices, crossed, model },
+    value: { reply, doc, measurements, problems, notices, crossed, doubts, model },
   };
 }
 
+/**
+ * Una puerta sin sentido se dibuja igual con una hoja, y parece leída del croquis. Si la IA no
+ * preguntó, pregunta el código.
+ */
+function doorDoubts(base: Doc, doc: Doc, asked: readonly Question[]): Question[] {
+  if (asked.some((question) => /\b(abr[ea]n?|bisagras?)\b/i.test(spoken(question)))) return [];
+  const doors = Object.values(doc.openings).filter(
+    (opening) =>
+      opening.type === "door" &&
+      opening.swing === undefined &&
+      !(base.openings[opening.id]?.type === "door" && !base.openings[opening.id]?.swing),
+  );
+  const [first] = doors;
+  if (first === undefined) return [];
+  const names = doors.map((door) => `la de ${short(door.width)} ${wallPlace(doc, door.wall_id)}`);
+  if (doors.length > 1) {
+    const list = `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
+    return [{ text: `¿Hacia dónde abren estas puertas: ${list}?`.slice(0, 300), options: [] }];
+  }
+  const wall = doc.walls[first.wall_id];
+  const flat = wall !== undefined && isFlat(wall);
+  const sides = flat ? ["arriba", "abajo"] : ["la derecha", "la izquierda"];
+  const hinges = flat ? ["a la izquierda", "a la derecha"] : ["arriba", "abajo"];
+  return [
+    {
+      text: `¿Hacia dónde abre la puerta de ${short(first.width)} ${wallPlace(doc, first.wall_id)}?`,
+      options: sides.flatMap((side) => hinges.map((hinge) => `Hacia ${side}, bisagra ${hinge}`)),
+    },
+  ];
+}
+
+const isFlat = (wall: Doc["walls"][string]): boolean =>
+  Math.abs(wall.b.x - wall.a.x) >= Math.abs(wall.b.y - wall.a.y);
+
+/** "del muro de abajo", como se ve en la pantalla. */
+function wallPlace(doc: Doc, wallId: string): string {
+  const wall = doc.walls[wallId];
+  if (wall === undefined) return "de un muro";
+  const axis = isFlat(wall) ? "y" : "x";
+  const middle = (item: Doc["walls"][string]): number => (item.a[axis] + item.b[axis]) / 2;
+  const all = Object.values(doc.walls).flatMap((item) => [item.a[axis], item.b[axis]]);
+  const [near, far] = [Math.min(...all), Math.max(...all)];
+  if (Math.abs(middle(wall) - near) <= wall.thickness) {
+    return axis === "y" ? "del muro de arriba" : "del muro de la izquierda";
+  }
+  if (Math.abs(middle(wall) - far) <= wall.thickness) {
+    return axis === "y" ? "del muro de abajo" : "del muro de la derecha";
+  }
+  return "de un muro de adentro";
+}
+
 const spoken = (question: Question): string => [question.text, ...question.options].join(" ");
+
+/** "90 cm" o "1,20 m". */
+const short = (mm: number): string =>
+  mm < 1000 ? `${(mm / 10).toLocaleString("es-CL", { maximumFractionDigits: 1 })} cm` : metres(mm);
 
 /** Un número que se dejó de lado se dice, por si no estaba tachado de verdad. */
 function crossedNotes({ crossed, reply }: Attempt): string[] {

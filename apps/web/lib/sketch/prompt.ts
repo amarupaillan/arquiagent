@@ -40,6 +40,7 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
   - Muro vertical: abre hacia la izquierda = "left"; hacia la derecha = "right". Bisagra arriba = "start"; abajo = "end".
   - Puerta de dos hojas o vaivén: swing "double".
   - En el croquis, la línea recta que sale del muro es la hoja y nace en la bisagra; el arco va desde la punta de la hoja hasta el otro borde del vano.
+  - Si no se ve la hoja ni el arco y él no lo dijo, no pongas swing ni hinge: otro programa se lo pregunta.
 - Sin ancho escrito: puerta 900, ventana 1200, y anótalo en assumptions.
 
 # Equipos (equipment.place)
