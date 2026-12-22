@@ -37,6 +37,7 @@ vi.mock("../../components/plan/sheet.tsx", () => ({
 vi.mock("../../components/plan/plan-canvas.tsx", () => ({
   PlanCanvas: stub("canvas", () => null),
 }));
+vi.mock("../../components/library/library-panel.tsx", () => ({ LibraryPanel: stub("shelf") }));
 vi.mock("../../components/plan/piece-cards.tsx", () => ({ PieceCards: () => null }));
 
 const doc = kitchen() as unknown as Doc;
@@ -47,6 +48,7 @@ let place: ScenePlace;
 const scene = (given: ScenePlace): ReactNode => {
   place = given;
   given.handle.current = {
+    pointAt: () => null,
     view: () => SCENE_VIEW as View,
     undo: () => false,
     say: (said) => (said === FINISH ? "Puse azulejo blanco." : null),

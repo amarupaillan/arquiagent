@@ -57,6 +57,12 @@ describe("poner un producto en el plano", () => {
     expect(said).toBe("Agregué: horno combi Unox XEVC-0711 (0,75 × 0,78 m).");
   });
 
+  it("con el id de una pieza que ya está no la reemplaza: se niega", () => {
+    const first = placeProduct(room.value, oven, { id: "e-1", at: { x: 2000, y: 1500 } })!;
+    const ran = runCommands(room.value, [...first, ...first], PLAN_VIEW, resolveCommand);
+    expect(ran.kind).toBe("error");
+  });
+
   it("lejos de los muros, en el techo o girado a mano queda donde se soltó", () => {
     expect(drop(oven, 2000, 1500).piece.position).toEqual({ x: 2000, y: 1500 });
     expect(drop(oven, 2000, 600, 90).piece).toMatchObject({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { gripAt, slideOf } from "../src/carry.ts";
+import { floorAt, gripAt, slideOf } from "../src/carry.ts";
 import { type Look, rayAt, screenPoint } from "../src/screen.ts";
 
 /** Standing at the height of the eyes, looking 4 m ahead and a little down. */
@@ -60,6 +60,16 @@ describe("carrying a piece", () => {
     const near = drag(inside, { x: 0.5, y: 0.9, z: 1 }, { x: -0.3, y: 0.9, z: 0.2 });
     expect(near?.x).toBeCloseTo(-800, 3);
     expect(near?.y).toBeCloseTo(-800, 3);
+  });
+
+  it("the floor under a finger, in millimetres of the plan, and nothing over the horizon", () => {
+    for (const look of [above, inside]) {
+      const at = screenPoint({ x: 1.2, y: 0, z: 0.4 }, look)!;
+      const floor = floorAt(rayAt(at.x, at.y, look));
+      expect(floor?.x).toBeCloseTo(1200, 3);
+      expect(floor?.y).toBeCloseTo(400, 3);
+    }
+    expect(floorAt(rayAt(500, 5, inside))).toBeNull();
   });
 
   it("over the horizon the piece stays where it was", () => {

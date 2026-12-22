@@ -8,6 +8,7 @@ import { StatusMessage } from "../../../../components/status-page";
 import { Button } from "../../../../components/ui/button";
 import { CAN_DRAW } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
+import { getProduct } from "../../../../lib/library/store";
 import { isUnreadable } from "../../../../lib/plans/doc";
 import { PlanError } from "../../../../lib/plans/errors";
 import { jobView } from "../../../../lib/plans/jobs";
@@ -21,21 +22,32 @@ import { remember } from "../../aprendido/actions";
 
 interface Props {
   params: Promise<{ id: string }>;
+  /** `equipo`: producto de la librería que se viene a poner. */
+  searchParams: Promise<{ equipo?: string | string[] }>;
 }
 
 export const metadata: Metadata = { title: "Plano" };
 
-export default async function PlanPage({ params }: Props) {
+export default async function PlanPage({ params, searchParams }: Props) {
   const member = await requireMember();
   const id = parseProjectId((await params).id);
   if (id === null) notFound();
   const db = await createServerSupabase();
-  const [plan, learned] = await Promise.all([
+  const { equipo } = await searchParams;
+  const canDraw = CAN_DRAW.includes(member.role);
+  const [plan, learned, bring] = await Promise.all([
     loadPlan(db, id, member.orgId).catch((error: unknown) => {
       if (isUnreadable(error)) return error;
       throw error;
     }),
     listLearned(db, member.orgId),
+    typeof equipo === "string" && canDraw
+      ? getProduct(db, member, equipo).catch((error: unknown) => {
+          // Lo quitaron de la librería mientras tanto: el plano se abre igual, y se dice.
+          if (error instanceof PlanError) return "gone" as const;
+          throw error;
+        })
+      : null,
   ]);
   if (!plan) notFound();
   if (plan instanceof PlanError) return <UnreadablePlan message={plan.message} />;
@@ -44,7 +56,8 @@ export default async function PlanPage({ params }: Props) {
   const lastProposal = plan.proposals.at(-1);
   return (
     <PlanDesk
-      canDraw={CAN_DRAW.includes(member.role)}
+      canDraw={canDraw}
+      bring={bring}
       learned={notes}
       lesson={await lessonFor(member.orgId, notes)}
       remember={remember}

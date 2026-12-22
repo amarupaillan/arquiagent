@@ -17,6 +17,8 @@ export interface TalkButtonProps {
   disabled?: boolean;
   /** Plano abierto. Hace falta para grabar cuando el navegador no sabe escuchar. */
   projectId?: string;
+  /** Lo que va entendiendo se muestra debajo: para un botón que está arriba en la página. */
+  below?: boolean;
 }
 
 const READY: TalkState = { phase: "ready" };
@@ -35,6 +37,7 @@ export function TalkButton({
   onState,
   disabled = false,
   projectId,
+  below = false,
 }: TalkButtonProps) {
   const [talk] = useState(() => new TalkController(NOT_READY));
   const latest = useRef({ onState, disabled });
@@ -102,7 +105,13 @@ export function TalkButton({
   return (
     <div className="relative">
       {state.phase === "ready" ? null : (
-        <div className="glass bg-white/95! absolute bottom-[calc(100%+1.25rem)] left-1/2 z-30 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 space-y-2 rounded-xl p-3">
+        <div
+          className={`glass bg-white/95! absolute z-30 w-[min(26rem,calc(100vw-2rem))] space-y-2 rounded-xl p-3 ${
+            below
+              ? "shadow-lift top-[calc(100%+0.75rem)] right-0"
+              : "bottom-[calc(100%+1.25rem)] left-1/2 -translate-x-1/2"
+          }`}
+        >
           {state.phase === "review" ? (
             <Review
               text={state.text}

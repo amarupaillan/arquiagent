@@ -115,6 +115,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
       return view?.kind === "scene" && touched ? { ...view, hit: touched } : view;
     },
     undo,
+    pointAt: (x, y) => model.current?.pointAt(x, y) ?? null,
     say: (said) => {
       if (saysUndo(said) && undo()) return "Saqué esa terminación.";
       const answer = read(said);
@@ -153,6 +154,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             selectedId={selected ?? (surface ? hit.entity_id : null)}
             proposal={proposal}
             mover={place.mover}
+            misfit={place.misfit}
             onWarnings={(found) => setWarnings(readWarnings(found))}
             onSelect={(id, found) => {
               setNote(null);

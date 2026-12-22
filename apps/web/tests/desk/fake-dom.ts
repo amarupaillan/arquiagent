@@ -76,6 +76,7 @@ export function fakeDom(): Element {
   page.documentElement = new FakeNode(1, "HTML", page);
   const view: Record<string, unknown> = {
     document: page,
+    history: { replaceState() {} },
     HTMLIFrameElement: class {},
     getSelection: () => null,
     location: { pathname: "/planos/p", search: "" },
