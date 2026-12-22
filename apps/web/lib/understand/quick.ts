@@ -106,7 +106,7 @@ export function quickCommand(said: string, context: QuickContext): Quick {
     }
   }
 
-  const named = byName(shape, context);
+  const named = byName(shape, quantity, context);
   if (named === "unclear") return UNSURE;
   return named
     ? order(named.shape, quantity, named.piece, context)
@@ -154,6 +154,7 @@ const ON_NAMED =
  */
 function byName(
   shape: string,
+  quantity: Quantity | null,
   { doc, selected }: QuickContext,
 ): { shape: string; piece: Selected } | "unclear" | null {
   const words = shape.split(" ");
@@ -180,6 +181,8 @@ function byName(
     }
     // "La puerta derecha 50": derecha dice cuál es, no hacia dónde.
     if (/^(?:derecha|izquierda)$/.test(words[end] ?? "")) return "unclear";
+    // "El mesón 700 a la derecha", si se llama "Mesón 700": el número es su nombre, no la medida.
+    if (quantity && found.some((piece) => hasNumber(piece.name, quantity.value))) return "unclear";
     // Con dos puertas, "la puerta" es la que tiene elegida.
     if (found.length > 1 && selected.length === 1) {
       found = found.filter((piece) => piece.id === selected[0]?.id);
@@ -194,6 +197,9 @@ function byName(
   }
   return null;
 }
+
+const hasNumber = (name: string, value: number): boolean =>
+  tokenize(name).some((token) => token.kind === "quantity" && token.value === value);
 
 /** La misma orden con cada unidad posible. Con una sola no hay nada que elegir. */
 function askUnit(commands: Command[], { doc, view }: QuickContext): Quick {
