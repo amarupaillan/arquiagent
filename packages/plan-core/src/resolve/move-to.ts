@@ -25,7 +25,7 @@ import { axesOf, type Body, bodyOf, own, placeOps, reach, relativeOutline } from
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { moveWallOps } from "./move-wall.ts";
 import { apart, heightOf, othersOf, rangeOf } from "./neighbours.ts";
-import { freeSpan, openingCenter, openingMove, openingRange, wallOf } from "./openings.ts";
+import { freeSpan, openingMove, openingRange, wallOf } from "./openings.ts";
 import { type Side, sideOfWall, sidesOf, wallNear } from "./sides.ts";
 import { attachOf, flatTurn, newAttach } from "./snap.ts";
 import { stop } from "./stop.ts";

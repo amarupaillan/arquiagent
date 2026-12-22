@@ -58,4 +58,53 @@ describe("fingers", () => {
     f.start(at(1, 100));
     expect(f.end(at(1, 100), true)).toBe(false);
   });
+
+  it("what is held goes with the finger or the pencil instead of turning the view", () => {
+    for (const type of ["touch", "pen", "mouse"]) {
+      const f = new Fingers();
+      f.start(at(1, 100, 0, { type }), true);
+      expect(f.move(at(1, 104, 0, { type }))).toBeUndefined();
+      expect(f.move(at(1, 140, 7, { type }))).toEqual({ kind: "carry", x: 140, y: 7 });
+      expect(f.held).toBe(1);
+      expect(f.end(at(1, 140, 7, { type }))).toBe(false);
+      expect(f.held).toBeUndefined();
+    }
+  });
+
+  it("holding something without moving it is a tap", () => {
+    const f = new Fingers();
+    f.start(at(1, 100), true);
+    expect(f.end(at(1, 103))).toBe(true);
+  });
+
+  it("a second finger lets go of what was held, and the two pinch", () => {
+    const f = new Fingers();
+    f.start(at(1, 100), true);
+    f.move(at(1, 140));
+    f.start(at(2, 240), true);
+    expect(f.held).toBeUndefined();
+    expect(f.move(at(2, 340))).toMatchObject({ kind: "pinch" });
+  });
+
+  it("the hand on the glass does not take away what the pencil holds, and the pencil takes over a finger", () => {
+    const f = new Fingers();
+    f.start(pen(100), true);
+    f.start(at(2, 300), true);
+    expect(f.held).toBe(9);
+    expect(f.move(pen(160))).toEqual({ kind: "carry", x: 160, y: 0 });
+    const g = new Fingers();
+    g.start(at(1, 100), true);
+    g.start(pen(200), false);
+    expect(g.held).toBeUndefined();
+  });
+
+  it("letting go on request leaves the finger doing nothing until it is lifted", () => {
+    const f = new Fingers();
+    f.start(at(1, 100), true);
+    f.move(at(1, 140));
+    f.release();
+    expect(f.held).toBeUndefined();
+    expect(f.move(at(1, 200))).toBeUndefined();
+    expect(f.end(at(1, 200))).toBe(false);
+  });
 });
