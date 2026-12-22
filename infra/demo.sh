@@ -21,14 +21,6 @@ for option in "$@"; do
   esac
 done
 
-# `three` todavía no es dependencia de la app: se usa el que haya en el visor de prueba de alguna copia
-# de este repo. Sin él, el botón Maqueta queda apagado.
-while read -r copy; do
-  three="$copy/spikes/s4-sculta/viewer/node_modules/three/build"
-  if [ -f "$three/three.module.js" ]; then export ARQUIAGENT_THREE_DIR="$three"; break; fi
-done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
-[ -n "${ARQUIAGENT_THREE_DIR:-}" ] || echo "Sin three.js: la maqueta queda apagada."
-
 if [ -n "${fresh:-}" ] || [ ! -f apps/web/.demo/db.json ]; then
   pnpm --filter @arquiagent/web demo:seed
 fi

@@ -26,6 +26,22 @@ export const Target = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("point"), at: Pt }),
 ]);
 
+/** Por dónde pasa un muro nuevo. */
+export const WallPlace = z.discriminatedUnion("kind", [
+  /** Paralelo a otro, con `gap` de cara a cara. */
+  z.strictObject({
+    kind: z.literal("beside"),
+    wall_id: Id,
+    gap: size,
+    /** Solo hace falta si ese muro da a dos recintos. */
+    space_id: Id.optional(),
+  }),
+  /** Por la mitad de un recinto. Sin recinto: el único que hay. */
+  z.strictObject({ kind: z.literal("middle"), space_id: Id.optional() }),
+  /** Por un punto. Si es la cara de un muro, sale derecho de él. */
+  z.strictObject({ kind: z.literal("point"), at: Pt }),
+]);
+
 export const Command = z.discriminatedUnion("verb", [
   z.strictObject({ verb: z.literal("move_by"), id: Id, direction: Direction, mm }),
   z.strictObject({
@@ -87,6 +103,22 @@ export const Command = z.discriminatedUnion("verb", [
     /** Altura en el otro extremo, si es inclinado, y hacia qué lado. */
     to: z.strictObject({ h: size, direction: Direction }).optional(),
   }),
+  /**
+   * Muro nuevo dentro de un recinto. Llega de muro a muro, salvo que se diga un largo. Sin dirección
+   * ni forma de saberla, se pregunta.
+   */
+  z.strictObject({
+    verb: z.literal("add_wall"),
+    at: WallPlace,
+    /** Como se ve en la pantalla: `across`, de lado a lado; `away`, de arriba a abajo o al fondo. */
+    run: z.enum(["across", "away"]).optional(),
+    /** Largo libre, desde la cara del muro de donde sale. */
+    length: size.optional(),
+    /** Lado del que sale, si no llega al otro. */
+    from: Direction.optional(),
+    /** Sin dato: 10 cm, y se dice. */
+    thickness: size.optional(),
+  }),
   /** Lo que no calza en ninguna: operaciones directas, revisadas igual que siempre. */
   z.strictObject({ verb: z.literal("raw"), ops: z.array(Op).min(1).max(250) }),
 ]);
@@ -116,6 +148,7 @@ export const View = z.discriminatedUnion("kind", [
 ]);
 
 export type Direction = z.infer<typeof Direction>;
+export type WallPlace = z.infer<typeof WallPlace>;
 export type Target = z.infer<typeof Target>;
 export type Command = z.infer<typeof Command>;
 export type View = z.infer<typeof View>;

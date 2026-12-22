@@ -9,7 +9,7 @@ import { wallOn } from "./which.ts";
 import type { Selected } from "./types.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMMAND_PROMPT_VERSION = "orden-4";
+export const COMMAND_PROMPT_VERSION = "orden-5";
 
 /** Texto fijo: va siempre primero e igual, para que se pueda reutilizar de una llamada a otra. */
 export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chileno, que corrige un plano de cocina industrial, en una orden exacta. Otro programa calcula las coordenadas y mueve la pieza: tú solo eliges el verbo, la pieza y la referencia.
@@ -25,6 +25,7 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 - delete: borrar del plano. set_state: demolish si dice botar o demoler algo que ya está; new si es por construir; existing si ya está.
 - replace: cambiar un equipo por otro. label es el nombre del equipo nuevo.
 - set_ceiling: altura del cielo de un recinto (space_id), o de todo el plano sin space_id. to solo si es inclinado.
+- add_wall: agregar un muro nuevo dentro de un recinto; llega solo de muro a muro. at dice por dónde: beside, paralelo a otro muro (wall_id) a una distancia (gap); middle, por la mitad ("que divida la cocina en dos"); here si dice "acá" y marcó un lugar. run es el sentido como se ve: across de lado a lado u horizontal, away hacia el fondo o vertical; con beside no hace falta. length solo si dijo un largo; thickness solo si dijo un espesor.
 
 # Reglas
 - Una frase puede traer varias órdenes: devuélvelas en commands, en el orden en que las dijo.
@@ -48,6 +49,7 @@ Lo que respondas se le muestra dibujado en azul y él lo acepta o lo deshace. Si
 
 # Preguntar
 Responde con question, y commands vacío, solo cuando:
+- pide un muro y no dice por dónde va, o dice al medio y no en qué sentido;
 - no dice cuánto ("un poco", "más allá") o no dice hacia qué lado;
 - no se sabe cuál pieza: dice "la puerta" y hay dos sin seleccionar, o no hay ninguna seleccionada;
 - dice "al muro" sin decir cuál, o habla de un cielo sin decir de qué recinto;
@@ -57,7 +59,7 @@ text es una pregunta corta, de usted, sin id ni palabras técnicas. options: sie
 No preguntes lo que ya dijo. Si pide dejar algo en la esquina con un ángulo, es snap_to con corner y angle: no preguntes cómo queda, el programa lo pregunta.
 
 # Cuando no calza
-Pon el motivo en beyond, con commands vacío y question null, si pide algo que estos verbos no hacen: agregar una pieza, un muro o una puerta, cambiar hacia dónde abre una puerta, rehacer una parte, o si solo pregunta o comenta algo.
+Pon el motivo en beyond, con commands vacío y question null, si pide algo que estos verbos no hacen: agregar una pieza o una puerta, cambiar hacia dónde abre una puerta, rehacer una parte, o si solo pregunta o comenta algo.
 
 confidence: de 0 a 1, qué tan seguro estás de que eso es lo que quiso decir.
 

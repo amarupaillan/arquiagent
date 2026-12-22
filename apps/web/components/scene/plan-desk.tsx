@@ -10,28 +10,19 @@ import { SceneGuard } from "./scene-guard";
 const askScene = () =>
   lazy(() => import("./desk-scene").then((module) => ({ default: module.DeskScene })));
 
-type Props = Omit<ComponentProps<typeof Workspace>, "scene"> & {
-  /** De dónde sale three.js. null: la maqueta no está disponible y su botón queda apagado. */
-  three: string | null;
-};
-
-/** La mesa de trabajo con la maqueta puesta en su lugar. */
-export function PlanDesk({ three, ...props }: Props) {
+/** La mesa de trabajo con la maqueta y el render puestos en su lugar. */
+export function PlanDesk(props: Omit<ComponentProps<typeof Workspace>, "scene">) {
   const [DeskScene, setDeskScene] = useState(askScene);
   return (
     <Workspace
       {...props}
-      {...(three === null
-        ? {}
-        : {
-            scene: (place: ScenePlace) => (
-              <SceneGuard onRetry={() => setDeskScene(askScene)}>
-                <Suspense fallback={<Raising />}>
-                  <DeskScene place={place} three={three} />
-                </Suspense>
-              </SceneGuard>
-            ),
-          })}
+      scene={(place: ScenePlace) => (
+        <SceneGuard onRetry={() => setDeskScene(askScene)}>
+          <Suspense fallback={<Raising />}>
+            <DeskScene place={place} />
+          </Suspense>
+        </SceneGuard>
+      )}
     />
   );
 }

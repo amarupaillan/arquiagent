@@ -19,7 +19,6 @@ import {
   targetAt,
   wallSpaces,
 } from "@arquiagent/scene-core";
-// @ts-expect-error three.js comes through the import map of the page, not from a dependency.
 import * as THREE from "three";
 
 import { quickCommand } from "../../../apps/web/lib/understand/quick.ts";

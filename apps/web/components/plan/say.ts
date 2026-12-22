@@ -35,6 +35,8 @@ export function saidFor(command: Command, doc: Doc): string {
       return `Cambiar ${name(command.id)} por ${command.label}`;
     case "set_ceiling":
       return `Cielo a ${metres(command.h)} m`;
+    case "add_wall":
+      return "Agregar un muro";
     case "raw":
       return drawn(command.ops[0]);
     default:

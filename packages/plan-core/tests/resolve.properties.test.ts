@@ -151,8 +151,37 @@ function commandArb(doc: Doc): fc.Arbitrary<Command> {
         to: maybe(fc.record({ h: fc.integer({ min: 1800, max: 4000 }), direction })),
       })
       .map((fields) => command({ verb: "set_ceiling", ...fields })),
+    { weight: 3, arbitrary: addWallArb(doc, walls) },
   );
 }
+
+const addWallArb = (doc: Doc, walls: string[]): fc.Arbitrary<Command> =>
+  fc
+    .record({
+      at: fc.oneof(
+        fc.record({
+          kind: fc.constant("beside"),
+          wall_id: fc.constantFrom(...walls),
+          gap: fc.integer({ min: 100, max: 4000 }),
+        }),
+        fc.record({
+          kind: fc.constant("middle"),
+          space_id: maybe(fc.constantFrom(...idsOf(doc, ["spaces"]))),
+        }),
+        fc.record({
+          kind: fc.constant("point"),
+          at: fc.record({
+            x: fc.integer({ min: -200, max: 6000 }),
+            y: fc.integer({ min: -200, max: 5000 }),
+          }),
+        }),
+      ),
+      run: maybe(fc.constantFrom("across", "away")),
+      length: maybe(fc.integer({ min: 300, max: 4000 })),
+      from: maybe(direction),
+      thickness: maybe(fc.constantFrom(75, 100, 150, 200)),
+    })
+    .map((fields) => command({ verb: "add_wall", ...fields }));
 
 const moveArb = (ids: string[]): fc.Arbitrary<Command> =>
   fc
@@ -321,6 +350,14 @@ describe("propiedades de resolveCommand", () => {
       }
       if (value.verb === "snap_to" && value.target.kind === "corner" && value.target.where) {
         return { ...value, target: { ...value.target, where: turn(CORNERS, value.target.where) } };
+      }
+      if (value.verb === "add_wall") {
+        const run = value.run === "across" ? "away" : "across";
+        return {
+          ...value,
+          ...(value.run && quarter % 2 === 1 ? { run } : {}),
+          ...(value.from ? { from: turn(CLOCKWISE, value.from) } : {}),
+        };
       }
       return value;
     };

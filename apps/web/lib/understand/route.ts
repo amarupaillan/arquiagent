@@ -10,6 +10,7 @@ import {
   type Spent,
 } from "./interpret.ts";
 import { labelOf } from "./labels.ts";
+import { newWall } from "./new-wall.ts";
 import { type LengthUnit, tokenize } from "./quantities.ts";
 import { quickCommand, type QuickContext } from "./quick.ts";
 import type { Applier, Resolver, Selected } from "./types.ts";
@@ -71,7 +72,31 @@ export async function understand(
     const options = possible(quick.options, input, deps.resolve);
     return { level: "quick", ...quick, options, commands: [], spent: null };
   }
-  const draft = draftOf({ ...input, hitId: input.hit?.entity_id, lessons: [], taught });
+  /** Lo que tocó en la maqueta viene con la vista. */
+  const hit = input.hit ?? (input.view.kind === "scene" ? input.view.hit : undefined);
+  const wall = input.asked ? null : newWall({ ...input, hit, taught });
+  if (wall?.kind === "clear") {
+    return { ...carryOut([wall.command], "quick", input, deps), spent: null };
+  }
+  // Sin IA, preguntar por dónde va es mejor que pasárselo a quien solo lee croquis.
+  if (wall?.kind === "ask" && (wall.sure || !deps.ai)) {
+    const options = possible(
+      wall.commands.map((command) => ({ label: labelOf(command, input.doc, input.view), command })),
+      input,
+      deps.resolve,
+    );
+    return {
+      level: "quick",
+      kind: "question",
+      text: wall.text,
+      options,
+      commands: [],
+      spent: null,
+    };
+  }
+  const draft = wall
+    ? null
+    : draftOf({ ...input, hitId: input.hit?.entity_id, lessons: [], taught });
   if (draft?.kind === "clear") {
     return { ...carryOut(draft.commands, "quick", input, deps), spent: null };
   }
@@ -102,7 +127,7 @@ export async function understand(
       selected: input.selected,
       doc: input.doc,
       view: input.view,
-      hit: input.hit,
+      hit: input.hit ?? marked(hit, input.selected),
       asked: input.asked,
       similar,
       lessons,
@@ -122,6 +147,10 @@ export async function understand(
       return { ...carryOut(read.commands, "interpret", input, deps), spent };
   }
 }
+
+/** Una pieza elegida ya es "esto". Lo demás que tocó (el piso, un muro) es "acá". */
+const marked = (hit: Hit | undefined, selected: readonly Selected[]): Hit | undefined =>
+  hit && !selected.some((item) => item.id === hit.entity_id) ? hit : undefined;
 
 const escalate = (reason: EscalateReason): Answer & { level: "escalate" } => ({
   level: "escalate",

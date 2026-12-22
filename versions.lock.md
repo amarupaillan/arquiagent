@@ -181,6 +181,19 @@ Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 (los 5.
 | claude-opus-5-6 | 4,00 | 20,00 |
 | claude-sonnet-5-6 | 2,00 | 10,00 |
 
+## Maqueta y render en la app
+
+Fecha de consulta: 2026-12-22. Fijadas en `packages/scene-view/package.json`, `apps/web/package.json` y `pnpm-lock.yaml`.
+
+| Dependencia | Versión exacta | Licencia | Para qué |
+|---|---|---|---|
+| three | 0.188.0 | MIT | Maqueta y render |
+| three-mesh-bvh | 0.10.1 | MIT | La pide `three-gpu-pathtracer` |
+| three-gpu-pathtracer | 0.0.31 | MIT | La foto. Está antes de la 1.0: puede cambiar entre versiones |
+| oidn-webgpu | 0.7.1 | MIT | Limpia el grano de la foto |
+
+El cielo, las texturas y los pesos del limpiador están en `apps/web/public/estudio/`, con fuente y licencia en `LICENCIAS.md`.
+
 ## Spike S4 (W04): Sculta y visor three.js
 
 Fecha de consulta: 2026-12-09. Usado solo en `spikes/s4-sculta/`. Sculta se ejecuta como CLI en proceso separado (GPL-3.0); no se enlaza en nuestro código.

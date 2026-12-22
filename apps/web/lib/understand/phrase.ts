@@ -391,7 +391,7 @@ function lastSaid(mentions: readonly Mention[], words: readonly string[]): Menti
 const PLAIN = new Set(
   (
     "# , . ; ! ¡ a al de del en con contra hacia para pa por que y me te se le unos unas como mas " +
-    "menos aproximadamente lado media cuarto vuelta grados cenefa cielo techo oye oiga ya mira ahora " +
+    "atras adelante menos aproximadamente lado media cuarto vuelta grados cenefa cielo techo oye oiga ya mira ahora " +
     "bueno entonces ok eh tambien despues luego favor porfa porfavor quede queden sea sean mida tenga " +
     "nuevo nueva existente chica chico grande poco poquito poquitito tantito"
   ).split(" "),
@@ -441,6 +441,16 @@ const SIDE: Readonly<Record<string, Direction>> = {
 export const sideOf = (word: string | undefined): Direction | null =>
   word !== undefined && Object.hasOwn(SIDE, word) ? (SIDE[word] as Direction) : null;
 
+/** "Hacia el fondo", "para atrás", "hacia adelante": se aleja o se acerca de quien mira. */
+export const INTO_DEPTH = /\b(?:hacia|para|pa) (?:el fondo|atras|adelante)\b/;
+function depthOf(words: readonly string[], at: number): Direction | null {
+  const [word, before, second] = [words[at], words[at - 1], words[at - 2]];
+  const toward = /^(?:hacia|para|pa)$/;
+  if (word === "fondo") return before === "el" && toward.test(second ?? "") ? "up" : null;
+  if (!toward.test(before ?? "")) return null;
+  return word === "atras" ? "up" : word === "adelante" ? "down" : null;
+}
+
 function readSides(
   words: readonly string[],
   nouns: ReadonlySet<number>,
@@ -449,6 +459,8 @@ function readSides(
   words.forEach((word, at) => {
     const verb = /^(sub|baj)[ae]/.exec(word);
     if (verb && isVerb(word)) found.push({ at, value: verb[1] === "sub" ? "up" : "down" });
+    const deep = depthOf(words, at);
+    if (deep) found.push({ at, value: deep });
     const side = sideOf(word);
     if (!side) return;
     const [before, second] = [words[at - 1], words[at - 2]];
