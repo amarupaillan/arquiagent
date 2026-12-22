@@ -160,19 +160,21 @@ export function snapOpening(
     );
   }
   const gap = command.gap;
-  const wanted =
-    gap === undefined
-      ? middle - opening.width / 2
-      : middle - lo <= hi - middle
-        ? lo + gap
-        : hi - gap - opening.width;
-  const offset = Math.min(hi - opening.width, Math.max(lo, wanted));
+  const last = hi - opening.width;
+  if (gap !== undefined && lo + gap > last + EPS) {
+    stop(`${capital(name)} no cabe en ese muro a ${human(gap)} de la esquina.`);
+  }
+  // La separación se mide desde la esquina más cercana a donde el vano ya está.
+  const start = middle - opening.width / 2;
+  const [low, high] = [lo + (gap ?? 0), last - (gap ?? 0)];
+  const nearest = Math.abs(start - low) <= Math.abs(start - high) ? low : high;
+  const offset = gap === undefined ? Math.min(last, Math.max(lo, start)) : nearest;
   return {
     ops:
       opening.wall_id === wall.id && gap === undefined
         ? []
         : [openingMove(opening, offset, wall.id)],
-    said: `Dejé ${name} en ese muro, a ${human(offset - lo)} de la esquina.`,
+    said: `Dejé ${name} en ese muro, a ${human(Math.min(offset - lo, last - offset))} de la esquina.`,
   };
 }
 

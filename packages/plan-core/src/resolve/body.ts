@@ -70,12 +70,14 @@ function sectionOutline({ section, path }: Element): Point[] {
   return path.length > 1 ? boxOutline(section.w, section.w) : boxOutline(section.w, section.d);
 }
 
+const SAME_LENGTH = 1e-3;
+
 function longestEdgeDeg(points: readonly Point[], closed = true): number {
   let best = 0;
   let deg = 0;
   points.forEach((from, i) => {
     const to = points[i + 1] ?? (closed ? points[0] : undefined);
-    if (to === undefined || dist(from, to) <= best + 1e-6) return;
+    if (to === undefined || dist(from, to) <= best + SAME_LENGTH) return;
     best = dist(from, to);
     deg = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
   });
@@ -86,7 +88,11 @@ function longestEdgeDeg(points: readonly Point[], closed = true): number {
 function soffitAxisDeg(polygon: readonly Point[]): number {
   if (polygon.length !== 3) return longestEdgeDeg(polygon);
   const sides = polygon.map((from, i) => [from, polygon[(i + 1) % 3] as Point] as const);
-  const byLength = sides.sort(([a, b], [c, d]) => dist(c, d) - dist(a, b));
+  const byLength = sides.sort(([a, b], [c, d]) => {
+    const longer = dist(c, d) - dist(a, b);
+    // Dos lados iguales no cambian de orden por el ruido que deja un giro.
+    return Math.abs(longer) < SAME_LENGTH ? 0 : longer;
+  });
   return longestEdgeDeg(byLength[1] ?? polygon, false);
 }
 

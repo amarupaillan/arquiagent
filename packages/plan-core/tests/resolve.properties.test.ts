@@ -13,6 +13,8 @@ import {
   type UndoToken,
   validate,
 } from "../src/index.ts";
+import { pointInPolygon } from "../src/geometry.ts";
+import { interiorRooms } from "../src/interior.ts";
 import { build, fixture, FIXTURE_NAMES, pt } from "./helpers.ts";
 
 const RUN = { seed: 20261222, numRuns: 400 } as const;
@@ -197,6 +199,19 @@ function expectSame(a: Doc, b: Doc): void {
   expect(rounded(a)).toBe(rounded(b));
 }
 
+/**
+ * El punto que identifica un recinto se corre si un muro le pasa por encima, y no vuelve: lo que
+ * importa es que siga en el mismo recinto.
+ */
+function anchored(doc: Doc): Doc {
+  const copy = JSON.parse(JSON.stringify(doc)) as Doc;
+  for (const space of Object.values(copy.spaces)) {
+    const room = interiorRooms(doc).find(({ polygon }) => pointInPolygon(space.anchor, polygon));
+    if (room?.polygon[0]) space.anchor = room.polygon[0];
+  }
+  return copy;
+}
+
 const blocking = (doc: Doc): Set<string> =>
   new Set(
     validate(doc)
@@ -254,7 +269,7 @@ describe("propiedades de resolveCommand", () => {
           const middle = applied(doc, there.ops);
           const back = resolveCommand(middle, { ...command, direction }, view);
           if (back.kind !== "ops") throw new Error(JSON.stringify(back));
-          expectSame(applied(middle, back.ops), doc);
+          expectSame(anchored(applied(middle, back.ops)), anchored(doc));
           count += 1;
         },
       ),
@@ -297,7 +312,8 @@ describe("propiedades de resolveCommand", () => {
       if (value.verb === "move_by") {
         return { ...value, direction: turn(CLOCKWISE, value.direction) };
       }
-      if (value.verb === "resize" && value.keep) {
+      // En un alto, "arriba" es arriba de verdad: no depende de cómo esté girado el plano.
+      if (value.verb === "resize" && value.keep && value.dimension !== "height") {
         return { ...value, keep: turn(CLOCKWISE, value.keep) };
       }
       if (value.verb === "set_ceiling" && value.to) {

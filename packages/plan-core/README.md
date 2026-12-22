@@ -165,6 +165,27 @@ Caras del grafo planar de los muros: nodos = extremos (agrupados dentro de la to
 
 SVG determinista, coordenadas en mm, eje Y hacia abajo. Capas en orden: `calco`, `muros`, `vanos`, `cenefas`, `equipos`, `cotas`, `notas`. Textos escapados. Números con 2 decimales y sin `-0`.
 
+## Órdenes relativas: `resolveCommand(doc, command, view)`
+
+La IA, el lápiz o un botón dicen *qué* se pidió (`Command`, sin coordenadas); esto calcula *dónde* queda. Devuelve operaciones, una pregunta con opciones o un motivo para mostrarle a la persona. Nunca elige por ella cuando hay dos lecturas. Antes de responder prueba las operaciones en una copia: siempre se aplican y no agregan problemas de los que bloquean (`BLOCKING_CODES`). `ops: []` significa que ya estaba así.
+
+| Tema | Regla |
+|---|---|
+| Direcciones | Son las de la pantalla. En un plano se deshace `rotation_deg`. En 3D, derecha y fondo salen de la cámara y se toma el eje de la pieza más parecido; "arriba" es hacia el fondo si se mira con más de 45° hacia abajo, y si no, hacia el cielo |
+| Mover un muro | Corre de lado. Los que llegan a él se estiran por su propio eje, el que sigue en su línea corre con él y los vanos no cambian de lugar. A lo largo solo corre si está suelto |
+| Mover un vano | A lo largo de su muro. Si no cabe, llega al tope y lo dice |
+| Si choca | Se ofrece correrla hasta donde cabe. Una pieza no puede terminar fuera de los muros |
+| `snap_to` muro o esquina | La espalda queda plana contra la **cara interior**. Esquinas: las de los muros nombrados, la de `where`, la que se tocó en 3D o la más cercana; con otra a menos de 20 % más de distancia, pregunta |
+| `snap_to` punto | `at` es el **centro** que se quiere para la pieza (`pieceCenter`). Un vano se proyecta sobre su muro |
+| `snap_to` pieza | Al costado, espaldas en línea; por el lado más cercano donde quepa. A un vano: contra su muro y centrada en él. Una campana queda sobre su equipo y `gap` es la altura libre |
+| Ángulo sin `how` | Si no es múltiplo de 90°, pregunta: girada, cruzando la esquina o (cenefas) solo el canto |
+| `diagonal` | Equipo: centrado en la bisectriz, tocando con las esquinas de su espalda. Cenefa: triángulo de lados iguales por cada muro, con la misma área y redondeado al centímetro; si no cabe, hasta donde termina el muro más corto, y lo dice |
+| `resize` | Se queda quieto el lado `keep`; si no, el que toca un muro; si no, el centro. Una cenefa triangular crece pareja desde la esquina. Muro: largo libre por dentro si está unido por las dos puntas (y pregunta cuál se corre) |
+| `distribute` | Misma luz libre. Con `along`, también en las puntas del muro; sin él, la primera y la última no se mueven |
+| `set_ceiling` | Sin recinto y plano: la altura general y todos los cielos. Inclinado: de cara a cara del recinto |
+
+Pruebas: `tests/resolve.test.ts` (casos con números) y `tests/resolve.properties.test.ts` (resolver, aplicar y deshacer; ida y vuelta; pegar dos veces; plano girado).
+
 ## Puente CLI para Python (D38)
 
 `plan-core` nunca se porta a Python. Los servicios en Python (`cad-worker` hoy; `arquiagent-mcp` para `plan.validate` y `revision.diff`) lo llaman por `bin/plan-core-cli.mts`: un proceso Node por llamada, un subcomando, JSON en UTF-8 por stdin y **una línea JSON** por stdout.
@@ -179,16 +200,20 @@ Requiere Node ≥ 22.6 (el repo fija 22.24.0 en `.nvmrc`) y `pnpm install --froz
 |---|---|---|
 | `apply` | `{"ops": Op[], "doc"?: Doc}`. Sin `doc`, parte de `emptyDoc()` | `{"ok": true, "doc": Doc}` |
 | `validate` | `{"doc": Doc, "minAisleMm"?: número}` | `{"ok": true, "warnings": ValidationWarning[]}` |
+| `resolve` | `{"doc": Doc, "command": Command, "view"?: View}`. Sin `view`, el plano sin girar | `{"ok": true, "resolved": Resolved}` |
+| `diff` | `{"before": Doc, "after": Doc}` | `{"ok": true, "diff": DocDiff}` |
 
 - `Op` es una operación de `@arquiagent/ops-schema`. `Doc` es el plano v2 (`PlanDoc`). Un `doc` sin `version` es de la versión 1: basta con sus siete colecciones y las nuevas se agregan vacías. `ValidationWarning` es `{code, message, ids}` (ver "Validación").
 - `apply` es atómico: si una operación falla, no devuelve documento.
+- `Command`, `View` y `Resolved` son de `@arquiagent/plan-contract`. Que haya que preguntar o que no se pueda es una respuesta (`resolved.kind` `question` o `error`, código 0), no una falla del puente.
+- `DocDiff` es `{added, removed, changed, level, facts}`: piezas como `{collection, id}`, las cambiadas con sus `fields`, y los campos del nivel y las procedencias que cambiaron. No mira `seq`.
 
-**Errores.** Siempre `{"ok": false, "error": {"code": string, "message": string, "opIndex"?: number}}`, con `message` en español:
+**Errores.** Siempre `{"ok": false, "error": {"code": string, "message_es": string, "message": string, "opIndex"?: number}}`. `message` repite `message_es` para los servicios que ya lo leían:
 
 | Código de salida | `error.code` | Cuándo |
 |---|---|---|
 | 1 | `PlanErrorCode` (`INVALID_OP`, `NOT_FOUND`, `OPENING_OUT_OF_WALL`, …) | `apply` rechaza una operación. `opIndex` dice cuál. Una op que no cumple el esquema es `INVALID_OP` |
-| 1 | `INVALID_INPUT` | stdin no es JSON, falta `ops` o `doc`, a `doc` le falta una colección, o `minAisleMm` no es un número finito |
+| 1 | `INVALID_INPUT` | stdin no es JSON, falta `ops` o `doc`, a `doc` le falta una colección, `command` o `view` no cumplen el contrato, o `minAisleMm` no es un número finito |
 | 1 | `INTERNAL` | plan-core lanzó una excepción (p. ej. una entidad con forma rota dentro de un `doc`). Es un error, no una advertencia |
 | 2 | `UNKNOWN_COMMAND` | Subcomando que no existe. No lee stdin |
 
@@ -201,8 +226,6 @@ run = subprocess.run(
 )
 body = json.loads(run.stdout)  # una línea JSON también cuando el código es 1 o 2
 ```
-
-**`diff`.** plan-core todavía no tiene una función de diferencias entre documentos, así que el puente no ofrece `diff`. Quien la necesite (W17, `revision.diff`) la agrega primero en `src/` con sus pruebas y después como subcomando en `bin/plan-core-cli.mts` (mapa `COMMANDS`), con su fila en esta tabla.
 
 Pruebas: `tests/cli.test.ts` (por función, por proceso y por un enlace simbólico al archivo) y, del lado Python, `services/cad-worker/tests/test_contract_ops.py`, que aplica la propuesta de importación de PDF y la valida con este puente.
 

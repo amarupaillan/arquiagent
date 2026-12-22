@@ -19,6 +19,7 @@ export { invert } from "./invert.ts";
 export type { UndoToken } from "./undo.ts";
 export { detectRooms, type DetectedRoom, type DetectRoomsOptions } from "./rooms.ts";
 export { render } from "./render.ts";
+export { type DocDiff, diffDocs, type EntityChange, type EntityRef } from "./diff.ts";
 export { clearLengthsOf, interiorRooms, type InteriorRoom, type RoomSide } from "./interior.ts";
 export {
   checkMeasure,

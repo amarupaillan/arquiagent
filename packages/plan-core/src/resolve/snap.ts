@@ -367,6 +367,18 @@ function pickCorner(context: Ask, command: Snap, body: Body, target: CornerTarge
   const both = wall_a !== undefined && wall_b !== undefined;
   const close = (other: typeof first): boolean => other.d <= first.d * 1.2 + EPS;
   if (both || second === undefined || !close(second)) return first.corner;
+  // Si ya está apoyada en una de ellas y no se indicó otra, es esa: repetir la orden no pregunta.
+  const to = body.attach?.to;
+  if (to?.kind === "corner" && where === undefined && frame.hit === undefined) {
+    const current = ranked.find(({ corner }) => {
+      const [p, q] = corner.sides.map((side) => side.wallIds) as [string[], string[]];
+      return (
+        (p.includes(to.wall_a) && q.includes(to.wall_b)) ||
+        (q.includes(to.wall_a) && p.includes(to.wall_b))
+      );
+    });
+    if (current && close(current)) return current.corner;
+  }
   // Tocando las dos esquinas a la vez (una pieza del ancho del recinto) decide el centro.
   if (first.d < 1 && second.c > first.c * 1.2) return first.corner;
   const options = ranked.filter(close).slice(0, 4);
