@@ -7,7 +7,7 @@ import {
 } from "@arquiagent/ops-schema";
 
 import { DEFAULT_EQUIPMENT_FOOTPRINT_MM, DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
-import { cloneDoc, type Doc, hasId, takeId } from "./doc.ts";
+import { cloneDoc, completeDoc, type Doc, hasId, takeId } from "./doc.ts";
 import { dimensionAdd, dimensionDelete, dimensionSet } from "./dimensions.ts";
 import { fail, ok, PlanFailure, type PlanError, type Result } from "./errors.ts";
 import { isUndoToken, restoreUndo, type UndoToken } from "./undo.ts";
@@ -83,7 +83,7 @@ function runOps(doc: Doc, ops: readonly unknown[], options: ApplyOptions): Resul
     parsed.push(result.data);
   }
 
-  const work = cloneDoc(doc);
+  const work = cloneDoc(completeDoc(doc));
   const ctx: Ctx = { doc: work, tol };
   for (const [index, op] of parsed.entries()) {
     try {

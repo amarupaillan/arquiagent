@@ -6,7 +6,13 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { type CliError, DOC_COLLECTIONS, runCli, type CliResult } from "../bin/plan-core-cli.mts";
+import {
+  type CliError,
+  runCli,
+  type CliResult,
+  V1_COLLECTIONS,
+  V2_COLLECTIONS,
+} from "../bin/plan-core-cli.mts";
 import { emptyDoc } from "../src/index.ts";
 
 const CLI = fileURLToPath(new URL("../bin/plan-core-cli.mts", import.meta.url));
@@ -137,7 +143,19 @@ describe("plan-core CLI: validate", () => {
 
 describe("plan-core CLI: subcomandos y proceso", () => {
   it("las colecciones que exige `doc` son las de emptyDoc()", () => {
-    expect([...DOC_COLLECTIONS].sort()).toEqual(Object.keys(emptyDoc()).sort());
+    expect(["version", ...V1_COLLECTIONS, ...V2_COLLECTIONS].sort()).toEqual(
+      Object.keys(emptyDoc()).sort(),
+    );
+  });
+
+  it("acepta un doc antiguo sin version y rechaza uno v2 incompleto o más nuevo", () => {
+    const v1: Json = Object.fromEntries(V1_COLLECTIONS.map((key) => [key, {}]));
+    expect(docOf(runCli("apply", { doc: v1, ops: [] }))).toEqual(emptyDoc());
+    const partial: Json = { ...emptyDoc() };
+    delete partial.spaces;
+    expect(errorOf(runCli("apply", { doc: partial, ops: [] })).message).toContain("doc.spaces");
+    const newer = { ...emptyDoc(), version: 3 };
+    expect(errorOf(runCli("apply", { doc: newer, ops: [] })).code).toBe("INVALID_INPUT");
   });
 
   it("un subcomando desconocido sale con código 2 y UNKNOWN_COMMAND", () => {

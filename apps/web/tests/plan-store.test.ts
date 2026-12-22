@@ -1,4 +1,4 @@
-import { emptyDoc } from "@arquiagent/plan-core";
+import { docsEqual, emptyDoc } from "@arquiagent/plan-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Member } from "../lib/auth/session";
@@ -275,7 +275,10 @@ describe("aceptar, deshacer y exportar", () => {
     await versionToExport(as(ana), ana, planId, seen);
     await decide(as(ana), ana, planId, "deshacer", seen);
     const now = await plan();
-    expect([now.doc, now.messages[0]?.reply?.outcome]).toEqual([emptyDoc(), "undone"]);
+    expect([docsEqual(now.doc, emptyDoc()), now.messages[0]?.reply?.outcome]).toEqual([
+      true,
+      "undone",
+    ]);
   });
 
   it("esperan mientras la IA lee", async () => {

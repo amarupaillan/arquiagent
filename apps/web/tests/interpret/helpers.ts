@@ -6,7 +6,7 @@ import {
   createMeteredAi,
   type ScriptedReply,
 } from "@arquiagent/ai-adapter";
-import type { Doc } from "@arquiagent/plan-core";
+import { type Doc, emptyDoc } from "@arquiagent/plan-core";
 
 import type { InkStroke } from "../../lib/interpret/preclassify.ts";
 import { createMemoryLedger } from "../../lib/costs/ledger.ts";
@@ -30,15 +30,10 @@ export function scenario(name: string): ScriptedReply {
 /** Plano de prueba: un muro w1 de 3 m, sin más entidades. */
 export function sampleDoc(): Doc {
   return {
+    ...emptyDoc(),
     walls: {
       w1: { id: "w1", a: { x: 0, y: 0 }, b: { x: 3000, y: 0 }, thickness: 150, kind: "existing" },
     },
-    openings: {},
-    soffits: {},
-    equipment: {},
-    dimensions: {},
-    notes: {},
-    underlays: {},
   };
 }
 
