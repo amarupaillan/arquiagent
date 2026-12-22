@@ -40,6 +40,20 @@ const MAX_CREDITS = { search: 2, scrape: 2, map: 1 } as const;
 /** USD por crédito en el plan más caro por unidad. Se ajusta con FIRECRAWL_USD_PER_CREDIT. */
 const USD_PER_CREDIT = 0.006;
 const TIMEOUT_MS = 45_000;
+/** El plan deja unas pocas consultas por minuto: al pasarse, se espera lo que pide y se sigue. */
+const TRIES = 4;
+const MAX_WAIT_S = 30;
+const Busy = z.object({ retry_after_seconds: z.number().positive() });
+
+async function waitOf(response: Response): Promise<number> {
+  const body = Busy.safeParse(await response.json().catch(() => null));
+  const seconds = body.success
+    ? body.data.retry_after_seconds
+    : Number(response.headers.get("retry-after")) || 5;
+  // Un poco más, y no todas a la vez.
+  return Math.min(seconds, MAX_WAIT_S) * 1000 + 500 + Math.random() * 1000;
+}
+const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 const Found = z.object({
   data: z.object({
@@ -79,11 +93,12 @@ const Scraped = z.object({
 export function firecrawl(
   orgId: string,
   env: Env = process.env,
-  deps: { fetch?: typeof fetch; costs?: SharedCosts } = {},
+  deps: { fetch?: typeof fetch; costs?: SharedCosts; wait?: (ms: number) => Promise<void> } = {},
 ): Web | null {
   const key = env.FIRECRAWL_API_KEY?.trim();
   if (!key) return null;
   const send = deps.fetch ?? fetch;
+  const wait = deps.wait ?? pause;
   const costs = deps.costs ?? sharedCosts();
   const price = Number(env.FIRECRAWL_USD_PER_CREDIT || USD_PER_CREDIT);
   const usdPerCredit = Number.isFinite(price) && price >= 0 ? price : USD_PER_CREDIT;
@@ -99,12 +114,18 @@ export function firecrawl(
     let credits: number = MAX_CREDITS[kind];
     let ok = false;
     try {
-      const response = await send(`${API}/${kind}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      const ask = (): Promise<Response> =>
+        send(`${API}/${kind}`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+      let response = await ask();
+      for (let i = 1; i < TRIES && response.status === 429; i++) {
+        await wait(await waitOf(response));
+        response = await ask();
+      }
       // Un pedido rechazado no se cobra.
       if (!response.ok) credits = 0;
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

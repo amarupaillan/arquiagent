@@ -149,11 +149,48 @@ describe("buscar en los proveedores", () => {
       ["Rational", "nothing"],
       ["Unox", "nothing"],
     ]);
-    // Sin nada en inglés, prueba con las palabras de la persona.
+    // El sitio contestó y no era eso: no se paga otra consulta.
     expect(pages.mock.calls.filter(([site]) => site === "unox.com")).toEqual([
       ["unox.com", "blast chiller"],
-      ["unox.com", "abatidores"],
     ]);
+    // Uno chileno se busca primero en español.
+    pages.mockClear();
+    await findAtSuppliers("abatidores", [{ site: "marca.cl", name: "Marca" }], web({ pages }));
+    expect(pages.mock.calls.map(([, words]) => words)).toEqual(["abatidores", "blast chiller"]);
+  });
+
+  it("un artículo que nombra el equipo no es un producto", async () => {
+    const pages = async () => [
+      {
+        url: "https://www.unox.com/sv_se/den-mest-vagnen-i-v%C3%A4rlden",
+        title: "Vagn",
+        about: "blast chiller",
+      },
+    ];
+    const read = async () => ({ ...PAGE, markdown: "Den mest kompakta vagnen" });
+    const found = await findAtSuppliers("abatidor", [UNOX], web({ pages, read }));
+    expect(found.candidates).toEqual([]);
+    expect(found.suppliers[0]?.state).toBe("nothing");
+  });
+
+  it("Firecrawl: si pide esperar, espera y sigue", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const busy = () => Response.json({ retry_after_seconds: 11 }, { status: 429 });
+    const wait = vi.fn(async () => undefined);
+    const send = vi.fn<() => Promise<Response>>(async () => busy());
+    const client = () =>
+      firecrawl(
+        "o",
+        { FIRECRAWL_API_KEY: "clave" },
+        { fetch: send as unknown as typeof fetch, costs: createSharedCosts(), wait },
+      )!;
+    send.mockResolvedValueOnce(busy()).mockResolvedValueOnce(Response.json({ links: [] }));
+    expect(await client().pages("unox.com", "x")).toEqual([]);
+    expect((wait.mock.calls as unknown as number[][])[0]?.[0]).toBeGreaterThanOrEqual(11_000);
+    // No espera para siempre.
+    send.mockClear();
+    await expect(client().pages("unox.com", "x")).rejects.toMatchObject({ reason: "failed" });
+    expect(send).toHaveBeenCalledTimes(4);
   });
 
   it("lee las primeras y deja las demás por abrir", async () => {
@@ -168,10 +205,10 @@ describe("buscar en los proveedores", () => {
     );
     expect(candidates).toHaveLength(12);
     expect(candidates.map((item) => item.state)).toEqual([
-      ...Array(3).fill("read"),
-      ...Array(9).fill("found"),
+      ...Array(2).fill("read"),
+      ...Array(10).fill("found"),
     ]);
-    expect(candidates[0]).toMatchObject({ category: "horno combi", site: "unox.com" });
+    expect(candidates[0]).toMatchObject({ category: "horno combi", brand: "Unox" });
   });
 
   it("si uno falla, los demás siguen, y sin saldo lo dice", async () => {
@@ -239,6 +276,15 @@ describe("páginas de Rational", () => {
     }
   });
 
+  it("con dos medidas en una no elige", () => {
+    // Página en inglés para India, tal como viene.
+    const page = read(
+      "iCombi Pro - Comparison of all models | RATIONAL",
+      table("iCombi Pro XS 6-2/3", ["655 mm", "555 (621) mm", "567 (594) mm"]),
+    );
+    expect(page).toMatchObject({ title: "iCombi Pro XS 6-2/3", dims: null, dimsUnclear: true });
+  });
+
   it("una medida entre paréntesis con su fracción", () => {
     expect(
       readDims('Width 29-1/2" (749 mm) Depth 30.5 in (775 mm) Height 33 3/16" (843 mm)').dims,
@@ -250,6 +296,26 @@ describe("páginas de Rational", () => {
     readDims('25 ⅞" ('.repeat(20_000));
     read("x", "|  | A |  |\n| --- |\n".repeat(8000));
     expect(performance.now() - start).toBeLessThan(1500);
+  });
+});
+
+describe("páginas de True", () => {
+  it("lee la segunda tabla y el Revit que viene con ícono", () => {
+    const icon = "![Revit File](https://www.truemfg.com/wp-content/themes/a/icon.svg)";
+    const markdown = [
+      `[Spec Sheet ${icon}](https://www.truemfg.com/s/TUC-27F-HC.pdf) [Revit File ${icon}](https://www.truemfg.com/r/QF_TRUE_TUC-27F-HC_cat.rfa)`,
+      "| Specifications |  |\n| --- | --- |\n| Model | TUC-27F-HC |\n| Weight (KG) | 87 |",
+      "| Dimensions | Imperial | Metric |\n| --- | --- | --- |\n| Width | 27–5/8 | 702 |\n| Depth | 30–1/8 | 766 |\n| Height | 29–3/4 | 756 |\n| CORD LENGTH | 10 | 3.05 |",
+      "| Electrical |  |\n| --- | --- |\n| Amps | 2.3 |",
+      '- 30" (762 mm) deep,–1/2" (13 mm) thick, white cutting board.\n- ADA compliant models with 34" (864 mm) work surface height.',
+    ].join("\n\n");
+    const url = new URL("https://www.truemfg.com/product/tuc-27f-hc/");
+    const page = { title: "TUC-27F-HC | True", markdown, image: null, url: null };
+    expect(readPage(url, page, "")).toMatchObject({
+      dims: { w: 702, d: 766, h: 756 },
+      model: "TUC-27F-HC",
+      file: { format: "rfa" },
+    });
   });
 });
 

@@ -24,7 +24,9 @@ type Format = (typeof FORMATS)[number];
 const GENERIC_HEAD =
   /^(?:dimensions?|dimensiones|medidas|specifications?|especificaciones|values?|valor|imperial|metric|m[eé]tric[ao]|models?|modelo)\b/i;
 
-const LINK = /\[([^\]\n]{0,200})\]\(\s*<?(https?:\/\/[^\s)>]{1,2000})/g;
+/** El texto de un enlace puede traer un ícono adentro: `[Revit ![Revit](…)](…)`. */
+const LINK =
+  /\[((?:[^[\]\n]|!\[[^\]\n]{0,200}\]\([^)\n]{0,600}\)){0,200})\]\(\s*<?(https?:\/\/[^\s)>]{1,2000})/g;
 
 export type Read = Pick<
   Candidate,

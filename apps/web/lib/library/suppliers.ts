@@ -26,6 +26,10 @@ export const knownSupplier = (name: string): Supplier | null => {
   return found ? { site: found.site, name: found.name } : null;
 };
 
+/** Marca de un fabricante conocido: su sitio solo vende lo suyo. */
+export const brandOfSite = (site: string): string | null =>
+  KNOWN.find((item) => item.site === site)?.name ?? null;
+
 /** "unox.com" o "https://www.unox.com/es_cl". null: no es una dirección. */
 export function siteIn(text: string): string | null {
   const raw = text.trim();
@@ -52,6 +56,10 @@ interface Term {
   must: RegExp;
   category?: string;
 }
+
+/** Ahí publican en español. */
+export const inSpanish = (site: string): boolean =>
+  /\.(?:cl|es|mx|ar|co|pe|uy|ec|bo|py)$/.test(site);
 
 /** Lo específico va antes: "mesón refrigerado" no es un refrigerador. */
 const TERMS: readonly Term[] = [
@@ -194,7 +202,7 @@ export function pagesOf(
   results: readonly WebResult[],
   must: RegExp,
   max: number,
-): Array<{ url: URL; title: string }> {
+): Array<{ url: URL; title: string; product: boolean }> {
   const best = new Map<string, Page>();
   for (const result of results) {
     const page = judge(site, result, must);
@@ -207,7 +215,7 @@ export function pagesOf(
   const products = pages.filter((page) => page.product);
   return (products.length > 0 ? products : pages)
     .slice(0, max)
-    .map(({ url, title }) => ({ url, title }));
+    .map(({ url, title, product }) => ({ url, title, product }));
 }
 
 function judge(site: string, result: WebResult, must: RegExp): Page | null {
@@ -218,7 +226,9 @@ function judge(site: string, result: WebResult, must: RegExp): Page | null {
   const last = parts.at(-1) ?? "";
   if (last === "" || parts.some((part) => ELSEWHERE.test(part))) return null;
   const models = MODELS.test(last);
-  const code = /\d/.test(last) && /[a-z]/i.test(last);
+  // Una letra con tilde viaja como "%C3%A4": esos números no son un código.
+  const bare = last.replace(/%[\da-f]{2}/gi, "");
+  const code = /\d/.test(bare) && /[a-z]/i.test(bare);
   const named = must.test(plain(`${parts.join(" ")} ${result.title}`));
   // La descripción de una lista de modelos nombra también a los otros equipos de la marca.
   const described = !models && must.test(plain(result.about ?? ""));
