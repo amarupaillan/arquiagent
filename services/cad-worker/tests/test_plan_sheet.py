@@ -16,7 +16,8 @@ import pdfplumber
 import pytest
 from cad_worker import plan_sheet
 from cad_worker.ezdxf_api import ezdxf
-from shapely import Polygon
+from ezdxf.fonts.fonts import font_manager, make_font
+from shapely import LineString, Polygon, affinity
 
 SCALE = 50
 TEXT = 175.0
@@ -136,6 +137,7 @@ def ell() -> dict[str, Any]:
                 "line_a": _pt(4925, -400),
                 "line_b": _pt(75, -400),
                 "value": 4850,
+                "text": {"at": _pt(2500, -470), "size": TEXT, "angle": 0, "moved": False},
             },
             {
                 "a": _pt(75, 75),
@@ -143,6 +145,7 @@ def ell() -> dict[str, Any]:
                 "line_a": _pt(-400, 75),
                 "line_b": _pt(-400, 3925),
                 "value": 3850,
+                "text": {"at": _pt(-470, 2000), "size": TEXT, "angle": -90, "moved": False},
             },
         ],
         "notes": [{"id": "n1", "at": _pt(1000, 3000), "text": "Cocina", "area_m2": 12.34}],
@@ -386,3 +389,117 @@ def test_a_wall_moved_one_millimetre_is_still_caught(tmp_path: Path) -> None:
         moved["walls"]["w1"][end]["y"] += 1
     errors = plan_sheet.sheet_errors(drawn, moved)
     assert "faltan muros en el DXF" in errors
+
+
+# ---------- Textos que no se enciman ----------
+
+
+def _crowded() -> dict[str, Any]:
+    """Mesón con lavaplatos, cocina bajo campana y otro mesón: la lámina la armó `plan-core`."""
+    path = Path(__file__).parent / "contract" / "crowded_kitchen.sheet.json"
+    return {**ell(), **json.loads(path.read_text(encoding="utf-8"))}
+
+
+def _model_entities(dxf: Any) -> list[Any]:
+    """Todo lo que se ve en el modelo, con los bloques y las cotas desarmados."""
+    found: list[Any] = []
+    for entity in dxf.modelspace():
+        if entity.dxftype() in ("INSERT", "DIMENSION"):
+            found.extend(entity.virtual_entities())
+        else:
+            found.append(entity)
+    return found
+
+
+def _texts(dxf: Any) -> list[tuple[str, float, Polygon]]:
+    """Cada texto con su mayúscula y su rectángulo, medido con la letra real del PDF."""
+    font_manager.scan_folder(plan_sheet.FONTS)
+    boxes = []
+    for entity in _model_entities(dxf):
+        kind = entity.dxftype()
+        if kind == "TEXT":
+            shown, height = entity.dxf.text, entity.dxf.height
+            at, turn = entity.dxf.align_point, entity.dxf.rotation
+            low, high = 0.0, height
+        elif kind == "MTEXT":
+            shown, height = entity.text, entity.dxf.char_height
+            at, turn = entity.dxf.insert, entity.get_rotation()
+            low, high = -height / 2, height / 2
+        else:
+            continue
+        name = plan_sheet.PDF_FONTS[plan_sheet.TEXT_STYLE]
+        half = make_font(name, height).text_width(shown) / 2
+        box = Polygon([(-half, low), (half, low), (half, high), (-half, high)])
+        turned = affinity.rotate(box, turn, origin=(0, 0))
+        boxes.append((shown, height, affinity.translate(turned, at.x, at.y)))
+    return boxes
+
+
+def test_no_text_touches_another_text_or_a_line(tmp_path: Path) -> None:
+    dxf = _dxf(_crowded(), tmp_path)
+    texts = _texts(dxf)
+    assert {"mesón", "lavaplatos", "campana", "COCINA", "5,00"} <= {name for name, _, _ in texts}
+    for index, (name, _, box) in enumerate(texts):
+        for other, _, other_box in texts[index + 1 :]:
+            assert not box.intersects(other_box), f"{name} pisa {other}"
+    lines: list[Any] = []
+    for entity in _model_entities(dxf):
+        if entity.dxftype() == "LWPOLYLINE":
+            points = [(x, y) for x, y in entity.get_points("xy")]
+            lines.append(LineString([*points, points[0]]))
+        elif entity.dxftype() == "LINE":
+            lines.append(LineString([entity.dxf.start.vec2, entity.dxf.end.vec2]))
+        elif entity.dxftype() == "ARC":
+            lines.append(LineString([point.vec2 for point in entity.flattening(5)]))
+    for name, _, box in texts:
+        assert not any(box.intersects(line) for line in lines), f"{name} queda sobre una línea"
+
+
+def test_every_text_on_the_plan_is_legible_on_paper(tmp_path: Path) -> None:
+    payload = _crowded()
+    scale = payload["sheet"]["scale"]
+    for name, height, _ in _texts(_dxf(payload, tmp_path)):
+        assert height / scale >= 2.0 - 1e-6, name
+
+
+def test_the_crowded_kitchen_passes_the_audit_and_prints(tmp_path: Path) -> None:
+    dxf = _dxf(_crowded(), tmp_path)
+    auditor = dxf.audit()
+    assert (auditor.errors, auditor.fixes) == ([], [])
+    assert plan_sheet.export_sheet({**_crowded(), "format": "pdf"}).startswith(b"%PDF")
+
+
+def test_a_label_outside_its_equipment_has_a_leader_in_the_same_block(tmp_path: Path) -> None:
+    payload = ell()
+    text = payload["sheet"]["drawing"]["equipment"][0]["text"]
+    text.update(at=_pt(3000, 1200), angle=0, leader=[_pt(3700, 1200), _pt(3300, 1200)])
+    (insert,) = _dxf(payload, tmp_path).modelspace().query("INSERT")
+    parts = {entity.dxftype(): entity for entity in insert.virtual_entities()}
+    line = parts["LINE"]
+    assert line.dxf.layer == "A-TEXTO"
+    assert (line.dxf.start.x, line.dxf.start.y) == pytest.approx((3700, -1200))
+    assert (line.dxf.end.x, line.dxf.end.y) == pytest.approx((3300, -1200))
+    assert parts["TEXT"].dxf.rotation % 360 == pytest.approx(0)
+
+
+def test_a_moved_dimension_text_goes_where_the_app_put_it(tmp_path: Path) -> None:
+    payload = ell()
+    text = payload["sheet"]["drawing"]["dims"][0]["text"]
+    text.update(at=_pt(2900, -600), size=150, moved=True)
+    found = [box for name, _, box in _texts(_dxf(payload, tmp_path)) if name == "4,85"]
+    assert len(found) == 1
+    assert (found[0].centroid.x, found[0].centroid.y) == pytest.approx((2900, 600), abs=1)
+
+
+def test_doors_and_windows_share_the_opening_layer(tmp_path: Path) -> None:
+    dxf = _dxf(_crowded(), tmp_path)
+    msp = dxf.modelspace()
+    # Ventana: cuatro líneas de vidrio. Puerta: la hoja y su barrido.
+    assert len(msp.query('LINE[layer=="A-VANO"]')) == 5
+    assert len(msp.query('ARC[layer=="A-VANO"]')) == 1
+    # El borde de la vista en la lámina es otra cosa: no se imprime ni se llama como una ventana.
+    names = {layer.dxf.name for layer in dxf.layers}
+    assert "A-VENTANA" not in names
+    assert dxf.layers.get(plan_sheet.VIEW_LAYER).dxf.plot == 0
+    (view,) = [v for v in dxf.layout(plan_sheet.LAYOUT).query("VIEWPORT") if v.dxf.id > 1]
+    assert view.dxf.layer == plan_sheet.VIEW_LAYER
