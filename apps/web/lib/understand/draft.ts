@@ -351,6 +351,10 @@ function ceiling({ text, quantities, mentions, sides }: Clause, input: CheckInpu
   const commands = spaces.flatMap((space) =>
     heights.map((h): Command => ({ verb: "set_ceiling", space_id: space.id, h })),
   );
+  // Sin decir de cuál, también puede ser de todos.
+  if (spaces === all && all.length > 1) {
+    commands.push(...heights.map((h): Command => ({ verb: "set_ceiling", h })));
+  }
   if (commands.length === 0 || commands.length > MAX_OPTIONS) return null;
   return { text: heights.length > 1 ? UNCLEAR : "¿El cielo de qué recinto?", commands };
 }

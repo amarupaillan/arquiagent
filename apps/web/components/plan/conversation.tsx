@@ -114,6 +114,8 @@ function Reply({
 } & Omit<MessageProps, "planId" | "message" | "asked">) {
   const { details, outcome } = reply;
   const undone = outcome === "undone";
+  // Preguntó antes de dibujar: "0 de 2 medidas calzan" sonaría a error y todavía no hay nada que calce.
+  const onlyAsks = outcome === "info" && details.questions.length > 0;
   return (
     <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3">
       <BrandMark className="mt-0.5 size-7" />
@@ -158,7 +160,7 @@ function Reply({
           </details>
         ) : null}
 
-        {details.measurements.length > 0 && !undone ? (
+        {details.measurements.length > 0 && !undone && !onlyAsks ? (
           <Measurements items={details.measurements} />
         ) : null}
 

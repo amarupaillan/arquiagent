@@ -117,7 +117,11 @@ describe("si falta un dato, la pregunta trae qué tocar", () => {
     [
       "el cielo a dos setenta",
       [],
-      ["r1", "r2"].map((space_id) => ({ verb: "set_ceiling", space_id, h: 2700 })),
+      [{ space_id: "r1" }, { space_id: "r2" }, {}].map((where) => ({
+        verb: "set_ceiling",
+        ...where,
+        h: 2700,
+      })),
     ],
   ])("«%s»", (said, selected, commands) => {
     expect(draft(L, said, selected)).toMatchObject({ kind: "ask", sure: true, commands });
