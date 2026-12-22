@@ -10,8 +10,9 @@ export interface Piece {
   /** Nombre como lo diría él: "campana", "puerta", "muro". */
   name: string;
   at: Point;
+  state?: "existing" | "new" | "demolish" | undefined;
 }
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
@@ -38,7 +39,13 @@ const mean = (points: readonly Point[]): Point => {
 export function piecesOf(doc: PlanDoc): Piece[] {
   const pieces: Piece[] = [];
   for (const wall of Object.values(doc.walls)) {
-    pieces.push({ id: wall.id, type: "wall", name: "muro", at: mean([wall.a, wall.b]) });
+    pieces.push({
+      id: wall.id,
+      type: "wall",
+      name: "muro",
+      at: mean([wall.a, wall.b]),
+      state: wall.kind,
+    });
   }
   for (const opening of Object.values(doc.openings)) {
     const wall = doc.walls[opening.wall_id];
@@ -53,13 +60,26 @@ export function piecesOf(doc: PlanDoc): Piece[] {
         x: wall.a.x + (wall.b.x - wall.a.x) * part,
         y: wall.a.y + (wall.b.y - wall.a.y) * part,
       },
+      state: opening.state,
     });
   }
   for (const item of Object.values(doc.equipment)) {
-    pieces.push({ id: item.id, type: "equipment", name: item.label, at: item.position });
+    pieces.push({
+      id: item.id,
+      type: "equipment",
+      name: item.label,
+      at: item.position,
+      state: item.state,
+    });
   }
   for (const soffit of Object.values(doc.soffits)) {
-    pieces.push({ id: soffit.id, type: "soffit", name: "cenefa", at: mean(soffit.polygon) });
+    pieces.push({
+      id: soffit.id,
+      type: "soffit",
+      name: "cenefa",
+      at: mean(soffit.polygon),
+      state: soffit.state,
+    });
   }
   for (const element of Object.values(doc.elements)) {
     pieces.push({
@@ -67,6 +87,7 @@ export function piecesOf(doc: PlanDoc): Piece[] {
       type: "element",
       name: element.label ?? ELEMENT_NAME[element.type],
       at: mean(element.path),
+      state: element.state,
     });
   }
   for (const ceiling of Object.values(doc.ceilings)) {
@@ -97,27 +118,39 @@ export function nearestPoint(doc: PlanDoc, piece: Piece, from: Point): Point {
   return { x: wall.a.x + dx * part, y: wall.a.y + dy * part };
 }
 
-/** Hacia qué lado de la pantalla queda `to` visto desde `from`. */
-export function screenSide(from: Point, to: Point, view: View): Direction {
+/** Vector de `from` a `to` como se ve en la pantalla: x a la derecha, y hacia abajo. */
+export function onScreen(from: Point, to: Point, view: View): Point {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
-  let sx: number;
-  let sy: number;
   if (view.kind === "plan") {
     const angle = (view.rotation_deg * Math.PI) / 180;
-    sx = dx * Math.cos(angle) - dy * Math.sin(angle);
-    sy = dx * Math.sin(angle) + dy * Math.cos(angle);
-  } else {
-    const { position, target } = view.camera;
-    const ahead = { x: target.x - position.x, y: target.y - position.y };
-    sx = dx * -ahead.y + dy * ahead.x;
-    sy = -(dx * ahead.x + dy * ahead.y);
+    return {
+      x: dx * Math.cos(angle) - dy * Math.sin(angle),
+      y: dx * Math.sin(angle) + dy * Math.cos(angle),
+    };
   }
-  if (Math.abs(sx) >= Math.abs(sy)) return sx >= 0 ? "right" : "left";
-  return sy >= 0 ? "down" : "up";
+  const { position, target } = view.camera;
+  const ahead = { x: target.x - position.x, y: target.y - position.y };
+  const length = Math.hypot(ahead.x, ahead.y) || 1;
+  return {
+    x: (dx * -ahead.y + dy * ahead.x) / length,
+    y: -(dx * ahead.x + dy * ahead.y) / length,
+  };
 }
 
-const GENERIC = new Set(["de", "del", "la", "el", "los", "las", "con", "para", "y", "a", "en"]);
+/** Hacia qué lado de la pantalla queda `to` visto desde `from`. */
+export function screenSide(from: Point, to: Point, view: View): Direction {
+  const { x, y } = onScreen(from, to, view);
+  if (Math.abs(x) >= Math.abs(y)) return x >= 0 ? "right" : "left";
+  return y >= 0 ? "down" : "up";
+}
+
+/** Un lado dentro de un nombre ("mesón de la derecha") no sirve para reconocerlo. */
+const GENERIC = new Set(
+  "de del la el los las con para y a en derecha derecho izquierda izquierdo arriba abajo".split(
+    " ",
+  ),
+);
 /** Otras maneras de nombrar lo mismo. */
 const ALIASES: Readonly<Record<string, string>> = {
   muralla: "muro",

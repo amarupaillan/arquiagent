@@ -1,12 +1,15 @@
-import type { Command, PlanDoc, View } from "@arquiagent/plan-contract";
+import type { Command, CommandOption, PlanDoc, View } from "@arquiagent/plan-contract";
 
-import { type Quantity, tokenize, toMm } from "./quantities.ts";
+import { labelOf } from "./labels.ts";
+import { type LengthUnit, type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
+import { type Dimension, type Range, typicalSize } from "./sizes.ts";
 import type { Selected } from "./types.ts";
 
 /**
  * Órdenes que se entienden sin IA: una pieza seleccionada y una frase completa y conocida. La frase
- * se compara ENTERA con una forma fija; si sobra una sola palabra, o la unidad no está clara, la
- * respuesta es "unsure" y decide la IA. Vale más preguntar de más que mover mal.
+ * se compara ENTERA con una forma fija; si sobra una sola palabra, la respuesta es "unsure" y decide
+ * la IA. Si lo único que no está claro es la unidad, se pregunta aquí mismo, con una opción por cada
+ * una. Vale más preguntar de más que mover mal.
  */
 export interface QuickContext {
   selected: readonly Selected[];
@@ -14,11 +17,14 @@ export interface QuickContext {
   view: View;
   /** Qué está esperando respuesta en la pantalla. Un "sí" solo acepta una propuesta. */
   awaiting: "proposal" | "question" | null;
+  /** Unidad que él enseñó para los números sin unidad. */
+  taught?: LengthUnit | null;
 }
 
 export type Quick =
   | { kind: "command"; command: Command }
   | { kind: "control"; action: "accept" | "undo" }
+  | { kind: "question"; text: string; options: CommandOption[] }
   | { kind: "unsure" };
 
 const UNSURE: Quick = { kind: "unsure" };
@@ -57,28 +63,18 @@ type SizeWord =
   | "espesor"
   | "grosor"
   | "antepecho";
-type Dimension = Extract<Command, { verb: "resize" }>["dimension"];
 
-/** Qué medida es cada palabra en cada pieza, y hasta dónde es creíble un número sin unidad. */
-const SIZES: Partial<
-  Record<Selected["type"], Partial<Record<SizeWord, { dimension: Dimension; maxBare: number }>>>
-> = {
+/** Qué medida es cada palabra en cada pieza. */
+const SIZES: Partial<Record<Selected["type"], Partial<Record<SizeWord, Dimension>>>> = {
   equipment: {
-    ancho: { dimension: "width", maxBare: 3000 },
-    fondo: { dimension: "depth", maxBare: 1500 },
-    profundidad: { dimension: "depth", maxBare: 1500 },
-    alto: { dimension: "height", maxBare: 3000 },
-    altura: { dimension: "height", maxBare: 3000 },
+    ancho: "width",
+    fondo: "depth",
+    profundidad: "depth",
+    alto: "height",
+    altura: "height",
   },
-  opening: {
-    ancho: { dimension: "width", maxBare: 3000 },
-    antepecho: { dimension: "sill", maxBare: 2500 },
-  },
-  wall: {
-    espesor: { dimension: "thickness", maxBare: 500 },
-    grosor: { dimension: "thickness", maxBare: 500 },
-    largo: { dimension: "length", maxBare: 3000 },
-  },
+  opening: { ancho: "width", antepecho: "sill" },
+  wall: { espesor: "thickness", grosor: "thickness", largo: "length" },
 };
 const LIMIT_MM: Readonly<Record<string, { min: number; max: number }>> = {
   width: { min: 50, max: 6000 },
@@ -111,11 +107,33 @@ export function quickCommand(said: string, context: QuickContext): Quick {
 
   const piece = context.selected.length === 1 ? context.selected[0] : undefined;
   if (!piece || !existsIn(context.doc, piece)) return UNSURE;
-  const command = quantity
-    ? withQuantity(shape, quantity, piece, context)
-    : withoutQuantity(shape, piece, context.doc);
-  return command ? { kind: "command", command } : UNSURE;
+  if (!quantity) {
+    const command = withoutQuantity(shape, piece, context.doc);
+    return command ? { kind: "command", command } : UNSURE;
+  }
+  const turn = TURN.exec(shape);
+  if (turn) {
+    const command = rotate(quantity, turn[1], piece);
+    return command ? { kind: "command", command } : UNSURE;
+  }
+  const wanted = resize(shape, piece) ?? move(shape, piece, context);
+  if (!wanted) return UNSURE;
+  const fits = (mm: number): boolean => mm >= wanted.min && mm <= wanted.max;
+  const mm = toMm(quantity, { typical: wanted.typical, taught: context.taught ?? null });
+  if (mm !== null) return fits(mm) ? { kind: "command", command: wanted.at(mm) } : UNSURE;
+  return askUnit(readingsMm(quantity, wanted.typical).filter(fits).map(wanted.at), context);
 }
+
+/** La misma orden con cada unidad posible. Con una sola no hay nada que elegir. */
+function askUnit(commands: Command[], { doc, view }: QuickContext): Quick {
+  if (commands.length < 2) return UNSURE;
+  return {
+    kind: "question",
+    text: UNIT_QUESTION,
+    options: commands.map((command) => ({ label: labelOf(command, doc, view), command })),
+  };
+}
+export const UNIT_QUESTION = "No me quedó clara la medida. ¿Cuál es?";
 
 /** La frase con `#` en lugar de su medida. null: tiene signos raros o más de una medida. */
 function shapeOf(said: string): { shape: string; quantity: Quantity | null } | null {
@@ -141,31 +159,40 @@ function shapeOf(said: string): { shape: string; quantity: Quantity | null } | n
   return shape === "" ? null : { shape, quantity };
 }
 
-function withQuantity(
-  shape: string,
-  quantity: Quantity,
-  piece: Selected,
-  context: QuickContext,
-): Command | null {
-  const turn = TURN.exec(shape);
-  if (turn) return rotate(quantity, turn[1], piece);
+/** Orden a la que solo le falta saber cuántos milímetros son. */
+interface Wanted extends Range {
+  typical: Range | null;
+  at: (mm: number) => Command;
+}
 
-  const size = SIZE.exec(shape);
-  if (size) return resize(quantity, size[1] as SizeWord, piece);
-
+function move(shape: string, piece: Selected, context: QuickContext): Wanted | null {
   const raise = RAISE.exec(shape);
   const to = TO.exec(shape) ?? TO_BEFORE.exec(shape);
-  if (!raise && !to) return null;
+  if ((!raise && !to) || !MOVABLE.has(piece.type)) return null;
   const direction = raise
     ? raise[1] === "sub"
       ? ("up" as const)
       : ("down" as const)
     : DIRECTIONS[to?.[1] as DirectionWord];
-  if (!MOVABLE.has(piece.type)) return null;
   if ((direction === "up" || direction === "down") && mayMeanHeight(piece, context)) return null;
-  const mm = toMm(quantity);
-  if (mm === null || mm <= 0 || mm > MAX_MOVE_MM) return null;
-  return { verb: "move_by", id: piece.id, direction, mm };
+  return {
+    min: 1,
+    max: MAX_MOVE_MM,
+    typical: null,
+    at: (mm) => ({ verb: "move_by", id: piece.id, direction, mm }),
+  };
+}
+
+function resize(shape: string, piece: Selected): Wanted | null {
+  const word = SIZE.exec(shape)?.[1] as SizeWord | undefined;
+  const dimension = word && SIZES[piece.type]?.[word];
+  const limit = dimension && LIMIT_MM[dimension];
+  if (!limit) return null;
+  return {
+    ...limit,
+    typical: typicalSize(piece.type, dimension),
+    at: (mm) => ({ verb: "resize", id: piece.id, dimension, mm }),
+  };
 }
 
 /** "Súbela": en el plano es hacia arriba de la pantalla, salvo que la pieza tenga una altura propia. */
@@ -186,16 +213,6 @@ function rotate(quantity: Quantity, side: string | undefined, piece: Selected): 
   if (side === undefined && value % 90 !== 0) return null;
   // Positivo es en el sentido del reloj, visto desde arriba: "a la derecha".
   return { verb: "rotate", id: piece.id, by_deg: side === "izquierda" ? -value : value };
-}
-
-function resize(quantity: Quantity, word: SizeWord, piece: Selected): Command | null {
-  const size = SIZES[piece.type]?.[word];
-  const mm = toMm(quantity);
-  if (!size || mm === null) return null;
-  if (quantity.unit === null && mm > size.maxBare) return null;
-  const limit = LIMIT_MM[size.dimension];
-  if (!limit || mm < limit.min || mm > limit.max) return null;
-  return { verb: "resize", id: piece.id, dimension: size.dimension, mm };
 }
 
 function withoutQuantity(shape: string, piece: Selected, doc: PlanDoc): Command | null {

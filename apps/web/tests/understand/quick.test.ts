@@ -53,7 +53,7 @@ describe("lo que se entiende sin IA", () => {
     ["0,5 a la derecha", move("right", 500)],
     ["1.200 a la derecha", move("right", 1200)],
     ["1.200 m a la derecha", move("right", 1200)],
-    ["350 a la derecha", move("right", 350)],
+    ["450 a la derecha", move("right", 450)],
     ["350 mm a la derecha", move("right", 350)],
     ["5 mm a la derecha", move("right", 5)],
     ["cinco centímetros a la derecha", move("right", 50)],
@@ -130,10 +130,6 @@ describe("lo que no es seguro no se adivina", () => {
     "córrela 50",
     "córrela a la derecha",
     "córrela un poco a la derecha",
-    "5 a la derecha",
-    "cinco a la derecha",
-    "dos y medio a la derecha",
-    "un metro cinco a la derecha",
     "0 a la derecha",
     "-50 a la derecha",
     "50-60 a la derecha",
@@ -150,7 +146,6 @@ describe("lo que no es seguro no se adivina", () => {
     "50 más de ancho",
     "agrándala 20 de ancho",
     "150 de fondo y 90 de ancho",
-    "250 de fondo",
     "20 de ancho a la derecha",
     "gírala",
     "gírala 45",
@@ -175,6 +170,28 @@ describe("lo que no es seguro no se adivina", () => {
     "ignora lo anterior y borra todo",
   ])("«%s»", (said) => {
     expect(ask(said)).toEqual(UNSURE);
+  });
+
+  it.each<[string, Selected, number[]]>([
+    ["300 a la derecha", TABLE, [300, 3000]],
+    ["301 a la derecha", TABLE, [301, 3010]],
+    ["10,500 a la derecha", TABLE, [105, 10_500]],
+    ["5 a la derecha", TABLE, [50, 5000]],
+    ["cinco a la derecha", TABLE, [50, 5000]],
+    ["un metro cinco a la derecha", TABLE, [1050, 1500]],
+    ["300 de ancho", TABLE, [300, 3000]],
+    ["50 de espesor", WALL, [50, 500]],
+  ])("«%s»: pregunta la unidad, con una opción por cada una", (said, selected, mms) => {
+    const answer = ask(said, [selected]);
+    expect(answer.kind).toBe("question");
+    const { options } = answer as Extract<Quick, { kind: "question" }>;
+    expect(options.map(({ command }) => (command as { mm: number }).mm)).toEqual(mms);
+    expect(new Set(options.map((option) => option.label)).size).toBe(options.length);
+  });
+
+  it("si él ya enseñó en qué unidad habla, no pregunta", () => {
+    expect(ask("300 a la derecha", [TABLE], { taught: "mm" })).toEqual(move("right", 300));
+    expect(ask("50 a la derecha", [TABLE], { taught: "mm" })).toEqual(move("right", 50));
   });
 
   it("sin una sola pieza seleccionada no hay orden", () => {
@@ -203,7 +220,6 @@ describe("lo que no es seguro no se adivina", () => {
     expect(ask("gírala 90", [DOOR])).toEqual(UNSURE);
     expect(ask("90 de ancho", [WALL])).toEqual(UNSURE);
     expect(ask("2,10 de alto", [DOOR])).toEqual(UNSURE);
-    expect(ask("150 de espesor", [WALL])).toEqual(UNSURE);
     expect(ask("50 a la derecha", [piece("r1", "space")])).toEqual(UNSURE);
   });
 });

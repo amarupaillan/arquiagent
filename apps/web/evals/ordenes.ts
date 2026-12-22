@@ -107,7 +107,9 @@ async function run(item: Case, n: number): Promise<Row> {
     const got: Got =
       quick.kind === "command"
         ? { kind: "commands", commands: [quick.command] }
-        : { kind: "control", action: quick.action };
+        : quick.kind === "question"
+          ? quick
+          : { kind: "control", action: quick.action };
     return { n, case: item, level: "quick", verdict: judge(item.expect, got), got, spent: null };
   }
   if (calls >= maxCalls) {

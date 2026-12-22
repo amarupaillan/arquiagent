@@ -1,7 +1,8 @@
 import { AiError, type ObjectRequest, type ObjectResponse } from "@arquiagent/ai-adapter";
 import type { Command, CommandOption, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 
-import { problemsOf } from "./check.ts";
+import { type CheckInput, fitsAsOption, judge } from "./check.ts";
+import { labelOf } from "./labels.ts";
 import { buildCommandPrompt, buildCommandRetry, COMMAND_SYSTEM, type Example } from "./prompt.ts";
 import { plain } from "./quantities.ts";
 import {
@@ -146,26 +147,16 @@ function readReply(output: unknown, input: InterpretInput, resolve: Resolver | n
 
   const said = plain(input.said);
   const commands: Command[] = [];
-  const problems: string[] = [];
+  const wrongShape: string[] = [];
   for (const item of reply.commands) {
     const converted = toCommand(item, said, input.hit);
-    if (!converted.ok) {
-      problems.push(converted.problem);
-      continue;
-    }
-    commands.push(converted.command);
-    problems.push(
-      ...problemsOf(converted.command, {
-        doc: input.doc,
-        view: input.view,
-        said: input.asked ? `${input.asked} ${input.said}` : input.said,
-        selected: input.selected,
-        hitId: input.hit?.entity_id,
-        lessons: input.lessons,
-      }),
-    );
+    if (converted.ok) commands.push(converted.command);
+    else wrongShape.push(converted.problem);
   }
-  if (problems.length > 0) return invalid([...new Set(problems)]);
+  if (wrongShape.length > 0) return invalid([...new Set(wrongShape)]);
+  const { problems, ask } = judge(commands, checkInput(input));
+  if (ask) return { ok: true, value: questionOf(ask.text, ask.commands, input) };
+  if (problems.length > 0) return invalid(problems);
   // La primera se puede comprobar sola; las que siguen dependen de cómo quede el plano.
   const first = commands[0] as Command;
   const outcome = resolve?.(input.doc, first, input.view);
@@ -188,41 +179,38 @@ function readReply(output: unknown, input: InterpretInput, resolve: Resolver | n
   };
 }
 
-/** Las opciones se tocan sin volver a pasar por la IA: una que no sirve se saca. */
+const checkInput = (input: InterpretInput): CheckInput => ({
+  doc: input.doc,
+  view: input.view,
+  said: input.said,
+  asked: input.asked,
+  selected: input.selected,
+  hitId: input.hit?.entity_id,
+  lessons: input.lessons,
+});
+
+/**
+ * Las opciones se tocan sin volver a pasar por la IA: una que no sirve se saca, y el texto de cada
+ * una se arma desde su orden, nunca desde lo que escribió el modelo.
+ */
 function readQuestion(question: NonNullable<ModelReply["question"]>, input: InterpretInput): Read {
   const said = plain(input.said);
-  const pieces = new Set(input.selected.map((item) => item.id));
-  const options = question.options.flatMap(({ label, command }): CommandOption[] => {
+  const commands = question.options.flatMap(({ command }): Command[] => {
     const converted = toCommand(command, said, input.hit);
-    if (!converted.ok) return [];
-    const problems = problemsOf(converted.command, {
-      doc: input.doc,
-      view: input.view,
-      // Una opción propone justo lo que faltaba: su propio texto cuenta como dicho.
-      said: `${input.said} ${label}`,
-      selected: [
-        ...input.selected,
-        ...(pieces.has(idOf(converted.command)) ? [] : optionPiece(converted.command, input)),
-      ],
-      hitId: input.hit?.entity_id,
-      lessons: input.lessons,
-    });
-    return problems.length === 0 ? [{ label, command: converted.command }] : [];
+    return converted.ok && fitsAsOption(converted.command, checkInput(input))
+      ? [converted.command]
+      : [];
   });
-  return {
-    ok: true,
-    // Con una sola opción no hay nada que elegir: mejor que conteste con sus palabras.
-    value: { kind: "question", text: question.text, options: options.length > 1 ? options : [] },
-  };
+  return { ok: true, value: questionOf(question.text, commands, input) };
 }
 
-const idOf = (command: Command): string => ("id" in command ? command.id : "");
-
-/** "¿Cuál puerta?": cada opción apunta a una pieza que todavía no está seleccionada. */
-function optionPiece(command: Command, input: InterpretInput): Selected[] {
-  const id = idOf(command);
-  if (Object.hasOwn(input.doc.openings, id)) return [{ id, type: "opening" }];
-  if (Object.hasOwn(input.doc.equipment, id)) return [{ id, type: "equipment" }];
-  if (Object.hasOwn(input.doc.walls, id)) return [{ id, type: "wall" }];
-  return [];
+function questionOf(
+  text: string,
+  commands: readonly Command[],
+  { doc, view }: InterpretInput,
+): Interpretation {
+  const byLabel = new Map(commands.map((command) => [labelOf(command, doc, view), command]));
+  const options = [...byLabel].map(([label, command]) => ({ label, command }));
+  // Con una sola opción no hay nada que elegir: mejor que conteste con sus palabras.
+  return { kind: "question", text, options: options.length > 1 ? options : [] };
 }

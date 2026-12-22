@@ -1,13 +1,18 @@
+import type { Range } from "./sizes.ts";
+
 /**
  * Números y medidas como se dicen en Chile, sin IA. Sirve para dos cosas: las órdenes que se
  * entienden solas (`quick.ts`) y comprobar que la IA no invente una medida (`check.ts`).
  *
- * Regla para un número sin unidad:
+ * Regla para una distancia sin unidad:
  * - menor que 10 con decimales: metros ("1,20"). Menor que 10 sin decimales: no se sabe.
- * - de 10 a 300: centímetros ("50", "12,5").
- * - más de 300: milímetros ("700").
+ * - de 10 a 99: centímetros ("50", "12,5").
+ * - de 100 a 399: no se sabe ("300" puede ser 3 m o 30 cm).
+ * - desde 400: milímetros ("700").
+ * Si es la medida de una pieza, vale la única lectura que calza con lo normal en ella (`sizes.ts`).
  */
-export type Unit = "m" | "cm" | "mm" | "deg";
+export type LengthUnit = "m" | "cm" | "mm";
+export type Unit = LengthUnit | "deg";
 
 export interface Quantity {
   kind: "quantity";
@@ -211,6 +216,7 @@ function quantityAt(
   const unit = own(UNITS, words[first.next]);
   let { value } = first;
   const { decimals } = first;
+  const places = /[.,](\d+)$/.exec(words[at] ?? "")?.[1]?.length ?? 0;
 
   if (unit === undefined) {
     if (half(first.next)) return make(value + 0.5, null, first.next + 2, { doubtful: true });
@@ -221,13 +227,19 @@ function quantityAt(
     }
     // "un poco", "una cuarta": es un artículo, no una medida.
     if (first.spoken && value === 1) return null;
-    return make(value, null, first.next, { decimals });
+    // "10,500": nadie habla de centímetros con dos o tres decimales; quizás son metros.
+    return make(value, null, first.next, {
+      decimals,
+      doubtful: decimals && value >= 10 && places >= 2,
+    });
   }
 
   const after = first.next + 1;
   // "1.200 m" es 1,2 metros; "1.200 cm" no se entiende.
   if (first.grouped && unit === "m") value /= 1000;
-  const doubtful = first.grouped && unit !== "m" && unit !== "mm";
+  const doubtful =
+    (first.grouped && unit !== "m" && unit !== "mm") ||
+    (decimals && places >= 3 && (unit === "cm" || unit === "mm"));
   if (half(after)) return make(value + 0.5, unit, after + 2, { decimals, doubtful });
   if (unit === "m" && Number.isInteger(value)) {
     const from = words[after] === "y" ? after + 1 : after;
@@ -263,28 +275,60 @@ export function tokenize(said: string): Token[] {
   return tokens;
 }
 
-/** Milímetros según la regla de arriba. null: la unidad no está clara. */
-export function toMm(quantity: Quantity): number | null {
-  const { value, unit } = quantity;
-  if (quantity.doubtful || unit === "deg") return null;
-  let factor: number;
-  if (unit !== null) factor = FACTOR[unit];
-  else if (value < 10) {
-    if (!quantity.decimals) return null;
-    factor = FACTOR.m;
-  } else factor = value <= 300 ? FACTOR.cm : FACTOR.mm;
-  return Math.round(value * factor * 10) / 10;
+const FAR_MM = 20_000;
+const NEAR_MM = 10;
+const round = (mm: number): number => Math.round(mm * 10) / 10;
+
+export interface Reading {
+  /** Lo normal en esa medida de esa pieza. Sin dato, es una distancia. */
+  typical?: Range | null;
+  /** Unidad que él enseñó para los números sin unidad. */
+  taught?: LengthUnit | null;
 }
 
-/** Todas las lecturas posibles en milímetros, para comprobar lo que respondió la IA. */
-export function readingsMm(quantity: Quantity): number[] {
+/** Milímetros según la regla de arriba. null: la unidad no está clara. */
+export function toMm(quantity: Quantity, { typical, taught }: Reading = {}): number | null {
+  const { value, unit, decimals, doubtful } = quantity;
+  if (doubtful || unit === "deg") return null;
+  if (unit !== null) return round(value * FACTOR[unit]);
+  if (taught) return round(value * FACTOR[taught]);
+  if (value < 10 && decimals) return round(value * FACTOR.m);
+  if (typical) {
+    const fits = bareReadings(value).filter((mm) => mm >= typical.min && mm <= typical.max);
+    return fits.length === 1 ? (fits[0] as number) : null;
+  }
+  if (value < 10) return null;
+  if (value < 100) return round(value * FACTOR.cm);
+  return value >= 400 && !decimals ? value : null;
+}
+
+/** De menor a mayor: milímetros, centímetros y metros, sin las que no tienen sentido en una obra. */
+function bareReadings(value: number): number[] {
+  return [
+    ...(Number.isInteger(value) ? [value] : []),
+    ...(value < 1000 ? [value * FACTOR.cm] : []),
+    value * FACTOR.m,
+  ]
+    .map(round)
+    .filter((mm) => mm >= NEAR_MM && mm <= FAR_MM);
+}
+
+/** Todas las lecturas posibles en milímetros, para preguntar o para comprobar una opción. */
+export function readingsMm(quantity: Quantity, typical: Range | null = null): number[] {
   const { value, unit, doubtful } = quantity;
   if (unit === "deg") return [];
-  const round = (mm: number): number => Math.round(mm * 10) / 10;
-  if (unit === null) return [value, value * 10, value * 1000].map(round);
-  const exact = value * FACTOR[unit];
-  if (!doubtful || unit !== "m") return [round(exact)];
+  if (unit === null) {
+    const all = bareReadings(value);
+    const usual = all.filter((mm) => !typical || (mm >= typical.min && mm <= typical.max));
+    return usual.length > 1 ? usual : all;
+  }
+  const exact = round(value * FACTOR[unit]);
+  if (!doubtful) return [exact];
+  // "1,200 mm" son 1.200; "1.200 cm", 12 m o 1,2 m. Se ofrece lo que quepa en una obra.
+  if (unit !== "m") {
+    return [value, value * 1000, exact].map(round).filter((mm) => mm >= NEAR_MM && mm <= FAR_MM);
+  }
   // "un metro cinco": 1,05 o 1,50.
   const whole = Math.trunc(value);
-  return [round(exact), round((whole + (value - whole) * 10) * 1000)];
+  return [exact, round((whole + (value - whole) * 10) * 1000)];
 }
