@@ -41,7 +41,11 @@ Cada portal queda en `sin revisar`, `permitido` o `prohibido`. Solo se entra a l
 
 ## Pantalla
 
-Por empresa: "No necesita cuenta", "Falta la cuenta", "Conectada", "Clave rechazada", "Pide un código" o "No se permite". Acciones: conectar, cambiar la clave, probar y desconectar, que borra la clave. La clave nunca se muestra ni en parte.
+Por empresa: "Sin revisar" (no se sabe si pide cuenta), "No necesita cuenta", "Falta la cuenta", "Conectada", "Clave rechazada", "Pide un código" o "No se permite". Acciones: conectar, cambiar la clave, probar y desconectar, que borra la clave. La clave nunca se muestra ni en parte.
+
+**La cuenta suma, no reemplaza.** Sin cuenta, con la clave rechazada, sin el código o con "No se permite", se sigue buscando en lo público de esa empresa. La excepción es que el dueño decida no leer tampoco lo público (pendiente con True): para eso se quita la empresa de la lista.
+
+En `suppliers` de cada búsqueda, `state` sigue diciendo cómo le fue (`ok`, `nothing`, `limit`, `failed`), y un campo aparte, `account`, dice qué pasó con la cuenta: `none`, `used`, `missing`, `rejected`, `needs_code`, `code_missed` o `not_allowed`. Van separados porque pueden darse juntos: encontró en lo público y la clave fue rechazada. Con `needs_code` viene cuándo vence. Lo de las demás empresas se entrega sin esperar el código.
 
 ## Quién
 
@@ -49,7 +53,7 @@ Arquitecto y administrador conectan y desconectan. Quien solo mira no ve la pant
 
 ## Pasos
 
-1. **Subir a mano:** la persona baja la ficha o el 3D del portal y lo suelta en el producto. Sirve para cualquier portal, sin guardar claves, y queda de respaldo donde se prohíba entrar.
+1. **Subir a mano:** la persona baja la ficha o el 3D del portal y lo suelta en el producto. Sirve para cualquier portal, sin guardar claves, y queda de respaldo donde se prohíba entrar. Ficha: PDF, hasta 20 MB. 3D: GLB, DWG, DXF, RFA, STEP, SKP, FBX o ZIP, hasta 50 MB. El tipo se reconoce por el contenido. Solo el GLB se ve en la maqueta; las medidas del producto no cambian al subir un archivo.
 2. **Cuentas:** migración nueva `supplier_account` (`20261222150000` o posterior, sin aplicar), cifrado, rutas y registro de uso. Pruebas: otra organización y quien solo mira no llegan; la clave no aparece en respuestas ni registros; la llave equivocada no descifra.
    - `lock_timeout` de 5 s, `enable row level security` y `revoke all` explícitos. `grant select` por columnas, sin la del texto cifrado, y nada para `agent_role`.
    - Quién conectó y cuándo lo pone la base. La referencia a `auth.users` no traba el borrado de una cuenta.
