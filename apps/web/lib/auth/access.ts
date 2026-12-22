@@ -2,7 +2,7 @@
 // Las usan proxy.ts, requireMember y las páginas de acceso.
 
 /** Primera página con la sesión iniciada. */
-export const HOME_PATH = "/planos";
+export const HOME_PATH = "/inicio";
 
 /** Página para quien tiene sesión pero no pertenece a ninguna organización. */
 export const NO_ACCESS_PATH = "/sin-acceso";
@@ -21,7 +21,7 @@ export type AccessState = { hasUser: boolean; hasMembership: boolean };
 
 /**
  * A dónde mandar a quien entra a una página de la app. Sin sesión, a ingresar; con sesión y sin
- * membresía, a /sin-acceso (mandarlo a ingresar era un bucle: el proxy lo devuelve a /planos).
+ * membresía, a /sin-acceso (mandarlo a ingresar era un bucle: el proxy lo devuelve al inicio).
  */
 export function accessRedirect(state: AccessState): string | null {
   if (!state.hasUser) return "/ingresar";

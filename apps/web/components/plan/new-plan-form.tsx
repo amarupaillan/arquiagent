@@ -41,13 +41,13 @@ export function NewPlanForm() {
 
   return (
     <form
-      className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8"
+      className="grid gap-3.5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready && !busy) void submit();
       }}
     >
-      <label className="drafting-grid border-line-strong has-focus-visible:outline-ring hover:border-ink relative flex min-h-80 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center transition-colors has-focus-visible:outline-3 has-focus-visible:outline-offset-2 lg:min-h-[28rem]">
+      <label className="drafting-grid border-line-strong has-focus-visible:outline-ring hover:border-ink relative flex min-h-80 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center transition-colors has-focus-visible:outline-3 has-focus-visible:outline-offset-2 lg:min-h-[28rem]">
         <Step n={1} className="absolute top-4 left-4" />
         {photo ? (
           <>
@@ -65,13 +65,13 @@ export function NewPlanForm() {
           </>
         ) : (
           <>
-            <span className="bg-ink flex size-16 items-center justify-center rounded-full text-white [&_svg]:size-8">
+            <span className="bg-ink flex size-13 items-center justify-center rounded-full text-white [&_svg]:size-6">
               <CameraIcon />
             </span>
-            <span className="font-plan text-2xl font-medium">
+            <span className="text-lg font-semibold">
               {preparing ? "Preparando la foto…" : "Foto del croquis"}
             </span>
-            <span className="text-ink-soft max-w-80 text-lg">
+            <span className="text-ink-soft max-w-80">
               Saque una foto derecha y con buena luz, o elija una imagen o PDF del iPad.
             </span>
           </>
@@ -89,11 +89,11 @@ export function NewPlanForm() {
         />
       </label>
 
-      <div className="bg-sheet shadow-card flex flex-col gap-6 rounded-xl border p-5 sm:p-6">
+      <div className="bg-sheet shadow-card flex flex-col gap-5 rounded-xl p-4">
         <div className="space-y-2">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <Step n={2} />
-            <label htmlFor={saidId} className="block text-lg font-semibold">
+            <label htmlFor={saidId} className="block text-[0.9375rem] font-semibold">
               Cuénteme qué es
             </label>
           </div>
@@ -104,14 +104,14 @@ export function NewPlanForm() {
             rows={6}
             onChange={(event) => setSaid(event.target.value)}
             placeholder="Ej.: es la cocina de un restorán, las medidas son por dentro y la puerta de abajo es la de servicio"
-            className="border-input bg-sheet placeholder:text-ink-soft/80 focus-visible:outline-ring w-full rounded-lg border p-3.5 text-lg leading-7 focus-visible:outline-3 focus-visible:outline-offset-1"
+            className="border-input bg-sheet placeholder:text-ink-soft/80 focus-visible:outline-ring w-full rounded-lg border p-3 text-base leading-6 focus-visible:outline-3 focus-visible:outline-offset-1"
           />
-          <p className="text-ink-soft text-base">Puede dictarlo con el micrófono del teclado.</p>
+          <p className="text-ink-soft">Puede dictarlo con el micrófono del teclado.</p>
         </div>
         <div className="space-y-2">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <Step n={3} />
-            <label htmlFor={nameId} className="block text-lg font-semibold">
+            <label htmlFor={nameId} className="block text-[0.9375rem] font-semibold">
               Nombre del plano, si quiere
             </label>
           </div>
@@ -121,7 +121,7 @@ export function NewPlanForm() {
             maxLength={80}
             onChange={(event) => setName(event.target.value)}
             placeholder="Ej.: Cocina Las Lomas"
-            className="border-input bg-sheet placeholder:text-ink-soft/80 focus-visible:outline-ring min-h-12 w-full rounded-lg border px-3.5 text-lg focus-visible:outline-3 focus-visible:outline-offset-1"
+            className="border-input bg-sheet placeholder:text-ink-soft/80 focus-visible:outline-ring min-h-11 w-full rounded-lg border px-3 text-base focus-visible:outline-3 focus-visible:outline-offset-1"
           />
         </div>
         {(problem ?? photoProblem) ? (
@@ -134,7 +134,7 @@ export function NewPlanForm() {
             {busy ? "Enviando…" : "Pasar a plano"}
           </Button>
           {!ready && !busy ? (
-            <p className="text-ink-soft text-center text-base">
+            <p className="text-ink-soft text-center">
               Falta la foto del croquis o contarme qué es.
             </p>
           ) : null}
@@ -148,7 +148,7 @@ function Step({ n, className = "" }: { n: number; className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`bg-paper-deep text-ink font-plan flex size-8 shrink-0 items-center justify-center rounded-full text-lg font-medium ${className}`}
+      className={`bg-paper-deep text-ink font-plan flex size-6 shrink-0 items-center justify-center rounded-full text-[0.8125rem] font-medium ${className}`}
     >
       {n}
     </span>

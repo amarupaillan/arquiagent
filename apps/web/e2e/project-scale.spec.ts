@@ -10,7 +10,7 @@ const FIXTURES = {
 
 async function login(page: Page, email: string, password: string) {
   await submitLogin(page, email, password);
-  await expect(page).toHaveURL(/\/planos$/);
+  await expect(page).toHaveURL(/\/inicio$/);
   await page.goto("/proyectos");
 }
 

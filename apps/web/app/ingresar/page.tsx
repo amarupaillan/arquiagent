@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { AuthCard, TEXT_LINK } from "../../components/auth-card";
-import { loginNotice } from "../../lib/auth/access";
+import { HOME_PATH, loginNotice } from "../../lib/auth/access";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Ingresar · ArquiAgent" };
@@ -22,7 +22,7 @@ export default async function LoginPage({ searchParams }: Props) {
           {notice}
         </p>
       ) : null}
-      <LoginForm next={next ?? "/planos"} />
+      <LoginForm next={next ?? HOME_PATH} />
       <p className="mt-3">
         <Link className={TEXT_LINK} href="/recuperar">
           Olvidé mi contraseña
