@@ -414,12 +414,13 @@ export function Workspace(props: WorkspaceProps) {
   const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
     // Lo recuperado ya está en la caja: que no vuelva a aparecer si la caja se abre de nuevo.
     setUnsent((before) => ({ ...before, text: "" }));
-    if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
-      return toReader(said, photo);
-    }
-    if (inScene && scene.current?.say(said)) {
+    // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí.
+    if (photo === null && inScene && scene.current?.say(said)) {
       quiet();
       return true;
+    }
+    if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
+      return toReader(said, photo);
     }
     return order(said);
   };

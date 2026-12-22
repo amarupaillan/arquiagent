@@ -7,34 +7,21 @@ import {
   finishTalk,
   pickedAt,
   type SceneAnswer,
-  SceneDoc,
+  type SceneDoc,
   type SceneOp,
   spacesOf,
   wallSpaces,
 } from "@arquiagent/scene-core";
-import { useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { saysUndo } from "../../lib/understand/quick";
 import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
 import { Button } from "../ui/button";
 import { askedPiece } from "./about";
+import { isLast, keyOf, savedScene, saveScene, type Step, takeBack } from "./finishes";
 import { Maqueta, type MaquetaHandle } from "./maqueta";
 import { readWarnings, type Warned } from "./warnings";
-
-/** Las terminaciones se guardan en este equipo hasta que la base tenga dónde. */
-const keyOf = (planId: string): string => `maqueta:${planId}`;
-
-function savedScene(planId: string): SceneDoc {
-  try {
-    const text = window.localStorage.getItem(keyOf(planId));
-    const read = text === null ? null : SceneDoc.safeParse(JSON.parse(text));
-    if (read?.success) return read.data;
-  } catch {
-    // Sin almacenamiento o con algo ilegible guardado: se parte sin terminaciones.
-  }
-  return emptyScene(planId);
-}
 
 interface Note {
   text: string;
@@ -43,50 +30,53 @@ interface Note {
   finished?: boolean;
 }
 
-/** La última terminación: cómo estaba antes, y sobre qué plano se puso. */
-interface Finished {
-  before: SceneDoc;
-  plan: ScenePlace["plan"];
-  proposal: ScenePlace["proposal"];
-}
-
 /** La maqueta dentro de la mesa: tocar, y poner terminaciones por voz o por escrito. */
 export function DeskScene({ place, three }: { place: ScenePlace; three: string }) {
   const { planId, plan, proposal, selected, onPick } = place;
   const model = useRef<MaquetaHandle>(null);
-  const [scene, setScene] = useState(() => savedScene(planId));
+  const [scene, setScene] = useState(() => savedScene(planId) ?? emptyScene(planId));
   const [hit, setHit] = useState<Hit | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [warnings, setWarnings] = useState<Warned[]>([]);
   const [warningsOpen, setWarningsOpen] = useState(false);
-  const [finished, setFinished] = useState<Finished | null>(null);
+  /** Las terminaciones puestas en esta visita, para sacarlas de a una. */
+  const [done, setDone] = useState<Step[]>([]);
   /** Lo que se toca es lo que se ve: con una propuesta, también lo azul. */
   const shown = proposal ?? plan;
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
   const touched = hit !== null && (surface || hit.entity_id === selected) ? hit : null;
 
+  // Otra pestaña con el mismo plano también pone terminaciones.
+  useEffect(() => {
+    const follow = (event: StorageEvent): void => {
+      if (event.key === keyOf(planId)) setScene(savedScene(planId) ?? emptyScene(planId));
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [planId]);
+
   const keep = (next: SceneDoc): void => {
     setScene(next);
-    try {
-      window.localStorage.setItem(keyOf(planId), JSON.stringify(next));
-    } catch {
-      // Se ve igual; solo que no queda para la próxima vez.
-    }
+    saveScene(planId, next);
   };
   const change = (ops: readonly SceneOp[], said: string): void => {
-    const result = applySceneOps(scene, ops);
+    const result = applySceneOps(savedScene(planId) ?? scene, ops);
     if (!result.ok) return setNote({ text: result.message, options: [] });
     setNote({ text: said, options: [], finished: true });
-    setFinished({ before: scene, plan, proposal });
+    setDone([...done, { inverse: result.inverse, plan, proposal }]);
     keep(result.scene);
   };
-  /** Si después cambió el plano, lo último ya no es la terminación. */
-  const undo = (): boolean => {
-    if (finished?.plan !== plan || finished.proposal !== proposal) return false;
-    keep(finished.before);
-    setFinished(null);
+  const undoFinish = (): void => {
+    const step = done.at(-1);
+    if (!step) return;
+    keep(takeBack(savedScene(planId) ?? scene, step));
+    setDone(done.slice(0, -1));
     setNote(null);
+  };
+  const undo = (): boolean => {
+    if (!isLast(done.at(-1), { plan, proposal })) return false;
+    undoFinish();
     return true;
   };
   const read = (said: string): SceneAnswer | undefined => {
@@ -205,8 +195,8 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
               {option.label}
             </Button>
           ))}
-          {note.finished ? (
-            <Button type="button" variant="outline" onClick={undo}>
+          {note.finished && done.length > 0 ? (
+            <Button type="button" variant="outline" onClick={undoFinish}>
               Deshacer terminación
             </Button>
           ) : null}
