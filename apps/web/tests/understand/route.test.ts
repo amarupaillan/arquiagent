@@ -2,6 +2,7 @@ import { createFakeAiProvider, type ScriptedReply } from "@arquiagent/ai-adapter
 import { describe, expect, it, vi } from "vitest";
 
 import { understand, type UnderstandDeps } from "../../lib/understand/route.ts";
+import { planApplier, planResolver } from "../../lib/understand/resolver.ts";
 import type { Applier, Resolver, Selected } from "../../lib/understand/types.ts";
 import { kitchen, PLAN_VIEW } from "./fixture.ts";
 
@@ -12,7 +13,9 @@ const resolve: Resolver = (doc, command) => {
   if (command.verb === "snap_to") {
     return { kind: "question", text: "¿Girada o cruzada?", options: [] };
   }
-  if (command.verb !== "move_by") return { kind: "error", message: "No se puede ahí." };
+  if (command.verb !== "move_by" || command.mm > 4000) {
+    return { kind: "error", message: "No se puede ahí." };
+  }
   const at = doc.equipment[command.id]!.position;
   const position = { x: at.x + command.mm, y: at.y };
   return {
@@ -30,7 +33,12 @@ const apply: Applier = (doc, ops) => {
   return next;
 };
 
-function ask(said: string, replies: ScriptedReply[] | null = [], awaiting = null) {
+function ask(
+  said: string,
+  replies: ScriptedReply[] | null = [],
+  taught: "mm" | null = null,
+  awaiting = null,
+) {
   const ai = createFakeAiProvider({ replies: replies ?? [] });
   const background = vi.fn(async () => ({ similar: [], lessons: [], knowledge: [] }));
   const deps: UnderstandDeps = {
@@ -38,6 +46,7 @@ function ask(said: string, replies: ScriptedReply[] | null = [], awaiting = null
     apply,
     ai: replies === null ? null : { ai, model: "claude-haiku-5-5" },
     background,
+    taught: async () => taught,
   };
   const input = { said, selected: [TABLE], doc: kitchen(), view: PLAN_VIEW, awaiting };
   return { answer: understand(input, deps), calls: ai.calls, background };
@@ -60,6 +69,24 @@ describe("understand", () => {
     });
     expect(calls).toHaveLength(0);
     expect(background).not.toHaveBeenCalled();
+  });
+
+  it("una unidad dudosa se pregunta sin IA, y sin opciones imposibles", async () => {
+    const { answer, calls } = ask("300 a la derecha");
+    expect(await answer).toMatchObject({
+      level: "quick",
+      kind: "question",
+      options: [{ command: move(300) }, { command: move(3000) }],
+    });
+    expect(calls).toHaveLength(0);
+    // 5 metros no caben (ver el resolutor de mentira), pero con una sola opción no se elige: van las dos.
+    expect(await ask("5 a la derecha").answer).toMatchObject({
+      options: [{ command: move(50) }, { command: move(5000) }],
+    });
+  });
+
+  it("la unidad que él enseñó manda también en las reglas sin IA", async () => {
+    expect(await ask("50 a la derecha", [], "mm").answer).toMatchObject({ commands: [move(50)] });
   });
 
   it("deshacer es un control, no una orden", async () => {
@@ -117,5 +144,26 @@ describe("understand", () => {
     });
     const { answer } = ask("agrega un muro", [reply({ beyond: "agregar" })]);
     expect(await answer).toMatchObject({ level: "escalate", reason: "beyond" });
+  });
+
+  it("con el cálculo de verdad, la orden llega como operaciones y no toca el plano", async () => {
+    const doc = kitchen();
+    const deps: UnderstandDeps = {
+      resolve: planResolver,
+      apply: planApplier,
+      ai: null,
+      taught: async () => null,
+      background: async () => ({ similar: [], lessons: [], knowledge: [] }),
+    };
+    const input = { selected: [TABLE], doc, view: PLAN_VIEW, awaiting: null };
+    expect(await understand({ ...input, said: "50 a la derecha" }, deps)).toMatchObject({
+      level: "quick",
+      kind: "ops",
+      ops: [{ op: "equipment.move", id: "e2" }],
+    });
+    // 5 m no caben en el recinto: con dos opciones igual se pregunta.
+    const unit = await understand({ ...input, said: "5 a la derecha" }, deps);
+    expect(unit).toMatchObject({ kind: "question" });
+    expect(doc).toEqual(kitchen());
   });
 });

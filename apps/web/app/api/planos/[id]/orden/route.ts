@@ -19,9 +19,6 @@ export async function POST(
     const id = planIdOrThrow((await context.params).id);
     const body = OrderBody.safeParse(await request.json().catch(() => null));
     if (!body.success) return jsonError(400, "INVALID", "No entendí ese pedido.");
-    if (!planResolver) {
-      return jsonError(503, "ORDERS_NOT_READY", "Las órdenes cortas todavía no están conectadas.");
-    }
     if (isWorking(jobOf(id))) {
       return jsonError(409, "BUSY", "Todavía estoy con lo anterior. Espere a que termine.");
     }
