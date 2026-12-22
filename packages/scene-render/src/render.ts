@@ -131,8 +131,8 @@ export async function renderLinear(
   signal?.throwIfAborted();
   const width = integer("width", options.width ?? 1280, 1, 8192);
   const height = integer("height", options.height ?? 800, 1, 8192);
-  if (width * height > 4_200_000)
-    throw new RangeError("width x height is over 4.2 megapixels: it would not fit in memory");
+  if (width * height > 3_000_000)
+    throw new RangeError("width x height is over 3 megapixels: it would need over 1 GB of memory");
   const spp = integer("spp", options.spp ?? 64, 1, 65536);
   if (seconds !== undefined && !(seconds > 0)) throw new RangeError("seconds must be over 0");
   const most = Math.max(1, availableParallelism() - 2);

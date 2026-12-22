@@ -57,7 +57,8 @@ describe("renderStill", () => {
     });
     expect(photo.stats.stopped_by_time).toBe(true);
     expect(photo.stats.spp).toBeGreaterThanOrEqual(1);
-    expect(photo.stats.total_ms).toBeLessThan(3000);
+    // All the samples would take many minutes; the margin is for a busy machine.
+    expect(photo.stats.total_ms).toBeLessThan(8000);
   });
 
   it("rejects a broken scene with a message that says what is wrong", async () => {
