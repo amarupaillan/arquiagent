@@ -28,18 +28,25 @@ export function LinkButton({
   href,
   icon,
   light = false,
+  outline = false,
   children,
 }: {
   href: string;
   icon?: MenuIconName;
   light?: boolean;
+  /** Para volver, o para lo que no es lo principal de la página. */
+  outline?: boolean;
   children: ReactNode;
 }) {
   return (
     <Link
       href={href}
       className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-medium whitespace-nowrap ${
-        light ? "bg-white text-[#17181a] hover:bg-white/90" : "bg-ink hover:bg-ink/85 text-white"
+        light
+          ? "bg-white text-[#17181a] hover:bg-white/90"
+          : outline
+            ? "bg-sheet border-line hover:bg-paper-deep border"
+            : "bg-ink hover:bg-ink/85 text-white"
       }`}
     >
       {icon ? <MenuIcon name={icon} /> : null}

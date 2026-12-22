@@ -18,6 +18,8 @@ const Body = z.strictObject({
   /** Dónde se soltó, en mm del plano: el centro de la pieza. */
   at: Pt,
   rotation: Rotation.optional(),
+  /** Id de la pieza nueva, si la pantalla ya la está mostrando con uno. */
+  id: Id.optional(),
   view: View,
   seen: z.string().max(100),
   selected: z.array(Id).max(50).default([]),
@@ -33,13 +35,18 @@ export async function POST(
       const planId = planIdOrThrow((await context.params).id);
       const body = Body.safeParse(await request.json().catch(() => null));
       if (!body.success) return jsonError(400, "INVALID", "No entendí dónde ponerlo.");
-      const { product: productId, at, rotation, ...rest } = body.data;
+      const {
+        product: productId,
+        at,
+        rotation,
+        id = `e-${randomUUID().slice(0, 8)}`,
+        ...rest
+      } = body.data;
       const product = await getProduct(db, member, productId);
       const problem = whyNot(product);
       if (problem) return jsonError(422, problem.code, problem.message);
       const plan = await loadPlan(db, planId, member.orgId);
       if (!plan) return jsonError(404, "NOT_FOUND", "Ese plano no existe.");
-      const id = `e-${randomUUID().slice(0, 8)}`;
       const commands = placeProduct(plan.doc, product, { id, at, rotation });
       if (!commands) return jsonError(422, "CANNOT", "No se puede poner en el plano.");
       const proposed = await proposeCommand(db, member, planId, {

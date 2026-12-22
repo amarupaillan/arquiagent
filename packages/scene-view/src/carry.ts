@@ -36,3 +36,7 @@ export function slideOf({ at, normal }: Grip, { from, dir }: Ray): { x: number; 
   if (t <= 0 || t > FAR) return null;
   return { x: (from.x + dir.x * t - at.x) * 1000, y: (from.z + dir.z * t - at.z) * 1000 };
 }
+
+/** Where on the floor something is seen, in millimetres of the plan. `null`: over the horizon. */
+export const floorAt = (ray: Ray): { x: number; y: number } | null =>
+  slideOf({ at: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 1, z: 0 } }, ray);

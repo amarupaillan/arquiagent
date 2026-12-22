@@ -157,6 +157,13 @@ export const QuoteIcon = () => (
   </svg>
 );
 
+/** Una caja: los equipos de la librería. */
+export const BoxIcon = () => (
+  <Icon>
+    <path d="M12 3l8 4.500v9L12 21l-8-4.500v-9L12 3ZM4 7.500l8 4.500 8-4.500M12 12v9" />
+  </Icon>
+);
+
 export const KeyboardIcon = () => (
   <Icon>
     <rect x="3" y="6" width="18" height="12" rx="2" />

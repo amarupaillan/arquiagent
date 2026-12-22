@@ -20,6 +20,8 @@ export interface SceneHandle {
   say: (said: string) => string | null;
   /** true: lo último fue una terminación y ya la sacó. false: lo que hay que deshacer es del plano. */
   undo: () => boolean;
+  /** El punto del piso que se ve en ese lugar de la ventana, en mm. null: ahí no hay piso. */
+  pointAt: (clientX: number, clientY: number) => Point | null;
 }
 
 /** Lo que la mesa le pasa a la maqueta. */

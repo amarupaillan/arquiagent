@@ -115,6 +115,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
       return view?.kind === "scene" && touched ? { ...view, hit: touched } : view;
     },
     undo,
+    pointAt: (x, y) => model.current?.pointAt(x, y) ?? null,
     say: (said) => {
       if (saysUndo(said) && undo()) return "Saqué esa terminación.";
       const answer = read(said);

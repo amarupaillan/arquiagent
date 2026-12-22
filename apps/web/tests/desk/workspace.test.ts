@@ -45,6 +45,7 @@ vi.mock("../../components/plan/plan-canvas.tsx", () => ({
     (props.floating as (place: unknown) => null)({}),
   ]),
 }));
+vi.mock("../../components/library/library-panel.tsx", () => ({ LibraryPanel: stub("shelf") }));
 vi.mock("../../components/plan/piece-cards.tsx", () => ({ PieceCards: stub("cards") }));
 
 const doc = kitchen() as unknown as Doc;

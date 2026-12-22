@@ -36,24 +36,29 @@ const isSame = (a: Asked, b: Asked): boolean =>
   a.what === b.what &&
   Object.entries(a.about).every(([key, value]) => (b.about[key] ?? value) === value);
 
-export async function ask<T>(path: string, init?: RequestInit): Promise<Reply<T>> {
-  if (init?.method !== "POST") return patient<T>(path, init);
+/** `patience`: cuánto se espera, si lo que se pide demora más que un cambio del plano. */
+export async function ask<T>(
+  path: string,
+  init?: RequestInit,
+  patience = PATIENCE_MS,
+): Promise<Reply<T>> {
+  if (init?.method !== "POST") return patient<T>(path, init, patience);
   const asked = askedIn(path, init.body);
   unanswered = unanswered.filter((item) => Date.now() - item.at < SAME_MS);
   const before = unanswered.find((item) => isSame(item, asked));
   const id = before?.id ?? newId();
   const headers = new Headers(init.headers);
   headers.set("X-Request-Id", id);
-  const send = (): Promise<Reply<T>> => patient<T>(path, { ...init, headers });
+  const send = (): Promise<Reply<T>> => patient<T>(path, { ...init, headers }, patience);
   const started = Date.now();
   let reply = await send();
   // Una foto no se manda dos veces sola: con mala señal sería peor.
-  if (!reply.ok && reply.lost && !hasPhoto(init.body) && Date.now() - started < PATIENCE_MS) {
+  if (!reply.ok && reply.lost && !hasPhoto(init.body) && Date.now() - started < patience) {
     await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
     reply = await send();
   }
   // Hecho un cambio, lo que pida después es nuevo aunque lo diga igual.
-  if (reply.ok && /\/(?:cambio|decidir|restaurar)$/.test(path)) unanswered = [];
+  if (reply.ok && /\/(?:cambio|equipo|decidir|restaurar)$/.test(path)) unanswered = [];
   else unanswered = unanswered.filter((item) => item !== before);
   // Una flecha apretada de nuevo es un paso más, no el mismo.
   if (!reply.ok && reply.lost && !path.endsWith("/cambio")) {
@@ -74,7 +79,8 @@ function askedIn(path: string, body: unknown): Asked {
   if (body instanceof FormData) {
     const photo = body.get("photo");
     note("answers", body.get("answers"));
-    const rest = [body.get("said"), body.get("plan"), photo instanceof Blob ? photo.size : 0];
+    const size = photo instanceof Blob ? photo.size : 0;
+    const rest = [body.get("said"), body.get("plan"), size, body.get("where")];
     return { what: `${path} ${JSON.stringify(rest)}`, about };
   }
   if (typeof body !== "string") return { what: path, about };
@@ -90,11 +96,15 @@ const newId = (): string =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 
-async function patient<T>(path: string, init?: RequestInit): Promise<Reply<T>> {
+async function patient<T>(
+  path: string,
+  init: RequestInit | undefined,
+  most: number,
+): Promise<Reply<T>> {
   // Una foto con mala señal puede demorar mucho y estar llegando igual: esa no se corta.
   if (init && hasPhoto(init.body)) return answered<T>(path, init);
   const patience = new AbortController();
-  const timer = setTimeout(() => patience.abort(), PATIENCE_MS);
+  const timer = setTimeout(() => patience.abort(), most);
   try {
     return await answered<T>(path, { ...init, signal: patience.signal });
   } finally {
@@ -116,6 +126,8 @@ async function answered<T>(path: string, init: RequestInit): Promise<Reply<T>> {
     window.location.assign(`/ingresar?next=${encodeURIComponent(next)}`);
     return failure("Su sesión venció.");
   }
+  // Hecho, y no hay nada que contar: así contesta lo que se borra.
+  if (response.status === 204) return { ok: true, data: {} as T };
   const body = (await response.json().catch(() => null)) as
     (Partial<T> & { error?: { code?: string; message?: string } }) | null;
   // Llegó cortada: no se sabe si quedó guardado.

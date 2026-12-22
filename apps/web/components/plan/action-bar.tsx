@@ -7,6 +7,8 @@ import { CheckIcon, KeyboardIcon, MagnetIcon, ThumbDownIcon, UndoIcon } from "./
 interface ActionBarProps {
   /** Botón del lápiz. Sin él, su lugar queda vacío. */
   pencil?: ReactNode;
+  /** Botón de la librería. Sin él, su lugar queda vacío. */
+  library?: ReactNode;
   /** Botón de hablar, al medio. Sin él, uno para escribir el cambio. */
   talk?: ReactNode;
   /** Al arrastrar, la pieza se pega sola. Sin esto, no hay nada que arrastrar. */
@@ -40,6 +42,7 @@ export function ActionBar(props: ActionBarProps) {
           <UndoIcon />
         </BarButton>
         {props.pencil}
+        {props.library}
         {props.magnet ? (
           <BarButton
             label={props.magnet.on ? "Preciso" : "Libre"}

@@ -18,6 +18,8 @@ export interface MaquetaHandle {
   enter: (spaceId?: string) => void;
   /** Dónde se ve una pieza, en píxeles de la maqueta, o null si queda fuera de la vista. */
   boxOf: (id: string) => ScreenBox | null;
+  /** El punto del piso que se ve ahí, en mm del plano. null: fuera de la maqueta o sobre el horizonte. */
+  pointAt: (clientX: number, clientY: number) => { x: number; y: number } | null;
 }
 
 interface Props {
@@ -143,6 +145,11 @@ export function Maqueta({
       home: () => viewer?.home(),
       enter: (spaceId) => viewer?.enter(spaceId),
       boxOf: (id) => viewer?.boxOf(id) ?? null,
+      pointAt: (x, y) => {
+        const box = frame.current?.getBoundingClientRect();
+        if (!box || x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+        return viewer?.floorAt(x - box.left, y - box.top) ?? null;
+      },
     }),
     [viewer],
   );

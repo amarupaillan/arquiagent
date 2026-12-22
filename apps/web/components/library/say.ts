@@ -1,0 +1,175 @@
+import { plain } from "../../lib/library/kinds";
+import type { Candidate, Dims, Family, Product } from "../../lib/library/types";
+import type { SearchResult } from "../../lib/library/store";
+import type { Unsure } from "../../lib/library/supplier-store";
+
+/** Palabras de la librería: qué se dice en cada caso, aparte del dibujo para poder probarlo. */
+
+export const FAMILY_NAMES: Record<Family, string> = {
+  equipment: "Equipos",
+  furniture: "Muebles",
+  lighting: "Iluminación",
+  decoration: "Decoración",
+};
+
+export const MOUNT_NAMES = {
+  floor: "En el piso",
+  counter: "Sobre un mesón",
+  wall: "En el muro",
+  ceiling: "Colgado del cielo",
+} as const;
+
+const cm = (mm: number): string => String(Math.round(mm) / 10).replace(".", ",");
+
+/** Ancho × fondo × alto, en centímetros. */
+export const dimsText = (dims: Dims | null): string =>
+  dims ? `${cm(dims.w)} × ${cm(dims.d)} × ${cm(dims.h)} cm` : "Sin medidas";
+
+/** Marca y modelo, o que es una pieza genérica. */
+export const makerOf = ({
+  generic,
+  brand,
+  model,
+  source,
+}: Pick<Product, "generic" | "brand" | "model" | "source">): string =>
+  generic ? "Genérica" : [brand, model].filter(Boolean).join(" ") || (source?.site ?? "Sin marca");
+
+export type Tone = "plain" | "good" | "doubt" | "bad" | "blue";
+export interface TagText {
+  tone: Tone;
+  text: string;
+}
+
+/** En qué está un producto. Lo supuesto siempre se dice (regla 2 de CONTEXT). */
+export function tagsOf(
+  product: Pick<Product, "generic" | "confirmed" | "dims" | "model3d">,
+): TagText[] {
+  const tags: TagText[] = [
+    product.generic
+      ? { tone: "plain", text: "Medidas supuestas" }
+      : product.confirmed
+        ? { tone: "good", text: "Confirmado" }
+        : { tone: "doubt", text: "Por confirmar" },
+  ];
+  if (product.dims === null) tags.push({ tone: "bad", text: "Sin medidas" });
+  if (product.model3d?.ready) tags.push({ tone: "blue", text: "Con 3D" });
+  return tags;
+}
+
+/** Con qué permiso se usa la foto o el 3D. */
+export function licenseText(license: string | null): string | null {
+  if (license === null) return null;
+  if (license === "manufacturer") return "Del fabricante, permiso por confirmar";
+  return /^cc0/i.test(license) ? "CC0, uso libre" : license;
+}
+
+/** Cómo le fue a la búsqueda en cada empresa. */
+export function supplierLines(result: Pick<SearchResult, "suppliers" | "query">): TagText[] {
+  return result.suppliers.map(({ name, state, found }) => {
+    switch (state) {
+      case "ok":
+        return { tone: "good", text: `${name}: ${found} ${found === 1 ? "opción" : "opciones"}` };
+      case "nothing":
+        return { tone: "plain", text: `${name} no tiene «${result.query}» en su sitio` };
+      case "limit":
+        return { tone: "doubt", text: `Faltó mirar ${name}: se usó el tope de hoy` };
+      case "failed":
+        return { tone: "doubt", text: `${name} no contestó` };
+    }
+  });
+}
+
+export const NOT_CONNECTED = {
+  title: "La búsqueda en internet no está conectada",
+  text: "Falta la clave de Firecrawl, el servicio que lee las páginas. Quien administra la app la pone como FIRECRAWL_API_KEY en apps/web/.env.local y vuelve a encender la app.",
+  meanwhile:
+    "Mientras tanto puede usar lo que ya está en la librería, las piezas genéricas, y buscar muebles, lámparas y plantas en Poly Haven.",
+};
+
+/** Lo que hay que decir de la búsqueda en internet. null: resultó y no hay nada que avisar. */
+export function internetNotice({
+  internet,
+  polyhaven,
+  candidates,
+}: Pick<SearchResult, "internet" | "polyhaven" | "candidates">): {
+  title: string;
+  text: string;
+} | null {
+  switch (internet) {
+    case "not_connected":
+      return { title: NOT_CONNECTED.title, text: NOT_CONNECTED.text };
+    case "limit":
+      return candidates.length > 0
+        ? {
+            title: "Se usó el tope de búsquedas de hoy",
+            text: "Faltó mirar algunas páginas. Mañana se puede seguir.",
+          }
+        : {
+            title: "Se acabaron las búsquedas de hoy",
+            text: "Mañana se puede volver a buscar. Su librería sigue funcionando.",
+          };
+    case "failed":
+      return {
+        title: "No pude buscar en internet",
+        text: "El buscador no contestó. Pruebe otra vez en un rato.",
+      };
+    case "ok":
+      return polyhaven === "failed"
+        ? {
+            title: "Poly Haven no contestó",
+            text: "Pueden faltar muebles, lámparas y plantas. Pruebe otra vez en un rato.",
+          }
+        : null;
+  }
+}
+
+/** Qué dice la página de una opción sobre sus medidas. */
+export function dimsNote(
+  candidate: Pick<Candidate, "dims" | "dimsSource" | "dimsUnclear">,
+): string {
+  if (candidate.dimsUnclear) return "La página dice más de un tamaño: hay que elegir cuál es.";
+  if (candidate.dims === null) return "La página no trae las medidas.";
+  return candidate.dimsSource ? `Lo que dice la página: «${candidate.dimsSource}»` : "";
+}
+
+/** Por qué no hay sitios para elegir de una empresa que se nombró. */
+export function unsureText({ name, why }: Pick<Unsure, "name" | "why">): string {
+  switch (why) {
+    case "not_connected":
+      return `No puedo buscar el sitio de ${name} sin la clave de internet. Escriba su dirección.`;
+    case "limit":
+      return `Se usó el tope de búsquedas de hoy. Escriba la dirección de ${name}.`;
+    case "failed":
+      return `No pude buscar el sitio de ${name}. Escriba su dirección.`;
+    default:
+      return `No encontré el sitio de ${name}. Escriba su dirección.`;
+  }
+}
+
+/** Lo que se pidió bajar y no llegó. */
+export function missingText(missing: ReadonlyArray<"photo" | "model">): string | null {
+  if (missing.length === 0) return null;
+  const what = missing.map((item) => (item === "photo" ? "la foto" : "el archivo 3D")).join(" ni ");
+  return `Quedó guardado, pero no pude bajar ${what}.`;
+}
+
+export type LibraryFilter = Family | "all" | "unconfirmed";
+
+/** Cuenta lo guardado y lo genérico, para el título. */
+export function countText(products: ReadonlyArray<Pick<Product, "generic">>): string {
+  const generic = products.filter((product) => product.generic).length;
+  const own = products.length - generic;
+  const saved =
+    own === 0
+      ? "Todavía no hay equipos guardados"
+      : own === 1
+        ? "1 equipo guardado"
+        : `${own} equipos guardados`;
+  return `${saved} y ${generic} piezas genéricas`;
+}
+
+export const inFilter = (product: Product, filter: LibraryFilter): boolean =>
+  filter === "all" ||
+  (filter === "unconfirmed" ? !product.generic && !product.confirmed : product.family === filter);
+
+export const sameText = (a: string, b: string): boolean => plain(a) === plain(b);
