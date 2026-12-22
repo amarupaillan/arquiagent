@@ -197,6 +197,19 @@ const worstCase = (request: ObjectRequest, prices: PriceTable): number =>
     outputTokens: request.maxTokens,
   });
 
+/** Lo más rápido que escribe un modelo: en pocos segundos no alcanza a gastar el máximo. */
+const TOKENS_PER_SECOND = 150;
+const atMost = (request: ObjectRequest, prices: PriceTable, seconds: number): number =>
+  worstCase(
+    { ...request, maxTokens: Math.min(request.maxTokens, Math.ceil(seconds * TOKENS_PER_SECOND)) },
+    prices,
+  );
+
+const mayHaveSpent = (error: unknown): boolean =>
+  !(error instanceof AiError) ||
+  (error.usage === undefined &&
+    !["NOT_CONFIGURED", "USAGE_LIMIT", "COST_LEDGER_FAILED"].includes(error.code));
+
 /** Un proveedor que anota cada llamada y no sale si se pasaría del tope del día. */
 export function limitedAi({
   provider,
@@ -216,8 +229,16 @@ export function limitedAi({
     async generateObject(request) {
       const release = await costs.reserve(meta.orgId, worstCase(request, prices), limitUsd);
       if (!release) throw new DailyLimitError();
+      const started = Date.now();
       try {
         return await metered.generateObject(request, meta);
+      } catch (error) {
+        // Se cortó sin decir cuánto gastó: queda apartado, lo que resta del día, lo que pudo costar.
+        if (mayHaveSpent(error)) {
+          const guess = atMost(request, prices, (Date.now() - started) / 1000);
+          await costs.reserve(meta.orgId, guess, Number.POSITIVE_INFINITY);
+        }
+        throw error;
       } finally {
         release();
       }

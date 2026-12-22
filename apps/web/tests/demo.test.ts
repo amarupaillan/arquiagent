@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Member } from "../lib/auth/session";
 import { getAccess } from "../lib/auth/session";
 import { demoClient } from "../lib/demo/client";
-import { demoMode } from "../lib/demo/flag";
+import { demoMode, fakeAi } from "../lib/demo/flag";
 import { SEEDED, seedDemo } from "../lib/demo/seed";
 import { DEMO_ORG, DEMO_USER, demoStore } from "../lib/demo/store";
 import { publicSupabaseEnv } from "../lib/env";
@@ -55,6 +55,26 @@ const member: Member = {
   email: DEMO_USER.email,
   displayName: null,
 };
+
+describe("la demostración solo le contesta a este equipo", () => {
+  const from = async (headers: Record<string, string>): Promise<number> =>
+    (await proxy(new NextRequest("http://127.0.0.1:3461/api/planos", { headers }))).status;
+
+  it("a otra máquina o a otra página web le dice que no", async () => {
+    expect(await from({ host: "127.0.0.1:3461" })).toBe(200);
+    expect(await from({ host: "localhost:3461", origin: "http://localhost:3461" })).toBe(200);
+    expect(await from({ host: "192.168.1.20:3461" })).toBe(403);
+    expect(await from({ host: "localhost.otro.cl" })).toBe(403);
+    expect(await from({ host: "127.0.0.1:3461", origin: "https://otra.cl" })).toBe(403);
+    expect(await from({ host: "127.0.0.1:3461", origin: "null" })).toBe(403);
+  });
+
+  it("no gasta si no se pide la IA de verdad con todas sus letras", () => {
+    expect(fakeAi({ ARQUIAGENT_DEMO: "1" })).toBe(true);
+    expect(fakeAi({ ARQUIAGENT_DEMO: "1", ARQUIAGENT_DEMO_AI: "real" })).toBe(false);
+    expect(fakeAi({})).toBe(false);
+  });
+});
 
 describe("la demostración nunca corre en producción", () => {
   it("está apagada si nadie la pide", () => {
@@ -118,7 +138,7 @@ describe("la demostración", () => {
 
   it("los datos siguen ahí al volver a abrirla", async () => {
     const id = await createPlan(demoClient(), member, "Cocina");
-    expect((await loadPlan(demoClient(), id))?.name).toBe("Cocina");
+    expect((await loadPlan(demoClient(), id, member.orgId))?.name).toBe("Cocina");
     expect(await loadMarker(demoClient(), id)).toBe("||");
   });
 
@@ -127,10 +147,10 @@ describe("la demostración", () => {
     await db
       .from("learned_note")
       .insert({ org_id: DEMO_ORG.id, text: "Muros de 20", created_by: DEMO_USER.id });
-    const [note] = await listLearned(db);
+    const [note] = await listLearned(db, member.orgId);
     expect(note?.text).toBe("Muros de 20");
     const gone = await db.from("learned_note").delete().eq("id", note!.id).select("id");
-    expect([gone.data?.length, await listLearned(db)]).toEqual([1, []]);
+    expect([gone.data?.length, await listLearned(db, member.orgId)]).toEqual([1, []]);
 
     const photos = db.storage.from("sources");
     expect((await photos.upload("org/plano/a.jpg", new Uint8Array([1, 2]))).error).toBeNull();
@@ -143,7 +163,7 @@ describe("la demostración", () => {
   it("respeta las reglas de la base que importan", async () => {
     seedDemo(demoStore());
     const db = demoClient();
-    const plan = (await loadPlan(db, SEEDED.question))!;
+    const plan = (await loadPlan(db, SEEDED.question, member.orgId))!;
     const revision = {
       org_id: DEMO_ORG.id,
       project_id: plan.id,
@@ -173,7 +193,7 @@ describe("datos de ejemplo", () => {
       ["PRUEBA Cocina simple", false],
     ]);
     for (const card of cards) expect(Object.keys(card.doc!.walls).length).toBeGreaterThan(3);
-    const plan = (await loadPlan(demoClient(), SEEDED.question))!;
+    const plan = (await loadPlan(demoClient(), SEEDED.question, member.orgId))!;
     expect(plan.messages.at(-1)?.reply).toMatchObject({ outcome: "pending" });
     expect(plan.messages.at(-1)?.reply?.details.questions).toHaveLength(1);
     expect(plan.changed.length).toBeGreaterThan(0);
@@ -182,7 +202,7 @@ describe("datos de ejemplo", () => {
   it("volver a sembrar no toca los planos que creó la persona", async () => {
     const mine = await createPlan(demoClient(), member, "Mío");
     seedDemo(demoStore());
-    expect(await loadPlan(demoClient(), mine)).not.toBeNull();
+    expect(await loadPlan(demoClient(), mine, member.orgId)).not.toBeNull();
   });
 
   it("un plano que no se entiende no bota la lista", async () => {
@@ -203,7 +223,8 @@ describe("datos de ejemplo", () => {
 });
 
 describe("IA de mentira", () => {
-  const read = async (id: string): Promise<PlanSnapshot> => (await loadPlan(demoClient(), id))!;
+  const read = async (id: string): Promise<PlanSnapshot> =>
+    (await loadPlan(demoClient(), id, member.orgId))!;
   async function say(id: string, said: string, answering = false): Promise<PlanSnapshot> {
     const plan = await read(id);
     await sendMessage(demoClient(), member, id, {

@@ -3,6 +3,7 @@ import "server-only";
 import { selectAiProvider } from "@arquiagent/ai-adapter";
 
 import { limitedAi } from "../costs/shared";
+import { fakeAi } from "../demo/flag";
 import type { InterpretDeps } from "./interpret";
 
 /** Una orden corta que demora más que esto ya no es corta: que la lea el lector grande. */
@@ -16,7 +17,7 @@ export function commandAi(
   meta: { orgId: string; projectId: string },
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Pick<InterpretDeps, "ai" | "model"> | null {
-  if (env.ARQUIAGENT_DEMO_AI === "fake") return null;
+  if (fakeAi(env)) return null;
   const selected = selectAiProvider(env, { cliTimeoutMs: TIMEOUT_MS });
   if (selected === null) return null;
   return {

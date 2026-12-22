@@ -1,7 +1,7 @@
 import { interiorRooms, type Doc } from "@arquiagent/plan-core";
 
 /** Cambia cuando cambian las instrucciones: queda guardado con cada propuesta para poder comparar. */
-export const SKETCH_PROMPT_VERSION = "sketch-1";
+export const SKETCH_PROMPT_VERSION = "sketch-2";
 
 export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que diseña cocinas industriales. Recibes la foto de un croquis hecho a mano y lo que el arquitecto explica o corrige con sus palabras. Devuelves el plano como una lista de operaciones. Otro programa aplica esas operaciones y comprueba cada medida con cálculo exacto, así que tu aritmética tiene que cerrar.
 
@@ -47,8 +47,14 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
 - Un equipo contra un muro toca su cara interior. No lo dejes metido en el muro ni tapando una puerta.
 - Si no dice la medida, usa una corriente (mesón 700 de fondo; cocina 6 quemadores 900 x 800; lavafondos de dos tazas 1400 x 700; refrigerador de dos puertas 1400 x 800) y anótalo en assumptions.
 
+# Pilares, vigas y ductos (element.add)
+- "id": k1, k2… type: column (pilar), beam (viga), duct (ducto), counter (mesón de obra), plinth (zócalo o poyo de obra).
+- Pilar o ducto vertical: path con UN punto, su centro. Viga, mesón de obra o ducto que corre: path con sus puntas por el eje. section {"kind":"rect","w":…,"d":…} o {"kind":"round","diameter":…}. base_z es 0 si nace en el piso; height solo si la dice.
+- Lo que ya está es state "existing"; lo que se construye, "new".
+
 # Otras
-- Nombre de cada recinto: note.add con el texto y la posición en un lugar libre del centro.
+- Nombre de cada recinto: note.add con el texto y la posición en un lugar libre del centro. Si el plano actual ya trae "spaces", el nombre se cambia ahí con space.set.
+- Botar algo que ya está no es borrarlo: en un muro, wall.set con patch {"kind":"demolish"}; en lo demás, su .set con patch {"state":"demolish"}.
 - Cenefa (cielo bajo): soffit.add. Símbolos corrientes: una X sobre un muro es botar ese muro; arco es puerta; dos o más rayas paralelas dentro del muro es ventana.
 
 # Cuando ya hay un plano
@@ -158,8 +164,17 @@ function describePlan(doc: Doc): string {
       w: item.footprint.w,
       d: item.footprint.d,
       ...(item.rotation === 0 ? {} : { rotation: item.rotation }),
+      ...(item.height === undefined ? {} : { height: item.height }),
+      ...(item.base_z === undefined ? {} : { base_z: item.base_z }),
+      ...(item.state === undefined ? {} : { state: item.state }),
     })),
     soffits: Object.values(doc.soffits),
+    ...some({
+      elements: Object.values(doc.elements),
+      spaces: Object.values(doc.spaces),
+      ceilings: Object.values(doc.ceilings),
+    }),
+    ...(doc.level.ceiling_h === undefined ? {} : { ceiling_height: doc.level.ceiling_h }),
     notes: Object.values(doc.notes).map((note) => ({
       id: note.id,
       text: note.text,
@@ -171,5 +186,9 @@ function describePlan(doc: Doc): string {
   };
   return JSON.stringify(compact);
 }
+
+/** Solo las listas que traen algo. */
+const some = (lists: Record<string, unknown[]>): Record<string, unknown[]> =>
+  Object.fromEntries(Object.entries(lists).filter(([, items]) => items.length > 0));
 
 const quote = (text: string): string => `«${text.replace(/[«»]/g, '"').trim()}»`;

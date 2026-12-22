@@ -27,7 +27,7 @@ const move: Command = { verb: "move_by", id: "e1", direction: "right", mm: 100 }
 let base: FakeDb;
 let planId: string;
 const db = (): Db => base.as(ana.userId) as unknown as Db;
-const plan = async (): Promise<PlanSnapshot> => (await loadPlan(db(), planId))!;
+const plan = async (): Promise<PlanSnapshot> => (await loadPlan(db(), planId, ana.orgId))!;
 const seen = async (): Promise<string> => {
   const now = await plan();
   return viewOf(now.current?.id ?? null, now.pendingId);

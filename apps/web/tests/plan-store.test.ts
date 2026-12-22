@@ -7,6 +7,7 @@ import {
   createPlan,
   type Db,
   decide,
+  learnedNotes,
   loadPlan,
   PlanError,
   type PlanSnapshot,
@@ -89,7 +90,7 @@ beforeEach(async () => {
 });
 
 const as = (who: Member): Db => base.as(who.userId) as unknown as Db;
-const plan = async (): Promise<PlanSnapshot> => (await loadPlan(as(ana), planId))!;
+const plan = async (): Promise<PlanSnapshot> => (await loadPlan(as(ana), planId, ana.orgId))!;
 const seenNow = async (): Promise<string> => {
   const now = await plan();
   return viewOf(now.current?.id ?? null, now.pendingId);
@@ -477,6 +478,21 @@ describe("aceptar, deshacer y exportar", () => {
   });
 });
 
+describe("otra organización", () => {
+  it("un plano que se puede mirar en otra no se abre, no se cambia ni se aprende de él", async () => {
+    await say("un muro");
+    const seen = await seenNow();
+    const other: Member = { ...ana, orgId: "99999999-9999-4999-8999-999999999999" };
+    expect(await loadPlan(as(ana), planId, other.orgId)).toBeNull();
+    expect(await codeOf(decide(as(ana), other, planId, "aceptar", seen))).toBe("NOT_FOUND");
+    base.tables.learned_note.push(
+      { id: "a", org_id: ana.orgId, text: "mío", created_at: "1" },
+      { id: "b", org_id: other.orgId, text: "ajeno", created_at: "2" },
+    );
+    expect(await learnedNotes(as(ana), ana.orgId)).toEqual(["mío"]);
+  });
+});
+
 describe("historia", () => {
   const story = async () =>
     (await plan()).messages.map((message) => [message.said, message.reply?.outcome]);
@@ -728,7 +744,7 @@ describe("un plano que la app no entiende", () => {
     base.tables.revision[0]!.doc = { version: 99, walls: {} };
     const before = structuredClone(base.tables);
     const tries = [
-      loadPlan(as(ana), planId),
+      loadPlan(as(ana), planId, ana.orgId),
       sendMessage(as(ana), ana, planId, { said: "otro", photo: null, seen }),
       decide(as(ana), ana, planId, "aceptar", seen),
       decide(as(ana), ana, planId, "deshacer", seen),

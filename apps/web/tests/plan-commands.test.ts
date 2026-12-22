@@ -46,7 +46,7 @@ beforeEach(async () => {
   });
 });
 
-const plan = async (): Promise<PlanSnapshot> => (await loadPlan(as(ana), planId))!;
+const plan = async (): Promise<PlanSnapshot> => (await loadPlan(as(ana), planId, ana.orgId))!;
 const seenNow = async (): Promise<string> => {
   const now = await plan();
   return viewOf(now.current?.id ?? null, now.pendingId);

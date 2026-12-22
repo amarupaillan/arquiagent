@@ -21,7 +21,7 @@ export async function POST(
     const id = planIdOrThrow((await context.params).id);
     const body = Body.safeParse(await request.json().catch(() => null));
     if (!body.success) return jsonError(400, "INVALID", "No entendí qué estaba mal.");
-    const plan = await loadPlan(db, id);
+    const plan = await loadPlan(db, id, member.orgId);
     if (!plan) return jsonError(404, "NOT_FOUND", "Ese plano no existe.");
     await learnWrong(member.orgId, plan, body.data.proposal, body.data.wrong);
     return Response.json({ ok: true });

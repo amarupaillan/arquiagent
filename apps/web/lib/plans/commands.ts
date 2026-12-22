@@ -56,7 +56,7 @@ export function proposeCommand(
   input: NewCommand,
   resolve: Resolver = resolveCommand,
 ): Promise<Proposed> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     if (!stillCurrent(input.seen, plan)) throw changedMeanwhile();
     if (!plan.current) throw new PlanError(409, "EMPTY", "Todavía no hay un plano.");
     const started = Date.now();

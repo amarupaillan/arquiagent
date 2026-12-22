@@ -35,7 +35,7 @@ export async function POST(
 }
 
 async function answer(id: string, order: OrderBody, db: Db, member: Member): Promise<Response> {
-  const plan = await loadPlan(db, id);
+  const plan = await loadPlan(db, id, member.orgId);
   if (!plan) return jsonError(404, "NOT_FOUND", "Ese plano no existe.");
   if (!stillCurrent(order.seen, plan)) {
     return jsonError(409, "STALE", "El plano cambió en otra pantalla. Mire la última versión.");
@@ -63,7 +63,7 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
         apply: planApplier,
         ai: commandAi({ orgId: member.orgId, projectId: id }),
         corrections: corrections(),
-        lessons: () => learnedNotes(db),
+        lessons: () => learnedNotes(db, member.orgId),
       },
     );
     if (!result.ok) {
