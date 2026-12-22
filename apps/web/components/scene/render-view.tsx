@@ -2,7 +2,6 @@
 
 import type { PlanDoc, View } from "@arquiagent/plan-contract";
 import type { SceneDoc } from "@arquiagent/scene-core";
-import type { Models } from "@arquiagent/scene-view";
 import type { Photo } from "@arquiagent/scene-view/photo";
 import type { Shot, Studio } from "@arquiagent/scene-view/studio";
 import Image from "next/image";
@@ -11,6 +10,7 @@ import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useSt
 import type { SavedPhoto } from "../../lib/photos/types";
 import { Button } from "../ui/button";
 import { listPhotos, photoUrl, sendPhoto } from "./photos";
+import type { Library } from "./use-models";
 
 /** La luz del día y las texturas. Fuentes y licencias en public/estudio/LICENCIAS.md. */
 const FILES = "/estudio";
@@ -25,8 +25,8 @@ interface Props {
   /** Lo que se ve: con una propuesta por aceptar, el plano como quedaría. */
   plan: PlanDoc;
   scene: SceneDoc;
-  /** Los 3D de la librería, por producto. null: todavía no se sabe cuáles hay. */
-  models: Models | null;
+  /** Los 3D de los productos de la librería. */
+  library: Library;
   /** Versión guardada del plano. null: no hay, o falta aceptar un cambio. */
   revision: string | null;
   /** Pidieron una foto desde la conversación. */
@@ -66,7 +66,8 @@ const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(don
 
 /** El proyecto como va a quedar: se camina por dentro y se le sacan fotos. */
 export function RenderView(props: Props) {
-  const { planId, plan, scene, models, revision, photoAsked, ref } = props;
+  const { planId, plan, scene, library, revision, photoAsked, ref } = props;
+  const { models } = library;
   const frame = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [studio, setStudio] = useState<Studio | null>(null);
@@ -215,7 +216,12 @@ export function RenderView(props: Props) {
     }
     const { image, width, height, samples } = photo;
     const url = URL.createObjectURL(image);
-    const made = { kind: "made", url, quick: samples === 0, plain: !whole } as const;
+    const made = {
+      kind: "made",
+      url,
+      quick: samples === 0,
+      plain: !whole || library.failed,
+    } as const;
     setTaking({ ...made, saving: true, saved: null, problem: null });
     const facts = { revision, width, height, samples, camera };
     const reply = await sendPhoto(planId, image, scene, facts);

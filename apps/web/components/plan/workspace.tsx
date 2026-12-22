@@ -285,6 +285,8 @@ export function Workspace(props: WorkspaceProps) {
 
   const letGo = useCallback((): void => {
     setPicked([]);
+    // Una pregunta puede seguir a la vista, pero ya no se habla de esa pieza.
+    setDoubt((now) => now && { ...now, ids: [] });
     setTouched(null);
     setTool(null);
     setDim(null);

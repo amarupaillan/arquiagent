@@ -339,6 +339,30 @@ describe("la pieza elegida es de lo que se habla", () => {
     expect(calls.at(-1)).toMatchObject({ path: "orden", body: { selected: [] } });
   });
 
+  it("al cerrar su tarjeta con una pregunta abierta, tampoco", async () => {
+    const doubtful = { kind: "question", text: "¿Cuánto la corro?", options: [] };
+    const calls = server({ ...quiet, orden: () => doubtful });
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() => seen.talk!.onText("córrela un poco"));
+    await does(() => seen.cards!.onClose());
+    await does(() => seen.talk!.onText("bórrala"));
+    expect(calls.at(-1)).toMatchObject({ path: "orden", body: { selected: [] } });
+  });
+
+  it("al soltar otra pieza no se vuelve a hablar de la de la pregunta", async () => {
+    const doubtful = { kind: "question", text: "¿Cuánto la corro?", options: [] };
+    const calls = server({ ...quiet, orden: () => doubtful });
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() => seen.talk!.onText("córrela un poco"));
+    const [other] = Object.keys(doc.equipment);
+    await does(() => seen.canvas!.onPick(other!));
+    await does(() => seen.chat!.onForget(other!));
+    await does(() => seen.talk!.onText("bórrala"));
+    expect(calls.at(-1)).toMatchObject({ path: "orden", body: { selected: [] } });
+  });
+
   it("al tocar un lugar vacío con una pregunta abierta, tampoco", async () => {
     const doubtful = { kind: "question", text: "¿Cuánto la corro?", options: [] };
     const calls = server({ ...quiet, orden: () => doubtful });

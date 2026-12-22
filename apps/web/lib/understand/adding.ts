@@ -31,9 +31,13 @@ const SIDES = {
   fondo: ["up", "del fondo"],
   abajo: ["down", "de abajo"],
 } as const;
-/** Con esto dijo cuál de dos iguales. */
-const WHICH =
-  /\b(?:derech|izquierd|arriba|abajo|fondo|primer|segund|ultim|grande|chic|principal|otr[oa])/;
+/** Va pegado al nombre: "la cocina de la derecha", "el otro baño". */
+const WHICH_BEFORE = /^(?:otr[oa]|primer[oa]?|segund[oa]|ultim[oa])$/;
+const WHICH_AFTER = /^(?:derech|izquierd|arriba|abajo|fondo|grande|chic|principal|segund)/;
+const JOINT = new Set(["de", "del", "la", "el", "mas"]);
+/** "Al lado del lavaplatos": lo que viene después es la pieza. */
+const BY_NAME =
+  /\b(?:lado|ladito|junto|derecha|izquierda|sobre|encima|debajo|frente|cerca|pegad[oa]|despues|antes)(?: de| del| al?)?(?: la| el| las| los)? ([a-zñ]+)/g;
 /** Lavaplatos, lavamanos, lavavasos: uno o varios se dicen igual. */
 const SAME_IN_PLURAL = /^lava/;
 const NUMBERS: Readonly<Record<string, number>> = {
@@ -82,17 +86,16 @@ export function checkAdds(adds: readonly ModelAdd[], input: InterpretInput): Add
       const read = quantities
         .map((quantity) => readingsMm(quantity))
         .filter((readings) => readings.includes(mm))
-        .map((readings) => {
-          const common = readings.filter((one) => !usual || (one >= usual.min && one <= usual.max));
-          return common.length > 0 ? common : readings;
-        });
+        // Las que tiene normalmente un equipo. Ninguna: es rara, pero es la que dijo.
+        .map((readings) =>
+          readings.filter((one) => !usual || (one >= usual.min && one <= usual.max)),
+        );
       if (read.length === 0) {
         problems.push(`No dijo una medida de ${mm} mm: pon solo las que dijo.`);
-      } else if (!read.some(([first, ...more]) => first === mm && more.length === 0)) {
+      } else if (!read.some((usual) => usual.length === 0 || only(usual, mm))) {
         const [first = []] = read;
-        problems.push(
-          `Esa medida puede ser ${first.join(" o ")} mm: deja add vacío y pregúntale cuál.`,
-        );
+        const other = first.includes(mm) ? first.join(" o ") : [...first, mm].join(" o ");
+        problems.push(`Esa medida puede ser ${other} mm: deja add vacío y pregúntale cuál.`);
       }
     }
     const room = add.space_id === undefined ? undefined : input.doc.spaces[add.space_id];
@@ -106,9 +109,9 @@ export function checkAdds(adds: readonly ModelAdd[], input: InterpretInput): Add
   if (pieces.some(({ place }) => place.kind === "here") && !input.hit) {
     problems.push('Usaste "here", pero no hay ningún lugar marcado: usa unsaid.');
   }
-  problems.push(...wrongCount(adds, heard, Boolean(input.asked)));
+  problems.push(...wrongCount(adds, input));
   for (const { place, space_id } of adds) {
-    problems.push(...wrongPlace(place, all, text, adds, input));
+    problems.push(...wrongPlace(place, text, input));
     if (place.kind === "wall" && space_id !== undefined) {
       const walls = wallsOf(input.doc, space_id, input.view).map(({ id }) => id);
       if (walls.length > 0 && !walls.includes(place.wall_id)) {
@@ -129,6 +132,8 @@ export function checkAdds(adds: readonly ModelAdd[], input: InterpretInput): Add
     : { ok: true, pieces };
 }
 
+const only = (readings: readonly number[], mm: number): boolean =>
+  readings.length === 1 && readings[0] === mm;
 const no = (problem: string): Adding => ({ ok: false, problems: [problem] });
 
 /** Un lugar que no dijo se pregunta: así no queda donde se le ocurrió a la IA. */
@@ -152,31 +157,39 @@ function placeOf(place: ModelAdd["place"], text: string, input: InterpretInput):
 const chose = ({ selected }: InterpretInput, id: string): boolean =>
   selected.some((item) => item.id === id);
 
+/** Junto al nombre dijo cuál de los que se llaman así. */
+function saysWhich(name: string, text: string): boolean {
+  const heard = words(text).split(" ");
+  const parts = name.split(" ");
+  return heard.some((word, at) => {
+    if (!word.startsWith((parts[0] ?? "").slice(0, STEM)) || word.length < 3) return false;
+    let next = at + 1;
+    while (JOINT.has(heard[next] ?? "") || parts.slice(1).includes(heard[next] ?? "")) next += 1;
+    return WHICH_BEFORE.test(heard[at - 1] ?? "") || WHICH_AFTER.test(heard[next] ?? "");
+  });
+}
+
 /** Otro recinto se llama igual y no dijo ni tiene elegido cuál. */
 function twinRoom(id: string, text: string, input: InterpretInput): boolean {
   const { doc, view } = input;
-  if (chose(input, id) || standingIn(doc, view)?.space === id || WHICH.test(text)) return false;
+  if (chose(input, id) || standingIn(doc, view)?.space === id) return false;
   const name = words(doc.spaces[id]?.name ?? "");
+  if (saysWhich(name, text)) return false;
   return Object.values(doc.spaces).some((other) => other.id !== id && words(other.name) === name);
 }
 
 function twinPiece(id: string, text: string, input: InterpretInput): boolean {
   const { doc } = input;
-  if (chose(input, id) || WHICH.test(text)) return false;
+  if (chose(input, id)) return false;
   const name = words(doc.equipment[id]?.label ?? "");
+  if (saysWhich(name, text)) return false;
   return Object.values(doc.equipment).some(
     (other) => other.id !== id && words(other.label) === name,
   );
 }
 
 /** El muro o la pieza que eligió el modelo no es lo que nombró la frase. */
-function wrongPlace(
-  place: ModelAdd["place"],
-  all: string,
-  text: string,
-  adds: readonly ModelAdd[],
-  input: InterpretInput,
-): string[] {
+function wrongPlace(place: ModelAdd["place"], text: string, input: InterpretInput): string[] {
   const { doc, view } = input;
   if (place.kind === "wall") {
     const wall = piecesOf(doc).find(({ id }) => id === place.wall_id);
@@ -190,38 +203,52 @@ function wrongPlace(
   }
   if (place.kind !== "beside" && place.kind !== "over") return [];
   if (chose(input, place.id)) return [];
-  // Lo que se agrega también puede estar ya en el plano: ese nombre no dice al lado de qué.
-  const fresh = adds.map(({ what }) => what).join(" ");
   const equipment = piecesOf(doc).filter(({ type }) => type === "equipment");
-  const named = mentioned(equipment, all).filter((piece) => mentioned([piece], fresh).length === 0);
+  const named = [...text.matchAll(BY_NAME)].flatMap(([, name = ""]) => mentioned(equipment, name));
   if (named.length === 0 || named.some(({ id }) => id === place.id)) return [];
   return [`No nombró "${place.id}", sino ${named.map(({ id }) => `"${id}"`).join(" o ")}.`];
 }
 
-/** "Un mesón" es uno; "dos freidoras", dos; "unas sillas" no dice cuántas. */
-function wrongCount(
-  adds: readonly ModelAdd[],
-  heard: readonly string[],
-  answering: boolean,
-): string[] {
-  const groups = new Map<string, number>();
-  for (const { what } of adds) groups.set(words(what), (groups.get(words(what)) ?? 0) + 1);
-  return [...groups].flatMap(([what, count]) => {
-    const stem = what.split(" ")[0]?.slice(0, STEM) ?? "";
+/**
+ * "Un mesón" es uno; "dos freidoras", dos; "unas sillas" no dice cuántas. Las que parten igual, como un
+ * horno combi y uno pizzero, se cuentan juntas.
+ */
+function wrongCount(adds: readonly ModelAdd[], input: InterpretInput): string[] {
+  const heard = words([input.asked, input.said].filter(Boolean).join(" . ")).split(" ");
+  const stemOf = (word: string | undefined): string => (word ?? "").slice(0, STEM);
+  const groups = new Map<string, ModelAdd[]>();
+  for (const add of adds) {
+    const stem = stemOf(words(add.what).split(" ")[0]);
+    if (stem !== "") groups.set(stem, [...(groups.get(stem) ?? []), add]);
+  }
+  /** "Y otra al lado del horno": no repite el nombre. */
+  const another = heard.some(
+    (word, at) =>
+      /^otr[oa]s?$/.test(word) && heard[at - 1] === "y" && !groups.has(stemOf(heard[at + 1])),
+  );
+  if (another && adds.length === 1) return ["Pidió otra más: van todas en add."];
+  // Contestó "dos" a cuántas quería.
+  const answers = input.asked
+    ? words(input.said)
+        .split(" ")
+        .flatMap((word) => NUMBERS[word] ?? [])
+    : [];
+  return [...groups].flatMap(([stem, { length: count, 0: first }]) => {
     const numbers: number[] = [];
     let many = false;
     heard.forEach((word, at) => {
-      if (stem === "" || !word.startsWith(stem)) return;
+      if (!word.startsWith(stem)) return;
       const [far = "", near = ""] = [heard[at - 2] ?? "", heard[at - 1] ?? ""];
       const number = NUMBERS[near] ?? (near === "de" ? NUMBERS[far] : undefined);
       if (number !== undefined) numbers.push(number);
       else if (word.endsWith("s") && !SAME_IN_PLURAL.test(word)) many = true;
     });
     const said = numbers.reduce((sum, number) => sum + number, 0);
+    if (count === said || answers.includes(count) || (another && count > said)) return [];
     // La pregunta que contesta puede repetir "una freidora": sigue siendo la misma.
-    if (count === said || (answering && count === Math.max(...numbers))) return [];
-    if (said > 0) return [`Pidió ${said} "${what}", no ${count}.`];
+    if (input.asked && numbers.includes(count)) return [];
+    if (said > 0) return [`Pidió ${said} "${first?.what}", no ${count}.`];
     if (count === 1 && !many) return [];
-    return [`No dijo cuántas "${what}" quiere: deja add vacío y pregúntale.`];
+    return [`No dijo cuántas "${first?.what}" quiere: deja add vacío y pregúntale.`];
   });
 }

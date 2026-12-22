@@ -50,7 +50,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   const [done, setDone] = useState<Step[]>([]);
   /** Lo que se toca es lo que se ve: con una propuesta, también lo azul. */
   const shown = proposal ?? plan;
-  const models = useModels(plan, proposal);
+  const library = useModels(plan, proposal);
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
   // El render no muestra lo que se tocó antes en la maqueta.
@@ -138,7 +138,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           planId={planId}
           plan={shown}
           scene={scene}
-          models={models}
+          library={library}
           revision={proposal === null ? place.revision : null}
           photoAsked={place.photoAsked}
           onPhotoAnswer={place.onPhotoAnswer}
@@ -149,7 +149,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             ref={model}
             plan={plan}
             scene={scene}
-            models={models}
+            models={library.models}
             selectedId={selected ?? (surface ? hit.entity_id : null)}
             proposal={proposal}
             mover={place.mover}

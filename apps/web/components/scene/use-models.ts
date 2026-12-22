@@ -5,6 +5,16 @@ import { useEffect, useState } from "react";
 import type { Product } from "../../lib/library/types";
 
 const NONE: Models = new Map();
+
+export interface Library {
+  /** null: todavía no se sabe cuáles hay. */
+  models: Models | null;
+  /** No contestó: puede haber archivos que no se van a ver. */
+  failed: boolean;
+}
+const EMPTY: Library = { models: NONE, failed: false };
+const FAILED: Library = { models: NONE, failed: true };
+const ASKING: Library = { models: null, failed: false };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Lo que acepta `GET /libreria?ids=`. */
 const MOST = 100;
@@ -36,11 +46,11 @@ export const modelsOf = (products: readonly Product[]): Models =>
   );
 
 /**
- * Los 3D de lo que está en el plano. null: todavía no se sabe cuáles hay. Si la librería no contesta no se avisa: las piezas se ven igual,
+ * Los 3D de lo que está en el plano. Si la librería no contesta no se avisa: las piezas se ven igual,
  * con la forma dibujada y sus medidas.
  */
-export function useModels(plan: PlanDoc, proposal: PlanDoc | null): Models | null {
-  const [found, setFound] = useState({ ids: "", models: NONE });
+export function useModels(plan: PlanDoc, proposal: PlanDoc | null): Library {
+  const [found, setFound] = useState<Library & { ids: string }>({ ids: "", ...EMPTY });
   const ids = productsIn([plan, proposal]).join(",");
   useEffect(() => {
     if (ids === "") return;
@@ -49,14 +59,14 @@ export function useModels(plan: PlanDoc, proposal: PlanDoc | null): Models | nul
     const wait = setTimeout(() => stop.abort(), WAIT_MS);
     fetch(`/api/libreria?ids=${ids}`, { signal: stop.signal })
       .then(async (reply) => {
-        if (!reply.ok) return NONE;
+        if (!reply.ok) return FAILED;
         const { products } = (await reply.json()) as { products: Product[] };
-        return modelsOf(products);
+        return { models: modelsOf(products), failed: false };
       })
-      .catch(() => NONE)
-      .then((models) => {
+      .catch(() => FAILED)
+      .then((library) => {
         clearTimeout(wait);
-        if (!gone) setFound({ ids, models });
+        if (!gone) setFound({ ids, ...library });
       });
     return () => {
       gone = true;
@@ -64,6 +74,6 @@ export function useModels(plan: PlanDoc, proposal: PlanDoc | null): Models | nul
       stop.abort();
     };
   }, [ids]);
-  if (ids === "") return NONE;
-  return found.ids === ids ? found.models : null;
+  if (ids === "") return EMPTY;
+  return found.ids === ids ? found : ASKING;
 }
