@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { readPlan } from "@arquiagent/plan-contract";
-import { type Doc, emptyDoc } from "@arquiagent/plan-core";
+import { type Doc, docsEqual, emptyDoc } from "@arquiagent/plan-core";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Member } from "../auth/session";
@@ -27,6 +27,7 @@ import {
   type PlanVersion,
   type ProposalRow,
   type RevisionLink,
+  startsBlank,
   stillCurrent,
   toMessages,
   toVersions,
@@ -131,7 +132,7 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
     doc: proposed ?? base,
     pendingId,
     changed: proposed ? changedIds(base, proposed) : [],
-    canUndo: pendingId !== null || undoTarget(revisions.data ?? []) !== null,
+    canUndo: pendingId !== null || (await previousDrawn(db, revisions.data ?? [])) !== null,
     messages: toMessages(intentRows, proposalRows, revisions.data ?? [], pendingId),
     intents: intentRows,
     proposals: proposalRows,
@@ -285,13 +286,25 @@ export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot):
   return revisionId;
 }
 
+/**
+ * Versión a la que vuelve "Deshacer". La hoja en blanco con que parte todo plano no cuenta: con un
+ * toque de más se perdería de vista el plano entero. Desde el historial sí se puede volver a ella.
+ */
+async function previousDrawn(db: Db, revisions: readonly RevisionLink[]): Promise<string | null> {
+  const target = undoTarget(revisions);
+  if (target === null || !startsBlank(revisions, target)) return target;
+  const { data, error } = await db.from("revision").select("doc").eq("id", target).maybeSingle();
+  if (error || !data) throw unavailable();
+  return docsEqual(docOrEmpty(data.doc), emptyDoc()) ? null : target;
+}
+
 /** Deshace lo último: descarta la propuesta, o vuelve a la versión anterior creando otra. */
 async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
   if (plan.pendingId !== null) {
     await discard(db, member, plan.pendingId);
     return learnUndone(member.orgId, pendingOf(plan) ?? undefined);
   }
-  const target = undoTarget(plan.revisions);
+  const target = await previousDrawn(db, plan.revisions);
   if (target === null || !plan.current) {
     throw new PlanError(409, "NOTHING_TO_UNDO", "No hay nada más que deshacer.");
   }

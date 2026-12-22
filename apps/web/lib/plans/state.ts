@@ -187,6 +187,19 @@ export function undoTarget(revisions: readonly RevisionLink[]): string | null {
   return trail.at(-2) ?? null;
 }
 
+/** true: es la primera versión, o una copia suya. Solo esas pueden estar en blanco. */
+export function startsBlank(revisions: readonly RevisionLink[], id: string): boolean {
+  const byId = new Map(revisions.map((revision) => [revision.id, revision]));
+  const seen = new Set<string>();
+  let cursor = byId.get(id);
+  while (cursor && !seen.has(cursor.id)) {
+    if (cursor.seq === 1) return true;
+    seen.add(cursor.id);
+    cursor = byId.get(copiedFrom(cursor) ?? "");
+  }
+  return false;
+}
+
 /** Versiones de las que está hecho el plano vigente. Lo que se deshizo queda fuera. */
 function standing(revisions: readonly RevisionLink[]): Set<string> {
   const byId = new Map(revisions.map((revision) => [revision.id, revision]));
