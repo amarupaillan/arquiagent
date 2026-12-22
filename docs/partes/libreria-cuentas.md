@@ -30,7 +30,7 @@ Cada portal queda en `sin revisar`, `permitido` o `prohibido`. Solo se entra a l
 
 ## Reglas
 
-1. **La clave** se ingresa en "Cuentas de proveedores", se cifra en el servidor (AES-256-GCM, atada a su organización y sitio) y no se vuelve a mostrar. La llave del cifrado está en el gestor de secretos del servidor, no en la base: una copia de la base no alcanza para leerla.
+1. **La clave** se ingresa en "Cuentas de proveedores", se cifra en el servidor (AES-256-GCM, atada a su organización, sitio y número de cuenta) y no se vuelve a mostrar. La llave del cifrado está en el gestor de secretos del servidor, no en la base: una copia de la base no alcanza para leerla.
 2. **La base** entrega a la pantalla solo sitio, estado y último uso. El texto cifrado lo lee únicamente el servidor. Ni la clave ni las cookies van a registros, errores o capturas.
 3. **La clave se escribe solo en la dirección exacta de ingreso** de la receta, por HTTPS. Si la página redirige a otro sitio, se detiene.
 4. **Un solo intento.** Clave rechazada: se detiene y avisa, para no bloquear la cuenta. Con captcha también se detiene; no se esquiva.
@@ -51,13 +51,26 @@ En `suppliers` de cada búsqueda, `state` sigue diciendo cómo le fue (`ok`, `no
 
 Arquitecto y administrador conectan y desconectan. Quien solo mira no ve la pantalla. Queda registro de quién conectó, cambió o usó cada cuenta.
 
+## Base
+
+Acordado con la conversación de la base el 2026-12-22.
+
+- **`supplier_account`:** sitio, estado y último uso. `unique (org_id, site)`. Nadie cambia `site` ni `org_id`: la clave terminaría escrita en otro portal.
+- **`supplier_account_secret`:** texto cifrado, nonce y versión de la llave, una fila por cuenta, con `on delete cascade`. RLS activo, sin políticas y sin permisos para `anon`, `authenticated` ni `agent_role`. Desconectar borra la fila.
+- **`supplier_account_log`:** organización y sitio como texto, sin `cascade` desde la cuenta, así desconectar no borra la historia. La app solo agrega. La persona queda con `on delete set null`; si se usa un trigger para impedir cambios, tiene que dejar pasar ese. Nunca guarda el usuario del portal ni el error tal como vino.
+- **Quién escribe qué:** la cuenta se crea con la sesión de la persona, y la base revisa el rol y pone autor y fecha. El servidor lee esa cuenta con la misma sesión antes de tocar el secreto: la de otra organización responde 404.
+- **`service_role`:** solo para el secreto, el estado y el registro, en un único módulo. Es una excepción a D51 y va escrita en la decisión nueva (D58).
+- **Estado:** `connected`, `rejected` y `needs_code` los escribe el servidor. La persona solo marca si los términos lo permiten, y la base exige fecha y enlace.
+- **Un intento y una sesión por cuenta:** se deciden en la base, con un `update … where status = …` que gana uno solo. En memoria se perdería al reiniciar.
+
 ## Pasos
 
-1. **Subir a mano:** la persona baja la ficha o el 3D del portal y lo suelta en el producto. Sirve para cualquier portal, sin guardar claves, y queda de respaldo donde se prohíba entrar. Ficha: PDF, hasta 20 MB. 3D: GLB, DWG, DXF, RFA, STEP, SKP, FBX o ZIP, hasta 50 MB. El tipo se reconoce por el contenido. Solo el GLB se ve en la maqueta; las medidas del producto no cambian al subir un archivo.
-2. **Cuentas:** migración nueva `supplier_account` (`20261222150000` o posterior, sin aplicar), cifrado, rutas y registro de uso. Pruebas: otra organización y quien solo mira no llegan; la clave no aparece en respuestas ni registros; la llave equivocada no descifra.
-   - `lock_timeout` de 5 s, `enable row level security` y `revoke all` explícitos. `grant select` por columnas, sin la del texto cifrado, y nada para `agent_role`.
+1. **Subir a mano:** la persona baja la ficha o el 3D del portal y lo suelta en el producto. Sirve para cualquier portal, sin guardar claves ni cambiar la base, y queda de respaldo donde se prohíba entrar. Ficha: PDF, hasta 20 MB. 3D: GLB, DWG, DXF, RFA, STEP, SKP, FBX o ZIP, hasta 50 MB. El tipo se reconoce por el contenido. Solo el GLB se ve en la maqueta; las medidas del producto no cambian al subir un archivo.
+2. **Cuentas:** migración nueva (`20261222150000` o posterior, sin aplicar; ver "Base"), cifrado, rutas y registro de uso. Pruebas: otra organización y quien solo mira no llegan; la clave no aparece en respuestas ni registros; la llave equivocada no descifra.
+   - `lock_timeout` de 5 s, `enable row level security` y `revoke all` explícitos. Nada para `agent_role`.
    - Quién conectó y cuándo lo pone la base. La referencia a `auth.users` no traba el borrado de una cuenta.
    - Una prueba por cada "no puede": otra organización, quien solo mira, sin sesión y agente.
+   - Además: el secreto copiado a otra cuenta no descifra; dos pedidos a la vez, entra uno; desconectar deja cero secretos y conserva el registro; arquitecto y administrador tampoco leen el secreto.
 3. **Rational**, con su receta, probada contra un portal de mentira en las pruebas y después contra el real con la cuenta de la empresa.
 4. **Las demás**, una por una, cuando se confirme que hace falta.
 
