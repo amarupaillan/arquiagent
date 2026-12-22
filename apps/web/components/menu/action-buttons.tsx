@@ -27,10 +27,13 @@ function useAction(action: PlanAction) {
 export function ActionButton({
   action,
   label,
+  primary = false,
   children,
 }: {
   action: PlanAction;
   label: string;
+  /** Lo principal de la página, en su tamaño grande. */
+  primary?: boolean;
   children: ReactNode;
 }) {
   const { problem, busy, run } = useAction(action);
@@ -38,11 +41,12 @@ export function ActionButton({
     <div className="space-y-2">
       <Button
         type="button"
-        variant="outline"
+        variant={primary ? "default" : "outline"}
+        size={primary ? "lg" : "default"}
         aria-label={label}
         disabled={busy}
         onClick={run}
-        className="min-h-11 w-full px-3 text-sm"
+        className={primary ? "w-full" : "min-h-11 w-full px-3 text-sm"}
       >
         {children}
       </Button>

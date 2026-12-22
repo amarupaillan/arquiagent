@@ -22,7 +22,8 @@ export async function shareFile(file: File, sharer: Sharer): Promise<ShareResult
     return "shared";
   } catch (error) {
     const name = error instanceof Error ? error.name : "";
-    if (name === "AbortError") return "cancelled";
+    // InvalidStateError: el menú de compartir ya está abierto.
+    if (name === "AbortError" || name === "InvalidStateError") return "cancelled";
     if (name === "NotAllowedError") return "tap-again";
     return "unsupported";
   }

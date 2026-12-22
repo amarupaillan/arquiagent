@@ -12,7 +12,7 @@ El menú nombraba cinco secciones como "Próximamente", sin enlace, porque sus p
 - P-2 Un plano en la papelera no se abre, no se cambia y no se exporta, tampoco con su dirección: se dice dónde está.
 - P-3 Mientras la IA lee un plano no se puede mandar a la papelera: se pide esperar.
 - P-4 "Borrar para siempre" pide confirmación, solo actúa sobre algo que está en la papelera y solo si no tiene versiones ni fondo guardado. La base rechaza borrar versiones (R-3): a los demás se les explica por qué se quedan.
-- P-5 Entregas muestra la última versión guardada de cada plano, nunca una propuesta sin aceptar, y avisa cuando hay una. Las versiones anteriores también se bajan.
+- P-5 Entregas muestra la última versión guardada de cada plano (hasta 60, los creados más recientemente, igual que "Mis planos"), nunca una propuesta sin aceptar, y avisa cuando hay una. Las versiones anteriores también se bajan.
 - P-6 Compartir usa el menú del iPad. Si el navegador no puede, se dice y queda bajar el archivo.
 - P-7 El menú enlaza todas las secciones. "Renders" se ofrece solo a quien puede dibujar.
 

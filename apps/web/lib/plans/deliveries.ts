@@ -1,8 +1,9 @@
 import "server-only";
 
-import type { Doc } from "@arquiagent/plan-core";
+import { type Doc, docsEqual, emptyDoc } from "@arquiagent/plan-core";
 
 import { hasPlan } from "../sketch/prompt";
+import { readDoc } from "./doc";
 import { byLastChange } from "./home";
 import type { ListedPlan } from "./list";
 import { type RevisionLink, startsBlank } from "./state";
@@ -31,25 +32,54 @@ export interface DeliveriesView {
   waiting: ListedPlan[];
 }
 
-/** Cuántas versiones anteriores se ofrecen. Las demás siguen guardadas. */
-const EARLIER_MAX = 12;
+export interface SavedVersions {
+  /** Versiones de cada plano, de la más nueva a la más antigua. */
+  byPlan: ReadonlyMap<string, SavedVersion[]>;
+  /** Planos cuya primera versión es la hoja en blanco. Uno que llegó de Levanta parte ya dibujado. */
+  startedBlank: ReadonlySet<string>;
+}
 
-/** De cada plano, sus versiones guardadas. Sin los dibujos: aquí solo hacen falta el número y la fecha. */
-export async function savedVersions(db: Db): Promise<Map<string, SavedVersion[]>> {
-  const { data, error } = await db
-    .from("project")
-    .select("id, revision(id, seq, parent_id, based_on, created_at)")
-    .is("trashed_at", null)
-    .eq("revision.kind", "plan")
-    .order("seq", { referencedTable: "revision", ascending: false })
-    .overrideTypes<Array<{ id: string; revision: SavedVersion[] }>, { merge: false }>();
-  if (error) throw new PlanError(503, "DB_UNAVAILABLE", "No pude cargar las entregas.");
-  return new Map(data.map((row) => [row.id, row.revision]));
+/** De cada plano, sus versiones guardadas. Solo se lee el dibujo de la primera, para saber si está en blanco. */
+export async function savedVersions(db: Db, planIds: readonly string[]): Promise<SavedVersions> {
+  if (planIds.length === 0) return { byPlan: new Map(), startedBlank: new Set() };
+  const [all, first] = await Promise.all([
+    db
+      .from("project")
+      .select("id, revision(id, seq, parent_id, based_on, created_at)")
+      .in("id", planIds)
+      .eq("revision.kind", "plan")
+      .order("seq", { referencedTable: "revision", ascending: false })
+      .overrideTypes<Array<{ id: string; revision: SavedVersion[] }>, { merge: false }>(),
+    db
+      .from("revision")
+      .select("project_id, doc")
+      .in("project_id", planIds)
+      .eq("kind", "plan")
+      .eq("seq", 1),
+  ]);
+  if (all.error || first.error) {
+    throw new PlanError(503, "DB_UNAVAILABLE", "No pude cargar las entregas.");
+  }
+  return {
+    byPlan: new Map(all.data.map((row) => [row.id, row.revision])),
+    startedBlank: new Set(
+      first.data.filter((row) => isBlank(row.doc)).map((row) => row.project_id),
+    ),
+  };
+}
+
+/** Uno que no se entiende no está en blanco: al bajarlo, la app explica qué le pasa. */
+function isBlank(raw: unknown): boolean {
+  try {
+    return docsEqual(readDoc(raw), emptyDoc());
+  } catch {
+    return false;
+  }
 }
 
 export function deliveriesOf(
   plans: readonly ListedPlan[],
-  versions: ReadonlyMap<string, SavedVersion[]>,
+  { byPlan, startedBlank }: SavedVersions,
 ): DeliveriesView {
   const view: DeliveriesView = { ready: [], waiting: [] };
   for (const plan of byLastChange(plans)) {
@@ -58,14 +88,14 @@ export function deliveriesOf(
       view.waiting.push(plan);
       continue;
     }
-    const all = versions.get(plan.id) ?? [];
+    const all = byPlan.get(plan.id) ?? [];
+    const blank = (id: string) => startedBlank.has(plan.id) && startsBlank(all, id);
     view.ready.push({
       plan,
       doc: saved.doc,
       latest: { id: saved.id, seq: plan.version, at: saved.at },
       earlier: all
-        .filter((row) => row.seq < plan.version && !startsBlank(all, row.id))
-        .slice(0, EARLIER_MAX)
+        .filter((row) => row.seq < plan.version && !blank(row.id))
         .map((row) => ({ id: row.id, seq: row.seq, at: row.created_at })),
     });
   }

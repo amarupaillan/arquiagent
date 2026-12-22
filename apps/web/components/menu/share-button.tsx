@@ -5,10 +5,12 @@ import { useRef, useState } from "react";
 import { Button } from "../ui/button";
 import { fileNameOf, shareFile } from "./share-file";
 
+const TEXTS = { idle: "Compartir", busy: "Preparando…", ready: "Listo: enviar" } as const;
+
 /** Hace el archivo y lo pasa al menú de compartir del iPad: correo, WhatsApp, AirDrop. */
 export function ShareButton({ href, label, type }: { href: string; label: string; type: string }) {
   const ready = useRef<File | null>(null);
-  const [state, setState] = useState<"idle" | "busy" | "ready">("idle");
+  const [state, setState] = useState<keyof typeof TEXTS>("idle");
   const [problem, setProblem] = useState<string | null>(null);
 
   const share = async () => {
@@ -24,8 +26,10 @@ export function ShareButton({ href, label, type }: { href: string; label: string
         const name = fileNameOf(response.headers.get("Content-Disposition"), "plano");
         ready.current = new File([await response.blob()], name, { type });
       }
+      // El archivo ya está: el botón no se queda esperando a que se cierre el menú de compartir.
+      setState("idle");
       const result = await shareFile(ready.current, navigator);
-      setState(result === "tap-again" ? "ready" : "idle");
+      if (result === "tap-again") setState("ready");
       if (result === "unsupported") {
         setProblem("Este navegador no puede compartir archivos. Ábralo o descárguelo.");
       }
@@ -35,20 +39,25 @@ export function ShareButton({ href, label, type }: { href: string; label: string
     }
   };
 
+  const text = TEXTS[state];
   return (
     <>
       <Button
         type="button"
         variant="outline"
-        aria-label={label}
+        aria-label={state === "idle" ? label : `${text}: ${label}`}
         disabled={state === "busy"}
         onClick={() => void share()}
         className="min-h-11 px-2 text-sm"
       >
-        {state === "busy" ? "Preparando…" : state === "ready" ? "Listo: enviar" : "Compartir"}
+        {text}
       </Button>
-      <p role="status" className="text-redline col-span-full text-[0.8125rem] empty:hidden">
-        {problem}
+      <p
+        role="status"
+        className={`col-span-full text-[0.8125rem] empty:hidden ${problem ? "text-redline" : "text-ink-soft"}`}
+      >
+        {problem ??
+          (state === "ready" ? "El archivo está listo. Toque otra vez para enviarlo." : null)}
       </p>
     </>
   );

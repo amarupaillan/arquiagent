@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ActionButton } from "../../../../components/menu/action-buttons";
 import { PageHeader } from "../../../../components/plan/page-header";
 import { PlanDesk } from "../../../../components/scene/plan-desk";
 import { StatusMessage } from "../../../../components/status-page";
 import { Button } from "../../../../components/ui/button";
-import { CAN_DRAW } from "../../../../lib/auth/roles";
+import { CAN_DRAW, CAN_TRASH } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
 import { isUnreadable } from "../../../../lib/plans/doc";
 import { isInTrash, PlanError } from "../../../../lib/plans/errors";
@@ -18,6 +19,7 @@ import { viewOf } from "../../../../lib/plans/state";
 import { parseProjectId } from "../../../../lib/project-id";
 import { createServerSupabase } from "../../../../lib/supabase/server";
 import { remember } from "../../aprendido/actions";
+import { restorePlan } from "../../papelera/actions";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -38,7 +40,9 @@ export default async function PlanPage({ params }: Props) {
     listLearned(db, member.orgId),
   ]);
   if (!plan) notFound();
-  if (isInTrash(plan)) return <TrashedPlan message={plan.message} />;
+  if (isInTrash(plan)) {
+    return <TrashedPlan id={id} canRestore={CAN_TRASH.includes(member.role)} />;
+  }
   if (plan instanceof PlanError) return <UnreadablePlan message={plan.message} />;
 
   const notes = learned.map((note) => note.text);
@@ -72,7 +76,7 @@ export default async function PlanPage({ params }: Props) {
 }
 
 /** Se llega con un enlace guardado o desde otra pantalla que quedó abierta. */
-function TrashedPlan({ message }: { message: string }) {
+function TrashedPlan({ id, canRestore }: { id: string; canRestore: boolean }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <PageHeader current={null} />
@@ -81,7 +85,16 @@ function TrashedPlan({ message }: { message: string }) {
           title="Está en la papelera"
           actions={
             <>
-              <Button asChild size="lg">
+              {canRestore ? (
+                <ActionButton
+                  action={restorePlan.bind(null, id)}
+                  label="Recuperar este plano"
+                  primary
+                >
+                  Recuperar
+                </ActionButton>
+              ) : null}
+              <Button asChild size="lg" variant="outline">
                 <Link href="/papelera">Ir a la papelera</Link>
               </Button>
               <Button asChild size="lg" variant="outline">
@@ -90,7 +103,11 @@ function TrashedPlan({ message }: { message: string }) {
             </>
           }
         >
-          <p>{message}</p>
+          <p>
+            {canRestore
+              ? "Este plano sigue guardado. Recupérelo para seguir con él."
+              : "Este plano sigue guardado. Lo puede recuperar quien dibuja."}
+          </p>
         </StatusMessage>
       </main>
     </div>

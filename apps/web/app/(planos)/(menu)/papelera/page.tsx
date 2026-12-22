@@ -23,13 +23,15 @@ export default async function TrashPage() {
     <>
       <PageHead
         title="Papelera"
-        text="Los planos que sacó de su lista. Se quedan aquí, con todas sus versiones, hasta que los recupere."
+        text="Los planos que sacó de su lista. Se quedan aquí, con todas sus versiones, y se pueden recuperar cuando quiera."
       />
       {plans.length === 0 ? (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
           <h2 className="text-[1.0625rem] font-semibold">La papelera está vacía</h2>
           <p className="max-w-prose">
-            En «Mis planos», cada plano tiene un botón con un basurero para mandarlo aquí.
+            {canRestore
+              ? "En «Mis planos», cada plano tiene un botón con un basurero para mandarlo aquí."
+              : "Aquí aparecen los planos que alguien saca de la lista."}
           </p>
           <LinkButton href="/planos" icon="folder">
             Ver mis planos
@@ -88,7 +90,10 @@ export default async function TrashPage() {
               </p>
             ) : null}
             {plans.length === MAX_PLANS ? (
-              <p>Se muestran los últimos {MAX_PLANS}. Los demás siguen guardados.</p>
+              <p>
+                Se muestran los últimos {MAX_PLANS}. Los demás siguen guardados: con su dirección se
+                pueden recuperar.
+              </p>
             ) : null}
           </div>
         </>

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,15 +9,24 @@ import { CAN_DELETE_PROJECTS, CAN_TRASH, type Role } from "../lib/auth/roles";
 import type { Member } from "../lib/auth/session";
 import { demoClient } from "../lib/demo/client";
 import { SEEDED, seedDemo } from "../lib/demo/seed";
-import { DEMO_ORG, DEMO_USER, demoStore } from "../lib/demo/store";
+import { DEMO_ORG, DEMO_USER, type DemoRow, demoRow, demoStore } from "../lib/demo/store";
 import { deliveriesOf, savedVersions } from "../lib/plans/deliveries";
 import { startJob } from "../lib/plans/jobs";
 import { listPlans, listTrash } from "../lib/plans/list";
 import { createPlan, loadPlan, versionToExport } from "../lib/plans/store";
+import { alone } from "../lib/understand/alone";
 import { deleteForever, sendToTrash, takeFromTrash } from "../lib/plans/trash";
 
 const session = vi.hoisted(() => ({ role: "architect" as string }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`);
+  },
+  notFound: () => {
+    throw new Error("notFound");
+  },
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const member: Member = {
   userId: DEMO_USER.id,
@@ -26,12 +36,24 @@ const member: Member = {
   displayName: null,
 };
 vi.mock("../lib/auth/session", () => ({
+  CAN_EDIT_BACKGROUND: ["admin", "operator", "architect"],
+  CAN_EDIT_PROJECTS: ["admin", "operator"],
+  requireRole: async () => ({ ...member, role: session.role }),
   requireMember: async () => ({ ...member, role: session.role }),
   getAccess: async () => ({ hasUser: true, member: { ...member, role: session.role } }),
 }));
 vi.mock("../lib/supabase/server", () => ({ createServerSupabase: async () => demoClient() }));
 
 const actions = await import("../app/(planos)/papelera/actions");
+const versionsRoute = await import("../app/(planos)/planos/[id]/versiones/route");
+const photoRoute = await import("../app/api/planos/[id]/foto/[messageId]/route");
+const { planPort } = await import("../lib/auth/plan-port");
+const projectActions = await import("../app/(app)/proyectos/actions");
+const projectPages = [
+  await import("../app/(app)/proyectos/[id]/page"),
+  await import("../app/(app)/proyectos/[id]/fondo/page"),
+  await import("../app/(app)/proyectos/[id]/calibrar/page"),
+];
 const { GET } = await import("../app/api/planos/[id]/archivo/route");
 
 let dir: string;
@@ -58,7 +80,6 @@ describe("papelera de planos (D57)", () => {
     await sendToTrash(db(), member, SEEDED.simple);
     expect(await listed()).not.toContain(SEEDED.simple);
     expect(await trashed()).toEqual([SEEDED.simple]);
-    expect((await savedVersions(db())).has(SEEDED.simple)).toBe(false);
 
     await takeFromTrash(db(), member, SEEDED.simple);
     expect(await trashed()).toEqual([]);
@@ -82,6 +103,46 @@ describe("papelera de planos (D57)", () => {
     expect(await response.text()).toContain("papelera");
   });
 
+  it("tampoco se leen sus dibujos ni sus fotos, ni se gasta en voz o en IA", async () => {
+    const params = { params: Promise.resolve({ id: SEEDED.simple }) };
+    const drawings = () => versionsRoute.GET(new Request("http://localhost/versiones"), params);
+    const photo = () =>
+      photoRoute.GET(new Request("http://localhost/foto"), {
+        params: Promise.resolve({ id: SEEDED.simple, messageId: SEEDED.corner }),
+      });
+    const spend = () => planPort.authorize(new Request("http://localhost"), SEEDED.simple);
+    expect((await drawings()).status).toBe(200);
+    expect((await photo()).status).toBe(404);
+    expect(await spend()).toMatchObject({ ok: true });
+    await sendToTrash(db(), member, SEEDED.simple);
+    expect((await drawings()).status).toBe(409);
+    expect((await photo()).status).toBe(409);
+    expect(await spend()).toMatchObject({ ok: false });
+  });
+
+  it("las pantallas de proyectos tampoco lo abren ni lo cambian", async () => {
+    await sendToTrash(db(), member, SEEDED.simple);
+    const props = { params: Promise.resolve({ id: SEEDED.simple }) };
+    for (const page of projectPages) await expect(page.default(props)).rejects.toThrow("/papelera");
+    const point = { x: 0, y: 0 };
+    await expect(
+      projectActions.saveCalibration({
+        projectId: SEEDED.simple,
+        p1: point,
+        p2: point,
+        distanceMm: 1000,
+      }),
+    ).rejects.toThrow("/papelera");
+    await expect(
+      projectActions.prepareBackgroundUpload({
+        projectId: SEEDED.simple,
+        fileName: "a.png",
+        mime: "image/png",
+        size: 10,
+      }),
+    ).rejects.toThrow("/papelera");
+  });
+
   it("mandarlo dos veces conserva la primera fecha", async () => {
     await sendToTrash(db(), member, SEEDED.simple);
     const [first] = await listTrash(db());
@@ -98,6 +159,15 @@ describe("papelera de planos (D57)", () => {
     await expect(sendToTrash(db(), member, SEEDED.corner)).rejects.toMatchObject({ code: "BUSY" });
     finish();
     expect(await listed()).toContain(SEEDED.corner);
+  });
+
+  it("mientras entiende una orden corta, también", async () => {
+    await alone(SEEDED.simple, async () => {
+      await expect(sendToTrash(db(), member, SEEDED.simple)).rejects.toMatchObject({
+        code: "BUSY",
+      });
+    });
+    await sendToTrash(db(), member, SEEDED.simple);
   });
 
   it("no toca un plano de otra organización, y lo dice", async () => {
@@ -180,28 +250,73 @@ describe("quién puede usar la papelera", () => {
 });
 
 describe("lo que muestra Entregas", () => {
+  const deliveries = async () => {
+    const plans = await listPlans(db());
+    return deliveriesOf(
+      plans,
+      await savedVersions(
+        db(),
+        plans.map((plan) => plan.id),
+      ),
+    );
+  };
+  /** Agrega versiones iguales a la última. */
+  const grow = (planId: string, times: number) =>
+    demoStore().change((tables) => {
+      for (let turn = 0; turn < times; turn += 1) {
+        const last = tables.revision.filter((row) => row.project_id === planId).at(-1) ?? {};
+        tables.revision.push(
+          demoRow(
+            "revision",
+            { ...last, id: randomUUID(), seq: Number(last.seq) + 1, created_at: undefined },
+            [],
+          ),
+        );
+      }
+    });
+  const seqs = async (planId: string) =>
+    (await deliveries()).ready
+      .find((item) => item.plan.id === planId)
+      ?.earlier.map((version) => version.seq);
+
   it("ofrece la versión guardada, no la propuesta, y deja aparte lo que no tiene dibujo", async () => {
     const blank = await createPlan(db(), member, "Sin nada");
-    const plans = await listPlans(db());
-    const { ready, waiting } = deliveriesOf(plans, await savedVersions(db()));
-    expect(waiting.map((plan) => plan.id)).toContain(blank);
-    expect(ready.map((item) => item.plan.id)).toEqual(
-      expect.arrayContaining([SEEDED.simple, SEEDED.corner]),
-    );
-    for (const { plan, doc, latest, earlier } of ready) {
+    const { ready, waiting } = await deliveries();
+    expect(waiting.map((plan) => plan.id)).toEqual([blank]);
+    expect(ready.some((item) => item.plan.pending)).toBe(true);
+    for (const { plan, doc, latest } of ready) {
       const stored = await loadPlan(db(), plan.id, member.orgId);
       expect(latest.id).toBe(stored?.current?.id);
       expect(doc).toEqual(stored?.base);
-      // La primera versión es la hoja en blanco: no hay nada que bajar de ella.
-      expect(earlier.every((version) => version.seq > 1 && version.seq < latest.seq)).toBe(true);
+      if (plan.pending) expect(doc).not.toEqual(plan.doc);
     }
   });
 
-  it("un plano con su primera propuesta sin aceptar todavía no tiene archivos", async () => {
-    const plans = await listPlans(db());
-    const pending = plans.find((plan) => plan.pending);
-    expect(pending).toBeDefined();
-    const { ready } = deliveriesOf([{ ...pending!, saved: null }], new Map());
-    expect(ready).toEqual([]);
+  it("ofrece todas las versiones anteriores, menos la hoja en blanco con que parte", async () => {
+    grow(SEEDED.simple, 18);
+    expect(await seqs(SEEDED.simple)).toEqual(Array.from({ length: 18 }, (_, i) => 19 - i));
+  });
+
+  it("si la primera versión ya venía dibujada, como las de Levanta, también se ofrece", async () => {
+    demoStore().change((tables) => {
+      const own = tables.revision.filter((row) => row.project_id === SEEDED.simple);
+      const [first, second] = own;
+      if (first && second) first.doc = second.doc;
+    });
+    expect(await seqs(SEEDED.simple)).toEqual([1]);
+  });
+
+  it("con su primera propuesta sin aceptar, un plano todavía no tiene archivos", async () => {
+    // La primera lectura, como estaba antes de aceptarla.
+    demoStore().change((tables) => {
+      const ofPlan = (row: DemoRow) => row.project_id === SEEDED.question;
+      tables.revision = tables.revision.filter((row) => !ofPlan(row) || row.seq === 1);
+      const [read, ...later] = tables.proposal.filter(ofPlan);
+      tables.proposal = tables.proposal.filter((row) => !later.includes(row));
+      Object.assign(read ?? {}, { status: "pending", resulting_revision_id: null });
+    });
+    const { ready, waiting } = await deliveries();
+    expect(waiting).toMatchObject([{ id: SEEDED.question, pending: true }]);
+    expect(ready.map((item) => item.plan.id)).not.toContain(SEEDED.question);
   });
 });

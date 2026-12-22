@@ -28,6 +28,8 @@ vi.mock("../lib/supabase/server.ts", () => ({
           wanted[column] = value;
           return query;
         },
+        // Este plano no está en la papelera.
+        is: () => query,
         maybeSingle: async () =>
           fake.down
             ? { data: null, error: { message: "fetch failed" } }

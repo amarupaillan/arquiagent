@@ -3,7 +3,7 @@
 | Archivo para pegar | Qué trae | Estado |
 |---|---|---|
 | `supabase/paquete/aplicar.sql` | seis migraciones: Levanta, librería, arreglos y correcciones | **aplicado el 2026-12-22** |
-| `supabase/paquete/papelera-aplicar.sql` | la papelera de planos | **falta aplicarlo** |
+| `supabase/paquete/papelera-aplicar.sql` | la papelera de planos | **aplicado el 2026-12-22** |
 
 El primero se comprobó en la base real, solo leyendo:
 
@@ -12,7 +12,9 @@ El primero se comprobó en la base real, solo leyendo:
 - Sin iniciar sesión, la API rechaza `project`, `catalog_item`, `library_search`, `source_allowlist`, `correction` y `proposal_costs`. `levanta` no está visible en la API.
 - Desapareció el aviso crítico de `private.agent_org_binding`. En su lugar queda uno informativo, "RLS sin políticas", que es lo buscado: nadie entra a esa tabla por la API.
 
-## Para aplicar la papelera
+## Cómo se aplicó la papelera
+
+La aplicó Amaru el 2026-12-22. Comprobado en la base real, solo leyendo: están las dos columnas y el disparador `project_stamp_trash`.
 
 1. Abrir el [SQL Editor de Supabase](https://supabase.com/dashboard/project/ztvwvijaqzzyhrrwiyaj/sql/new).
 2. Pegar entero `supabase/paquete/papelera-aplicar.sql` y tocar **Run**, una sola vez.

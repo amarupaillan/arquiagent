@@ -35,10 +35,17 @@ export async function handleExport(input: HandleExportInput): Promise<ExportResp
     return { status: 401, body: { error: "sesión vencida" } };
   }
 
-  const project = await db.from("project").select("org_id").eq("id", input.projectId).maybeSingle();
+  const project = await db
+    .from("project")
+    .select("org_id, trashed_at")
+    .eq("id", input.projectId)
+    .maybeSingle();
   if (project.error !== null)
     return { status: 500, body: { error: "no se pudo leer el proyecto" } };
   if (project.data === null) return { status: 404, body: { error: "proyecto no encontrado" } };
+  if (project.data.trashed_at) {
+    return { status: 409, body: { error: "el proyecto está en la papelera" } };
+  }
 
   const revision = await db
     .from("revision")

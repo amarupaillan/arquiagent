@@ -6,7 +6,7 @@ import { LinkButton, PageHead, Panel } from "../../../../components/menu/parts";
 import { PlanCover } from "../../../../components/menu/plan-tile";
 import { ShareButton } from "../../../../components/menu/share-button";
 import { PlanFilter } from "../../../../components/plan/plan-filter";
-import { buttonVariants } from "../../../../components/ui/button";
+import { Button } from "../../../../components/ui/button";
 import { CAN_DRAW } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
 import {
@@ -16,6 +16,7 @@ import {
   savedVersions,
 } from "../../../../lib/plans/deliveries";
 import { factsOf } from "../../../../lib/plans/facts";
+import { MAX_PLANS } from "../../../../lib/plans/list";
 import { myPlans } from "../../../../lib/plans/mine";
 import { SHEET_TYPES, type SheetFormat } from "../../../../lib/plans/sheet-file";
 import { when } from "../../../../lib/plans/when";
@@ -27,10 +28,11 @@ export default async function DeliveriesPage() {
   const member = await requireMember();
   // Bajar archivos es de quien dibuja, igual que en la mesa (api/planos/[id]/archivo).
   const canDownload = CAN_DRAW.includes(member.role);
-  const [plans, versions] = await Promise.all([
-    myPlans(),
-    createServerSupabase().then((db) => savedVersions(db)),
-  ]);
+  const plans = await myPlans();
+  const versions = await savedVersions(
+    await createServerSupabase(),
+    plans.map((plan) => plan.id),
+  );
   const { ready, waiting } = deliveriesOf(plans, versions);
   const now = new Date();
   return (
@@ -90,6 +92,11 @@ export default async function DeliveriesPage() {
             </ul>
           </Panel>
         </div>
+      ) : null}
+      {plans.length === MAX_PLANS ? (
+        <p className="text-ink-soft mt-4 text-[0.8125rem]">
+          Se muestran los {MAX_PLANS} planos creados más recientemente. Los demás siguen guardados.
+        </p>
       ) : null}
     </>
   );
@@ -178,14 +185,11 @@ function FileRow({ plan, version, format }: FileProps) {
   return (
     <div className="grid grid-cols-[2.25rem_1fr_1fr] items-center gap-1.5">
       <span className="text-[0.8125rem] font-semibold">{format.toUpperCase()}</span>
-      <FileLink
-        plan={plan}
-        version={version}
-        format={format}
-        className={buttonVariants({ variant: "outline", className: "min-h-11 px-2 text-sm" })}
-      >
-        {format === "pdf" ? "Abrir" : "Descargar"}
-      </FileLink>
+      <Button asChild variant="outline" className="min-h-11 px-2 text-sm">
+        <FileLink plan={plan} version={version} format={format}>
+          {format === "pdf" ? "Abrir" : "Descargar"}
+        </FileLink>
+      </Button>
       <ShareButton
         // Con una versión nueva se hace el archivo de nuevo.
         key={version.id}
@@ -204,7 +208,7 @@ function FileLink({
   format,
   className,
   children,
-}: FileProps & { className: string; children: string }) {
+}: FileProps & { className?: string; children: string }) {
   const verb = format === "pdf" ? "Abrir" : "Descargar";
   return (
     <a

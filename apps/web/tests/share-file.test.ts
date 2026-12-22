@@ -31,6 +31,7 @@ describe("compartir un archivo", () => {
 
   it("distingue cancelar, tener que tocar de nuevo y no poder", async () => {
     expect(await shareFile(file, failing("AbortError"))).toBe("cancelled");
+    expect(await shareFile(file, failing("InvalidStateError"))).toBe("cancelled");
     expect(await shareFile(file, failing("NotAllowedError"))).toBe("tap-again");
     expect(await shareFile(file, failing("DataError"))).toBe("unsupported");
     expect(await shareFile(file, { canShare: () => false, share: async () => {} })).toBe(

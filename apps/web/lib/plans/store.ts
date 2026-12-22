@@ -154,6 +154,18 @@ export async function loadPlan(
   };
 }
 
+/** Para lo que lee un plano sin `loadPlan`: lanza el aviso si no se puede ver o está en la papelera. */
+export async function requireListed(db: Db, planId: string): Promise<void> {
+  const { data, error } = await db
+    .from("project")
+    .select("trashed_at")
+    .eq("id", planId)
+    .maybeSingle();
+  if (error) throw unavailable();
+  if (!data) throw new PlanError(404, "NOT_FOUND", "Ese plano no existe.");
+  if (data.trashed_at) throw inTrash();
+}
+
 /**
  * Los dibujos guardados desde la versión `from`, para el historial. Uno que no se entiende se salta:
  * no puede dejar sin historial a los demás.

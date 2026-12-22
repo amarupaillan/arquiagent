@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Member } from "../auth/session";
+import { isOrdering } from "../understand/alone";
 import { updatedExactlyOne } from "../projects/updates";
 import { PlanError } from "./errors";
 import { isWorking, jobOf, oneAtATime } from "./jobs";
@@ -26,7 +27,7 @@ const keepsVersions = (): PlanError =>
 export function sendToTrash(db: Db, member: Member, planId: string): Promise<void> {
   return oneAtATime(planId, async () => {
     // Una lectura a medias dejaría su propuesta en un plano que ya nadie ve.
-    if (isWorking(jobOf(planId))) {
+    if (isWorking(jobOf(planId)) || isOrdering(planId)) {
       throw new PlanError(409, "BUSY", "Todavía estoy leyendo ese plano. Espere a que termine.");
     }
     await mark(db, member, planId, new Date().toISOString());
