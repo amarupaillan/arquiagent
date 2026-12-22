@@ -18,6 +18,7 @@ import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
 import { Button } from "../ui/button";
 import { Maqueta, type MaquetaHandle } from "./maqueta";
+import { readWarnings, type Warned } from "./warnings";
 
 /** Las terminaciones se guardan en este equipo hasta que la base tenga dónde. */
 const keyOf = (planId: string): string => `maqueta:${planId}`;
@@ -47,6 +48,8 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
   const [scene, setScene] = useState(() => savedScene(planId));
   const [hit, setHit] = useState<Hit | null>(null);
   const [note, setNote] = useState<Note | null>(null);
+  const [warnings, setWarnings] = useState<Warned[]>([]);
+  const [warningsOpen, setWarningsOpen] = useState(false);
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(plan, hit.entity_id) === null;
   const touched = hit !== null && (surface || hit.entity_id === selected) ? hit : null;
@@ -103,10 +106,13 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
         selectedId={selected ?? (surface ? hit.entity_id : null)}
         proposal={proposal}
         loadThree={() => import(/* webpackIgnore: true */ /* turbopackIgnore: true */ three)}
+        onWarnings={(found) => setWarnings(readWarnings(found))}
         onSelect={(id, found) => {
           setNote(null);
+          setWarningsOpen(false);
           setHit(found ?? null);
-          onPick(id !== null && describePiece(plan, id) !== null ? id : null);
+          if (id === null || describePiece(plan, id) === null) onPick(null);
+          else onPick(id, model.current?.boxOf(id));
         }}
       />
       <div className="absolute top-3 left-3 flex gap-2">
@@ -116,7 +122,43 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
         <Button type="button" variant="outline" onClick={() => model.current?.enter()}>
           Entrar
         </Button>
+        {warnings.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={warningsOpen}
+            onClick={() => setWarningsOpen(!warningsOpen)}
+          >
+            {warnings.length === 1 ? "1 aviso" : `${warnings.length} avisos`}
+          </Button>
+        ) : null}
       </div>
+      {warningsOpen && warnings.length > 0 ? (
+        <ul className="bg-sheet border-line-strong shadow-lift absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl border p-2">
+          {warnings.map((warning) => {
+            const id =
+              warning.id !== null && describePiece(plan, warning.id) !== null ? warning.id : null;
+            return (
+              <li key={`${warning.id ?? ""} ${warning.text}`} className="p-2 text-lg">
+                <p>{warning.text}</p>
+                {id === null ? null : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="px-0 underline underline-offset-4"
+                    onClick={() => {
+                      setWarningsOpen(false);
+                      onPick(id, model.current?.boxOf(id));
+                    }}
+                  >
+                    Ver cuál es
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       {note ? (
         <div
           role="status"
