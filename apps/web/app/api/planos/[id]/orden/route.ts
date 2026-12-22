@@ -1,9 +1,14 @@
-import { readPlan } from "@arquiagent/plan-contract";
+import { randomUUID } from "node:crypto";
+
+import { type PlanDoc, readPlan } from "@arquiagent/plan-contract";
 
 import type { Member } from "../../../../../lib/auth/session";
 import { corrections } from "../../../../../lib/corrections/store";
 import { DailyLimitError } from "../../../../../lib/costs/shared";
 import { jsonError } from "../../../../../lib/http";
+import { GENERIC } from "../../../../../lib/library/kinds";
+import { asksProduct, type Said, sayProduct } from "../../../../../lib/library/say";
+import { listProducts } from "../../../../../lib/library/store";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
 import { once } from "../../../../../lib/plans/once";
 import { proposeCommand } from "../../../../../lib/plans/commands";
@@ -49,6 +54,17 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
   }
 
   const questions = plan.messages.at(-1)?.reply?.details.questions.length ?? 0;
+  const product =
+    questions > 0 || order.asked ? null : await fromLibrary(order, read.plan, db, member);
+  if (product && product.kind !== "commands") {
+    return Response.json({ ...product, correction_id: null });
+  }
+  if (product) {
+    const { said, seen, view, selected } = order;
+    const { commands } = product;
+    const input = { commands, view, said, seen, selected, source: "phrase" } as const;
+    return Response.json({ ...(await proposeCommand(db, member, id, input)), correction_id: null });
+  }
   try {
     const result = await takeOrder(
       order,
@@ -89,4 +105,22 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
     if (error instanceof DailyLimitError) return jsonError(429, "AI_DAILY_LIMIT", error.message);
     throw error;
   }
+}
+
+/** "Pon un horno Unox acá": lo que está en la librería se pone sin IA. null: que siga la frase. */
+async function fromLibrary(
+  { said, view, hit }: OrderBody,
+  doc: PlanDoc,
+  db: Db,
+  member: Member,
+): Promise<Said | null> {
+  if (!asksProduct(said)) return null;
+  // Sin librería todavía quedan las piezas genéricas: hablarle al plano no depende de ella.
+  const products = await listProducts(db, member).catch((error: unknown) => {
+    const name = error instanceof Error ? error.name : "desconocido";
+    console.error(JSON.stringify({ event: "library_unavailable", name }));
+    return GENERIC;
+  });
+  const newId = (): string => `e-${randomUUID().slice(0, 8)}`;
+  return sayProduct({ said, doc, view, hit, products, newId });
 }

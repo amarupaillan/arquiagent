@@ -18,6 +18,8 @@ export interface Placing {
   at: Point;
   /** Con un giro puesto a mano la pieza queda donde se soltó, sin buscar muro. */
   rotation?: number | undefined;
+  /** Muro en que se apoya, si ya se sabe cuál. Si no cabe ahí, no se pone. */
+  wall?: string | undefined;
 }
 
 /**
@@ -32,6 +34,7 @@ export function placeProduct(doc: Doc, product: Product, placing: Placing): Comm
   const footprint = { w: Math.max(dims.w, min), d: Math.max(dims.d, min) };
   const padded = footprint.w !== dims.w || footprint.d !== dims.d;
   const { id, at, rotation } = placing;
+  const said = placing.wall;
   const place: Extract<Op, { op: "equipment.place" }> = {
     op: "equipment.place",
     id,
@@ -57,8 +60,10 @@ export function placeProduct(doc: Doc, product: Product, placing: Placing): Comm
   }));
   const ops = [place, ...facts];
   const wall =
-    rotation === undefined && mount !== "ceiling" ? nearestWall(doc, at, footprint.d) : null;
+    said ??
+    (rotation === undefined && mount !== "ceiling" ? nearestWall(doc, at, footprint.d) : null);
   const leaning = wall === null ? null : leanOn(doc, ops, id, wall);
+  if (said !== undefined && leaning === null) return null;
   return [{ verb: "raw", ops: leaning ? [{ ...place, ...leaning }, ...facts] : ops }];
 }
 
