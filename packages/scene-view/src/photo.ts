@@ -211,6 +211,10 @@ function blobOf(canvas: HTMLCanvasElement, tracer: WebGPUPathTracer): Promise<Bl
   );
 }
 
+/** See-through with a picture on it is a leaf or a cloth cut out of a file, not a window. */
+const isGlass = (material: THREE.Material): boolean =>
+  material.transparent && !(material as THREE.MeshStandardMaterial).map;
+
 /** Real glass: bends and reflects, and lets the light of the day through. */
 function glaze(scene: THREE.Scene, own: THREE.Material[]): void {
   const glass = new THREE.MeshPhysicalMaterial({
@@ -224,8 +228,8 @@ function glaze(scene: THREE.Scene, own: THREE.Material[]): void {
   scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const materials: THREE.Material[] = Array.isArray(o.material) ? o.material : [o.material];
-    if (!materials.some((m) => m.transparent)) return;
-    o.material = materials.map((m) => (m.transparent ? glass : m));
+    if (!materials.some(isGlass)) return;
+    o.material = materials.map((m) => (isGlass(m) ? glass : m));
     (o as THREE.Mesh & { visibleToShadowRays?: boolean }).visibleToShadowRays = false;
   });
 }

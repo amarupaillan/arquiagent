@@ -2,7 +2,7 @@
 
 import type { Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import { emptyScene, type Phase, type SceneDoc, type SolidWarning } from "@arquiagent/scene-core";
-import { createViewer, type ScreenBox, type Viewer } from "@arquiagent/scene-view";
+import { createViewer, type Models, type ScreenBox, type Viewer } from "@arquiagent/scene-view";
 import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { MoveLayer } from "../plan/move/move-layer";
@@ -23,6 +23,8 @@ export interface MaquetaHandle {
 interface Props {
   plan: PlanDoc;
   scene?: SceneDoc | undefined;
+  /** Los 3D de la librería, por producto. */
+  models?: Models | undefined;
   phase?: Phase | undefined;
   selectedId: string | null;
   onSelect: (id: string | null, hit?: Hit) => void;
@@ -41,6 +43,7 @@ const NO_FINISHES = emptyScene("plan");
 export function Maqueta({
   plan,
   scene = NO_FINISHES,
+  models,
   phase = "design",
   selectedId,
   onSelect,
@@ -120,6 +123,9 @@ export function Maqueta({
       warn.current?.(warnings);
     }
   }, [viewer, plan, scene, phase]);
+  useEffect(() => {
+    if (models) viewer?.useModels(models);
+  }, [viewer, models]);
   // Después de `show`, que borra la propuesta anterior.
   useEffect(() => {
     viewer?.propose(proposal ?? undefined);

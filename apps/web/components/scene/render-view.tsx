@@ -2,6 +2,7 @@
 
 import type { PlanDoc, View } from "@arquiagent/plan-contract";
 import type { SceneDoc } from "@arquiagent/scene-core";
+import type { Models } from "@arquiagent/scene-view";
 import type { Photo } from "@arquiagent/scene-view/photo";
 import type { Shot, Studio } from "@arquiagent/scene-view/studio";
 import Image from "next/image";
@@ -24,6 +25,8 @@ interface Props {
   /** Lo que se ve: con una propuesta por aceptar, el plano como quedaría. */
   plan: PlanDoc;
   scene: SceneDoc;
+  /** Los 3D de la librería, por producto. */
+  models: Models;
   /** Versión guardada del plano. null: no hay, o falta aceptar un cambio. */
   revision: string | null;
   /** Pidieron una foto desde la conversación. */
@@ -58,7 +61,7 @@ const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(don
 
 /** El proyecto como va a quedar: se camina por dentro y se le sacan fotos. */
 export function RenderView(props: Props) {
-  const { planId, plan, scene, revision, photoAsked, ref } = props;
+  const { planId, plan, scene, models, revision, photoAsked, ref } = props;
   const frame = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const [studio, setStudio] = useState<Studio | null>(null);
@@ -111,6 +114,9 @@ export function RenderView(props: Props) {
   useEffect(() => {
     studio?.show(plan, scene);
   }, [studio, plan, scene]);
+  useEffect(() => {
+    studio?.useModels(models);
+  }, [studio, models]);
 
   useEffect(() => {
     let gone = false;
