@@ -1,4 +1,3 @@
-import { docsEqual, emptyDoc } from "@arquiagent/plan-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Member } from "../lib/auth/session";
@@ -306,11 +305,6 @@ describe("responder una pregunta (AC-3)", () => {
       "accepted",
       "accepted",
     ]);
-    await decide(as(ana), ana, planId, "deshacer", await seenNow());
-    expect((await plan()).messages.map((message) => message.reply?.outcome)).toEqual([
-      "undone",
-      "undone",
-    ]);
   });
 
   it("lo guardado se puede aplicar entero sobre la versión vigente", async () => {
@@ -400,15 +394,18 @@ describe("volver a intentar", () => {
   });
 
   it("después de deshacer, la respuesta calza con el plano de ahora", async () => {
+    await say("la sala");
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
     await say("un muro");
     await sayAndFail("otro muro");
     await decide(as(ana), ana, planId, "deshacer", await seenNow());
     await retryLast(as(ana), ana, planId);
     await settled();
     const now = await plan();
-    expect(wallIds(now)).toEqual(["w2"]);
+    expect(wallIds(now)).toEqual(["w1", "w3"]);
     // El mensaje sin respuesta no aparece dos veces en la conversación.
     expect(now.messages.map((message) => [message.said, message.reply?.outcome])).toEqual([
+      ["la sala", "accepted"],
       ["un muro", "undone"],
       ["otro muro", "pending"],
     ]);
@@ -461,15 +458,13 @@ describe("aceptar, deshacer y exportar", () => {
   });
 
   it("se puede deshacer lo que se exportó sin refrescar la pantalla", async () => {
+    await say("la sala");
     await say("un muro");
     const seen = await seenNow();
     await versionToExport(as(ana), ana, planId, seen);
     await decide(as(ana), ana, planId, "deshacer", seen);
     const now = await plan();
-    expect([docsEqual(now.doc, emptyDoc()), now.messages[0]?.reply?.outcome]).toEqual([
-      true,
-      "undone",
-    ]);
+    expect([wallIds(now), now.messages.at(-1)?.reply?.outcome]).toEqual([["w1"], "undone"]);
   });
 
   it("esperan mientras la IA lee", async () => {
@@ -487,7 +482,7 @@ describe("historia", () => {
     (await plan()).messages.map((message) => [message.said, message.reply?.outcome]);
 
   it("aceptar A, aceptar B, deshacer, deshacer y seguir con C queda en orden", async () => {
-    for (const said of ["A", "B"]) {
+    for (const said of ["A", "B", "C"]) {
       await say(said);
       await decide(as(ana), ana, planId, "aceptar", await seenNow());
     }
@@ -495,26 +490,40 @@ describe("historia", () => {
       await decide(as(ana), ana, planId, "deshacer", await seenNow());
     }
     expect(await story()).toEqual([
-      ["A", "undone"],
+      ["A", "accepted"],
       ["B", "undone"],
+      ["C", "undone"],
     ]);
-    await say("C");
+    await say("D");
     expect(await story()).toEqual([
-      ["A", "undone"],
+      ["A", "accepted"],
       ["B", "undone"],
-      ["C", "pending"],
+      ["C", "undone"],
+      ["D", "pending"],
     ]);
-    expect(wallIds(await plan())).toEqual(["w3"]);
+    expect(wallIds(await plan())).toEqual(["w1", "w4"]);
+  });
+
+  it("Deshacer no llega a la hoja en blanco: el primer dibujo no se pierde de un toque", async () => {
+    await say("A");
+    expect((await plan()).canUndo).toBe(true);
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    expect((await plan()).canUndo).toBe(false);
+    const again = decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(await codeOf(again)).toBe("NOTHING_TO_UNDO");
+    expect(wallIds(await plan())).toEqual(["w1"]);
   });
 
   it("marca como deshecho un cambio aunque haya fallado la marca de aceptado", async () => {
     await say("A");
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    await say("B");
     base.updatesFail = true;
     await decide(as(ana), ana, planId, "aceptar", await seenNow());
     base.updatesFail = false;
-    expect(await story()).toEqual([["A", "accepted"]]);
+    expect((await story()).at(-1)).toEqual(["B", "accepted"]);
     await decide(as(ana), ana, planId, "deshacer", await seenNow());
-    expect(await story()).toEqual([["A", "undone"]]);
+    expect((await story()).at(-1)).toEqual(["B", "undone"]);
   });
 
   it("la lista de versiones va de la más nueva a la más antigua y dice cuáles valen", async () => {
@@ -594,11 +603,11 @@ describe("volver a una versión", () => {
   it("Deshacer vuelve a lo que había antes de restaurar, y sigue hacia atrás", async () => {
     await restoreVersion(as(ana), ana, planId, await versionId(2), await seenNow());
     const seen: string[][] = [];
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       await decide(as(ana), ana, planId, "deshacer", await seenNow());
       seen.push(wallIds(await plan()));
     }
-    expect(seen).toEqual([["w1", "w2", "w3"], ["w1", "w2"], ["w1"], []]);
+    expect(seen).toEqual([["w1", "w2", "w3"], ["w1", "w2"], ["w1"]]);
     expect((await plan()).canUndo).toBe(false);
   });
 
@@ -700,7 +709,7 @@ describe("mezclas al azar", () => {
       }
       const after = await plan();
       expect(wallIds(after)).toEqual(pending ?? trail.at(-1));
-      expect(after.canUndo).toBe(pending !== null || trail.length > 1);
+      expect(after.canUndo).toBe(pending !== null || (trail.at(-2)?.length ?? 0) > 0);
       expect(after.messages.map((message) => message.said)).toEqual(order);
       // Cada mensaje agrega un muro: está vivo si y solo si su muro se ve.
       after.messages.forEach((message, index) => {
