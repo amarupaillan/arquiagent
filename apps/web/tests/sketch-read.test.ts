@@ -1,5 +1,7 @@
 import { AiError, type ObjectRequest } from "@arquiagent/ai-adapter";
 import { apply, type Doc, emptyDoc } from "@arquiagent/plan-core";
+import { readPlan } from "@arquiagent/plan-contract";
+import ell from "@arquiagent/plan-contract/fixtures/cocina-en-l.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
 
 import { changesPlan, readSketch, type SketchAi, SketchError } from "../lib/sketch/read";
@@ -346,6 +348,19 @@ describe("corregir un plano", () => {
     expect(result.doc.openings.p1?.offset).toBe(1175);
     // El plano de partida no se toca: es una revisión inmutable.
     expect(before.openings.p1?.offset).toBe(675);
+  });
+
+  it("le cuenta a la IA todo lo que hay dibujado, también pilares, recintos y cielos", async () => {
+    const plan = readPlan(ell);
+    if (!plan.ok) throw new Error(plan.detail);
+    const { ai, requests } = fakeAi(reply({ ops: [], measurements: [] }));
+    await read(ai, plan.plan, "pon un lavafondos al lado del pilar");
+    const { walls, openings, equipment, soffits, elements, spaces, ceilings, notes } = plan.plan;
+    const drawn = [walls, openings, equipment, soffits, elements, spaces, ceilings, notes];
+    expect(Object.keys(elements).length * Object.keys(spaces).length).toBeGreaterThan(0);
+    for (const id of drawn.flatMap((items) => Object.keys(items))) {
+      expect(requests[0]?.prompt).toContain(`"id":"${id}"`);
+    }
   });
 
   it("una respuesta que solo pregunta no cambia el plano", async () => {
