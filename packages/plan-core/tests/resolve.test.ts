@@ -468,6 +468,24 @@ describe("lo que no se puede", () => {
     expect(again).toMatchObject({ count: 0, said: "Ya está así: no cambié nada." });
   });
 
+  it("en 3D, mirando casi en diagonal, ofrece el otro eje si el más parecido no cabe", () => {
+    // El lavaplatos está contra el muro de atrás; la cámara lo mira a 31° desde la derecha.
+    const angle = (31 * Math.PI) / 180;
+    const from: [number, number] = [2500 + 4000 * Math.cos(angle), 350 + 4000 * Math.sin(angle)];
+    const order: Command = { verb: "move_by", id: "e1", direction: "right", mm: 500 };
+    const resolved = resolveCommand(simple(), order, camera(from, [2500, 350]));
+    if (resolved.kind !== "question") throw new Error(JSON.stringify(resolved));
+    expect(resolved.text).toBe(
+      "No se puede: el lavaplatos chocaría con un muro. ¿Lo muevo para el otro lado?",
+    );
+    expect(resolved.options.map((item) => item.label)).toEqual(["Sí, 50 cm hacia usted"]);
+    const { doc } = run(simple(), resolved.options[0]!.command, camera(from, [2500, 350]));
+    expect(doc.equipment.e1?.position).toEqual(pt(3000, 350));
+    // De frente no hay duda: ahí solo se dice que no.
+    const front = resolveCommand(simple(), order, camera([6500, 350], [2500, 350]));
+    expect(front.kind).toBe("error");
+  });
+
   it("los mensajes no muestran ids", () => {
     const message = errorOf(simple(), { verb: "move_by", id: "e1", direction: "up", mm: 50 });
     expect(message).toBe("No se puede: el lavaplatos chocaría con un muro.");

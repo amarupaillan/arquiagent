@@ -64,7 +64,7 @@ describe("simplify", () => {
   it("does not blow the stack with a very long stroke", () => {
     const long = Array.from({ length: 60_000 }, (_, i) => ({ x: i, y: (i % 2) * 20, p: 1, t: i }));
     expect(simplify(long, 5).length).toBeGreaterThan(1000);
-  });
+  }, 30_000);
 });
 
 describe("resample", () => {

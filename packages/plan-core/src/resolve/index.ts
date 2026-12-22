@@ -1,9 +1,11 @@
-import type { Command, Resolved, View } from "@arquiagent/plan-contract";
+import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-contract";
 
 import { completeDoc, type Doc, docsEqual, ENTITY_COLLECTIONS } from "../doc.ts";
+import { add, dot, leftNormal, scale } from "../geometry.ts";
 import { human } from "../names.ts";
 import { align, distribute, rotate } from "./arrange.ts";
 export { pieceCenter } from "./arrange.ts";
+import { axesOf, bodyOf, placeOps } from "./body.ts";
 import { setCeiling } from "./ceilings.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { remove, replace, setEdge, setState } from "./edit.ts";
@@ -12,7 +14,7 @@ import { resize } from "./resize.ts";
 import { snapTo } from "./snap.ts";
 import { option, Stop, stop } from "./stop.ts";
 import { tryOps } from "./trial.ts";
-import { directionWords, frameOf, isVertical } from "./view.ts";
+import { alignedVector, directionWords, floorVector, frameOf, isVertical } from "./view.ts";
 
 /**
  * Convierte una orden relativa ("córrela 50 a la derecha") en operaciones exactas, en una pregunta
@@ -96,20 +98,46 @@ function finish(context: Ask, command: Command, { ops, said }: Draft): Resolved 
   return { kind: "ops", ops, said: [said, ...trial.notices, ...extra].join(" ") };
 }
 
-/** Un cambio que no se puede hacer. Si mover menos sí se puede, se ofrece; nunca se hace solo. */
+/** Un cambio que no se puede hacer. Si hay algo parecido que sí cabe, se ofrece; nunca se hace solo. */
 function blocked(context: Ask, command: Command, message: string): Resolved {
-  if (command.verb === "move_by" && !isVertical(context.frame, command.direction)) {
-    const room = roomToMove(context, command);
-    if (room >= 10) {
-      const direction = directionWords(context.frame, command.direction);
-      return {
-        kind: "question",
-        text: `${message} ¿Lo muevo solo hasta donde cabe?`,
-        options: [option(`Sí, ${human(room)} ${direction}`, { ...command, mm: room })],
-      };
-    }
+  const { frame } = context;
+  if (command.verb !== "move_by" || isVertical(frame, command.direction)) {
+    return { kind: "error", message };
   }
-  return { kind: "error", message };
+  const options: CommandOption[] = [];
+  const room = roomToMove(context, command);
+  if (room >= 10) {
+    const direction = directionWords(frame, command.direction);
+    options.push(option(`Sí, ${human(room)} ${direction}`, { ...command, mm: room }));
+  }
+  const sideways = otherAxis(context, command);
+  if (sideways) options.push(sideways);
+  if (options.length === 0) return { kind: "error", message };
+  const text = room >= 10 ? "¿Lo muevo solo hasta donde cabe?" : "¿Lo muevo para el otro lado?";
+  return { kind: "question", text: `${message} ${text}`, options };
+}
+
+/** Parte de lo pedido que tiene que ir por el otro eje para ofrecerlo: unos 30° de diferencia. */
+const SIDEWAYS = 0.45;
+
+/**
+ * En 3D, mirando casi en diagonal, "a la derecha" puede ser cualquiera de los dos ejes de la pieza.
+ * Si el que más se parece no cabe, se ofrece el otro.
+ */
+function otherAxis(context: Ask, command: CommandOf<"move_by">): CommandOption | null {
+  const { doc, frame } = context;
+  const body = bodyOf(doc, command.id);
+  if (!frame.scene || body === undefined) return null;
+  const wanted = floorVector(frame, command.direction);
+  const taken = alignedVector(frame, command.direction, axesOf(body.rotation)[0]);
+  const side = leftNormal(taken);
+  const along = dot(side, wanted);
+  if (Math.abs(along) < SIDEWAYS) return null;
+  const shift = scale(side, Math.sign(along) * command.mm);
+  const ops = placeOps(doc, body, add(body.center, shift));
+  if (!tryOps(doc, ops).ok) return null;
+  const words = dot(shift, frame.up) > 0 ? "hacia el fondo" : "hacia usted";
+  return option(`Sí, ${human(command.mm)} ${words}`, { verb: "raw", ops });
 }
 
 /** Mayor distancia, en mm enteros, que se puede mover sin problemas. */
