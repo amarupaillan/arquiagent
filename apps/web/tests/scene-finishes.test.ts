@@ -18,7 +18,7 @@ function put(scene: SceneDoc, op: SceneOp): { scene: SceneDoc; step: Step } {
   return { scene: result.scene, step: { inverse: result.inverse, plan: plan(), proposal: null } };
 }
 const FLOOR = paint("space:r1:floor", "porcelanato_gris_60x60");
-const WALL = paint("wall:w1:a", "");
+const WALL = paint("wall:w1:a", "ceramica_blanca_20x20");
 
 describe("deshacer terminaciones", () => {
   it("el mismo plano que llega de nuevo del servidor sigue siendo el mismo", () => {
