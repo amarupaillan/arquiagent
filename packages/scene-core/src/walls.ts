@@ -39,7 +39,7 @@ const leftOf = (d: Vec2): Vec2 => ({ x: -d.y, y: d.x });
 /**
  * Outline of each wall with its corners resolved: two walls that meet share the cut, a wall that
  * reaches another one half way stops at its face. Only walls that cross or run over each other in the
- * drawing overlap here too.
+ * drawing overlap here too: `wallsThatCross` finds them.
  */
 export function wallOutlines(walls: readonly Wall[]): Map<string, WallOutline> {
   const usable = walls.filter((w) => distance(w.a, w.b) > SHORTEST);
@@ -70,6 +70,54 @@ export function wallOutlines(walls: readonly Wall[]): Map<string, WallOutline> {
     out.set(wall.id, assemble(wall, start, end));
   }
   return out;
+}
+
+/** Pairs of walls that pass through each other or lie on each other, in the order they came. */
+export function wallsThatCross(walls: readonly Wall[]): [Wall, Wall][] {
+  const usable = walls.filter((w) => distance(w.a, w.b) > SHORTEST);
+  return usable.flatMap((p, i) =>
+    usable
+      .slice(i + 1)
+      .filter((q) => !(p.kind !== q.kind && [p, q].every((w) => w.kind !== "existing")))
+      .filter((q) => passThrough(p, q) || lieOn(p, q))
+      .map((q): [Wall, Wall] => [p, q]),
+  );
+}
+
+const axisOf = (w: Wall): Vec2 => {
+  const len = distance(w.a, w.b);
+  return { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len };
+};
+/** How far a point is from the line of a wall, on its left (+) or its right (-). */
+const offLine = (w: Wall, p: Vec2): number => {
+  const n = leftOf(axisOf(w));
+  return (p.x - w.a.x) * n.x + (p.y - w.a.y) * n.y;
+};
+
+/** Each one has an end at both sides of the other, out of its thickness. */
+function passThrough(p: Wall, q: Wall): boolean {
+  const cuts = (w: Wall, other: Wall): boolean => {
+    const reach = w.thickness / 2 + JOIN;
+    const [from, to] = [offLine(w, other.a), offLine(w, other.b)];
+    return Math.min(from, to) < -reach && Math.max(from, to) > reach;
+  };
+  return cuts(p, q) && cuts(q, p);
+}
+
+/** Side by side with less room than their thickness, for longer than a corner takes. */
+function lieOn(p: Wall, q: Wall): boolean {
+  const [d, e] = [axisOf(p), axisOf(q)];
+  if (Math.abs(d.x * e.y - d.y * e.x) > 0.1) return false;
+  const along = (v: Vec2): number => (v.x - p.a.x) * d.x + (v.y - p.a.y) * d.y;
+  const [s0, s1] = [along(q.a), along(q.b)];
+  const [from, to] = [
+    Math.max(0, Math.min(s0, s1)),
+    Math.min(distance(p.a, p.b), Math.max(s0, s1)),
+  ];
+  if (to - from <= Math.max(p.thickness, q.thickness) + JOIN) return false;
+  const middle = (from + to) / 2;
+  const across = Math.abs(offLine(q, { x: p.a.x + d.x * middle, y: p.a.y + d.y * middle }));
+  return across < (p.thickness + q.thickness) / 2 - JOIN;
 }
 
 const key = (e: End): string => `${e.wall.id}|${e.at}`;

@@ -393,3 +393,45 @@ describe("a zone of ceiling higher than its room", () => {
     ]);
   });
 });
+
+describe("walls that run into each other", () => {
+  const seen = (walls: Record<string, Wall>, phase: "today" | "works" | "design" = "design") =>
+    planSolids(plan({ walls }), { phase })
+      .warnings.filter((w) => w.code === "WALLS_CROSS")
+      .map((w) => w.entity_ids.join("+"));
+  const with5 = (a: Vec2, b: Vec2, extra: Partial<Wall> = {}) => ({
+    ...ROOM,
+    w5: wall("w5", a, b, extra),
+  });
+
+  it.each<[string, Record<string, Wall>, string[]]>([
+    ["a room", ROOM, []],
+    ["a wall from side to side", with5(P(2000, 0), P(2000, 3000)), []],
+    ["one that stops at the face", with5(P(2000, 50), P(2000, 2950)), []],
+    ["one that goes a little too far inside the other", with5(P(2000, -45), P(2000, 3000)), []],
+    ["one that goes out through the other", with5(P(2000, -400), P(2000, 3000)), ["w1+w5"]],
+    ["one through both", with5(P(2000, -400), P(2000, 3400)), ["w1+w5", "w3+w5"]],
+    ["one lying on another", with5(P(1000, 20), P(3000, 20)), ["w1+w5"]],
+    ["one that goes on in line", with5(P(4000, 0), P(6000, 0)), []],
+    ["one beside another, face to face", with5(P(1000, 100), P(3000, 100)), []],
+    ["a sharp corner", with5(P(0, 0), P(3000, 900)), []],
+  ])("%s", (_, walls, expected) => {
+    expect(seen(walls)).toEqual(expected);
+  });
+
+  it("says so in words the person can act on", () => {
+    const walls = with5(P(2000, -400), P(2000, 3000));
+    const { warnings } = planSolids(plan({ walls }));
+    expect(warnings.find((w) => w.code === "WALLS_CROSS")?.message).toBe(
+      "Los muros w1 y w5 se cruzan. En 3D quedan uno dentro del otro: corte uno de los dos en el cruce.",
+    );
+  });
+
+  it("the one that goes and the one that comes are never there together", () => {
+    const walls = {
+      ...with5(P(2000, -400), P(2000, 3000), { kind: "new" }),
+      w1: wall("w1", P(0, 0), P(4000, 0), { kind: "demolish" }),
+    };
+    expect(seen(walls, "works")).toEqual([]);
+  });
+});
