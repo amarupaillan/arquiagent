@@ -58,3 +58,7 @@ export function nameOf(doc: Doc, id: string): string {
 }
 
 export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** "de la cocina", "del muro". */
+export const of = (name: string): string =>
+  name.startsWith("el ") ? `del ${name.slice(3)}` : `de ${name}`;

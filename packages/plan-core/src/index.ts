@@ -41,7 +41,7 @@ export {
 export type { DrawingLabel } from "./labels.ts";
 export { planSheet, type Sheet } from "./sheet.ts";
 export { resolveRef } from "./refs.ts";
-export { resolveCommand } from "./resolve/index.ts";
+export { pieceCenter, resolveCommand } from "./resolve/index.ts";
 export {
   BLOCKING_CODES,
   validate,
