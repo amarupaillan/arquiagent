@@ -11,12 +11,19 @@ interface ComposerProps {
   disabled: boolean;
   /** Cada vez que sube, el cursor va a la caja: alguien tocó "Escribir". */
   focus?: number;
+  /** Algo que dijo y no se pudo mandar: se pone en la caja cada vez que sube `count`. */
+  unsent?: { text: string; count: number };
   /** Devuelve true si se envió: recién ahí se limpia lo escrito. */
   onSend: (said: string, photo: PreparedPhoto | null) => Promise<boolean>;
 }
 
-export function Composer({ disabled, focus = 0, onSend }: ComposerProps) {
+export function Composer({ disabled, focus = 0, unsent, onSend }: ComposerProps) {
   const [text, setText] = useState("");
+  const [recovered, setRecovered] = useState(0);
+  if (unsent && unsent.count !== recovered) {
+    setRecovered(unsent.count);
+    setText((written) => [written.trim(), unsent.text].filter(Boolean).join(" "));
+  }
   const { photo, preparing, problem, choose, clear } = usePhoto();
   const [sending, setSending] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -69,7 +76,7 @@ export function Composer({ disabled, focus = 0, onSend }: ComposerProps) {
               URL.revokeObjectURL(photo.url);
               clear();
             }}
-            className="bg-ink absolute -top-2 -right-4 flex size-11 items-center justify-center rounded-full text-white"
+            className="bg-ink absolute -top-2 -right-4 flex size-12 items-center justify-center rounded-full text-white"
           >
             <CloseIcon />
           </button>

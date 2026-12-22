@@ -12,7 +12,7 @@ const UNEXPECTED = "Algo falló. Vuelva a intentarlo.";
 
 export async function ask<T>(path: string, init?: RequestInit): Promise<Reply<T>> {
   // Una foto con mala señal puede demorar mucho y estar llegando igual: esa no se corta.
-  if (init?.body instanceof FormData) return answered<T>(path, init);
+  if (init?.body instanceof FormData && init.body.has("photo")) return answered<T>(path, init);
   const patience = new AbortController();
   const timer = setTimeout(() => patience.abort(), PATIENCE_MS);
   try {

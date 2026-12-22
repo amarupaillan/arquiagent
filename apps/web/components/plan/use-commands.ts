@@ -72,6 +72,10 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
   const shown = local && !arrived ? local.shown : saved;
   const newest = useRef({ shown, seen });
   const localSeen = local?.seen ?? null;
+  const page = useRef(seen);
+  useLayoutEffect(() => {
+    page.current = seen;
+  }, [seen]);
   useLayoutEffect(() => {
     if (!saving) newest.current = { shown, seen: localSeen ?? seen };
   }, [saving, shown, seen, localSeen]);
@@ -80,6 +84,7 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
   const flush = useCallback(async (): Promise<boolean> => {
     setSaving(true);
     let current = newest.current.seen;
+    const own = new Set([page.current, current]);
     while (queue.current.length > 0) {
       const next = queue.current.shift() as Queued;
       const reply: Reply<Proposed> = await ask<Proposed>(`/api/planos/${planId}/cambio`, {
@@ -106,8 +111,12 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
         break;
       }
       current = reply.data.seen;
+      own.add(current);
     }
-    if (current !== "") {
+    if (current !== "" && !own.has(page.current)) {
+      // Mientras se guardaba llegó algo decidido en otra pantalla: es más nuevo que esto.
+      setLocal(null);
+    } else if (current !== "") {
       newest.current.seen = current;
       setLocal((before) => before && { ...before, seen: current });
     }

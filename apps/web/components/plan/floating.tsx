@@ -54,6 +54,18 @@ export function Floating({
     return () => observer.disconnect();
   }, [x0, y0, x1, y1, frame, key, hold]);
 
+  // Al cerrarse, el foco vuelve a la pieza: con teclado o lector de pantalla no se pierde el lugar.
+  useLayoutEffect(() => {
+    const node = card.current;
+    const from = document.activeElement;
+    return () => {
+      if (!node?.contains(document.activeElement) || !from?.isConnected) return;
+      if (from instanceof HTMLElement || from instanceof SVGElement) {
+        from.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
   return (
     <div
       ref={card}

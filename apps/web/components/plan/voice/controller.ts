@@ -156,8 +156,10 @@ export class TalkController {
       this.fail("silence");
       return;
     }
+    // Se cortó solo mientras seguía apretando: puede faltar la mitad de la frase.
+    const cut = this.state.phase === "listening" && this.pressedAt !== null;
     this.end();
-    if (confidence !== null && confidence < LOW_CONFIDENCE) {
+    if (cut || (confidence !== null && confidence < LOW_CONFIDENCE)) {
       this.set({ phase: "review", text });
       return;
     }
@@ -168,7 +170,13 @@ export class TalkController {
   private fail(reason: VoiceReason): void {
     // Con el dictado del iPad apagado, el próximo intento prueba grabando.
     if (reason === "dictation_off") this.speechOff = true;
+    const heard = "interim" in this.state ? this.state.interim.trim() : "";
     this.end()?.cancel();
+    // Lo que alcanzó a entender no se bota: lo revisa y lo manda.
+    if (heard !== "") {
+      this.set({ phase: "review", text: heard });
+      return;
+    }
     this.set({ phase: "failed", reason });
   }
 

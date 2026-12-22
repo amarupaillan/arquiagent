@@ -228,6 +228,8 @@ export class PenController {
     this.fading.clear();
     this.current = null;
     this.settings = null;
+    if (this.marks.length > 0) this.hooks.onChange([]);
+    this.marks = [];
   }
 
   private append(inputs: readonly PenInput[]): void {
