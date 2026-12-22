@@ -61,8 +61,8 @@ test("con sesión pero sin organización muestra Sin acceso y deja cerrar sesió
 
 test("administrador entra a sus planos y ve proyectos y administración", async ({ page }) => {
   await login(page, E2E_ADMIN_EMAIL, e2ePassword("ADMIN"));
-  await expect(page).toHaveURL(/\/planos$/);
-  await expect(page.getByRole("heading", { name: "Mis planos" })).toBeVisible();
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(page.getByRole("heading", { name: /^Buen/ })).toBeVisible();
   await page.goto("/proyectos");
   await expect(page.getByRole("heading", { name: "Proyectos" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Administración" })).toBeVisible();
@@ -74,8 +74,8 @@ test("administrador entra a sus planos y ve proyectos y administración", async 
 
 test("solo lectura no ve crear plano, crear proyecto ni administración", async ({ page }) => {
   await login(page, E2E_VIEWER_EMAIL, e2ePassword("VIEWER"));
-  await expect(page).toHaveURL(/\/planos$/);
-  await expect(page.getByRole("heading", { name: "Mis planos" })).toBeVisible();
+  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(page.getByRole("heading", { name: /^Buen/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Nuevo plano" })).toHaveCount(0);
   await page.goto("/planos/nuevo");
   await expect(page).toHaveURL(/\/planos$/);
@@ -91,7 +91,7 @@ test("solo lectura no ve crear plano, crear proyecto ni administración", async 
 
 test("arquitecto ve el formulario de fondo (D34)", async ({ page }) => {
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
-  await expect(page).toHaveURL(/\/planos$/);
+  await expect(page).toHaveURL(/\/inicio$/);
   await page.goto("/proyectos/00000000-0000-4000-8000-000000000101/fondo");
   await expect(page).toHaveURL(/\/proyectos\/00000000-0000-4000-8000-000000000101\/fondo$/);
   await expect(page.getByLabel("Archivo de fondo")).toHaveCount(1);

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PRUEBA · Maqueta 3D</title>
+    <link rel="stylesheet" href="/lab/lab.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/three/three.module.js",
+          "zod": "/zod/index.js",
+          "@arquiagent/ops-schema": "/pkg/ops-schema/src/index.ts",
+          "@arquiagent/plan-contract": "/pkg/plan-contract/src/index.ts",
+          "@arquiagent/plan-core": "/pkg/plan-core/src/index.ts",
+          "@arquiagent/scene-core": "/pkg/scene-core/src/index.ts"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main id="stage" aria-label="Maqueta 3D"></main>
+    <header>
+      <label class="plan">
+        <span class="hidden">Plano de prueba</span>
+        <select id="plan">
+          <option value="cocina-en-l">PRUEBA · Cocina en L</option>
+          <option value="cocina-simple">PRUEBA · Cocina simple</option>
+          <option value="comedor-boveda">PRUEBA · Comedor con bóveda</option>
+        </select>
+      </label>
+      <div class="switch" role="group" aria-label="Momento de la obra">
+        <button type="button" data-phase="today">Hoy</button>
+        <button type="button" data-phase="works">Obra</button>
+        <button type="button" data-phase="design" aria-pressed="true">Diseño</button>
+      </div>
+    </header>
+    <nav aria-label="Vista">
+      <button type="button" id="home">Desde afuera</button>
+      <button type="button" id="enter">Entrar</button>
+      <button type="button" id="photo">Foto</button>
+    </nav>
+    <section id="sheet" aria-live="polite">
+      <div id="piece" hidden>
+        <strong id="piece-name"></strong>
+        <span id="piece-size"></span>
+      </div>
+      <p id="answer" hidden></p>
+      <div id="choices"></div>
+      <div id="swatches" hidden></div>
+      <form id="say">
+        <label class="hidden" for="phrase">Qué quiere cambiar</label>
+        <input id="phrase" autocomplete="off" placeholder="Toque una pieza y diga qué cambia" />
+        <button type="submit">Pedir</button>
+        <button type="button" id="undo" disabled>Deshacer</button>
+      </form>
+    </section>
+    <dialog id="picture">
+      <img id="picture-image" alt="Foto de la maqueta" />
+      <p>Borrador. Las luces son supuestas.</p>
+      <form method="dialog"><button>Cerrar</button></form>
+    </dialog>
+    <script type="module" src="/pkg/scene-view/lab/lab.ts"></script>
+  </body>
+</html>

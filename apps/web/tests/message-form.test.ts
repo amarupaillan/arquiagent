@@ -28,6 +28,8 @@ describe("lo que manda la pantalla", () => {
         photo: new Uint8Array(JPEG),
         seen: null,
         plan: null,
+        answers: null,
+        about: [],
       },
     });
   });
@@ -40,6 +42,23 @@ describe("lo que manda la pantalla", () => {
       ok: false,
       message: "Ese plano no existe.",
     });
+  });
+
+  it("acepta a qué propuesta responde, solo si es un id", async () => {
+    const answers = "00000000-0000-4000-8000-000000000002";
+    expect(await readMessageForm(form({ said: "Derecha", answers }))).toMatchObject({
+      ok: true,
+      value: { answers },
+    });
+    expect((await readMessageForm(form({ said: "Derecha", answers: "otra" }))).ok).toBe(false);
+  });
+
+  it("acepta de qué piezas habla, hasta donde un id puede ser", async () => {
+    const data = form({ said: "sácale las patas" });
+    data.append("about", "e1");
+    data.append("about", "e2");
+    expect(await readMessageForm(data)).toMatchObject({ ok: true, value: { about: ["e1", "e2"] } });
+    expect((await readMessageForm(form({ said: "hola", about: "e".repeat(200) }))).ok).toBe(false);
   });
 
   it("acepta solo texto o solo foto, pero no nada", async () => {

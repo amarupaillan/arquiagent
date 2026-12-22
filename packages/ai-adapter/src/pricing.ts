@@ -33,6 +33,18 @@ export const ANTHROPIC_PRICES: PriceTable = {
     source: ANTHROPIC_PRICING_URL,
     verifiedOn: "2026-12-09",
   },
+  "claude-sonnet-5-6": {
+    inputUsdPerMTok: 2,
+    outputUsdPerMTok: 10,
+    source: ANTHROPIC_PRICING_URL,
+    verifiedOn: "2026-12-22",
+  },
+  "claude-opus-5-6": {
+    inputUsdPerMTok: 4,
+    outputUsdPerMTok: 20,
+    source: ANTHROPIC_PRICING_URL,
+    verifiedOn: "2026-12-22",
+  },
 };
 
 /** Costo estimado en USD de una llamada según tokens y precio. Redondeado a 6 decimales. */

@@ -1,14 +1,14 @@
 import type { Op } from "@arquiagent/ops-schema";
 
 import { apply, type ApplyOptions } from "./apply.ts";
-import { canonicalJson, type Doc } from "./doc.ts";
+import { canonicalJson, completeDoc, type Doc } from "./doc.ts";
 import { type Result } from "./errors.ts";
 import {
   createUndoToken,
-  ENTITY_COLLECTIONS,
-  type EntityCollection,
   fingerprintOf,
+  SNAPSHOT_RECORDS,
   type SnapshotEntry,
+  type SnapshotRecord,
   type UndoToken,
 } from "./undo.ts";
 
@@ -29,9 +29,11 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
   if (!applied.ok) return { ok: false, error: applied.error };
   const after = applied.value;
 
+  const full = completeDoc(before);
+
   const entries: SnapshotEntry[] = [];
-  for (const collection of ENTITY_COLLECTIONS) {
-    const beforeRecord = before[collection] as Record<string, unknown>;
+  for (const collection of SNAPSHOT_RECORDS) {
+    const beforeRecord = full[collection] as Record<string, unknown>;
     const afterRecord = after[collection] as Record<string, unknown>;
     const ids = [...new Set([...Object.keys(beforeRecord), ...Object.keys(afterRecord)])].sort();
     for (const id of ids) {
@@ -58,12 +60,13 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
     value: createUndoToken({
       fingerprint: fingerprintOf(after),
       entries,
+      levelBefore: structuredClone(full.level),
       seqBefore: before.seq === undefined ? undefined : structuredClone(before.seq),
       seqChanged,
       topKeys: Object.keys(before),
       keyOrder: Object.fromEntries(
-        ENTITY_COLLECTIONS.map((collection) => [collection, Object.keys(before[collection])]),
-      ) as Record<EntityCollection, string[]>,
+        SNAPSHOT_RECORDS.map((collection) => [collection, Object.keys(full[collection])]),
+      ) as Record<SnapshotRecord, string[]>,
     }),
   };
 }

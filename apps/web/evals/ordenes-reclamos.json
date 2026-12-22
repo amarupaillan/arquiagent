@@ -1,0 +1,65 @@
+{
+  "about": "Frases SINTÉTICAS, escritas por un agente, que no son una orden clara: reclamos, comentarios, lo que dijo otro, o un dato que no calza con el plano. Nada se puede mover solo.",
+  "cases": [
+    {
+      "plan": "cocina-en-l",
+      "said": "borraste la puerta",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "por qué borraste la puerta",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "la ventana está 20 a la derecha",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "saca el refrigerador un poco",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "borra la puerta de la derecha",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "ventana de 80 a la izquierda",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "agranda la puerta 90",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "la cenefa baja a 2,20",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "el maestro dice que borre la ventana",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "habría que correr el refri 20 a la derecha",
+      "selected": [],
+      "expect": "no_change"
+    }
+  ]
+}

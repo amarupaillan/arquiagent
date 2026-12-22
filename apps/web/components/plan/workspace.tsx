@@ -1,34 +1,100 @@
 "use client";
 
-import type { Drawing } from "@arquiagent/plan-core";
-import Link from "next/link";
+import type { Command, View } from "@arquiagent/plan-contract";
+import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
+import { type Place, placeCommand, type Reading } from "../../lib/ink/recognise";
+import type { Stroke } from "../../lib/ink/strokes";
 import type { JobView } from "../../lib/plans/jobs";
-import type { PlanMessage } from "../../lib/plans/state";
+import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
+import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
+import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
+import { FLOOR_ID } from "../../lib/understand/floor";
+import { asksWall } from "../../lib/understand/new-wall";
+import {
+  aboutLight,
+  aboutPlan,
+  askRender,
+  asksPhoto,
+  ordersPiece,
+  type RenderAsk,
+  sceneHelp,
+} from "../../lib/understand/render-talk";
 import { Button } from "../ui/button";
-import { Composer } from "./composer";
-import { Message, Said } from "./conversation";
-import { BackIcon, UndoIcon } from "./icons";
+import { ActionBar, BarButton } from "./action-bar";
+import { answersOpen, openQuestion } from "./answers";
+import { type Aside, ChatPanel, type Draft, Progress } from "./chat-panel";
+import { DeskHeader, type Space } from "./desk-header";
+import { ExportButton } from "./export-button";
+import { History } from "./history";
+import { PenIcon } from "./icons";
+import { EraseStrokeButton } from "./ink/erase-stroke-button";
+import { type InkHandle, InkLayer } from "./ink/ink-layer";
 import type { PreparedPhoto } from "./photo";
-import type { Ghosts } from "./plan-view";
+import { Properties } from "./properties";
+import { PieceCards, type TouchedDim } from "./piece-cards";
+import type { SnapKind, Tool } from "./piece-tools";
+import { describePiece } from "./pieces";
+import { type CanvasPlan, type Placing, PlanCanvas } from "./plan-canvas";
+import { squareMetres } from "./format";
 import { ask, messageForm } from "./request";
+import type { Point } from "./geometry";
+import { quotesOf, SPOT } from "./quote";
+import { reviewPlan } from "./review";
+import { ReviewPanel } from "./review-panel";
+import { firstSentence, saidFor } from "./say";
+import { type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
+import { atGap, gapLabel } from "./move/hand";
+import { AROUND_PX } from "./move/layout";
+import { useMover } from "./move/use-mover";
 import { Sheet } from "./sheet";
+import { type PanelState, SidePanel, type Tab } from "./side-panel";
+import { shortcutOf } from "./shortcuts";
+import {
+  Banner,
+  LessonStrip,
+  NoteStrip,
+  PlaceStrip,
+  ProblemStrip,
+  ProposalStrip,
+  QuestionStrip,
+  type WrongKind,
+  WrongStrip,
+} from "./strips";
+import { tracesOf } from "./traces";
+import { type Shown, useCommands } from "./use-commands";
+import { useKeyboardHeight } from "./use-keyboard-height";
+import { useLesson } from "./use-lesson";
+import { useOnline } from "./use-online";
+import { useReading } from "./use-reading";
+import { useVersions } from "./use-versions";
+import { TalkButton } from "./voice/talk-button";
 
 export interface WorkspacePlan {
   id: string;
   name: string;
   version: number;
-  /** null: todavía no hay nada dibujado. */
-  drawing: Drawing | null;
-  changed: string[];
-  ghosts: Ghosts | null;
-  pending: boolean;
+  /** Lo que se ve: el plano guardado con la propuesta puesta encima, si hay una. */
+  doc: Doc;
+  /** El plano guardado, sin la propuesta. */
+  base: Doc;
+  pendingId: string | null;
   canUndo: boolean;
   /** Versión y propuesta que se están viendo: va con cada cambio, para no tocar algo no visto. */
   seen: string;
   messages: PlanMessage[];
+  versions: PlanVersion[];
   /** Lectura en curso al abrir la página; después la pantalla pregunta cómo va. */
   job: JobView | null;
   marker: string;
@@ -37,73 +103,126 @@ export interface WorkspacePlan {
 interface WorkspaceProps {
   plan: WorkspacePlan;
   learned: string[];
+  /** Algo que corrigió varias veces y convendría recordar. */
+  lesson: string | null;
   canDraw: boolean;
   remember: (text: string) => Promise<string | null>;
+  /** Quién calcula las órdenes. Solo se cambia en las pruebas. */
+  resolve?: Resolver;
+  /** La maqueta en 3D. Sin ella, su botón queda apagado. */
+  scene?: (place: ScenePlace) => ReactNode;
 }
 
-const BUSY_POLL_MS = 1500;
-const IDLE_POLL_MS = 15_000;
+/** Algo que hay que aclarar: una frase o una marca del lápiz que se puede entender de varias formas. */
+interface Doubt {
+  text: string;
+  /** Sin orden: la respuesta es que no era eso. */
+  options: Array<{ label: string; command?: Command; pick?: string }>;
+  ids: string[];
+  /** Frase de la que salió, y su anotación. */
+  heard?: string;
+  correction?: string | undefined;
+  /** No se entendió, o no se puede: queda pedírselo a la IA con la misma frase. */
+  cannot?: boolean;
+  /** Rectángulo dibujado al que le falta el nombre. */
+  place?: Place;
+  /** Trazos que siguen a la vista hasta que se aclare. */
+  strokes?: Stroke[];
+}
 
-export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) {
+/** Lo que responde `POST /orden`. Si quedó claro, el servidor ya lo dejó propuesto. */
+type Ordered = { correction_id: string | null } & (
+  | { kind: "proposed" }
+  | { kind: "question"; text: string; options: Array<{ label: string; command: Command }> }
+  | { kind: "cannot"; message: string }
+  | { kind: "control"; action: "accept" | "undo" }
+  | { kind: "escalate" }
+);
+
+type Deciding = "aceptar" | "deshacer" | "reintentar" | "volver";
+
+export function Workspace(props: WorkspaceProps) {
+  const { plan, learned, canDraw, remember, resolve = resolveCommand } = props;
   const router = useRouter();
   const [refreshing, startTransition] = useTransition();
-  const [job, setJob] = useState<JobView | null>(plan.job);
-  const [draft, setDraft] = useState<{ said: string; photo: string | null } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [deciding, setDeciding] = useState<"aceptar" | "deshacer" | "reintentar" | null>(null);
+  const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [exported, setExported] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  /** Un lugar vacío que tocó en el plano, en mm: el "acá" de lo que diga. */
+  const [touched, setTouched] = useState<{ id: string; at: Point } | null>(null);
+  const [doubt, setDoubt] = useState<Doubt | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [strokes, setStrokes] = useState(0);
+  const ink = useRef<InkHandle>(null);
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [dim, setDim] = useState<TouchedDim | null>(null);
+  const [aiming, setAiming] = useState<{ id: string; at: "wall" | "center" } | null>(null);
+  const [looking, setLooking] = useState<string | null>(null);
+  const [before, setBefore] = useState(false);
+  /** Propuesta que acaba de sacar con "No era eso": falta que diga qué estaba mal. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [finding, setFinding] = useState<number | null>(null);
+  const [tab, setTab] = useState<Tab>("conversacion");
+  const [panel, setPanel] = useState<PanelState>("auto");
+  const [writing, setWriting] = useState(0);
+  const [unsent, setUnsent] = useState({ text: "", count: 0 });
+  const [space, setSpace] = useState<Space>("plano");
+  const scene = useRef<SceneHandle | null>(null);
+  const inScene = space !== "plano";
+  const [asides, setAsides] = useState<readonly Aside[]>([]);
+  /** La frase con que pidió una foto, hasta que el render la contesta. */
+  const [photoAsked, setPhotoAsked] = useState<string | null>(null);
+  const online = useOnline();
+  const { lesson, drop: dropLesson } = useLesson(props.lesson);
+  const [lessonProblem, setLessonProblem] = useState<string | null>(null);
   useKeyboardHeight();
 
+  const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
   const last = plan.messages.at(-1);
   const unanswered = last !== undefined && last.reply === null;
+  const exporting = plan.pendingId !== null && exported === plan.seen;
   // Entre que la lectura termina y llega el plano nuevo, sigue en curso: todavía no hay nada que ver.
-  const working =
-    draft !== null || (job !== null && job.error === null) || (refreshing && unanswered);
-  const busy = deciding !== null || refreshing;
-  // Aceptar no cambia el dibujo: se muestra en tinta al tiro, sin esperar al servidor.
-  const pending = plan.pending && deciding !== "aceptar";
-  // Exportar también acepta, pero responde en otra pestaña o como descarga: hay que ir a mirar.
-  const exporting = plan.pending && exported === plan.seen;
+  const isWorking = (now: JobView | null): boolean =>
+    draft !== null || (now !== null && now.error === null) || (refreshing && unanswered);
+  const { job, check } = useReading(
+    plan.id,
+    plan,
+    // Exportar también acepta, pero responde en otra pestaña o como descarga: hay que ir a mirar.
+    (now) => isWorking(now) || unanswered || exporting,
+    refresh,
+  );
+  const working = isWorking(job);
   const failure = !working && unanswered ? (job?.error ?? "No alcancé a responder esto.") : null;
 
-  const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
-
-  // La lectura corre en el servidor: aquí solo se pregunta cómo va.
-  const marker = useRef(plan.marker);
-  useEffect(() => {
-    marker.current = plan.marker;
-  }, [plan.marker]);
-  const check = useCallback(async () => {
-    const reply = await ask<{ marker: string; job: JobView | null }>(
-      `/api/planos/${plan.id}/estado`,
-    );
-    if (!reply.ok) return;
-    setJob(reply.data.job);
-    if (reply.data.marker !== marker.current) {
-      marker.current = reply.data.marker;
-      refresh();
-    }
-  }, [plan.id, refresh]);
-
-  useEffect(() => {
-    const first = window.setTimeout(() => void check(), 0);
-    const timer = window.setInterval(
-      () => {
-        if (document.visibilityState === "visible") void check();
-      },
-      working || unanswered || exporting ? BUSY_POLL_MS : IDLE_POLL_MS,
-    );
-    const back = (): void => {
-      if (document.visibilityState === "visible") void check();
+  const saved = useMemo<Shown>(() => {
+    const reply = plan.messages.findLast((item) => item.reply?.id === plan.pendingId)?.reply;
+    return {
+      base: plan.base,
+      doc: plan.doc,
+      said: reply?.understood ?? null,
+      order: reply?.details.order ?? null,
     };
-    document.addEventListener("visibilitychange", back);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", back);
-    };
-  }, [check, working, unanswered, exporting]);
+  }, [plan]);
+  const lookFrom = useCallback(
+    (): View => (inScene ? scene.current?.view() : null) ?? PLAN_VIEW,
+    [inScene],
+  );
+  const commands = useCommands({
+    planId: plan.id,
+    seen: plan.seen,
+    saved,
+    view: lookFrom,
+    resolve,
+    refresh,
+  });
+  const { shown } = commands;
+  const proposed = commands.ahead ? shown.order !== null : plan.pendingId !== null;
+  // Aceptar no cambia el dibujo: se muestra en tinta al tiro, sin esperar al servidor.
+  const pending = proposed && deciding !== "aceptar";
+  const locked = !canDraw || working || deciding !== null || !online;
 
   // El mensaje recién enviado se muestra al tiro; cuando llega el guardado, se bota el borrador. Se
   // mira cuál es el último y no cuántos hay: repetir uno que falló ocupa el lugar del anterior.
@@ -111,19 +230,191 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
   const [drawnId, setDrawnId] = useState(lastId);
   if (lastId !== drawnId) {
     setDrawnId(lastId);
-    setDraft(null);
+    // El que llega puede ser el de un botón anterior: esa frase todavía se está entendiendo.
+    const fresh = plan.messages.slice(plan.messages.findIndex((item) => item.id === drawnId) + 1);
+    if (draft?.sent || fresh.some((item) => item.said === draft?.said.trim())) setDraft(null);
   }
 
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [lastId, draft, last?.reply, failure]);
+  // ---------- Lo que se dibuja ----------
 
-  const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
+  const { docs, retry: retryVersions } = useVersions(plan.id, plan.versions);
+  const now = useDrawn(shown.doc);
+  const saves = useDrawn(shown.base);
+  const versions = docs.kind === "ready" ? docs.docs : null;
+  // Sin propuesta, el "antes" es la versión anterior a la vigente.
+  const earlier = useDrawn((!proposed && versions?.get(plan.versions[1]?.id ?? "")) || null);
+  const past = proposed ? saves : earlier;
+  const lookedAt = plan.versions.find((version) => version.id === looking) ?? null;
+  const old = useDrawn((looking && versions?.get(looking)) || null);
+
+  const change = useMemo(() => {
+    if (!pending || !now) return { changed: [], demolished: 0, ghosts: null, traces: [] };
+    const changed = changedIds(shown.base, shown.doc);
+    return {
+      changed,
+      demolished: markedForDemolition(shown.base, shown.doc, changed).length,
+      ghosts: removedShapes(shown.base, shown.doc),
+      traces: saves ? tracesOf(saves, now, changed) : [],
+    };
+  }, [pending, now, saves, shown.base, shown.doc]);
+  // Una pregunta de la IA o un plano sin dibujar se atienden en la conversación: se abre sola.
+  const wanted = openQuestion(plan.messages) !== null || !now || failure !== null;
+  const [called, setCalled] = useState(wanted);
+  if (wanted !== called) {
+    setCalled(wanted);
+    if (wanted) setTab("conversacion");
+  }
+  const comparing = before && past !== null && looking === null;
+  const canvas: CanvasPlan | null = looking !== null ? old : comparing ? past : now;
+  const plain = looking !== null || comparing;
+  const bounds = useMemo(
+    () =>
+      looking !== null || !now
+        ? canvas?.drawing.bounds
+        : past
+          ? union(now.drawing.bounds, past.drawing.bounds)
+          : now.drawing.bounds,
+    [looking, now, past, canvas],
+  );
+
+  const written = plan.messages.findLast((item) => item.reply?.details.measurements.length)?.reply
+    ?.details.measurements;
+  const findings = useMemo(
+    () => (reviewing ? reviewPlan(shown.doc, written) : []),
+    [reviewing, shown.doc, written],
+  );
+  const pointed = finding === null ? null : (findings[finding] ?? null);
+  // Lo que ya no está en el plano se suelta solo.
+  const held = picked.filter((id) => describePiece(shown.doc, id) !== null);
+  const spot = space === "plano" && looking === null ? touched : null;
+  const chosen = held.length === 1 ? (held[0] as string) : null;
+
+  // ---------- Lo que se hace ----------
+
+  const letGo = useCallback((): void => {
+    setPicked([]);
+    // Una pregunta puede seguir a la vista, pero ya no se habla de esa pieza.
+    setDoubt((now) => now && { ...now, ids: [] });
+    setTouched(null);
+    setTool(null);
+    setDim(null);
+    setAiming(null);
+  }, []);
+  /** Se aclaró, o ya no importa: la marca que quedaba a la vista se borra. */
+  const clearDoubt = (): void => {
+    if (doubt?.strokes) ink.current?.dismiss(doubt.strokes);
+    setDoubt(null);
+  };
+  const quiet = (): void => {
     setProblem(null);
-    setDraft({ said, photo: photo?.url ?? null });
+    setAsking(null);
+    clearDoubt();
+    setBefore(false);
+    setFinding(null);
+    // La cota y el "toque el muro" son de antes: el plano puede ser otro cuando llegue la respuesta.
+    setDim(null);
+    setAiming(null);
+    commands.dismiss();
+    commands.clearProblem();
+  };
+
+  const run = (
+    command: Command,
+    said = saidFor(command, shown.doc),
+    correction?: string | undefined,
+  ): boolean => {
+    // Con el "antes" puesto se puede contestar una pregunta: `quiet` vuelve a lo de ahora.
+    if (locked || looking !== null) return false;
+    quiet();
+    return commands.propose(command, said, "id" in command ? [command.id] : [], correction);
+  };
+
+  const {
+    mover,
+    held: inHand,
+    setMagnet,
+    letGo: putBack,
+  } = useMover({
+    doc: shown.doc,
+    selected: chosen,
+    free: !locked && !plain && aiming === null,
+    preview: commands.preview,
+    run: (command) => run(command),
+    onGap: (gap) => {
+      if (chosen === null) return;
+      quiet();
+      setTool(null);
+      setDim({
+        edit: {
+          id: chosen,
+          title: "Mover",
+          label: gapLabel(shown.doc, gap),
+          current: gap.mm,
+          command: (mm) => atGap(shown.doc, chosen, gap, mm) as Command,
+        },
+        at: null,
+      });
+    },
+  });
+
+  /** Lo elegido se ve en números al lado, salvo que la conversación espere algo de él. */
+  const showPiece = (): void => {
+    if (!wanted) setTab("propiedades");
+  };
+  const pick = (id: string | null, at?: Point): void => {
+    if (aiming && id !== null && id !== aiming.id) {
+      if (aiming.at === "center") {
+        run({ verb: "align", id: aiming.id, with_id: id, axis: "center" });
+      } else if (describePiece(shown.doc, id)?.kind === "wall") {
+        run({ verb: "snap_to", id: aiming.id, target: { kind: "wall", wall_id: id } });
+      }
+      return;
+    }
+    if (aiming) return;
+    if (id !== chosen) setTool(null);
+    setPicked(id === null ? [] : [id]);
+    if (id !== null) showPiece();
+    // La pregunta sigue a la vista, pero ya no se habla de esa pieza.
+    if (id === null) setDoubt((now) => now && { ...now, ids: [] });
+    // Un recinto es el piso: ahí también hay un "acá". Una pieza ya dice de qué se habla.
+    const floor = id === null || describePiece(shown.doc, id)?.kind === "space";
+    setTouched(at && floor ? { id: id ?? FLOOR_ID, at } : null);
+    setDim(null);
+    setFinding(null);
+  };
+
+  const snap = (id: string, kind: SnapKind): void => {
+    if (kind === "corner") run({ verb: "snap_to", id, target: { kind: "corner" } });
+    else setAiming({ id, at: kind });
+  };
+
+  /** Lo que se marcó o se eligió, para que "esto" y "acá" se entiendan. */
+  const about = (): string[] => (held.length > 0 ? held : (doubt?.ids ?? []));
+
+  /** La frase la lee la IA completa, con la conversación. */
+  const toReader = async (
+    said: string,
+    photo: PreparedPhoto | null,
+    ids = about(),
+  ): Promise<boolean> => {
+    quiet();
+    setLooking(null);
+    setDraft({ said, photo: photo?.url ?? null, about: ids });
+    const seen = await commands.settled();
+    if (seen === null) {
+      setDraft(null);
+      return false;
+    }
     const reply = await ask(`/api/planos/${plan.id}/mensajes`, {
       method: "POST",
-      body: messageForm({ said, photo: photo?.blob ?? null, seen: plan.seen }),
+      body: messageForm({
+        said,
+        photo: photo?.blob ?? null,
+        seen,
+        // Con una pregunta abierta, tocar una opción o escribir abajo la responde: no acepta nada.
+        answers: openQuestion(plan.messages),
+        about: ids,
+      }),
     });
     if (!reply.ok) {
       setDraft(null);
@@ -132,25 +423,259 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
       if (reply.code === "STALE") refresh();
       return false;
     }
+    // Repetido: el mensaje ya había llegado, y no viene otro que se lleve el borrador.
+    setDraft((now) => (now && !reply.repeated ? { ...now, sent: true } : null));
     await check();
     return true;
   };
 
-  const decide = async (decision: "aceptar" | "deshacer"): Promise<void> => {
-    setProblem(null);
-    setDeciding(decision);
-    const reply = await ask(`/api/planos/${plan.id}/decidir`, {
+  /** Una frase corta sobre lo que está en pantalla. Lo que no se entiende pasa a la IA completa. */
+  const order = async (said: string): Promise<boolean> => {
+    const ids = about();
+    const from = lookFrom();
+    const here = spot;
+    const asked = doubt?.heard && !doubt.cannot ? `${doubt.heard}. ${doubt.text}` : undefined;
+    quiet();
+    setLooking(null);
+    setDraft({ said, photo: null, about: ids });
+    const seen = await commands.settled();
+    if (seen === null) {
+      setDraft(null);
+      return false;
+    }
+    const reply = await ask<Ordered>(`/api/planos/${plan.id}/orden`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision, seen: plan.seen }),
+      body: JSON.stringify({
+        said,
+        selected: ids,
+        view: from,
+        seen,
+        ...(here
+          ? { hit: { entity_id: here.id, point: { x: here.at.x, y: here.at.y, z: 0 } } }
+          : {}),
+        ...(asked ? { asked: asked.slice(0, 300) } : {}),
+      }),
     });
-    if (!reply.ok) setProblem(reply.message);
+    if (!reply.ok) {
+      if (reply.code === "ORDERS_NOT_READY" || reply.code === "UNKNOWN_PIECE") {
+        return toReader(said, null, ids);
+      }
+      setDraft(null);
+      setProblem(reply.message);
+      if (reply.code === "STALE") refresh();
+      return false;
+    }
+    const answer = reply.data;
+    const correction = answer.correction_id ?? undefined;
+    switch (answer.kind) {
+      case "proposed":
+        setTouched(null);
+        // El borrador se queda hasta que llega el plano con la propuesta.
+        setDraft((now) => (now && !reply.repeated ? { ...now, sent: true } : null));
+        refresh();
+        return true;
+      case "escalate":
+        // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
+        return space !== "plano" && !aboutPlan(said, ids.length > 0)
+          ? notUnderstood(said, space, ids)
+          : toReader(said, null, ids);
+      case "control":
+        setDraft(null);
+        return decide(answer.action === "accept" ? "aceptar" : "deshacer");
+      case "question":
+        setDraft(null);
+        setDoubt({ text: answer.text, options: answer.options, ids, heard: said, correction });
+        return true;
+      case "cannot":
+        setDraft(null);
+        setDoubt({ text: answer.message, options: [], ids, heard: said, cannot: true });
+        return true;
+    }
+  };
+
+  /** Lo que contesta la maqueta o el render queda también en la conversación. */
+  const note = (said: string, answer: string): void =>
+    setAsides((before) => [
+      ...before,
+      { id: before.length, after: plan.messages.at(-1)?.id ?? null, said, answer },
+    ]);
+
+  /** La maqueta o el render no lo entendió. Con un toque se lo puede mandar igual a la IA. */
+  const notUnderstood = (
+    said: string,
+    where: "maqueta" | "render",
+    ids: string[] = [],
+  ): boolean => {
+    const text = sceneHelp(where);
+    setDraft(null);
+    setDoubt({ text, options: [], ids, heard: said, cannot: true });
+    note(said, text);
+    return true;
+  };
+
+  /** "Renderiza", "saca una foto": sirve desde cualquier modo. */
+  const render = (said: string, wanted: RenderAsk): boolean => {
+    const photo = wanted.kind === "photo" || (wanted.kind === "render" && space === "render");
+    if (space !== "render" && !go("render")) return false;
+    quiet();
+    // Con la foto contesta el render, que es quien sabe si la pudo empezar.
+    if (photo && !pending) setPhotoAsked(said);
+    else {
+      note(
+        said,
+        photo
+          ? "Falta aceptar o deshacer el cambio. Después le saco la foto."
+          : "Este es el render. Puede moverse por dentro y sacar una foto.",
+      );
+    }
+    return true;
+  };
+
+  /** Lo escrito y lo hablado siguen el mismo camino. */
+  const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
+    // Lo recuperado ya está en la caja: que no vuelva a aparecer si la caja se abre de nuevo.
+    setUnsent((before) => ({ ...before, text: "" }));
+    // Lo que conteste se lee en la conversación.
+    setTab("conversacion");
+    setFinding(null);
+    // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
+    // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
+    const free = photo === null && !answersOpen(said, plan.messages);
+    // "Saca una foto del piso de porcelanato" no saca el porcelanato.
+    const wanted = free && props.scene && now ? askRender(said) : null;
+    if (wanted) return render(said, wanted);
+    const answer =
+      free && inScene && !aboutLight(said) && !asksPhoto(said)
+        ? (scene.current?.say(said) ?? null)
+        : null;
+    if (answer !== null) {
+      quiet();
+      note(said, answer);
+      return true;
+    }
+    if (free && now && space !== "plano" && openQuestion(plan.messages) !== null) {
+      // Quien contesta la pregunta no sabe desde dónde se mira la maqueta: una orden va por su camino.
+      if (asksWall(said) || ordersPiece(said, chosen !== null)) return order(said);
+      // Algo corto ("a la izquierda") todavía puede ser la respuesta.
+      const short = said.trim().split(/\s+/).length <= 3;
+      if (!short && !aboutPlan(said, chosen !== null)) return notUnderstood(said, space);
+    }
+    if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
+      return toReader(said, photo);
+    }
+    return order(said);
+  };
+
+  /** Lo que se dijo no está escrito en ninguna parte: si no se pudo mandar, queda en la caja. */
+  const say = async (said: string, how = send): Promise<void> => {
+    if (await how(said, null)) return;
+    setUnsent((before) => ({ text: said, count: before.count + 1 }));
+    write();
+  };
+
+  const readMark = (result: Reading, marks: Stroke[]): void => {
+    if (deciding !== null) {
+      ink.current?.dismiss(marks);
+      setProblem("Todavía estaba guardando lo anterior. Haga la marca de nuevo.");
+      return;
+    }
+    switch (result.kind) {
+      case "command":
+        run(result.command);
+        return;
+      case "select":
+        quiet();
+        setTool(null);
+        setDim(null);
+        if (result.ids.length === 1) showPiece();
+        return setPicked(result.ids);
+      case "ask":
+        quiet();
+        return setDoubt({
+          text: result.text,
+          options: result.options,
+          ids: [],
+          strokes: marks,
+          ...(result.place ? { place: result.place } : {}),
+        });
+      case "unknown":
+        quiet();
+        return setDoubt({
+          text: "No entendí esa marca. Dígame qué quiere hacer, o toque la pieza.",
+          options: result.nearby.slice(0, 4).flatMap((id) => {
+            const info = describePiece(shown.doc, id);
+            return info ? [{ label: info.name, pick: id }] : [];
+          }),
+          ids: result.nearby,
+          strokes: marks,
+        });
+    }
+  };
+  const clearUp = (option: Doubt["options"][number]): void => {
+    if (!doubt) return;
+    const { heard, correction } = doubt;
+    if (option.command) {
+      run(option.command, heard ? `${heard} (${option.label})` : undefined, correction);
+    } else {
+      clearDoubt();
+      if (option.pick) {
+        setPicked([option.pick]);
+        showPiece();
+      }
+    }
+  };
+
+  /** Hace algo en el servidor y trae el plano de nuevo. true: resultó. */
+  const settle = async (
+    what: Deciding,
+    act: (seen: string) => ReturnType<typeof ask>,
+  ): Promise<boolean> => {
+    quiet();
+    setDeciding(what);
+    const seen = await commands.settled();
+    const reply = seen === null ? null : await act(seen);
+    if (reply && !reply.ok) setProblem(reply.message);
+    if (reply?.ok && reply.again) setProblem("Eso ya había quedado hecho.");
+    if (reply) commands.decided();
+    // No quedó guardado: se muestra así al tiro, sin esperar un plano que quizás no llegue.
+    if (!reply?.ok) setDeciding(null);
     startTransition(() => {
       router.refresh();
       setDeciding(null);
     });
+    return reply?.ok ?? false;
   };
-
+  const post = (path: string, body: unknown): ReturnType<typeof ask> =>
+    ask(`/api/planos/${plan.id}/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const decide = (decision: "aceptar" | "deshacer"): Promise<boolean> => {
+    setTool(null);
+    setDim(null);
+    return settle(decision, (seen) => post("decidir", { decision, seen }));
+  };
+  const wrong = async (): Promise<void> => {
+    let proposal = "";
+    setTool(null);
+    const done = await settle("deshacer", (seen) => {
+      proposal = seen.split("|")[1] ?? "";
+      return post("decidir", { decision: "deshacer", seen });
+    });
+    if (done) setAsking(proposal);
+  };
+  const tellWrong = (kind: WrongKind): void => {
+    // Aprender es secundario: si no llega, no se le interrumpe por eso.
+    if (asking)
+      void post("aprender", { proposal: asking, ...(kind === "other" ? {} : { wrong: kind }) });
+    setAsking(null);
+    if (kind === "other") write();
+  };
+  const restore = async (version: string): Promise<void> => {
+    if (await settle("volver", (seen) => post("restaurar", { version, seen }))) setLooking(null);
+  };
   const retry = async (): Promise<void> => {
     setProblem(null);
     setDeciding("reintentar");
@@ -160,207 +685,541 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
     setDeciding(null);
   };
 
-  const rememberAndRefresh = async (text: string): Promise<string | null> => {
+  const keep = async (text: string): Promise<string | null> => {
     const failed = await remember(text);
+    setLessonProblem(failed);
     if (failed === null) refresh();
     return failed;
   };
 
+  const openPanel = (next: Tab): void => {
+    setTab(next);
+    setPanel("open");
+  };
+  const write = (): void => {
+    openPanel("conversacion");
+    setWriting((count) => count + 1);
+  };
+  const look = (id: string): void => {
+    setSpace("plano");
+    letGo();
+    quiet();
+    setLooking(plan.versions.find((version) => version.id === id)?.current ? null : id);
+  };
+
+  /** Entre el plano, la maqueta y el render. Lo elegido y lo propuesto se mantienen. */
+  const go = (next: Space): boolean => {
+    // Una marca recién hecha se lee antes de irse. Si no se entendió, primero se responde.
+    if (next !== "plano" && ink.current?.finish()) return false;
+    if (doubt?.strokes) clearDoubt();
+    setStrokes(0);
+    setDrawing(false);
+    setBefore(false);
+    setLooking(null);
+    setFinding(null);
+    setTool(null);
+    setDim(null);
+    setPhotoAsked(null);
+    // En el render no se ve qué está elegido: una tecla o un "córrelo" cambiaría algo sin querer.
+    if (next === "render") letGo();
+    setSpace(next);
+    return true;
+  };
+
+  const canUndo = pending || plan.canUndo || strokes > 0;
+  /** Lo último que hizo: si es una marca sin responder, se borra ella y no una versión guardada. */
+  const undo = (): void => {
+    if (doubt?.strokes) clearDoubt();
+    else if (strokes === 0 || !ink.current?.undo()) {
+      setStrokes(0);
+      if (inScene && scene.current?.undo()) quiet();
+      else if (pending || plan.canUndo) void decide("deshacer");
+    }
+  };
+  const escape = (): void => {
+    if (putBack()) return;
+    if (before) setBefore(false);
+    else if (looking !== null) setLooking(null);
+    else if (strokes > 0 && !doubt) ink.current?.undo();
+    else if (aiming) setAiming(null);
+    else if (dim) setDim(null);
+    else if (tool) setTool(null);
+    else if (asking !== null || doubt || commands.question || finding !== null) quiet();
+    else letGo();
+  };
+  const onKey = useEffectEvent((event: KeyboardEvent): void => {
+    if (event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const shortcut = shortcutOf(event, {
+      typing: target?.closest("input, textarea, select") != null,
+      onControl: target?.closest("button, a, summary") != null,
+      selected: chosen !== null && !plain && !aiming,
+      pending: pending && !plain,
+    });
+    if (!shortcut) return;
+    if (shortcut.kind === "escape") return escape();
+    event.preventDefault();
+    if (locked || plain) return;
+    if (shortcut.kind === "accept") void decide("aceptar");
+    else if (shortcut.kind === "undo") {
+      if (canUndo) undo();
+    } else if (chosen !== null) {
+      run(
+        shortcut.kind === "delete"
+          ? { verb: "delete", id: chosen }
+          : { verb: "move_by", id: chosen, direction: shortcut.direction, mm: shortcut.mm },
+      );
+    }
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent): void => onKey(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
+
+  // ---------- La pantalla ----------
+
   const photo = plan.messages.findLast((message) => message.hasPhoto);
   const photoUrl = draft?.photo ?? (photo ? `/api/planos/${plan.id}/foto/${photo.id}` : null);
+  const area = now?.drawing.rooms.reduce((sum, room) => sum + room.area_m2, 0) ?? 0;
+  const meta = [
+    `Versión ${proposed ? plan.version + 1 : plan.version}`,
+    area > 0 ? squareMetres(area) : null,
+    pending ? "Propuesta" : now ? "Borrador" : null,
+  ].filter((part): part is string => part !== null);
+
+  const drawHint = drawing && strokes === 0;
+  const panelState: PanelState = panel === "auto" && wanted ? "open" : panel;
+  const notice = problem ?? commands.problem;
+  // Con la conversación a la vista, los avisos van ahí, al lado de lo que se escribió.
+  const inChat = panelState === "open" && tab === "conversacion";
+
+  const marked =
+    pointed?.ids ?? commands.question?.ids ?? (doubt ? doubt.ids : held.length > 1 ? held : []);
+  const footer = !now ? null : !online ? (
+    <NoteStrip>
+      <span className="font-semibold">Sin conexión.</span> Puede mirar el plano. Para cambiarlo hay
+      que esperar a que vuelva internet.
+    </NoteStrip>
+  ) : notice && !(problem && inChat) ? (
+    <ProblemStrip
+      text={notice}
+      onClose={() => {
+        setProblem(null);
+        commands.clearProblem();
+      }}
+    />
+  ) : looking !== null ? null : commands.question ? (
+    <QuestionStrip
+      text={commands.question.text}
+      options={commands.question.options}
+      disabled={locked}
+      onChoose={(option) => {
+        const { said, correction } = commands.question ?? {};
+        run(option.command, said, correction);
+      }}
+      onClose={commands.dismiss}
+    />
+  ) : doubt?.place ? (
+    <PlaceStrip
+      text={doubt.text}
+      disabled={locked}
+      onName={(name) => run(placeCommand(doubt.place as Place, name))}
+      onClose={clearDoubt}
+    />
+  ) : doubt ? (
+    <QuestionStrip
+      heard={doubt.heard}
+      text={doubt.text}
+      options={doubt.cannot ? [{ label: "Que lo vea la IA" }] : doubt.options}
+      close={doubt.cannot ? "Cerrar" : doubt.strokes ? "Borrar la marca" : "Ninguna"}
+      disabled={locked}
+      onChoose={(option) => {
+        if (doubt.cannot && doubt.heard) void say(doubt.heard, toReader);
+        else clearUp(option);
+      }}
+      onClose={clearDoubt}
+    />
+  ) : asking !== null ? (
+    <WrongStrip onChoose={tellWrong} onClose={() => setAsking(null)} />
+  ) : working ? (
+    <NoteStrip>
+      <Progress job={job} first={false} said={draft?.said ?? ""} />
+    </NoteStrip>
+  ) : held.length > 1 ? (
+    <NoteStrip>
+      <span className="font-semibold">{held.length} piezas elegidas.</span> Diga o escriba qué
+      quiere hacer con ellas.
+    </NoteStrip>
+  ) : pending ? (
+    <ProposalStrip
+      said={firstSentence(shown.said ?? "")}
+      blue={change.changed.length > change.demolished}
+      removes={change.ghosts !== null}
+      demolishes={change.demolished > 0}
+    />
+  ) : drawHint ? (
+    <NoteStrip>
+      <span className="font-semibold">Dibuje sobre el plano</span> con el lápiz o el mouse. Una cruz
+      borra, una flecha mueve y un círculo elige. El dedo solo mueve el plano.
+    </NoteStrip>
+  ) : lesson && canDraw ? (
+    <LessonStrip
+      text={lesson}
+      problem={lessonProblem}
+      onRemember={() => void keep(lesson)}
+      onDrop={dropLesson}
+    />
+  ) : canDraw ? (
+    // Siempre hay una franja: si apareciera y se fuera, el plano cambiaría de tamaño con cada toque.
+    <NoteStrip>
+      <span className="text-ink-soft">
+        {chosen
+          ? `${quotesOf(shown.doc, [chosen])[0]?.name}: elija qué hacer, o dígalo.`
+          : space === "render"
+            ? "Arrastre para mirar y junte dos dedos para caminar. Diga qué quiere cambiar."
+            : "Toque una pieza para cambiarla, o diga qué quiere."}
+      </span>
+    </NoteStrip>
+  ) : null;
+
+  const banner =
+    lookedAt !== null ? (
+      <Banner text={`Está mirando la versión ${lookedAt.seq}. No es la de ahora.`}>
+        {canDraw ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="text-ink"
+            disabled={locked}
+            onClick={() => void restore(lookedAt.id)}
+          >
+            Volver a esta
+          </Button>
+        ) : null}
+        <BannerButton onPress={() => setLooking(null)}>Ver la de ahora</BannerButton>
+      </Banner>
+    ) : aiming ? (
+      <Banner
+        text={
+          aiming.at === "wall"
+            ? "Toque el muro al que quiere pegarla."
+            : "Toque la pieza con la que quiere centrarla."
+        }
+      >
+        <BannerButton onPress={() => setAiming(null)}>Cancelar</BannerButton>
+      </Banner>
+    ) : null;
+
+  /** Junto a la pieza, sin tapar las manillas que tiene alrededor. */
+  const clear = ({ frame, boxOf }: Placing): Placing => ({
+    frame,
+    boxOf: (id) => {
+      const box = boxOf(id);
+      if (!box || !mover.hold) return box;
+      return {
+        x0: box.x0 - AROUND_PX,
+        y0: box.y0 - AROUND_PX,
+        x1: box.x1 + AROUND_PX,
+        y1: box.y1 + AROUND_PX,
+      };
+    },
+  });
+  // Con la pieza en la mano no hay tarjetas: taparían dónde va a quedar.
+  const cards = (place: Placing): ReactNode =>
+    inHand !== null ? null : (
+      <PieceCards
+        doc={shown.doc}
+        selected={chosen}
+        tool={tool}
+        dim={dim}
+        place={clear(place)}
+        strip={
+          panelState === "closed" || tab !== "propiedades"
+            ? "always"
+            : panelState === "auto"
+              ? "phone"
+              : "never"
+        }
+        magnet={mover.magnet}
+        onMagnet={setMagnet}
+        disabled={locked}
+        onCommand={run}
+        onTool={setTool}
+        onSnap={snap}
+        onClose={() => (dim && chosen ? setDim(null) : letGo())}
+      />
+    );
 
   return (
-    <main className="flex h-[var(--app-height,100dvh)] flex-col overflow-hidden">
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-3 lg:px-4">
-        <Button asChild variant="ghost" size="touch" className="px-3">
-          <Link href="/planos">
-            <BackIcon />
-            Mis planos
-          </Link>
-        </Button>
-        <h1 className="sr-only">{plan.name}</h1>
-        <div className="ml-auto flex items-center gap-2">
-          {canDraw && plan.canUndo && !pending ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="touch"
-              className="px-3"
-              disabled={busy || working}
-              onClick={() => void decide("deshacer")}
-            >
-              <UndoIcon />
-              Deshacer
-            </Button>
-          ) : null}
-          {canDraw && plan.drawing ? (
-            <>
-              {(["pdf", "dxf"] as const).map((format) => (
-                <ExportButton
-                  key={format}
-                  planId={plan.id}
-                  seen={plan.seen}
-                  format={format}
-                  disabled={working || busy}
-                  onExport={() => setExported(plan.seen)}
+    <main className="flex h-[var(--app-height,100dvh)] flex-col overflow-x-hidden overflow-y-auto">
+      <DeskHeader
+        name={plan.name}
+        meta={meta}
+        space={space}
+        onSpace={props.scene && now ? go : null}
+        onPanel={panelState === "closed" ? () => openPanel(tab) : null}
+      >
+        {canDraw && now
+          ? (["pdf", "dxf"] as const).map((format) => (
+              <ExportButton
+                key={format}
+                planId={plan.id}
+                seen={plan.seen}
+                format={format}
+                disabled={locked || commands.saving || commands.ahead}
+                onExport={() => setExported(plan.seen)}
+              />
+            ))
+          : null}
+      </DeskHeader>
+
+      {/* Con la letra muy grande no cabe todo: el plano conserva su alto y la página baja. Con el
+          teclado abierto, no: ahí importa ver lo que escribe. */}
+      <div className="flex min-h-0 flex-1 max-lg:min-h-[34rem] max-lg:flex-col max-lg:has-[:is(textarea,input):focus]:min-h-0">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-fit max-lg:has-[:is(textarea,input):focus]:min-h-0">
+          <Sheet
+            drawn={now !== null}
+            photo={looking === null ? photoUrl : null}
+            compare={pending && saves === null}
+            working={working || deciding !== null}
+            before={past && looking === null ? { showing: comparing, show: setBefore } : null}
+            onReview={
+              looking === null
+                ? () => {
+                    setFinding(null);
+                    setReviewing(true);
+                    openPanel("revision");
+                  }
+                : null
+            }
+            tools={
+              strokes > 0 && !plain ? (
+                <EraseStrokeButton count={strokes} onErase={() => ink.current?.undo()} />
+              ) : null
+            }
+            banner={banner}
+            footer={footer}
+            scene={
+              inScene && props.scene ? (
+                <ScenePane
+                  onPick={pick}
+                  floating={(place) =>
+                    aiming || !canDraw || space === "render" ? null : cards(place)
+                  }
+                >
+                  {(onPick) =>
+                    props.scene?.({
+                      planId: plan.id,
+                      mode: space === "render" ? "render" : "maqueta",
+                      revision: plan.versions.find((version) => version.current)?.id ?? null,
+                      photoAsked: photoAsked !== null,
+                      onPhotoAnswer: (answer) => {
+                        if (photoAsked !== null) note(photoAsked, answer);
+                        setPhotoAsked(null);
+                      },
+                      onRender: () => go("render"),
+                      plan: shown.base,
+                      proposal: pending ? shown.doc : null,
+                      selected: chosen,
+                      mover,
+                      onPick,
+                      handle: scene,
+                    })
+                  }
+                </ScenePane>
+              ) : null
+            }
+          >
+            {(zoom) =>
+              canvas && bounds ? (
+                <PlanCanvas
+                  name={plan.name}
+                  plan={canvas}
+                  bounds={bounds}
+                  changed={plain ? [] : change.changed}
+                  ghosts={plain ? null : change.ghosts}
+                  traces={plain ? [] : change.traces}
+                  selected={plain ? null : chosen}
+                  marked={plain ? [] : marked}
+                  tone={
+                    pointed?.level === "fix" ? "fix" : held.length > 1 && !pointed ? "pick" : "look"
+                  }
+                  readOnly={plain || !canDraw}
+                  zoom={zoom}
+                  // Con el lápiz puesto para dibujar, sobre la pieza también se dibuja.
+                  mover={plain || !canDraw || drawing ? null : mover}
+                  spot={plain ? null : (spot?.at ?? null)}
+                  onPick={pick}
+                  onDim={(edit, at) => {
+                    if (aiming) return;
+                    letGo();
+                    quiet();
+                    if (edit) setDim({ edit, at });
+                    else setProblem(SHARED_DIM);
+                  }}
+                  overlay={() =>
+                    canDraw ? (
+                      <InkLayer
+                        ref={ink}
+                        doc={shown.doc}
+                        view={PLAN_VIEW}
+                        mode={drawing ? "draw" : "view"}
+                        // Mientras se guarda se puede seguir dibujando: la marca se lee después.
+                        disabled={working || !online || plain || aiming !== null}
+                        onReading={readMark}
+                        onStrokesChange={(now) => setStrokes(now.length)}
+                      />
+                    ) : null
+                  }
+                  floating={(place) => (plain || aiming || !canDraw ? null : cards(place))}
                 />
-              ))}
-            </>
+              ) : null
+            }
+          </Sheet>
+          {canDraw ? (
+            <ActionBar
+              talk={
+                now ? (
+                  <TalkButton
+                    projectId={plan.id}
+                    disabled={locked || looking !== null}
+                    onText={(text) => void say(text)}
+                  />
+                ) : undefined
+              }
+              pencil={
+                now && !inScene ? (
+                  <BarButton
+                    label="Lápiz"
+                    pressed={drawing}
+                    disabled={locked || looking !== null}
+                    onPress={() => setDrawing(!drawing)}
+                  >
+                    <PenIcon />
+                  </BarButton>
+                ) : undefined
+              }
+              magnet={
+                now && looking === null && space !== "render"
+                  ? { on: mover.magnet, set: setMagnet }
+                  : undefined
+              }
+              pending={pending && looking === null}
+              canUndo={canUndo && looking === null}
+              disabled={locked}
+              onUndo={undo}
+              onWrong={() => void wrong()}
+              onAccept={() => void decide("aceptar")}
+              onWrite={write}
+            />
           ) : null}
         </div>
-      </header>
-
-      <div className="grid min-h-0 flex-1 grid-rows-[11fr_9fr] lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-1">
-        <Sheet
-          name={plan.name}
-          version={plan.pending ? plan.version + 1 : plan.version}
-          drawing={plan.drawing}
-          changed={pending ? plan.changed : []}
-          ghosts={pending ? plan.ghosts : null}
-          pending={pending}
-          photo={photoUrl}
-          working={working || busy}
-          canDraw={canDraw}
-          deciding={busy || working}
-          onAccept={() => void decide("aceptar")}
-          onUndo={() => void decide("deshacer")}
-        />
-        <section
-          aria-label="Conversación"
-          className="border-line flex min-h-0 min-w-0 flex-col border-t lg:border-t-0 lg:border-l"
+        <SidePanel
+          tab={tab}
+          state={panelState}
+          reviewing={reviewing}
+          asking={openQuestion(plan.messages) !== null}
+          onTab={(next) => {
+            setTab(next);
+            if (next !== "revision") setFinding(null);
+          }}
+          onState={setPanel}
         >
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-            <ol className="space-y-6">
-              {plan.messages.map((message) => (
-                <Message
-                  key={message.id}
-                  planId={plan.id}
-                  message={message}
-                  last={message === last && draft === null}
-                  canDraw={canDraw && !working}
-                  learned={learned}
-                  onAnswer={(text) => void send(text, null)}
-                  onRemember={rememberAndRefresh}
-                />
-              ))}
-              {draft ? (
-                <li>
-                  <Said text={draft.said} photo={draft.photo} />
-                </li>
-              ) : null}
-            </ol>
-            <div aria-live="polite" className="mt-3">
-              {working ? <Progress job={job} first={plan.drawing === null} /> : null}
-              {failure && canDraw ? (
-                <div className="bg-redline-soft rounded-lg p-3">
-                  <p>{failure}</p>
-                  <Button
-                    type="button"
-                    size="touch"
-                    className="mt-3"
-                    disabled={busy}
-                    onClick={() => void retry()}
-                  >
-                    Volver a intentar
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-            <div ref={end} />
-          </div>
-          {problem ? (
-            <p role="alert" className="bg-redline-soft text-redline px-4 py-3 text-base">
-              {problem}
-            </p>
-          ) : null}
-          {canDraw ? (
-            <Composer disabled={working || busy} onSend={send} />
-          ) : (
-            <p className="border-line text-ink-soft border-t p-4 text-base">
-              Su cuenta puede ver este plano, pero no cambiarlo.
-            </p>
-          )}
-        </section>
+          <ChatPanel
+            planId={plan.id}
+            messages={plan.messages}
+            asides={asides}
+            draft={draft}
+            working={working}
+            job={job}
+            first={now === null}
+            failure={failure}
+            problem={inChat ? problem : null}
+            canDraw={canDraw}
+            busy={deciding !== null || !online}
+            focus={writing}
+            unsent={unsent}
+            learned={learned}
+            about={[...quotesOf(shown.doc, held), ...(spot ? [SPOT] : [])]}
+            onForget={(id) => {
+              if (id === SPOT.id) return setTouched(null);
+              if (doubt?.ids.includes(id)) clearDoubt();
+              letGo();
+              setPicked(held.filter((other) => other !== id));
+            }}
+            quote={(ids) => quotesOf(shown.doc, ids, [shown.base, ...(versions?.values() ?? [])])}
+            onSend={send}
+            onRetry={() => void retry()}
+            onRemember={keep}
+          >
+            {tab === "conversacion" ? null : tab === "propiedades" ? (
+              <Properties
+                doc={shown.doc}
+                drawing={now?.drawing ?? null}
+                selected={chosen}
+                gaps={mover.gaps}
+                disabled={locked || looking !== null || comparing}
+                // En el render no se ve qué está elegido: ahí la lista solo se lee.
+                onlyList={space === "render"}
+                onCommand={run}
+                onTool={setTool}
+                onPick={(id) => (id === null ? letGo() : pick(id))}
+              />
+            ) : tab === "historial" ? (
+              <History
+                versions={plan.versions}
+                docs={docs}
+                looking={looking ?? plan.versions[0]?.id ?? null}
+                onLook={look}
+                onRetry={retryVersions}
+              />
+            ) : (
+              <ReviewPanel
+                findings={findings}
+                picked={finding}
+                onPick={(index) => {
+                  setSpace("plano");
+                  letGo();
+                  setLooking(null);
+                  setFinding(index === finding ? null : index);
+                }}
+              />
+            )}
+          </ChatPanel>
+        </SidePanel>
       </div>
     </main>
   );
 }
 
-function Progress({ job, first }: { job: JobView | null; first: boolean }) {
-  const text =
-    job?.step === "checking"
-      ? "Revisando las medidas"
-      : job?.step === "repairing"
-        ? "Corrigiendo lo que no calza"
-        : first
-          ? "Leyendo el croquis"
-          : "Pensando el cambio";
-  return (
-    <p className="text-pencil font-medium">
-      {text}…{" "}
-      {job && job.seconds > 2 ? (
-        <span className="text-ink-soft font-normal" aria-hidden="true">
-          {job.seconds} segundos
-        </span>
-      ) : null}
-      {job && job.seconds > 20 ? (
-        <span className="text-ink-soft block text-base font-normal">
-          Puede demorar hasta un minuto. Si sale de la app, sigo trabajando.
-        </span>
-      ) : null}
-    </p>
-  );
-}
+const SHARED_DIM =
+  "Esa medida depende de varias piezas. Toque la pieza que quiere cambiar y elija Medida.";
 
-/**
- * Formulario normal, no fetch: así el iPad abre o guarda el archivo como cualquier otro. El PDF se
- * abre en otra pestaña; el DXF se descarga sin salir de aquí.
- */
-function ExportButton({
-  planId,
-  seen,
-  format,
-  disabled,
-  onExport,
-}: {
-  planId: string;
-  seen: string;
-  format: "pdf" | "dxf";
-  disabled: boolean;
-  onExport: () => void;
-}) {
+function BannerButton({ onPress, children }: { onPress: () => void; children: ReactNode }) {
   return (
-    <form
-      method="post"
-      action={`/api/planos/${planId}/exportar`}
-      target={format === "pdf" ? "_blank" : undefined}
-      onSubmit={onExport}
+    <button
+      type="button"
+      onClick={onPress}
+      className="min-h-12 rounded-lg px-4 font-medium text-white underline-offset-4 hover:underline"
     >
-      <input type="hidden" name="formato" value={format} />
-      <input type="hidden" name="seen" value={seen} />
-      <Button type="submit" variant="outline" size="touch" disabled={disabled}>
-        {format === "pdf" ? "Abrir PDF" : "Guardar DXF"}
-      </Button>
-    </form>
+      {children}
+    </button>
   );
 }
 
-/** Con el teclado del iPad abierto, la app ocupa solo lo que queda libre. */
-function useKeyboardHeight(): void {
-  useEffect(() => {
-    const view = window.visualViewport;
-    if (!view) return;
-    const root = document.documentElement;
-    const fit = (): void => {
-      if (Math.abs(view.scale - 1) > 0.05) return;
-      root.style.setProperty("--app-height", `${Math.round(view.height)}px`);
-      window.scrollTo(0, 0);
-    };
-    fit();
-    view.addEventListener("resize", fit);
-    return () => {
-      view.removeEventListener("resize", fit);
-      root.style.removeProperty("--app-height");
-    };
-  }, []);
+/** El plano con su dibujo. null: no hay nada dibujado todavía. */
+function useDrawn(doc: Doc | null): CanvasPlan | null {
+  return useMemo(() => {
+    if (doc === null) return null;
+    const drawing = planDrawing(doc);
+    return drawing.walls.length > 0 || drawing.equipment.length > 0 ? { doc, drawing } : null;
+  }, [doc]);
 }
+
+const union = (a: Drawing["bounds"], b: Drawing["bounds"]): Drawing["bounds"] => ({
+  min_x: Math.min(a.min_x, b.min_x),
+  min_y: Math.min(a.min_y, b.min_y),
+  max_x: Math.max(a.max_x, b.max_x),
+  max_y: Math.max(a.max_y, b.max_y),
+});

@@ -11,5 +11,14 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 7. `20261211121000_operator_project_delete.sql` (W11): el operador también borra proyectos de su organización (D34), además del admin.
 8. `20261211220000_sketch_flow.sql` (D51): el arquitecto crea sus planos, la lectura del croquis se guarda como propuesta con la sesión de la persona y `learned_note` guarda lo que le enseña a la IA.
 9. `20261211233127_architect_plain_projects.sql` (D51): los planos que crea el arquitecto nacen sin cliente, dirección ni fase.
+10. `20261222100000_levanta_schema.sql`: esquema `levanta` (app de levantamiento) con las piezas y sus versiones, sobre las mismas cuentas y membresías.
+11. `20261222100100_levanta_plan_link.sql`: qué plano de ArquiAgent salió de qué levantamiento.
+12. `20261222100200_levanta_storage.sql`: bucket privado `levanta` y sus políticas.
+13. `20261222110000_library.sql`: librería de productos (nombre, familia, foto, medidas con su fuente), sitios que el arquitecto permite y búsquedas guardadas.
+14. `20261222120000_library_fixes.sql`: borrar la cuenta de quien creó un producto confirmado, reglas sin revisar y RLS en `private.agent_org_binding`.
+15. `20261222130000_correction.sql`: qué se pidió, qué entendió la IA y cómo terminó.
+16. `20261222140000_project_trash.sql` (D57): papelera de planos, `project.trashed_at` y `trashed_by`.
+
+Hasta la 15 están aplicadas en el proyecto alojado (2026-12-22). La 16 **no**: ver `docs/pendientes/migraciones-2026-12-22.md`.
 
 Una migración nueva va con marca de tiempo posterior y su prueba en `../tests/`. Ver `../README.md`.

@@ -10,7 +10,7 @@ export interface CostLedgerRow {
   request_id: string;
   org_id: string;
   project_id: string | null;
-  source: "llm" | "stt";
+  source: "llm" | "stt" | "scrape";
   provider: string | null;
   ref: string;
   usd: number;

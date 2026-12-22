@@ -32,6 +32,15 @@ const VALID: Record<string, unknown>[] = [
     rotation: 0,
     footprint: { w: 1200, d: 800 },
   },
+  {
+    op: "equipment.place",
+    label: "Mesón",
+    position: pt,
+    rotation: 0,
+    build: { stand: "wall" },
+  },
+  { op: "equipment.set", id: "e1", patch: { build: { stand: "base", shelf: false } } },
+  { op: "equipment.set", id: "e1", patch: { build: null } },
   { op: "equipment.move", id: "e1", position: pt2 },
   { op: "equipment.remove", id: "e1" },
   {
@@ -48,6 +57,56 @@ const VALID: Record<string, unknown>[] = [
   { op: "dim.delete", id: "d1" },
   { op: "note.add", position: pt, text: "Revisar extracción" },
   { op: "note.delete", id: "n1" },
+  {
+    op: "opening.add",
+    wall_id: "w1",
+    offset: 0,
+    width: 900,
+    type: "window",
+    sill: 900,
+    head: 2100,
+  },
+  { op: "opening.move", id: "o1", wall_id: "w2", offset: 300 },
+  { op: "soffit.set", id: "s1", patch: { drop: 250, edge: null, attach: null } },
+  { op: "soffit.set", id: "s1", patch: { edge: { kind: "chamfer", size: 40 } } },
+  {
+    op: "equipment.set",
+    id: "e1",
+    patch: { label: "Horno", height: 900, catalog_id: null, attach: null },
+  },
+  { op: "space.add", name: "Cocina", use: "kitchen", anchor: pt },
+  { op: "space.set", id: "r1", patch: { use: null } },
+  { op: "space.delete", id: "r1" },
+  { op: "ceiling.add", space_id: "r1", shape: { kind: "flat", h: 2400 } },
+  {
+    op: "ceiling.set",
+    id: "c1",
+    patch: {
+      shape: {
+        kind: "profile",
+        origin: pt,
+        dir_deg: 90,
+        points: [
+          { u: 0, h: 2400, bulge: -0.5 },
+          { u: 3600, h: 2400 },
+        ],
+      },
+    },
+  },
+  { op: "ceiling.delete", id: "c1" },
+  { op: "level.set", patch: { ceiling_h: 2400 } },
+  { op: "level.set", patch: { ceiling_h: null } },
+  {
+    op: "element.add",
+    type: "column",
+    path: [pt],
+    section: { kind: "rect", w: 300, d: 300 },
+    base_z: 0,
+  },
+  { op: "element.set", id: "k1", patch: { height: null } },
+  { op: "element.delete", id: "k1" },
+  { op: "fact.set", key: "w1.a", fact: { source: "survey", sure: "verified", error_mm: 2 } },
+  { op: "fact.set", key: "level.ceiling_h", fact: null },
 ];
 
 describe("Op: validez por operación", () => {
@@ -55,10 +114,10 @@ describe("Op: validez por operación", () => {
     expect(Op.safeParse(op).success).toBe(true);
   });
 
-  it("cubre las 18 operaciones de la unión", () => {
+  it("cubre las 32 operaciones de la unión", () => {
     const covered = new Set(VALID.map((op) => op.op));
     expect(covered.size).toBe(OP_NAMES.length);
-    expect(OP_NAMES).toHaveLength(18);
+    expect(OP_NAMES).toHaveLength(32);
   });
 });
 
@@ -67,7 +126,35 @@ describe("Op: rechazos", () => {
     expect(Op.safeParse({ op: "room.add", id: "r1" }).success).toBe(false);
   });
 
-  it("rechaza operaciones de levantamiento o escena, fuera de W10", () => {
+  it.each<Record<string, unknown>>([
+    { op: "soffit.set", id: "s1", patch: {} },
+    { op: "soffit.set", id: "s1", patch: { polygon: null } },
+    { op: "soffit.set", id: "s1", patch: { edge: { kind: "chamfer", size: 5000 } } },
+    { op: "equipment.set", id: "e1", patch: {} },
+    { op: "equipment.set", id: "e1", patch: { label: null } },
+    { op: "equipment.set", id: "e1", patch: { provisional: false } },
+    { op: "equipment.set", id: "e1", patch: { position: pt } },
+    { op: "equipment.set", id: "e1", patch: { attach: { to: { kind: "wall" }, gap: 0 } } },
+    { op: "opening.move", id: "o1", wall_id: "w1" },
+    { op: "opening.move", id: "o1", wall_id: "w1", offset: -1 },
+    { op: "opening.set", id: "o1", patch: { width: null } },
+    { op: "wall.set", id: "w1", patch: { thickness: null } },
+    { op: "space.add", name: "", anchor: pt },
+    { op: "space.set", id: "r1", patch: { id: "r2" } },
+    { op: "ceiling.add", space_id: "r1", shape: { kind: "flat", h: 900 } },
+    { op: "ceiling.set", id: "c1", patch: { shape: null } },
+    { op: "level.set", patch: {} },
+    { op: "level.set", patch: { ceiling_h: 24 } },
+    { op: "element.add", type: "tree", path: [pt], section: { kind: "round", diameter: 1 } },
+    { op: "element.set", id: "k1", patch: { path: [] } },
+    { op: "fact.set", key: "w1", fact: null },
+    { op: "fact.set", key: "w1.a" },
+    { op: "fact.set", key: "w1.a", fact: { source: "dream", sure: "read" } },
+  ])("rechaza una operación nueva mal formada: %j", (op) => {
+    expect(Op.safeParse(op).success).toBe(false);
+  });
+
+  it("rechaza una altura suelta en level.set y las operaciones de escena", () => {
     expect(Op.safeParse({ op: "level.set", height: 2700 }).success).toBe(false);
     expect(Op.safeParse({ op: "scene.move", id: "e1" }).success).toBe(false);
   });

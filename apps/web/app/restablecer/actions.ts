@@ -2,10 +2,11 @@
 
 import { redirect } from "next/navigation";
 
+import { HOME_PATH } from "../../lib/auth/access";
 import { hasPasswordSetupSession } from "../../lib/auth/recovery";
 import { passwordSchema } from "../../lib/projects/forms";
 import { createServerSupabase } from "../../lib/supabase/server";
-import type { AuthFormState } from "../ingresar/actions";
+import type { AuthFormState } from "../../lib/auth/sign-in";
 
 export async function setNewPassword(
   _previous: AuthFormState,
@@ -31,5 +32,5 @@ export async function setNewPassword(
     return { error: "No pudimos cambiar la contraseña. Pida un enlace nuevo." };
   }
 
-  redirect("/planos");
+  redirect(HOME_PATH);
 }

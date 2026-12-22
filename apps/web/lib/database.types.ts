@@ -91,6 +91,7 @@ export type Database = {
           provisional: boolean;
           fetched_at: string;
           created_at: string;
+          license_url: string | null;
         };
         Insert: {
           id?: string;
@@ -106,6 +107,7 @@ export type Database = {
           provisional?: boolean;
           fetched_at?: string;
           created_at?: string;
+          license_url?: string | null;
         };
         Update: {
           id?: string;
@@ -121,6 +123,7 @@ export type Database = {
           provisional?: boolean;
           fetched_at?: string;
           created_at?: string;
+          license_url?: string | null;
         };
       };
       budget: {
@@ -160,6 +163,13 @@ export type Database = {
           status: string;
           confirmed_by: string | null;
           created_at: string;
+          name: string | null;
+          family: string;
+          mount: string | null;
+          photo_asset_id: string | null;
+          dims_source: string | null;
+          source_key: string | null;
+          created_by: string | null;
         };
         Insert: {
           id?: string;
@@ -177,6 +187,13 @@ export type Database = {
           status?: string;
           confirmed_by?: string | null;
           created_at?: string;
+          name?: string | null;
+          family?: string;
+          mount?: string | null;
+          photo_asset_id?: string | null;
+          dims_source?: string | null;
+          source_key?: string | null;
+          created_by?: string | null;
         };
         Update: {
           id?: string;
@@ -194,6 +211,63 @@ export type Database = {
           status?: string;
           confirmed_by?: string | null;
           created_at?: string;
+          name?: string | null;
+          family?: string;
+          mount?: string | null;
+          photo_asset_id?: string | null;
+          dims_source?: string | null;
+          source_key?: string | null;
+          created_by?: string | null;
+        };
+      };
+      correction: {
+        Row: {
+          id: string;
+          org_id: string;
+          project_id: string;
+          user_id: string;
+          app: string;
+          at: string;
+          surface: string;
+          asked: Json;
+          context: Json;
+          agent: Json;
+          cost: Json | null;
+          outcome: string;
+          wrong: string | null;
+          final: Json | null;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          project_id: string;
+          user_id?: string;
+          app?: string;
+          at?: string;
+          surface: string;
+          asked: Json;
+          context: Json;
+          agent: Json;
+          cost?: Json | null;
+          outcome?: string;
+          wrong?: string | null;
+          final?: Json | null;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          project_id?: string;
+          user_id?: string;
+          app?: string;
+          at?: string;
+          surface?: string;
+          asked?: Json;
+          context?: Json;
+          agent?: Json;
+          cost?: Json | null;
+          outcome?: string;
+          wrong?: string | null;
+          final?: Json | null;
         };
       };
       cost_ledger: {
@@ -342,6 +416,32 @@ export type Database = {
           created_at?: string;
         };
       };
+      library_search: {
+        Row: {
+          id: string;
+          org_id: string;
+          query: string;
+          candidates: Json;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          query: string;
+          candidates?: Json;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          query?: string;
+          candidates?: Json;
+          created_by?: string | null;
+          created_at?: string;
+        };
+      };
       membership: {
         Row: {
           org_id: string;
@@ -390,6 +490,8 @@ export type Database = {
           settings: Json;
           created_by: string | null;
           created_at: string;
+          trashed_at: string | null;
+          trashed_by: string | null;
         };
         Insert: {
           id?: string;
@@ -401,6 +503,8 @@ export type Database = {
           settings?: Json;
           created_by?: string | null;
           created_at?: string;
+          trashed_at?: string | null;
+          trashed_by?: string | null;
         };
         Update: {
           id?: string;
@@ -412,6 +516,8 @@ export type Database = {
           settings?: Json;
           created_by?: string | null;
           created_at?: string;
+          trashed_at?: string | null;
+          trashed_by?: string | null;
         };
       };
       proposal: {
@@ -643,16 +749,19 @@ export type Database = {
           org_id: string;
           domain: string;
           purpose: string | null;
+          name: string | null;
         };
         Insert: {
           org_id: string;
           domain: string;
           purpose?: string | null;
+          name?: string | null;
         };
         Update: {
           org_id?: string;
           domain?: string;
           purpose?: string | null;
+          name?: string | null;
         };
       };
       stroke: {

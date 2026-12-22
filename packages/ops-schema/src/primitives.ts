@@ -26,6 +26,11 @@ export const Size = z.strictObject({
 });
 
 export const WallKind = z.enum(["existing", "new", "demolish"]);
+/**
+ * Estado de cualquier pieza frente a la obra: ya está, se construye o se retira. Es la misma lista
+ * que `WallKind`: el muro la guarda en `kind` por historia; las demás entidades, en `state`.
+ */
+export const State = WallKind;
 export const OpeningType = z.enum(["door", "window", "pass"]);
 /** Lado de apertura de una puerta, medido desde `a` hacia `b` del muro. */
 export const Swing = z.enum(["left", "right", "double"]);
@@ -68,6 +73,7 @@ export type Vec = z.infer<typeof Vec>;
 export type Size = z.infer<typeof Size>;
 export type Id = z.infer<typeof Id>;
 export type WallKind = z.infer<typeof WallKind>;
+export type State = z.infer<typeof State>;
 export type OpeningType = z.infer<typeof OpeningType>;
 export type Swing = z.infer<typeof Swing>;
 export type Hinge = z.infer<typeof Hinge>;

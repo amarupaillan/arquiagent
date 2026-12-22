@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-import { AuthCard } from "../../components/auth-card";
-import { loginNotice } from "../../lib/auth/access";
+import { AuthCard, TEXT_LINK } from "../../components/auth-card";
+import { HOME_PATH, loginNotice } from "../../lib/auth/access";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Ingresar · ArquiAgent" };
@@ -14,13 +14,17 @@ export default async function LoginPage({ searchParams }: Props) {
   return (
     <AuthCard title="Ingresar" description="Entre con su correo y contraseña.">
       {notice ? (
-        <p role="alert" data-testid="login-notice" className="text-destructive mb-4 text-sm">
+        <p
+          role="alert"
+          data-testid="login-notice"
+          className="bg-redline-soft text-redline mb-5 rounded-lg p-3 text-base"
+        >
           {notice}
         </p>
       ) : null}
-      <LoginForm next={next ?? "/planos"} />
-      <p className="text-muted-foreground mt-4 text-sm">
-        <Link className="underline underline-offset-4" href="/recuperar">
+      <LoginForm next={next ?? HOME_PATH} />
+      <p className="mt-3">
+        <Link className={TEXT_LINK} href="/recuperar">
           Olvidé mi contraseña
         </Link>
       </p>

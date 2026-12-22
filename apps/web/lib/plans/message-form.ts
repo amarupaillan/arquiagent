@@ -1,3 +1,4 @@
+import { Id } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
 /** Foto ya achicada por el navegador (ver components/plan/photo.ts). */
@@ -16,6 +17,8 @@ const FormSchema = z.object({
   name: textField(NAME_MAX).default(""),
   seen: z.string().max(100, "Vuelva a abrir el plano.").nullable().default(null),
   plan: z.uuid("Ese plano no existe.").nullable().default(null),
+  answers: z.uuid("Vuelva a abrir el plano.").nullable().default(null),
+  about: z.array(Id, "Toque la pieza de nuevo.").max(50, "Son demasiadas piezas.").default([]),
 });
 
 export interface MessageForm {
@@ -26,6 +29,10 @@ export interface MessageForm {
   seen: string | null;
   /** Plano que un primer intento alcanzó a crear. */
   plan: string | null;
+  /** Propuesta cuya pregunta responde. Con esto el mensaje no da nada por bueno. */
+  answers: string | null;
+  /** Ids de lo que tenía elegido: de eso habla. */
+  about: string[];
 }
 
 export type MessageFormResult = { ok: true; value: MessageForm } | { ok: false; message: string };
@@ -40,6 +47,8 @@ export async function readMessageForm(form: FormData): Promise<MessageFormResult
     name: form.get("name") ?? undefined,
     seen: form.get("seen") ?? undefined,
     plan: form.get("plan") ?? undefined,
+    answers: form.get("answers") ?? undefined,
+    about: form.getAll("about"),
   });
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Revise el texto." };

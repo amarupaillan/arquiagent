@@ -16,6 +16,20 @@ Queda guardada la última versión anterior que anduvo bien. Para volver a ella:
 
 Necesita `apps/web/.env.local` (dirección y clave pública de Supabase, `AI_PROVIDER=claude-cli`), la CLI `claude` con la sesión del dueño iniciada y tener instalados `node`, `pnpm` y `uv`.
 
+## Demostración en este Mac
+
+```sh
+infra/demo.sh            # planos de ejemplo, sin IA
+infra/demo.sh --ia       # con la IA de verdad, por la suscripción de este computador
+infra/demo.sh --nuevo    # planos de ejemplo como nuevos
+```
+
+Se abre en `http://127.0.0.1:3461/planos` y se cierra con Ctrl+C. No usa la base ni las cuentas, y solo responde en este computador.
+
 ## Servidor (en pausa, W16)
 
 Docker Compose del VPS (Caddy, Raven, workers, arquiagent-mcp, raven-bridge) y despliegue.
+
+## Respaldo de la base
+
+`infra/backup-db.sh` copia la base real a `~/.local/share/arquiagent/backups/`, la restaura en una base temporal de este Mac y compara los conteos. Solo lee. Pide la dirección del "Session pooler" de Supabase y la contraseña de la base; no guarda ninguna. No incluye los archivos de Storage.

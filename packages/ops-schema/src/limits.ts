@@ -28,4 +28,20 @@ export const LIMITS = {
   underlayScale: { min: 0.0001, max: 100 },
   underlayOpacity: { min: 0, max: 1 },
   urlLength: { min: 1, max: 2048 },
+  /** Altura libre de un cielo, medida desde el piso terminado. */
+  ceilingHeightMm: { min: 1500, max: 15_000 },
+  ceilingProfilePoints: { min: 2, max: 50 },
+  ceilingVertices: { min: 3, max: 200 },
+  /** Tangente de un cuarto del ángulo del arco: 1 es medio círculo. */
+  bulge: { min: -1, max: 1 },
+  /** Altura de un equipo o elemento, y de su base sobre el piso. */
+  heightMm: { min: 1, max: 15_000 },
+  baseZMm: { min: -5000, max: 15_000 },
+  floorZMm: { min: -5000, max: 5000 },
+  slabThicknessMm: { min: 1, max: 1000 },
+  sectionSideMm: { min: 5, max: 5000 },
+  elementPathPoints: { min: 1, max: 200 },
+  edgeSizeMm: { min: 1, max: 1000 },
+  attachGapMm: { min: 0, max: 20_000 },
+  profileOffsetAbsMm: 1_000_000,
 } as const;

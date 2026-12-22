@@ -4,9 +4,8 @@ import { jsonError } from "./http.ts";
  * Control de acceso (falla cerrado). La organización y el proyecto salen SIEMPRE de
  * la sesión verificada por el puerto, nunca del cuerpo ni de la query de la petición.
  *
- * El mecanismo real (sesión con email y contraseña, RLS de W09) no existe aún en este
- * repo. Mientras `services.auth` sea null, todas las rutas responden 503
- * AUTH_NOT_CONFIGURED y no procesan nada. Ver docs/pendientes/w13-decisiones.md.
+ * El puerto con la sesión real es `auth/plan-port.ts`; lo usa `/api/transcribe`. `/api/interpret`,
+ * de las pantallas en pausa, sigue con `services.auth` en null: responde 503 y no procesa nada.
  */
 export interface AuthorizedScope {
   orgId: string;

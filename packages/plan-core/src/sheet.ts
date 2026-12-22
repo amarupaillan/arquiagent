@@ -1,5 +1,5 @@
 import type { Doc } from "./doc.ts";
-import { type Drawing, planDrawing } from "./drawing.ts";
+import { type Drawing, draftDrawing, labelDrawing } from "./drawing.ts";
 
 /** Medidas del papel en mm, con el origen abajo a la izquierda, como en cualquier programa CAD. */
 export interface Sheet {
@@ -24,6 +24,8 @@ const TITLE_HEIGHT = 20;
 const LEGEND_HEIGHT = 10;
 /** Alto de letra en el papel. Con 3,5 mm las mayúsculas miden unos 2,5 mm. */
 const TEXT_ON_PAPER = 3.5;
+/** Con menos de 2 mm de mayúscula no se lee impreso. La mayúscula mide un 70 % de la letra. */
+const MIN_TEXT_ON_PAPER = 2 / 0.7;
 
 /** Escalas normales de arquitectura, de la que más muestra a la que más cabe. */
 const OPTIONS: ReadonlyArray<readonly [keyof typeof PAPERS, number]> = [
@@ -51,14 +53,16 @@ export function planSheet(doc: Doc): Sheet {
       width: paper.width - 2 * MARGIN,
       height: paper.height - 2 * MARGIN - TITLE_HEIGHT - LEGEND_HEIGHT,
     };
-    const drawing = planDrawing(doc, { textMm: TEXT_ON_PAPER * scale });
-    const { bounds } = drawing;
-    if (
+    const options = { textMm: TEXT_ON_PAPER * scale, minTextMm: MIN_TEXT_ON_PAPER * scale };
+    const fits = ({ bounds }: Pick<Drawing, "bounds">): boolean =>
       bounds.max_x - bounds.min_x <= window.width * scale &&
-      bounds.max_y - bounds.min_y <= window.height * scale
-    ) {
-      return { paper, scale, window, margin: MARGIN, title_height: TITLE_HEIGHT, drawing };
-    }
+      bounds.max_y - bounds.min_y <= window.height * scale;
+    // Acomodar los nombres es lo caro: solo donde el resto ya cabe.
+    const draft = draftDrawing(doc, options);
+    if (!fits(draft)) continue;
+    const drawing = labelDrawing(draft, options);
+    if (!fits(drawing)) continue;
+    return { paper, scale, window, margin: MARGIN, title_height: TITLE_HEIGHT, drawing };
   }
   throw new RangeError("el plano no cabe en ninguna escala");
 }

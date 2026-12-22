@@ -36,7 +36,9 @@ create table project (
   phase project_phase not null default 'plano',
   settings jsonb not null default '{}',      -- escala, tolerancias, capas
   created_by uuid references auth.users,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  trashed_at timestamptz,                    -- papelera (D57): null = está en la lista
+  trashed_by uuid references auth.users on delete set null   -- lo pone la base, igual que la fecha
 );
 
 create type revision_kind as enum ('plan','survey','scene');
@@ -117,6 +119,21 @@ create table learned_note (
   text text not null,                         -- 1 a 240 letras
   created_by uuid references auth.users,
   created_at timestamptz not null default now()
+);
+
+-- Qué se le pidió a la IA, qué entendió y cómo terminó. Contrato: packages/plan-contract/src/corrections.ts.
+-- Vence al año. Columnas completas en supabase/migrations/20261222130000_correction.sql.
+create table correction (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references org on delete cascade,
+  project_id uuid not null references project on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  app text not null default 'arquiagent',
+  at timestamptz not null default now(),
+  surface text not null,                      -- 'sketch' | 'plan' | 'section' | 'scene' | 'texture' | 'render'
+  asked jsonb not null, context jsonb not null, agent jsonb not null,
+  cost jsonb,                                 -- oculto para authenticated
+  outcome text not null default 'pending', wrong text, final jsonb
 );
 
 -- ── Catálogo y assets ───────────────────────────────────────

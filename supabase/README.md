@@ -12,6 +12,7 @@ Fuente del esquema: `docs/DATA_MODEL.md`. Reglas de acceso: `docs/PLAN.md` A1 y 
 | `seed.sql` | Una organización y un proyecto de ejemplo. Idempotente. Sin datos reales ni secretos |
 | `config.toml` | Auth con email y contraseña, registro deshabilitado, contraseña mínima de 12; Storage local con 50 MB por archivo |
 | `tests/` | Pruebas Vitest de cada política (positiva y negativa), disparadores, semilla y tipos |
+| `paquete/` | Archivos para pegar en Supabase, uno por entrega, y cómo deshacer cada uno |
 | `scripts/` | Arranque de PostgreSQL local y generador de tipos TypeScript |
 
 Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano).
@@ -51,13 +52,18 @@ Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue 
 | Crear proyectos: cada plano es uno (D51) | no | sí | sí | sí |
 | Editar nombre y cliente de un proyecto | no | no | sí | sí |
 | Borrar proyectos de su organización (D34) | no | no | sí | sí |
+| Mandar un plano a la papelera y recuperarlo (`project.trashed_at`, D57) | no | sí | sí | sí |
 | Fondo y escala del proyecto (solo `project.settings`, D34) | no | sí | sí | sí |
 | Crear planos, trazos, intenciones | no | sí | no | sí |
 | Guardar la lectura de un croquis como propuesta pendiente (D51) | no | sí | no | sí |
 | Aceptar, editar o rechazar propuestas | no | sí | no | sí |
 | Enseñar o borrar una lección (`learned_note`, D51) | no | sí | no | sí |
+| Anotar, cerrar u olvidar una corrección (`correction`) | no | sí | no | sí |
 | Aprobar revisiones | no | sí | no | sí |
-| Catálogo, assets, presupuesto, cola de render | no | no | sí | sí |
+| Buscar, guardar y quitar productos en borrador; registrar sus archivos, siempre provisionales | no | sí | sí | sí |
+| Permitir, nombrar y quitar sitios del catálogo (D56) | no | sí | sí | sí |
+| Medir en Levanta y traer una pieza (esquema `levanta`) | no | sí | no | sí |
+| Confirmar archivos, presupuesto, cola de render | no | no | sí | sí |
 | Ver costos (vistas y `cost_ledger`, `budget`) | no | no | sí | sí |
 | Gestionar membresías y organización | no | no | no | sí |
 

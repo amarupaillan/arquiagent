@@ -154,3 +154,74 @@ export function signedArea(poly: readonly Point[]): number {
   }
   return twice / 2;
 }
+
+/** ¿Está el punto dentro del polígono? Puede ser cóncavo. Sobre el borde cuenta como dentro. */
+export function pointInPolygon(p: Point, poly: readonly Point[], edgeMm = 1e-3): boolean {
+  let inside = false;
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i] as Point;
+    const b = poly[(i + 1) % poly.length] as Point;
+    if (pointSegmentDistance(p, a, b) <= edgeMm) return true;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Centro de área; para un polígono degenerado, el promedio de sus vértices. */
+export function centroid(poly: readonly Point[]): Point {
+  const area = signedArea(poly);
+  const mean = scale(poly.reduce(add, { x: 0, y: 0 }), 1 / Math.max(1, poly.length));
+  if (Math.abs(area) < EPS) return mean;
+  // Se calcula respecto del promedio para no perder precisión lejos del origen.
+  let x = 0;
+  let y = 0;
+  poly.forEach((from, i) => {
+    const p = sub(from, mean);
+    const q = sub(poly[(i + 1) % poly.length] as Point, mean);
+    const w = cross(p, q);
+    x += (p.x + q.x) * w;
+    y += (p.y + q.y) * w;
+  });
+  return add(mean, { x: x / (6 * area), y: y / (6 * area) });
+}
+
+/** Coseno y seno de un ángulo en grados, exactos en los múltiplos de 90. */
+export function cosSin(deg: number): readonly [number, number] {
+  const turn = ((deg % 360) + 360) % 360;
+  if (turn === 0) return [1, 0];
+  if (turn === 90) return [0, 1];
+  if (turn === 180) return [-1, 0];
+  if (turn === 270) return [0, -1];
+  const angle = (deg * Math.PI) / 180;
+  return [Math.cos(angle), Math.sin(angle)];
+}
+
+/** Gira un vector `deg` grados: positivo es horario en la pantalla (el eje y va hacia abajo). */
+export function rotateVec(v: Point, deg: number): Point {
+  const [cos, sin] = cosSin(deg);
+  return { x: v.x * cos - v.y * sin, y: v.x * sin + v.y * cos };
+}
+
+/**
+ * Quita el ruido de coma flotante: si el valor está a menos de una millonésima de mm de la grilla
+ * de 1/1024 mm, usa la grilla. Así correr algo y devolverlo deja los mismos números.
+ */
+export function clean(value: number): number {
+  const grid = Math.round(value * 1024) / 1024;
+  return Math.abs(grid - value) < 1e-6 ? grid + 0 : value;
+}
+export const cleanPt = (p: Point): Pt => ({ x: clean(p.x), y: clean(p.y) });
+
+/** Ángulo equivalente entre −180 (sin incluirlo) y 180. */
+export function normalDeg(deg: number): number {
+  const turn = ((deg % 360) + 360) % 360;
+  return clean(turn > 180 ? turn - 360 : turn);
+}
+
+/** Suma un giro a una rotación guardada, sin salirse de ±360. */
+export function addRotation(rotation: number, deg: number): number {
+  const sum = clean(rotation + deg);
+  return Math.abs(sum) > 360 ? normalDeg(sum) : sum;
+}

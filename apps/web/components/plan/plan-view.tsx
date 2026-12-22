@@ -1,5 +1,8 @@
 import type { Drawing } from "@arquiagent/plan-core";
 
+import { metres, squareMetres } from "./format";
+import { labelBox, layoutTexts, type PlacedLabel } from "./label-layout";
+
 /** Figuras de una versión anterior que la propuesta elimina. */
 export interface Ghosts {
   walls: Drawing["walls"];
@@ -15,6 +18,14 @@ interface PlanViewProps {
   label: string;
   /** Miniatura: sin cotas ni textos. */
   small?: boolean;
+  /**
+   * Alto mínimo de letra en mm del plano para que se lea en la pantalla (12 px o más). Con él, los
+   * nombres de los equipos se agrandan y, si no caben, salen afuera con una línea guía.
+   */
+  minTextMm?: number;
+  extras?: PlanExtras | null;
+  /** Encuadre ya calculado con `planFrame`, para no hacerlo dos veces. */
+  frame?: PlanFrame;
   className?: string;
 }
 
@@ -24,13 +35,35 @@ const points = (polygon: readonly Point[]): string =>
   polygon.map((p) => `${round(p.x)},${round(p.y)}`).join(" ");
 const round = (value: number): number => Math.round(value * 10) / 10;
 
-/** Metros con coma, como se anotan en el croquis: 5,20. Con milímetros sueltos, tres decimales. */
-export function metres(mm: number): string {
-  const digits = Math.abs(mm / 10 - Math.round(mm / 10)) < 0.05 ? 2 : 3;
-  return (mm / 1000).toFixed(digits).replace(".", ",");
+export { metres, squareMetres };
+
+/** Lo que el plano guarda y `planDrawing` todavía no dibuja. */
+export interface PlanExtras {
+  /** Pilares, vigas, ductos y mesones de obra. */
+  elements: Array<{ id: string; shapes: Point[][]; state: "existing" | "new" | "demolish" | null }>;
+  /** Recintos con nombre que ninguna nota nombra. */
+  rooms: Array<{ id: string; name: string; at: Point; area_m2?: number }>;
+  /** Piezas con un dato supuesto: van en naranja y con ≈. */
+  assumed: ReadonlySet<string>;
+  /** Cotas (por su lugar en `drawing.dims`) que dependen de un dato supuesto. */
+  assumedDims: ReadonlySet<number>;
 }
 
-export const squareMetres = (value: number): string => `${value.toFixed(1).replace(".", ",")} m²`;
+export interface PlanFrame {
+  view: Drawing["bounds"];
+  labels: PlacedLabel[];
+  /** Número de cada cota, en el orden de `drawing.dims`. */
+  dims: Array<Drawing["dims"][number]["text"]>;
+}
+
+/** Encuadre del plano con sus nombres. Lo que se ponga encima usa el mismo `viewBox`. */
+export function planFrame(drawing: Drawing, minTextMm: number): PlanFrame {
+  const { labels, dims } = layoutTexts(drawing, minTextMm);
+  return { labels, dims, view: grow(drawing.bounds, labels) };
+}
+
+export const viewBoxOf = (view: Drawing["bounds"]): string =>
+  `${view.min_x} ${view.min_y} ${view.max_x - view.min_x} ${view.max_y - view.min_y}`;
 
 /** El plano en SVG. Dibuja las mismas figuras que el PDF y el DXF (`planDrawing`). */
 export function PlanView({
@@ -39,32 +72,48 @@ export function PlanView({
   ghosts = null,
   label,
   small = false,
+  minTextMm = 0,
+  extras = null,
+  frame,
   className,
 }: PlanViewProps) {
-  const { bounds, text_mm: text } = drawing;
-  const width = bounds.max_x - bounds.min_x;
-  const height = bounds.max_y - bounds.min_y;
-  const thin = text * (small ? 0.14 : 0.055);
-  const medium = text * (small ? 0.22 : 0.1);
+  const { bounds, text_mm: base } = drawing;
+  // Las cotas y los recintos también se agrandan, un poco menos que los nombres.
+  const text = Math.max(base, minTextMm * 0.92);
+  const { labels, dims, view } = small
+    ? { labels: [], dims: [], view: bounds }
+    : (frame ?? planFrame(drawing, minTextMm));
+  const thin = base * (small ? 0.14 : 0.055);
+  const medium = base * (small ? 0.22 : 0.1);
+  const names = drawing.equipment.map((item) => item.label).filter(Boolean);
+  const described = small || names.length === 0 ? label : `${label}. Equipos: ${names.join(", ")}`;
   const isNew = new Set(changed);
-  const colour = (id: string): string => (isNew.has(id) ? "var(--pencil)" : "var(--ink)");
+  const isAssumed = (id: string): boolean => extras?.assumed.has(id) ?? false;
+  const colour = (id: string): string =>
+    isNew.has(id) ? "var(--pencil)" : isAssumed(id) ? "var(--doubt)" : "var(--ink)";
+  // El color nunca va solo: lo propuesto también lleva la línea más gruesa.
+  const weight = (id: string): number => (isNew.has(id) ? medium * 1.8 : medium);
 
   return (
     <svg
-      viewBox={`${bounds.min_x} ${bounds.min_y} ${width} ${height}`}
+      viewBox={viewBoxOf(view)}
       role="img"
-      aria-label={label}
+      aria-label={described}
       className={className}
       style={{ fontFamily: "var(--font-plan)", fontWeight: 500 }}
     >
+      {drawing.rooms.map((room, index) => (
+        <polygon key={index} points={points(room.polygon)} fill="var(--sheet)" />
+      ))}
+
       {drawing.soffits.map((soffit) => (
         <polygon
           key={soffit.id}
           points={points(soffit.polygon)}
           fill="none"
           stroke={colour(soffit.id)}
-          strokeWidth={medium}
-          strokeDasharray={`${text * 0.6} ${text * 0.35}`}
+          strokeWidth={weight(soffit.id)}
+          strokeDasharray={`${base * 0.6} ${base * 0.35}`}
         />
       ))}
 
@@ -77,8 +126,8 @@ export function PlanView({
             points={points(item.polygon)}
             fill={item.overhead ? "none" : "var(--sheet)"}
             stroke={colour(item.id)}
-            strokeWidth={medium}
-            strokeDasharray={item.overhead ? `${text * 0.6} ${text * 0.35}` : undefined}
+            strokeWidth={weight(item.id)}
+            strokeDasharray={item.overhead ? `${base * 0.6} ${base * 0.35}` : undefined}
           />
         ))}
 
@@ -87,14 +136,15 @@ export function PlanView({
         const shapes = [wall.polygon, ...wall.joints];
         if (wall.kind === "demolish") {
           return (
-            <polygon
-              key={wall.id}
-              points={points(wall.polygon)}
-              fill="var(--redline-soft)"
-              stroke="var(--redline)"
-              strokeWidth={medium}
-              strokeDasharray={`${text * 0.5} ${text * 0.3}`}
-            />
+            <g key={wall.id} stroke="var(--redline)">
+              <polygon
+                points={points(wall.polygon)}
+                fill="var(--redline-soft)"
+                strokeWidth={weight(wall.id)}
+                strokeDasharray={`${base * 0.5} ${base * 0.3}`}
+              />
+              <NewWallHatch shape={wall.polygon} step={base * 0.9} width={thin} />
+            </g>
           );
         }
         const existing = wall.kind === "existing";
@@ -102,21 +152,45 @@ export function PlanView({
           <g
             key={wall.id}
             stroke={ink}
-            strokeWidth={existing ? thin : medium}
+            strokeWidth={existing ? thin : weight(wall.id)}
             strokeLinejoin="round"
           >
             {shapes.map((shape, index) => (
               <polygon key={index} points={points(shape)} fill={existing ? ink : "var(--sheet)"} />
             ))}
             {existing ? null : (
-              <NewWallHatch shape={wall.polygon} step={text * 0.55} width={thin} />
+              <NewWallHatch shape={wall.polygon} step={base * 0.55} width={thin} />
             )}
           </g>
         );
       })}
 
+      {(extras?.elements ?? []).map((element) => {
+        const gone = element.state === "demolish";
+        const ink = gone ? "var(--redline)" : colour(element.id);
+        return (
+          <g key={element.id} stroke={ink} strokeWidth={weight(element.id)}>
+            {element.shapes.map((shape, index) => (
+              <g key={index}>
+                <polygon
+                  points={points(shape)}
+                  fill={gone ? "var(--redline-soft)" : "var(--sheet)"}
+                  strokeDasharray={gone ? `${base * 0.5} ${base * 0.3}` : undefined}
+                />
+                <NewWallHatch shape={shape} step={base * 0.55} width={thin} />
+              </g>
+            ))}
+          </g>
+        );
+      })}
+
       {drawing.openings.map((opening) => (
-        <g key={opening.id} stroke={colour(opening.id)} strokeWidth={thin} fill="none">
+        <g
+          key={opening.id}
+          stroke={colour(opening.id)}
+          strokeWidth={isNew.has(opening.id) ? medium : thin}
+          fill="none"
+        >
           <polygon
             points={points(opening.gap)}
             fill="var(--sheet)"
@@ -130,7 +204,7 @@ export function PlanView({
               y1={round(a.y)}
               x2={round(b.x)}
               y2={round(b.y)}
-              strokeWidth={medium}
+              strokeWidth={weight(opening.id)}
             />
           ))}
           {opening.arcs.map((arc, index) => (
@@ -139,31 +213,27 @@ export function PlanView({
         </g>
       ))}
 
-      {ghosts ? <GhostShapes ghosts={ghosts} width={medium} text={text} /> : null}
+      {ghosts ? <GhostShapes ghosts={ghosts} width={medium} text={base} /> : null}
 
       {small ? null : (
         <>
           {drawing.dims.map((dim, index) => (
-            <DimLine key={index} dim={dim} text={text} thin={thin} />
+            <DimLine
+              key={index}
+              dim={dim}
+              number={dims[index] ?? dim.text}
+              thin={thin}
+              assumed={extras?.assumedDims.has(index) ?? false}
+            />
           ))}
-          {drawing.equipment.map((item) => (
-            <text
-              key={item.id}
-              transform={`translate(${round(item.text.at.x)} ${round(item.text.at.y)}) rotate(${item.text.angle})`}
-              textAnchor="middle"
-              fontSize={item.text.size}
-              fill={colour(item.id)}
-            >
-              {item.text.lines.map((line, index) => (
-                <tspan
-                  key={index}
-                  x={0}
-                  y={item.text.size * (0.35 + 1.15 * (index - (item.text.lines.length - 1) / 2))}
-                >
-                  {line}
-                </tspan>
-              ))}
-            </text>
+          {labels.map((placed) => (
+            <EquipmentLabel
+              key={placed.id}
+              label={placed}
+              colour={colour(placed.id)}
+              thin={thin}
+              assumed={isAssumed(placed.id)}
+            />
           ))}
           {drawing.notes.map((note) => (
             <text
@@ -185,9 +255,100 @@ export function PlanView({
               )}
             </text>
           ))}
+          {(extras?.rooms ?? []).map((room) => (
+            <text
+              key={room.id}
+              x={round(room.at.x)}
+              y={round(room.at.y)}
+              textAnchor="middle"
+              fontSize={text * 1.15}
+              fill={colour(room.id)}
+              stroke="var(--sheet)"
+              strokeWidth={text * 0.3}
+              paintOrder="stroke"
+            >
+              {room.name}
+              {room.area_m2 === undefined ? null : (
+                <tspan x={round(room.at.x)} dy={text * 1.2} fontSize={text} fill="var(--ink-soft)">
+                  {squareMetres(room.area_m2)}
+                </tspan>
+              )}
+            </text>
+          ))}
         </>
       )}
     </svg>
+  );
+}
+
+/** Los límites del plano, más lo que ocupan los nombres que quedaron afuera. */
+function grow(bounds: Drawing["bounds"], labels: readonly PlacedLabel[]): Drawing["bounds"] {
+  return labels.reduce((view, label) => {
+    const box = labelBox(label);
+    const pad = label.size * 0.3;
+    return {
+      min_x: Math.min(view.min_x, box.x0 - pad),
+      min_y: Math.min(view.min_y, box.y0 - pad),
+      max_x: Math.max(view.max_x, box.x1 + pad),
+      max_y: Math.max(view.max_y, box.y1 + pad),
+    };
+  }, bounds);
+}
+
+/**
+ * Nombre de un equipo. Con borde de lámina para que se lea sobre las líneas, y con línea guía si
+ * quedó fuera del equipo. El nombre completo ya va en la descripción del plano: esto no se lee dos
+ * veces con el lector de pantalla.
+ */
+function EquipmentLabel({
+  label,
+  colour,
+  thin,
+  assumed,
+}: {
+  label: PlacedLabel;
+  colour: string;
+  thin: number;
+  assumed: boolean;
+}) {
+  const { size, lines, at } = label;
+  return (
+    <g aria-hidden="true">
+      {label.leader ? (
+        <>
+          <line
+            x1={round(label.leader[0].x)}
+            y1={round(label.leader[0].y)}
+            x2={round(label.leader[1].x)}
+            y2={round(label.leader[1].y)}
+            stroke={colour}
+            strokeWidth={thin * 1.4}
+          />
+          <circle
+            cx={round(label.leader[0].x)}
+            cy={round(label.leader[0].y)}
+            r={size * 0.12}
+            fill={colour}
+          />
+        </>
+      ) : null}
+      <text
+        transform={`translate(${round(at.x)} ${round(at.y)}) rotate(${label.angle ?? 0})`}
+        textAnchor="middle"
+        fontSize={size}
+        fill={colour}
+        stroke="var(--sheet)"
+        strokeWidth={size * 0.24}
+        strokeLinejoin="round"
+        paintOrder="stroke"
+      >
+        {lines.map((line, index) => (
+          <tspan key={index} x={0} y={size * (0.35 + 1.15 * (index - (lines.length - 1) / 2))}>
+            {assumed && index === 0 ? `≈ ${line}` : line}
+          </tspan>
+        ))}
+      </text>
+    </g>
   );
 }
 
@@ -241,26 +402,18 @@ function arcPath(arc: { from: Point; to: Point; center: Point; radius: number })
 
 function DimLine({
   dim,
-  text,
+  number,
   thin,
+  assumed,
 }: {
   dim: Drawing["dims"][number];
-  text: number;
+  number: Drawing["dims"][number]["text"];
   thin: number;
+  assumed: boolean;
 }) {
-  const dx = dim.line_b.x - dim.line_a.x;
-  const dy = dim.line_b.y - dim.line_a.y;
-  const length = Math.hypot(dx, dy);
-  if (length === 0) return null;
-  let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  if (angle > 90) angle -= 180;
-  if (angle <= -90.001) angle += 180;
-  if (Math.abs(angle - 90) < 0.01) angle = -90;
-  const value = metres(dim.value);
-  // Un tramo corto lleva la letra más chica para no pisar al de al lado.
-  const size = Math.max(text * 0.62, Math.min(text, (length * 0.92) / (value.length * 0.5)));
-  const mid = { x: (dim.line_a.x + dim.line_b.x) / 2, y: (dim.line_a.y + dim.line_b.y) / 2 };
-  const tick = text * 0.22;
+  if (Math.hypot(dim.line_b.x - dim.line_a.x, dim.line_b.y - dim.line_a.y) === 0) return null;
+  const { size } = number;
+  const tick = size * 0.22;
   return (
     <g stroke="var(--ink-soft)" strokeWidth={thin}>
       <line x1={dim.a.x} y1={dim.a.y} x2={dim.line_a.x} y2={dim.line_a.y} strokeOpacity={0.45} />
@@ -277,16 +430,18 @@ function DimLine({
         />
       ))}
       <text
-        transform={`translate(${round(mid.x)} ${round(mid.y)}) rotate(${round(angle)})`}
-        y={-size * 0.28}
+        transform={`translate(${round(number.at.x)} ${round(number.at.y)}) rotate(${round(number.angle)})`}
+        // El lugar es el centro del texto; el SVG lo escribe desde la línea de base.
+        y={round(size * 0.36)}
         textAnchor="middle"
-        fontSize={size}
-        fill="var(--ink)"
+        fontSize={round(size)}
+        fill={assumed ? "var(--doubt)" : "var(--ink)"}
         stroke="var(--sheet)"
         strokeWidth={size * 0.22}
         paintOrder="stroke"
       >
-        {value}
+        {assumed ? "≈ " : ""}
+        {metres(dim.value)}
       </text>
     </g>
   );

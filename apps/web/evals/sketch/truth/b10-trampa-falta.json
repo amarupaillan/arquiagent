@@ -1,0 +1,139 @@
+{
+  "id": "b10-trampa-falta",
+  "half": "held",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 6075,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 6075,
+        "y": -75
+      },
+      "b": {
+        "x": 6075,
+        "y": 2475
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": 3675,
+        "y": 2475
+      },
+      "b": {
+        "x": 6075,
+        "y": 2475
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": 3675,
+        "y": 2475
+      },
+      "b": {
+        "x": 3675,
+        "y": 4575
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w5",
+      "a": {
+        "x": -75,
+        "y": 4575
+      },
+      "b": {
+        "x": 3675,
+        "y": 4575
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w6",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 4575
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w1",
+      "offset": 975,
+      "width": 900,
+      "type": "door",
+      "swing": "left",
+      "hinge": "start"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "90",
+      "mm": 900,
+      "state": "clear"
+    },
+    {
+      "text": "90",
+      "mm": 900,
+      "state": "clear"
+    },
+    {
+      "text": "6,00",
+      "mm": 6000,
+      "state": "clear"
+    },
+    {
+      "text": "2,40",
+      "mm": 2400,
+      "state": "clear"
+    },
+    {
+      "text": "4,50",
+      "mm": 4500,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": [],
+  "trap": {
+    "kind": "missing",
+    "about": ["abajo", "inferior", "quiebre", "ancho", "horizontal", "largo"],
+    "open": ["walls"]
+  }
+}

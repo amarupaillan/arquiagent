@@ -14,3 +14,12 @@ El dueño pidió construir sin esperar la prueba con croquis reales (etapa 2). E
 | 2 prueba | en curso | | se hace con la app y croquis reales |
 | 3 y 4 diseño y arquitectura | 2026-12-11 | | en `docs/PRODUCTO.md` |
 | 5 construcción | 2026-12-11 | | foto → plano → corrección → DXF y PDF, en `main` (#23) |
+
+## Versión nueva (2026-12-22)
+
+Unida en `integracion-final`, con el sí del dueño para publicarla (D58). Trae el rediseño (menú, inicio, lista y mesa), corregir hablando, tocando o con el lápiz, la maqueta 3D, el modo Render con fotos y la librería de equipos, que por ahora se usa hablando y no tiene pantalla.
+
+- **Antes de publicar:** respaldo de la base con `infra/backup-db.sh` (R-7).
+- **Dónde corre:** en el Mac del dueño, con `infra/local-app.sh start`, y se abre por la red privada con `tailscale serve`.
+- **Sin probar todavía:** el lápiz y el micrófono en el iPad de verdad, y los recorridos de Playwright con la base local.
+- **Qué falta decidir:** `docs/pendientes/decisiones-2d-3d.md` y `docs/pendientes/libreria.md`.

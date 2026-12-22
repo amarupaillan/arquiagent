@@ -171,13 +171,28 @@ Fecha de consulta: 2026-12-09. Versiones exactas: sin `^` ni `~`.
 | zod | 4.6.7 | `apps/web` (dependencies) | Misma versión que W10; ahora también la usa la web para validar las peticiones. |
 | Deepgram (API REST `api.deepgram.com/v1/listen`) | modelo `nova-3` | `packages/ai-adapter/src/voice/deepgram.ts` | Sin SDK: llamada HTTP directa. Modelo por verificar con soporte de español. |
 
-Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 en https://platform.claude.com/docs/en/about-claude/pricing:
+Precios de modelo (USD por millón de tokens), verificados el 2026-12-09 (los 5.6, el 2026-12-22) en https://platform.claude.com/docs/en/about-claude/pricing:
 
 | Modelo | Entrada | Salida |
 |---|---|---|
 | claude-haiku-5-5 | 0,10 (prompts hasta 100.000 tokens) | 0,50 |
 | claude-sonnet-5-5 | 2,00 | 10,00 |
 | claude-opus-5-5 | 4,00 | 20,00 |
+| claude-opus-5-6 | 4,00 | 20,00 |
+| claude-sonnet-5-6 | 2,00 | 10,00 |
+
+## Maqueta y render en la app
+
+Fecha de consulta: 2026-12-22. Fijadas en `packages/scene-view/package.json`, `apps/web/package.json` y `pnpm-lock.yaml`.
+
+| Dependencia | Versión exacta | Licencia | Para qué |
+|---|---|---|---|
+| three | 0.188.0 | MIT | Maqueta y render |
+| three-mesh-bvh | 0.10.1 | MIT | La pide `three-gpu-pathtracer` |
+| three-gpu-pathtracer | 0.0.31 | MIT | La foto. Está antes de la 1.0: puede cambiar entre versiones |
+| oidn-webgpu | 0.7.1 | MIT | Limpia el grano de la foto |
+
+El cielo, las texturas y los pesos del limpiador están en `apps/web/public/estudio/`, con fuente y licencia en `LICENCIAS.md`.
 
 ## Spike S4 (W04): Sculta y visor three.js
 

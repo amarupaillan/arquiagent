@@ -2,10 +2,9 @@
 
 import { redirect } from "next/navigation";
 
+import { type AuthFormState, isConnectionFailure, NO_CONNECTION } from "../../lib/auth/sign-in";
 import { safeNext } from "../../lib/safe-next";
 import { createServerSupabase } from "../../lib/supabase/server";
-
-export type AuthFormState = { error?: string; message?: string } | undefined;
 
 export async function signIn(_previous: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const email = String(formData.get("email") ?? "").trim();
@@ -17,8 +16,14 @@ export async function signIn(_previous: AuthFormState, formData: FormData): Prom
   }
 
   const supabase = await createServerSupabase();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  let error;
+  try {
+    ({ error } = await supabase.auth.signInWithPassword({ email, password }));
+  } catch {
+    return { error: NO_CONNECTION };
+  }
   if (error) {
+    if (isConnectionFailure(error)) return { error: NO_CONNECTION };
     // Mismo mensaje para correo inexistente y contraseña mala: no revela qué cuentas existen.
     return { error: "Correo o contraseña incorrectos." };
   }
