@@ -507,3 +507,32 @@ export function scoreReading(truth: Truth, reading: Reading): Score {
     };
   }
 }
+
+export interface Alarms {
+  /** Dudas nuevas sobre algo que de verdad estaba mal. */
+  caught: string[];
+  /** Dudas nuevas sobre algo que estaba bien. */
+  falseOnes: string[];
+}
+
+/** Lo que agregó la segunda mirada, separado en aciertos y falsas alarmas. */
+export function alarmsOf(truth: Truth, before: Reading, after: Reading): Alarms {
+  const left = truth.numbers
+    .filter((number) => number.state === "clear" || number.state === "contradicts")
+    .map((number) => number.mm);
+  const wrong = before.measurements.map((item) => {
+    const index = left.findIndex((mm) => item.mm !== null && Math.abs(item.mm - mm) <= 1);
+    if (index >= 0) left.splice(index, 1);
+    return index < 0;
+  });
+  const alarms: Alarms = { caught: [], falseOnes: [] };
+  after.measurements.forEach((item, index) => {
+    if (item.sure || !before.measurements[index]?.sure) return;
+    (wrong[index] ? alarms.caught : alarms.falseOnes).push(item.text);
+  });
+  const badDoor = scoreReading(truth, before).issues.some((issue) => issue.kind === "swing");
+  for (const { text } of after.questions.slice(before.questions.length)) {
+    if (/abre/.test(text)) (badDoor ? alarms.caught : alarms.falseOnes).push(text);
+  }
+  return alarms;
+}
