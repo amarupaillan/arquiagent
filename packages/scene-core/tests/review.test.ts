@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { buildModel } from "../src/engine/index.ts";
 import { meshSolid, meshVolume, openEdges } from "../src/mesh.ts";
 import { patchContext, solidPatches } from "../src/patches.ts";
+import { insidePolygon } from "../src/polygon.ts";
 import { applySceneOps } from "../src/scene-ops.ts";
 import { emptyScene, targetParts } from "../src/scene.ts";
 import { planSolids, spacesAt, spacesOf } from "../src/solids.ts";
@@ -323,3 +324,72 @@ it("a rectangular duct that climbs is a duct in the file too, not its box", asyn
     rmSync(outDir, { recursive: true });
   }
 }, 30_000);
+
+describe("a zone of ceiling higher than its room", () => {
+  const zone = (polygon: Vec2[], h: number): PlanDoc =>
+    plan({
+      walls: ROOM,
+      spaces: SPACE as never,
+      ceilings: { c1: { id: "c1", polygon, shape: { kind: "flat", h } } } as never,
+    });
+  const square = (x0: number, y0: number, x1: number, y1: number): Vec2[] => [
+    P(x0, y0),
+    P(x1, y0),
+    P(x1, y1),
+    P(x0, y1),
+  ];
+  /** Heights where the vertical line through a point meets the ceilings from below. */
+  const under = (p: PlanDoc, at: Vec2): number =>
+    Math.min(
+      ...planSolids(p)
+        .solids.filter((s) => s.entity_type === "ceiling")
+        .flatMap(({ shape }) =>
+          shape.kind === "prism" && insidePolygon(at, shape.footprint) ? [shape.z0] : [],
+        ),
+    );
+  const top = (p: PlanDoc, id: string): number => {
+    const shape = planSolids(p).solids.find((s) => s.id === id)?.shape;
+    return shape?.kind === "prism" ? shape.z1 : Number.NaN;
+  };
+
+  it("opens the room ceiling and closes the sides up to it", () => {
+    const p = zone(square(1000, 1000, 2000, 2000), 3000);
+    expect(under(p, P(1500, 1500))).toBe(3000);
+    expect(under(p, P(500, 500))).toBe(2400);
+    const around = planSolids(p).solids.filter((s) => s.entity === "sp1" && /ceiling/.test(s.id));
+    expect(around).toHaveLength(2);
+    expect(around.every((s) => s.shape.kind === "prism" && s.shape.z1 === 3000)).toBe(true);
+    expect(top(p, "w1")).toBe(2400);
+    closed(p);
+  });
+
+  it("raises the walls it reaches, and only those", () => {
+    const p = zone(square(50, 50, 3950, 1500), 3000);
+    expect(["w1", "w2", "w3", "w4"].map((id) => top(p, id))).toEqual([3000, 3000, 2400, 3000]);
+    expect(under(p, P(2000, 700))).toBe(3000);
+    expect(under(p, P(2000, 2500))).toBe(2400);
+    // No strip of ceiling is left inside the taller walls.
+    expect(under(p, P(20, 1000))).toBe(Infinity);
+    closed(p);
+  });
+
+  it("covering the whole room leaves only the zone", () => {
+    const p = zone(square(-50, -50, 4050, 3050), 3000);
+    expect(planSolids(p).solids.filter((s) => s.entity_type === "ceiling")).toHaveLength(1);
+    closed(p);
+  });
+
+  it("a lower one hangs under a ceiling that stays whole", () => {
+    const p = zone(square(1000, 1000, 2000, 2000), 2200);
+    expect(planSolids(p).solids.filter((s) => s.entity_type === "ceiling")).toHaveLength(2);
+    expect(under(p, P(1500, 1500))).toBe(2200);
+    expect(top(p, "sp1/ceiling")).toBeLessThan(3000);
+  });
+
+  it("is painted with the ceiling of its space", () => {
+    expect(spacesOf(zone(square(1000, 1000, 2000, 2000), 3000))[0]?.ceilings).toEqual([
+      "sp1",
+      "c1",
+    ]);
+  });
+});

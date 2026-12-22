@@ -67,7 +67,7 @@ describe("patches", () => {
     const [store, kitchen] = ["r2", "r1"].map((id) => spacesOf(plan).find((s) => s.id === id));
     expect(store?.name).toBe("Bodega");
     expect(store?.height).toBe(2500);
-    expect(kitchen?.ceiling).toBe("c1");
+    expect(kitchen?.ceilings).toEqual(["c1"]);
     expect(Math.min(...(kitchen?.inside ?? []).map((p) => p.x))).toBeCloseTo(0);
   });
 });

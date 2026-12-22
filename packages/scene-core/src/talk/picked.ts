@@ -19,7 +19,7 @@ export function pickedAt(
     floor: () => [entity_id],
     other: () =>
       spacesOf(plan, phase)
-        .filter((s) => s.ceiling === solid.id || s.id === entity_id)
+        .filter((s) => s.ceilings.includes(entity_id) || s.id === entity_id)
         .map((s) => s.id),
   };
   const { entity_type } = solid;

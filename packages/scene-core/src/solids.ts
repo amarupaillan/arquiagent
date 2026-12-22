@@ -46,6 +46,7 @@ import type {
   Vec2,
   Vec3,
 } from "./types.ts";
+import { subtract } from "./subtract.ts";
 import { SHORTEST, type WallOutline, wallOutlines } from "./walls.ts";
 
 export const ASSUMED = {
@@ -147,11 +148,13 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
     .filter((c) => hasArea(c.id, "El cielo", c.polygon as Vec2[], warnings))
     .map((c) => coverOf(c, c.polygon as Vec2[]));
   const ceilings = new Ceilings(plan, rooms, zones);
+  const walling = wallSolids(plan, phase, walls, rooms, ceilings, warnings);
 
   const solids = [
     ...floorSolids(plan, rooms, walls, warnings),
-    ...wallSolids(plan, phase, walls, rooms, ceilings, warnings),
-    ...[...rooms.map((r) => r.cover), ...zones].map(coverSolid),
+    ...walling,
+    ...rooms.flatMap((r) => roomCover(r, zones, walling)),
+    ...zones.map((z) => coverSolid(z)),
     ...byId(plan.soffits)
       .filter((s) => inPhase(s.state ?? "new", phase))
       .flatMap((s) => soffitSolid(s, walls, ceilings, warnings)),
@@ -393,6 +396,9 @@ class Ceilings {
       )
       .map((r) => r.cover);
     if (covers.length === 0) return this.general();
+    covers.push(
+      ...this.zones.filter((z) => covers.some((c) => opens(z, c)) && touches(wall, z.polygon)),
+    );
     const assumed = covers.some((c) => c.assumed);
     const flat = covers.filter((c) => isFlat(c.profile)).map((c) => c.profile.points[0]?.h ?? 0);
     const curved = covers.filter((c) => !isFlat(c.profile)).map((c) => c.profile);
@@ -407,10 +413,59 @@ class Ceilings {
   }
 }
 
-function coverSolid(cover: Cover): Solid {
+/** A zone above the ceiling of its room makes a hole in it. One below only hangs under it. */
+const opens = (zone: Cover, room: Cover): boolean =>
+  heightRange(zone.profile, zone.polygon).max > heightRange(room.profile, zone.polygon).min + 1;
+
+/** Whether the outline reaches the wall, on either of its faces. */
+function touches(wall: Wall, polygon: readonly Vec2[]): boolean {
+  const dir = alongWall(wall);
+  const length = distance(wall.a, wall.b);
+  const reach = wall.thickness / 2 + 20;
+  const steps = Math.max(2, Math.ceil(length / 100));
+  return Array.from({ length: steps }, (_, i) => ((i + 0.5) * length) / steps).some((s) =>
+    [reach, -reach].some((k) =>
+      insidePolygon(
+        { x: wall.a.x + dir.x * s - dir.y * k, y: wall.a.y + dir.y * s + dir.x * k },
+        polygon,
+      ),
+    ),
+  );
+}
+
+/** The ceiling of a room, open where a higher zone is and thick enough to close its sides. */
+function roomCover({ room, cover }: RoomInfo, zones: readonly Cover[], walls: readonly Solid[]): Solid[] {
+  const above = zones.filter((z) => opens(z, cover));
+  const whole = polygonArea(cover.polygon) - 100;
+  if (above.length === 0 || total(subtract(cover.polygon, polygonsOf(above))) > whole) {
+    return [coverSolid(cover)];
+  }
+  const low = heightRange(cover.profile, cover.polygon).min;
+  // Walls that go up to the zone stand in the way of this ceiling: it ends at their face.
+  const tall = walls.filter(
+    (w) =>
+      w.entity_type === "wall" &&
+      room.boundary_wall_ids.includes(w.entity) &&
+      w.shape.kind === "prism" &&
+      w.shape.z1 > low + 1,
+  );
+  const top = Math.max(...above.map((z) => heightRange(z.profile, z.polygon).max));
+  const holes = [
+    ...polygonsOf(above),
+    ...tall.map((w) => (w.shape as Extract<Shape, { kind: "prism" }>).footprint),
+  ];
+  return subtract(cover.polygon, holes).map((polygon) => coverSolid({ ...cover, polygon }, top));
+}
+
+const polygonsOf = (covers: readonly Cover[]): Vec2[][] => covers.map((c) => c.polygon);
+const total = (polygons: readonly Vec2[][]): number =>
+  polygons.reduce((sum, p) => sum + polygonArea(p), 0);
+
+function coverSolid(cover: Cover, upTo = -Infinity): Solid {
   const range = heightRange(cover.profile, cover.polygon);
   const level = range.max - range.min < 0.5;
-  const above = raise(cover.profile, cover.thickness);
+  const raised = raise(cover.profile, cover.thickness);
+  const above = upTo > range.min ? atLeast(raised, upTo) : raised;
   return makeSolid({
     id: cover.id,
     entity: cover.entity,
@@ -423,7 +478,7 @@ function coverSolid(cover: Cover): Solid {
       footprint: cover.polygon,
       edge_faces: cover.polygon.map((): FaceName => "side"),
       z0: range.min,
-      z1: range.max + cover.thickness,
+      z1: Math.max(range.max + cover.thickness, upTo),
       ...(level ? {} : { top: above, bottom: cover.profile }),
     },
   });
@@ -1057,8 +1112,8 @@ export interface SpaceInfo {
   readonly name?: string;
   /** Outline along the inner face of its walls. */
   readonly inside: readonly Vec2[];
-  /** Solid of its ceiling. */
-  readonly ceiling: string;
+  /** Its ceiling and the zones of ceiling inside it, by the id of what the plan names. */
+  readonly ceilings: readonly string[];
   readonly floor_z: number;
   readonly height: number;
 }
@@ -1066,6 +1121,9 @@ export interface SpaceInfo {
 /** The biggest first: with nothing touched, "el piso" is the floor of that one. */
 export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
   const inner = new Map(interiorRooms(phaseDoc(plan, phase)).map((r) => [r.id, r.polygon]));
+  const zones = byId(plan.ceilings).filter(
+    (c) => (c.polygon?.length ?? 0) >= 3 && inPhase(c.state ?? "new", phase),
+  );
   const spaces = roomsOf(plan, phase, []).map(({ room, id, floor_z, cover }) => {
     const inside = inner.get(room.id) ?? room.polygon;
     const name = plan.spaces[id]?.name;
@@ -1073,7 +1131,12 @@ export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
       id,
       ...(name === undefined ? {} : { name }),
       inside,
-      ceiling: cover.id,
+      ceilings: [
+        cover.entity,
+        ...zones
+          .filter((z) => insidePolygon(pointInside(z.polygon as Vec2[]), room.polygon))
+          .map((z) => z.id),
+      ],
       floor_z,
       height: heightRange(cover.profile, inside).min - floor_z,
     };

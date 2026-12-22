@@ -54,7 +54,7 @@ export function spacesSeenBy(ctx: PatchContext, solid: Solid, face: FaceName): r
   if (solid.entity_type === "floor") return [solid.entity];
   if (solid.entity_type !== "ceiling") return [];
   return [...ctx.spaces.values()]
-    .filter((s) => s.ceiling === solid.id || s.id === solid.entity)
+    .filter((s) => s.ceilings.includes(solid.entity) || s.id === solid.entity)
     .map((s) => s.id);
 }
 
