@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 
 import type { Op } from "@arquiagent/ops-schema";
 import { type PlanDoc, readPlan } from "@arquiagent/plan-contract";
-import { apply, invert } from "@arquiagent/plan-core";
+import { apply, invert, resolveCommand } from "@arquiagent/plan-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildModel, locateSculta } from "../../src/engine/index.ts";
@@ -169,5 +169,30 @@ describe.runIf(hasEngine)("plano del contrato → maqueta", () => {
     const undone = apply(moved, back.value);
     if (!undone.ok) throw new Error(undone.error.message);
     expect(hashes(undone.value as PlanDoc)).toEqual(before);
+  });
+
+  it("la orden «córrela 50 a la izquierda» llega a la maqueta: la misma pieza, 50 cm", async () => {
+    const plan = load("cocina-simple");
+    const order = { verb: "move_by", id: "e1", direction: "left", mm: 500 } as const;
+    const resolved = resolveCommand(plan, order, { kind: "plan", rotation_deg: 0 });
+    if (resolved.kind !== "ops") throw new Error(JSON.stringify(resolved));
+    const applied = apply(plan, resolved.ops);
+    if (!applied.ok) throw new Error(applied.error.message);
+
+    const outDir = join(dir, "orden");
+    const model = await buildModel(applied.value as PlanDoc, { outDir, formats: ["glb"] });
+    const was = built.get("cocina-simple")!;
+    const is = boxes(model.glbPath);
+    const e1 = [union(ofEntity(was, "e1")), union(ofEntity(is, "e1"))] as const;
+    expect(e1[1].min[0] - e1[0].min[0]).toBeCloseTo(-0.5, 3);
+    expect(e1[1].min[2]).toBeCloseTo(e1[0].min[2], 3);
+    // Lo demás no se movió. El GLB guarda decimales de 32 bits: se compara a la milésima de mm.
+    expect([...is.keys()].sort()).toEqual([...was.keys()].sort());
+    const flat = ({ min, max }: Box) => [...min, ...max];
+    for (const [name, box] of was) {
+      if (entityOf(name) === "e1") continue;
+      const off = flat(is.get(name)!).map((value, i) => Math.abs(value - flat(box)[i]!));
+      expect(Math.max(...off), name).toBeLessThan(1e-6);
+    }
   });
 });
