@@ -1,0 +1,147 @@
+{
+  "id": "a07-ducto-equipos",
+  "half": "tune",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 4675,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 4675,
+        "y": -75
+      },
+      "b": {
+        "x": 4675,
+        "y": 3475
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 3475
+      },
+      "b": {
+        "x": 4675,
+        "y": 3475
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 3475
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w2",
+      "offset": 2175,
+      "width": 900,
+      "type": "door",
+      "swing": "left",
+      "hinge": "end"
+    },
+    {
+      "op": "equipment.place",
+      "id": "e1",
+      "label": "lavafondos",
+      "footprint": {
+        "w": 1400,
+        "d": 700
+      },
+      "position": {
+        "x": 700,
+        "y": 350
+      },
+      "rotation": 0
+    },
+    {
+      "op": "equipment.place",
+      "id": "e2",
+      "label": "refrigerador",
+      "footprint": {
+        "w": 1200,
+        "d": 700
+      },
+      "position": {
+        "x": 600,
+        "y": 3050
+      },
+      "rotation": 0
+    },
+    {
+      "op": "element.add",
+      "id": "k1",
+      "type": "duct",
+      "path": [
+        {
+          "x": 4300,
+          "y": 250
+        }
+      ],
+      "section": {
+        "kind": "rect",
+        "w": 600,
+        "d": 500
+      },
+      "base_z": 0,
+      "state": "existing"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "4,60",
+      "mm": 4600,
+      "state": "clear"
+    },
+    {
+      "text": "3,40",
+      "mm": 3400,
+      "state": "clear"
+    },
+    {
+      "text": "2,10",
+      "mm": 2100,
+      "state": "clear"
+    },
+    {
+      "text": "90",
+      "mm": 900,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": []
+}

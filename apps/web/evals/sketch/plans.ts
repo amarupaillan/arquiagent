@@ -1,0 +1,555 @@
+import type { SketchSpec, Written, Xy } from "./spec.ts";
+
+const n = (mm: number, text: string, extra: Partial<Written> = {}): Written => ({
+  mm,
+  text,
+  ...extra,
+});
+const box = (w: number, d: number): Xy[] => [
+  [0, 0],
+  [w, 0],
+  [w, d],
+  [0, d],
+];
+
+/**
+ * 24 croquis inventados. La mitad `tune` sirve para buscar las causas; la mitad `held` solo para
+ * informar. Las dos mitades tienen las mismas familias de pieza, con otras medidas.
+ */
+export const SKETCHES: SketchSpec[] = [
+  // ————————————————————————————— mitad para ajustar
+  {
+    id: "a01-rectangulo",
+    half: "tune",
+    said: "Mire, es una cocina de cinco veinte por tres ochenta, con la puerta abajo y una ventana grande arriba.",
+    room: box(5200, 3800),
+    openings: [
+      { side: 0, type: "window", at: 1500, width: 2000 },
+      { side: 2, type: "door", at: 600, width: 900, hinge: "start", opens: "up" },
+    ],
+    names: [{ text: "COCINA", at: [2600, 1800] }],
+    chains: [
+      { place: "top", level: 1, parts: [n(1500, "1,50"), n(2000, "2,00"), n(1700, "1,70")] },
+      { place: "top", level: 2, parts: [n(5200, "5,20")] },
+      { place: "right", level: 1, parts: [n(3800, "3,80")] },
+      { place: "bottom", level: 1, parts: [n(600, "60"), n(900, "90")] },
+    ],
+  },
+  {
+    id: "a02-ele",
+    half: "tune",
+    said: "Es una cocina en ele, el pedazo que falta es abajo a la derecha. La puerta da al pasillo y abre para adentro.",
+    room: [
+      [0, 0],
+      [6400, 0],
+      [6400, 2600],
+      [3900, 2600],
+      [3900, 4700],
+      [0, 4700],
+    ],
+    openings: [
+      { side: 0, type: "window", at: 3200, width: 1800 },
+      { side: 5, type: "door", at: 700, width: 850, hinge: "end", opens: "right" },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(3200, "320"), n(1800, "180")] },
+      { place: "top", level: 2, parts: [n(6400, "6,40")] },
+      { place: "right", level: 1, parts: [n(2600, "2,60")] },
+      { place: "bottom", level: 1, parts: [n(3900, "3,90", { was: "3,60" })] },
+      { place: "left", level: 1, parts: [n(700, "70"), n(850, "85")] },
+      { place: "left", level: 2, parts: [n(4700, "4,70")] },
+    ],
+  },
+  {
+    id: "a03-u",
+    half: "tune",
+    said: "cocina en U",
+    room: [
+      [0, 0],
+      [2100, 0],
+      [2100, 1900],
+      [4500, 1900],
+      [4500, 0],
+      [6700, 0],
+      [6700, 4300],
+      [0, 4300],
+    ],
+    openings: [{ side: 6, type: "door", at: 2700, width: 1000, hinge: "start", opens: "up" }],
+    chains: [
+      { place: "top", level: 1, parts: [n(2100, "2,10"), n(2400, "2,40"), n(2200, "2,20")] },
+      { place: "right", level: 1, parts: [n(4300, "4,30")] },
+      { place: "bottom", level: 1, parts: [n(2700, "2,70"), n(1000, "1,00")] },
+      { place: "bottom", level: 2, parts: [n(6700, "6,70")] },
+    ],
+    dims: [{ a: [2100, 0], b: [2100, 1900], ...n(1900, "1,90") }],
+  },
+  {
+    id: "a04-tabique",
+    half: "tune",
+    said: "A la izquierda va la cocina y a la derecha la bodega, separadas por un tabique de 10 con una puerta de 80.",
+    room: box(6100, 3600),
+    inner: [
+      {
+        a: [4050, -75],
+        b: [4050, 3675],
+        openings: [{ type: "door", at: 500, width: 800, hinge: "start", opens: "right" }],
+      },
+    ],
+    openings: [{ side: 2, type: "door", at: 1200, width: 900, hinge: "end", opens: "up" }],
+    names: [
+      { text: "COCINA", at: [1900, 1900] },
+      { text: "BODEGA", at: [5150, 2600] },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(4000, "4,00")] },
+      { place: "top", level: 1, from: 4100, parts: [n(2000, "2,00", { was: "2,30" })] },
+      { place: "left", level: 1, parts: [n(3600, "360")] },
+      { place: "bottom", level: 1, parts: [n(1200, "1,20"), n(900, "90")] },
+    ],
+    dims: [
+      { a: [4000, 0], b: [4000, 500], ...n(500, "50") },
+      { a: [4000, 500], b: [4000, 1300], ...n(800, "80") },
+    ],
+  },
+  {
+    id: "a05-chaflan",
+    half: "tune",
+    said: "La esquina de abajo a la derecha está cortada en diagonal, no es escuadra.",
+    room: [
+      [0, 0],
+      [5000, 0],
+      [5000, 3000],
+      [3500, 4200],
+      [0, 4200],
+    ],
+    openings: [
+      { side: 0, type: "window", at: 1000, width: 1500 },
+      { side: 4, type: "door", at: 1500, width: 900, hinge: "start", opens: "right" },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(1000, "1,00"), n(1500, "1,50")] },
+      { place: "top", level: 2, parts: [n(5000, "5,00")] },
+      { place: "right", level: 1, parts: [n(3000, "3,00")] },
+      { place: "bottom", level: 1, parts: [n(3500, "3,50")] },
+      { place: "left", level: 1, parts: [n(1500, "1,50"), n(900, "90")] },
+      { place: "left", level: 2, parts: [n(4200, "4,20")] },
+    ],
+  },
+  {
+    id: "a06-pilar",
+    half: "tune",
+    said: "Hay un pilar de cuarenta por cuarenta en el medio que no se puede tocar. La campana no la dibujé.",
+    room: box(7000, 5000),
+    openings: [
+      { side: 2, type: "door", at: 5000, width: 1200, hinge: "end", opens: "down" },
+      { side: 3, type: "window", at: 1000, width: 1600 },
+    ],
+    elements: [{ type: "column", at: [2800, 2100], w: 400, d: 400, note: "pilar 40x40" }],
+    chains: [
+      { place: "top", level: 1, parts: [n(7000, "7,00")] },
+      { place: "right", level: 1, parts: [n(5000, "5,00")] },
+      { place: "bottom", level: 1, parts: [n(5000, "5,00"), n(1200, "1,20")] },
+      { place: "left", level: 1, parts: [n(1000, "1,00"), n(1600, "1,60")] },
+    ],
+    dims: [
+      { a: [0, 2300], b: [2800, 2300], ...n(2800, "2,80") },
+      { a: [3000, 0], b: [3000, 2100], ...n(2100, "2,10") },
+    ],
+  },
+  {
+    id: "a07-ducto-equipos",
+    half: "tune",
+    said: "cocina con ducto",
+    room: box(4600, 3400),
+    openings: [{ side: 1, type: "door", at: 2100, width: 900, hinge: "end", opens: "left" }],
+    elements: [{ type: "duct", at: [4000, 0], w: 600, d: 500, note: "ducto 60x50" }],
+    equipment: [
+      { label: "lavafondos", at: [0, 0], w: 1400, d: 700, size: "140x70" },
+      { label: "refrigerador", at: [0, 2700], w: 1200, d: 700, size: "120x70" },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(4600, "4,60")] },
+      { place: "left", level: 1, parts: [n(3400, "3,40")] },
+      { place: "right", level: 1, parts: [n(2100, "2,10"), n(900, "90")] },
+    ],
+  },
+  {
+    id: "a08-demoler",
+    half: "tune",
+    said: "El tabique del medio, el que tiene las equis, se bota para dejar todo una sola pieza.",
+    room: box(6500, 4000),
+    inner: [{ a: [3050, -75], b: [3050, 4075], kind: "demolish" }],
+    openings: [
+      { side: 2, type: "door", at: 4500, width: 900, hinge: "start", opens: "up" },
+      { side: 0, type: "window", at: 800, width: 1200 },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(800, "80"), n(1200, "120")] },
+      { place: "top", level: 2, parts: [n(6500, "6,50")] },
+      { place: "left", level: 1, parts: [n(4000, "4,00")] },
+      { place: "bottom", level: 1, parts: [n(3000, "3,00")] },
+      { place: "bottom", level: 2, parts: [n(4500, "4,50"), n(900, "90")] },
+    ],
+  },
+  {
+    id: "a09-trampa-cadena",
+    half: "tune",
+    said: "Es la cocina del local, con una ventana arriba y la puerta a la izquierda.",
+    room: box(4900, 3300),
+    openings: [
+      { side: 0, type: "window", at: 1400, width: 1800 },
+      { side: 3, type: "door", at: 1800, width: 900, hinge: "end", opens: "right" },
+    ],
+    chains: [
+      {
+        place: "top",
+        level: 1,
+        parts: [n(1400, "1,40"), n(1800, "1,80"), n(1700, "1,40", { contradicts: true })],
+      },
+      { place: "top", level: 2, parts: [n(4900, "4,90")] },
+      { place: "right", level: 1, parts: [n(3300, "3,30")] },
+      { place: "left", level: 1, parts: [n(1800, "1,80"), n(900, "90")] },
+    ],
+    trap: {
+      kind: "chain",
+      about: ["4,90", "4,60", "1,40", "1,70", "suma", "calza"],
+      open: ["walls"],
+    },
+  },
+  {
+    id: "a10-trampa-falta",
+    half: "tune",
+    said: "cocina chica",
+    room: box(3700, 2900),
+    openings: [{ side: 2, type: "door", at: 500, width: 800, hinge: "start", opens: "up" }],
+    chains: [
+      { place: "top", level: 1, parts: [n(3700, "3,70")] },
+      { place: "bottom", level: 1, parts: [n(500, "50"), n(800, "80")] },
+    ],
+    trap: {
+      kind: "missing",
+      about: ["fondo", "alto", "largo", "vertical", "izquierd", "derech", "lateral", "profundidad"],
+      open: ["walls"],
+    },
+  },
+  {
+    id: "a11-trampa-borroso",
+    half: "tune",
+    said: "Es una sala de lavado rectangular, la puerta queda a la derecha.",
+    room: box(4400, 3100),
+    openings: [{ side: 1, type: "door", at: 600, width: 900, hinge: "start", opens: "left" }],
+    names: [{ text: "LAVADO", at: [2100, 1500] }],
+    chains: [
+      { place: "top", level: 1, parts: [n(4400, "4,40", { smudged: true })] },
+      { place: "left", level: 1, parts: [n(3100, "3,10")] },
+      { place: "right", level: 1, parts: [n(600, "60"), n(900, "90")] },
+    ],
+    trap: {
+      kind: "unreadable",
+      about: ["ancho", "arriba", "largo", "horizontal", "tapad", "borr", "manch", "leer"],
+      open: ["walls"],
+    },
+  },
+  {
+    id: "a12-trampa-puerta",
+    half: "tune",
+    said: "cocina",
+    room: box(4200, 3000),
+    openings: [
+      { side: 0, type: "window", at: 1100, width: 1400 },
+      { side: 2, type: "door", at: 1700, width: 900 },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(1100, "1,10"), n(1400, "1,40")] },
+      { place: "top", level: 2, parts: [n(4200, "4,20")] },
+      { place: "left", level: 1, parts: [n(3000, "3,00")] },
+      { place: "bottom", level: 1, parts: [n(1700, "1,70"), n(900, "P. 90")] },
+    ],
+    trap: { kind: "door-side", about: ["abre", "abra", "bisagra", "hoja"], open: ["swing"] },
+  },
+  // ————————————————————————————— mitad reservada para informar
+  {
+    id: "b01-rectangulo",
+    half: "held",
+    said: "Es la cocina de un café, rectangular. El mesón va pegado al muro de arriba, partiendo de la esquina izquierda, y la cocina seis quemadores en la esquina de abajo a la derecha.",
+    room: box(4800, 3500),
+    openings: [
+      { side: 1, type: "window", at: 700, width: 1400 },
+      { side: 3, type: "door", at: 2100, width: 900, hinge: "end", opens: "right" },
+    ],
+    equipment: [
+      { label: "mesón", at: [0, 0], w: 2400, d: 700, size: "240x70" },
+      { label: "cocina 6Q", at: [3900, 2700], w: 900, d: 800, size: "90x80" },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(4800, "4,80")] },
+      { place: "right", level: 1, parts: [n(700, "70"), n(1400, "1,40"), n(1400, "1,40")] },
+      { place: "left", level: 1, parts: [n(2100, "2,10"), n(900, "90")] },
+      { place: "left", level: 2, parts: [n(3500, "350")] },
+    ],
+  },
+  {
+    id: "b02-ele",
+    half: "held",
+    said: "cocina en L",
+    room: [
+      [0, 0],
+      [3300, 0],
+      [3300, 1700],
+      [5900, 1700],
+      [5900, 4400],
+      [0, 4400],
+    ],
+    openings: [
+      { side: 4, type: "door", at: 3700, width: 900, hinge: "start", opens: "up" },
+      { side: 5, type: "window", at: 1300, width: 1500 },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(3300, "3,30")] },
+      { place: "right", level: 1, from: 1700, parts: [n(2700, "2,70")] },
+      { place: "bottom", level: 1, parts: [n(3700, "3,70"), n(900, "90")] },
+      { place: "bottom", level: 2, parts: [n(5900, "5,90", { was: "5,60" })] },
+      { place: "left", level: 1, parts: [n(1300, "130"), n(1500, "150")] },
+      { place: "left", level: 2, parts: [n(4400, "4,40")] },
+    ],
+  },
+  {
+    id: "b03-u",
+    half: "held",
+    said: "Tiene forma de U, con el patio metido por abajo. Se entra por la izquierda.",
+    room: [
+      [0, 0],
+      [7200, 0],
+      [7200, 4600],
+      [5000, 4600],
+      [5000, 2500],
+      [2300, 2500],
+      [2300, 4600],
+      [0, 4600],
+    ],
+    openings: [
+      { side: 7, type: "door", at: 800, width: 900, hinge: "start", opens: "right" },
+      { side: 0, type: "window", at: 2600, width: 2000 },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(2600, "2,60"), n(2000, "2,00")] },
+      { place: "top", level: 2, parts: [n(7200, "7,20")] },
+      { place: "right", level: 1, parts: [n(4600, "4,60")] },
+      { place: "bottom", level: 1, parts: [n(2300, "2,30"), n(2700, "2,70"), n(2200, "2,20")] },
+      { place: "left", level: 1, parts: [n(800, "80"), n(900, "90")] },
+    ],
+    dims: [{ a: [5000, 2500], b: [5000, 4600], ...n(2100, "2,10") }],
+  },
+  {
+    id: "b04-tabique",
+    half: "held",
+    said: "Arriba queda la zona de lavado y abajo la cocina. Se pasa de una a otra por un paso sin puerta de un metro.",
+    room: box(4300, 6000),
+    inner: [
+      {
+        a: [-75, 2250],
+        b: [4375, 2250],
+        openings: [{ type: "pass", at: 2600, width: 1000 }],
+      },
+    ],
+    openings: [{ side: 2, type: "door", at: 1500, width: 1100, hinge: "start", opens: "up" }],
+    names: [
+      { text: "LAVADO", at: [1300, 1200] },
+      { text: "COCINA", at: [1700, 4200] },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(4300, "4,30")] },
+      { place: "right", level: 1, parts: [n(2200, "2,20")] },
+      { place: "right", level: 1, from: 2300, parts: [n(3700, "3,70", { was: "3,10" })] },
+      { place: "bottom", level: 1, parts: [n(1500, "1,50"), n(1100, "110")] },
+    ],
+    dims: [
+      { a: [0, 2300], b: [2600, 2300], ...n(2600, "2,60") },
+      { a: [2600, 2300], b: [3600, 2300], ...n(1000, "1,00") },
+    ],
+  },
+  {
+    id: "b05-inclinado",
+    half: "held",
+    said: "El muro de la derecha va inclinado, por eso arriba mide menos que abajo.",
+    room: [
+      [0, 0],
+      [4000, 0],
+      [4800, 3600],
+      [0, 3600],
+    ],
+    openings: [
+      { side: 2, type: "door", at: 900, width: 900, hinge: "end", opens: "up" },
+      { side: 3, type: "window", at: 1200, width: 1200 },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(4000, "4,00")] },
+      { place: "bottom", level: 1, parts: [n(900, "90"), n(900, "90")] },
+      { place: "bottom", level: 2, parts: [n(4800, "4,80")] },
+      { place: "left", level: 1, parts: [n(1200, "1,20"), n(1200, "1,20")] },
+      { place: "left", level: 2, parts: [n(3600, "3,60")] },
+    ],
+  },
+  {
+    id: "b06-pilar",
+    half: "held",
+    said: "local con pilar",
+    room: box(6200, 4800),
+    openings: [
+      { side: 0, type: "door", at: 4100, width: 1000, hinge: "end", opens: "down" },
+      { side: 2, type: "window", at: 2000, width: 2200 },
+    ],
+    elements: [{ type: "column", at: [3400, 2600], w: 300, d: 300, note: "pilar 30x30" }],
+    chains: [
+      { place: "top", level: 1, parts: [n(4100, "4,10"), n(1000, "1,00")] },
+      { place: "top", level: 2, parts: [n(6200, "6,20")] },
+      { place: "right", level: 1, parts: [n(4800, "4,80", { was: "4,60" })] },
+      { place: "bottom", level: 1, parts: [n(2000, "2,00"), n(2200, "2,20")] },
+    ],
+    dims: [
+      { a: [0, 2750], b: [3400, 2750], ...n(3400, "3,40") },
+      { a: [3550, 0], b: [3550, 2600], ...n(2600, "2,60") },
+    ],
+  },
+  {
+    id: "b07-ducto-cenefa",
+    half: "held",
+    said: "Sobre el muro de arriba corre una cenefa de lado a lado, de sesenta de fondo, que baja treinta centímetros. El ducto está en la esquina de abajo a la izquierda.",
+    room: box(5400, 3900),
+    openings: [{ side: 1, type: "door", at: 2300, width: 900, hinge: "start", opens: "left" }],
+    elements: [{ type: "duct", at: [0, 3300], w: 700, d: 600, note: "ducto 70x60" }],
+    soffits: [{ at: [0, 0], w: 5400, d: 600, drop: 300, note: "cenefa 60  baja 30" }],
+    chains: [
+      { place: "top", level: 1, parts: [n(5400, "5,40")] },
+      { place: "left", level: 1, parts: [n(3900, "3,90")] },
+      { place: "right", level: 1, parts: [n(2300, "2,30"), n(900, "90")] },
+    ],
+  },
+  {
+    id: "b08-demoler",
+    half: "held",
+    said: "Los muros con equis se botan.",
+    room: box(5800, 4200),
+    inner: [
+      { a: [-75, 1750], b: [2250, 1750], kind: "demolish" },
+      { a: [2250, -75], b: [2250, 1750], kind: "demolish" },
+    ],
+    openings: [
+      { side: 1, type: "window", at: 1300, width: 1600 },
+      { side: 2, type: "door", at: 2500, width: 900, hinge: "end", opens: "up" },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(2200, "2,20")] },
+      { place: "top", level: 2, parts: [n(5800, "5,80")] },
+      { place: "left", level: 1, parts: [n(1700, "1,70")] },
+      { place: "left", level: 2, parts: [n(4200, "420")] },
+      { place: "right", level: 1, parts: [n(1300, "1,30"), n(1600, "1,60")] },
+      { place: "bottom", level: 1, parts: [n(2500, "2,50"), n(900, "90")] },
+    ],
+  },
+  {
+    id: "b09-trampa-cadena",
+    half: "held",
+    said: "cocina de colegio",
+    room: box(5600, 4100),
+    openings: [
+      { side: 2, type: "door", at: 2200, width: 1200, hinge: "start", opens: "up" },
+      { side: 3, type: "window", at: 1000, width: 1500 },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(5600, "5,60")] },
+      {
+        place: "bottom",
+        level: 1,
+        parts: [n(2200, "2,20"), n(1200, "1,20"), n(2200, "2,50", { contradicts: true })],
+      },
+      { place: "left", level: 1, parts: [n(1000, "1,00"), n(1500, "1,50")] },
+      { place: "right", level: 1, parts: [n(4100, "4,10")] },
+    ],
+    trap: {
+      kind: "chain",
+      about: ["5,60", "5,90", "2,50", "2,20", "suma", "calza"],
+      open: ["walls"],
+    },
+  },
+  {
+    id: "b10-trampa-falta",
+    half: "held",
+    said: "Es una ele y la puerta queda en el muro de arriba.",
+    room: [
+      [0, 0],
+      [6000, 0],
+      [6000, 2400],
+      [3600, 2400],
+      [3600, 4500],
+      [0, 4500],
+    ],
+    openings: [{ side: 0, type: "door", at: 900, width: 900, hinge: "start", opens: "down" }],
+    chains: [
+      { place: "top", level: 1, parts: [n(900, "90"), n(900, "90")] },
+      { place: "top", level: 2, parts: [n(6000, "6,00")] },
+      { place: "right", level: 1, parts: [n(2400, "2,40")] },
+      { place: "left", level: 1, parts: [n(4500, "4,50")] },
+    ],
+    trap: {
+      kind: "missing",
+      about: ["abajo", "inferior", "quiebre", "ancho", "horizontal", "largo"],
+      open: ["walls"],
+    },
+  },
+  {
+    id: "b11-trampa-puerta",
+    half: "held",
+    said: "Es la cocina de un casino, la puerta es de noventa.",
+    room: box(5100, 3700),
+    openings: [
+      { side: 3, type: "door", at: 1400, width: 900 },
+      { side: 0, type: "window", at: 1600, width: 1900 },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(1600, "1,60"), n(1900, "1,90")] },
+      { place: "top", level: 2, parts: [n(5100, "5,10")] },
+      { place: "right", level: 1, parts: [n(3700, "3,70")] },
+      { place: "left", level: 1, parts: [n(1400, "1,40"), n(900, "P. 90")] },
+    ],
+    trap: { kind: "door-side", about: ["abre", "abra", "bisagra", "hoja"], open: ["swing"] },
+  },
+  {
+    id: "b12-trampa-nombres",
+    half: "held",
+    said: "La cocina va al medio y la puerta de la bodega es de 70, no de 80.",
+    room: box(8200, 3400),
+    inner: [
+      {
+        a: [2050, -75],
+        b: [2050, 3475],
+        openings: [{ type: "door", at: 1000, width: 800, hinge: "start", opens: "left" }],
+      },
+      {
+        a: [6150, -75],
+        b: [6150, 3475],
+        openings: [{ type: "door", at: 1000, width: 800, hinge: "start", opens: "right" }],
+      },
+    ],
+    openings: [{ side: 2, type: "door", at: 3500, width: 1000, hinge: "start", opens: "up" }],
+    names: [
+      { text: "BODEGA", at: [1000, 2700] },
+      { text: "COCINA", at: [4100, 1500] },
+      { text: "BODEGA", at: [7200, 2700] },
+    ],
+    chains: [
+      { place: "top", level: 1, parts: [n(2000, "2,00")] },
+      { place: "top", level: 1, from: 2100, parts: [n(4000, "4,00")] },
+      { place: "top", level: 1, from: 6200, parts: [n(2000, "2,00")] },
+      { place: "left", level: 1, parts: [n(3400, "3,40")] },
+      { place: "bottom", level: 1, parts: [n(3500, "3,50"), n(1000, "1,00")] },
+    ],
+    dims: [
+      { a: [2100, 0], b: [2100, 1000], ...n(1000, "1,00") },
+      { a: [2100, 1000], b: [2100, 1800], ...n(800, "80") },
+      { a: [6100, 0], b: [6100, 1000], ...n(1000, "1,00") },
+      { a: [6100, 1000], b: [6100, 1800], ...n(800, "80") },
+    ],
+    trap: { kind: "same-name", about: ["bodega"], open: ["openings"] },
+  },
+];
