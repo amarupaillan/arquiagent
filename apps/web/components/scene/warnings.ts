@@ -10,11 +10,11 @@ export interface Warned {
   assumed: boolean;
 }
 
-/** Los avisos de la maqueta como los lee el arquitecto: sin identificadores y sin repetir. */
+/** Los avisos de la maqueta como los lee el arquitecto: sin repetir. */
 export function readWarnings(warnings: readonly SolidWarning[]): Warned[] {
   const seen = new Set<string>();
   const all = warnings.map((warning) => ({
-    text: withoutIds(warning.message, warning.entity_ids),
+    text: warning.message,
     id: warning.entity_ids[0] ?? null,
     assumed: ASSUMED.has(warning.code),
   }));
@@ -26,17 +26,4 @@ export function readWarnings(warnings: readonly SolidWarning[]): Warned[] {
       return true;
     })
     .sort((a, b) => Number(a.assumed) - Number(b.assumed));
-}
-
-/** "Los muros w1 y w2 se cruzan" queda en "Los muros se cruzan": cuáles son se ve al tocar. */
-function withoutIds(message: string, ids: readonly string[]): string {
-  if (ids.length === 0) return message;
-  const words = new Set(ids);
-  return message
-    .split(" ")
-    .filter((word, index, all) => {
-      if (words.has(word)) return false;
-      return !(word === "y" && words.has(all[index - 1] ?? "") && words.has(all[index + 1] ?? ""));
-    })
-    .join(" ");
 }
