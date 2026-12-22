@@ -108,7 +108,7 @@ describe("the room stays closed under zones of ceiling", () => {
     const found = planSolids(low).warnings.filter((w) => w.code === "WALL_SHORT");
     expect(found.map((w) => w.entity_ids)).toEqual([["w1"]]);
     expect(found[0]?.message).toBe(
-      "El muro w1 llega a 2,40 m y el cielo está a 3,20 m: queda abierto arriba.",
+      "Un muro llega a 2,40 m y el cielo está a 3,20 m: queda abierto arriba.",
     );
     expect(codes(base)).not.toContain("WALL_SHORT");
   });

@@ -146,7 +146,7 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
     warnings.push({
       code: "WALLS_CROSS",
       entity_ids: [p.id, q.id],
-      message: `Los muros ${p.id} y ${q.id} se cruzan. En 3D quedan uno dentro del otro: corte uno de los dos en el cruce.`,
+      message: `Dos muros se cruzan. En 3D quedan uno dentro del otro: corte uno de los dos en el cruce.`,
     });
   }
   const rooms = roomsOf(plan, phase, warnings);
@@ -181,29 +181,30 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
   return { solids: drawable(plan, solids, warnings), warnings };
 }
 
+/** For the warnings: which one it is goes in `entity_ids`, because its id says nothing to the person. */
 const KIND: Readonly<Record<EntityType, string>> = {
-  wall: "El muro",
-  opening: "El vano",
-  floor: "El piso",
-  ceiling: "El cielo",
-  soffit: "La cenefa",
-  equipment: "El equipo",
-  element: "La pieza",
+  wall: "Un muro",
+  opening: "Un vano",
+  floor: "Un piso",
+  ceiling: "Un cielo",
+  soffit: "Una cenefa",
+  equipment: "Un equipo",
+  element: "Una pieza",
 };
 
 const skipped = (what: string, id: string, why: string): SolidWarning => ({
   code: "SKIPPED",
   entity_ids: [id],
-  message: `${what} ${id} no se dibuja en 3D: ${why}.`,
+  message: `${what} no se dibuja en 3D: ${why}.`,
 });
 
 /** As the person knows it: never the id of a room that nobody named. */
 function nameOf(plan: PlanDoc, { entity, entity_type }: Solid): string {
-  if (entity_type === "equipment") return `«${plan.equipment[entity]?.label ?? entity}»`;
-  if (entity_type !== "floor" && !entity.startsWith("room:"))
-    return `${KIND[entity_type]} ${entity}`;
+  const label = entity_type === "equipment" ? plan.equipment[entity]?.label : undefined;
+  if (label !== undefined) return `«${label}»`;
+  if (entity_type !== "floor" && !entity.startsWith("room:")) return KIND[entity_type];
   const space = plan.spaces[entity]?.name;
-  return `${KIND[entity_type]} de ${space === undefined ? "un recinto sin nombre" : `«${space}»`}`;
+  return `${entity_type === "floor" ? "El piso" : "El cielo"} de ${space === undefined ? "un recinto sin nombre" : `«${space}»`}`;
 }
 
 /** One piece that cannot be drawn never takes the others with it. Names are never repeated. */
@@ -643,7 +644,7 @@ function wallSolids(
         warnings.push({
           code: "WALL_SHORT",
           entity_ids: [wall.id],
-          message: `El muro ${wall.id} llega a ${metres(range.max)} y el cielo está a ${metres(max)}: queda abierto arriba.`,
+          message: `Un muro llega a ${metres(range.max)} y el cielo está a ${metres(max)}: queda abierto arriba.`,
         });
       }
     }
@@ -703,7 +704,7 @@ const alongWall = (wall: Wall): Vec2 => {
   return { x: (wall.b.x - wall.a.x) / len, y: (wall.b.y - wall.a.y) / len };
 };
 
-const NAMES = { door: "La puerta", window: "La ventana", pass: "El paso" } as const;
+const NAMES = { door: "Una puerta", window: "Una ventana", pass: "Un paso" } as const;
 
 function openingHeights(o: Opening): { sill: number; head: number; assumed: boolean } {
   const sill = o.sill ?? (o.type === "window" ? ASSUMED.windowSill : 0);
@@ -750,7 +751,7 @@ function cutOf(
     warnings.push({
       code: "SKIPPED",
       entity_ids: [o.id, wall.id],
-      message: `${NAMES[o.type]} ${o.id} no cabe en su muro y no se dibuja en 3D.`,
+      message: `${NAMES[o.type]} no cabe en su muro y no se dibuja en 3D.`,
     });
     return undefined;
   }
@@ -759,11 +760,11 @@ function cutOf(
   if (narrower || lower) {
     const what = narrower
       ? `se sale de su muro: en 3D queda de ${metres(s1 - s0)} de ancho`
-      : `es más alta que el cielo en ese lugar: en 3D llega a ${metres(z1)}`;
+      : `pasa del cielo en ese lugar: en 3D llega a ${metres(z1)}`;
     warnings.push({
       code: "OPENING_CLAMPED",
       entity_ids: [o.id, wall.id],
-      message: `${NAMES[o.type]} ${o.id} ${what}.`,
+      message: `${NAMES[o.type]} ${what}.`,
     });
   }
   return { id: o.id, s0, s1, z0, z1 };
@@ -889,7 +890,7 @@ function soffitSolid(
     warnings.push({
       code: "CLASH",
       entity_ids: [soffit.id],
-      message: `La cenefa ${soffit.id} baja hasta ${metres(z0)} del piso. Revise cuánto baja.`,
+      message: `Una cenefa baja hasta ${metres(z0)} del piso. Revise cuánto baja.`,
     });
   }
   const { edge } = soffit;
