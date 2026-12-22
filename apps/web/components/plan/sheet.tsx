@@ -52,21 +52,21 @@ export function Sheet(props: SheetProps) {
   const showPlan = drawn && view !== "foto";
 
   return (
-    <section aria-label="Plano" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="bg-sheet relative flex min-h-0 flex-1 flex-col overflow-hidden">
+    <section
+      aria-label="Plano"
+      // Con la letra muy grande la página baja; el dibujo no se achica hasta desaparecer.
+      className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-[max(15rem,30rem-240px)] in-[:has(:is(textarea,input):focus)]:min-h-0"
+    >
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {props.working ? (
           <div className="absolute inset-x-0 top-0 z-30 h-1 overflow-hidden">
             <div className="bg-pencil pencil-run h-full w-1/3" />
           </div>
         ) : null}
         {!props.scene && (drawn || photo) ? (
-          <div className="border-line flex min-h-14 shrink-0 items-center gap-1 border-b px-2 py-1 sm:px-3">
+          <div className="flex min-h-13 shrink-0 flex-wrap items-center gap-x-0.5 px-2 pt-1.5">
             {drawn && photo ? (
-              <div
-                className="bg-paper-deep mr-1 flex shrink-0 rounded-lg p-0.5"
-                role="group"
-                aria-label="Qué ver"
-              >
+              <div className="seg mr-1 shrink-0" role="group" aria-label="Qué ver">
                 <ViewButton current={view} value="plano" onPick={setPicked}>
                   Plano
                 </ViewButton>
@@ -96,7 +96,9 @@ export function Sheet(props: SheetProps) {
         ) : null}
         {props.banner}
         {props.scene ? (
-          <div className="relative min-h-0 flex-1">{props.scene}</div>
+          <div className="relative mx-2 mt-2 min-h-0 flex-1 overflow-hidden rounded-xl">
+            {props.scene}
+          </div>
         ) : (
           <div
             className={`grid min-h-0 flex-1 grid-rows-1 ${
@@ -106,9 +108,7 @@ export function Sheet(props: SheetProps) {
             }`}
           >
             {showPhoto ? (
-              <div
-                className={`bg-paper relative min-h-0 ${showPlan ? "border-line border-r" : ""}`}
-              >
+              <div className={"glass relative m-2 min-h-0 overflow-hidden rounded-xl"}>
                 <ZoomPane label="Croquis" attach={photoZoom.frame} zoom={photoZoom.zoom}>
                   <Image
                     src={photo}
@@ -128,7 +128,7 @@ export function Sheet(props: SheetProps) {
               <div className="drafting-grid relative min-h-0 min-w-0">
                 {props.children(planZoom)}
                 {before?.showing ? (
-                  <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-4 py-2 text-lg font-semibold text-white">
+                  <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-3 py-1.5 font-medium text-white">
                     Antes
                   </p>
                 ) : null}
@@ -202,14 +202,7 @@ function ViewButton({
 }) {
   const active = current === value;
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={() => onPick(value)}
-      className={`min-h-12 rounded-md px-3 text-base font-medium whitespace-nowrap transition-colors sm:px-4 ${
-        active ? "bg-sheet text-ink shadow-card" : "text-ink-soft hover:text-ink"
-      }`}
-    >
+    <button type="button" aria-pressed={active} onClick={() => onPick(value)}>
       {children}
     </button>
   );

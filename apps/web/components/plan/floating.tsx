@@ -20,12 +20,14 @@ export function Floating({
   frame,
   hold = false,
   label,
+  className = "",
   children,
 }: {
   beside: Box;
   frame: { width: number; height: number };
   hold?: boolean;
   label: string;
+  className?: string;
   children: ReactNode;
 }) {
   const card = useRef<HTMLDivElement>(null);
@@ -76,7 +78,7 @@ export function Floating({
         top: spot?.top ?? 0,
         visibility: spot ? "visible" : "hidden",
       }}
-      className="bg-sheet border-line-strong shadow-lift absolute z-20 max-h-[calc(100%-16px)] max-w-[calc(100%-16px)] overflow-y-auto rounded-xl border"
+      className={`${className} glass bg-white/92! absolute z-20 max-h-[calc(100%-16px)] max-w-[calc(100%-16px)] overflow-y-auto rounded-xl`}
     >
       {children}
     </div>

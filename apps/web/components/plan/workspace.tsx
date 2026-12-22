@@ -42,6 +42,7 @@ import { PenIcon } from "./icons";
 import { EraseStrokeButton } from "./ink/erase-stroke-button";
 import { type InkHandle, InkLayer } from "./ink/ink-layer";
 import type { PreparedPhoto } from "./photo";
+import { Properties } from "./properties";
 import { PieceCards, type TouchedDim } from "./piece-cards";
 import type { SnapKind, Tool } from "./piece-tools";
 import { describePiece } from "./pieces";
@@ -256,6 +257,13 @@ export function Workspace(props: WorkspaceProps) {
       traces: saves ? tracesOf(saves, now, changed) : [],
     };
   }, [pending, now, saves, shown.base, shown.doc]);
+  // Una pregunta de la IA o un plano sin dibujar se atienden en la conversación: se abre sola.
+  const wanted = openQuestion(plan.messages) !== null || !now || failure !== null;
+  const [called, setCalled] = useState(wanted);
+  if (wanted !== called) {
+    setCalled(wanted);
+    if (wanted) setTab("conversacion");
+  }
   const comparing = before && past !== null && looking === null;
   const canvas: CanvasPlan | null = looking !== null ? old : comparing ? past : now;
   const plain = looking !== null || comparing;
@@ -349,6 +357,10 @@ export function Workspace(props: WorkspaceProps) {
     },
   });
 
+  /** Lo elegido se ve en números al lado, salvo que la conversación espere algo de él. */
+  const showPiece = (): void => {
+    if (!wanted) setTab("propiedades");
+  };
   const pick = (id: string | null, at?: Point): void => {
     if (aiming && id !== null && id !== aiming.id) {
       if (aiming.at === "center") {
@@ -361,6 +373,7 @@ export function Workspace(props: WorkspaceProps) {
     if (aiming) return;
     if (id !== chosen) setTool(null);
     setPicked(id === null ? [] : [id]);
+    if (id !== null) showPiece();
     // La pregunta sigue a la vista, pero ya no se habla de esa pieza.
     if (id === null) setDoubt((now) => now && { ...now, ids: [] });
     // Un recinto es el piso: ahí también hay un "acá". Una pieza ya dice de qué se habla.
@@ -523,6 +536,9 @@ export function Workspace(props: WorkspaceProps) {
   const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
     // Lo recuperado ya está en la caja: que no vuelva a aparecer si la caja se abre de nuevo.
     setUnsent((before) => ({ ...before, text: "" }));
+    // Lo que conteste se lee en la conversación.
+    setTab("conversacion");
+    setFinding(null);
     // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
     // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
     const free = photo === null && !answersOpen(said, plan.messages);
@@ -572,6 +588,7 @@ export function Workspace(props: WorkspaceProps) {
         quiet();
         setTool(null);
         setDim(null);
+        if (result.ids.length === 1) showPiece();
         return setPicked(result.ids);
       case "ask":
         quiet();
@@ -602,7 +619,10 @@ export function Workspace(props: WorkspaceProps) {
       run(option.command, heard ? `${heard} (${option.label})` : undefined, correction);
     } else {
       clearDoubt();
-      if (option.pick) setPicked([option.pick]);
+      if (option.pick) {
+        setPicked([option.pick]);
+        showPiece();
+      }
     }
   };
 
@@ -768,8 +788,6 @@ export function Workspace(props: WorkspaceProps) {
     pending ? "Propuesta" : now ? "Borrador" : null,
   ].filter((part): part is string => part !== null);
 
-  // Una pregunta de la IA o un plano sin dibujar se atienden en la conversación: se abre sola.
-  const wanted = openQuestion(plan.messages) !== null || !now || failure !== null;
   const drawHint = drawing && strokes === 0;
   const panelState: PanelState = panel === "auto" && wanted ? "open" : panel;
   const notice = problem ?? commands.problem;
@@ -916,6 +934,13 @@ export function Workspace(props: WorkspaceProps) {
         tool={tool}
         dim={dim}
         place={clear(place)}
+        strip={
+          panelState === "closed" || tab !== "propiedades"
+            ? "always"
+            : panelState === "auto"
+              ? "phone"
+              : "never"
+        }
         magnet={mover.magnet}
         onMagnet={setMagnet}
         disabled={locked}
@@ -951,204 +976,219 @@ export function Workspace(props: WorkspaceProps) {
 
       {/* Con la letra muy grande no cabe todo: el plano conserva su alto y la página baja. Con el
           teclado abierto, no: ahí importa ver lo que escribe. */}
-      <div className="flex min-h-0 flex-1 max-lg:min-h-[420px] max-lg:flex-col max-lg:has-[textarea:focus]:min-h-0">
-        <Sheet
-          drawn={now !== null}
-          photo={looking === null ? photoUrl : null}
-          compare={pending && saves === null}
-          working={working || deciding !== null}
-          before={past && looking === null ? { showing: comparing, show: setBefore } : null}
-          onReview={
-            looking === null
-              ? () => {
-                  setFinding(null);
-                  setReviewing(true);
-                  openPanel("revision");
-                }
-              : null
-          }
-          tools={
-            strokes > 0 && !plain ? (
-              <EraseStrokeButton count={strokes} onErase={() => ink.current?.undo()} />
-            ) : null
-          }
-          banner={banner}
-          footer={footer}
-          scene={
-            inScene && props.scene ? (
-              <ScenePane
-                onPick={pick}
-                floating={(place) =>
-                  aiming || !canDraw || space === "render" ? null : cards(place)
-                }
-              >
-                {(onPick) =>
-                  props.scene?.({
-                    planId: plan.id,
-                    mode: space === "render" ? "render" : "maqueta",
-                    revision: plan.versions.find((version) => version.current)?.id ?? null,
-                    photoAsked: photoAsked !== null,
-                    onPhotoAnswer: (answer) => {
-                      if (photoAsked !== null) note(photoAsked, answer);
-                      setPhotoAsked(null);
-                    },
-                    onRender: () => go("render"),
-                    plan: shown.base,
-                    proposal: pending ? shown.doc : null,
-                    selected: chosen,
-                    mover,
-                    onPick,
-                    handle: scene,
-                  })
-                }
-              </ScenePane>
-            ) : null
-          }
-        >
-          {(zoom) =>
-            canvas && bounds ? (
-              <PlanCanvas
-                name={plan.name}
-                plan={canvas}
-                bounds={bounds}
-                changed={plain ? [] : change.changed}
-                ghosts={plain ? null : change.ghosts}
-                traces={plain ? [] : change.traces}
-                selected={plain ? null : chosen}
-                marked={plain ? [] : marked}
-                tone={
-                  pointed?.level === "fix" ? "fix" : held.length > 1 && !pointed ? "pick" : "look"
-                }
-                readOnly={plain || !canDraw}
-                zoom={zoom}
-                // Con el lápiz puesto para dibujar, sobre la pieza también se dibuja.
-                mover={plain || !canDraw || drawing ? null : mover}
-                spot={plain ? null : (spot?.at ?? null)}
-                onPick={pick}
-                onDim={(edit, at) => {
-                  if (aiming) return;
-                  letGo();
-                  quiet();
-                  if (edit) setDim({ edit, at });
-                  else setProblem(SHARED_DIM);
-                }}
-                overlay={() =>
-                  canDraw ? (
-                    <InkLayer
-                      ref={ink}
-                      doc={shown.doc}
-                      view={PLAN_VIEW}
-                      mode={drawing ? "draw" : "view"}
-                      // Mientras se guarda se puede seguir dibujando: la marca se lee después.
-                      disabled={working || !online || plain || aiming !== null}
-                      onReading={readMark}
-                      onStrokesChange={(now) => setStrokes(now.length)}
-                    />
-                  ) : null
-                }
-                floating={(place) => (plain || aiming || !canDraw ? null : cards(place))}
-              />
-            ) : null
-          }
-        </Sheet>
+      <div className="flex min-h-0 flex-1 max-lg:min-h-[34rem] max-lg:flex-col max-lg:has-[:is(textarea,input):focus]:min-h-0">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-fit max-lg:has-[:is(textarea,input):focus]:min-h-0">
+          <Sheet
+            drawn={now !== null}
+            photo={looking === null ? photoUrl : null}
+            compare={pending && saves === null}
+            working={working || deciding !== null}
+            before={past && looking === null ? { showing: comparing, show: setBefore } : null}
+            onReview={
+              looking === null
+                ? () => {
+                    setFinding(null);
+                    setReviewing(true);
+                    openPanel("revision");
+                  }
+                : null
+            }
+            tools={
+              strokes > 0 && !plain ? (
+                <EraseStrokeButton count={strokes} onErase={() => ink.current?.undo()} />
+              ) : null
+            }
+            banner={banner}
+            footer={footer}
+            scene={
+              inScene && props.scene ? (
+                <ScenePane
+                  onPick={pick}
+                  floating={(place) =>
+                    aiming || !canDraw || space === "render" ? null : cards(place)
+                  }
+                >
+                  {(onPick) =>
+                    props.scene?.({
+                      planId: plan.id,
+                      mode: space === "render" ? "render" : "maqueta",
+                      revision: plan.versions.find((version) => version.current)?.id ?? null,
+                      photoAsked: photoAsked !== null,
+                      onPhotoAnswer: (answer) => {
+                        if (photoAsked !== null) note(photoAsked, answer);
+                        setPhotoAsked(null);
+                      },
+                      onRender: () => go("render"),
+                      plan: shown.base,
+                      proposal: pending ? shown.doc : null,
+                      selected: chosen,
+                      mover,
+                      onPick,
+                      handle: scene,
+                    })
+                  }
+                </ScenePane>
+              ) : null
+            }
+          >
+            {(zoom) =>
+              canvas && bounds ? (
+                <PlanCanvas
+                  name={plan.name}
+                  plan={canvas}
+                  bounds={bounds}
+                  changed={plain ? [] : change.changed}
+                  ghosts={plain ? null : change.ghosts}
+                  traces={plain ? [] : change.traces}
+                  selected={plain ? null : chosen}
+                  marked={plain ? [] : marked}
+                  tone={
+                    pointed?.level === "fix" ? "fix" : held.length > 1 && !pointed ? "pick" : "look"
+                  }
+                  readOnly={plain || !canDraw}
+                  zoom={zoom}
+                  // Con el lápiz puesto para dibujar, sobre la pieza también se dibuja.
+                  mover={plain || !canDraw || drawing ? null : mover}
+                  spot={plain ? null : (spot?.at ?? null)}
+                  onPick={pick}
+                  onDim={(edit, at) => {
+                    if (aiming) return;
+                    letGo();
+                    quiet();
+                    if (edit) setDim({ edit, at });
+                    else setProblem(SHARED_DIM);
+                  }}
+                  overlay={() =>
+                    canDraw ? (
+                      <InkLayer
+                        ref={ink}
+                        doc={shown.doc}
+                        view={PLAN_VIEW}
+                        mode={drawing ? "draw" : "view"}
+                        // Mientras se guarda se puede seguir dibujando: la marca se lee después.
+                        disabled={working || !online || plain || aiming !== null}
+                        onReading={readMark}
+                        onStrokesChange={(now) => setStrokes(now.length)}
+                      />
+                    ) : null
+                  }
+                  floating={(place) => (plain || aiming || !canDraw ? null : cards(place))}
+                />
+              ) : null
+            }
+          </Sheet>
+          {canDraw ? (
+            <ActionBar
+              talk={
+                now ? (
+                  <TalkButton
+                    projectId={plan.id}
+                    disabled={locked || looking !== null}
+                    onText={(text) => void say(text)}
+                  />
+                ) : undefined
+              }
+              pencil={
+                now && !inScene ? (
+                  <BarButton
+                    label="Lápiz"
+                    pressed={drawing}
+                    disabled={locked || looking !== null}
+                    onPress={() => setDrawing(!drawing)}
+                  >
+                    <PenIcon />
+                  </BarButton>
+                ) : undefined
+              }
+              magnet={
+                now && looking === null && space !== "render"
+                  ? { on: mover.magnet, set: setMagnet }
+                  : undefined
+              }
+              pending={pending && looking === null}
+              canUndo={canUndo && looking === null}
+              disabled={locked}
+              onUndo={undo}
+              onWrong={() => void wrong()}
+              onAccept={() => void decide("aceptar")}
+              onWrite={write}
+            />
+          ) : null}
+        </div>
         <SidePanel
           tab={tab}
           state={panelState}
           reviewing={reviewing}
+          asking={openQuestion(plan.messages) !== null}
           onTab={(next) => {
             setTab(next);
             if (next !== "revision") setFinding(null);
           }}
           onState={setPanel}
         >
-          {/* Siempre puesta: cambiar de pestaña no borra lo que estaba escribiendo. */}
-          <div className={`min-h-0 flex-1 flex-col ${tab === "conversacion" ? "flex" : "hidden"}`}>
-            <ChatPanel
-              planId={plan.id}
-              messages={plan.messages}
-              asides={asides}
-              draft={draft}
-              working={working}
-              job={job}
-              first={now === null}
-              failure={failure}
-              problem={inChat ? problem : null}
-              canDraw={canDraw}
-              busy={deciding !== null || !online}
-              focus={writing}
-              unsent={unsent}
-              learned={learned}
-              about={[...quotesOf(shown.doc, held), ...(spot ? [SPOT] : [])]}
-              onForget={(id) => {
-                if (id === SPOT.id) return setTouched(null);
-                if (doubt?.ids.includes(id)) clearDoubt();
-                letGo();
-                setPicked(held.filter((other) => other !== id));
-              }}
-              quote={(ids) => quotesOf(shown.doc, ids, [shown.base, ...(versions?.values() ?? [])])}
-              onSend={send}
-              onRetry={() => void retry()}
-              onRemember={keep}
-            />
-          </div>
-          {tab === "conversacion" ? null : (
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {tab === "historial" ? (
-                <History
-                  versions={plan.versions}
-                  docs={docs}
-                  looking={looking ?? plan.versions[0]?.id ?? null}
-                  onLook={look}
-                  onRetry={retryVersions}
-                />
-              ) : (
-                <ReviewPanel
-                  findings={findings}
-                  picked={finding}
-                  onPick={(index) => {
-                    setSpace("plano");
-                    letGo();
-                    setLooking(null);
-                    setFinding(index === finding ? null : index);
-                  }}
-                />
-              )}
-            </div>
-          )}
+          <ChatPanel
+            planId={plan.id}
+            messages={plan.messages}
+            asides={asides}
+            draft={draft}
+            working={working}
+            job={job}
+            first={now === null}
+            failure={failure}
+            problem={inChat ? problem : null}
+            canDraw={canDraw}
+            busy={deciding !== null || !online}
+            focus={writing}
+            unsent={unsent}
+            learned={learned}
+            about={[...quotesOf(shown.doc, held), ...(spot ? [SPOT] : [])]}
+            onForget={(id) => {
+              if (id === SPOT.id) return setTouched(null);
+              if (doubt?.ids.includes(id)) clearDoubt();
+              letGo();
+              setPicked(held.filter((other) => other !== id));
+            }}
+            quote={(ids) => quotesOf(shown.doc, ids, [shown.base, ...(versions?.values() ?? [])])}
+            onSend={send}
+            onRetry={() => void retry()}
+            onRemember={keep}
+          >
+            {tab === "conversacion" ? null : tab === "propiedades" ? (
+              <Properties
+                doc={shown.doc}
+                drawing={now?.drawing ?? null}
+                selected={chosen}
+                gaps={mover.gaps}
+                disabled={locked || looking !== null || comparing}
+                // En el render no se ve qué está elegido: ahí la lista solo se lee.
+                onlyList={space === "render"}
+                onCommand={run}
+                onTool={setTool}
+                onPick={(id) => (id === null ? letGo() : pick(id))}
+              />
+            ) : tab === "historial" ? (
+              <History
+                versions={plan.versions}
+                docs={docs}
+                looking={looking ?? plan.versions[0]?.id ?? null}
+                onLook={look}
+                onRetry={retryVersions}
+              />
+            ) : (
+              <ReviewPanel
+                findings={findings}
+                picked={finding}
+                onPick={(index) => {
+                  setSpace("plano");
+                  letGo();
+                  setLooking(null);
+                  setFinding(index === finding ? null : index);
+                }}
+              />
+            )}
+          </ChatPanel>
         </SidePanel>
       </div>
-      {canDraw ? (
-        <ActionBar
-          talk={
-            now ? (
-              <TalkButton
-                projectId={plan.id}
-                disabled={locked || looking !== null}
-                onText={(text) => void say(text)}
-              />
-            ) : undefined
-          }
-          pencil={
-            now && !inScene ? (
-              <BarButton
-                label="Lápiz"
-                pressed={drawing}
-                disabled={locked || looking !== null}
-                onPress={() => setDrawing(!drawing)}
-              >
-                <PenIcon />
-              </BarButton>
-            ) : undefined
-          }
-          pending={pending && looking === null}
-          canUndo={canUndo && looking === null}
-          disabled={locked}
-          onUndo={undo}
-          onWrong={() => void wrong()}
-          onAccept={() => void decide("aceptar")}
-          onWrite={write}
-        />
-      ) : null}
     </main>
   );
 }

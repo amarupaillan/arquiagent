@@ -1,8 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AppBar, HomeLink } from "../app-bar";
-import { Button } from "../ui/button";
 import { BackIcon, PanelIcon } from "./icons";
 
 export type Space = "plano" | "maqueta" | "render";
@@ -28,50 +26,59 @@ export function DeskHeader({
   children: ReactNode;
 }) {
   return (
-    <AppBar className="flex-wrap gap-1 sm:gap-2">
-      <HomeLink compact />
-      <Button asChild variant="ghost" className="px-2.5 sm:px-3">
-        <Link href="/planos" aria-label="Mis planos">
-          <BackIcon />
-          <span className="max-sm:hidden">Mis planos</span>
-        </Link>
-      </Button>
-      <div className="border-line ml-1 min-w-24 flex-1 border-l pl-3">
-        <h1 className="truncate text-lg leading-tight font-semibold">{name}</h1>
-        <p className="text-ink-soft truncate text-base leading-tight">{meta.join(" · ")}</p>
-      </div>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <div
-          role="group"
-          aria-label="Plano, maqueta o render"
-          className="bg-paper-deep flex rounded-lg p-0.5 max-sm:hidden"
+    <header className="glass relative z-20 flex min-h-15 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 sm:px-3">
+      <div className="flex min-w-[min(9rem,100%)] flex-1 items-center gap-1">
+        <Link
+          href="/planos"
+          aria-label="Mis planos"
+          className="text-ink-soft hover:bg-ink/6 hover:text-ink flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-lg px-2 font-medium"
         >
-          {(["plano", "maqueta", "render"] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={space === item}
-              disabled={item !== "plano" && onSpace === null}
-              title={
-                item !== "plano" && onSpace === null ? "Primero hay que tener el plano" : undefined
-              }
-              onClick={() => onSpace?.(item)}
-              className={`min-h-12 rounded-md px-3 text-base font-medium disabled:opacity-60 lg:px-4 ${
-                space === item ? "bg-sheet text-ink shadow-card" : "text-ink-soft"
-              }`}
-            >
-              {NAMES[item]}
-            </button>
-          ))}
+          <BackIcon />
+          <span className="max-lg:hidden">Mis planos</span>
+        </Link>
+        <span aria-hidden="true" className="text-line-strong max-lg:hidden">
+          /
+        </span>
+        <div className="min-w-0 flex-1 pl-1">
+          <h1 className="truncate leading-tight font-semibold">{name}</h1>
+          <p className="text-ink-soft truncate text-sm leading-tight">{meta.join(" · ")}</p>
         </div>
+      </div>
+      <div
+        role="group"
+        aria-label="Plano, maqueta o render"
+        className="seg max-sm:order-last max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1!"
+      >
+        {(["plano", "maqueta", "render"] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-pressed={space === item}
+            disabled={item !== "plano" && onSpace === null}
+            title={
+              item !== "plano" && onSpace === null ? "Primero hay que tener el plano" : undefined
+            }
+            onClick={() => onSpace?.(item)}
+            className="disabled:opacity-60 lg:px-4"
+          >
+            {NAMES[item]}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center justify-end gap-1.5 sm:flex-1">
         {children}
         {onPanel ? (
-          <Button type="button" variant="ghost" className="px-3 max-lg:hidden" onClick={onPanel}>
+          <button
+            type="button"
+            aria-label="Mostrar el panel"
+            title="Mostrar el panel"
+            className="text-ink-soft hover:bg-ink/6 hover:text-ink flex size-12 items-center justify-center rounded-lg max-lg:hidden"
+            onClick={onPanel}
+          >
             <PanelIcon />
-            Conversación
-          </Button>
+          </button>
         ) : null}
       </div>
-    </AppBar>
+    </header>
   );
 }

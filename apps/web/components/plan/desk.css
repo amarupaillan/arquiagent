@@ -1,0 +1,109 @@
+/*
+ * La mesa de dibujo (rediseño aprobado el 2026-12-22). Los colores y la letra vienen de menu.css. Aquí
+ * va lo que la hace más densa y el fondo con grano.
+ */
+.desk-theme {
+  /* Todo lo que mide en pasos de Tailwind se aprieta parejo: `min-h-12` queda en 44 px, un dedo. */
+  --spacing: 0.23rem;
+  --text-xs: 0.6875rem;
+  --text-sm: 0.75rem;
+  --text-base: 0.8125rem;
+  --text-lg: 0.875rem;
+  --text-xl: 0.9375rem;
+  --text-2xl: 1.25rem;
+  /* Distancias a lo que rodea a la pieza elegida. */
+  --gauge: #c2410c;
+  --edge: rgb(20 24 30 / 0.1);
+
+  position: relative;
+  isolation: isolate;
+}
+.desk-theme::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    url("../menu/grano.png") 0 0 / 128px,
+    radial-gradient(900px 620px at 88% -6%, #ffc9a8 0, rgb(255 214 190 / 0.5) 42%, transparent 72%),
+    radial-gradient(900px 700px at 6% 106%, #b4caf3 0, rgb(196 213 244 / 0.5) 42%, transparent 70%),
+    linear-gradient(#eef0f2, #e3e6e9);
+}
+.desk-theme svg[width="24"] {
+  width: 1.1875rem;
+  height: 1.1875rem;
+  stroke-width: 1.6;
+}
+
+/* Vidrio: barras, paneles y tarjetas que van sobre el fondo. */
+.glass {
+  background: rgb(255 255 255 / 0.8);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    0 0 0 0.5px var(--edge),
+    0 1px 2px rgb(18 22 30 / 0.05),
+    0 8px 28px -10px rgb(18 22 30 / 0.2);
+}
+
+/* El plano va directo sobre el fondo, con una trama de puntos muy suave. */
+.desk-theme .drafting-grid {
+  background-color: transparent;
+  background-image: radial-gradient(rgb(20 24 30 / 0.13) 1px, transparent 1.2px);
+  background-size: 28px 28px;
+}
+
+/* Un grupo de botones donde solo uno está puesto. */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgb(20 24 30 / 0.07);
+}
+.seg > button {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border-radius: 7px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+.seg > button[aria-pressed="true"],
+.seg > button[aria-selected="true"] {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(18 22 30 / 0.16);
+}
+@media (pointer: coarse) {
+  .seg > button {
+    min-height: 2.75rem;
+  }
+}
+
+/* Panel recogido: quedan las pestañas y la caja para escribir. En el computador se esconde entero. */
+@media (max-width: 63.99rem) {
+  .desk-panel[data-state="closed"] .panel-scroll {
+    display: none;
+  }
+}
+@media (max-width: 39.99rem) {
+  .desk-panel[data-state="auto"] .panel-scroll {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: #fff;
+  }
+}
+@media (forced-colors: active) {
+  .desk-theme::before {
+    background: Canvas;
+  }
+  .glass {
+    border: 1px solid CanvasText;
+  }
+}

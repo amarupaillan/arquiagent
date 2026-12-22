@@ -1,5 +1,4 @@
 import type { Viewport } from "next";
-import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
 import { SideNav } from "../../../components/menu/side-nav";
@@ -8,16 +7,9 @@ import { CAN_DRAW } from "../../../lib/auth/roles";
 import { byLastChange } from "../../../lib/plans/home";
 import { myAccess, myPlans } from "../../../lib/plans/mine";
 import { tintOf } from "../../../lib/plans/when";
+import { geist } from "../../fonts/geist";
 
 export const viewport: Viewport = { themeColor: "#eef0f2" };
-
-// Geist (licencia OFL, ver fonts/OFL-Geist.txt).
-const geist = localFont({
-  src: "../../fonts/Geist-Variable.woff2",
-  weight: "100 900",
-  variable: "--font-geist",
-  display: "swap",
-});
 
 /** Menú lateral de las páginas fuera de la mesa de dibujo. El permiso ya lo revisó el layout de arriba. */
 export default async function MenuLayout({ children }: { children: ReactNode }) {

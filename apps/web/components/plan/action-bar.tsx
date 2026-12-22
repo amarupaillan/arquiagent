@@ -2,13 +2,15 @@
 
 import type { ReactNode } from "react";
 
-import { CheckIcon, KeyboardIcon, ThumbDownIcon, UndoIcon } from "./icons";
+import { CheckIcon, KeyboardIcon, MagnetIcon, ThumbDownIcon, UndoIcon } from "./icons";
 
 interface ActionBarProps {
   /** Botón del lápiz. Sin él, su lugar queda vacío. */
   pencil?: ReactNode;
-  /** Botón de hablar, grande y al medio. Sin él, uno para escribir el cambio. */
+  /** Botón de hablar, al medio. Sin él, uno para escribir el cambio. */
   talk?: ReactNode;
+  /** Al arrastrar, la pieza se pega sola. Sin esto, no hay nada que arrastrar. */
+  magnet?: { on: boolean; set: (on: boolean) => void } | undefined;
   pending: boolean;
   canUndo: boolean;
   disabled: boolean;
@@ -19,17 +21,17 @@ interface ActionBarProps {
 }
 
 /**
- * Las cosas que más se usan, siempre abajo y siempre en el mismo lugar. "No era eso" aparece y se va,
- * pero no corre a las demás. Lo que no cabe en una línea baja a otra: nunca queda un botón sobre otro.
+ * Las herramientas, siempre abajo del dibujo y en el mismo orden. "No era eso" aparece al final, antes
+ * de "Está bien", y no corre a las demás. Lo que no cabe en una línea baja a otra.
  */
 export function ActionBar(props: ActionBarProps) {
   return (
-    <div
-      role="toolbar"
-      aria-label="Acciones"
-      className="bg-sheet border-line relative z-20 flex shrink-0 flex-wrap items-center justify-center gap-2 border-t px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4"
-    >
-      <div className="flex min-w-max flex-1 items-center gap-1 sm:gap-2">
+    <div className="flex shrink-0 justify-center px-2 pt-1.5 pb-2">
+      <div
+        role="toolbar"
+        aria-label="Acciones"
+        className="glass relative z-20 flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-xl p-1.5"
+      >
         <BarButton
           label="Deshacer"
           disabled={props.disabled || !props.canUndo}
@@ -37,54 +39,70 @@ export function ActionBar(props: ActionBarProps) {
         >
           <UndoIcon />
         </BarButton>
-        {props.pending ? (
-          <BarButton label="No era eso" disabled={props.disabled} onPress={props.onWrong}>
-            <ThumbDownIcon />
+        {props.pencil}
+        {props.magnet ? (
+          <BarButton
+            label={props.magnet.on ? "Preciso" : "Libre"}
+            title={
+              props.magnet.on
+                ? "Al arrastrar se pega a los muros y gira de a 15 grados"
+                : "Se arrastra sin imán y gira de a 1 grado"
+            }
+            name={props.magnet.on ? "Preciso, con imán" : "Libre, sin imán"}
+            onPress={() => props.magnet?.set(!props.magnet.on)}
+          >
+            <MagnetIcon off={!props.magnet.on} />
           </BarButton>
         ) : null}
-        <div className="ml-auto">{props.pencil}</div>
-      </div>
-      <div className="flex min-w-max justify-center">
+        <Divider />
         {props.talk ?? (
           <button
             type="button"
             onClick={props.onWrite}
-            className="bg-ink hover:bg-ink/88 flex min-h-16 items-center justify-center gap-2 rounded-full px-6 text-lg font-semibold whitespace-nowrap text-white sm:px-10"
+            className="bg-ink hover:bg-ink/85 flex min-h-13 items-center justify-center gap-2 rounded-lg px-5 font-medium whitespace-nowrap text-white"
           >
             <KeyboardIcon />
             Escribir un cambio
           </button>
         )}
-      </div>
-      <div className="flex min-w-max flex-1 items-center justify-end gap-1 sm:gap-2">
-        {props.talk ? (
-          <BarButton label="Escribir" onPress={props.onWrite}>
-            <KeyboardIcon />
-          </BarButton>
-        ) : null}
-        <button
-          type="button"
-          disabled={props.disabled || !props.pending}
-          onClick={props.onAccept}
-          className="bg-pencil hover:bg-pencil/88 disabled:bg-paper-deep disabled:text-ink-soft flex min-h-14 items-center justify-center gap-2 rounded-xl px-4 text-lg font-semibold whitespace-nowrap text-white sm:px-7"
-        >
-          <CheckIcon />
-          Está bien
-        </button>
+        <Divider />
+        <span className="flex gap-0.5">
+          {props.pending ? (
+            <BarButton label="No era eso" disabled={props.disabled} onPress={props.onWrong}>
+              <ThumbDownIcon />
+            </BarButton>
+          ) : null}
+          <button
+            type="button"
+            disabled={props.disabled || !props.pending}
+            onClick={props.onAccept}
+            className="bg-pencil hover:bg-pencil/88 disabled:text-ink-soft flex min-h-13 items-center justify-center gap-1.5 rounded-lg px-3 sm:px-4 font-medium whitespace-nowrap text-white disabled:bg-transparent disabled:opacity-60"
+          >
+            <CheckIcon />
+            Está bien
+          </button>
+        </span>
       </div>
     </div>
   );
 }
 
+const Divider = () => <span aria-hidden="true" className="bg-ink/12 mx-1 h-8 w-px max-sm:hidden" />;
+
 /** Botón de la barra: ícono y palabra. También sirve para el del lápiz (`pressed`). */
 export function BarButton({
   label,
+  name,
+  title,
   disabled,
   pressed,
   onPress,
   children,
 }: {
   label: string;
+  /** Cómo se dice completo, si la palabra sola no alcanza. */
+  name?: string;
+  title?: string;
   disabled?: boolean;
   pressed?: boolean;
   onPress: () => void;
@@ -95,9 +113,13 @@ export function BarButton({
       type="button"
       disabled={disabled}
       aria-pressed={pressed}
+      aria-label={name}
+      title={title}
       onClick={onPress}
-      className={`flex min-h-14 min-w-14 flex-col items-center justify-center rounded-xl px-2 text-base leading-tight font-medium whitespace-nowrap disabled:opacity-45 lg:flex-row lg:gap-2 lg:px-4 ${
-        pressed ? "bg-ink text-white" : "hover:bg-paper-deep"
+      className={`flex min-h-13 min-w-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-xs sm:min-w-15 sm:px-1.5 font-medium whitespace-nowrap disabled:opacity-40 ${
+        pressed
+          ? "bg-ink text-white"
+          : "text-ink-soft enabled:hover:bg-ink/6 enabled:hover:text-ink"
       }`}
     >
       {children}

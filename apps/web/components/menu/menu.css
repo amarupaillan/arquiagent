@@ -1,9 +1,10 @@
 /*
- * Tema del menú, el inicio y la lista de planos (rediseño aprobado el 2026-12-22). Va acotado a
- * `.menu-theme` para no cambiar la mesa de dibujo: allá siguen los colores y la letra de globals.css.
- * Regla que no cambia: el azul es solo para lo que propone la IA.
+ * Tema del menú y de la mesa de dibujo (rediseño aprobado el 2026-12-22). Va acotado a estas dos
+ * clases: las pantallas antiguas siguen con globals.css. Lo propio de la mesa está en plan/desk.css.
+ * El azul es para lo que propone la IA y para la pieza elegida; el rojo, para lo que se borra.
  */
-.menu-theme {
+.menu-theme,
+.desk-theme {
   --paper: #f7f8f9;
   --paper-deep: #eff0f2;
   --ink: #17181a;
@@ -34,13 +35,15 @@
   --input: var(--line-strong);
   --ring: var(--ink);
 
-  position: relative;
-  isolation: isolate;
-  min-height: 100dvh;
   color: var(--ink);
   font-family: var(--font-geist), system-ui, sans-serif;
   font-size: 0.875rem;
   font-feature-settings: "tnum";
+}
+.menu-theme {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
 }
 body:has(> .menu-theme) {
   background: #eef0f2;

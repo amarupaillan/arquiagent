@@ -166,12 +166,12 @@ export function ZoomControls({ label, zoom }: { label: string; zoom: Zoom }) {
     <div
       role="group"
       aria-label={`Zoom del ${name}`}
-      className="border-input bg-sheet flex shrink-0 items-center overflow-hidden rounded-lg border"
+      className="glass flex shrink-0 items-center overflow-hidden rounded-lg"
     >
       <ZoomButton label={`Achicar ${name}`} disabled={zoom.zoom <= 1} onPress={zoom.zoomOut}>
         <MinusIcon />
       </ZoomButton>
-      <span className="text-ink-soft border-line min-w-12 border-x text-center text-sm tabular-nums">
+      <span className="text-ink-soft min-w-10 text-center text-sm tabular-nums">
         {Math.round(zoom.zoom * 100)}%
       </span>
       <ZoomButton label={`Agrandar ${name}`} disabled={zoom.zoom >= MAX_ZOOM} onPress={zoom.zoomIn}>

@@ -12,7 +12,7 @@ import type { Trace } from "./traces";
 
 export type Tone = "pick" | "look" | "fix";
 const TONES: Record<Tone, string> = {
-  pick: "var(--ink)",
+  pick: "var(--pencil)",
   look: "var(--doubt)",
   fix: "var(--redline)",
 };
@@ -83,15 +83,17 @@ export function SelectionLayer(props: SelectionLayerProps) {
           return (piece?.shapes ?? []).map((shape, index) => {
             // Un recinto se marca por dentro; lo demás, por fuera, para no tapar su dibujo.
             const inner = piece?.kind === "space";
-            const ring = text(outset(shape, px(inner ? -5 : 5)));
+            const ring = text(outset(shape, px(inner ? -4 : 2.5)));
             return (
               <g key={`${id}-${index}`} fill="none" strokeLinejoin="round">
-                <polygon points={ring} stroke="var(--sheet)" strokeWidth={px(8)} />
+                <polygon points={ring} stroke="var(--sheet)" strokeWidth={px(4)} />
                 <polygon
                   points={ring}
                   stroke={colour}
-                  strokeWidth={px(4)}
-                  strokeDasharray={inner ? `${px(14)} ${px(8)}` : undefined}
+                  strokeWidth={px(1.7)}
+                  fill={colour}
+                  fillOpacity={inner ? 0.03 : 0.06}
+                  strokeDasharray={inner ? `${px(8)} ${px(5)}` : undefined}
                 />
               </g>
             );

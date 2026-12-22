@@ -56,3 +56,22 @@ export function press(text: string, key: string): string {
   const next = text === "0" ? key : text + key;
   return next.replace(",", "").length > 5 ? text : next;
 }
+
+/**
+ * Lo escrito en una casilla que dice "cm". Un entero son centímetros, salvo desde 1000, que son
+ * milímetros. "1,20" en una medida de 90 cm son metros y "5,5" en un muro de 15 cm son centímetros: con
+ * decimales manda lo que quede más cerca de lo que había. Con unidad escrita, manda la unidad.
+ */
+export function readField(text: string, current: number | null): number | null {
+  const written = text.trim();
+  const value = Number(written.replace(",", "."));
+  const off = (mm: number): number => Math.abs(Math.log(mm / (current ?? 1)));
+  const maybeMetres = !/^\d+$/.test(written) && value > 0 && value < 10 && current !== null;
+  const unit =
+    Number.isNaN(value) || value >= 1000
+      ? null
+      : maybeMetres && off(value * 1000) < off(value * 10)
+        ? "m"
+        : "cm";
+  return readMeasure(text, { current, unit })?.mm ?? null;
+}

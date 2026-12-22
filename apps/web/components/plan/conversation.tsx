@@ -5,7 +5,6 @@ import { useState } from "react";
 
 import type { PlanMessage } from "../../lib/plans/state";
 import type { CheckedMeasurement } from "../../lib/sketch/read";
-import { BrandMark } from "../brand";
 import { Button } from "../ui/button";
 import { answersOnly } from "./answers";
 import { FoldIcon } from "./icons";
@@ -43,7 +42,7 @@ export function Message({
   onRemember,
 }: MessageProps) {
   return (
-    <li className="space-y-4">
+    <li className="space-y-2.5">
       <Said
         text={message.said}
         photo={message.hasPhoto ? `/api/planos/${planId}/foto/${message.id}` : null}
@@ -79,8 +78,8 @@ export function Said({
   const answers = photo ? null : answersOnly(text, asked);
   if (answers) {
     return (
-      <div className="bg-paper-deep ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md px-4 py-3">
-        <p className="text-ink-soft text-sm font-medium">
+      <div className="bg-ink ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm px-3 py-2 text-white">
+        <p className="text-sm text-[#c9ccd2]">
           {answers.length === 1 ? "Su respuesta" : "Sus respuestas"}
         </p>
         {answers.map((answer, index) => (
@@ -92,7 +91,7 @@ export function Said({
     );
   }
   return (
-    <div className="bg-paper-deep ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md px-4 py-3">
+    <div className="bg-ink ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm px-3 py-2 text-white">
       <QuoteLine quotes={quotes} />
       {photo ? (
         <Image
@@ -111,8 +110,7 @@ export function Said({
 
 /** Una respuesta corta, sin medidas ni preguntas. */
 export const Answer = ({ text }: { text: string }) => (
-  <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3">
-    <BrandMark className="mt-0.5 size-7" />
+  <div className="min-w-0">
     <p className="min-w-0 whitespace-pre-wrap">{text}</p>
   </div>
 );
@@ -132,9 +130,8 @@ function Reply({
   // Preguntó antes de dibujar: "0 de 2 medidas calzan" sonaría a error y todavía no hay nada que calce.
   const onlyAsks = outcome === "info" && details.questions.length > 0;
   return (
-    <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3">
-      <BrandMark className="mt-0.5 size-7" />
-      <div className="min-w-0 space-y-3">
+    <div className="min-w-0">
+      <div className="min-w-0 space-y-2.5">
         <p className={undone ? "text-ink-soft line-through" : "whitespace-pre-wrap"}>
           {reply.understood}
         </p>
@@ -143,7 +140,7 @@ function Reply({
         ) : null}
 
         {!undone && details.warnings.length > 0 ? (
-          <div className="bg-doubt-soft text-doubt rounded-xl p-4">
+          <div className="bg-doubt-soft text-doubt rounded-lg p-3">
             <p className="font-semibold">Revise esto</p>
             <ul className="mt-1 space-y-1">
               {details.warnings.map((warning) => (
@@ -220,12 +217,13 @@ function QuestionList({
       {questions.map((question, index) => (
         <fieldset
           key={question.text}
-          className="border-ink bg-sheet shadow-card rounded-xl border border-l-4 p-4"
+          data-active={active && index === 0 ? "" : undefined}
+          className="border-line-strong bg-sheet rounded-xl border p-3"
         >
           <legend className="sr-only">Pregunta</legend>
           <p className="font-semibold">{question.text}</p>
           {active && question.options.length > 0 ? (
-            <div className="mt-3 flex flex-col gap-2">
+            <div className="mt-2 flex flex-col gap-1.5">
               {question.options.map((option) => {
                 const chosen = picked[index] === option;
                 return (
@@ -337,7 +335,7 @@ function Lesson({
   const [error, setError] = useState<string | null>(null);
   if (state === "hidden") return null;
   return (
-    <div className="border-line bg-paper rounded-xl border p-4">
+    <div className="border-line bg-paper rounded-lg border p-3">
       <p className="text-ink-soft text-base">
         {state === "saved"
           ? "Guardado para sus próximos croquis:"

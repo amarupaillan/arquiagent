@@ -102,7 +102,7 @@ export function TalkButton({
   return (
     <div className="relative">
       {state.phase === "ready" ? null : (
-        <div className="bg-sheet border-line-strong shadow-lift absolute bottom-[calc(100%+1.25rem)] left-1/2 z-30 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 space-y-2 rounded-2xl border p-3">
+        <div className="glass bg-white/95! absolute bottom-[calc(100%+1.25rem)] left-1/2 z-30 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 space-y-2 rounded-xl p-3">
           {state.phase === "review" ? (
             <Review
               text={state.text}
@@ -153,7 +153,7 @@ export function TalkButton({
         }}
         onContextMenu={(event) => event.preventDefault()}
         title="Mantenga apretado mientras habla, o toque una vez para empezar"
-        className={`flex min-h-16 min-w-36 touch-none items-center justify-center gap-3 rounded-full border-2 px-5 text-xl font-semibold whitespace-nowrap select-none sm:min-w-48 [-webkit-touch-callout:none] disabled:opacity-45 aria-disabled:opacity-45 ${
+        className={`flex min-h-13 min-w-27 touch-none items-center justify-center gap-2 rounded-lg border-2 px-3 text-lg font-medium whitespace-nowrap select-none sm:min-w-38 [-webkit-touch-callout:none] disabled:opacity-45 aria-disabled:opacity-45 ${
           listening
             ? "border-redline bg-redline text-white"
             : "border-ink bg-ink hover:bg-ink/88 text-white"
@@ -200,7 +200,7 @@ function Review({
   const fieldId = useId();
   return (
     <form
-      className="border-line-strong bg-sheet space-y-3 rounded-2xl border p-3"
+      className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
         onSend(draft);
@@ -231,7 +231,7 @@ function Review({
 /** Cinco barras que suben con la voz: muestran que sí está escuchando. */
 function Level({ value }: { value: number }) {
   return (
-    <span aria-hidden="true" className="flex h-8 items-center gap-1">
+    <span aria-hidden="true" className="flex h-6 items-center gap-1">
       {[0.5, 0.8, 1, 0.8, 0.5].map((share, index) => (
         <span
           key={index}
@@ -247,8 +247,8 @@ function MicrophoneIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      width="28"
-      height="28"
+      width="24"
+      height="24"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.8"

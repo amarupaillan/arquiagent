@@ -428,7 +428,7 @@ const TURNS = [
 ] as const;
 
 /** Lo que falta girar para quedar en `wanted`, por el lado corto. */
-const turnTo = (wanted: number, now: number): number =>
+export const turnTo = (wanted: number, now: number): number =>
   ((((wanted - now + 180) % 360) + 360) % 360) - 180;
 
 export function TurnPad({

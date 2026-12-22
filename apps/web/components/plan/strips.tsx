@@ -15,14 +15,12 @@ const WRONG: ReadonlyArray<[WrongKind, string]> = [
   ["other", "Otra cosa"],
 ];
 
-/** Franja debajo del plano. Una sola a la vez: lo que hay que decidir o contestar ahora. */
+/** Aviso debajo del plano. Uno solo a la vez: lo que hay que decidir o contestar ahora. */
 function Strip({ tone, children }: { tone: "blue" | "plain" | "red"; children: ReactNode }) {
-  const colours = { blue: "bg-pencil-soft", plain: "bg-paper", red: "bg-redline-soft" };
+  const colours = { blue: "bg-pencil-soft", plain: "glass", red: "bg-redline-soft" };
   return (
-    <div
-      className={`${colours[tone]} border-line relative z-10 shrink-0 border-t px-4 py-3 sm:px-5`}
-    >
-      {children}
+    <div className="relative z-10 flex shrink-0 justify-center px-2 pt-1.5">
+      <div className={`${colours[tone]} max-w-full rounded-xl px-3.5 py-2`}>{children}</div>
     </div>
   );
 }
@@ -113,13 +111,13 @@ export function QuestionStrip<Option extends { label: string }>({
               type="button"
               variant="outline"
               disabled={disabled}
-              className="min-h-14 px-5 text-lg"
+              className="px-4"
               onClick={() => onChoose(option)}
             >
               {option.label}
             </Button>
           ))}
-          <Button type="button" variant="ghost" className="min-h-14" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={onClose}>
             {close}
           </Button>
         </div>
@@ -164,7 +162,7 @@ export function PlaceStrip({
             type="button"
             variant="outline"
             disabled={disabled}
-            className="min-h-14 px-4 text-lg"
+            className="px-3.5"
             onClick={() => onName(thing)}
           >
             {thing}
@@ -179,10 +177,10 @@ export function PlaceStrip({
               autoComplete="off"
               placeholder="Otro: escriba el nombre"
               onChange={(event) => setName(event.target.value)}
-              className="border-input placeholder:text-ink-soft focus-visible:outline-ring bg-sheet h-14 w-full rounded-lg border px-3 text-lg focus-visible:outline-3 focus-visible:outline-offset-1"
+              className="border-input placeholder:text-ink-soft focus-visible:outline-ring bg-sheet h-12 w-full rounded-lg border px-3 text-lg focus-visible:outline-3 focus-visible:outline-offset-1"
             />
           </label>
-          <Button type="submit" size="lg" disabled={disabled || name.trim() === ""}>
+          <Button type="submit" disabled={disabled || name.trim() === ""}>
             Poner
           </Button>
         </span>
@@ -215,15 +213,10 @@ export function LessonStrip({
           {problem ? <span className="text-redline block">{problem}</span> : null}
         </p>
         <div className="flex gap-2">
-          <Button type="button" className="min-h-14 px-6 text-lg" onClick={onRemember}>
+          <Button type="button" className="px-5" onClick={onRemember}>
             Recordar
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-14 px-6 text-lg"
-            onClick={onDrop}
-          >
+          <Button type="button" variant="outline" className="px-5" onClick={onDrop}>
             No
           </Button>
         </div>
@@ -255,7 +248,7 @@ export function WrongStrip({
             key={kind}
             type="button"
             variant="outline"
-            className="min-h-14 px-2 text-lg"
+            className="px-2"
             onClick={() => onChoose(kind)}
           >
             {label}
@@ -292,7 +285,7 @@ export function NoteStrip({ children }: { children: ReactNode }) {
 /** Aviso arriba del plano que pide algo o recuerda qué se está mirando. */
 export function Banner({ text, children }: { text: string; children: ReactNode }) {
   return (
-    <div className="bg-ink relative z-10 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-white sm:px-5">
+    <div className="bg-ink relative z-10 mx-2 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3.5 py-1.5 text-white">
       <p role="status" className="min-w-40 flex-1 text-lg leading-snug font-medium">
         {text}
       </p>
