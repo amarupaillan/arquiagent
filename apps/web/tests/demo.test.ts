@@ -133,7 +133,7 @@ describe("la demostración", () => {
     const response = await proxy(new NextRequest("http://localhost/planos"));
     expect(response.headers.get("location")).toBeNull();
     const login = await proxy(new NextRequest("http://localhost/ingresar"));
-    expect(login.headers.get("location")).toBe("http://localhost/planos");
+    expect(login.headers.get("location")).toBe("http://localhost/inicio");
   });
 
   it("los datos siguen ahí al volver a abrirla", async () => {

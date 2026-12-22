@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AuthCard } from "../../components/auth-card";
 import { Button } from "../../components/ui/button";
 import { getAccess } from "../../lib/auth/session";
+import { HOME_PATH } from "../../lib/auth/access";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export const metadata = { title: "Sin acceso · ArquiAgent" };
 export default async function NoAccessPage() {
   const { hasUser, member } = await getAccess();
   if (!hasUser) redirect("/ingresar");
-  if (member) redirect("/planos");
+  if (member) redirect(HOME_PATH);
 
   return (
     <AuthCard title="Sin acceso" description="Su cuenta no pertenece a ninguna organización.">

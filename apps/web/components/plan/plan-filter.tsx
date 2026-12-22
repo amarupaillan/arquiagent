@@ -28,7 +28,7 @@ export function PlanFilter({ items }: { items: FilterItem[] }) {
         });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {items.length > 6 ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <label htmlFor={fieldId} className="sr-only">
@@ -55,10 +55,10 @@ export function PlanFilter({ items }: { items: FilterItem[] }) {
               placeholder="Buscar por nombre, recinto o lo que escribió"
               autoComplete="off"
               enterKeyHint="search"
-              className="border-input bg-sheet text-ink placeholder:text-ink-soft/80 focus-visible:outline-ring min-h-12 w-full rounded-lg border pr-3 pl-11 text-lg shadow-xs focus-visible:outline-3 focus-visible:outline-offset-1"
+              className="border-input bg-sheet text-ink placeholder:text-ink-soft/80 focus-visible:outline-ring min-h-11 w-full rounded-lg border pr-3 pl-11 text-base shadow-xs focus-visible:outline-3 focus-visible:outline-offset-1"
             />
           </div>
-          <p className="text-ink-soft text-base" aria-live="polite">
+          <p className="text-ink-soft" aria-live="polite">
             {words.length === 0
               ? `${items.length} planos`
               : `${shown.length} de ${items.length} planos`}
@@ -67,17 +67,17 @@ export function PlanFilter({ items }: { items: FilterItem[] }) {
       ) : null}
       {shown.length === 0 ? (
         <div className="border-line-strong flex flex-col items-start gap-3 rounded-xl border border-dashed p-6">
-          <p className="text-lg">Ningún plano tiene «{deferred.trim()}».</p>
+          <p className="text-base">Ningún plano tiene «{deferred.trim()}».</p>
           <button
             type="button"
             onClick={() => setQuery("")}
-            className="border-input bg-sheet hover:bg-paper-deep min-h-12 rounded-lg border px-5 font-medium"
+            className="border-input bg-sheet hover:bg-paper-deep min-h-11 rounded-lg border px-4 font-medium"
           >
             Ver todos los planos
           </button>
         </div>
       ) : (
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-2 xl:grid-cols-4 lg:grid-cols-3">
           {shown.map((item) => (
             <li key={item.id}>{item.card}</li>
           ))}

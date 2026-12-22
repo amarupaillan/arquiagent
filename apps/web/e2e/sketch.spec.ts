@@ -19,7 +19,7 @@ async function doorOffsets(planId: string): Promise<(number | undefined)[]> {
 test("el arquitecto pasa un croquis a plano, lo corrige y deshace", async ({ page }) => {
   const name = `Cocina e2e ${Date.now()}`;
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
-  await expect(page).toHaveURL(/\/planos$/);
+  await expect(page).toHaveURL(/\/inicio$/);
 
   // 1. La foto y lo que es.
   await page.getByRole("link", { name: "Nuevo plano" }).click();
@@ -61,13 +61,13 @@ test("el arquitecto pasa un croquis a plano, lo corrige y deshace", async ({ pag
 
   // 5. Queda en la lista.
   await page.getByRole("link", { name: "Mis planos" }).click();
-  await expect(page.getByRole("link", { name })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name })).toBeVisible();
 });
 
 test("si la IA falla, la foto y lo escrito quedan y se puede reintentar", async ({ page }) => {
   const said = `es la cocina, falla una vez ${Date.now()}`;
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
-  await expect(page).toHaveURL(/\/planos$/);
+  await expect(page).toHaveURL(/\/inicio$/);
   await page.goto("/planos/nuevo");
   await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
   await page.getByLabel("Cuénteme qué es").fill(said);
@@ -84,7 +84,7 @@ test("si la IA falla, la foto y lo escrito quedan y se puede reintentar", async 
 test("escribir de nuevo lo que falló no deja la pantalla pensando", async ({ page }) => {
   const said = `corre la puerta, falla una vez ${Date.now()}`;
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
-  await expect(page).toHaveURL(/\/planos$/);
+  await expect(page).toHaveURL(/\/inicio$/);
   await page.goto("/planos/nuevo");
   await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
   await page.getByRole("button", { name: "Pasar a plano" }).click();
@@ -106,7 +106,7 @@ test("escribir de nuevo lo que falló no deja la pantalla pensando", async ({ pa
 
 test("una pantalla que quedó atrás no acepta algo que nadie vio en ella", async ({ page }) => {
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
-  await expect(page).toHaveURL(/\/planos$/);
+  await expect(page).toHaveURL(/\/inicio$/);
   await page.goto("/planos/nuevo");
   await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
   await page.getByRole("button", { name: "Pasar a plano" }).click();
@@ -137,7 +137,7 @@ test("una pantalla que quedó atrás no acepta algo que nadie vio en ella", asyn
 test("el arquitecto le enseña algo a la app y después lo borra", async ({ page }) => {
   const lesson = `LF es lavafondos ${Date.now()}`;
   await login(page, E2E_ARCHITECT_EMAIL, e2ePassword("ARCHITECT"));
-  await expect(page).toHaveURL(/\/planos$/);
+  await expect(page).toHaveURL(/\/inicio$/);
   await page.getByRole("link", { name: "Lo que aprendí" }).click();
   await page.getByLabel("Enséñeme algo").fill(lesson);
   await page.getByRole("button", { name: "Guardar" }).click();
@@ -151,7 +151,7 @@ test("solo lectura mira un plano, pero no puede cambiarlo ni saltándose la pant
   page,
 }) => {
   await login(page, E2E_VIEWER_EMAIL, e2ePassword("VIEWER"));
-  await expect(page).toHaveURL(/\/planos$/);
+  await expect(page).toHaveURL(/\/inicio$/);
   const reply = await page.request.post("/api/planos", { multipart: { said: "una cocina" } });
   expect(reply.status()).toBe(403);
   await page.goto("/aprendido");

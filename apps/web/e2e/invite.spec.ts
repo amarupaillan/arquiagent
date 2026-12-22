@@ -35,8 +35,8 @@ test("invitación: el enlace abre Nueva contraseña, la guarda y entra a sus pla
     await page.getByLabel("Nueva contraseña").fill(password);
     await page.getByLabel("Repita la contraseña").fill(password);
     await page.getByRole("button", { name: "Guardar contraseña" }).click();
-    await expect(page).toHaveURL(/\/planos$/);
-    await expect(page.getByRole("heading", { name: "Mis planos" })).toBeVisible();
+    await expect(page).toHaveURL(/\/inicio$/);
+    await expect(page.getByRole("heading", { name: /^Buen/ })).toBeVisible();
 
     // La contraseña nueva sirve para ingresar.
     const { error: signInError } = await anonClient().auth.signInWithPassword({ email, password });
