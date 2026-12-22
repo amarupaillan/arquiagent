@@ -1,0 +1,153 @@
+import type { PlanDoc } from "@arquiagent/plan-contract";
+
+import { resolveFinish, splitAtHeight } from "./finishes.ts";
+import { lookMaterial } from "./materials.ts";
+import { meshSolid } from "./mesh.ts";
+import type { Finish, Material, SceneDoc } from "./scene.ts";
+import { type SpaceInfo, spacesOf, wallSpaces } from "./solids.ts";
+import type { FaceName, Phase, Solid, SolidMesh } from "./types.ts";
+import { type Anchor, faceUvs, orientationOf, perimeterAnchor } from "./uv.ts";
+
+/**
+ * A piece of surface with one finish, ready to draw: what the viewer and the photo both use. In
+ * glTF axes: metres, x right, y UP, z towards the bottom of the plan. No index: three corners per
+ * triangle, facing out.
+ */
+export interface Patch {
+  readonly solid: Solid;
+  readonly face: FaceName;
+  /** Opening that owns this reveal. */
+  readonly cut?: string;
+  readonly material: Material;
+  /** Nobody chose this finish. */
+  readonly assumed: boolean;
+  readonly position: Float32Array;
+  readonly normal: Float32Array;
+  readonly uv: Float32Array;
+}
+
+/** What finishes need to know about the plan around each piece. */
+export interface PatchContext {
+  readonly spaces: ReadonlyMap<string, SpaceInfo>;
+  readonly walls: ReadonlyMap<string, readonly string[]>;
+  readonly anchors: Map<string, Anchor>;
+}
+
+export function patchContext(plan: PlanDoc, phase: Phase = "design"): PatchContext {
+  return {
+    spaces: new Map(spacesOf(plan, phase).map((s) => [s.id, s])),
+    walls: wallSpaces(plan, phase),
+    anchors: new Map(),
+  };
+}
+
+/** Spaces that a face looks into. Floors and ceilings are named after theirs. */
+export function spacesSeenBy(ctx: PatchContext, solid: Solid, face: FaceName): readonly string[] {
+  if (solid.entity_type === "wall") return ctx.walls.get(`${solid.id}:${face}`) ?? [];
+  if (solid.entity_type === "floor") return [solid.entity];
+  if (solid.entity_type !== "ceiling") return [];
+  return [...ctx.spaces.values()]
+    .filter((s) => s.ceiling === solid.id || s.id === solid.entity)
+    .map((s) => s.id);
+}
+
+export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): Patch[] {
+  const mesh = meshSolid(solid);
+  const orientation = orientationOf(mesh);
+  return mesh.groups.flatMap((group): Patch[] => {
+    const only: SolidMesh = { ...mesh, groups: [group] };
+    const seen = spacesSeenBy(ctx, solid, group.face);
+    const found = resolveFinish(scene, solid, group.face, { spacesOf: () => seen, cut: group.cut });
+    const base = {
+      solid,
+      face: group.face,
+      ...(group.cut === undefined ? {} : { cut: group.cut }),
+    };
+    const make = (
+      part: SolidMesh,
+      material: Material,
+      finish: Finish | undefined,
+      assumed: boolean,
+    ): Patch[] => {
+      const own = part.groups[0];
+      if (own === undefined || own.count === 0) return [];
+      const anchor = anchorOf(ctx, seen[0]);
+      const uv = faceUvs(part, () => ({ material, finish }), {
+        orientation,
+        ...(anchor === undefined ? {} : { anchor }),
+      });
+      const smooth = solid.shape.kind === "tube" && group.face === "side";
+      return [
+        {
+          ...base,
+          material,
+          assumed,
+          ...corners(part, own.start, own.count, smooth),
+          uv: uv.slice(own.start * 2, (own.start + own.count) * 2),
+        },
+      ];
+    };
+    const top = found.finish?.up_to_z;
+    if (top === undefined || group.face === "top" || group.face === "bottom") {
+      return make(only, found.material, found.finish, found.assumed);
+    }
+    const { below, above } = splitAtHeight(only, top);
+    return [
+      ...make(below, found.material, found.finish, found.assumed),
+      ...make(above, lookMaterial(solid.look), undefined, true),
+    ];
+  });
+}
+
+/** Tiles go round the corners of the space without a cut. */
+function anchorOf(ctx: PatchContext, id: string | undefined): Anchor | undefined {
+  if (id === undefined) return undefined;
+  const known = ctx.anchors.get(id);
+  if (known !== undefined) return known;
+  const inside = ctx.spaces.get(id)?.inside;
+  if (inside === undefined) return undefined;
+  const anchor = perimeterAnchor(inside, "inside");
+  ctx.anchors.set(id, anchor);
+  return anchor;
+}
+
+function corners(
+  mesh: SolidMesh,
+  start: number,
+  count: number,
+  smooth: boolean,
+): { position: Float32Array; normal: Float32Array } {
+  const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  const sums = new Map<number, [number, number, number]>();
+  for (let c = 0; c < count; c += 1) {
+    const i = (mesh.indices[start + c] as number) * 3;
+    position[c * 3] = (mesh.positions[i] as number) / 1000;
+    position[c * 3 + 1] = (mesh.positions[i + 2] as number) / 1000;
+    position[c * 3 + 2] = (mesh.positions[i + 1] as number) / 1000;
+  }
+  for (let c = 0; c + 2 < count; c += 3) {
+    const p = (k: number, axis: number): number => position[(c + k) * 3 + axis] as number;
+    const [ax, ay, az] = [p(1, 0) - p(0, 0), p(1, 1) - p(0, 1), p(1, 2) - p(0, 2)];
+    const [bx, by, bz] = [p(2, 0) - p(0, 0), p(2, 1) - p(0, 1), p(2, 2) - p(0, 2)];
+    const n: [number, number, number] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+    for (let k = 0; k < 3; k += 1) {
+      normal.set(unit(n), (c + k) * 3);
+      if (!smooth) continue;
+      const vertex = mesh.indices[start + c + k] as number;
+      const sum = sums.get(vertex) ?? [0, 0, 0];
+      sums.set(vertex, [sum[0] + n[0], sum[1] + n[1], sum[2] + n[2]]);
+    }
+  }
+  if (smooth) {
+    for (let c = 0; c < count; c += 1) {
+      normal.set(unit(sums.get(mesh.indices[start + c] as number) ?? [0, 1, 0]), c * 3);
+    }
+  }
+  return { position, normal };
+}
+
+function unit(n: readonly [number, number, number]): [number, number, number] {
+  const length = Math.hypot(...n) || 1;
+  return [n[0] / length, n[1] / length, n[2] / length];
+}
