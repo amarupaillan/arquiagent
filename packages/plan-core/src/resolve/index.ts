@@ -3,6 +3,7 @@ import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-co
 import { completeDoc, type Doc, docsEqual, ENTITY_COLLECTIONS } from "../doc.ts";
 import { add, dot, leftNormal, scale } from "../geometry.ts";
 import { human } from "../names.ts";
+import { addWall } from "./add-wall.ts";
 import { align, distribute, rotate } from "./arrange.ts";
 export { pieceCenter } from "./arrange.ts";
 import { axesOf, bodyOf, own, placeOps } from "./body.ts";
@@ -84,6 +85,8 @@ function draftOf(context: Ask, command: Command): Draft {
       return replace(context, command);
     case "set_ceiling":
       return setCeiling(context, command);
+    case "add_wall":
+      return addWall(context, command);
     case "raw": {
       const count = command.ops.length;
       const said = count === 1 ? "Hice el cambio." : `Hice ${count} cambios en el plano.`;

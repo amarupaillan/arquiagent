@@ -1,6 +1,7 @@
 import type { Command, Direction, PlanDoc, View } from "@arquiagent/plan-contract";
 import { LIMITS } from "@arquiagent/ops-schema";
 
+import { asksWall } from "./new-wall.ts";
 import {
   type Clause,
   describes,
@@ -64,6 +65,7 @@ const ALLOWED: Readonly<Record<Exclude<Command["verb"], "raw">, readonly PieceTy
   set_state: [...MOVABLE, "ceiling"],
   replace: ["equipment"],
   set_ceiling: ["space"],
+  add_wall: [],
 };
 
 export const LIMIT: Partial<Record<PieceType, Partial<Record<Dimension, Range>>>> = {
@@ -232,6 +234,7 @@ function answered(said: Clause, question: Clause | null): Clause {
 export function actedOn(command: Command): string[] {
   switch (command.verb) {
     case "raw":
+    case "add_wall":
       return [];
     case "distribute":
       return command.ids;
@@ -247,6 +250,11 @@ export function idsOf(command: Command): string[] {
   const ids = [...actedOn(command)];
   if (command.verb === "align") ids.push(command.with_id);
   if (command.verb === "distribute" && command.along) ids.push(command.along);
+  if (command.verb === "add_wall") {
+    const { at } = command;
+    if (at.kind === "beside") ids.push(at.wall_id);
+    if (at.kind !== "point" && at.space_id) ids.push(at.space_id);
+  }
   if (command.verb === "snap_to") {
     const { target } = command;
     if (target.kind === "wall") ids.push(target.wall_id);
@@ -324,6 +332,8 @@ function verbProblems(command: Command, clause: Clause): Problem[] {
         : no("repartir nada");
     case "set_ceiling":
       return /\bcielos?\b|\btechos?\b|\balturas?\b/.test(text) ? [] : no("cambiar un cielo");
+    case "add_wall":
+      return asksWall(text) ? [] : no("agregar un muro");
     case "move_by":
     case "snap_to": {
       const other =
@@ -525,6 +535,10 @@ function sense(command: Command, { byId }: Context): string[] {
           ]
         : [];
     }
+    case "add_wall":
+      return command.at.kind === "beside" && typeOf(command.at.wall_id) !== "wall"
+        ? [`"${command.at.wall_id}" no es un muro.`]
+        : [];
     case "set_ceiling": {
       const { min, max } = LIMITS.ceilingHeightMm;
       const heights = [command.h, ...(command.to ? [command.to.h] : [])];
@@ -617,6 +631,33 @@ function evidence(command: Command, clause: Clause, context: Context): Problem[]
             context,
           )
         : [];
+    case "add_wall": {
+      const { at, length: long, thickness } = command;
+      // "Un muro" es el nuevo: no dice desde cuál se mide.
+      const others = { ...clause, mentions: clause.mentions.filter((item) => !item.any) };
+      return [
+        ...(long === undefined ? [] : length(long, (mm) => ({ ...command, length: mm }))),
+        ...(thickness === undefined
+          ? []
+          : length(
+              thickness,
+              (mm) => ({ ...command, thickness: mm }),
+              typicalSize("wall", "thickness"),
+            )),
+        ...(at.kind === "beside"
+          ? [
+              ...length(at.gap, (gap) => ({ ...command, at: { ...at, gap } })),
+              ...referenceProblems(
+                command,
+                at.wall_id,
+                (wall_id) => ({ ...command, at: { ...at, wall_id } }),
+                others,
+                context,
+              ),
+            ]
+          : []),
+      ];
+    }
     case "set_edge":
       return command.mm === undefined ? [] : length(command.mm, (mm) => ({ ...command, mm }));
     case "rotate":

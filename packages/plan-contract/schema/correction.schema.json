@@ -305,6 +305,59 @@
                 {
                   "type": "object",
                   "properties": {
+                    "verb": { "type": "string", "const": "add_wall" },
+                    "at": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "type": "string", "const": "beside" },
+                            "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                            "gap": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+                            "space_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                          },
+                          "required": ["kind", "wall_id", "gap"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "type": "string", "const": "middle" },
+                            "space_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                          },
+                          "required": ["kind"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "type": "string", "const": "point" },
+                            "at": {
+                              "type": "object",
+                              "properties": {
+                                "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                                "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                              },
+                              "required": ["x", "y"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["kind", "at"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "run": { "type": "string", "enum": ["across", "away"] },
+                    "length": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+                    "from": { "type": "string", "enum": ["left", "right", "up", "down"] },
+                    "thickness": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 }
+                  },
+                  "required": ["verb", "at"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
                     "verb": { "type": "string", "const": "raw" },
                     "ops": {
                       "minItems": 1,
@@ -3501,6 +3554,59 @@
                     }
                   },
                   "required": ["verb", "h"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "verb": { "type": "string", "const": "add_wall" },
+                    "at": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "type": "string", "const": "beside" },
+                            "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                            "gap": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+                            "space_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                          },
+                          "required": ["kind", "wall_id", "gap"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "type": "string", "const": "middle" },
+                            "space_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                          },
+                          "required": ["kind"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "type": "string", "const": "point" },
+                            "at": {
+                              "type": "object",
+                              "properties": {
+                                "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                                "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                              },
+                              "required": ["x", "y"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["kind", "at"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "run": { "type": "string", "enum": ["across", "away"] },
+                    "length": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+                    "from": { "type": "string", "enum": ["left", "right", "up", "down"] },
+                    "thickness": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 }
+                  },
+                  "required": ["verb", "at"],
                   "additionalProperties": false
                 },
                 {

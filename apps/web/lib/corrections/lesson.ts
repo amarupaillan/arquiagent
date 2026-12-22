@@ -81,6 +81,7 @@ const VERB: Readonly<Record<Command["verb"], string>> = {
   set_state: "cambiar el estado de la pieza",
   replace: "cambiar el equipo por otro",
   set_ceiling: "cambiar la altura del cielo",
+  add_wall: "agregar un muro",
   raw: "",
 };
 const DIMENSION = {

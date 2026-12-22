@@ -52,6 +52,22 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
         : "";
       return `Dejar el cielo de ${space ? short(space.name) : "todo el plano"} a ${humanMm(command.h)}${slope}`;
     }
+    case "add_wall": {
+      const { at, run, length, from, thickness } = command;
+      const space = at.kind === "point" || !at.space_id ? undefined : doc.spaces[at.space_id];
+      const where =
+        at.kind === "beside"
+          ? ` a ${humanMm(at.gap)} ${of(wallFrom(at.wall_id, doc, view) ?? name(at.wall_id))}`
+          : at.kind === "middle"
+            ? ` al medio${space ? ` de ${short(space.name)}` : ""}`
+            : " donde tocó";
+      const ways = view.kind === "scene" ? SCENE_RUN : PLAN_RUN;
+      const way = run && at.kind !== "beside" ? `, ${ways[run]}` : "";
+      const size = length === undefined ? "" : `, de ${humanMm(length)} de largo`;
+      const start = from === undefined ? "" : `, desde el lado ${SIDE[from]}`;
+      const thick = thickness === undefined ? "" : `, de ${humanMm(thickness)} de espesor`;
+      return `Agregar un muro${where}${way}${size}${start}${thick}`;
+    }
     case "raw":
       return "Hacer varios cambios";
   }
@@ -97,6 +113,9 @@ const DIMENSION = {
   sill: "antepecho",
   head: "altura de dintel",
 } as const;
+
+const PLAN_RUN = { across: "horizontal", away: "vertical" } as const;
+const SCENE_RUN = { across: "de lado a lado", away: "hacia el fondo" } as const;
 
 type Name = (id: string) => string;
 
@@ -149,6 +168,20 @@ function facing(id: string, from: string, doc: PlanDoc, view: View): string | nu
   if (!piece || !walls.some((item) => item.id === id)) return null;
   const side = (["left", "right", "up", "down"] as const).find(
     (item) => wallOn(item, piece, walls, doc, view)?.id === id,
+  );
+  return side ? `el muro ${SIDE[side]}` : null;
+}
+
+/** Un muro visto desde el centro del plano. */
+function wallFrom(id: string, doc: PlanDoc, view: View): string | null {
+  const walls = piecesOf(doc).filter((item) => item.type === "wall");
+  if (walls.length === 0) return null;
+  const mean = (values: number[]): number => (Math.min(...values) + Math.max(...values)) / 2;
+  const points = Object.values(doc.walls).flatMap((wall) => [wall.a, wall.b]);
+  const at = { x: mean(points.map((p) => p.x)), y: mean(points.map((p) => p.y)) };
+  const middle: Piece = { id: "", type: "note", name: "", at };
+  const side = (["left", "right", "up", "down"] as const).find(
+    (item) => wallOn(item, middle, walls, doc, view)?.id === id,
   );
   return side ? `el muro ${SIDE[side]}` : null;
 }

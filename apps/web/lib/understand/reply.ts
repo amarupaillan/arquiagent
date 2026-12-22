@@ -75,6 +75,17 @@ const ModelCommand = z.discriminatedUnion("verb", [
     h: mm,
     to: z.strictObject({ h: mm, direction: DirectionSchema }).optional(),
   }),
+  z.strictObject({
+    verb: z.literal("add_wall"),
+    at: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("beside"), wall_id: Id, gap: mm }),
+      z.strictObject({ kind: z.literal("middle"), space_id: Id.optional() }),
+      z.strictObject({ kind: z.literal("here") }),
+    ]),
+    run: z.enum(["across", "away"]).optional(),
+    length: mm.optional(),
+    thickness: mm.optional(),
+  }),
 ]);
 export type ModelCommand = z.infer<typeof ModelCommand>;
 
@@ -132,6 +143,15 @@ export function toCommand(
         ? "rotated"
         : undefined;
     raw = { ...model, target, ...(how ? { how } : {}) };
+  }
+  if (model.verb === "add_wall" && model.at.kind === "here") {
+    if (!hit) {
+      return {
+        ok: false,
+        problem: 'Usaste "here", pero no hay ningún lugar marcado: pregunta por dónde va el muro.',
+      };
+    }
+    raw = { ...model, at: { kind: "point", at: { x: hit.point.x, y: hit.point.y } } };
   }
   // El lado que se queda quieto se respeta solo si nombró algún lado.
   if (model.verb === "resize" && model.keep && saidDirections(said).size === 0) {
