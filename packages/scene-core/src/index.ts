@@ -9,6 +9,7 @@ export * from "./uv.ts";
 export * from "./scene.ts";
 export * from "./types.ts";
 export * from "./hash.ts";
+export * from "./library.ts";
 export * from "./mesh.ts";
 export * from "./profile.ts";
 export { insidePolygon, segmentDistance } from "./polygon.ts";

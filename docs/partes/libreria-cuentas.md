@@ -1,0 +1,57 @@
+# Librería: entrar a los portales de proveedores
+
+Plan del 2026-12-22. Nada de esto está construido. Pedido de Amaru: entrar con la cuenta de la empresa a los sitios que piden usuario y clave, y sacar ficha, medidas y 3D.
+
+## Qué se vio sin iniciar sesión
+
+| Empresa  | Sin cuenta                                                                                                                    | Con cuenta                                                                                                          |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| True     | medidas, ficha PDF y archivo Revit en cada producto (visto en TUC-27-HC); el CAD está en `truefoodservice.kclcad.com`         | no se vio qué agrega. Sus términos nombran un portal de repuestos                                                   |
+| Unox     | medidas y enlaces a DWG 2D y 3D en cada producto (visto en XEVC-0711-GPLM-MS). Falta comprobar que el archivo baje sin sesión | Partner Hub: no se vio qué agrega                                                                                   |
+| Rational | medidas de un solo tamaño por línea                                                                                           | `portal.` y `toolbox.rational-online.com`: más documentos para proyectistas y distribuidores. El registro es gratis |
+
+Con esto, solo Rational necesita cuenta con seguridad. Para las demás se confirma primero qué falta: guardar una clave que no hace falta es riesgo sin beneficio.
+
+## Términos
+
+- **True, punto 2:** fuera del uso personal no comercial, no se puede reproducir ni redistribuir el sitio, entero o en partes, con ningún fin. El punto 1 pide permiso escrito para usar sus materiales. No nombra la extracción automática, pero el uso de Techline es comercial. **Marcado:** esto alcanza también a lo que hoy se lee sin cuenta. Conviene pedir permiso escrito al contacto comercial.
+- **True, punto 19:** la cuenta del portal de repuestos es para uso interno propio y no se traspasa.
+- **Unox y Rational:** no se encontraron los términos de sus portales; suelen mostrarse al registrarse. Hay que leerlos con la cuenta en la mano.
+
+Cada portal queda en `sin revisar`, `permitido` o `prohibido`. Solo se entra a los `permitido`, y lo marca una persona con fecha y enlace a los términos.
+
+## Mecanismo
+
+**Un navegador sin pantalla (Playwright) en nuestro servidor, con una receta fija por portal.**
+
+- **Por qué no Firecrawl:** la clave pasaría por sus servidores y la sesión quedaría guardada allá. Su modo sin retención es solo del plan Enterprise y no funciona con sesiones guardadas. Firecrawl sigue para las páginas públicas.
+- **Por qué receta y no un agente de IA:** una página puede traer instrucciones escondidas. Ningún modelo ve la clave ni maneja la sesión abierta. La receta es código: dónde se ingresa, dónde se busca y dónde están la ficha y los archivos. Un portal nuevo es una receta nueva.
+- **Costo:** Chromium en el servidor y mantener cada receta cuando el portal cambie. Playwright hoy está solo para pruebas: pasarlo a producción se aprueba aparte.
+
+## Reglas
+
+1. **La clave** se ingresa en "Cuentas de proveedores", se cifra en el servidor (AES-256-GCM, atada a su organización y sitio) y no se vuelve a mostrar. La llave del cifrado está en el gestor de secretos del servidor, no en la base: una copia de la base no alcanza para leerla.
+2. **La base** entrega a la pantalla solo sitio, estado y último uso. El texto cifrado lo lee únicamente el servidor. Ni la clave ni las cookies van a registros, errores o capturas.
+3. **La clave se escribe solo en la dirección exacta de ingreso** de la receta, por HTTPS. Si la página redirige a otro sitio, se detiene.
+4. **Un solo intento.** Clave rechazada: se detiene y avisa, para no bloquear la cuenta. Con captcha también se detiene; no se esquiva.
+5. **Código de verificación:** se le pide a la persona en ese momento, vence a los 3 minutos y no se guarda.
+6. **Solo leer.** Después de ingresar no se envían formularios, salvo buscar. No se compra, no se cotiza y no se cambia la cuenta.
+7. **De a poco:** una sesión por cuenta, pausas entre páginas, y lo que pidió la persona, no el catálogo completo. Tope por búsqueda y por día.
+8. **Lo que se trae** se guarda como `manufacturer`, sin confirmar, y pasa por los mismos controles de archivos que hoy. Los precios no se leen.
+
+## Pantalla
+
+Por empresa: "No necesita cuenta", "Falta la cuenta", "Conectada", "Clave rechazada", "Pide un código" o "No se permite". Acciones: conectar, cambiar la clave, probar y desconectar, que borra la clave. La clave nunca se muestra ni en parte.
+
+## Quién
+
+Arquitecto y administrador conectan y desconectan. Quien solo mira no ve la pantalla. Queda registro de quién conectó, cambió o usó cada cuenta.
+
+## Pasos
+
+1. **Subir a mano:** la persona baja la ficha o el 3D del portal y lo suelta en el producto. Sirve para cualquier portal, sin guardar claves, y queda de respaldo donde se prohíba entrar.
+2. **Cuentas:** migración nueva `supplier_account` (fecha posterior a 20261222130000, sin aplicar), cifrado, rutas y registro de uso. Pruebas: otra organización y quien solo mira no llegan; la clave no aparece en respuestas ni registros; la llave equivocada no descifra.
+3. **Rational**, con su receta, probada contra un portal de mentira en las pruebas y después contra el real con la cuenta de la empresa.
+4. **Las demás**, una por una, cuando se confirme que hace falta.
+
+Antes de publicar: revisión de seguridad independiente y dos cuentas reales de organizaciones distintas.

@@ -50,8 +50,10 @@ export function runCommands(
 
 /** Lo dibujado con el lápiz llega ya con sus medidas: se dice qué se agregó. */
 function drawnText(command: Command): string | null {
-  if (command.verb !== "raw" || command.ops.length !== 1) return null;
-  const [op] = command.ops;
+  if (command.verb !== "raw") return null;
+  // De dónde salió cada dato va junto con la pieza y no es un cambio aparte.
+  const [op, ...others] = command.ops.filter((item) => item.op !== "fact.set");
+  if (others.length > 0) return null;
   switch (op?.op) {
     case "equipment.place":
       return `Agregué: ${op.label.charAt(0).toLowerCase()}${op.label.slice(1)}.`;
