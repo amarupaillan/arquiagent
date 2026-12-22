@@ -17,7 +17,7 @@ import {
 import { type Place, placeCommand, type Reading } from "../../lib/ink/recognise";
 import type { Stroke } from "../../lib/ink/strokes";
 import type { JobView } from "../../lib/plans/jobs";
-import { removedShapes } from "../../lib/plans/removed";
+import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
 import { Button } from "../ui/button";
@@ -223,10 +223,11 @@ export function Workspace(props: WorkspaceProps) {
   const old = useDrawn((looking && versions?.get(looking)) || null);
 
   const change = useMemo(() => {
-    if (!pending || !now) return { changed: [], ghosts: null, traces: [] };
+    if (!pending || !now) return { changed: [], demolished: 0, ghosts: null, traces: [] };
     const changed = changedIds(shown.base, shown.doc);
     return {
       changed,
+      demolished: markedForDemolition(shown.base, shown.doc, changed).length,
       ghosts: removedShapes(shown.base, shown.doc),
       traces: saves ? tracesOf(saves, now, changed) : [],
     };
@@ -674,7 +675,12 @@ export function Workspace(props: WorkspaceProps) {
       quiere hacer con ellas.
     </NoteStrip>
   ) : pending ? (
-    <ProposalStrip said={firstSentence(shown.said ?? "")} removes={change.ghosts !== null} />
+    <ProposalStrip
+      said={firstSentence(shown.said ?? "")}
+      blue={change.changed.length > change.demolished}
+      removes={change.ghosts !== null}
+      demolishes={change.demolished > 0}
+    />
   ) : drawHint ? (
     <NoteStrip>
       <span className="font-semibold">Dibuje sobre el plano</span> con el lápiz o el mouse. Una cruz

@@ -154,6 +154,14 @@ describe("an arrow", () => {
     });
   });
 
+  it("moves by whole centimetres, and straight when the arrow is almost straight", () => {
+    const doc = structuredClone(kitchen);
+    doc.equipment.e1!.position = { x: 2503.7, y: 351.2 };
+    expect(commandOf(read(arrow(p(2500, 350), p(2540, 2204)), doc))).toMatchObject({
+      target: { kind: "point", at: { x: 2503.7, y: 2201.2 } },
+    });
+  });
+
   it("goes against the wall where it ends", () => {
     expect(commandOf(read(arrow(p(2500, 350), p(2500, 3950))))).toEqual({
       verb: "snap_to",

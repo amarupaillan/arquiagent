@@ -40,20 +40,36 @@ function CloseButton({ label, onPress }: { label: string; onPress: () => void })
   );
 }
 
-export function ProposalStrip({ said, removes }: { said: string | null; removes: boolean }) {
+export function ProposalStrip({
+  said,
+  blue,
+  removes,
+  demolishes,
+}: {
+  said: string | null;
+  /** Hay algo dibujado en azul. */
+  blue: boolean;
+  removes: boolean;
+  demolishes: boolean;
+}) {
+  const red = removes ? "se borra" : demolishes ? "se bota" : null;
   return (
     <Strip tone="blue">
       <p aria-live="polite" className="text-lg leading-snug">
         {said ? <span className="font-semibold">{said} </span> : null}
         <span className={said ? "text-ink-soft" : ""}>
-          <span className="text-pencil font-semibold">Lo azul</span> es la propuesta
-          {removes ? (
+          {blue || !red ? (
             <>
-              {" "}
-              y <span className="text-redline font-semibold">lo rojo</span> se borra
+              <span className="text-pencil font-semibold">Lo azul</span> es la propuesta
+              {red ? " y " : "."}
             </>
           ) : null}
-          .
+          {red ? (
+            <>
+              <span className="text-redline font-semibold">{blue ? "lo rojo" : "Lo rojo"}</span>{" "}
+              {red}.
+            </>
+          ) : null}
         </span>
       </p>
     </Strip>
