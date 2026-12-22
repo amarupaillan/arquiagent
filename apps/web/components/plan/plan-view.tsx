@@ -52,7 +52,7 @@ export function PlanView({
   const { bounds, text_mm: base } = drawing;
   // Las cotas y los recintos también se agrandan, un poco menos que los nombres.
   const text = Math.max(base, minTextMm * 0.92);
-  const labels = small ? [] : screenLabels(drawing, minTextMm);
+  const labels = small ? [] : layoutLabels(drawing, minTextMm);
   const view = small ? bounds : grow(bounds, labels);
   const width = view.max_x - view.min_x;
   const height = view.max_y - view.min_y;
@@ -186,32 +186,6 @@ export function PlanView({
         </>
       )}
     </svg>
-  );
-}
-
-/** Nombres de los equipos para la pantalla; sin mínimo, en el lugar que eligió `plan-core`. */
-function screenLabels(drawing: Drawing, minTextMm: number): PlacedLabel[] {
-  if (minTextMm <= 0) {
-    return drawing.equipment.map((item) => ({
-      id: item.id,
-      lines: item.text.lines,
-      size: item.text.size,
-      at: item.text.at,
-      leader: null,
-      angle: item.text.angle,
-    }));
-  }
-  const walls = drawing.walls.filter((wall) => wall.kind !== "demolish").map((w) => w.polygon);
-  return layoutLabels(
-    drawing.equipment.map((item) => ({
-      id: item.id,
-      label: item.label,
-      polygon: item.polygon,
-      overhead: item.overhead,
-      size: item.text.size,
-    })),
-    walls,
-    minTextMm,
   );
 }
 

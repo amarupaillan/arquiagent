@@ -11,7 +11,7 @@ import { useZoom, type Zoom, ZoomControls, ZoomPane } from "./zoom-pane";
 type View = "plano" | "foto" | "ambos";
 
 /** Alto mínimo de letra en la pantalla, px. */
-const MIN_TEXT_PX = 13;
+const MIN_TEXT_PX = 14;
 
 interface SheetProps {
   name: string;
