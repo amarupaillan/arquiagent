@@ -35,15 +35,26 @@ interface Props {
 
 type Taking =
   | { kind: "making"; done: number | null }
-  /** Ya está hecha y va en camino al disco: no se puede cancelar. */
-  | { kind: "saving" }
-  /** `quick`: este equipo no pudo seguir la luz, y es la vista en vivo tal como estaba. */
-  | { kind: "made"; url: string; quick: boolean; saved: SavedPhoto | null; problem: string | null };
+  /**
+   * `quick`: este equipo no pudo seguir la luz, y es la vista en vivo tal como estaba. `saving`: va en
+   * camino al disco, y con mala señal puede demorar; mientras, ya se ve y se puede descargar.
+   */
+  | {
+      kind: "made";
+      url: string;
+      quick: boolean;
+      saving: boolean;
+      saved: SavedPhoto | null;
+      problem: string | null;
+    };
 
 const PENDING = "Falta aceptar o deshacer el cambio. Después le saco la foto.";
 const OPEN_ROOM = "Para ver el render tiene que haber un recinto cerrado por sus muros.";
 /** La mayor medida de la foto, en píxeles. */
 const SIZE = 1920;
+/** Lo que se espera el cielo para una foto rápida. */
+const SKY_MS = 15_000;
+const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** El proyecto como va a quedar: se camina por dentro y se le sacan fotos. */
 export function RenderView(props: Props) {
@@ -111,8 +122,14 @@ export function RenderView(props: Props) {
     };
   }, [planId]);
 
+  /** Fotos que ya cerró: si una de ellas no se pudo guardar, hay que decirlo aparte. */
+  const closed = useRef(new Set<string>());
+  const wasClosed = (url: string): boolean => closed.current.has(url);
   const close = (): void => {
-    if (taking?.kind === "made") URL.revokeObjectURL(taking.url);
+    if (taking?.kind === "made") {
+      closed.current.add(taking.url);
+      URL.revokeObjectURL(taking.url);
+    }
     setTaking(null);
   };
   /** Lo último que se mandó a dibujar, para saber si cambió mientras se preparaba la foto. */
@@ -160,6 +177,8 @@ export function RenderView(props: Props) {
     } catch {
       // La tarjeta gráfica no pudo: queda la vista en vivo.
     }
+    // La foto rápida también espera el cielo, que viene por la red.
+    if (photo === null && !over()) await Promise.race([still.ready, wait(SKY_MS)]);
     still.dispose();
     if (over()) return;
     if (photo === null) {
@@ -176,22 +195,25 @@ export function RenderView(props: Props) {
       setTaking(null);
       return setNotice("No pude terminar la foto. Vuelva a intentarlo.");
     }
-    setTaking({ kind: "saving" });
-    const { width, height, samples } = photo;
+    const { image, width, height, samples } = photo;
+    const url = URL.createObjectURL(image);
+    const made = { kind: "made", url, quick: samples === 0 } as const;
+    setTaking({ ...made, saving: true, saved: null, problem: null });
     const facts = { revision, width, height, samples, camera };
-    const reply = await sendPhoto(planId, photo.image, scene, facts);
-    if (over()) return;
+    const reply = await sendPhoto(planId, image, scene, facts);
     if (reply.ok) setPhotos((before) => [reply.data.photo, ...before]);
-    setTaking({
-      kind: "made",
-      url: URL.createObjectURL(photo.image),
-      quick: samples === 0,
+    const result = {
+      ...made,
+      saving: false,
       saved: reply.ok ? reply.data.photo : null,
       problem: reply.ok ? null : reply.message,
-    });
+    };
+    // Pudo seguir mirando mientras se guardaba: la foto no vuelve a tapar la pantalla.
+    setTaking((now) => (now?.kind === "made" && now.url === url ? result : now));
+    if (!reply.ok && wasClosed(url)) setNotice(`La foto no quedó guardada. ${reply.message}`);
   };
 
-  const busy = taking?.kind === "making" || taking?.kind === "saving";
+  const busy = taking?.kind === "making";
   const ready = studio !== null && shots !== null && shots.length > 0;
   const asked = useEffectEvent(() => {
     if (failed) return props.onPhotoAnswer("No pude abrir el render, así que no hay foto.");
@@ -375,14 +397,14 @@ export function RenderView(props: Props) {
                 Cancelar
               </Button>
             </>
-          ) : taking?.kind === "saving" ? (
-            <p className="min-w-40 flex-1 text-lg">Guardando la foto…</p>
           ) : taking?.kind === "made" ? (
             <>
               <p className="min-w-40 flex-1 text-lg">
-                {taking.problem === null
-                  ? "Foto guardada con su plano y su maqueta."
-                  : `La foto no quedó guardada. ${taking.problem}`}{" "}
+                {taking.saving
+                  ? "Guardando la foto…"
+                  : taking.problem === null
+                    ? "Foto guardada con su plano y su maqueta."
+                    : `La foto no quedó guardada. ${taking.problem}`}{" "}
                 <span className="text-ink-soft text-base">
                   {taking.quick ? "Es una foto rápida: este equipo no puede sacar la buena. " : ""}
                   La luz y la vista de afuera son de muestra.

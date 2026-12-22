@@ -432,6 +432,8 @@ export function createStudio(options: StudioOptions): Studio {
       renderer.setSize(width, height, false);
       film.setSize(width, height, 1);
       render();
+      // Without drawing memory the canvas is blank, and a blank picture would be kept as a good one.
+      const lost = renderer.getContext().isContextLost();
       // Read in the same turn it is drawn: the canvas forgets its picture afterwards.
       const flat = document.createElement("canvas");
       [flat.width, flat.height] = [width, height];
@@ -439,6 +441,7 @@ export function createStudio(options: StudioOptions): Studio {
       [pose, lens] = [now, nowLens];
       renderer.setPixelRatio(before);
       fit();
+      if (lost) return Promise.reject(new Error("the drawing memory is gone"));
       return new Promise((resolve, reject) =>
         flat.toBlob(
           (image) =>

@@ -470,17 +470,18 @@ export function Workspace(props: WorkspaceProps) {
     // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
     // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
     const free = photo === null && !answersOpen(said, plan.messages);
+    // "Saca una foto del piso de porcelanato" no saca el porcelanato.
+    const wanted = free && props.scene && now ? askRender(said) : null;
+    if (wanted) return render(said, wanted);
     const answer = free && inScene && !aboutLight(said) ? (scene.current?.say(said) ?? null) : null;
     if (answer !== null) {
       quiet();
       note(said, answer);
       return true;
     }
-    const wanted = free && props.scene && now ? askRender(said) : null;
-    if (wanted) return render(said, wanted);
     if (free && now && space !== "plano" && openQuestion(plan.messages) !== null) {
       // Quien contesta la pregunta no sabe desde dónde se mira la maqueta: una orden va por su camino.
-      if (asksWall(said) || ordersPiece(said)) return order(said);
+      if (asksWall(said) || ordersPiece(said, chosen !== null)) return order(said);
       // Algo corto ("a la izquierda") todavía puede ser la respuesta.
       const short = said.trim().split(/\s+/).length <= 3;
       if (!short && !aboutPlan(said, chosen !== null)) return notUnderstood(said, space);

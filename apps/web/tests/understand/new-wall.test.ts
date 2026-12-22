@@ -94,6 +94,27 @@ describe("de pie en un recinto de varios", () => {
   });
 });
 
+describe("mirando desde arriba", () => {
+  it("la cámara sobre un recinto no lo elige", () => {
+    const loaded = readPlan(structuredClone(rawL));
+    if (!loaded.ok) throw new Error(loaded.detail);
+    const from = (z: number): View => ({
+      kind: "scene",
+      camera: { position: { x: 1700, y: 3800, z }, target: { x: 1700, y: 0, z: 0 }, fov_deg: 45 },
+    });
+    const read = (z: number) =>
+      newWall({
+        said: "agrega un muro al medio, de lado a lado",
+        doc: loaded.plan,
+        view: from(z),
+        selected: [],
+        hit: undefined,
+      });
+    expect(JSON.stringify(read(1500))).toContain('"space_id":"r1"');
+    expect(JSON.stringify(read(9000))).not.toContain("space_id");
+  });
+});
+
 describe("pedir un muro", () => {
   it.each([
     "agrega un muro",

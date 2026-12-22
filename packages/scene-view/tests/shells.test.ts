@@ -42,4 +42,29 @@ describe("what a proposal draws of floors and ceilings", () => {
     higher.ceilings.c1 = { id: "c1", space_id: "r1", shape: { kind: "flat", h: 3100 } };
     expect(changed(kitchen(), higher)).toContain("ceiling");
   });
+
+  it("a new ceiling, even when the one of another room has that same height", () => {
+    const shell = (id: string, x: number, z0: number): Solid =>
+      ({
+        id,
+        entity: id,
+        entity_type: "ceiling",
+        shape: {
+          kind: "prism",
+          footprint: [
+            { x, y: 0 },
+            { x: x + 3000, y: 0 },
+            { x: x + 3000, y: 3000 },
+            { x, y: 3000 },
+          ],
+          z0,
+          z1: z0 + 100,
+        },
+      }) as unknown as Solid;
+    const others = new Map(
+      [shell("kitchen", 0, 3000), shell("old", 3100, 2400)].map((s) => [s.id, s]),
+    );
+    expect(outlineOnly(shell("new", 3100, 3000), others)).toBe(false);
+    expect(outlineOnly(shell("half", 0, 3000), others)).toBe(true);
+  });
 });

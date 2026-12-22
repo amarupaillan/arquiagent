@@ -1,6 +1,6 @@
 import type { Command, Direction, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import { LIMITS } from "@arquiagent/ops-schema";
-import { type Doc, interiorRooms, pointInPolygon } from "@arquiagent/plan-core";
+import { ceilingHeightAt, type Doc, interiorRooms, pointInPolygon } from "@arquiagent/plan-core";
 
 import { tellsPast, wonders } from "./phrase.ts";
 import { nameTokens, nearestPoint, onScreen, type Piece, piecesOf, type Point } from "./pieces.ts";
@@ -212,15 +212,22 @@ const isFloor = (hit: Hit, doc: PlanDoc): boolean =>
   Object.hasOwn(doc.spaces, hit.entity_id) ||
   !piecesOf(doc).some((piece) => piece.id === hit.entity_id);
 
+/** Alto de un recinto cuando nadie ha dicho el de su cielo. */
+const TALL_MM = 3000;
+
 /** Dentro de la maqueta o del render, "la derecha" es la del recinto donde uno está parado. */
 function standingIn(doc: PlanDoc, view: View): { space: string | undefined; from: Piece } | null {
   if (view.kind !== "scene") return null;
-  const { x, y } = view.camera.position;
+  const { x, y, z } = view.camera.position;
   const room = interiorRooms(doc as unknown as Doc).find((item) =>
     pointInPolygon({ x, y }, item.polygon),
   );
   if (!room) return null;
   const space = Object.values(doc.spaces).find((item) => pointInPolygon(item.anchor, room.polygon));
+  // Mirando desde arriba la cámara puede quedar sobre un recinto sin estar dentro.
+  const floor = space?.floor_z ?? 0;
+  const height = ceilingHeightAt(doc as unknown as Doc, { x, y }) ?? TALL_MM;
+  if (z < floor || z > floor + height) return null;
   return { space: space?.id, from: { id: "", type: "note", name: "", at: { x, y } } };
 }
 

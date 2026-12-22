@@ -182,6 +182,35 @@ describe("el chat según el modo", () => {
     expect(calls).toMatchObject([{ path: "orden", body: { view: { kind: "scene" } } }]);
   });
 
+  it("con una pregunta abierta y una pieza elegida, «córrela» va con la vista 3D", async () => {
+    const asked = replied("a1", "croquis");
+    asked.reply!.details.questions = [{ text: "¿Qué recinto es?", options: [] }] as never;
+    const calls = server({
+      ...quiet,
+      orden: () => ({ kind: "proposed", said: "Corrí la ventana.", seen: "r2|n1" }),
+    });
+    await open("plano", planOf(doc, { messages: [asked] }));
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() => seen.header!.onSpace("maqueta"));
+    await say("córrela 20 a la derecha");
+    expect(calls).toMatchObject([
+      { path: "orden", body: { selected: ["v1"], view: { kind: "scene" } } },
+    ]);
+  });
+
+  it("pedir una foto que nombra una terminación no la saca de la maqueta", async () => {
+    server(quiet);
+    await open("maqueta");
+    let finishes = 0;
+    place.handle.current!.say = () => {
+      finishes += 1;
+      return "Saqué esa terminación.";
+    };
+    await say("saca una foto del piso de porcelanato");
+    expect(finishes).toBe(0);
+    expect(place).toMatchObject({ mode: "render", photoAsked: true });
+  });
+
   it("en el render, hablar del render no saca una foto", async () => {
     server({ ...quiet, orden: escalates });
     await open("render");

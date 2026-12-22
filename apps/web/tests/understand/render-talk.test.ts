@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aboutLight, aboutPlan, askRender } from "../../lib/understand/render-talk.ts";
+import { aboutLight, aboutPlan, askRender, ordersPiece } from "../../lib/understand/render-talk.ts";
 
 describe("pedir el render", () => {
   it.each([
@@ -27,6 +27,13 @@ describe("pedir el render", () => {
     "sácale otra foto",
     "haz una foto realista",
     "muéstreme una imagen hiperrealista",
+    "listo, saca una foto",
+    "ok, ahora tome la foto",
+    "saca una foto desde aquí",
+    "saca una foto de la bodega",
+    "¿me puede sacar una foto desde la puerta, por favor?",
+    "quiero que saque una foto del mesón",
+    "saca una foto del piso de porcelanato",
   ])("«%s» saca la foto", (said) => {
     expect(askRender(said)).toEqual({ kind: "photo" });
   });
@@ -44,6 +51,15 @@ describe("pedir el render", () => {
     "le mando una foto del croquis",
     "como sale en la foto del croquis",
     "agrega un muro y renderiza",
+    "hazlo como en la foto",
+    "sácalo de la foto",
+    "creo que está en la foto",
+    "hazlo como en el render",
+    "saca la medida de la foto",
+    "toma las medidas de la foto",
+    "toma una foto del croquis",
+    "saca una foto y agrega un muro",
+    "saca una foto de la cocina y corre el muro 20",
     "el piso de porcelanato",
     "mueva la cocina 20 a la derecha",
   ])("«%s» no es un render", (said) => {
@@ -62,10 +78,15 @@ describe("cómo se ve no es una terminación", () => {
 });
 
 describe("lo que no se entendió en la maqueta", () => {
-  it.each(["haga la cocina más ancha", "falta una puerta", "que tenga 3 metros", "borre esto"])(
-    "«%s» es del plano",
-    (said) => expect(aboutPlan(said)).toBe(true),
-  );
+  it.each([
+    "haga la cocina más ancha",
+    "falta una puerta",
+    "que tenga 3 metros",
+    "borre esto",
+    "córralo",
+    "la luz libre es de 3,50",
+    "el ángulo es de 45 grados",
+  ])("«%s» es del plano", (said) => expect(aboutPlan(said)).toBe(true));
   it("con una pieza elegida, el verbo solo basta", () => {
     expect(aboutPlan("cambie")).toBe(false);
     expect(aboutPlan("cambie", true)).toBe(true);
@@ -77,11 +98,18 @@ describe("lo que no se entendió en la maqueta", () => {
     "el render se ve muy oscuro",
     "póngale más luz",
     "que se vea más bonito",
+    "cambia los colores por unos más cálidos",
     "hola",
     "gracias",
   ])("«%s» no es del plano", (said) => expect(aboutPlan(said)).toBe(false));
 
   it("una cámara de frío sí es una pieza", () => {
     expect(aboutPlan("mueva la cámara de frío")).toBe(true);
+  });
+
+  it("con una pieza elegida, una orden no necesita nombrarla", () => {
+    expect(ordersPiece("córrela 20 a la derecha")).toBe(false);
+    expect(ordersPiece("córrela 20 a la derecha", true)).toBe(true);
+    expect(ordersPiece("la cocina", true)).toBe(false);
   });
 });
