@@ -38,6 +38,7 @@
     <nav aria-label="Vista">
       <button type="button" id="home">Desde afuera</button>
       <button type="button" id="enter">Entrar</button>
+      <button type="button" id="photo">Foto</button>
     </nav>
     <section id="sheet" aria-live="polite">
       <div id="piece" hidden>
@@ -54,6 +55,11 @@
         <button type="button" id="undo" disabled>Deshacer</button>
       </form>
     </section>
+    <dialog id="picture">
+      <img id="picture-image" alt="Foto de la maqueta" />
+      <p>Borrador. Las luces son supuestas.</p>
+      <form method="dialog"><button>Cerrar</button></form>
+    </dialog>
     <script type="module" src="/pkg/scene-view/lab/lab.ts"></script>
   </body>
 </html>

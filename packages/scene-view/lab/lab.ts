@@ -251,7 +251,35 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-phase]"
   });
 }
 
-Object.assign(window, { lab: { viewer, ask, state: () => now, hit: () => hit } });
+const cameraButton = $<HTMLButtonElement>("photo");
+async function photograph(seconds?: number): Promise<void> {
+  if (now === undefined) return;
+  // From outside there are only walls.
+  if (!viewer.inside) viewer.enter(picked()?.spaces[0]);
+  const { camera } = viewer.view();
+  cameraButton.disabled = true;
+  say("Sacando la foto. Demora cerca de un minuto; puede seguir trabajando.");
+  try {
+    const response = await fetch("/api/photo", {
+      method: "POST",
+      body: JSON.stringify({ ...now, phase, camera, seconds }),
+    });
+    if (!response.ok) return say(((await response.json()) as { error: string }).error);
+    const image = $<HTMLImageElement>("picture-image");
+    URL.revokeObjectURL(image.src);
+    image.src = URL.createObjectURL(await response.blob());
+    await image.decode();
+    say("");
+    $<HTMLDialogElement>("picture").showModal();
+  } catch {
+    say("No se pudo sacar la foto. Pruebe de nuevo.");
+  } finally {
+    cameraButton.disabled = false;
+  }
+}
+cameraButton.addEventListener("click", () => void photograph());
+
+Object.assign(window, { lab: { viewer, ask, photograph, state: () => now, hit: () => hit } });
 const asked = new URLSearchParams(location.search).get("plano");
 const chooser = $<HTMLSelectElement>("plan");
 if (asked !== null && [...chooser.options].some((o) => o.value === asked)) chooser.value = asked;

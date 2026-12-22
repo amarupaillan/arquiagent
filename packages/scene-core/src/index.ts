@@ -10,6 +10,7 @@ export * from "./types.ts";
 export * from "./hash.ts";
 export * from "./mesh.ts";
 export * from "./profile.ts";
+export { insidePolygon, segmentDistance } from "./polygon.ts";
 export * from "./solids.ts";
 export * from "./walls.ts";
 export * from "./talk/index.ts";

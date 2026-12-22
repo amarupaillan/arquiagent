@@ -413,6 +413,9 @@ importers:
 
   packages/scene-render:
     dependencies:
+      '@arquiagent/plan-contract':
+        specifier: workspace:*
+        version: link:../plan-contract
       '@arquiagent/scene-core':
         specifier: workspace:*
         version: link:../scene-core
@@ -445,6 +448,9 @@ importers:
         specifier: workspace:*
         version: link:../scene-core
     devDependencies:
+      '@arquiagent/scene-render':
+        specifier: workspace:*
+        version: link:../scene-render
       '@types/node':
         specifier: 22.20.7
         version: 22.20.7

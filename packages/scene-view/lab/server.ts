@@ -15,7 +15,10 @@ import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { readPlan } from "@arquiagent/plan-contract";
+import { type Phase, SceneDoc } from "@arquiagent/scene-core";
 import { buildModel, EngineError } from "@arquiagent/scene-core/engine";
+import { encodePng, renderStill } from "@arquiagent/scene-render";
+import { planPhoto, type PlanPhotoOptions } from "@arquiagent/scene-render/plan";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "../../..");
@@ -88,12 +91,52 @@ async function model(req: IncomingMessage, res: ServerResponse): Promise<void> {
   }
 }
 
+let photographing = false;
+
+/** A draft photo of what the viewer shows, made by this computer's processor. */
+async function photo(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const asked = (await body(req)) as {
+    plan?: unknown;
+    scene?: unknown;
+    phase?: Phase;
+    camera: PlanPhotoOptions["camera"];
+    seconds?: number;
+  };
+  const read = readPlan(asked.plan);
+  if (!read.ok) return json(res, 400, { error: `El plano no es válido (${read.detail}).` });
+  const scene = SceneDoc.safeParse(asked.scene);
+  if (!scene.success) return json(res, 400, { error: "Las terminaciones no se entienden." });
+  // Each one takes all the processor: two at a time would only make both late.
+  if (photographing) return json(res, 409, { error: "Ya se está sacando una foto." });
+  photographing = true;
+  const stop = new AbortController();
+  res.once("close", () => stop.abort());
+  try {
+    const { rgba, width, height } = await renderStill(
+      planPhoto(read.plan, scene.data, { camera: asked.camera, phase: asked.phase ?? "design" }),
+      {
+        width: 1280,
+        height: 800,
+        seconds: Math.min(120, Math.max(5, asked.seconds ?? 45)),
+        exposure_ev: 0.7,
+        signal: stop.signal,
+      },
+    );
+    send(res, 200, "image/png", encodePng(width, height, rgba));
+  } catch (error) {
+    if (!stop.signal.aborted) throw error;
+  } finally {
+    photographing = false;
+  }
+}
+
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url ?? "/", "http://lab").pathname);
   const mine = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? "");
   const answer = async (): Promise<void> => {
     if (!mine) return json(res, 403, { error: "Solo en este computador." });
     if (req.method === "POST" && path === "/api/model") return model(req, res);
+    if (req.method === "POST" && path === "/api/photo") return photo(req, res);
     if (req.method !== "GET") return json(res, 405, { error: "No se puede." });
     return file(path === "/" ? "/lab/index.html" : path, res);
   };
