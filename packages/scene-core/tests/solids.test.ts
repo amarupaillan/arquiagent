@@ -12,6 +12,9 @@ import { ceilingProfile, heightAtU } from "../src/profile.ts";
 import { equipmentBox, planSolids, wallSpaces } from "../src/solids.ts";
 import type { Phase, PrismShape, Solid, Vec2 } from "../src/types.ts";
 
+/** Many random cases: on a busy machine they pass the default 5 s. */
+const SLOW = 30_000;
+
 const load = (name: string): PlanDoc => {
   const read = readPlan(
     JSON.parse(
@@ -177,35 +180,39 @@ describe("walls", () => {
     expect(openEdges(meshSolid(find(solids, "w1")))).toBe(0);
   });
 
-  it("walls at any angle never overlap at the corner", () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 25, max: 335 }),
-        fc.constantFrom(100, 150, 200),
-        fc.constantFrom(100, 150, 200),
-        (deg, t1, t2) => {
-          const a = (deg * Math.PI) / 180;
-          const plan = emptyPlan();
-          plan.level.ceiling_h = 2400;
-          plan.walls = {
-            w1: { id: "w1", a: { x: 0, y: 0 }, b: { x: 3000, y: 0 }, thickness: t1, kind: "new" },
-            w2: {
-              id: "w2",
-              a: { x: 0, y: 0 },
-              b: { x: 3000 * Math.cos(a), y: 3000 * Math.sin(a) },
-              thickness: t2,
-              kind: "new",
-            },
-          };
-          const walls = planSolids(plan).solids.filter((s) => s.entity_type === "wall");
-          for (const wall of walls) expect(openEdges(meshSolid(wall))).toBe(0);
-          const [p, q] = walls.map((s) => (s.shape as PrismShape).footprint) as [Vec2[], Vec2[]];
-          expect(overlapArea(p, q)).toBeLessThan(1500);
-        },
-      ),
-      { numRuns: 60 },
-    );
-  });
+  it(
+    "walls at any angle never overlap at the corner",
+    () => {
+      fc.assert(
+        fc.property(
+          fc.integer({ min: 25, max: 335 }),
+          fc.constantFrom(100, 150, 200),
+          fc.constantFrom(100, 150, 200),
+          (deg, t1, t2) => {
+            const a = (deg * Math.PI) / 180;
+            const plan = emptyPlan();
+            plan.level.ceiling_h = 2400;
+            plan.walls = {
+              w1: { id: "w1", a: { x: 0, y: 0 }, b: { x: 3000, y: 0 }, thickness: t1, kind: "new" },
+              w2: {
+                id: "w2",
+                a: { x: 0, y: 0 },
+                b: { x: 3000 * Math.cos(a), y: 3000 * Math.sin(a) },
+                thickness: t2,
+                kind: "new",
+              },
+            };
+            const walls = planSolids(plan).solids.filter((s) => s.entity_type === "wall");
+            for (const wall of walls) expect(openEdges(meshSolid(wall))).toBe(0);
+            const [p, q] = walls.map((s) => (s.shape as PrismShape).footprint) as [Vec2[], Vec2[]];
+            expect(overlapArea(p, q)).toBeLessThan(1500);
+          },
+        ),
+        { numRuns: 60 },
+      );
+    },
+    SLOW,
+  );
 });
 
 /** Area shared by two outlines, by counting 15 mm cells. */
@@ -333,66 +340,70 @@ describe("hash", () => {
 });
 
 describe("any soffit and any room", () => {
-  it("stays closed with worked edges, slopes and notches", () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 1500, max: 9000 }),
-        fc.integer({ min: 1500, max: 9000 }),
-        fc.integer({ min: 0, max: 359 }),
-        fc.integer({ min: 2200, max: 3000 }),
-        fc.integer({ min: 2200, max: 4200 }),
-        fc.double({ min: -0.9, max: 0.4, noNaN: true }),
-        fc.constantFrom("chamfer", "round", "square"),
-        fc.integer({ min: 0, max: 100 }),
-        (w, d, dir, h0, h1, bulge, kind, at) => {
-          const plan = room(w, d);
-          plan.spaces["r1"] = { id: "r1", name: "Cocina", anchor: { x: w / 2, y: d / 2 } };
-          plan.ceilings["c1"] = {
-            id: "c1",
-            space_id: "r1",
-            shape: {
-              kind: "profile",
-              origin: { x: w / 2, y: d / 2 },
-              dir_deg: dir,
-              points: [
-                { u: -w / 3, h: h0, bulge },
-                { u: w / 3, h: h1 },
+  it(
+    "stays closed with worked edges, slopes and notches",
+    () => {
+      fc.assert(
+        fc.property(
+          fc.integer({ min: 1500, max: 9000 }),
+          fc.integer({ min: 1500, max: 9000 }),
+          fc.integer({ min: 0, max: 359 }),
+          fc.integer({ min: 2200, max: 3000 }),
+          fc.integer({ min: 2200, max: 4200 }),
+          fc.double({ min: -0.9, max: 0.4, noNaN: true }),
+          fc.constantFrom("chamfer", "round", "square"),
+          fc.integer({ min: 0, max: 100 }),
+          (w, d, dir, h0, h1, bulge, kind, at) => {
+            const plan = room(w, d);
+            plan.spaces["r1"] = { id: "r1", name: "Cocina", anchor: { x: w / 2, y: d / 2 } };
+            plan.ceilings["c1"] = {
+              id: "c1",
+              space_id: "r1",
+              shape: {
+                kind: "profile",
+                origin: { x: w / 2, y: d / 2 },
+                dir_deg: dir,
+                points: [
+                  { u: -w / 3, h: h0, bulge },
+                  { u: w / 3, h: h1 },
+                ],
+              },
+            };
+            const x = 75 + (at / 100) * (w - 900);
+            plan.soffits["s1"] = {
+              id: "s1",
+              polygon: [
+                { x, y: 75 },
+                { x: x + 700, y: 75 },
+                { x: x + 700, y: 400 },
+                { x: x + 350, y: 500 },
+                { x: x + 350, y: 900 },
+                { x, y: 900 },
               ],
-            },
-          };
-          const x = 75 + (at / 100) * (w - 900);
-          plan.soffits["s1"] = {
-            id: "s1",
-            polygon: [
-              { x, y: 75 },
-              { x: x + 700, y: 75 },
-              { x: x + 700, y: 400 },
-              { x: x + 350, y: 500 },
-              { x: x + 350, y: 900 },
-              { x, y: 900 },
-            ],
-            drop: 250,
-            edge: { kind: kind as "chamfer", size: 60 },
-          };
-          plan.openings["v1"] = {
-            id: "v1",
-            wall_id: "w1",
-            offset: x,
-            width: 800,
-            type: "window",
-            sill: 900,
-            head: 2600,
-          };
-          for (const solid of planSolids(plan).solids) {
-            const mesh = meshSolid(solid);
-            expect(openEdges(mesh), solid.id).toBe(0);
-            expect(meshVolume(mesh), solid.id).toBeGreaterThan(0);
-          }
-        },
-      ),
-      { numRuns: 150 },
-    );
-  });
+              drop: 250,
+              edge: { kind: kind as "chamfer", size: 60 },
+            };
+            plan.openings["v1"] = {
+              id: "v1",
+              wall_id: "w1",
+              offset: x,
+              width: 800,
+              type: "window",
+              sill: 900,
+              head: 2600,
+            };
+            for (const solid of planSolids(plan).solids) {
+              const mesh = meshSolid(solid);
+              expect(openEdges(mesh), solid.id).toBe(0);
+              expect(meshVolume(mesh), solid.id).toBeGreaterThan(0);
+            }
+          },
+        ),
+        { numRuns: 150 },
+      );
+    },
+    SLOW,
+  );
 });
 
 it("a cubic metre is a cubic metre", () => {

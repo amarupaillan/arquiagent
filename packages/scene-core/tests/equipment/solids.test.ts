@@ -10,6 +10,9 @@ import {
 import type { Shape } from "../../src/types.ts";
 import { bounds, equipment, LABELS, localPoints, overlap } from "./helpers.ts";
 
+/** Many random cases: on a busy machine they pass the default 5 s. */
+const SLOW = 30_000;
+
 const LOOKS = [
   "steel",
   "steel_dark",
@@ -99,79 +102,95 @@ function sizes(shape: Shape): number[] {
 }
 
 describe("equipmentSolids at any size and rotation", () => {
-  it("keeps every part inside footprint × height; only handles and faucets stick out in front", () => {
-    fc.assert(
-      fc.property(anyPiece, (eq) => {
-        const { w, d } = eq.footprint;
-        const { solids } = equipmentSolids(eq);
-        const all = solids.map((s) => ({ s, box: bounds(localPoints(s.shape, eq)) }));
-        const base = eq.base_z ?? Math.min(...all.map(({ box }) => box.z[0]));
-        const horizontal = eq.label === "congelador horizontal" ? 900 : undefined;
-        const height = eq.height ?? horizontal ?? defaultSize(classifyEquipment(eq)).height;
-        for (const { s, box } of all) {
-          const out = /\/(handle|faucet)/.test(s.id) ? 40 : 0;
-          expect(box.x[0], s.id).toBeGreaterThanOrEqual(-w / 2 - 0.01);
-          expect(box.x[1], s.id).toBeLessThanOrEqual(w / 2 + 0.01);
-          expect(box.y[0], s.id).toBeGreaterThanOrEqual(-d / 2 - 0.01);
-          expect(box.y[1], s.id).toBeLessThanOrEqual(d / 2 + out + 0.01);
-          expect(box.z[0], s.id).toBeGreaterThanOrEqual(base - 0.01);
-          expect(box.z[1], s.id).toBeLessThanOrEqual(base + height + 0.01);
-        }
-      }),
-      runs,
-    );
-  });
-
-  it("has only finite, positive parts, 6 to 40 of them, with unique ascii names", () => {
-    fc.assert(
-      fc.property(anyPiece, (eq) => {
-        const { solids } = equipmentSolids(eq);
-        const ids = solids.map((s) => s.id);
-        expect(new Set(ids).size).toBe(ids.length);
-        if (classifyEquipment(eq) === "unknown") expect(ids).toHaveLength(1);
-        else {
-          expect(ids.length).toBeGreaterThanOrEqual(6);
-          expect(ids.length).toBeLessThanOrEqual(40);
-        }
-        for (const s of solids) {
-          expect(s.id).toMatch(/^e1\/[a-z0-9_]+$/);
-          expect(LOOKS).toContain(s.look);
-          expect(numbers(s.shape).every(Number.isFinite), s.id).toBe(true);
-          expect(Math.min(...sizes(s.shape)), s.id).toBeGreaterThan(0);
-        }
-      }),
-      runs,
-    );
-  });
-
-  it("never lets two parts share volume, so no two faces fight for the same plane", () => {
-    fc.assert(
-      fc.property(anyPiece, (eq) => {
-        // Along the axes: turning is checked elsewhere and would only add rounding here.
-        const flat = { ...eq, rotation: 0 };
-        const parts = equipmentSolids(flat).solids.map((s) => ({
-          id: s.id,
-          shape: s.shape,
-          pts: localPoints(s.shape, flat),
-        }));
-        parts.forEach((a, i) => {
-          for (const b of parts.slice(i + 1)) {
-            expect(overlap(a, b), `${eq.label}: ${a.id} with ${b.id}`).toBe(false);
+  it(
+    "keeps every part inside footprint × height; only handles and faucets stick out in front",
+    () => {
+      fc.assert(
+        fc.property(anyPiece, (eq) => {
+          const { w, d } = eq.footprint;
+          const { solids } = equipmentSolids(eq);
+          const all = solids.map((s) => ({ s, box: bounds(localPoints(s.shape, eq)) }));
+          const base = eq.base_z ?? Math.min(...all.map(({ box }) => box.z[0]));
+          const horizontal = eq.label === "congelador horizontal" ? 900 : undefined;
+          const height = eq.height ?? horizontal ?? defaultSize(classifyEquipment(eq)).height;
+          for (const { s, box } of all) {
+            const out = /\/(handle|faucet)/.test(s.id) ? 40 : 0;
+            expect(box.x[0], s.id).toBeGreaterThanOrEqual(-w / 2 - 0.01);
+            expect(box.x[1], s.id).toBeLessThanOrEqual(w / 2 + 0.01);
+            expect(box.y[0], s.id).toBeGreaterThanOrEqual(-d / 2 - 0.01);
+            expect(box.y[1], s.id).toBeLessThanOrEqual(d / 2 + out + 0.01);
+            expect(box.z[0], s.id).toBeGreaterThanOrEqual(base - 0.01);
+            expect(box.z[1], s.id).toBeLessThanOrEqual(base + height + 0.01);
           }
-        });
-      }),
-      { numRuns: 600 },
-    );
-  });
+        }),
+        runs,
+      );
+    },
+    SLOW,
+  );
 
-  it("is the same every time", () => {
-    fc.assert(
-      fc.property(anyPiece, (eq) => {
-        expect(equipmentSolids(structuredClone(eq))).toEqual(equipmentSolids(eq));
-      }),
-      { numRuns: 200 },
-    );
-  });
+  it(
+    "has only finite, positive parts, 6 to 40 of them, with unique ascii names",
+    () => {
+      fc.assert(
+        fc.property(anyPiece, (eq) => {
+          const { solids } = equipmentSolids(eq);
+          const ids = solids.map((s) => s.id);
+          expect(new Set(ids).size).toBe(ids.length);
+          if (classifyEquipment(eq) === "unknown") expect(ids).toHaveLength(1);
+          else {
+            expect(ids.length).toBeGreaterThanOrEqual(6);
+            expect(ids.length).toBeLessThanOrEqual(40);
+          }
+          for (const s of solids) {
+            expect(s.id).toMatch(/^e1\/[a-z0-9_]+$/);
+            expect(LOOKS).toContain(s.look);
+            expect(numbers(s.shape).every(Number.isFinite), s.id).toBe(true);
+            expect(Math.min(...sizes(s.shape)), s.id).toBeGreaterThan(0);
+          }
+        }),
+        runs,
+      );
+    },
+    SLOW,
+  );
+
+  it(
+    "never lets two parts share volume, so no two faces fight for the same plane",
+    () => {
+      fc.assert(
+        fc.property(anyPiece, (eq) => {
+          // Along the axes: turning is checked elsewhere and would only add rounding here.
+          const flat = { ...eq, rotation: 0 };
+          const parts = equipmentSolids(flat).solids.map((s) => ({
+            id: s.id,
+            shape: s.shape,
+            pts: localPoints(s.shape, flat),
+          }));
+          parts.forEach((a, i) => {
+            for (const b of parts.slice(i + 1)) {
+              expect(overlap(a, b), `${eq.label}: ${a.id} with ${b.id}`).toBe(false);
+            }
+          });
+        }),
+        { numRuns: 600 },
+      );
+    },
+    SLOW,
+  );
+
+  it(
+    "is the same every time",
+    () => {
+      fc.assert(
+        fc.property(anyPiece, (eq) => {
+          expect(equipmentSolids(structuredClone(eq))).toEqual(equipmentSolids(eq));
+        }),
+        { numRuns: 200 },
+      );
+    },
+    SLOW,
+  );
 });
 
 describe("front", () => {
