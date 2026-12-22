@@ -26,7 +26,7 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 - La clave `service_role` solo vive en el servidor (rutas de API, workers). **Nunca** con prefijo `NEXT_PUBLIC_`.
 - Revisiones inmutables también a nivel de base (disparador que impide `UPDATE` de revisiones aprobadas).
 - Después de cada migración: revisar los **advisors** de seguridad de Supabase (el agente lo hace con el MCP; deben quedar en cero).
-- **Dos proyectos:** `arquiagent-dev` (los agentes pueden escribir con el MCP) y, cuando haya datos reales, `arquiagent-prod` (los agentes solo lectura o sin acceso). Nunca planos reales en dev.
+- **Dos proyectos:** `arquiagent-dev` (el MCP va en solo lectura) y, cuando haya datos reales, `arquiagent-prod` (los agentes solo lectura o sin acceso). Nunca planos reales en dev.
 - Respaldos: el plan gratis no tiene restauración a un punto en el tiempo. Copia diaria con `pg_dump` desde GitHub Actions a un bucket privado aparte (se implementa con W16).
 
 ## 4. Archivos y Storage
@@ -71,7 +71,7 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 
 - Trabajan en worktrees separados y solo abren PR; **el merge lo hace el dueño**.
 - Corren con permisos amplios en el Mac: no dejar secretos de producción en el Mac ni en los worktrees. Solo `.env.local` de desarrollo.
-- El MCP de Supabase apunta solo al proyecto de dev (`--project-ref`).
+- El MCP de Supabase apunta solo al proyecto de dev (`--project-ref`) y va en solo lectura (`--read-only`, desde el 2026-12-22). Las migraciones se aplican con `supabase/paquete/` o con el CLI.
 - Antes de mergear un PR que toque auth, RLS, Storage, secretos o dependencias: revisión con `differential-review`.
 
 ## 10. Si algo sale mal

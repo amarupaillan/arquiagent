@@ -22,7 +22,7 @@ interface Answer {
 
 /**
  * Cliente de Supabase de mentira para la demostración: cubre solo las consultas de /planos,
- * /aprendido y los archivos, con las reglas de la base que cambian lo que la app hace. Cualquier otra
+ * /aprendido, la librería y los archivos, con las reglas de la base que cambian lo que la app hace. Cualquier otra
  * consulta falla con un mensaje claro. Los permisos de verdad se prueban en `supabase/tests`.
  */
 export function demoClient(): SupabaseClient<AppDatabase> {
@@ -77,8 +77,10 @@ interface Shape {
   sort: { column: string; ascending: boolean } | null;
   max: number;
   filters: Array<[string, unknown]>;
+  /** Columna con uno de varios valores. */
+  among: Array<[string, readonly unknown[]]>;
 }
-const blankShape = (): Shape => ({ sort: null, max: Infinity, filters: [] });
+const blankShape = (): Shape => ({ sort: null, max: Infinity, filters: [], among: [] });
 
 class DemoQuery implements PromiseLike<Answer> {
   private readonly store: DemoStore;
@@ -115,6 +117,10 @@ class DemoQuery implements PromiseLike<Answer> {
     const [table, inner] = column.split(".");
     if (table && inner) this.shapeOf(table).filters.push([inner, value]);
     else this.main.filters.push([column, value]);
+    return this;
+  }
+  in(column: string, values: readonly unknown[]): this {
+    this.main.among.push([column, values]);
     return this;
   }
   order(column: string, options: { ascending: boolean; referencedTable?: string }): this {
@@ -166,14 +172,13 @@ class DemoQuery implements PromiseLike<Answer> {
       }
       const matches = pick(rows, this.main);
       if (write.kind === "delete") {
-        if (this.table !== "learned_note") return refused("42501");
+        if (!canRemove(this.table, matches)) return refused("42501");
         tables[this.table] = rows.filter((row) => !matches.includes(row));
         return this.answer(matches);
       }
       if (matches.some((row) => !canDecide(this.table, row, write.values))) return refused("42501");
-      for (const row of matches) {
-        Object.assign(row, write.values, { decided_at: new Date().toISOString() });
-      }
+      const decided = this.table === "proposal" ? { decided_at: new Date().toISOString() } : {};
+      for (const row of matches) Object.assign(row, write.values, decided);
       return this.answer(matches);
     });
   }
@@ -222,8 +227,12 @@ const splitColumns = (columns: string): string[] =>
     .map((part) => part.trim())
     .filter((part) => part !== "");
 
-function pick(rows: readonly DemoRow[], { filters, sort, max }: Shape): DemoRow[] {
-  const found = rows.filter((row) => filters.every(([column, value]) => row[column] === value));
+function pick(rows: readonly DemoRow[], { filters, among, sort, max }: Shape): DemoRow[] {
+  const found = rows.filter(
+    (row) =>
+      filters.every(([column, value]) => row[column] === value) &&
+      among.every(([column, values]) => values.includes(row[column])),
+  );
   if (sort) {
     const { column, ascending } = sort;
     found.sort((a, b) => compare(a[column], b[column]) * (ascending ? 1 : -1));
@@ -251,9 +260,24 @@ function refusedInsert(
     const own = intent?.created_by === DEMO_USER.id && intent.revision_id === values.revision_id;
     return own ? null : "42501";
   }
+  const unique = ({ catalog_item: "source_key", source_allowlist: "domain" } as const)[
+    table as "catalog_item" | "source_allowlist"
+  ];
+  if (unique !== undefined && tables[table].some((row) => row[unique] === values[unique])) {
+    return "23505";
+  }
   return null;
 }
 
-/** Lo único que se cambia es una propuesta pendiente, y queda firmada por quien decide. */
+/** Se cambian las búsquedas, los sitios del catálogo, los productos sin confirmar y una propuesta pendiente, firmada. */
 const canDecide = (table: DemoTable, row: DemoRow, values: DemoRow): boolean =>
-  table === "proposal" && row.status === "pending" && values.decided_by === DEMO_USER.id;
+  table === "library_search" ||
+  (table === "source_allowlist" && row.purpose === "catalog") ||
+  (table === "catalog_item" && row.status === "draft") ||
+  (table === "proposal" && row.status === "pending" && values.decided_by === DEMO_USER.id);
+
+/** Se borra lo aprendido, los sitios del catálogo y los productos sin confirmar. En la base, lo que no se puede no aparece. */
+const canRemove = (table: DemoTable, rows: readonly DemoRow[]): boolean =>
+  table === "learned_note" ||
+  (table === "source_allowlist" && rows.every((row) => row.purpose === "catalog")) ||
+  (table === "catalog_item" && rows.every((row) => row.status === "draft"));

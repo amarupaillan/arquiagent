@@ -58,6 +58,7 @@ describe("buckets", () => {
     expect(names.rows.map((x) => x.id)).toEqual([
       "assets",
       "exports",
+      "levanta",
       "renders",
       "scenes",
       "snapshots",
