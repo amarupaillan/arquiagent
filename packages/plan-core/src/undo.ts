@@ -1,21 +1,13 @@
-import { canonicalJson, cloneDoc, type Doc } from "./doc.ts";
+import { canonicalJson, cloneDoc, type Doc, ENTITY_COLLECTIONS } from "./doc.ts";
 import { ok, type Result } from "./errors.ts";
 
-/** Colecciones de entidades que un token puede restaurar (el contador `seq` aparte). */
-export const ENTITY_COLLECTIONS = [
-  "walls",
-  "openings",
-  "soffits",
-  "equipment",
-  "dimensions",
-  "notes",
-  "underlays",
-] as const;
-export type EntityCollection = (typeof ENTITY_COLLECTIONS)[number];
+/** Registros que un token restaura clave por clave (`seq` y `level` aparte). */
+export const SNAPSHOT_RECORDS = [...ENTITY_COLLECTIONS, "facts"] as const;
+export type SnapshotRecord = (typeof SNAPSHOT_RECORDS)[number];
 
 /** Estado previo de una entidad afectada. `value` ausente = la entidad no existía antes. */
 export interface SnapshotEntry {
-  readonly collection: EntityCollection;
+  readonly collection: SnapshotRecord;
   readonly id: string;
   readonly value: unknown;
 }
@@ -25,13 +17,14 @@ interface UndoPayload {
   /** Huella canónica del documento posterior (incluido `seq`). Ata el token a ese estado. */
   readonly fingerprint: string;
   readonly entries: readonly SnapshotEntry[];
+  readonly levelBefore: Doc["level"];
   /** `undefined` si `seq` estaba ausente antes de aplicar. */
   readonly seqBefore: unknown;
   readonly seqChanged: boolean;
   /** Orden original de las claves de primer nivel del documento. */
   readonly topKeys: readonly string[];
   /** Orden original de las claves (ids) de cada colección de entidades. */
-  readonly keyOrder: Readonly<Record<EntityCollection, readonly string[]>>;
+  readonly keyOrder: Readonly<Record<SnapshotRecord, readonly string[]>>;
 }
 
 // Brand nominal de tipo: `declare const` no existe en runtime. Solo distingue el tipo en
@@ -90,7 +83,7 @@ export function restoreUndo(doc: Doc, token: UndoToken): Result<Doc> {
     };
   }
   const work = cloneDoc(doc);
-  const bag = work as unknown as Record<EntityCollection | "seq", unknown>;
+  const bag = work as unknown as Record<SnapshotRecord | "seq", unknown>;
   for (const entry of payload.entries) {
     const record = bag[entry.collection] as Record<string, unknown>;
     if (entry.value === undefined) {
@@ -99,6 +92,7 @@ export function restoreUndo(doc: Doc, token: UndoToken): Result<Doc> {
       record[entry.id] = structuredClone(entry.value);
     }
   }
+  work.level = structuredClone(payload.levelBefore);
   if (payload.seqChanged) {
     if (payload.seqBefore === undefined) {
       delete work.seq;
@@ -107,14 +101,15 @@ export function restoreUndo(doc: Doc, token: UndoToken): Result<Doc> {
     }
   }
   // Reconstruye el orden de claves original (JSON.stringify depende de él). Una
-  // entidad reinsertada no vuelve al final del objeto.
+  // entidad reinsertada no vuelve al final del objeto. Lo que el documento original no tenía
+  // (`seq`, o las colecciones de la versión 2 en un plano antiguo) se quita.
   return ok(reorder(work, payload.topKeys, payload.keyOrder));
 }
 
 function reorder(
   work: Doc,
   topKeys: readonly string[],
-  keyOrder: Readonly<Record<EntityCollection, readonly string[]>>,
+  keyOrder: Readonly<Record<SnapshotRecord, readonly string[]>>,
 ): Doc {
   const source = work as unknown as Record<string, unknown>;
   const out: Record<string, unknown> = {};
@@ -126,10 +121,6 @@ function reorder(
     } else {
       out[key] = value;
     }
-  }
-  // Claves de primer nivel que no estaban en el orden original (no debería ocurrir): al final.
-  for (const key of Object.keys(source)) {
-    if (!Object.hasOwn(out, key)) out[key] = source[key];
   }
   return out as unknown as Doc;
 }
@@ -148,6 +139,6 @@ function orderRecord(
   return out;
 }
 
-function isCollection(key: string): key is EntityCollection {
-  return (ENTITY_COLLECTIONS as readonly string[]).includes(key);
+function isCollection(key: string): key is SnapshotRecord {
+  return (SNAPSHOT_RECORDS as readonly string[]).includes(key);
 }

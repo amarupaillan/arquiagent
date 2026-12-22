@@ -1,33 +1,38 @@
-import {
-  Dimension,
-  Equipment,
-  Note,
-  Op,
-  Opening,
-  Soffit,
-  Underlay,
-  Wall,
-} from "@arquiagent/ops-schema";
+import { Op } from "@arquiagent/ops-schema";
+import { readPlan } from "@arquiagent/plan-contract";
 import { type Doc, emptyDoc } from "@arquiagent/plan-core";
 import { z } from "zod";
 
-const DocSchema = z.object({
-  walls: z.record(z.string(), Wall),
-  openings: z.record(z.string(), Opening),
-  soffits: z.record(z.string(), Soffit),
-  equipment: z.record(z.string(), Equipment),
-  dimensions: z.record(z.string(), Dimension),
-  notes: z.record(z.string(), Note),
-  underlays: z.record(z.string(), Underlay),
-  seq: z.record(z.string(), z.number().int().nonnegative()).optional(),
-});
+import { PlanError } from "./errors";
 
-/** Documento guardado en `revision.doc`. Uno que no cumple la forma se trata como plano vacío. */
+/**
+ * Documento guardado en `revision.doc`. Uno que no se entiende lanza un aviso: mostrarlo en blanco
+ * haría creer que el plano se perdió, y seguir trabajando encima lo borraría de verdad.
+ */
 export function readDoc(raw: unknown): Doc {
-  const parsed = DocSchema.safeParse(raw);
-  return parsed.success ? (parsed.data as Doc) : emptyDoc();
+  const read = readPlan(raw);
+  if (read.ok) return read.plan as Doc;
+  console.error(
+    JSON.stringify({ event: "plan_unreadable", reason: read.reason, detail: read.detail }),
+  );
+  throw read.reason === "newer"
+    ? new PlanError(
+        409,
+        "PLAN_NEWER",
+        "Su plano está guardado y no se perdió nada, pero lo hizo una versión más nueva de la app y esta no lo puede abrir. Avísele a Amaru.",
+      )
+    : new PlanError(
+        409,
+        "PLAN_UNREADABLE",
+        "Su plano está guardado y no se perdió nada, pero no lo pude abrir. Avísele a Amaru.",
+      );
 }
 
+/** Los códigos de un plano guardado que no se entiende. */
+export const isUnreadable = (error: unknown): error is PlanError =>
+  error instanceof PlanError && (error.code === "PLAN_NEWER" || error.code === "PLAN_UNREADABLE");
+
+/** `undefined`: todavía no hay ninguna versión guardada. */
 export const docOrEmpty = (raw: unknown): Doc => (raw === undefined ? emptyDoc() : readDoc(raw));
 
 /** Operaciones guardadas en `proposal.ops`. null: no se pueden usar. */

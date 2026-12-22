@@ -1,0 +1,144 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
+
+import { demoMode } from "./flag.ts";
+
+export type DemoRow = Record<string, unknown>;
+
+export const DEMO_USER = {
+  id: "de300000-0000-4000-8000-000000000001",
+  email: "prueba-arquitecto@arquiagent.invalid",
+} as const;
+export const DEMO_ORG = {
+  id: "de300000-0000-4000-8000-000000000002",
+  name: "Pruebas de la app",
+} as const;
+
+/** Columnas de cada tabla con su valor por defecto: solo las que usa la app simple. */
+const DEFAULTS = {
+  org: { name: "" },
+  membership: { org_id: null, user_id: null, role: "viewer", display_name: null },
+  project: { org_id: null, name: "", created_by: null, settings: {} },
+  revision: {
+    org_id: null,
+    project_id: null,
+    kind: "plan",
+    seq: 1,
+    parent_id: null,
+    based_on: {},
+    doc: {},
+    ops: [],
+    status: "draft",
+    created_by: null,
+  },
+  intent: {
+    org_id: null,
+    project_id: null,
+    revision_id: null,
+    surface: "plan",
+    transcript: null,
+    snapshot_path: null,
+    created_by: null,
+  },
+  proposal: {
+    org_id: null,
+    project_id: null,
+    revision_id: null,
+    intent_id: null,
+    source: "",
+    ops: [],
+    question: null,
+    reading: null,
+    details: {},
+    status: "pending",
+    resulting_revision_id: null,
+    model: null,
+    latency_ms: null,
+    decided_by: null,
+    decided_at: null,
+  },
+  learned_note: { org_id: null, text: "", created_by: null },
+} satisfies Record<string, DemoRow>;
+
+export type DemoTable = keyof typeof DEFAULTS;
+export type DemoTables = Record<DemoTable, DemoRow[]>;
+
+export const isDemoTable = (name: string): name is DemoTable => Object.hasOwn(DEFAULTS, name);
+
+export const isDemoColumn = (table: DemoTable, column: string): boolean =>
+  column === "id" || column === "created_at" || Object.hasOwn(DEFAULTS[table], column);
+
+/** Tablas en un archivo JSON y fotos en una carpeta. Se lee en cada consulta: sirve al reiniciar. */
+export interface DemoStore {
+  read(): DemoTables;
+  /** Lee, cambia y guarda de una vez. Es síncrono: en un proceso no se cruzan dos cambios. */
+  change<T>(edit: (tables: DemoTables) => T): T;
+  /** Ruta en disco de un archivo guardado. null: se sale de la carpeta. */
+  fileFor(bucket: string, path: string): string | null;
+}
+
+export function demoStore(): DemoStore {
+  if (!demoMode()) throw new Error("La demostración está apagada (falta ARQUIAGENT_DEMO=1).");
+  const root = resolve(process.env.ARQUIAGENT_DEMO_DIR || ".demo");
+  const file = join(root, "db.json");
+  const read = (): DemoTables => {
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return blankTables();
+      throw error;
+    }
+    return { ...blankTables(), ...(JSON.parse(text) as Partial<DemoTables>) };
+  };
+  return {
+    read,
+    change(edit) {
+      const tables = read();
+      const result = edit(tables);
+      mkdirSync(root, { recursive: true });
+      // Se escribe al lado y se cambia de nombre: si algo se corta, queda el archivo anterior.
+      const draft = `${file}.${process.pid}.tmp`;
+      writeFileSync(draft, JSON.stringify(tables, null, 1));
+      renameSync(draft, file);
+      return result;
+    },
+    fileFor(bucket, path) {
+      const folder = join(root, "storage", bucket);
+      const target = resolve(folder, path);
+      return target.startsWith(folder + sep) ? target : null;
+    },
+  };
+}
+
+export function writeDemoFile(path: string, bytes: Uint8Array): void {
+  mkdirSync(dirname(path), { recursive: true });
+  // `wx`: igual que `upsert: false`, no pisa un archivo que ya existe.
+  writeFileSync(path, bytes, { flag: "wx" });
+}
+
+function blankTables(): DemoTables {
+  return {
+    org: [demoRow("org", { ...DEMO_ORG }, [])],
+    membership: [
+      demoRow("membership", { org_id: DEMO_ORG.id, user_id: DEMO_USER.id, role: "architect" }, []),
+    ],
+    project: [],
+    revision: [],
+    intent: [],
+    proposal: [],
+    learned_note: [],
+  };
+}
+
+/** Fila completa, con id y hora. Las horas de una tabla nunca se repiten: el orden depende de ellas. */
+export function demoRow(table: DemoTable, values: DemoRow, siblings: readonly DemoRow[]): DemoRow {
+  const last = Math.max(0, ...siblings.map((row) => Date.parse(String(row.created_at))));
+  return structuredClone({
+    id: randomUUID(),
+    created_at: new Date(Math.max(Date.now(), last + 1)).toISOString(),
+    ...DEFAULTS[table],
+    ...values,
+  });
+}

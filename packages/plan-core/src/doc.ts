@@ -1,50 +1,47 @@
-import type {
-  Dimension,
-  Equipment,
-  Note,
-  Opening,
-  Soffit,
-  Underlay,
-  Wall,
-} from "@arquiagent/ops-schema";
+import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
+
+/** Prefijos cerrados de los ids automáticos. */
+export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n", "r", "c", "k"] as const;
+export type CounterPrefix = (typeof COUNTER_PREFIXES)[number];
 
 /**
- * Documento del plano: colecciones indexadas por id. Es la fuente de verdad
- * (D16). Todas las longitudes están en mm.
+ * Documento del plano (`PlanDoc` v2 de plan-contract): colecciones indexadas por id. Es la fuente
+ * de verdad (D16). Todas las longitudes están en mm.
  *
  * Invariante: `equipment[id].provisional === (catalog_id === undefined)`.
  * Las operaciones lo mantienen; un documento externo debe cumplirlo.
+ *
+ * `seq` (contadores de ids automáticos) es opcional: aparece con la primera asignación automática
+ * y se conserva tal cual. `invert` restaura su presencia y su valor exactos.
  */
-/** Prefijos cerrados de los ids automáticos. */
-export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n"] as const;
-export type CounterPrefix = (typeof COUNTER_PREFIXES)[number];
-export type Counters = Partial<Record<CounterPrefix, number>>;
+export type Doc = PlanDoc;
 
-export interface Doc {
-  walls: Record<string, Wall>;
-  openings: Record<string, Opening>;
-  soffits: Record<string, Soffit>;
-  equipment: Record<string, Equipment>;
-  dimensions: Record<string, Dimension>;
-  notes: Record<string, Note>;
-  underlays: Record<string, Underlay>;
-  /**
-   * Contadores de ids automáticos. Política: es opcional. Aparece con la primera
-   * asignación automática y se conserva tal cual. `invert` restaura su presencia
-   * y su valor exactos (un documento sin `seq` vuelve sin `seq`).
-   */
-  seq?: Counters;
+export const emptyDoc = (): Doc => emptyPlan();
+
+/** Colecciones por id que guarda el plano, en el orden del contrato. */
+export const ENTITY_COLLECTIONS = [
+  "walls",
+  "openings",
+  "spaces",
+  "ceilings",
+  "soffits",
+  "equipment",
+  "elements",
+  "dimensions",
+  "notes",
+  "underlays",
+] as const;
+export type EntityCollection = (typeof ENTITY_COLLECTIONS)[number];
+
+/**
+ * Agrega lo que le falta a un plano guardado antes de la versión 2. Solo colecciones vacías, igual
+ * que `readPlan`: no inventa nada. Un plano completo se devuelve tal cual, sin copiar.
+ */
+export function completeDoc(doc: Doc): Doc {
+  const empty = emptyPlan();
+  const missing = Object.keys(empty).some((key) => !Object.hasOwn(doc, key));
+  return missing ? { ...empty, ...doc } : doc;
 }
-
-export const emptyDoc = (): Doc => ({
-  walls: {},
-  openings: {},
-  soffits: {},
-  equipment: {},
-  dimensions: {},
-  notes: {},
-  underlays: {},
-});
 
 /** Copia profunda. `apply` trabaja sobre una copia: la entrada nunca cambia. Conserva la forma (con o sin `seq`). */
 export const cloneDoc = (doc: Doc): Doc => structuredClone(doc);
@@ -81,16 +78,22 @@ function canonicalize(value: unknown): unknown {
  */
 export const docsEqual = (a: Doc, b: Doc): boolean => canonicalEntities(a) === canonicalEntities(b);
 
-/** Las siete colecciones de entidades, sin el contador de ids. */
-export function entitiesOf(doc: Doc): Omit<Doc, "seq"> {
+/** Todo lo que dice el plano, sin la versión ni el contador de ids. */
+export function entitiesOf(doc: Doc): Omit<Doc, "seq" | "version"> {
+  const { level, facts, ...rest } = completeDoc(doc);
   return {
-    walls: doc.walls,
-    openings: doc.openings,
-    soffits: doc.soffits,
-    equipment: doc.equipment,
-    dimensions: doc.dimensions,
-    notes: doc.notes,
-    underlays: doc.underlays,
+    level,
+    walls: rest.walls,
+    openings: rest.openings,
+    spaces: rest.spaces,
+    ceilings: rest.ceilings,
+    soffits: rest.soffits,
+    equipment: rest.equipment,
+    elements: rest.elements,
+    dimensions: rest.dimensions,
+    notes: rest.notes,
+    underlays: rest.underlays,
+    facts,
   };
 }
 
