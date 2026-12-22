@@ -14,7 +14,7 @@ export default function Loading() {
         <div className="flex flex-1 flex-col items-center justify-end p-2">
           <div className="glass h-16 w-88 max-w-full rounded-xl" />
         </div>
-        <div className="glass m-2 space-y-3 rounded-xl p-3 max-lg:mt-0 max-lg:h-40 sm:max-lg:h-[clamp(14rem,46%,21rem)] lg:ml-0 lg:w-[19.5rem]">
+        <div className="glass m-2 space-y-3 rounded-xl p-3 max-lg:mt-0 max-lg:h-40 sm:max-lg:h-[clamp(14rem,46%,21rem)] lg:ml-0 lg:w-[20.5rem]">
           <div className={`${block} h-10`} />
           <div className={`${block} h-5 w-4/5`} />
           <div className={`${block} h-5 w-3/5`} />

@@ -12,6 +12,9 @@ describe("casilla de medidas en centímetros", () => {
     ["37,5", 600, 375],
     ["1200", 900, 1200],
     ["1,5", 45, 15],
+    ["5", 900, 50],
+    ["10", 2000, 100],
+    ["3", 3500, 30],
   ])("«%s» donde había %i mm son %i mm", (text, current, mm) => {
     expect(readField(text, current)).toBe(mm);
   });

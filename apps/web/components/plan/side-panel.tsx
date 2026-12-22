@@ -58,7 +58,7 @@ export function SidePanel({
     <section
       aria-label={NAMES[tab]}
       data-state={state}
-      className={`desk-panel glass relative z-10 m-2 mt-0 flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden rounded-xl lg:mt-2 lg:ml-0 lg:w-[19.5rem] ${
+      className={`desk-panel glass relative z-10 m-2 mt-0 flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden rounded-xl lg:mt-2 lg:ml-0 lg:w-[20.5rem] ${
         state === "closed"
           ? "lg:hidden"
           : state === "open"
@@ -124,7 +124,7 @@ export function SidePanel({
           type="button"
           onClick={() => onState("closed")}
           aria-label="Esconder el panel"
-          className="text-ink-soft hover:bg-ink/6 hover:text-ink flex w-9 min-h-12 shrink-0 items-center justify-center rounded-lg max-lg:hidden"
+          className="text-ink-soft hover:bg-ink/6 hover:text-ink flex w-12 min-h-12 shrink-0 items-center justify-center rounded-lg max-lg:hidden"
         >
           <CloseIcon />
         </button>

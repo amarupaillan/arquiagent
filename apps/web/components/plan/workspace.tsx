@@ -257,6 +257,13 @@ export function Workspace(props: WorkspaceProps) {
       traces: saves ? tracesOf(saves, now, changed) : [],
     };
   }, [pending, now, saves, shown.base, shown.doc]);
+  // Una pregunta de la IA o un plano sin dibujar se atienden en la conversación: se abre sola.
+  const wanted = openQuestion(plan.messages) !== null || !now || failure !== null;
+  const [called, setCalled] = useState(wanted);
+  if (wanted !== called) {
+    setCalled(wanted);
+    if (wanted) setTab("conversacion");
+  }
   const comparing = before && past !== null && looking === null;
   const canvas: CanvasPlan | null = looking !== null ? old : comparing ? past : now;
   const plain = looking !== null || comparing;
@@ -350,6 +357,10 @@ export function Workspace(props: WorkspaceProps) {
     },
   });
 
+  /** Lo elegido se ve en números al lado, salvo que la conversación espere algo de él. */
+  const showPiece = (): void => {
+    if (!wanted) setTab("propiedades");
+  };
   const pick = (id: string | null, at?: Point): void => {
     if (aiming && id !== null && id !== aiming.id) {
       if (aiming.at === "center") {
@@ -362,8 +373,7 @@ export function Workspace(props: WorkspaceProps) {
     if (aiming) return;
     if (id !== chosen) setTool(null);
     setPicked(id === null ? [] : [id]);
-    // Lo elegido se ve en números al lado. Soltarlo no cambia de pestaña.
-    if (id !== null) setTab("propiedades");
+    if (id !== null) showPiece();
     // La pregunta sigue a la vista, pero ya no se habla de esa pieza.
     if (id === null) setDoubt((now) => now && { ...now, ids: [] });
     // Un recinto es el piso: ahí también hay un "acá". Una pieza ya dice de qué se habla.
@@ -578,6 +588,7 @@ export function Workspace(props: WorkspaceProps) {
         quiet();
         setTool(null);
         setDim(null);
+        if (result.ids.length === 1) showPiece();
         return setPicked(result.ids);
       case "ask":
         quiet();
@@ -608,7 +619,10 @@ export function Workspace(props: WorkspaceProps) {
       run(option.command, heard ? `${heard} (${option.label})` : undefined, correction);
     } else {
       clearDoubt();
-      if (option.pick) setPicked([option.pick]);
+      if (option.pick) {
+        setPicked([option.pick]);
+        showPiece();
+      }
     }
   };
 
@@ -774,8 +788,6 @@ export function Workspace(props: WorkspaceProps) {
     pending ? "Propuesta" : now ? "Borrador" : null,
   ].filter((part): part is string => part !== null);
 
-  // Una pregunta de la IA o un plano sin dibujar se atienden en la conversación: se abre sola.
-  const wanted = openQuestion(plan.messages) !== null || !now || failure !== null;
   const drawHint = drawing && strokes === 0;
   const panelState: PanelState = panel === "auto" && wanted ? "open" : panel;
   const notice = problem ?? commands.problem;
@@ -922,7 +934,13 @@ export function Workspace(props: WorkspaceProps) {
         tool={tool}
         dim={dim}
         place={clear(place)}
-        strip={panelState === "closed" ? "always" : panelState === "auto" ? "phone" : "never"}
+        strip={
+          panelState === "closed" || tab !== "propiedades"
+            ? "always"
+            : panelState === "auto"
+              ? "phone"
+              : "never"
+        }
         magnet={mover.magnet}
         onMagnet={setMagnet}
         disabled={locked}
@@ -1142,6 +1160,8 @@ export function Workspace(props: WorkspaceProps) {
                 selected={chosen}
                 gaps={mover.gaps}
                 disabled={locked || looking !== null || comparing}
+                // En el render no se ve qué está elegido: ahí la lista solo se lee.
+                onlyList={space === "render"}
                 onCommand={run}
                 onTool={setTool}
                 onPick={(id) => (id === null ? letGo() : pick(id))}

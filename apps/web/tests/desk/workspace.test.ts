@@ -84,6 +84,31 @@ describe("la mesa de verdad, sin navegador", () => {
     expect(seen.chat!.about).toEqual([]);
   });
 
+  it("elegir una pieza abre sus propiedades, pero no tapa una pregunta de la IA", async () => {
+    server(quiet);
+    const desk = await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    expect(seen.panel!.tab).toBe("propiedades");
+    const asked = replied("q1", "pon un mesón");
+    asked.reply!.details.questions = [{ text: "¿Dónde?", options: ["Al fondo"] }];
+    asked.reply!.outcome = "info";
+    await desk.show(planOf(doc, { messages: [replied("a1", "croquis"), asked] }));
+    expect(seen.panel!.tab).toBe("conversacion");
+    await does(() => seen.canvas!.onPick(null, { x: 1, y: 1 }));
+    await does(() => seen.canvas!.onPick("v1"));
+    expect(seen.panel!.tab).toBe("conversacion");
+    expect(seen.cards!.strip).toBe("always");
+  });
+
+  it("encerrar una pieza con el lápiz también abre sus propiedades", async () => {
+    server(quiet);
+    await open();
+    await does(() => seen.ink!.onReading({ kind: "select", ids: ["v1"] }, []));
+    expect(seen.panel!.tab).toBe("propiedades");
+    await does(() => seen.panel!.onTab("historial"));
+    expect(seen.cards!.strip).toBe("always");
+  });
+
   it("una flecha se ve al tiro y va al servidor con lo que había en pantalla", async () => {
     const calls = server({
       ...quiet,

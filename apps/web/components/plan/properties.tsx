@@ -28,6 +28,8 @@ interface PropertiesProps {
   gaps: readonly Gap[];
   /** Se está guardando, no hay permiso o se mira otra versión. */
   disabled: boolean;
+  /** La lista de piezas se lee, pero no elige. */
+  onlyList: boolean;
   onCommand: (command: Command) => void;
   onTool: (tool: Tool) => void;
   onPick: (id: string | null) => void;
@@ -45,7 +47,7 @@ export function Properties(props: PropertiesProps) {
       <p className="text-ink-soft p-3.5">Cuando el plano esté dibujado, aquí van sus medidas.</p>
     );
   }
-  return <PlanSheet doc={doc} drawing={drawing} onPick={props.onPick} />;
+  return <PlanSheet doc={doc} drawing={drawing} onPick={props.onlyList ? null : props.onPick} />;
 }
 
 const STATES: PieceState[] = ["existing", "new", "demolish"];
@@ -360,7 +362,7 @@ function PlanSheet({
 }: {
   doc: Doc;
   drawing: Drawing;
-  onPick: (id: string) => void;
+  onPick: ((id: string) => void) | null;
 }) {
   const pieces = useMemo(() => piecesOf(doc, drawing), [doc, drawing]);
   const area = drawing.rooms.reduce((sum, room) => sum + room.area_m2, 0);
@@ -396,8 +398,9 @@ function PlanSheet({
                     <li key={piece.id}>
                       <button
                         type="button"
-                        onClick={() => onPick(piece.id)}
-                        className="hover:bg-ink/5 flex min-h-10 w-full items-center gap-2 rounded-lg px-1.5 text-left pointer-coarse:min-h-12"
+                        disabled={onPick === null}
+                        onClick={() => onPick?.(piece.id)}
+                        className="enabled:hover:bg-ink/5 flex min-h-10 w-full items-center gap-2 rounded-lg px-1.5 text-left pointer-coarse:min-h-12"
                       >
                         <span className="min-w-0 flex-1 truncate font-medium">{info.name}</span>
                         <span
