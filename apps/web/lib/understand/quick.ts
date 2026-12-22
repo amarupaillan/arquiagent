@@ -178,6 +178,8 @@ function byName(
       found = fewer;
       end = next + 1;
     }
+    // "La puerta derecha 50": derecha dice cuál es, no hacia dónde.
+    if (/^(?:derecha|izquierda)$/.test(words[end] ?? "")) return "unclear";
     // Con dos puertas, "la puerta" es la que tiene elegida.
     if (found.length > 1 && selected.length === 1) {
       found = found.filter((piece) => piece.id === selected[0]?.id);
