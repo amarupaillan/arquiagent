@@ -1,7 +1,12 @@
 import { type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
-import { labelBox, layoutLabels, layoutTexts, type PlacedLabel } from "../components/plan/label-layout";
+import {
+  labelBox,
+  layoutLabels,
+  layoutTexts,
+  type PlacedLabel,
+} from "../components/plan/label-layout";
 
 type Box = ReturnType<typeof labelBox>;
 

@@ -17,6 +17,7 @@ import { sketchAi, type SketchAiConfig } from "./ai";
 import { docOrEmpty, readDoc, readOps } from "./doc";
 import { PlanError } from "./errors";
 import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
+import { learnAccepted, learnUndone } from "./learning";
 import {
   changedIds,
   type IntentRow,
@@ -271,17 +272,26 @@ export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot):
   if (error || !updatedExactlyOne(data)) {
     console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: pending.id }));
   }
+  await learnAccepted(member.orgId, plan, pending, revisionId);
   return revisionId;
 }
 
 /** Deshace lo último: descarta la propuesta, o vuelve a la versión anterior creando otra. */
 async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
-  if (plan.pendingId !== null) return discard(db, member, plan.pendingId);
+  if (plan.pendingId !== null) {
+    await discard(db, member, plan.pendingId);
+    return learnUndone(member.orgId, pendingOf(plan) ?? undefined);
+  }
   const target = undoTarget(plan.revisions);
   if (target === null || !plan.current) {
     throw new PlanError(409, "NOTHING_TO_UNDO", "No hay nada más que deshacer.");
   }
   await copyVersion(db, member, plan, plan.current, target);
+  const undone = plan.current.id;
+  await learnUndone(
+    member.orgId,
+    plan.proposals.find((row) => row.resulting_revision_id === undone),
+  );
 }
 
 /** Descarta la propuesta pendiente. El plano guardado no cambia. */

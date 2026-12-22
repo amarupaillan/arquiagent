@@ -33,6 +33,8 @@ export interface NewCommand {
   /** Ids de lo que tenía elegido. */
   selected: readonly string[];
   source: Order["source"];
+  /** Anotación de la frase de la que salió, para cerrarla cuando la persona decida. */
+  correctionId?: string;
 }
 
 export type Proposed =
@@ -85,6 +87,9 @@ export function proposeCommand(
           selected: [...input.selected],
         })
       ).id;
+    const correctionId =
+      input.correctionId ??
+      (earlier && pending ? readDetails(pending.details).correction_id : undefined);
     const order: Order = { commands, view: input.view, source: input.source };
     const { data, error } = await db
       .from("proposal")
@@ -96,7 +101,10 @@ export function proposeCommand(
         source: SKETCH_SOURCE,
         ops: ran.ops as unknown as Json,
         reading: ran.said,
-        details: { order } as unknown as Json,
+        details: {
+          order,
+          ...(correctionId ? { correction_id: correctionId } : {}),
+        } as unknown as Json,
         model: "reglas",
         latency_ms: Date.now() - started,
       })

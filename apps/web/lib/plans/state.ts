@@ -66,6 +66,8 @@ export const DetailsSchema = z.object({
   warnings: z.array(z.string()).catch([]),
   lessons: z.array(z.string()).catch([]),
   order: OrderSchema.optional().catch(undefined),
+  /** Anotación de la frase que la originó (ver `learning.ts`). */
+  correction_id: z.uuid().optional().catch(undefined),
 });
 export type ReplyDetails = z.infer<typeof DetailsSchema>;
 
