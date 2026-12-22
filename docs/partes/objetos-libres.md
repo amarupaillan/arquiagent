@@ -1,6 +1,6 @@
 # Objetos: agarrar, citar y pedir
 
-Rama `objetos-libres`, desde `maqueta-y-render`. Pedido del dueño del 2026-12-22. Estado: plan, sin código todavía.
+Rama `objetos-libres`, desde `maqueta-y-render`. Pedido del dueño del 2026-12-22. Estado: construida, en revisión. Falta probarla en un iPad real.
 
 ## Qué se pidió
 
@@ -38,15 +38,22 @@ Rama `objetos-libres`, desde `maqueta-y-render`. Pedido del dueño del 2026-12-2
 
 ## Modelo por pedido
 
-| Pedido | Quién lo atiende hoy | Propuesta |
+| Pedido | Quién lo atiende | Costo por frase |
 |---|---|---|
-| Arrastrar, flechas, medidas | código | igual, sin IA |
-| "Córrelo 20 a la derecha", "bórralo" | reglas | igual, sin IA |
-| Descripción corta de un objeto | Haiku 5.5 | igual |
-| Lo que Haiku no logra, sobre una pieza | lector grande (Opus 5.5) | Sonnet 5.6 antes del grande |
-| Foto o plano completo | Opus 5.5 | igual |
+| Arrastrar, flechas, medidas | código | 0 |
+| "Córrelo 20 a la derecha", "bórralo", "pon una freidora de 60 al lado" | reglas | 0 |
+| Descripción de un objeto que las reglas no entienden | Haiku 5.5, esfuerzo bajo | USD 0,002 |
+| Lo que Haiku no logra, foto o plano completo | lector grande, como hoy | según el plano |
 
-El cambio a Sonnet se decide midiendo con `apps/web/evals/ordenes.ts` y frases nuevas de esta parte: aciertos, costo y demora. Si no gana, no entra.
+Medido el 2026-12-22 con `apps/web/evals/ordenes.ts --set objetos`, 30 frases sintéticas para agregar, cambiar y quitar:
+
+| Modelo (esfuerzo bajo) | Correctas | Equivocadas | USD por frase | Mediana |
+|---|---|---|---|---|
+| Haiku 5.5 | 29 | 0 | 0,0019 | 4 s |
+| Sonnet 5.6 | 29 | 0 | 0,028 | 3,7 s |
+| Opus 5.6 | 29 | 0 | 0,055 | 3,4 s |
+
+Los tres dejan la misma frase sin hacer: pide un congelador y un estante contra un muro donde no caben los dos. Sonnet acierta lo mismo y cuesta 15 veces más, así que no entra como paso intermedio. Son frases inventadas: con frases reales del arquitecto hay que medir de nuevo.
 
 ## Criterios
 
