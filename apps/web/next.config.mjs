@@ -8,6 +8,8 @@ const nextConfig = {
     "@arquiagent/ops-schema",
     "@arquiagent/plan-contract",
     "@arquiagent/plan-core",
+    "@arquiagent/scene-core",
+    "@arquiagent/scene-view",
   ],
 };
 
