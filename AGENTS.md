@@ -27,7 +27,6 @@ arquiagent/
 │   ├── ops-schema/         # esquema de operaciones CAD/3D (Zod + JSON Schema), compartido TS/Python
 │   ├── plan-contract/      # contrato compartido 2D/3D: plano v2, órdenes, vista y correcciones
 │   ├── plan-core/          # modelo semántico del plano: apply, invert, validate, render SVG (fuente de verdad)
-│   ├── plan-contract/      # contrato del plano v2 que comparten el 2D y el 3D
 │   ├── scene-core/         # plano → sólidos → maqueta: geometría, terminaciones, equipos y exportación con Sculta
 │   ├── scene-view/         # visor 3D para el navegador y su laboratorio local
 │   ├── scene-render/       # foto fija en el procesador, sin instalar nada
