@@ -1,6 +1,7 @@
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import {
   drawPattern,
+  heightAt,
   insidePolygon,
   type Material,
   meshSolid,
@@ -192,12 +193,22 @@ function ceilingPanels(
   const obstacles = solids
     .filter((s) => ["equipment", "element", "soffit"].includes(s.entity_type))
     .map(boxOf);
+  const ceilings = solids.filter((s) => s.entity_type === "ceiling");
   const here = (s: SpaceInfo): number => (insidePolygon(eye, s.inside) ? 0 : 1);
   return [...spaces]
     .sort((p, q) => here(p) - here(q))
     .flatMap((space) => {
-      const z = space.floor_z + space.height - 15;
-      const free = (p: Vec2, half: number): boolean =>
+      const hung = (p: Vec2, half: number): number | undefined => {
+        const heights = [
+          p,
+          ...[-half, half].flatMap((x) => [-half, half].map((y) => ({ x: p.x + x, y: p.y + y }))),
+        ].map((q) => seenFrom(ceilings, q) ?? space.floor_z + space.height);
+        const [low, high] = [Math.min(...heights), Math.max(...heights)];
+        // Not across the step between two ceilings.
+        return high - low > half ? undefined : low - 15;
+      };
+      const free = (p: Vec2, half: number, z = hung(p, half)): boolean =>
+        z !== undefined &&
         insidePolygon(p, space.inside) &&
         space.inside.every((from, i) => {
           const to = space.inside[(i + 1) % space.inside.length] as Vec2;
@@ -218,13 +229,23 @@ function ceilingPanels(
       const { size, at } = spots.find((s) => s.at.length > 0) ?? { size: 0, at: [] };
       const side = size / 1000;
       return at.map((p): AreaLight => ({
-        center: metres({ ...p, z }),
+        center: metres({ ...p, z: hung(p, size / 2) as number }),
         u: [side, 0, 0],
         v: [0, 0, side],
         radiance: WARM,
       }));
     })
     .slice(0, MOST_PANELS);
+}
+
+/** Underside of the ceiling that is seen from under a point: the lowest one there. */
+function seenFrom(ceilings: readonly Solid[], p: Vec2): number | undefined {
+  const heights = ceilings.flatMap(({ shape }) =>
+    shape.kind === "prism" && insidePolygon(p, shape.footprint)
+      ? [shape.bottom === undefined ? shape.z0 : heightAt(shape.bottom, p)]
+      : [],
+  );
+  return heights.length === 0 ? undefined : Math.min(...heights);
 }
 
 /** Points about `APART` from each other, centred in the outline. */

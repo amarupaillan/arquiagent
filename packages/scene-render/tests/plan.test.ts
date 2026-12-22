@@ -1,5 +1,5 @@
 import { type PlanDoc, readPlan } from "@arquiagent/plan-contract";
-import { emptyScene, planSolids, spacesOf } from "@arquiagent/scene-core";
+import { emptyScene, heightAt, insidePolygon, planSolids, spacesOf } from "@arquiagent/scene-core";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderStill } from "../src/index.ts";
@@ -37,12 +37,14 @@ describe.each(["cocina-en-l", "cocina-simple", "comedor-boveda"])("photo of %s",
     for (const { center, u, v } of photo.lights) {
       expect(u[2] * v[0] - u[0] * v[2]).toBeLessThan(0);
       const at = { x: center[0] * 1000, y: center[2] * 1000 };
-      const space = spacesOf(plan).find((s) => {
-        const xs = s.inside.map((p) => p.x);
-        const ys = s.inside.map((p) => p.y);
-        return at.x > Math.min(...xs) && at.x < Math.max(...xs) && at.y > Math.min(...ys) && at.y < Math.max(...ys); // prettier-ignore
-      })!;
-      expect(center[1] * 1000).toBeLessThan(space.floor_z + space.height);
+      expect(spacesOf(plan).some((s) => insidePolygon(at, s.inside))).toBe(true);
+      const over = planSolids(plan).solids.flatMap(({ entity_type, shape }) =>
+        entity_type === "ceiling" && shape.kind === "prism" && insidePolygon(at, shape.footprint)
+          ? [shape.bottom ? heightAt(shape.bottom, at) : shape.z0]
+          : [],
+      );
+      expect(center[1] * 1000).toBeLessThan(Math.min(...over));
+      expect(center[1] * 1000).toBeGreaterThan(Math.min(...over) - 400);
     }
   });
 
@@ -73,4 +75,33 @@ it("shows the finishes that were chosen", () => {
   const glass = (p: typeof before): number =>
     [...p.triangles.material].filter((m) => (p.materials[m]!.opacity ?? 1) < 1).length;
   expect(glass(after)).toBeGreaterThan(glass(before));
+});
+
+describe("panels hang from the ceiling that is seen", () => {
+  const zoned = (h: number, x1: number): PlanDoc => {
+    const plan = load("cocina-simple");
+    const { inside } = spacesOf(plan)[0]!;
+    const [xs, ys] = [inside.map((p) => p.x), inside.map((p) => p.y)];
+    const [x0, y0, y1] = [Math.min(...xs) - 60, Math.min(...ys) - 60, Math.max(...ys) + 60];
+    const to = x0 + (Math.max(...xs) + 60 - x0) * x1;
+    const polygon = [{ x: x0, y: y0 }, { x: to, y: y0 }, { x: to, y: y1 }, { x: x0, y: y1 }]; // prettier-ignore
+    return {
+      ...plan,
+      ceilings: { ...plan.ceilings, z9: { id: "z9", polygon, shape: { kind: "flat", h } } },
+    };
+  };
+  const heights = (plan: PlanDoc): number[] => {
+    const { lights } = planPhoto(plan, emptyScene("x"), { camera: middle(plan), textureSize: 16 });
+    return [...new Set(lights.map((l) => Math.round(l.center[1] * 1000)))].sort();
+  };
+
+  it("under a lowered one and under a raised one", () => {
+    expect(heights(zoned(2200, 1))).toEqual([2185]);
+    expect(heights(zoned(3400, 1))).toEqual([3385]);
+  });
+
+  it("each side of a step at its own height", () => {
+    const { height } = spacesOf(load("cocina-simple"))[0]!;
+    expect(heights(zoned(3400, 0.5))).toEqual([height - 15, 3385]);
+  });
 });

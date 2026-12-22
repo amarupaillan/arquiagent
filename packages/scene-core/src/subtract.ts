@@ -13,8 +13,8 @@ export function subtract(whole: readonly Vec2[], holes: readonly (readonly Vec2[
   return merge(pieces);
 }
 
-/** Smaller than this is a leftover of the cut (mm²). */
-const SCRAP = 1;
+/** Smaller than this is a leftover of the cut (mm²). A bigger one lost would leave its side open. */
+const SCRAP = 0.01;
 /** Points closer than this are the same (mm). */
 const SAME = 0.02;
 
@@ -136,8 +136,11 @@ function walk(sides: readonly [number, number][], points: readonly Vec2[]): Vec2
         ways.splice(ways.indexOf(next), 1);
         loop.push(from);
         [before, from] = [from, next];
+        // Back at a point of this same path: what closed there is a loop of its own.
+        const again = loop.indexOf(from);
+        if (again > 0) loops.push(loop.splice(again).map((i) => points[i] as Vec2));
       } while (from !== start);
-      loops.push(loop.map((i) => points[i] as Vec2));
+      if (loop.length > 0) loops.push(loop.map((i) => points[i] as Vec2));
     }
   }
   return loops;

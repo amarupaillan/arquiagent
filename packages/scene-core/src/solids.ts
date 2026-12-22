@@ -161,7 +161,7 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
     ...floorSolids(plan, rooms, walls, warnings),
     ...walling,
     ...rooms.flatMap((r) => roomCover(r, zones, walling)),
-    ...zones.map((z) => coverSolid(z)),
+    ...zones.map((z) => coverSolid(z, stepOver(z, zones, rooms))),
     ...byId(plan.soffits)
       .filter((s) => inPhase(s.state ?? "new", phase))
       .flatMap((s) => soffitSolid(s, walls, ceilings, warnings)),
@@ -388,10 +388,42 @@ class Ceilings {
   }
 
   over(p: Vec2): { profile: HeightProfile; assumed: boolean } {
-    const cover =
-      this.zones.find((z) => insidePolygon(p, z.polygon)) ??
-      this.rooms.find((r) => insidePolygon(p, r.room.polygon))?.cover;
-    return cover ?? this.general();
+    return this.seenAt(p) ?? this.general();
+  }
+
+  /** The ceiling seen from under it: the lowest zone there, or else the one of the room. */
+  seenAt(p: Vec2): Cover | undefined {
+    const [first, ...rest] = this.zones.filter((z) => insidePolygon(p, z.polygon));
+    if (first === undefined) return this.rooms.find((r) => insidePolygon(p, r.room.polygon))?.cover;
+    return rest.reduce(
+      (low, z) => (heightAt(z.profile, p) < heightAt(low.profile, p) ? z : low),
+      first,
+    );
+  }
+
+  /**
+   * Lowest and highest ceiling seen from each side of a part of a wall. A side without a room says
+   * nothing: `open` tells that there is one.
+   */
+  beside(wall: Wall, s0: number, s1: number): { min: number; max: number; open: boolean } {
+    const dir = alongWall(wall);
+    const reach = wall.thickness / 2 + 20;
+    const steps = Math.max(2, Math.ceil((s1 - s0) / 100));
+    const seen = [reach, -reach].map((k) =>
+      Array.from({ length: steps + 1 }, (_, i) => {
+        const s = s0 + 5 + ((s1 - s0 - 10) * i) / steps;
+        const p = { x: wall.a.x + dir.x * s - dir.y * k, y: wall.a.y + dir.y * s + dir.x * k };
+        const indoors = this.rooms.some((r) => insidePolygon(p, r.room.polygon));
+        const cover = indoors ? this.seenAt(p) : undefined;
+        return cover === undefined ? [] : [heightAt(cover.profile, p)];
+      }).flat(),
+    );
+    const heights = seen.flat();
+    return {
+      min: Math.min(...heights),
+      max: Math.max(...heights),
+      open: seen.some((side) => side.length === 0),
+    };
   }
 
   /** What a wall reaches up to: the highest ceiling of the spaces it bounds. */
@@ -438,6 +470,33 @@ function touches(wall: Wall, polygon: readonly Vec2[]): boolean {
       ),
     ),
   );
+}
+
+/**
+ * How high a zone has to be filled to meet what is beside it: a higher zone, or the ceiling of the
+ * room when the zone starts under it. Without this the step between them is a hole to the sky.
+ */
+function stepOver(zone: Cover, zones: readonly Cover[], rooms: readonly RoomInfo[]): number {
+  const low = heightRange(zone.profile, zone.polygon).min;
+  const higher = zones
+    .filter((z) => z !== zone && near(z.polygon, zone.polygon))
+    .map((z) => heightRange(z.profile, z.polygon).max);
+  const around = rooms
+    .filter((r) => opens(zone, r.cover) && near(r.cover.polygon, zone.polygon))
+    .map((r) => heightRange(r.cover.profile, r.cover.polygon).max);
+  return Math.max(-Infinity, ...[...higher, ...around].filter((h) => h > low));
+}
+
+/** Whether two outlines overlap or touch, but for a crack. */
+function near(p: readonly Vec2[], q: readonly Vec2[]): boolean {
+  const reaches = (one: readonly Vec2[], other: readonly Vec2[]): boolean =>
+    one.some(
+      (v) =>
+        insidePolygon(v, other) ||
+        other.some((a, i) => segmentDistance(v, a, other[(i + 1) % other.length] as Vec2) < 20),
+    );
+  const crossed = (): boolean => polygonArea(p) - total(subtract(p, [[...q]])) > 100;
+  return reaches(p, q) || reaches(q, p) || crossed();
 }
 
 /** The ceiling of a room, open where a higher zone is and thick enough to close its sides. */
@@ -578,10 +637,20 @@ function wallSolids(
         ? ceilings.overWall(wall, outline.footprint)
         : { profile: flatProfile(z0 + wall.height), assumed: false };
     const range = heightRange(cover.profile, outline.footprint);
+    if (wall.height !== undefined) {
+      const { max, open } = ceilings.beside(wall, 0, distance(wall.a, wall.b));
+      if (open && max > range.max + 100) {
+        warnings.push({
+          code: "WALL_SHORT",
+          entity_ids: [wall.id],
+          message: `El muro ${wall.id} llega a ${metres(range.max)} y el cielo está a ${metres(max)}: queda abierto arriba.`,
+        });
+      }
+    }
     const own = openings
       .filter((o) => o.wall_id === wall.id && inPhase(o.state ?? wall.kind, phase))
       .flatMap((o) => {
-        const cut = cutOf(o, wall, outline, cover.profile, z0, warnings);
+        const cut = cutOf(o, wall, outline, cover.profile, ceilings, z0, warnings);
         return cut === undefined ? [] : [{ opening: o, cut }];
       });
     const solid = makeSolid({
@@ -657,6 +726,7 @@ function cutOf(
   wall: Wall,
   outline: WallOutline,
   top: HeightProfile,
+  ceilings: Ceilings,
   floor: number,
   warnings: SolidWarning[],
 ): Cut | undefined {
@@ -666,7 +736,14 @@ function cutOf(
   const s0 = Math.max(o.offset, outline.from + JAMB);
   const s1 = Math.min(o.offset + o.width, outline.to - JAMB);
   const at = (s: number): Vec2 => ({ x: wall.a.x + dir.x * s, y: wall.a.y + dir.y * s });
-  const lowest = s1 > s0 ? heightRange(top, corners(at(s0), at(s1), wall.thickness)).min : 0;
+  // The wall goes up to the highest ceiling it touches; the opening, to the one that is there.
+  const lowest =
+    s1 > s0
+      ? Math.min(
+          heightRange(top, corners(at(s0), at(s1), wall.thickness)).min,
+          ceilings.beside(wall, s0, s1).min,
+        )
+      : 0;
   const z0 = heights.sill <= 1 ? floor : sill;
   const z1 = Math.min(head, lowest - LINTEL);
   if (s1 - s0 < 100 || z1 - z0 < 100) {
@@ -806,8 +883,7 @@ function soffitSolid(
     warnings.push(skipped(KIND.soffit, soffit.id, "no se sabe cuánto baja"));
     return [];
   }
-  const cover = ceilings.over(pointInside(footprint));
-  const range = heightRange(cover.profile, footprint);
+  const { cover, range } = hungFrom(footprint, ceilings);
   const z0 = range.min - soffit.drop;
   if (z0 < 1000) {
     warnings.push({
@@ -841,13 +917,49 @@ function soffitSolid(
         edge_faces: footprint.map((): FaceName => "side"),
         z0,
         z1: range.max,
-        ...(range.max - range.min < 0.5 ? {} : { top: cover.profile }),
+        ...(isFlat(cover.profile) || range.max - range.min < 0.5 ? {} : { top: cover.profile }),
         ...(worked && edge.kind !== "square"
           ? { bevel: { edges: free, size, kind: edge.kind } }
           : {}),
       },
     }),
   ];
+}
+
+/**
+ * The ceiling a soffit hangs from. Across a step it covers it: it hangs from the lower side and goes
+ * up to the higher one.
+ */
+function hungFrom(
+  footprint: readonly Vec2[],
+  ceilings: Ceilings,
+): { cover: { profile: HeightProfile; assumed: boolean }; range: { min: number; max: number } } {
+  const cover = ceilings.over(pointInside(footprint));
+  const [xs, ys] = [footprint.map((p) => p.x), footprint.map((p) => p.y)];
+  const side = (values: readonly number[]): number[] => {
+    const [from, to] = [Math.min(...values), Math.max(...values)];
+    return Array.from({ length: 20 }, (_, i) => from + ((to - from) * (i + 0.5)) / 20);
+  };
+  const seen = side(xs)
+    .flatMap((x) => side(ys).map((y) => ({ x, y })))
+    .filter((p) => insidePolygon(p, footprint))
+    .flatMap((p) => ceilings.seenAt(p) ?? []);
+  // A few centimetres over the edge are how it was drawn, not a step.
+  const parts = [...new Set(seen)].filter(
+    (c) => seen.filter((o) => o === c).length > seen.length * 0.05,
+  );
+  const ranges = parts.map((c) => heightRange(c.profile, footprint));
+  const range = {
+    min: Math.min(...ranges.map((r) => r.min)),
+    max: Math.max(...ranges.map((r) => r.max)),
+  };
+  if (parts.length < 2 || range.max - range.min < 1) {
+    return { cover, range: heightRange(cover.profile, footprint) };
+  }
+  return {
+    cover: { profile: flatProfile(range.max), assumed: parts.some((c) => c.assumed) },
+    range,
+  };
 }
 
 /** A point well inside, also when the middle of the outline falls out of it (an L). */
@@ -1168,7 +1280,8 @@ export interface Stretch {
  */
 export function wallStretches(plan: PlanDoc, phase: Phase = "design"): Map<string, Stretch[]> {
   const out = new Map<string, Stretch[]>();
-  for (const { room, id } of roomsOf(plan, phase, [])) {
+  const rooms = roomsOf(plan, phase, []);
+  for (const { room, id } of rooms) {
     room.polygon.forEach((from, i) => {
       const to = room.polygon[(i + 1) % room.polygon.length] as Vec2;
       const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
@@ -1186,13 +1299,49 @@ export function wallStretches(plan: PlanDoc, phase: Phase = "design"): Map<strin
       ];
       const stretches = out.get(key) ?? [];
       stretches.push({ space: id, s0: Math.min(p, q), s1: Math.max(p, q) });
-      out.set(
-        key,
-        stretches.sort((a, b) => a.s0 - b.s0),
-      );
+      out.set(key, stretches);
     });
   }
+  // A partition that ends in the middle of a room is not part of its outline, but it is in it.
+  for (const wall of singles(byId(plan.walls).filter((w) => inPhase(w.kind, phase)))) {
+    for (const face of ["left", "right"] as const) {
+      const key = `${wall.id}:${face}`;
+      const known = out.get(key) ?? [];
+      out.set(key, [...known, ...insideOf(wall, face, known, rooms)]);
+      out.get(key)?.sort((a, b) => a.s0 - b.s0);
+      if (out.get(key)?.length === 0) out.delete(key);
+    }
+  }
   return out;
+}
+
+/** Parts of a face that are inside a room and that its outline does not count. */
+function insideOf(
+  wall: Wall,
+  face: "left" | "right",
+  known: readonly Stretch[],
+  rooms: readonly RoomInfo[],
+): Stretch[] {
+  const length = distance(wall.a, wall.b);
+  if (length <= SHORTEST) return [];
+  const dir = alongWall(wall);
+  const k = (wall.thickness / 2 + 5) * (face === "left" ? 1 : -1);
+  const count = Math.max(1, Math.ceil(length / 50));
+  const step = length / count;
+  const out: Stretch[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const s = (i + 0.5) * step;
+    if (known.some((t) => s > t.s0 - 1 && s < t.s1 + 1)) continue;
+    const p = { x: wall.a.x + dir.x * s - dir.y * k, y: wall.a.y + dir.y * s + dir.x * k };
+    const space = rooms.find((r) => insidePolygon(p, r.room.polygon))?.id;
+    if (space === undefined) continue;
+    const last = out.at(-1);
+    if (last?.space === space && Math.abs(last.s1 - i * step) < 1) {
+      out[out.length - 1] = { ...last, s1: s + step / 2 };
+    } else out.push({ space, s0: i * step, s1: s + step / 2 });
+  }
+  // Less than the thickness of a wall is the corner with the next one.
+  return out.filter((t) => t.s1 - t.s0 > 150);
 }
 
 /**
