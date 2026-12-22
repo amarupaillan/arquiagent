@@ -4,6 +4,7 @@ import type { View } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
+import { cardSpot, type ScreenRect } from "./card-spot";
 import type { Point } from "./geometry";
 import type { Placing } from "./plan-canvas";
 
@@ -23,16 +24,16 @@ export interface ScenePlace {
   /** El plano como quedaría, si hay una propuesta por aceptar. */
   proposal: Doc | null;
   selected: string | null;
-  onPick: (id: string | null) => void;
+  /** `seen`: dónde se ve la pieza dentro de la maqueta, en píxeles. Sin él, manda el dedo. */
+  onPick: PickInScene;
   handle: RefObject<SceneHandle | null>;
 }
 
-/** Medio dedo, en píxeles: lo que la tarjeta no debe tapar. */
-const FINGER_PX = 28;
+export type PickInScene = (id: string | null, seen?: ScreenRect | null) => void;
 
 /**
- * El lugar de la maqueta. En 3D una pieza no tiene un rectángulo fijo en la pantalla, así que la
- * tarjeta aparece junto a donde se tocó.
+ * El lugar de la maqueta. La tarjeta aparece junto a la pieza donde estaba al tocarla, y ahí se queda
+ * aunque se gire la vista: los botones no se escapan del dedo.
  */
 export function ScenePane({
   onPick,
@@ -40,15 +41,16 @@ export function ScenePane({
   floating,
 }: {
   onPick: (id: string | null) => void;
-  children: (onPick: (id: string | null) => void) => ReactNode;
+  children: (onPick: PickInScene) => ReactNode;
   floating: (place: Placing) => ReactNode;
 }) {
   const pane = useRef<HTMLDivElement>(null);
   /** `finger`: el último toque, aunque haya sido para girar. `touched`: el que eligió una pieza. */
-  const [spots, setSpots] = useState<{ finger: Point | null; touched: Point | null }>({
-    finger: null,
-    touched: null,
-  });
+  const [spots, setSpots] = useState<{
+    finger: Point | null;
+    touched: Point | null;
+    seen: ScreenRect | null;
+  }>({ finger: null, touched: null, seen: null });
   const [frame, setFrame] = useState({ width: 0, height: 0 });
 
   useLayoutEffect(() => {
@@ -61,7 +63,6 @@ export function ScenePane({
     return () => observer.disconnect();
   }, []);
 
-  const at = spots.touched ?? { x: frame.width / 2, y: frame.height / 2 };
   return (
     <div ref={pane} className="absolute inset-0 overflow-hidden">
       <div
@@ -72,21 +73,13 @@ export function ScenePane({
           setSpots((now) => ({ ...now, finger }));
         }}
       >
-        {children((id) => {
-          setSpots((now) => ({ ...now, touched: now.finger }));
+        {children((id, seen = null) => {
+          setSpots((now) => ({ ...now, touched: now.finger, seen }));
           onPick(id);
         })}
       </div>
       {frame.width > 0
-        ? floating({
-            frame,
-            boxOf: () => ({
-              x0: at.x - FINGER_PX,
-              y0: at.y - FINGER_PX,
-              x1: at.x + FINGER_PX,
-              y1: at.y + FINGER_PX,
-            }),
-          })
+        ? floating({ frame, boxOf: () => cardSpot(spots.seen, spots.touched, frame) })
         : null}
     </div>
   );
