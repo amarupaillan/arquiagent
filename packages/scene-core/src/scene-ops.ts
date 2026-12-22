@@ -1,5 +1,5 @@
 import { findMaterials, materialOf } from "./materials.ts";
-import { SceneOp, type SceneDoc } from "./scene.ts";
+import { SceneOp, type SceneDoc, targetParts } from "./scene.ts";
 import type { Solid } from "./types.ts";
 
 export type SceneResult =
@@ -132,8 +132,8 @@ export function orphansOf(
     if (solid.shape.kind === "prism") for (const cut of solid.shape.cuts ?? []) alive.add(cut.id);
   }
   return Object.keys(scene.materials).filter((target) => {
-    const [piece = "", face = ""] = target.split(":");
-    if (!spaces && ["walls", "floor", "ceiling"].includes(face)) return false;
+    const { piece, slot = "" } = targetParts(target);
+    if (!spaces && ["walls", "floor", "ceiling"].includes(slot)) return false;
     return !alive.has(piece);
   });
 }

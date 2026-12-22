@@ -7,6 +7,8 @@ export function heightIn(text: string): number | undefined {
     .normalize("NFD")
     .replace(/\p{Mn}/gu, "")
     .toLowerCase();
+  const half = /\b(\d+)\s*(?:metros?|mts?|m)\s+y\s+medio\b/.exec(plain);
+  if (half) return Number(half[1]) * 1000 + 500;
   const digits =
     /(\d+(?:[.,]\d+)?)\s*(mm|cm|centimetros|metros?|mts?|m)?\b(?:\s*(?:con\s+)?(\d{1,2})\b)?/.exec(
       plain,
@@ -61,11 +63,24 @@ const UNITS: Readonly<Record<string, number>> = {
   medio: 50,
   media: 50,
 };
+const HUNDREDS: Readonly<Record<string, number>> = { cien: 100, ciento: 100, doscientos: 200 };
+
+/** "ochenta y cinco": the numbers that follow each other, added up. */
+function tens(words: readonly string[]): number {
+  const end = words.findIndex((w) => !Object.hasOwn(UNITS, w));
+  return (end < 0 ? words : words.slice(0, end)).reduce((sum, w) => sum + (UNITS[w] ?? 0), 0);
+}
 
 function fromWords(text: string): number | undefined {
   const words = text.split(/[^a-z]+/).filter((w) => w !== "" && w !== "y" && w !== "con");
-  const start = words.findIndex((w) => w === "metro" || Object.hasOwn(UNITS, w));
+  // "Media altura" is a place, not a number.
+  if (/\bmedia\s+altura\b/.test(text)) return undefined;
+  const start = words.findIndex(
+    (w) => w === "metro" || Object.hasOwn(UNITS, w) || Object.hasOwn(HUNDREDS, w),
+  );
   if (start < 0) return undefined;
+  const hundreds = HUNDREDS[words[start] ?? ""];
+  if (hundreds !== undefined) return (hundreds + tens(words.slice(start + 1))) * 10;
   let rest = words.slice(start);
   let metres = 1;
   if (rest[0] !== "metro") {
@@ -75,12 +90,7 @@ function fromWords(text: string): number | undefined {
   const said = /^(metros?|centimetros)$/.exec(rest[0] ?? "");
   if (said) rest = rest.slice(1);
   if (said?.[0] === "centimetros") return metres * 10;
-  let cents = 0;
-  for (const word of rest) {
-    const n = UNITS[word];
-    if (n === undefined) break;
-    cents += n;
-  }
+  const cents = tens(rest);
   if (metres > 9) return cents === 0 ? metres * 10 : undefined;
   return metres * 1000 + cents * 10;
 }

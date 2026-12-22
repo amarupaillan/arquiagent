@@ -12,10 +12,14 @@ import { z } from "zod";
 const mm = z.number().finite().min(-1_000_000).max(1_000_000);
 const Pt3 = z.strictObject({ x: Pt.shape.x, y: Pt.shape.y, z: mm });
 
-export const TargetKey = z
-  .string()
-  .max(200)
-  .regex(/^[^:\s]+(:(left|right|top|bottom|start|end|reveal|side|walls|floor|ceiling))?$/);
+export const TargetKey = z.string().max(200).regex(/\S/);
+
+/** Piece and slot of a target. The id of a piece may have colons of its own ("room:w1-w2-w3"). */
+export function targetParts(target: string): { piece: string; slot?: string } {
+  const [, piece, slot] =
+    /^(.+):(left|right|top|bottom|start|end|reveal|side|walls|floor|ceiling)$/s.exec(target) ?? [];
+  return piece === undefined || slot === undefined ? { piece: target } : { piece, slot };
+}
 
 export const Finish = z.strictObject({
   /** Key of the material catalogue. */

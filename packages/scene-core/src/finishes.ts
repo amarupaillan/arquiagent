@@ -1,6 +1,6 @@
 import { lookMaterial, materialOf } from "./materials.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
-import type { FaceName, Solid, SolidMesh } from "./types.ts";
+import type { FaceName, Solid, SolidMesh, Vec3 } from "./types.ts";
 
 export interface FinishContext {
   /** Spaces that a face looks into, the main one first. */
@@ -58,15 +58,26 @@ const ON_PLANE_MM = 1e-6;
  * `above` the default look. Groups that `applies` turns down stay whole in `below`. The parts are
  * open, so ask `orientationOf` the original mesh and pass it to `faceUvs`.
  */
-export function splitAtHeight(
+export const splitAtHeight = (
   mesh: SolidMesh,
   z: number,
+  applies?: (group: Group) => boolean,
+): { below: SolidMesh; above: SolidMesh } => splitMesh(mesh, (p) => p.z - z, applies);
+
+/** The same with any plane: `beyond` is the distance to it, and it is positive on the `above` side. */
+export function splitMesh(
+  mesh: SolidMesh,
+  beyond: (p: Vec3) => number,
   applies: (group: Group) => boolean = () => true,
 ): { below: SolidMesh; above: SolidMesh } {
   const positions = Array.from(mesh.positions);
   const crossings = new Map<string, number>();
   const height = (i: number): number => {
-    const d = (positions[i * 3 + 2] ?? 0) - z;
+    const d = beyond({
+      x: positions[i * 3] ?? 0,
+      y: positions[i * 3 + 1] ?? 0,
+      z: positions[i * 3 + 2] ?? 0,
+    });
     return Math.abs(d) <= ON_PLANE_MM ? 0 : d;
   };
   /** Vertex where an edge meets the plane. The same one for the two triangles that share it. */
@@ -81,7 +92,7 @@ export function splitAtHeight(
     positions.push(
       read(i, 0) + (read(j, 0) - read(i, 0)) * t,
       read(i, 1) + (read(j, 1) - read(i, 1)) * t,
-      z,
+      read(i, 2) + (read(j, 2) - read(i, 2)) * t,
     );
     crossings.set(key, made);
     return made;

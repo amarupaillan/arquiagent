@@ -43,7 +43,7 @@ describe("applySceneOps", () => {
       { op: "camera.delete", id: "constructor" },
       { op: "light.delete", id: "l1" },
       { op: "prop.delete", id: "x" },
-      { op: "finish.set", target: "w1:techo", finish: { material: "roble" } },
+      { op: "finish.set", target: " ", finish: { material: "roble" } },
       { op: "finish.set", target: "w1", finish: { material: "roble", up_to_z: 0 } },
       { op: "wall.delete", id: "w1" },
       null,

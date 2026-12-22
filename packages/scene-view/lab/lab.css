@@ -174,3 +174,18 @@ button:disabled {
     flex-direction: column;
   }
 }
+
+dialog {
+  max-width: min(96vw, 1280px);
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+}
+dialog::backdrop {
+  background: rgb(23 34 42 / 60%);
+}
+dialog img {
+  display: block;
+  width: 100%;
+  height: auto;
+}

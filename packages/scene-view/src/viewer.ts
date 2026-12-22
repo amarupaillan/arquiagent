@@ -46,6 +46,8 @@ export interface Viewer {
   /** Stands inside a space; without one, in the biggest. */
   enter(space?: string): void;
   lookFrom(camera: { position: Vec; target: Vec; fov_deg: number }): void;
+  /** Whether the person is standing in the model or looking at it from outside. */
+  readonly inside: boolean;
   /** From where the person is looking, as the plan commands need it. */
   view(): Extract<View, { kind: "scene" }>;
   /** Touches the screen at a place, as a finger would. */
@@ -519,6 +521,9 @@ export function createViewer(options: ViewerOptions): Viewer {
     home,
     enter,
     lookFrom,
+    get inside() {
+      return pose?.mode === "inside";
+    },
     view: () => {
       const { position, target } = eyeOf(pose ?? homePose(box(), FOV, 1));
       return {

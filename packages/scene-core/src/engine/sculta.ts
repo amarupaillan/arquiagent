@@ -407,7 +407,7 @@ function bevelCuts(
 }
 
 function extrusion({ section, from, to }: ExtrusionShape): string {
-  if (Math.abs(from.z - to.z) > EPS) throw new Unsupported("una pieza arrastrada va horizontal");
+  if (Math.abs(from.z - to.z) > EPS) return rising({ section, from, to });
   const outline = section.map((p) => ({ x: p.s, y: p.z + from.z }));
   const clean = outline.filter((p, i) => {
     const next = at(outline, i + 1);
@@ -425,6 +425,29 @@ function extrusion({ section, from, to }: ExtrusionShape): string {
     0,
     Math.hypot(b.x - a.x, b.y - a.y),
   );
+}
+
+/** A rectangular duct that climbs: seen from its side it is a slanted band, as wide as the duct. */
+function rising({ section, from, to }: Pick<ExtrusionShape, "section" | "from" | "to">): string {
+  const [ss, zs] = [section.map((p) => p.s), section.map((p) => p.z)];
+  const [s0, s1] = [Math.min(...ss), Math.max(...ss)];
+  const [z0, z1] = [Math.min(...zs), Math.max(...zs)];
+  const corner = (p: { s: number; z: number }): boolean =>
+    (p.s === s0 || p.s === s1) && (p.z === z0 || p.z === z1);
+  if (section.length !== 4 || !section.every(corner)) {
+    throw new Unsupported("solo sube en diagonal una pieza de sección rectangular");
+  }
+  const [a, b] = [flip(from), flip(to)];
+  const run = Math.hypot(b.x - a.x, b.y - a.y);
+  if (run < 1e-6 || s1 - s0 < 1e-6 || z1 - z0 < 1e-6) throw new Unsupported("no tiene largo");
+  const band = [
+    { x: 0, y: from.z + z0 },
+    { x: run, y: to.z + z0 },
+    { x: run, y: to.z + z1 },
+    { x: 0, y: from.z + z1 },
+  ];
+  // Across the path the tool grows to the left, and `s` to the right.
+  return drag({ origin: a, dir: unit({ x: b.x - a.x, y: b.y - a.y }) }, band, -s1, -s0);
 }
 
 function tube({ from, to, r0, r1 }: TubeShape): string {

@@ -10,13 +10,16 @@ import {
 
 import { equipmentSolids } from "./equipment.ts";
 import { shortHash } from "./hash.ts";
+import { meshSolid, meshVolume } from "./mesh.ts";
 import {
   area2,
   cleanPolygon,
   distance,
   insidePolygon,
+  isSimple,
   polygonArea,
   segmentDistance,
+  triangulate,
 } from "./polygon.ts";
 import {
   atLeast,
@@ -43,7 +46,7 @@ import type {
   Vec2,
   Vec3,
 } from "./types.ts";
-import { type WallOutline, wallOutlines } from "./walls.ts";
+import { SHORTEST, type WallOutline, wallOutlines } from "./walls.ts";
 
 export const ASSUMED = {
   ceilingH: 2400,
@@ -131,10 +134,17 @@ interface RoomInfo {
 export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): SolidSet {
   const phase = options.phase ?? "design";
   const warnings: SolidWarning[] = [];
-  const walls = byId(plan.walls).filter((w) => inPhase(w.kind, phase));
+  const standing = byId(plan.walls).filter((w) => inPhase(w.kind, phase));
+  const walls = singles(standing);
+  for (const wall of standing) {
+    if (!walls.includes(wall)) {
+      warnings.push(skipped(KIND.wall, wall.id, "hay otro muro igual en el mismo lugar"));
+    }
+  }
   const rooms = roomsOf(plan, phase, warnings);
   const zones = byId(plan.ceilings)
     .filter((c) => c.polygon !== undefined && inPhase(c.state ?? "new", phase))
+    .filter((c) => hasArea(c.id, "El cielo", c.polygon as Vec2[], warnings))
     .map((c) => coverOf(c, c.polygon as Vec2[]));
   const ceilings = new Ceilings(plan, rooms, zones);
 
@@ -147,9 +157,10 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
       .flatMap((s) => soffitSolid(s, walls, ceilings, warnings)),
     ...byId(plan.elements)
       .filter((e) => inPhase(e.state ?? "new", phase))
-      .flatMap((e) => elementSolids(e, ceilings)),
+      .flatMap((e) => elementSolids(e, ceilings, warnings)),
     ...byId(plan.equipment).flatMap((e) => equipmentAt(e, phase, options, ceilings, warnings)),
   ];
+  lostPieces(plan, warnings);
   if (ceilings.guessed) {
     warnings.unshift({
       code: "CEILING_ASSUMED",
@@ -157,7 +168,98 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
       message: `Falta la altura del cielo. Mientras tanto se dibuja a ${metres(ASSUMED.ceilingH)}.`,
     });
   }
-  return { solids, warnings };
+  return { solids: drawable(plan, solids, warnings), warnings };
+}
+
+const KIND: Readonly<Record<EntityType, string>> = {
+  wall: "El muro",
+  opening: "El vano",
+  floor: "El piso",
+  ceiling: "El cielo",
+  soffit: "La cenefa",
+  equipment: "El equipo",
+  element: "La pieza",
+};
+
+const skipped = (what: string, id: string, why: string): SolidWarning => ({
+  code: "SKIPPED",
+  entity_ids: [id],
+  message: `${what} ${id} no se dibuja en 3D: ${why}.`,
+});
+
+/** As the person knows it: never the id of a room that nobody named. */
+function nameOf(plan: PlanDoc, { entity, entity_type }: Solid): string {
+  if (entity_type === "equipment") return `«${plan.equipment[entity]?.label ?? entity}»`;
+  if (entity_type !== "floor" && !entity.startsWith("room:"))
+    return `${KIND[entity_type]} ${entity}`;
+  const space = plan.spaces[entity]?.name;
+  return `${KIND[entity_type]} de ${space === undefined ? "un recinto sin nombre" : `«${space}»`}`;
+}
+
+/** One piece that cannot be drawn never takes the others with it. Names are never repeated. */
+function drawable(plan: PlanDoc, solids: readonly Solid[], warnings: SolidWarning[]): Solid[] {
+  const used = new Set<string>();
+  const lost = new Set<string>();
+  return solids.flatMap((solid) => {
+    try {
+      if (meshVolume(meshSolid(solid)) < 1) throw new Error("no volume");
+    } catch {
+      if (!lost.has(solid.entity)) {
+        const what = nameOf(plan, solid);
+        warnings.push({
+          code: "SKIPPED",
+          entity_ids: [solid.entity],
+          message: `${what} no se dibuja en 3D: su forma no se entiende.`,
+        });
+      }
+      lost.add(solid.entity);
+      return [];
+    }
+    let { id } = solid;
+    for (let n = 2; used.has(id); n += 1) id = `${solid.id}~${n}`;
+    used.add(id);
+    return [id === solid.id ? solid : { ...solid, id }];
+  });
+}
+
+/** What the plan names and has nowhere to go. */
+function lostPieces(plan: PlanDoc, warnings: SolidWarning[]): void {
+  for (const wall of byId(plan.walls)) {
+    if (distance(wall.a, wall.b) <= SHORTEST) {
+      warnings.push(skipped(KIND.wall, wall.id, "no tiene largo"));
+    }
+  }
+  for (const o of byId(plan.openings)) {
+    const wall = plan.walls[o.wall_id];
+    if (wall === undefined || distance(wall.a, wall.b) <= SHORTEST) {
+      warnings.push(skipped(NAMES[o.type], o.id, "le falta su muro"));
+    }
+  }
+  const covered = new Set<string>();
+  for (const ceiling of byId(plan.ceilings)) {
+    const { space_id } = ceiling;
+    if (ceiling.polygon !== undefined || space_id === undefined) continue;
+    const there = `${space_id}|${ceiling.state === "demolish" ? "before" : "after"}`;
+    if (plan.spaces[space_id] === undefined) {
+      warnings.push(skipped(KIND.ceiling, ceiling.id, "le falta su recinto"));
+    } else if (covered.has(there)) {
+      warnings.push(skipped(KIND.ceiling, ceiling.id, "su recinto ya tiene otro cielo"));
+    }
+    covered.add(there);
+  }
+}
+
+function hasArea(
+  id: string,
+  what: string,
+  polygon: readonly Vec2[],
+  warnings: SolidWarning[],
+): boolean {
+  const clean = cleanPolygon(polygon);
+  const area = clean.length >= 3 && polygonArea(clean) >= 100;
+  if (area && isSimple(clean)) return true;
+  warnings.push(skipped(what, id, `su contorno ${area ? "se cruza" : "no encierra nada"}`));
+  return false;
 }
 
 const byId = <T extends { id: string }>(items: Record<string, T>): T[] =>
@@ -170,12 +272,26 @@ const metres = (mm: number): string => `${(mm / 1000).toFixed(2).replace(".", ",
 /** Rooms are the ones of the phase: today with the walls that will go, afterwards without them. */
 function phaseDoc(plan: PlanDoc, phase: Phase): Doc {
   const walls: Record<string, Wall> = {};
-  for (const wall of Object.values(plan.walls)) {
-    const there = phase === "today" ? wall.kind !== "new" : wall.kind !== "demolish";
-    if (there) walls[wall.id] = { ...wall, kind: "existing" };
-  }
+  const there = byId(plan.walls).filter((w) =>
+    phase === "today" ? w.kind !== "new" : w.kind !== "demolish",
+  );
+  for (const wall of singles(there)) walls[wall.id] = { ...wall, kind: "existing" };
   return { ...emptyDoc(), walls };
 }
+
+/** A wall drawn twice counts once: two in the same place would leave the room without an outline. */
+function singles(walls: readonly Wall[]): Wall[] {
+  const near = (p: Vec2, q: Vec2): boolean => distance(p, q) < 1;
+  return walls.filter(
+    (w, i) =>
+      !walls
+        .slice(0, i)
+        .some((o) => (near(o.a, w.a) && near(o.b, w.b)) || (near(o.a, w.b) && near(o.b, w.a))),
+  );
+}
+
+/** Lowest ceiling that still leaves a space under it, mm over its floor. */
+const LOWEST_CEILING = 500;
 
 function roomsOf(plan: PlanDoc, phase: Phase, warnings: SolidWarning[]): RoomInfo[] {
   const detected = detectRooms(phaseDoc(plan, phase));
@@ -197,23 +313,28 @@ function roomsOf(plan: PlanDoc, phase: Phase, warnings: SolidWarning[]): RoomInf
     const polygon = cleanPolygon(room.polygon);
     const ceiling = ceilings.find((c) => inside.some((s) => s.id === c.space_id));
     const h = plan.level.ceiling_h ?? ASSUMED.ceilingH;
-    return {
-      room,
-      id,
-      floor_z: inside[0]?.floor_z ?? 0,
-      cover:
-        ceiling === undefined
-          ? {
-              id: `${id}/ceiling`,
-              entity: id,
-              polygon,
-              profile: flatProfile(h),
-              thickness: ASSUMED.slab,
-              state: "existing",
-              assumed: plan.level.ceiling_h === undefined,
-            }
-          : coverOf(ceiling, polygon),
-    };
+    const floor_z = inside[0]?.floor_z ?? 0;
+    const cover: Cover =
+      ceiling === undefined
+        ? {
+            id: `${id}/ceiling`,
+            entity: id,
+            polygon,
+            profile: flatProfile(h),
+            thickness: ASSUMED.slab,
+            state: "existing",
+            assumed: plan.level.ceiling_h === undefined,
+          }
+        : coverOf(ceiling, polygon);
+    const over = heightRange(cover.profile, polygon).min - floor_z;
+    if (over >= LOWEST_CEILING) return { room, id, floor_z, cover };
+    warnings.push({
+      code: "CLASH",
+      entity_ids: [cover.entity],
+      message: `El cielo de ${inside[0] === undefined ? "un recinto" : `«${inside[0].name}»`} queda a ${metres(over)} del piso. Revise su altura.`,
+    });
+    const profile = atLeast(cover.profile, floor_z + LOWEST_CEILING);
+    return { room, id, floor_z, cover: { ...cover, profile } };
   });
 }
 
@@ -242,6 +363,11 @@ class Ceilings {
     this.rooms = rooms;
     this.zones = zones;
     if (rooms.some((r) => r.cover.assumed)) this.guessed = true;
+  }
+
+  /** Heights of openings, equipment and elements are measured from the floor they stand on. */
+  floorAt(p: Vec2): number {
+    return this.rooms.find((r) => insidePolygon(p, r.room.polygon))?.floor_z ?? 0;
   }
 
   /** Height outside every space. */
@@ -407,11 +533,34 @@ function wallSolids(
         z1: range.max,
         ...(range.max - range.min < 0.5 ? {} : { top: cover.profile }),
         axis: { a: wall.a, b: wall.b, thickness: wall.thickness },
-        ...(own.length > 0 ? { cuts: own.map((o) => o.cut) } : {}),
+        ...(own.length > 0 ? { cuts: apart(own.map((o) => o.cut)) } : {}),
       },
     });
     return [solid, ...own.flatMap((o) => openingParts(o.opening, o.cut, wall))];
   });
+}
+
+/** Openings that overlap (the old door and the new one) as holes that only touch. */
+function apart(cuts: readonly Cut[]): Cut[] {
+  const out: Cut[] = [];
+  for (const cut of cuts) {
+    let rest = [cut];
+    for (const o of out) {
+      rest = rest.flatMap((c) => {
+        const [s0, s1] = [Math.max(c.s0, o.s0), Math.min(c.s1, o.s1)];
+        const [z0, z1] = [Math.max(c.z0, o.z0), Math.min(c.z1, o.z1)];
+        if (s1 - s0 <= 0 || z1 - z0 <= 0) return [c];
+        return [
+          { ...c, s1: s0 },
+          { ...c, s0: s1 },
+          { ...c, s0, s1, z1: z0 },
+          { ...c, s0, s1, z0: z1 },
+        ].filter((p) => p.s1 - p.s0 > 0.1 && p.z1 - p.z0 > 0.1);
+      });
+    }
+    out.push(...rest);
+  }
+  return out;
 }
 
 const alongWall = (wall: Wall): Vec2 => {
@@ -445,13 +594,14 @@ function cutOf(
   floor: number,
   warnings: SolidWarning[],
 ): Cut | undefined {
-  const { sill, head } = openingHeights(o);
+  const heights = openingHeights(o);
+  const [sill, head] = [heights.sill + floor, heights.head + floor];
   const dir = alongWall(wall);
   const s0 = Math.max(o.offset, outline.from + JAMB);
   const s1 = Math.min(o.offset + o.width, outline.to - JAMB);
   const at = (s: number): Vec2 => ({ x: wall.a.x + dir.x * s, y: wall.a.y + dir.y * s });
   const lowest = s1 > s0 ? heightRange(top, corners(at(s0), at(s1), wall.thickness)).min : 0;
-  const z0 = sill <= floor + 1 ? floor : sill;
+  const z0 = heights.sill <= 1 ? floor : sill;
   const z1 = Math.min(head, lowest - LINTEL);
   if (s1 - s0 < 100 || z1 - z0 < 100) {
     warnings.push({
@@ -585,8 +735,12 @@ function soffitSolid(
   warnings: SolidWarning[],
 ): Solid[] {
   const footprint = cleanPolygon(soffit.polygon);
-  if (footprint.length < 3 || polygonArea(footprint) < 100) return [];
-  const cover = ceilings.over(centroid(footprint));
+  if (!hasArea(soffit.id, KIND.soffit, footprint, warnings)) return [];
+  if (soffit.drop < 1) {
+    warnings.push(skipped(KIND.soffit, soffit.id, "no se sabe cuánto baja"));
+    return [];
+  }
+  const cover = ceilings.over(pointInside(footprint));
   const range = heightRange(cover.profile, footprint);
   const z0 = range.min - soffit.drop;
   if (z0 < 1000) {
@@ -630,18 +784,30 @@ function soffitSolid(
   ];
 }
 
-function centroid(polygon: readonly Vec2[]): Vec2 {
-  const twice = area2(polygon);
-  let x = 0;
-  let y = 0;
-  polygon.forEach((p, i) => {
-    const q = polygon[(i + 1) % polygon.length] as Vec2;
-    const w = p.x * q.y - q.x * p.y;
-    x += (p.x + q.x) * w;
-    y += (p.y + q.y) * w;
-  });
-  return { x: x / (3 * twice), y: y / (3 * twice) };
+/** A point well inside, also when the middle of the outline falls out of it (an L). */
+function pointInside(polygon: readonly Vec2[]): Vec2 {
+  const ring = area2(polygon) < 0 ? [...polygon].reverse() : polygon;
+  let best = { size: 0, at: polygon[0] as Vec2 };
+  try {
+    for (const tri of triangulate(ring)) {
+      const [a, b, c] = tri.map((i) => ring[i]) as [Vec2, Vec2, Vec2];
+      const size = polygonArea([a, b, c]);
+      if (size <= best.size) continue;
+      best = { size, at: { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3 } };
+    }
+  } catch {
+    // An outline that crosses itself is told about when it is drawn.
+  }
+  return best.at;
 }
+
+const ELEMENT_NAME = {
+  column: "El pilar",
+  beam: "La viga",
+  plinth: "La base",
+  duct: "El ducto",
+  counter: "El mesón",
+} as const;
 
 const ELEMENT_LOOK = {
   column: "column",
@@ -651,10 +817,15 @@ const ELEMENT_LOOK = {
   counter: "counter",
 } as const;
 
-function elementSolids(element: Element, ceilings: Ceilings): Solid[] {
+function elementSolids(element: Element, ceilings: Ceilings, warnings: SolidWarning[]): Solid[] {
   const first = element.path[0];
-  if (first === undefined) return [];
+  const drop = (why: string): Solid[] => {
+    warnings.push(skipped(ELEMENT_NAME[element.type], element.id, why));
+    return [];
+  };
+  if (first === undefined) return drop("no tiene recorrido");
   const { section } = element;
+  const floor = ceilings.floorAt(first);
   const solid = (id: string, shape: Shape, assumed = false): Solid =>
     makeSolid({
       id,
@@ -668,7 +839,7 @@ function elementSolids(element: Element, ceilings: Ceilings): Solid[] {
   const deep = section.kind === "rect" ? section.d : section.diameter;
 
   if (element.path.length === 1) {
-    const z0 = first.z ?? element.base_z;
+    const z0 = floor + (first.z ?? element.base_z);
     const wide = section.kind === "rect" ? section.w : section.diameter;
     const plate = box(
       first,
@@ -684,7 +855,9 @@ function elementSolids(element: Element, ceilings: Ceilings): Solid[] {
     );
     const cover = element.height === undefined ? ceilings.over(first) : undefined;
     const range = cover && heightRange(cover.profile, plate.footprint);
-    const z1 = Math.max(z0 + 1, range?.max ?? plate.z1);
+    if (range !== undefined && range.min <= z0) return drop("empieza más arriba que el cielo");
+    const z1 = range?.max ?? plate.z1;
+    if (z1 - z0 < 1) return drop("no tiene altura");
     if (section.kind === "round") {
       const r = section.diameter / 2;
       const { x, y } = first;
@@ -717,8 +890,8 @@ function elementSolids(element: Element, ceilings: Ceilings): Solid[] {
     const a = element.path[i] as Element["path"][number];
     const b = element.path[i + 1] as Element["path"][number];
     const id = element.path.length === 2 ? element.id : `${element.id}/${i + 1}`;
-    const from: Vec3 = { x: a.x, y: a.y, z: a.z ?? element.base_z };
-    const to: Vec3 = { x: b.x, y: b.y, z: b.z ?? element.base_z };
+    const from: Vec3 = { x: a.x, y: a.y, z: floor + (a.z ?? element.base_z) };
+    const to: Vec3 = { x: b.x, y: b.y, z: floor + (b.z ?? element.base_z) };
     const run = distance(from, to);
     if (run < 1 && Math.abs(to.z - from.z) < 1) continue;
     // A leg that turns goes on half a section, so the elbow has no notch.
@@ -726,7 +899,7 @@ function elementSolids(element: Element, ceilings: Ceilings): Solid[] {
     const after = i < last;
     out.push(solid(id, leg(from, to, run, section, before, after)));
   }
-  return out;
+  return out.length > 0 ? out : drop("sus puntos están todos en el mismo lugar");
 }
 
 function leg(
@@ -805,7 +978,8 @@ function equipmentAt(
       : equipment;
   const height = placed.height ?? ASSUMED.equipmentH;
   const cover = ceilings.over(placed.position);
-  const ceiling = heightAt(cover.profile, placed.position);
+  const floor = ceilings.floorAt(placed.position);
+  const ceiling = heightAt(cover.profile, placed.position) - floor;
   const known: Equipment =
     placed.base_z === undefined && placed.mount === "ceiling"
       ? { ...placed, base_z: Math.max(0, ceiling - height) }
@@ -826,7 +1000,22 @@ function equipmentAt(
       message: `«${equipment.label}» llega a ${metres((known.base_z ?? 0) + height)} y ahí el cielo está a ${metres(ceiling)}.`,
     });
   }
-  return [...parts.solids];
+  if (floor === 0) return [...parts.solids];
+  return parts.solids.map((s) => makeSolid({ ...s, shape: lifted(s.shape, floor) }));
+}
+
+function lifted(shape: Shape, by: number): Shape {
+  if (shape.kind !== "prism") {
+    const up = (p: Vec3): Vec3 => ({ ...p, z: p.z + by });
+    return { ...shape, from: up(shape.from), to: up(shape.to) };
+  }
+  return {
+    ...shape,
+    z0: shape.z0 + by,
+    z1: shape.z1 + by,
+    ...(shape.top ? { top: raise(shape.top, by) } : {}),
+    ...(shape.bottom ? { bottom: raise(shape.bottom, by) } : {}),
+  };
 }
 
 /** An equipment nobody has drawn: its box, the size of its footprint. */
@@ -892,12 +1081,19 @@ export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
   return spaces.sort((a, b) => polygonArea(b.inside) - polygonArea(a.inside));
 }
 
+/** Part of one face of a wall that looks into a space, in lengths along the axis from `a`. */
+export interface Stretch {
+  readonly space: string;
+  readonly s0: number;
+  readonly s1: number;
+}
+
 /**
- * Spaces that see each face of each wall, as `<wall id>:<face>`. Lets a finish given to the walls of
- * a space reach only the faces that look into it.
+ * What each face of each wall looks into, as `<wall id>:<face>`, in order along the wall. One wall can
+ * run past two spaces: each of them paints only its part.
  */
-export function wallSpaces(plan: PlanDoc, phase: Phase = "design"): Map<string, string[]> {
-  const out = new Map<string, string[]>();
+export function wallStretches(plan: PlanDoc, phase: Phase = "design"): Map<string, Stretch[]> {
+  const out = new Map<string, Stretch[]>();
   for (const { room, id } of roomsOf(plan, phase, [])) {
     room.polygon.forEach((from, i) => {
       const to = room.polygon[(i + 1) % room.polygon.length] as Vec2;
@@ -910,9 +1106,45 @@ export function wallSpaces(plan: PlanDoc, phase: Phase = "design"): Map<string, 
       const dir = alongWall(wall);
       const probe = { x: middle.x - dir.y * 5, y: middle.y + dir.x * 5 };
       const key = `${wall.id}:${insidePolygon(probe, room.polygon) ? "left" : "right"}`;
-      const spaces = out.get(key) ?? [];
-      if (!spaces.includes(id)) out.set(key, [...spaces, id]);
+      const [p, q] = [from, to].map((v) => (v.x - wall.a.x) * dir.x + (v.y - wall.a.y) * dir.y) as [
+        number,
+        number,
+      ];
+      const stretches = out.get(key) ?? [];
+      stretches.push({ space: id, s0: Math.min(p, q), s1: Math.max(p, q) });
+      out.set(
+        key,
+        stretches.sort((a, b) => a.s0 - b.s0),
+      );
     });
   }
   return out;
+}
+
+/**
+ * Spaces that see each face of each wall, as `<wall id>:<face>`. Lets a finish given to the walls of
+ * a space reach only the faces that look into it.
+ */
+export const wallSpaces = (plan: PlanDoc, phase: Phase = "design"): Map<string, string[]> =>
+  new Map(
+    [...wallStretches(plan, phase)].map(([key, all]) => [
+      key,
+      [...new Set(all.map((s) => s.space))],
+    ]),
+  );
+
+/** Which spaces look at the point of a wall that was touched. */
+export function spacesAt(
+  plan: PlanDoc,
+  hit: { readonly entity_id: string; readonly face?: string; readonly point: Vec2 },
+  phase: Phase = "design",
+): string[] {
+  const wall = plan.walls[hit.entity_id];
+  if (wall === undefined) return [];
+  const all = wallStretches(plan, phase).get(`${hit.entity_id}:${hit.face ?? ""}`) ?? [];
+  const dir = alongWall(wall);
+  const s = (hit.point.x - wall.a.x) * dir.x + (hit.point.y - wall.a.y) * dir.y;
+  const away = (t: Stretch): number => Math.max(t.s0 - s, s - t.s1, 0);
+  const nearest = [...all].sort((p, q) => away(p) - away(q))[0];
+  return nearest === undefined ? [] : [nearest.space];
 }

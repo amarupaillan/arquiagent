@@ -1,10 +1,10 @@
 import type { PlanDoc } from "@arquiagent/plan-contract";
 
-import { resolveFinish, splitAtHeight } from "./finishes.ts";
+import { resolveFinish, splitAtHeight, splitMesh } from "./finishes.ts";
 import { lookMaterial } from "./materials.ts";
 import { meshSolid } from "./mesh.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
-import { type SpaceInfo, spacesOf, wallSpaces } from "./solids.ts";
+import { type SpaceInfo, spacesOf, type Stretch, wallSpaces, wallStretches } from "./solids.ts";
 import type { FaceName, Phase, Solid, SolidMesh } from "./types.ts";
 import { type Anchor, faceUvs, orientationOf, perimeterAnchor } from "./uv.ts";
 
@@ -30,6 +30,7 @@ export interface Patch {
 export interface PatchContext {
   readonly spaces: ReadonlyMap<string, SpaceInfo>;
   readonly walls: ReadonlyMap<string, readonly string[]>;
+  readonly stretches: ReadonlyMap<string, readonly Stretch[]>;
   readonly anchors: Map<string, Anchor>;
 }
 
@@ -37,6 +38,7 @@ export function patchContext(plan: PlanDoc, phase: Phase = "design"): PatchConte
   return {
     spaces: new Map(spacesOf(plan, phase).map((s) => [s.id, s])),
     walls: wallSpaces(plan, phase),
+    stretches: wallStretches(plan, phase),
     anchors: new Map(),
   };
 }
@@ -59,10 +61,15 @@ export function spacesSeenBy(ctx: PatchContext, solid: Solid, face: FaceName): r
 export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): Patch[] {
   const mesh = meshSolid(solid);
   const orientation = orientationOf(mesh);
-  return mesh.groups.flatMap((group): Patch[] => {
+  const pieces = mesh.groups.flatMap((group) => {
     const only: SolidMesh = { ...mesh, groups: [group] };
-    const seen = spacesSeenBy(ctx, solid, group.face);
+    return bySpace(ctx, solid, group.face, only);
+  });
+  return pieces.flatMap(({ only, seen }): Patch[] => {
+    const group = only.groups[0];
+    if (group === undefined) return [];
     const found = resolveFinish(scene, solid, group.face, { spacesOf: () => seen, cut: group.cut });
+    const floor = (seen[0] === undefined ? undefined : ctx.spaces.get(seen[0])?.floor_z) ?? 0;
     const base = {
       solid,
       face: group.face,
@@ -79,6 +86,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
       const anchor = anchorOf(ctx, seen[0]);
       const uv = faceUvs(part, () => ({ material, finish }), {
         orientation,
+        floor,
         ...(anchor === undefined ? {} : { anchor }),
       });
       return [
@@ -95,12 +103,43 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
     if (top === undefined || group.face === "top" || group.face === "bottom") {
       return make(only, found.material, found.finish, found.assumed);
     }
-    const { below, above } = splitAtHeight(only, top);
+    const { below, above } = splitAtHeight(only, floor + top);
     return [
       ...make(below, found.material, found.finish, found.assumed),
       ...make(above, lookMaterial(solid.look), undefined, true),
     ];
   });
+}
+
+/** A face that runs past several spaces, cut where one ends and the next begins. */
+function bySpace(
+  ctx: PatchContext,
+  solid: Solid,
+  face: FaceName,
+  whole: SolidMesh,
+): { only: SolidMesh; seen: readonly string[] }[] {
+  const seen = spacesSeenBy(ctx, solid, face);
+  const axis = solid.shape.kind === "prism" ? solid.shape.axis : undefined;
+  if (seen.length < 2 || axis === undefined) return [{ only: whole, seen }];
+  const length = Math.hypot(axis.b.x - axis.a.x, axis.b.y - axis.a.y);
+  const dir = { x: (axis.b.x - axis.a.x) / length, y: (axis.b.y - axis.a.y) / length };
+  const out: { only: SolidMesh; seen: readonly string[] }[] = [];
+  let rest = whole;
+  const stretches = ctx.stretches.get(`${solid.id}:${face}`) ?? [];
+  stretches.forEach((stretch, i) => {
+    const next = stretches[i + 1];
+    if (next?.space === stretch.space) return;
+    if (next === undefined) return out.push({ only: rest, seen: [stretch.space] });
+    // The end of the partition between them hides the seam.
+    const end = (stretch.s1 + next.s0) / 2;
+    const { below, above } = splitMesh(
+      rest,
+      (p) => (p.x - axis.a.x) * dir.x + (p.y - axis.a.y) * dir.y - end,
+    );
+    out.push({ only: below, seen: [stretch.space] });
+    rest = above;
+  });
+  return out;
 }
 
 /** Tiles go round the corners of the space without a cut. */
