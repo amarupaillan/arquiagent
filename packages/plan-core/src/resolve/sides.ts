@@ -34,7 +34,7 @@ export interface Corner {
   room?: InteriorRoom | undefined;
 }
 
-const sidesOf = (room: InteriorRoom): Side[] =>
+export const sidesOf = (room: InteriorRoom): Side[] =>
   room.sides.map((side) => ({
     wallIds: side.wall_ids,
     face: { point: side.a, dir: unit(sub(side.b, side.a)), normal: side.inward },

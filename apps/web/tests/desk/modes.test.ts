@@ -3,9 +3,10 @@ import type { Doc } from "@arquiagent/plan-core";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { InHand } from "../../components/plan/move/use-mover.ts";
 import type { ScenePlace } from "../../components/plan/scene-pane.tsx";
 import { kitchen, SCENE_VIEW } from "../understand/fixture.ts";
-import { does, mount, planOf, replied, routerRefresh, seen, server, stub } from "./desk.ts";
+import { does, mount, planOf, press, replied, routerRefresh, seen, server, stub } from "./desk.ts";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
 vi.mock("../../components/plan/desk-header.tsx", () => ({ DeskHeader: stub("header") }));
@@ -229,5 +230,85 @@ describe("el chat según el modo", () => {
     expect(place.selected).toBe("v1");
     await does(() => seen.header!.onSpace("render"));
     expect(place.selected).toBeNull();
+  });
+});
+
+describe("mover con la mano", () => {
+  const moved = () => ({ kind: "proposed", said: "Moví el mesón.", seen: "r2|n1" });
+  const drag = async (id: string, by: { x: number; y: number }) => {
+    let live: unknown;
+    let done: boolean | undefined;
+    let held: InHand;
+    await does(() => {
+      const hand = (held = place.mover.take(id, () => undefined)!);
+      live = hand.to({ x: by.x / 2, y: by.y / 2 });
+      live = hand.to(by);
+    });
+    await does(() => {
+      done = held.drop();
+    });
+    return { live: live as { doc: Doc; problem: string | null }, done };
+  };
+
+  it("lo que se ve al arrastrar es lo que se propone, en una sola orden, y vale en los tres modos", async () => {
+    const calls = server({ ...quiet, cambio: moved });
+    await open("maqueta");
+    const [id, piece] = Object.entries(doc.equipment)[0]!;
+    const { live, done } = await drag(id, { x: 300, y: 900 });
+    expect(done).toBe(true);
+    expect(live.doc.equipment[id]!.position).not.toEqual(piece.position);
+    expect(place.proposal!.equipment[id]).toEqual(live.doc.equipment[id]);
+    expect(calls.map(({ path }) => path)).toEqual(["cambio"]);
+    expect(calls[0]!.body).toMatchObject({ command: { verb: "move_to", id }, selected: [id] });
+    await does(() => seen.header!.onSpace("plano"));
+    expect((seen.canvas!.plan.doc as Doc).equipment[id]).toEqual(live.doc.equipment[id]);
+  });
+
+  it("soltada donde estaba no propone nada", async () => {
+    const calls = server({ ...quiet, cambio: moved });
+    await open("maqueta");
+    const { done } = await drag(Object.keys(doc.equipment)[0]!, { x: 0, y: 0 });
+    expect(done).toBe(false);
+    expect(calls).toEqual([]);
+    expect(place.proposal).toBeNull();
+  });
+
+  it("donde no cabe vuelve a su lugar y dice por qué, sin mandar nada", async () => {
+    const calls = server({ ...quiet, cambio: moved });
+    await open("maqueta");
+    const [id, piece] = Object.entries(doc.equipment)[0]!;
+    const [, other] = Object.entries(doc.equipment)[1]!;
+    const by = {
+      x: other.position.x - piece.position.x + 5,
+      y: other.position.y - piece.position.y + 5,
+    };
+    await does(() => seen.canvas?.onPick?.(id));
+    const { live, done } = await drag(id, by);
+    expect(live.problem).not.toBeNull();
+    expect(done).toBe(false);
+    expect(calls).toEqual([]);
+    expect(place.proposal).toBeNull();
+    expect(JSON.stringify(seen.sheet!.footer.props)).toContain("chocar");
+  });
+
+  it("Escape con la pieza en la mano la devuelve, y mientras se guarda no se toma otra", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const calls = server({
+      ...quiet,
+      cambio: moved,
+      decidir: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await open("maqueta");
+    const id = Object.keys(doc.equipment)[0]!;
+    let back = 0;
+    await does(() => place.mover.take(id, () => (back += 1))!.to({ x: 400, y: 900 }));
+    await does(() => press("Escape"));
+    expect(back).toBe(1);
+    expect(calls).toEqual([]);
+    await drag(id, { x: 300, y: 900 });
+    await does(() => seen.bar!.onAccept());
+    expect(place.mover.can(id, "pen")).toBe(false);
+    expect(place.mover.take(id, () => undefined)).toBeNull();
+    await does(() => answer({ seen: "r3|" }));
   });
 });

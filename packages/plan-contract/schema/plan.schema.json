@@ -344,6 +344,15 @@
             },
             "required": ["to", "gap"],
             "additionalProperties": false
+          },
+          "build": {
+            "type": "object",
+            "properties": {
+              "stand": { "type": "string", "enum": ["wall", "base"] },
+              "shelf": { "type": "boolean" },
+              "splashback": { "type": "boolean" }
+            },
+            "additionalProperties": false
           }
         },
         "required": ["id", "label", "footprint", "position", "rotation", "provisional"],

@@ -24,6 +24,7 @@ export const replied = (id: string, said: string): PlanMessage => ({
   id: `m-${id}`,
   said,
   hasPhoto: false,
+  about: [],
   at: "2026-12-22T12:00:00Z",
   reply: {
     id,
@@ -67,7 +68,13 @@ export function server(routes: Record<string, Handler>): Array<{ path: string; b
   const calls: Array<{ path: string; body: Props }> = [];
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const name = path.split("?")[0]?.split("/").at(-1) ?? "";
-    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Props) : {};
+    const sent = init?.body;
+    const body: Props =
+      typeof sent === "string"
+        ? (JSON.parse(sent) as Props)
+        : sent instanceof FormData
+          ? { ...Object.fromEntries(sent), about: sent.getAll("about") }
+          : {};
     if (name !== "estado" && name !== "versiones") calls.push({ path: name, body });
     const handler = routes[name];
     if (!handler)
@@ -106,6 +113,10 @@ export async function mount(
   await show(plan);
   return { show, close: () => act(async () => root.unmount()) };
 }
+
+/** Aprieta una tecla. */
+export const press = (key: string): void =>
+  (window as unknown as { press: (key: string) => void }).press(key);
 
 /** Hace algo en la pantalla y espera a que todo lo que se pueda resolver se resuelva. */
 export const does = (what: () => unknown): Promise<void> =>

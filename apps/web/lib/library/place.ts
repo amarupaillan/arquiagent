@@ -11,6 +11,12 @@ type Point = Equipment["position"];
 /** Al soltar a menos de esto de un muro, la pieza se apoya en él. */
 const NEAR_WALL_MM = 400;
 
+/** Medidas que dijo la persona: no son supuestas ni de la ficha. */
+export interface SaidSize {
+  footprint: boolean;
+  height: boolean;
+}
+
 export interface Placing {
   /** Id de la pieza nueva. */
   id: string;
@@ -20,6 +26,7 @@ export interface Placing {
   rotation?: number | undefined;
   /** Muro en que se apoya, si ya se sabe cuál. Si no cabe ahí, no se pone. */
   wall?: string | undefined;
+  said?: SaidSize | undefined;
 }
 
 /**
@@ -34,7 +41,6 @@ export function placeProduct(doc: Doc, product: Product, placing: Placing): Comm
   const footprint = { w: Math.max(dims.w, min), d: Math.max(dims.d, min) };
   const padded = footprint.w !== dims.w || footprint.d !== dims.d;
   const { id, at, rotation } = placing;
-  const said = placing.wall;
   const place: Extract<Op, { op: "equipment.place" }> = {
     op: "equipment.place",
     id,
@@ -53,17 +59,22 @@ export function placeProduct(doc: Doc, product: Product, placing: Placing): Comm
     sure: product.generic ? "assumed" : product.confirmed ? "verified" : "read",
     ...(product.generic ? {} : { ref: product.id }),
   } as const;
-  const facts: Op[] = ["footprint", "height"].map((field) => ({
+  const facts: Op[] = (["footprint", "height"] as const).map((field) => ({
     op: "fact.set",
     key: `${id}.${field}`,
-    fact: field === "footprint" && padded ? { ...fact, sure: "assumed" } : fact,
+    fact:
+      field === "footprint" && padded
+        ? { ...fact, sure: "assumed" }
+        : placing.said?.[field]
+          ? { source: "typed", sure: "verified" }
+          : fact,
   }));
   const ops = [place, ...facts];
   const wall =
-    said ??
+    placing.wall ??
     (rotation === undefined && mount !== "ceiling" ? nearestWall(doc, at, footprint.d) : null);
   const leaning = wall === null ? null : leanOn(doc, ops, id, wall);
-  if (said !== undefined && leaning === null) return null;
+  if (placing.wall !== undefined && leaning === null) return null;
   return [{ verb: "raw", ops: leaning ? [{ ...place, ...leaning }, ...facts] : ops }];
 }
 

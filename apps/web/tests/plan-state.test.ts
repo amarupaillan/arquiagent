@@ -30,11 +30,13 @@ const revision = (
   parent_id: parent,
   based_on: copied ? { plan: copied } : {},
 });
+const PLAN = { kind: "plan", rotation_deg: 0 };
 const intent = (id: string, revisionId: string, said = "corre la puerta"): IntentRow => ({
   id,
   revision_id: revisionId,
   transcript: said,
   snapshot_path: null,
+  selected_entity_ids: [],
   created_by: null,
   created_at: "2026-12-11T20:00:00Z",
 });
@@ -143,6 +145,18 @@ describe("conversación", () => {
 
   it("deja el mensaje sin respuesta cuando todavía no la hay", () => {
     expect(toMessages([intent("i1", R1)], [], [], null)[0]?.reply).toBeNull();
+  });
+
+  it("guarda de qué pieza hablaba; con un botón no, porque el texto ya la nombra", () => {
+    const row = { ...intent("i1", R1), selected_entity_ids: ["e1"] };
+    const about = (source: "button" | "phrase") => {
+      const order = { commands: [{ verb: "delete", id: "e1" }], view: PLAN, source };
+      const reply = proposal("p1", { intent_id: "i1", details: { order } });
+      return toMessages([row], [reply], [], null)[0]?.about;
+    };
+    expect(toMessages([row], [], [], null)[0]?.about).toEqual(["e1"]);
+    expect(about("phrase")).toEqual(["e1"]);
+    expect(about("button")).toEqual([]);
   });
 
   it("aguanta detalles viejos o dañados", () => {

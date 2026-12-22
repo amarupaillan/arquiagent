@@ -1,5 +1,5 @@
 import type { Equipment } from "@arquiagent/ops-schema";
-import type { EquipmentKind } from "./classify.ts";
+import type { EquipmentKind } from "@arquiagent/plan-core";
 
 export interface DefaultSize {
   /** Millimetres. */

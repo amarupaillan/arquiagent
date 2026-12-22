@@ -1,5 +1,5 @@
 import type { Equipment } from "@arquiagent/ops-schema";
-import { classifyEquipment, type EquipmentKind } from "./equipment/classify.ts";
+import { classifyEquipment, type EquipmentKind } from "@arquiagent/plan-core";
 import {
   displayCase,
   freezer,
@@ -25,7 +25,7 @@ import { bin, counter, mixer, shelving, trayTrolley, wallShelf } from "./equipme
 import { dishwasher, handSink, sink } from "./equipment/washing.ts";
 import type { Shape, Solid } from "./types.ts";
 
-export { classifyEquipment, EQUIPMENT_KINDS, type EquipmentKind } from "./equipment/classify.ts";
+export { classifyEquipment, EQUIPMENT_KINDS, type EquipmentKind } from "@arquiagent/plan-core";
 export { defaultSize, type DefaultSize } from "./equipment/sizes.ts";
 
 const DRAW: Readonly<Record<EquipmentKind, (k: Kit) => void>> = {
@@ -84,7 +84,7 @@ export function equipmentSolids(
   const mount = eq.mount ?? usual.mount;
   const base = eq.base_z ?? baseFor(mount, usual);
 
-  const kit = createKit(eq.label, { ...eq.footprint, h: height }, mount);
+  const kit = createKit(eq.label, { ...eq.footprint, h: height }, mount, eq.build);
   DRAW[kind](kit);
 
   const hash = opts.hash ?? shapeHash;

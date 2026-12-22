@@ -113,6 +113,20 @@ function commandArb(doc: Doc): fc.Arbitrary<Command> {
     { weight: 4, arbitrary: moveArb(ids) },
     { weight: 4, arbitrary: snapArb(pieces, walls) },
     {
+      weight: 4,
+      arbitrary: fc
+        .record({
+          id,
+          at: fc.record({
+            x: fc.integer({ min: -500, max: 6000 }),
+            y: fc.integer({ min: -500, max: 5000 }),
+          }),
+          rotation: maybe(fc.constantFrom(0, 30, 90, -90, 180)),
+          magnet: maybe(fc.constant(false)),
+        })
+        .map((fields) => command({ verb: "move_to", ...fields })),
+    },
+    {
       weight: 2,
       arbitrary: fc
         .record({ id, with_id: id, axis: maybe(fc.constantFrom("center", "x", "y")) })
@@ -144,6 +158,22 @@ function commandArb(doc: Doc): fc.Arbitrary<Command> {
       .record({ id, edge: fc.constantFrom("square", "chamfer", "round"), mm: maybe(mm) })
       .map((fields) => command({ verb: "set_edge", ...fields })),
     id.map((value) => command({ verb: "replace", id: value, label: "mesón" })),
+    {
+      weight: 2,
+      arbitrary: fc
+        .record({
+          id: fc.constantFrom(...idsOf(doc, ["equipment"]), ...ids),
+          part: fc.constantFrom("legs", "legs", "shelf", "splashback"),
+          on: fc.boolean(),
+          hold: maybe(
+            fc.oneof(
+              fc.constant({ kind: "base" }),
+              fc.record({ kind: fc.constant("wall"), wall_id: maybe(fc.constantFrom(...walls)) }),
+            ),
+          ),
+        })
+        .map((fields) => command({ verb: "set_part", ...fields })),
+    },
     fc
       .record({
         space_id: maybe(fc.constantFrom(...idsOf(doc, ["spaces"]))),

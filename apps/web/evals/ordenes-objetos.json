@@ -1,0 +1,429 @@
+{
+  "about": "Frases SINTÉTICAS, escritas por un agente como hablaría un arquitecto chileno frente al iPad; no las dijo nadie. Piezas nuevas descritas con palabras, y cambios a la que está elegida. Se usan para ajustar.",
+  "extra": {
+    "equipment": [
+      {
+        "id": "e2",
+        "label": "cocina 6 platos",
+        "state": "new",
+        "mount": "floor",
+        "position": {
+          "x": 1700,
+          "y": 400
+        },
+        "rotation": 0,
+        "footprint": {
+          "w": 900,
+          "d": 800
+        },
+        "height": 900,
+        "attach": {
+          "to": {
+            "kind": "wall",
+            "wall_id": "w1"
+          },
+          "gap": 0
+        },
+        "provisional": false
+      },
+      {
+        "id": "e3",
+        "label": "mesón",
+        "state": "new",
+        "mount": "floor",
+        "position": {
+          "x": 800,
+          "y": 4150
+        },
+        "rotation": 180,
+        "footprint": {
+          "w": 1500,
+          "d": 700
+        },
+        "height": 900,
+        "attach": {
+          "to": {
+            "kind": "wall",
+            "wall_id": "w5"
+          },
+          "gap": 0
+        },
+        "provisional": false
+      }
+    ],
+    "openings": []
+  },
+  "cases": [
+    {
+      "said": "falta un lavafondos en la pared de abajo de la cocina",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["sink"],
+            "wall": "w5",
+            "room": "r1"
+          }
+        ]
+      }
+    },
+    {
+      "said": "necesitamos dos freidoras al lado de la cocina",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["fryer"],
+            "by": "e2"
+          },
+          {
+            "kinds": ["fryer"],
+            "by": "e2"
+          }
+        ]
+      }
+    },
+    {
+      "said": "quiero que me pongas un mesón de metro veinte por setenta al lado de la cocina",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["counter"],
+            "w": 1200,
+            "d": 700,
+            "by": "e2"
+          }
+        ]
+      }
+    },
+    {
+      "said": "oye ponme contra la pared de la izquierda una mesa pizzera de uno cuarenta",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["counter", "refrigerated_counter"],
+            "w": 1400,
+            "wall": "w6"
+          }
+        ]
+      }
+    },
+    {
+      "said": "agrégale a la cocina una campana encima, de uno ochenta de ancho",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["hood"],
+            "w": 1800,
+            "by": "e2"
+          }
+        ]
+      }
+    },
+    {
+      "said": "acá falta una máquina de hielo, al ladito del refrigerador",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["ice_machine"],
+            "by": "e1"
+          }
+        ]
+      }
+    },
+    {
+      "said": "métele una repisa sobre el mesón",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["wall_shelf"],
+            "by": "e3"
+          }
+        ]
+      }
+    },
+    {
+      "said": "pon una vitrina refrigerada de un metro en la muralla de la derecha de la bodega",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["display_case"],
+            "w": 1000,
+            "wall": "w2"
+          }
+        ]
+      }
+    },
+    {
+      "said": "pongamos un congelador y un estante en la bodega, contra el muro de la derecha",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["freezer"],
+            "wall": "w2",
+            "room": "r2"
+          },
+          {
+            "kinds": ["shelving"],
+            "wall": "w2",
+            "room": "r2"
+          }
+        ]
+      }
+    },
+    {
+      "said": "ya, y falta la freidora",
+      "selected": [],
+      "expect": "ask"
+    },
+    {
+      "said": "ponme un tandoor de noventa por noventa en el muro de abajo",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "w": 900,
+            "d": 900,
+            "wall": "w5"
+          }
+        ]
+      }
+    },
+    {
+      "said": "instala un horno pizzero en la pared de la izquierda",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["convection_oven", "combi_oven"],
+            "wall": "w6"
+          }
+        ]
+      }
+    },
+    {
+      "said": "coloca un lavamanos chiquitito al lado del mesón",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["hand_sink"],
+            "by": "e3"
+          }
+        ]
+      }
+    },
+    {
+      "said": "un lavavajillas de capota al lado del mesón, porfa",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["dishwasher"],
+            "by": "e3"
+          }
+        ]
+      }
+    },
+    {
+      "said": "van tres carros bandejeros en la pared de la derecha de la bodega",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["tray_trolley"],
+            "wall": "w2",
+            "room": "r2"
+          },
+          {
+            "kinds": ["tray_trolley"],
+            "wall": "w2",
+            "room": "r2"
+          },
+          {
+            "kinds": ["tray_trolley"],
+            "wall": "w2",
+            "room": "r2"
+          }
+        ]
+      }
+    },
+    {
+      "said": "ponle una mesa de trabajo de acero de un metro por sesenta en la bodega, pared de abajo",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["counter"],
+            "w": 1000,
+            "d": 600,
+            "wall": "w3",
+            "room": "r2"
+          }
+        ]
+      }
+    },
+    {
+      "said": "agrega otro mesón igual al lado del que está",
+      "selected": [],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["counter"],
+            "by": "e3"
+          }
+        ]
+      }
+    },
+    {
+      "said": "acá al lado necesito una plancha de sesenta",
+      "selected": ["e2"],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["griddle"],
+            "w": 600,
+            "by": "e2"
+          }
+        ]
+      }
+    },
+    {
+      "said": "ponle al lado un basurero",
+      "selected": ["e3"],
+      "expect": {
+        "adds": [
+          {
+            "kinds": ["bin"],
+            "by": "e3"
+          }
+        ]
+      }
+    },
+    {
+      "said": "no agregues ninguna freidora",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "said": "te acuerdas que había una freidora al lado de la cocina",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "said": "cuánto mide una freidora",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "said": "la freidora que pusimos al lado de la cocina quedó muy grande",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "said": "agrega una puerta en el muro de abajo",
+      "selected": [],
+      "expect": "escalate"
+    },
+    {
+      "said": "cámbiala por una plancha",
+      "selected": ["e2"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "replace",
+            "id": "e2",
+            "label": "plancha"
+          }
+        ]
+      },
+      "also": [
+        [
+          {
+            "verb": "replace",
+            "id": "e2",
+            "label": "Plancha"
+          }
+        ]
+      ]
+    },
+    {
+      "said": "mejor que ese mesón no tenga patas, que quede colgado del muro",
+      "selected": ["e3"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "set_part",
+            "id": "e3",
+            "part": "legs",
+            "on": false,
+            "hold": {
+              "kind": "wall"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "said": "hazlo más angosto, de cincuenta de fondo",
+      "selected": ["e3"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "e3",
+            "dimension": "depth",
+            "mm": 500
+          }
+        ]
+      }
+    },
+    {
+      "said": "ya no lo quiero, sácalo del plano",
+      "selected": ["e3"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "delete",
+            "id": "e3"
+          }
+        ]
+      }
+    },
+    {
+      "said": "súbelo a noventa y cinco de alto",
+      "selected": ["e3"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "e3",
+            "dimension": "height",
+            "mm": 950
+          }
+        ]
+      }
+    },
+    {
+      "said": "que sea de dos metros en vez de uno y medio",
+      "selected": ["e3"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "e3",
+            "dimension": "width",
+            "mm": 2000
+          }
+        ]
+      }
+    }
+  ]
+}

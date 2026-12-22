@@ -25,13 +25,8 @@ const NEAR = 0.05;
  * side, or behind the person.
  */
 export function screenBox({ min, max }: { min: Vec; max: Vec }, look: Look): ScreenBox | null {
-  const { position: eye, target, fov_deg, width, height } = look;
-  const ahead = unit({ x: target.x - eye.x, y: target.y - eye.y, z: target.z - eye.z });
-  // Looking straight down there is no horizon to go by: the top of the plan is up.
-  const side = cross(ahead, { x: 0, y: 1, z: 0 });
-  const right = Math.hypot(side.x, side.y, side.z) < 1e-6 ? { x: 1, y: 0, z: 0 } : unit(side);
-  const up = cross(right, ahead);
-  const focal = height / 2 / Math.tan((fov_deg * Math.PI) / 360);
+  const { position: eye, width, height } = look;
+  const { ahead, right, up, focal } = axesOf(look);
   const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
     const p = {
       x: (i & 1 ? max : min).x - eye.x,
@@ -56,6 +51,53 @@ export function screenBox({ min, max }: { min: Vec; max: Vec }, look: Look): Scr
   const [left, top] = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys))];
   const [far, low] = [Math.min(width, Math.max(...xs)), Math.min(height, Math.max(...ys))];
   return far > left && low > top ? { left, top, width: far - left, height: low - top } : null;
+}
+
+interface Axes {
+  readonly ahead: Vec;
+  readonly right: Vec;
+  readonly up: Vec;
+  /** Pixels of something as wide as it is far. */
+  readonly focal: number;
+}
+
+function axesOf({ position: eye, target, fov_deg, height }: Look): Axes {
+  const ahead = unit({ x: target.x - eye.x, y: target.y - eye.y, z: target.z - eye.z });
+  // Looking straight down there is no horizon to go by: the top of the plan is up.
+  const side = cross(ahead, { x: 0, y: 1, z: 0 });
+  const right = Math.hypot(side.x, side.y, side.z) < 1e-6 ? { x: 1, y: 0, z: 0 } : unit(side);
+  const focal = height / 2 / Math.tan((fov_deg * Math.PI) / 360);
+  return { ahead, right, up: cross(right, ahead), focal };
+}
+
+/** Where a point is on the screen, in pixels, also out of its borders. `null`: behind the person. */
+export function screenPoint(p: Vec, look: Look): { x: number; y: number } | null {
+  const { position: eye, width, height } = look;
+  const { ahead, right, up, focal } = axesOf(look);
+  const from = { x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z };
+  const depth = dot(from, ahead);
+  if (depth < NEAR) return null;
+  return {
+    x: width / 2 + (dot(from, right) / depth) * focal,
+    y: height / 2 - (dot(from, up) / depth) * focal,
+  };
+}
+
+export interface Ray {
+  readonly from: Vec;
+  readonly dir: Vec;
+}
+
+/** Everything that is seen at a pixel. */
+export function rayAt(x: number, y: number, look: Look): Ray {
+  const { ahead, right, up, focal } = axesOf(look);
+  const [a, b] = [(x - look.width / 2) / focal, (look.height / 2 - y) / focal];
+  const dir = unit({
+    x: ahead.x + right.x * a + up.x * b,
+    y: ahead.y + right.y * a + up.y * b,
+    z: ahead.z + right.z * a + up.z * b,
+  });
+  return { from: look.position, dir };
 }
 
 const dot = (a: Vec, b: Vec): number => a.x * b.x + a.y * b.y + a.z * b.z;

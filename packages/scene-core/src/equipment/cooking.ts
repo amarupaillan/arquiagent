@@ -1,4 +1,4 @@
-import { BOWL_WORDS, BURNER_WORDS, countInLabel } from "./classify.ts";
+import { BOWL_WORDS, BURNER_WORDS, countInLabel } from "@arquiagent/plan-core";
 import { bar, cookingBase, doors, frame, knobs, legs } from "./fronts.ts";
 import { cap, cells, clamp, inset, mid, modules, part, span, type Kit, type Range } from "./kit.ts";
 
@@ -113,10 +113,11 @@ export function combiOven(k: Kit): void {
   const { W, D, h } = k;
   const stand = h > 1200 ? 0.4 * h : cap(60, 0.08, h);
   const [inner] = legs(k, stand, 22);
-  if (h > 1200) {
+  // Without legs there is nothing to hang the shelves between.
+  if (inner && h > 1200) {
     [0.2, 0.45, 0.7].forEach((share, i) => {
       const z = share * stand;
-      k.box(`shelf_${i + 1}`, "steel", inner!, [-D, D], [z, z + 0.03 * stand]);
+      k.box(`shelf_${i + 1}`, "steel", inner, [-D, D], [z, z + 0.03 * stand]);
     });
   }
   const y = D - cap(60, 0.1, k.d);

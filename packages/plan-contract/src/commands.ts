@@ -44,6 +44,19 @@ export const WallPlace = z.discriminatedUnion("kind", [
 
 export const Command = z.discriminatedUnion("verb", [
   z.strictObject({ verb: z.literal("move_by"), id: Id, direction: Direction, mm }),
+  /**
+   * Arrastrada con la mano hasta `at`, donde queda el centro de la pieza. Un muro corre solo de lado
+   * y un vano, solo por su muro.
+   */
+  z.strictObject({
+    verb: z.literal("move_to"),
+    id: Id,
+    at: Pt,
+    /** Giro que traía en la mano. Sin dato: el que tiene en el plano. */
+    rotation: Rotation.optional(),
+    /** false: queda exacto donde se soltó, sin buscar muros ni vecinos. */
+    magnet: z.boolean().optional(),
+  }),
   z.strictObject({
     verb: z.literal("snap_to"),
     id: Id,
@@ -88,6 +101,20 @@ export const Command = z.discriminatedUnion("verb", [
     verb: z.literal("set_state"),
     id: Id,
     state: z.enum(["existing", "new", "demolish"]),
+  }),
+  /** Saca o pone una parte de un equipo: "sácale las patas", "ponle respaldo". */
+  z.strictObject({
+    verb: z.literal("set_part"),
+    id: Id,
+    part: z.enum(["legs", "shelf", "splashback"]),
+    on: z.boolean(),
+    /** En qué se afirma si queda sin patas. Sin dato: el muro que toca y, si no toca, se pregunta. */
+    hold: z
+      .discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("wall"), wall_id: Id.optional() }),
+        z.strictObject({ kind: z.literal("base") }),
+      ])
+      .optional(),
   }),
   z.strictObject({
     verb: z.literal("replace"),

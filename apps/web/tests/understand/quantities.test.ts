@@ -30,6 +30,8 @@ describe("números sin unidad", () => {
     ["10,500", null],
     ["10,50", null],
     ["dos y medio", null],
+    ["de metro veinte", 1200],
+    ["metro cincuenta y cinco", 1550],
   ])("al correr algo, %s", (said, mm) => {
     expect(toMm(only(said))).toBe(mm);
   });

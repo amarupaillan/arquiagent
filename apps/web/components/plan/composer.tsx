@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { CameraIcon, CloseIcon, SendIcon } from "./icons";
 import { PHOTO_ACCEPT, type PreparedPhoto } from "./photo";
+import { QuoteBar, type Quoted } from "./quote";
 import { usePhoto } from "./use-photo";
 
 interface ComposerProps {
@@ -13,11 +14,21 @@ interface ComposerProps {
   focus?: number;
   /** Algo que dijo y no se pudo mandar: se pone en la caja cada vez que sube `count`. */
   unsent?: { text: string; count: number };
+  /** Lo que tiene elegido: de eso habla. */
+  about?: readonly Quoted[];
+  onForget?: (id: string) => void;
   /** Devuelve true si se envió: recién ahí se limpia lo escrito. */
   onSend: (said: string, photo: PreparedPhoto | null) => Promise<boolean>;
 }
 
-export function Composer({ disabled, focus = 0, unsent, onSend }: ComposerProps) {
+export function Composer({
+  disabled,
+  focus = 0,
+  unsent,
+  about = [],
+  onForget = () => undefined,
+  onSend,
+}: ComposerProps) {
   const [text, setText] = useState("");
   const [recovered, setRecovered] = useState(0);
   if (unsent && unsent.count !== recovered) {
@@ -59,6 +70,7 @@ export function Composer({ disabled, focus = 0, unsent, onSend }: ComposerProps)
         void submit();
       }}
     >
+      <QuoteBar quotes={about} onForget={onForget} />
       {photo ? (
         <div className="relative w-fit">
           <Image
@@ -112,7 +124,7 @@ export function Composer({ disabled, focus = 0, unsent, onSend }: ComposerProps)
           rows={1}
           value={text}
           enterKeyHint="send"
-          placeholder="Ej.: corre la puerta 50 cm"
+          placeholder={about.length > 0 ? "Qué le cambio" : "Ej.: corre la puerta 50 cm"}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;

@@ -13,20 +13,32 @@ import {
   spacesOf,
 } from "@arquiagent/scene-core";
 
+import { type Grip, gripAt, slideOf } from "./carry.ts";
 import { Fingers, type Touch } from "./fingers.ts";
 import { INK } from "./ink.ts";
 import { outlineOnly } from "./shells.ts";
 import { watchLoss } from "./loss.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
-import { type ScreenBox, screenBox } from "./screen.ts";
+import { type Look, rayAt, type ScreenBox, screenBox, screenPoint } from "./screen.ts";
 import { MaterialShelf } from "./shelf.ts";
 import type { Object3, Three } from "./three.ts";
+
+/** A piece on its way with the hand. `by`: how much it has moved in the plan, millimetres. */
+export type Carry =
+  | { readonly kind: "move"; readonly entity: string; readonly by: { x: number; y: number } }
+  | { readonly kind: "drop" | "cancel"; readonly entity: string };
 
 export interface ViewerOptions {
   readonly three: Three;
   readonly container: HTMLElement;
   /** Something was touched, or nothing (undefined). */
   readonly onPick?: (hit: Hit | undefined) => void;
+  /** Whether what was touched can be taken by the hand. `pointer`: "touch", "pen" or "mouse". */
+  readonly mayCarry?: (hit: Hit, pointer: string) => boolean;
+  /** The hand is taking a piece somewhere. Who listens decides where it can go, and draws it. */
+  readonly onCarry?: (carry: Carry) => void;
+  /** The view was drawn again: what is placed on top of it may have moved. */
+  readonly onView?: () => void;
   /**
    * The browser took the drawing memory away and did not give it back in about two seconds (`true`):
    * nothing is seen until the viewer is made again. `false` if it comes back after that.
@@ -57,6 +69,21 @@ export interface Viewer {
   pickAt(x: number, y: number): Hit | undefined;
   /** Where a piece is in the container, in CSS pixels, or `null` when it is out of view. */
   boxOf(entity: string): ScreenBox | null;
+  /** Where a point of the plan is in the container, in CSS pixels. `null`: behind the person. */
+  toScreen(point: { x: number; y: number; z: number }): { x: number; y: number } | null;
+  /**
+   * How much a point of the plan moves, in millimetres, when the finger goes from one place of the
+   * container to another. `null`: over the horizon.
+   */
+  slide(
+    point: { x: number; y: number; z: number },
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ): { x: number; y: number } | null;
+  /** While a control on top of the model is being used, the hand on the glass does not turn it. */
+  rest(on: boolean): void;
+  /** Lets go of the piece in the hand. `true`: there was one. */
+  dropCarry(): boolean;
   picture(): string;
   readonly stats: { entities: number; triangles: number; lastShowMs: number };
   dispose(): void;
@@ -132,6 +159,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       openUp(position);
     }
     renderer.render(world, camera);
+    options.onView?.();
   };
   const resize = new ResizeObserver(() => {
     const { clientWidth: w, clientHeight: h } = container;
@@ -488,13 +516,49 @@ export function createViewer(options: ViewerOptions): Viewer {
     time: event.timeStamp,
     slide: (event.buttons & 2) !== 0 || event.shiftKey,
   });
+  const spotOf = (event: PointerEvent): { x: number; y: number } => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+  const look = (): Look => ({
+    ...eyeOf(pose ?? wholeView()),
+    fov_deg: camera.fov,
+    width: container.clientWidth,
+    height: container.clientHeight,
+  });
+  /** What the hand took, by which place, and whether it already moved. */
+  let carried: { entity: string; grip: Grip; moved: boolean } | undefined;
+  const letGo = (kind: "drop" | "cancel"): void => {
+    const was = carried;
+    carried = undefined;
+    if (was?.moved) options.onCarry?.({ kind, entity: was.entity });
+  };
   const down = (event: PointerEvent): void => {
     canvas.setPointerCapture(event.pointerId);
-    fingers.start(touchOf(event));
+    const { x, y } = spotOf(event);
+    const touch = touchOf(event);
+    const free = options.mayCarry && fingers.held === undefined && !touch.slide;
+    const hit = free ? pickAt(x, y) : undefined;
+    const takes = hit !== undefined && options.mayCarry?.(hit, event.pointerType) === true;
+    fingers.start(touch, takes);
+    if (carried !== undefined && fingers.held === undefined) letGo("cancel");
+    if (hit === undefined || fingers.held !== event.pointerId) return;
+    const { point } = hit;
+    const at = { x: point.x / 1000, y: point.z / 1000, z: point.y / 1000 };
+    carried = { entity: hit.entity_id, grip: gripAt(at, rayAt(x, y, look())), moved: false };
   };
   const move = (event: PointerEvent): void => {
     const gesture = fingers.move(touchOf(event));
     if (gesture === undefined || pose === undefined) return;
+    if (gesture.kind === "carry") {
+      if (carried === undefined) return;
+      const { x, y } = spotOf(event);
+      const by = slideOf(carried.grip, rayAt(x, y, look()));
+      if (by === null) return;
+      carried.moved = true;
+      options.onCarry?.({ kind: "move", entity: carried.entity, by });
+      return;
+    }
     const { dx, dy } = gesture;
     if (gesture.kind === "turn") pose = rotate(pose, dx, dy);
     else pose = pan(pose, dx, dy, perPixel());
@@ -504,9 +568,13 @@ export function createViewer(options: ViewerOptions): Viewer {
     redraw();
   };
   const up = (event: PointerEvent): void => {
-    if (!fingers.end(touchOf(event), event.type === "pointercancel")) return;
-    const rect = canvas.getBoundingClientRect();
-    options.onPick?.(pickAt(event.clientX - rect.left, event.clientY - rect.top));
+    const cancelled = event.type === "pointercancel";
+    const holding = fingers.held === event.pointerId;
+    const tapped = fingers.end(touchOf(event), cancelled);
+    if (holding) letGo(cancelled ? "cancel" : "drop");
+    if (!tapped) return;
+    const { x, y } = spotOf(event);
+    options.onPick?.(pickAt(x, y));
   };
   const wheel = (event: WheelEvent): void => {
     event.preventDefault();
@@ -571,6 +639,24 @@ export function createViewer(options: ViewerOptions): Viewer {
       if (around.isEmpty() || pose === undefined) return null;
       const { clientWidth: width, clientHeight: height } = container;
       return screenBox(around, { ...eyeOf(pose), fov_deg: camera.fov, width, height });
+    },
+    toScreen: ({ x, y, z }) => screenPoint({ x: x / 1000, y: z / 1000, z: y / 1000 }, look()),
+    slide: (point, from, to) => {
+      const at = { x: point.x / 1000, y: point.z / 1000, z: point.y / 1000 };
+      const seen = look();
+      const grip = gripAt(at, rayAt(from.x, from.y, seen));
+      const [a, b] = [from, to].map((p) => slideOf(grip, rayAt(p.x, p.y, seen)));
+      return a && b ? { x: b.x - a.x, y: b.y - a.y } : null;
+    },
+    rest: (on) => {
+      fingers.rest(on);
+      if (on) letGo("cancel");
+    },
+    dropCarry: () => {
+      const had = carried !== undefined;
+      fingers.release();
+      letGo("cancel");
+      return had;
     },
     picture: () => {
       render();

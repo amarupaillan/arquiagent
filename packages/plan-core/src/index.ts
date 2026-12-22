@@ -21,6 +21,16 @@ export { detectRooms, type DetectedRoom, type DetectRoomsOptions } from "./rooms
 export { render } from "./render.ts";
 export { type DocDiff, diffDocs, type EntityChange, type EntityRef } from "./diff.ts";
 export { pointInPolygon } from "./geometry.ts";
+export {
+  BOWL_WORDS,
+  BURNER_WORDS,
+  classifyEquipment,
+  countInLabel,
+  DOOR_WORDS,
+  EQUIPMENT_KINDS,
+  type EquipmentKind,
+  plain,
+} from "./kinds.ts";
 export { clearLengthsOf, interiorRooms, type InteriorRoom, type RoomSide } from "./interior.ts";
 export {
   checkMeasure,
@@ -45,6 +55,8 @@ export { type LabelScene, type LabelSizes, placeLabels, textWidth } from "./labe
 export { planSheet, type Sheet } from "./sheet.ts";
 export { resolveRef } from "./refs.ts";
 export { pieceCenter, resolveCommand } from "./resolve/index.ts";
+export { type Gap, gapsOf } from "./resolve/gaps.ts";
+export { type Hold, holdOf } from "./resolve/hold.ts";
 export {
   BLOCKING_CODES,
   validate,

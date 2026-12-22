@@ -39,6 +39,8 @@ export interface SketchAi {
 export interface ReadInput {
   doc: Doc | null;
   said: string;
+  /** Ids de lo que tiene elegido en la pantalla. */
+  about?: readonly string[];
   image?: ImageInput;
   lessons: readonly string[];
   history: readonly Exchange[];
@@ -107,6 +109,7 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
   const prompt = buildSketchPrompt({
     doc: input.doc,
     said: input.said,
+    about: input.about ?? [],
     hasImage: input.image !== undefined,
     lessons: input.lessons,
     history: input.history,

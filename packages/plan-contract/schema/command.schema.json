@@ -15,6 +15,26 @@
     {
       "type": "object",
       "properties": {
+        "verb": { "type": "string", "const": "move_to" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "at": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+            "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+        "magnet": { "type": "boolean" }
+      },
+      "required": ["verb", "id", "at"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
         "verb": { "type": "string", "const": "snap_to" },
         "id": { "type": "string", "minLength": 1, "maxLength": 64 },
         "target": {
@@ -156,6 +176,36 @@
         "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
       },
       "required": ["verb", "id", "state"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verb": { "type": "string", "const": "set_part" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "part": { "type": "string", "enum": ["legs", "shelf", "splashback"] },
+        "on": { "type": "boolean" },
+        "hold": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "const": "wall" },
+                "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": { "kind": { "type": "string", "const": "base" } },
+              "required": ["kind"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": ["verb", "id", "part", "on"],
       "additionalProperties": false
     },
     {
@@ -605,6 +655,15 @@
                       "angle": { "type": "number", "minimum": -360, "maximum": 360 }
                     },
                     "required": ["to", "gap"],
+                    "additionalProperties": false
+                  },
+                  "build": {
+                    "type": "object",
+                    "properties": {
+                      "stand": { "type": "string", "enum": ["wall", "base"] },
+                      "shelf": { "type": "boolean" },
+                      "splashback": { "type": "boolean" }
+                    },
                     "additionalProperties": false
                   }
                 },
@@ -1057,6 +1116,20 @@
                               "angle": { "type": "number", "minimum": -360, "maximum": 360 }
                             },
                             "required": ["to", "gap"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "build": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "stand": { "type": "string", "enum": ["wall", "base"] },
+                              "shelf": { "type": "boolean" },
+                              "splashback": { "type": "boolean" }
+                            },
                             "additionalProperties": false
                           },
                           { "type": "null" }

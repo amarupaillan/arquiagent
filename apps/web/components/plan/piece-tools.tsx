@@ -196,12 +196,17 @@ const SNAPS: ReadonlyArray<[SnapKind, string]> = [
 export function MovePad({
   info,
   low,
+  magnet,
   disabled,
   onMove,
+  onMagnet,
   onSnap,
   onClose,
 }: {
   info: PieceInfo;
+  /** Al arrastrar, se pega sola a los muros y a las piezas vecinas. */
+  magnet: boolean;
+  onMagnet: (on: boolean) => void;
   /** Más ancho y bajo, para cuando no cabe sin tapar la pieza. */
   low: boolean;
   disabled: boolean;
@@ -237,6 +242,15 @@ export function MovePad({
           {label}
         </Button>
       ))}
+      <Button
+        type="button"
+        variant={magnet ? "default" : "outline"}
+        aria-pressed={magnet}
+        className="min-h-14 flex-1 px-2"
+        onClick={() => onMagnet(!magnet)}
+      >
+        {magnet ? "Imán puesto" : "Sin imán"}
+      </Button>
     </div>
   );
   return (
@@ -413,13 +427,20 @@ const TURNS = [
   { by: 45, label: "45° a la derecha" },
 ] as const;
 
+/** Lo que falta girar para quedar en `wanted`, por el lado corto. */
+const turnTo = (wanted: number, now: number): number =>
+  ((((wanted - now + 180) % 360) + 360) % 360) - 180;
+
 export function TurnPad({
   info,
+  angle,
   disabled,
   onTurn,
   onClose,
 }: {
   info: PieceInfo;
+  /** Giro que tiene ahora. null: esta pieza no lo guarda. */
+  angle: number | null;
   disabled: boolean;
   onTurn: (degrees: number) => void;
   onClose: () => void;
@@ -441,7 +462,52 @@ export function TurnPad({
           </Button>
         ))}
       </div>
+      {angle === null ? null : <ExactTurn angle={angle} disabled={disabled} onTurn={onTurn} />}
     </Card>
+  );
+}
+
+/** El giro escrito, en grados: 0 es de frente hacia abajo del plano y crece como el reloj. */
+function ExactTurn({
+  angle,
+  disabled,
+  onTurn,
+}: {
+  angle: number;
+  disabled: boolean;
+  onTurn: (degrees: number) => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const now = Math.round((((angle % 360) + 360) % 360) * 10) / 10;
+  const wanted = /^\s*-?\d{1,3}([.,]\d)?\s*°?\s*$/.test(typed)
+    ? Number.parseFloat(typed.replace(",", "."))
+    : null;
+  return (
+    <form
+      className="mt-3 flex items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (wanted === null || disabled) return;
+        const by = turnTo(wanted, angle);
+        if (by !== 0) onTurn(by);
+        setTyped("");
+      }}
+    >
+      <label className="flex flex-1 items-center gap-2 text-base font-medium">
+        Ángulo exacto
+        <input
+          value={typed}
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder={`${String(now).replace(".", ",")}°`}
+          onChange={(event) => setTyped(event.target.value)}
+          className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-24 min-w-0 flex-1 rounded-lg border px-3 text-lg tabular-nums focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
+        />
+      </label>
+      <Button type="submit" size="lg" disabled={disabled || wanted === null}>
+        Girar
+      </Button>
+    </form>
   );
 }
 

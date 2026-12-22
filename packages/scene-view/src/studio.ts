@@ -335,7 +335,7 @@ export function createStudio(options: StudioOptions): Studio {
   };
   const move = (event: PointerEvent): void => {
     const gesture = fingers.move(touchOf(event));
-    if (gesture === undefined || pose === undefined) return;
+    if (gesture === undefined || gesture.kind === "carry" || pose === undefined) return;
     if (gesture.kind === "turn") return goTo(rotate(pose, gesture.dx, gesture.dy));
     const slid = pan(pose, gesture.dx, gesture.dy, 0.004);
     goTo(gesture.kind === "pinch" ? zoom(slid, gesture.scale) : slid);

@@ -20,6 +20,7 @@ import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
+import { FLOOR_ID } from "../../lib/understand/floor";
 import { asksWall } from "../../lib/understand/new-wall";
 import {
   aboutLight,
@@ -47,10 +48,15 @@ import { describePiece } from "./pieces";
 import { type CanvasPlan, type Placing, PlanCanvas } from "./plan-canvas";
 import { squareMetres } from "./format";
 import { ask, messageForm } from "./request";
+import type { Point } from "./geometry";
+import { quotesOf, SPOT } from "./quote";
 import { reviewPlan } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
 import { type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
+import { atGap, gapLabel } from "./move/hand";
+import { AROUND_PX } from "./move/layout";
+import { useMover } from "./move/use-mover";
 import { Sheet } from "./sheet";
 import { type PanelState, SidePanel, type Tab } from "./side-panel";
 import { shortcutOf } from "./shortcuts";
@@ -143,6 +149,8 @@ export function Workspace(props: WorkspaceProps) {
   const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [exported, setExported] = useState<string | null>(null);
   const [picked, setPicked] = useState<readonly string[]>([]);
+  /** Un lugar vacío que tocó en el plano, en mm: el "acá" de lo que diga. */
+  const [touched, setTouched] = useState<{ id: string; at: Point } | null>(null);
   const [doubt, setDoubt] = useState<Doubt | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [strokes, setStrokes] = useState(0);
@@ -270,12 +278,14 @@ export function Workspace(props: WorkspaceProps) {
   const pointed = finding === null ? null : (findings[finding] ?? null);
   // Lo que ya no está en el plano se suelta solo.
   const held = picked.filter((id) => describePiece(shown.doc, id) !== null);
+  const spot = space === "plano" && looking === null ? touched : null;
   const chosen = held.length === 1 ? (held[0] as string) : null;
 
   // ---------- Lo que se hace ----------
 
   const letGo = useCallback((): void => {
     setPicked([]);
+    setTouched(null);
     setTool(null);
     setDim(null);
     setAiming(null);
@@ -302,14 +312,42 @@ export function Workspace(props: WorkspaceProps) {
     command: Command,
     said = saidFor(command, shown.doc),
     correction?: string | undefined,
-  ): void => {
+  ): boolean => {
     // Con el "antes" puesto se puede contestar una pregunta: `quiet` vuelve a lo de ahora.
-    if (locked || looking !== null) return;
+    if (locked || looking !== null) return false;
     quiet();
-    commands.propose(command, said, "id" in command ? [command.id] : [], correction);
+    return commands.propose(command, said, "id" in command ? [command.id] : [], correction);
   };
 
-  const pick = (id: string | null): void => {
+  const {
+    mover,
+    held: inHand,
+    setMagnet,
+    letGo: putBack,
+  } = useMover({
+    doc: shown.doc,
+    selected: chosen,
+    free: !locked && !plain && aiming === null,
+    preview: commands.preview,
+    run: (command) => run(command),
+    onGap: (gap) => {
+      if (chosen === null) return;
+      quiet();
+      setTool(null);
+      setDim({
+        edit: {
+          id: chosen,
+          title: "Mover",
+          label: gapLabel(shown.doc, gap),
+          current: gap.mm,
+          command: (mm) => atGap(shown.doc, chosen, gap, mm) as Command,
+        },
+        at: null,
+      });
+    },
+  });
+
+  const pick = (id: string | null, at?: Point): void => {
     if (aiming && id !== null && id !== aiming.id) {
       if (aiming.at === "center") {
         run({ verb: "align", id: aiming.id, with_id: id, axis: "center" });
@@ -321,6 +359,9 @@ export function Workspace(props: WorkspaceProps) {
     if (aiming) return;
     if (id !== chosen) setTool(null);
     setPicked(id === null ? [] : [id]);
+    // Un recinto es el piso: ahí también hay un "acá". Una pieza ya dice de qué se habla.
+    const floor = id === null || describePiece(shown.doc, id)?.kind === "space";
+    setTouched(at && floor ? { id: id ?? FLOOR_ID, at } : null);
     setDim(null);
     setFinding(null);
   };
@@ -334,10 +375,14 @@ export function Workspace(props: WorkspaceProps) {
   const about = (): string[] => (held.length > 0 ? held : (doubt?.ids ?? []));
 
   /** La frase la lee la IA completa, con la conversación. */
-  const toReader = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
+  const toReader = async (
+    said: string,
+    photo: PreparedPhoto | null,
+    ids = about(),
+  ): Promise<boolean> => {
     quiet();
     setLooking(null);
-    setDraft({ said, photo: photo?.url ?? null });
+    setDraft({ said, photo: photo?.url ?? null, about: ids });
     const seen = await commands.settled();
     if (seen === null) {
       setDraft(null);
@@ -351,6 +396,7 @@ export function Workspace(props: WorkspaceProps) {
         seen,
         // Con una pregunta abierta, tocar una opción o escribir abajo la responde: no acepta nada.
         answers: openQuestion(plan.messages),
+        about: ids,
       }),
     });
     if (!reply.ok) {
@@ -370,10 +416,11 @@ export function Workspace(props: WorkspaceProps) {
   const order = async (said: string): Promise<boolean> => {
     const ids = about();
     const from = lookFrom();
+    const here = spot;
     const asked = doubt?.heard && !doubt.cannot ? `${doubt.heard}. ${doubt.text}` : undefined;
     quiet();
     setLooking(null);
-    setDraft({ said, photo: null });
+    setDraft({ said, photo: null, about: ids });
     const seen = await commands.settled();
     if (seen === null) {
       setDraft(null);
@@ -387,12 +434,15 @@ export function Workspace(props: WorkspaceProps) {
         selected: ids,
         view: from,
         seen,
+        ...(here
+          ? { hit: { entity_id: here.id, point: { x: here.at.x, y: here.at.y, z: 0 } } }
+          : {}),
         ...(asked ? { asked: asked.slice(0, 300) } : {}),
       }),
     });
     if (!reply.ok) {
       if (reply.code === "ORDERS_NOT_READY" || reply.code === "UNKNOWN_PIECE") {
-        return toReader(said, null);
+        return toReader(said, null, ids);
       }
       setDraft(null);
       setProblem(reply.message);
@@ -403,6 +453,7 @@ export function Workspace(props: WorkspaceProps) {
     const correction = answer.correction_id ?? undefined;
     switch (answer.kind) {
       case "proposed":
+        setTouched(null);
         // El borrador se queda hasta que llega el plano con la propuesta.
         setDraft((now) => (now && !reply.repeated ? { ...now, sent: true } : null));
         refresh();
@@ -411,7 +462,7 @@ export function Workspace(props: WorkspaceProps) {
         // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
         return space !== "plano" && !aboutPlan(said, ids.length > 0)
           ? notUnderstood(said, space, ids)
-          : toReader(said, null);
+          : toReader(said, null, ids);
       case "control":
         setDraft(null);
         return decide(answer.action === "accept" ? "aceptar" : "deshacer");
@@ -511,7 +562,8 @@ export function Workspace(props: WorkspaceProps) {
     }
     switch (result.kind) {
       case "command":
-        return run(result.command);
+        run(result.command);
+        return;
       case "select":
         quiet();
         setTool(null);
@@ -661,6 +713,7 @@ export function Workspace(props: WorkspaceProps) {
     }
   };
   const escape = (): void => {
+    if (putBack()) return;
     if (before) setBefore(false);
     else if (looking !== null) setLooking(null);
     else if (strokes > 0 && !doubt) ink.current?.undo();
@@ -800,7 +853,7 @@ export function Workspace(props: WorkspaceProps) {
     <NoteStrip>
       <span className="text-ink-soft">
         {chosen
-          ? "Elija qué hacer, o dígalo."
+          ? `${quotesOf(shown.doc, [chosen])[0]?.name}: elija qué hacer, o dígalo.`
           : space === "render"
             ? "Arrastre para mirar y junte dos dedos para caminar. Diga qué quiere cambiar."
             : "Toque una pieza para cambiarla, o diga qué quiere."}
@@ -836,20 +889,38 @@ export function Workspace(props: WorkspaceProps) {
       </Banner>
     ) : null;
 
-  const cards = (place: Placing): ReactNode => (
-    <PieceCards
-      doc={shown.doc}
-      selected={chosen}
-      tool={tool}
-      dim={dim}
-      place={place}
-      disabled={locked}
-      onCommand={run}
-      onTool={setTool}
-      onSnap={snap}
-      onClose={letGo}
-    />
-  );
+  /** Junto a la pieza, sin tapar las manillas que tiene alrededor. */
+  const clear = ({ frame, boxOf }: Placing): Placing => ({
+    frame,
+    boxOf: (id) => {
+      const box = boxOf(id);
+      if (!box || !mover.hold) return box;
+      return {
+        x0: box.x0 - AROUND_PX,
+        y0: box.y0 - AROUND_PX,
+        x1: box.x1 + AROUND_PX,
+        y1: box.y1 + AROUND_PX,
+      };
+    },
+  });
+  // Con la pieza en la mano no hay tarjetas: taparían dónde va a quedar.
+  const cards = (place: Placing): ReactNode =>
+    inHand !== null ? null : (
+      <PieceCards
+        doc={shown.doc}
+        selected={chosen}
+        tool={tool}
+        dim={dim}
+        place={clear(place)}
+        magnet={mover.magnet}
+        onMagnet={setMagnet}
+        disabled={locked}
+        onCommand={run}
+        onTool={setTool}
+        onSnap={snap}
+        onClose={() => (dim && chosen ? setDim(null) : letGo())}
+      />
+    );
 
   return (
     <main className="flex h-[var(--app-height,100dvh)] flex-col overflow-x-hidden overflow-y-auto">
@@ -921,6 +992,7 @@ export function Workspace(props: WorkspaceProps) {
                     plan: shown.base,
                     proposal: pending ? shown.doc : null,
                     selected: chosen,
+                    mover,
                     onPick,
                     handle: scene,
                   })
@@ -945,6 +1017,9 @@ export function Workspace(props: WorkspaceProps) {
                 }
                 readOnly={plain || !canDraw}
                 zoom={zoom}
+                // Con el lápiz puesto para dibujar, sobre la pieza también se dibuja.
+                mover={plain || !canDraw || drawing ? null : mover}
+                spot={plain ? null : (spot?.at ?? null)}
                 onPick={pick}
                 onDim={(edit, at) => {
                   if (aiming) return;
@@ -999,6 +1074,13 @@ export function Workspace(props: WorkspaceProps) {
               focus={writing}
               unsent={unsent}
               learned={learned}
+              about={[...quotesOf(shown.doc, held), ...(spot ? [SPOT] : [])]}
+              onForget={(id) => {
+                if (id === SPOT.id) return setTouched(null);
+                letGo();
+                setPicked(held.filter((other) => other !== id));
+              }}
+              quote={(ids) => quotesOf(shown.doc, ids)}
               onSend={send}
               onRetry={() => void retry()}
               onRemember={keep}

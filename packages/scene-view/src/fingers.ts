@@ -12,6 +12,8 @@ export interface Touch {
 
 export type Gesture =
   | { readonly kind: "turn" | "slide"; readonly dx: number; readonly dy: number }
+  /** What is held goes to this place of the screen. */
+  | { readonly kind: "carry"; readonly x: number; readonly y: number }
   | { readonly kind: "pinch"; readonly dx: number; readonly dy: number; readonly scale: number };
 
 /** Less than this is a tap that trembled, px. */
@@ -28,8 +30,19 @@ export class Fingers {
   private press: { readonly at: Touch; moved: boolean } | undefined;
   private pen: number | undefined;
   private penUntil = -Infinity;
+  private grip: number | undefined;
+  /** Its hold was taken away: it does nothing until it is lifted. */
+  private idle: number | undefined;
+  private resting = false;
 
-  start(touch: Touch): void {
+  /** Which finger, pencil or mouse holds a piece. */
+  get held(): number | undefined {
+    return this.grip;
+  }
+
+  /** `holds`: it landed on a piece that can be carried. */
+  start(touch: Touch, holds = false): void {
+    if (this.resting) return;
     if (touch.type === "pen") {
       // The hand usually lands before the pencil.
       for (const [id, other] of this.down) if (other.type === "touch") this.down.delete(id);
@@ -37,7 +50,28 @@ export class Fingers {
       this.press = undefined;
     } else if (this.isPalm(touch)) return;
     this.down.set(touch.id, touch);
-    this.press = this.down.size === 1 ? { at: touch, moved: false } : undefined;
+    const alone = this.down.size === 1;
+    this.press = alone ? { at: touch, moved: false } : undefined;
+    this.grip = alone && holds ? touch.id : undefined;
+    this.idle = undefined;
+  }
+
+  /**
+   * While something placed on top of the view is being used, the rest of the hand does nothing here.
+   * What was already on the glass has to be lifted first.
+   */
+  rest(on: boolean): void {
+    this.resting = on;
+    if (!on) return;
+    this.down.clear();
+    this.press = undefined;
+    this.grip = undefined;
+  }
+
+  /** Lets go of what is held, without lifting the finger. */
+  release(): void {
+    this.idle = this.grip;
+    this.grip = undefined;
   }
 
   move(touch: Touch): Gesture | undefined {
@@ -48,7 +82,9 @@ export class Fingers {
       press.moved = true;
     const other = [...this.down.values()].find((t) => t.id !== touch.id);
     this.down.set(touch.id, touch);
-    if (touch.type === "pen" || press?.moved === false) return undefined;
+    if (press?.moved === false || touch.id === this.idle) return undefined;
+    if (touch.id === this.grip) return { kind: "carry", x: touch.x, y: touch.y };
+    if (touch.type === "pen") return undefined;
     const [dx, dy] = [touch.x - before.x, touch.y - before.y];
     if (other === undefined) return { kind: touch.slide ? "slide" : "turn", dx, dy };
     const spread = (t: Touch): number => Math.max(20, Math.hypot(t.x - other.x, t.y - other.y));
@@ -61,6 +97,8 @@ export class Fingers {
       this.pen = undefined;
       this.penUntil = touch.time + PALM_AFTER;
     }
+    if (touch.id === this.grip) this.grip = undefined;
+    if (touch.id === this.idle) this.idle = undefined;
     if (!this.down.delete(touch.id)) return false;
     const { press } = this;
     if (press === undefined || press.at.id !== touch.id) return false;

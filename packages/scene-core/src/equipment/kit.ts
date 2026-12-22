@@ -27,6 +27,8 @@ export interface Part {
 export interface Kit {
   readonly label: string;
   readonly mount: NonNullable<Equipment["mount"]>;
+  /** What was taken away or added to the usual shape. */
+  readonly build: NonNullable<Equipment["build"]>;
   readonly w: number;
   readonly d: number;
   readonly h: number;
@@ -83,11 +85,13 @@ export function createKit(
   label: string,
   size: { readonly w: number; readonly d: number; readonly h: number },
   mount: Kit["mount"],
+  build: Kit["build"] = {},
 ): Kit {
   const parts: Part[] = [];
   return {
     label,
     mount,
+    build,
     ...size,
     W: size.w / 2,
     D: size.d / 2,

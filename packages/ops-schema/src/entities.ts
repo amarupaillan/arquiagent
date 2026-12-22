@@ -85,6 +85,19 @@ export const Soffit = z.strictObject({
 });
 
 /**
+ * Cómo está hecha una pieza en lo que se aparta de lo normal. Lo que no se dice va como siempre: un
+ * mesón, con patas y repisa.
+ */
+export const EquipmentBuild = z.strictObject({
+  /** Sin patas: `wall`, en voladizo desde el muro; `base`, cerrada hasta el piso. */
+  stand: z.enum(["wall", "base"]).optional(),
+  /** Repisa de abajo. */
+  shelf: z.boolean().optional(),
+  /** Respaldo contra las salpicaduras, por atrás. */
+  splashback: z.boolean().optional(),
+});
+
+/**
  * Equipo. `position` es el centro del footprint. Con `rotation` 0 el frente mira hacia +y (abajo en
  * la pantalla), `w` va en x y `d` en y; el giro positivo es horario visto desde arriba. `provisional` es true cuando
  * no viene de catálogo (dato sin confirmar; bloquea la entrega).
@@ -106,6 +119,7 @@ export const Equipment = z.strictObject({
   /** Dónde estaba antes, si es un equipo existente que se cambia de lugar. */
   moved_from: z.strictObject({ position: Pt, rotation: Rotation }).optional(),
   attach: Attach.optional(),
+  build: EquipmentBuild.optional(),
 });
 
 /**
@@ -258,6 +272,7 @@ export type Element = z.infer<typeof Element>;
 export type Wall = z.infer<typeof Wall>;
 export type Opening = z.infer<typeof Opening>;
 export type Soffit = z.infer<typeof Soffit>;
+export type EquipmentBuild = z.infer<typeof EquipmentBuild>;
 export type Equipment = z.infer<typeof Equipment>;
 export type Dimension = z.infer<typeof Dimension>;
 export type Note = z.infer<typeof Note>;
