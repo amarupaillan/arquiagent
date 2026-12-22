@@ -84,7 +84,7 @@ export async function listSurveys(db: Db, orgId: string, only?: string): Promise
         id: row.id,
         name: row.name ?? "Pieza sin nombre",
         projectName: row.project_name?.trim() || null,
-        measuredAt: version?.measured_at ?? row.created_at,
+        measuredAt: dateOr(version?.measured_at, row.created_at),
         latest: version
           ? {
               id: version.id,
@@ -108,6 +108,10 @@ export async function listSurveys(db: Db, orgId: string, only?: string): Promise
     }),
   };
 }
+
+/** El reloj es del teléfono, y la base acepta fechas como "infinity", que no se pueden escribir. */
+const dateOr = (date: string | undefined, other: string): string =>
+  date !== undefined && Number.isFinite(Date.parse(date)) ? date : other;
 
 /** Nombre del plano que sale de una pieza. */
 export const planNameOf = ({ name, projectName }: Pick<Survey, "name" | "projectName">): string =>

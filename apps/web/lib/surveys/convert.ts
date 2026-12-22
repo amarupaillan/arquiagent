@@ -2,8 +2,8 @@ import { LIMITS } from "@arquiagent/ops-schema";
 import { emptyPlan, type Fact, type PlanDoc, readPlan } from "@arquiagent/plan-contract";
 import {
   BLOCKING_CODES,
-  clearLengthsOf,
   type Doc,
+  interiorRooms,
   pointInPolygon,
   validate,
 } from "@arquiagent/plan-core";
@@ -147,6 +147,7 @@ const leftOut = (vano: SurveyResult["vanos"][number]): string =>
 /** ¿El plano devuelve cada medida interior? Los muros en línea se miden juntos. */
 function keepsMeasures(doc: Doc, inner: readonly Point[], along: readonly Point[]): boolean {
   const count = inner.length;
+  const sides = interiorRooms(doc).flatMap((room) => room.sides);
   return inner.every((_, i) => {
     let first = i;
     let last = i;
@@ -159,8 +160,9 @@ function keepsMeasures(doc: Doc, inner: readonly Point[], along: readonly Point[
     while (last - first < count && sameLine(last, last + 1)) last += 1;
     const from = inner[(first + count) % count] as Point;
     const to = inner[(last + 1) % count] as Point;
-    const lengths = clearLengthsOf(doc, `w${i + 1}`);
-    return lengths.length === 1 && Math.abs((lengths[0] ?? 0) - distance(from, to)) <= SLACK_MM;
+    // Un muro de la pieza se ve por un solo lado: si aparece en dos, los ejes se cruzaron.
+    const [side, other] = sides.filter((item) => item.wall_ids.includes(`w${i + 1}`));
+    return side && !other && Math.abs(side.length - distance(from, to)) <= SLACK_MM;
   });
 }
 

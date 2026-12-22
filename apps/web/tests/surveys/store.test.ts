@@ -130,6 +130,16 @@ describe("lista de levantamientos", () => {
     expect(found.surveys.map(surveyFacts)).toEqual([null, null, null]);
   });
 
+  it("una fecha imposible del teléfono no bota la lista", async () => {
+    const [version] = row().survey_version;
+    answers.survey = {
+      data: [row({ survey_version: [{ ...version, measured_at: "infinity" }] })],
+      error: null,
+    };
+    const found = await listSurveys(db, ORG);
+    expect(found).toMatchObject({ surveys: [{ measuredAt: "2026-12-20T10:00:00Z" }] });
+  });
+
   it("cuenta lo que falta comprobar; el antepecho de una puerta no se mide", async () => {
     const found = await listSurveys(db, ORG);
     const survey = found.state === "ready" ? found.surveys[0] : undefined;
