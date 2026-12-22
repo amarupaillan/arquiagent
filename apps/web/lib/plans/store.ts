@@ -14,7 +14,7 @@ import type { Exchange } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
-import { docOrEmpty, readOps } from "./doc";
+import { docOrEmpty, readDoc, readOps } from "./doc";
 import { PlanError } from "./errors";
 import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
 import {
@@ -42,6 +42,8 @@ const PROPOSAL_COLUMNS =
 const INTENT_COLUMNS =
   "id, revision_id, transcript, snapshot_path, created_by, created_at" as const;
 const HISTORY_TURNS = 8;
+/** Dibujos que muestra el historial. Los más antiguos siguen guardados. */
+const VERSIONS_MAX = 60;
 
 export const unavailable = (): PlanError =>
   new PlanError(
@@ -134,6 +136,33 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
     revisions: revisions.data ?? [],
     versions: toVersions(intentRows, proposalRows, revisions.data ?? []),
   };
+}
+
+/**
+ * Los dibujos guardados desde la versión `from`, para el historial. Uno que no se entiende se salta:
+ * no puede dejar sin historial a los demás.
+ */
+export async function versionDocs(
+  db: Db,
+  planId: string,
+  from: number,
+): Promise<Array<{ id: string; doc: Doc }>> {
+  const { data, error } = await db
+    .from("revision")
+    .select("id, seq, doc")
+    .eq("project_id", planId)
+    .eq("kind", "plan")
+    .order("seq", { ascending: false })
+    .limit(VERSIONS_MAX);
+  if (error) throw unavailable();
+  return (data ?? []).flatMap((row) => {
+    if (row.seq < from) return [];
+    try {
+      return [{ id: row.id, doc: readDoc(row.doc) }];
+    } catch {
+      return [];
+    }
+  });
 }
 
 async function insertRevision(
