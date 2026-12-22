@@ -2,11 +2,13 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { proxyRedirect } from "./lib/auth/access";
+import { demoMode } from "./lib/demo/flag";
 import { publicSupabaseEnv } from "./lib/env";
 import type { AppDatabase } from "./lib/supabase/database";
 
 /** Refresca la sesión de Supabase en cada navegación y redirige según haya o no sesión. */
 export async function proxy(request: NextRequest) {
+  if (demoMode()) return routed(request, true, NextResponse.next({ request }));
   const { url, anonKey } = publicSupabaseEnv();
   let response = NextResponse.next({ request });
 
@@ -30,10 +32,13 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { pathname, search } = request.nextUrl;
+  return routed(request, user !== null, response);
+}
 
+function routed(request: NextRequest, hasUser: boolean, response: NextResponse): NextResponse {
+  const { pathname, search } = request.nextUrl;
   // Reglas en lib/auth/access.ts (rutas públicas, ingresar con next, /sin-acceso con sesión).
-  const target = proxyRedirect({ hasUser: user !== null, pathname, search });
+  const target = proxyRedirect({ hasUser, pathname, search });
   if (target) {
     return NextResponse.redirect(new URL(target, request.url));
   }

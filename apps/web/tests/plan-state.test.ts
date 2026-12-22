@@ -60,11 +60,9 @@ const proposal = (id: string, over: Partial<ProposalRow>): ProposalRow => ({
 });
 
 describe("propuesta pendiente", () => {
-  const last = [intent("i1", R1), intent("i2", R1)];
-
-  it("es la respuesta al último mensaje, hecha sobre la versión vigente", () => {
+  it("es la última respuesta, hecha sobre la versión vigente", () => {
     const rows = [proposal("p1", { intent_id: "i1" }), proposal("p2", { intent_id: "i2" })];
-    expect(pendingProposal(R1, last, rows)?.id).toBe("p2");
+    expect(pendingProposal(R1, rows)?.id).toBe("p2");
   });
 
   it.each([
@@ -73,11 +71,12 @@ describe("propuesta pendiente", () => {
     ["solo preguntaba, sin cambios", { ops: [] }],
     ["trae operaciones que no existen", { ops: [{ op: "wall.explode" }] }],
   ])("no hay ninguna si %s", (_why, over) => {
-    expect(pendingProposal(R1, last, [proposal("p2", { intent_id: "i2", ...over })])).toBeNull();
+    expect(pendingProposal(R1, [proposal("p2", over)])).toBeNull();
   });
 
-  it("no hay ninguna mientras el último mensaje sigue sin respuesta", () => {
-    expect(pendingProposal(R1, last, [proposal("p1", { intent_id: "i1" })])).toBeNull();
+  it("no revive una anterior cuando la última ya se decidió", () => {
+    const rows = [proposal("p1", {}), proposal("p2", { status: "rejected" })];
+    expect(pendingProposal(R1, rows)).toBeNull();
   });
 
   it("se aplica sobre el plano y marca lo que cambió", () => {
@@ -103,6 +102,14 @@ describe("deshacer", () => {
     const once = [...chain, revision(R4, 4, R3, R2)];
     expect(undoTarget(chain)).toBe(R2);
     expect(undoTarget(once)).toBe(R1);
+  });
+
+  it("restaurar la versión anterior no es deshacer: después se vuelve a lo que había", () => {
+    const chain = [revision(R1, 1, null), revision(R2, 2, R1), revision(R3, 3, R2)];
+    const restored = { ...revision(R4, 4, R3), based_on: { plan: R2, restored: true } };
+    expect(undoTarget([...chain, restored])).toBe(R3);
+    const two = { ...revision(R3, 3, R2), based_on: { plan: R1, restored: true } };
+    expect(undoTarget([revision(R1, 1, null), revision(R2, 2, R1), two])).toBe(R2);
   });
 
   it("no hay nada que deshacer en la primera versión", () => {

@@ -41,12 +41,14 @@ export function messageForm(input: {
   name?: string;
   seen?: string;
   plan?: string | null;
+  answers?: string | null;
 }): FormData {
   const form = new FormData();
   form.set("said", input.said);
   if (input.name) form.set("name", input.name);
   if (input.seen) form.set("seen", input.seen);
   if (input.plan) form.set("plan", input.plan);
+  if (input.answers) form.set("answers", input.answers);
   if (input.photo) form.set("photo", input.photo, "croquis.jpg");
   return form;
 }

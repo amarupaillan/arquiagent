@@ -4,32 +4,42 @@
  * Tema de la mesa de dibujo (sin marca; ver CONTEXT.md). La regla que ordena todo: lo que la IA
  * propone va en lápiz azul y lo aceptado va en tinta. El azul no se usa para nada más.
  */
+/*
+ * Tema de la mesa de dibujo. Papel crema, tinta oscura y una sola marca de color: el rojo de la
+ * corrección, que se usa poco (la marca, lo que se bota y lo que no calza). La regla que ordena el
+ * plano: lo que la IA propone va en lápiz azul y lo aceptado va en tinta. El azul no se usa para nada
+ * más. Detalle en docs/diseno/README.md.
+ */
 :root {
-  --steel: #e6eaec; /* acero: la mesa */
+  --paper: #f5f3ee; /* papel: el fondo de la app */
+  --paper-deep: #ebe7de; /* papel doblado: lo que dijo el arquitecto, hover */
+  --steel: #e6eaec; /* acero: queda para las pantallas antiguas */
   --sheet: #ffffff; /* lámina */
-  --ink: #1b2730; /* tinta: texto y plano aceptado */
-  --ink-soft: #52616c;
-  --line: #c7d0d5;
+  --ink: #17222a; /* tinta: texto y plano aceptado */
+  --ink-soft: #4d5a63;
+  --line: #dcd8ce; /* línea fina de separación */
+  --line-strong: #8a877d; /* borde de campos y botones: se ve sin color (3:1) */
+  --grid: rgb(23 34 42 / 0.05);
   --pencil: #1d66c2; /* lápiz azul: propuesta */
-  --pencil-soft: #e2edfb;
-  --redline: #b3372b; /* lo que se bota y lo que no calza */
+  --pencil-soft: #e4eefb;
+  --redline: #b3372b; /* la marca, lo que se bota y lo que no calza */
   --redline-soft: #fbe9e6;
   --doubt: #7d5200;
   --doubt-soft: #fff0cd;
 
-  --background: var(--steel);
+  --background: var(--paper);
   --foreground: var(--ink);
   --card: var(--sheet);
   --card-foreground: var(--ink);
   --primary: var(--ink);
   --primary-foreground: #ffffff;
-  --muted: #eef1f3;
+  --muted: var(--paper-deep);
   --muted-foreground: var(--ink-soft);
-  --accent: #dbe2e6;
+  --accent: var(--paper-deep);
   --accent-foreground: var(--ink);
   --destructive: var(--redline);
   --border: var(--line);
-  --input: #aab6bd;
+  --input: var(--line-strong);
   --ring: var(--ink);
 }
 
@@ -50,6 +60,9 @@
   --color-ring: var(--ring);
 
   --color-steel: var(--steel);
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-line-strong: var(--line-strong);
   --color-sheet: var(--sheet);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
@@ -63,6 +76,9 @@
 
   --font-sans: var(--font-barlow), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-plan: var(--font-barlow-condensed), var(--font-barlow), system-ui, sans-serif;
+
+  --shadow-card: 0 1px 2px rgb(23 34 42 / 0.06), 0 4px 14px rgb(23 34 42 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(23 34 42 / 0.08), 0 10px 28px rgb(23 34 42 / 0.1);
 }
 
 @layer base {
@@ -82,6 +98,19 @@
   summary {
     touch-action: manipulation;
   }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Cuadriculado suave de la lámina, como el papel milimetrado del croquis. */
+.drafting-grid {
+  background-color: var(--sheet);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 /* Mientras la IA lee: una línea de lápiz que recorre el borde de la lámina. */

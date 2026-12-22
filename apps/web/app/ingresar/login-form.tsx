@@ -11,7 +11,7 @@ export function LoginForm({ next }: { next: string }) {
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signIn, undefined);
 
   return (
-    <form action={formAction} className="grid gap-4">
+    <form action={formAction} className="grid gap-5">
       <input type="hidden" name="next" value={next} />
       <div className="grid gap-2">
         <Label htmlFor="email">Correo</Label>
@@ -28,11 +28,11 @@ export function LoginForm({ next }: { next: string }) {
         />
       </div>
       {state?.error ? (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className="bg-redline-soft text-redline rounded-lg p-3 text-base">
           {state.error}
         </p>
       ) : null}
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" size="lg" className="mt-1 w-full" disabled={pending}>
         {pending ? "Ingresando…" : "Ingresar"}
       </Button>
     </form>

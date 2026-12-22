@@ -5,16 +5,22 @@ import { useState } from "react";
 
 import type { PlanMessage } from "../../lib/plans/state";
 import type { CheckedMeasurement } from "../../lib/sketch/read";
+import { BrandMark } from "../brand";
 import { Button } from "../ui/button";
+import { answersOnly } from "./answers";
 import { FoldIcon } from "./icons";
 import { metres } from "./plan-view";
 
 const SUMMARY =
-  "text-ink-soft -ml-1 flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium [&::-webkit-details-marker]:hidden";
+  "text-ink-soft hover:text-ink -ml-1 flex min-h-12 cursor-pointer list-none items-center gap-1 rounded-lg font-medium [&::-webkit-details-marker]:hidden";
+
+type Questions = NonNullable<PlanMessage["reply"]>["details"]["questions"];
 
 interface MessageProps {
   planId: string;
   message: PlanMessage;
+  /** Lo que preguntó la IA justo antes: si el mensaje lo responde, se muestra solo la respuesta. */
+  asked: Questions;
   /** Solo el último mensaje se puede responder. */
   last: boolean;
   canDraw: boolean;
@@ -26,6 +32,7 @@ interface MessageProps {
 export function Message({
   planId,
   message,
+  asked,
   last,
   canDraw,
   learned,
@@ -33,10 +40,11 @@ export function Message({
   onRemember,
 }: MessageProps) {
   return (
-    <li className="space-y-3">
+    <li className="space-y-4">
       <Said
         text={message.said}
         photo={message.hasPhoto ? `/api/planos/${planId}/foto/${message.id}` : null}
+        asked={asked}
       />
       {message.reply ? (
         <Reply
@@ -53,9 +61,32 @@ export function Message({
 }
 
 /** Lo que dijo el arquitecto. */
-export function Said({ text, photo }: { text: string; photo: string | null }) {
+export function Said({
+  text,
+  photo,
+  asked,
+}: {
+  text: string;
+  photo: string | null;
+  asked: Questions;
+}) {
+  const answers = photo ? null : answersOnly(text, asked);
+  if (answers) {
+    return (
+      <div className="bg-paper-deep ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md px-4 py-3">
+        <p className="text-ink-soft text-sm font-medium">
+          {answers.length === 1 ? "Su respuesta" : "Sus respuestas"}
+        </p>
+        {answers.map((answer, index) => (
+          <p key={index} className="font-medium break-words">
+            {answer}
+          </p>
+        ))}
+      </div>
+    );
+  }
   return (
-    <div className="bg-sheet border-line ml-8 w-fit max-w-full justify-self-end rounded-2xl rounded-br-sm border p-3">
+    <div className="bg-paper-deep ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md px-4 py-3">
       {photo ? (
         <Image
           src={photo}
@@ -80,71 +111,78 @@ function Reply({
   onRemember,
 }: {
   reply: NonNullable<PlanMessage["reply"]>;
-} & Omit<MessageProps, "planId" | "message">) {
+} & Omit<MessageProps, "planId" | "message" | "asked">) {
   const { details, outcome } = reply;
   const undone = outcome === "undone";
   return (
-    <div className="space-y-3">
-      <p className={undone ? "text-ink-soft line-through" : "whitespace-pre-wrap"}>
-        {reply.understood}
-      </p>
-      {undone ? (
-        <p className="text-ink-soft text-base">Lo deshizo. El plano quedó como antes.</p>
-      ) : null}
+    <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3">
+      <BrandMark className="mt-0.5 size-7" />
+      <div className="min-w-0 space-y-3">
+        <p className={undone ? "text-ink-soft line-through" : "whitespace-pre-wrap"}>
+          {reply.understood}
+        </p>
+        {undone ? (
+          <p className="text-ink-soft text-base">Lo deshizo. El plano quedó como antes.</p>
+        ) : null}
 
-      {!undone && details.warnings.length > 0 ? (
-        <div className="bg-doubt-soft text-doubt rounded-lg p-3">
-          <p className="font-semibold">Revise esto</p>
-          <ul className="mt-1 space-y-1">
-            {details.warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+        {!undone && details.warnings.length > 0 ? (
+          <div className="bg-doubt-soft text-doubt rounded-xl p-4">
+            <p className="font-semibold">Revise esto</p>
+            <ul className="mt-1 space-y-1">
+              {details.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
-      {details.questions.length > 0 && !undone ? (
-        <Questions questions={details.questions} active={last && canDraw} onAnswer={onAnswer} />
-      ) : null}
+        {details.questions.length > 0 && !undone ? (
+          <QuestionList
+            questions={details.questions}
+            active={last && canDraw}
+            onAnswer={onAnswer}
+          />
+        ) : null}
 
-      {details.assumptions.length > 0 && !undone ? (
-        <details open={last} className="group text-base">
-          <summary className={SUMMARY}>
-            <FoldIcon />
-            Lo que supuse
-          </summary>
-          <ul className="list-disc space-y-1 pl-5">
-            {details.assumptions.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
+        {details.assumptions.length > 0 && !undone ? (
+          <details open={last} className="group text-base">
+            <summary className={SUMMARY}>
+              <FoldIcon />
+              Lo que supuse
+            </summary>
+            <ul className="list-disc space-y-1 pl-5">
+              {details.assumptions.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
 
-      {details.measurements.length > 0 && !undone ? (
-        <Measurements items={details.measurements} />
-      ) : null}
+        {details.measurements.length > 0 && !undone ? (
+          <Measurements items={details.measurements} />
+        ) : null}
 
-      {last && canDraw && !undone
-        ? details.lessons.map((lesson) => (
-            <Lesson
-              key={lesson}
-              text={lesson}
-              saved={learned.includes(lesson)}
-              onRemember={onRemember}
-            />
-          ))
-        : null}
+        {last && canDraw && !undone
+          ? details.lessons.map((lesson) => (
+              <Lesson
+                key={lesson}
+                text={lesson}
+                saved={learned.includes(lesson)}
+                onRemember={onRemember}
+              />
+            ))
+          : null}
+      </div>
     </div>
   );
 }
 
-function Questions({
+function QuestionList({
   questions,
   active,
   onAnswer,
 }: {
-  questions: NonNullable<PlanMessage["reply"]>["details"]["questions"];
+  questions: Questions;
   active: boolean;
   onAnswer: (text: string) => void;
 }) {
@@ -163,7 +201,10 @@ function Questions({
   return (
     <div className="space-y-3">
       {questions.map((question, index) => (
-        <fieldset key={question.text} className="border-ink bg-sheet rounded-lg border-2 p-3">
+        <fieldset
+          key={question.text}
+          className="border-ink bg-sheet shadow-card rounded-xl border border-l-4 p-4"
+        >
           <legend className="sr-only">Pregunta</legend>
           <p className="font-semibold">{question.text}</p>
           {active && question.options.length > 0 ? (
@@ -179,12 +220,22 @@ function Questions({
                       if (!several) return answer({ [index]: option });
                       setPicked((before) => ({ ...before, [index]: option }));
                     }}
-                    className={`min-h-12 rounded-md border px-4 py-2 text-left font-medium ${
+                    className={`flex min-h-12 items-center gap-3 rounded-lg border px-4 py-2 text-left font-medium ${
                       chosen
                         ? "border-ink bg-ink text-white"
-                        : "border-input hover:bg-accent bg-sheet"
+                        : "border-input hover:bg-paper-deep bg-sheet"
                     }`}
                   >
+                    {several ? (
+                      <span
+                        aria-hidden="true"
+                        className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                          chosen ? "border-white" : "border-line-strong"
+                        }`}
+                      >
+                        {chosen ? <span className="size-2.5 rounded-full bg-white" /> : null}
+                      </span>
+                    ) : null}
                     {option}
                   </button>
                 );
@@ -199,6 +250,7 @@ function Questions({
           size="lg"
           className="w-full"
           disabled={Object.keys(picked).length === 0}
+          title={Object.keys(picked).length === 0 ? "Elija al menos una opción" : undefined}
           onClick={() => answer(picked)}
         >
           Enviar respuestas
@@ -268,7 +320,7 @@ function Lesson({
   const [error, setError] = useState<string | null>(null);
   if (state === "hidden") return null;
   return (
-    <div className="border-line rounded-lg border p-3">
+    <div className="border-line bg-paper rounded-xl border p-4">
       <p className="text-ink-soft text-base">
         {state === "saved"
           ? "Guardado para sus próximos croquis:"
@@ -279,7 +331,6 @@ function Lesson({
         <div className="mt-3 flex gap-2">
           <Button
             type="button"
-            size="touch"
             disabled={state === "saving"}
             onClick={async () => {
               setState("saving");
@@ -290,7 +341,7 @@ function Lesson({
           >
             Sí, recuérdelo
           </Button>
-          <Button type="button" size="touch" variant="outline" onClick={() => setState("hidden")}>
+          <Button type="button" variant="outline" onClick={() => setState("hidden")}>
             No
           </Button>
         </div>

@@ -6,7 +6,7 @@ import "./globals.css";
 import { APP_NAME } from "../lib/app-name";
 
 export const metadata = { title: APP_NAME };
-export const viewport: Viewport = { themeColor: "#e6eaec" };
+export const viewport: Viewport = { themeColor: "#f5f3ee" };
 
 // Barlow (licencia OFL, ver fonts/OFL.txt): letra de la familia DIN, la de los planos técnicos.
 const barlow = localFont({

@@ -5,21 +5,22 @@ import type { ComponentProps } from "react";
 import { cn } from "../../lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-base font-medium transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-5",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: "border border-input bg-card hover:bg-accent hover:text-accent-foreground",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
+        default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary/88",
+        outline:
+          "border border-input bg-card text-ink hover:bg-accent hover:text-accent-foreground",
+        ghost: "text-ink hover:bg-accent hover:text-accent-foreground",
         destructive: "bg-destructive text-white hover:bg-destructive/90",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 px-3",
-        lg: "h-12 px-6 text-base",
-        // Para el iPad: dedo completo y letra del tamaño del texto.
-        touch: "min-h-12 px-5 text-base",
+        // Para el iPad: todo botón mide al menos 48 px de alto (docs/PRODUCT.md).
+        default: "min-h-12 px-5",
+        sm: "min-h-12 px-3",
+        lg: "min-h-14 px-6 text-lg",
+        touch: "min-h-12 px-5",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

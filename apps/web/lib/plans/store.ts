@@ -2,31 +2,38 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import { readPlan } from "@arquiagent/plan-contract";
 import { type Doc, emptyDoc } from "@arquiagent/plan-core";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
+import { demoMode } from "../demo/flag";
 import { publicSupabaseEnv } from "../env";
 import { updatedExactlyOne } from "../projects/updates";
 import type { Exchange } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
-import { docOrEmpty } from "./doc";
+import { docOrEmpty, readOps } from "./doc";
+import { PlanError } from "./errors";
 import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
 import {
   changedIds,
   type IntentRow,
   pendingProposal,
   type PlanMessage,
+  type PlanVersion,
   type ProposalRow,
   type RevisionLink,
   stillCurrent,
   toMessages,
+  toVersions,
   undoTarget,
   withProposal,
 } from "./state";
+
+export { PlanError };
 
 export type Db = SupabaseClient<AppDatabase>;
 
@@ -36,19 +43,6 @@ const PROPOSAL_COLUMNS =
 const INTENT_COLUMNS =
   "id, revision_id, transcript, snapshot_path, created_by, created_at" as const;
 const HISTORY_TURNS = 8;
-
-/** Error con un mensaje que la persona puede leer y el código HTTP que corresponde. */
-export class PlanError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.name = "PlanError";
-    this.status = status;
-    this.code = code;
-  }
-}
 
 const unavailable = (): PlanError =>
   new PlanError(
@@ -76,15 +70,20 @@ export interface PlanSnapshot {
   intents: IntentRow[];
   proposals: ProposalRow[];
   revisions: RevisionLink[];
+  /** Historia del plano, de la versión más nueva a la más antigua. */
+  versions: PlanVersion[];
 }
 
-/** Lee un plano con su conversación. null: no existe o la persona no puede verlo (RLS). */
+/**
+ * Lee un plano con su conversación. null: no existe o la persona no puede verlo (RLS). Lanza
+ * `PlanError` si el documento guardado no se entiende: así tampoco se puede cambiar ni exportar.
+ */
 export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | null> {
   const [project, revisions, latest, intents, proposals] = await Promise.all([
     db.from("project").select("id, org_id, name, created_at").eq("id", planId).maybeSingle(),
     db
       .from("revision")
-      .select("id, seq, parent_id, based_on")
+      .select("id, seq, parent_id, based_on, created_at")
       .eq("project_id", planId)
       .eq("kind", "plan")
       .order("seq", { ascending: false }),
@@ -116,7 +115,7 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
   const base = docOrEmpty(latest.data?.doc);
   const intentRows = intents.data ?? [];
   const proposalRows = proposals.data ?? [];
-  const pending = pendingProposal(current?.id ?? null, intentRows, proposalRows);
+  const pending = pendingProposal(current?.id ?? null, proposalRows);
   const proposed = pending ? withProposal(base, pending) : null;
   const pendingId = proposed && pending ? pending.id : null;
   return {
@@ -134,6 +133,7 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
     intents: intentRows,
     proposals: proposalRows,
     revisions: revisions.data ?? [],
+    versions: toVersions(intentRows, proposalRows, revisions.data ?? []),
   };
 }
 
@@ -141,8 +141,16 @@ async function insertRevision(
   db: Db,
   member: Member,
   planId: string,
-  row: { seq: number; parentId: string | null; doc: Doc; ops: Json; basedOn?: string },
+  row: { seq: number; parentId: string | null; doc: Doc; ops: Json; basedOn?: Json },
 ): Promise<string> {
+  // Una versión guardada no se cambia más: si no se pudiera volver a abrir, el plano quedaría trabado.
+  if (!readPlan(row.doc).ok) {
+    throw new PlanError(
+      422,
+      "CANNOT",
+      "Ese cambio deja el plano con medidas imposibles. Toque Deshacer.",
+    );
+  }
   const { data, error } = await db
     .from("revision")
     .insert({
@@ -153,7 +161,7 @@ async function insertRevision(
       parent_id: row.parentId,
       doc: row.doc as unknown as Json,
       ops: row.ops,
-      based_on: row.basedOn ? { plan: row.basedOn } : {},
+      based_on: row.basedOn ?? {},
       created_by: member.userId,
     })
     .select("id")
@@ -218,7 +226,7 @@ export function versionToExport(
 
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
 async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
-  const pending = plan.proposals.find((row) => row.id === plan.pendingId);
+  const pending = pendingOf(plan);
   if (!pending || !plan.current) {
     if (!plan.current) throw new PlanError(409, "EMPTY", "Todavía no hay un plano.");
     return plan.current.id;
@@ -248,29 +256,75 @@ async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promis
 
 /** Deshace lo último: descarta la propuesta, o vuelve a la versión anterior creando otra. */
 async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
-  if (plan.pendingId !== null) {
-    const { data, error } = await db
-      .from("proposal")
-      .update({ status: "rejected", decided_by: member.userId })
-      .eq("id", plan.pendingId)
-      .eq("status", "pending")
-      .select("id");
-    if (error) throw unavailable();
-    if (!updatedExactlyOne(data)) throw changedMeanwhile();
-    return;
-  }
+  if (plan.pendingId !== null) return discard(db, member, plan.pendingId);
   const target = undoTarget(plan.revisions);
   if (target === null || !plan.current) {
     throw new PlanError(409, "NOTHING_TO_UNDO", "No hay nada más que deshacer.");
   }
-  const { data, error } = await db.from("revision").select("doc").eq("id", target).maybeSingle();
+  await copyVersion(db, member, plan, plan.current, target, "undo");
+}
+
+/** Descarta la propuesta pendiente. El plano guardado no cambia. */
+async function discard(db: Db, member: Member, proposalId: string): Promise<void> {
+  const { data, error } = await db
+    .from("proposal")
+    .update({ status: "rejected", decided_by: member.userId })
+    .eq("id", proposalId)
+    .eq("status", "pending")
+    .select("id");
+  if (error) throw unavailable();
+  if (!updatedExactlyOne(data)) throw changedMeanwhile();
+}
+
+/** Guarda una versión nueva igual a una anterior. La anterior no se toca. */
+async function copyVersion(
+  db: Db,
+  member: Member,
+  plan: PlanSnapshot,
+  current: { id: string; seq: number },
+  sourceId: string,
+  how: "undo" | "restore",
+): Promise<void> {
+  const { data, error } = await db.from("revision").select("doc").eq("id", sourceId).maybeSingle();
   if (error || !data) throw unavailable();
   await insertRevision(db, member, plan.id, {
-    seq: plan.current.seq + 1,
-    parentId: plan.current.id,
+    seq: current.seq + 1,
+    parentId: current.id,
     doc: docOrEmpty(data.doc),
     ops: [],
-    basedOn: target,
+    basedOn: how === "restore" ? { plan: sourceId, restored: true } : { plan: sourceId },
+  });
+}
+
+/**
+ * Vuelve a una versión de la historia creando una nueva igual a ella; ninguna se borra. La propuesta
+ * que estaba en pantalla se descarta: la persona eligió otra cosa.
+ */
+export function restoreVersion(
+  db: Db,
+  member: Member,
+  planId: string,
+  revisionId: string,
+  seen: string,
+): Promise<void> {
+  return changing(db, planId, async (plan) => {
+    if (!stillCurrent(seen, plan)) throw changedMeanwhile();
+    if (!plan.current || !plan.revisions.some((revision) => revision.id === revisionId)) {
+      throw new PlanError(404, "NOT_FOUND", "Esa versión no existe.");
+    }
+    const { pendingId } = plan;
+    if (revisionId === plan.current.id) {
+      if (pendingId === null) {
+        throw new PlanError(409, "SAME_VERSION", "Ya está viendo esa versión.");
+      }
+      return discard(db, member, pendingId);
+    }
+    await copyVersion(db, member, plan, plan.current, revisionId, "restore");
+    if (pendingId === null) return;
+    // La versión ya quedó guardada; sin la marca, la propuesta igual no se vuelve a ofrecer.
+    await discard(db, member, pendingId).catch(() => {
+      console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: pendingId }));
+    });
   });
 }
 
@@ -294,11 +348,14 @@ export interface NewMessage {
   photo: Uint8Array | null;
   /** Lo que la persona tenía en pantalla. null: es el primer mensaje de un plano nuevo. */
   seen: string | null;
+  /** Propuesta cuya pregunta responde este mensaje; sin ella, es una corrección nueva. */
+  answers?: string | null;
 }
 
 /**
  * Guarda lo que dijo el arquitecto y deja a la IA leyéndolo. Seguir corrigiendo da por buena la
- * propuesta que estaba en pantalla: lo nuevo se construye encima de ella.
+ * propuesta que estaba en pantalla (D53). Responder una pregunta no: la propuesta sigue pendiente y
+ * lo nuevo se le suma.
  */
 export function sendMessage(
   db: Db,
@@ -307,19 +364,26 @@ export function sendMessage(
   message: NewMessage,
 ): Promise<void> {
   return changing(db, planId, async (plan) => {
-    const { seen } = message;
+    const { seen, answers = null } = message;
     if (seen === null ? plan.messages.length > 0 : !stillCurrent(seen, plan)) {
       throw changedMeanwhile();
     }
+    if (answers !== null && answers !== plan.proposals.at(-1)?.id) throw changedMeanwhile();
     const reader = await readerFor(db, member, planId);
-    const revisionId = plan.current
-      ? await acceptPending(db, member, plan)
-      : await insertRevision(db, member, planId, {
-          seq: 1,
-          parentId: null,
-          doc: emptyDoc(),
-          ops: [],
-        });
+    const pending = answers === null ? null : pendingOf(plan);
+    let revisionId: string;
+    if (!plan.current) {
+      revisionId = await insertRevision(db, member, planId, {
+        seq: 1,
+        parentId: null,
+        doc: emptyDoc(),
+        ops: [],
+      });
+    } else if (answers !== null) {
+      revisionId = plan.current.id;
+    } else {
+      revisionId = await acceptPending(db, member, plan);
+    }
     const intent = await insertIntent(db, member, planId, {
       revisionId,
       said: message.said,
@@ -328,7 +392,7 @@ export function sendMessage(
     startReading(reader, member, plan, {
       intent,
       photo: message.photo,
-      base: plan.doc,
+      pending,
       history: historyOf(plan.messages),
     });
   });
@@ -355,11 +419,15 @@ export function retryLast(db: Db, member: Member, planId: string): Promise<void>
     startReading(reader, member, plan, {
       intent,
       photo: null,
-      base: plan.base,
+      // Con una propuesta en pantalla, el mensaje sin respuesta era la respuesta a su pregunta.
+      pending: pendingOf(plan),
       history: historyOf(plan.messages.slice(0, -1)),
     });
   });
 }
+
+const pendingOf = (plan: PlanSnapshot): ProposalRow | null =>
+  plan.proposals.find((row) => row.id === plan.pendingId) ?? null;
 
 async function savePhoto(
   db: Db,
@@ -405,18 +473,31 @@ interface Reader {
 
 /** Lo que hace falta para leer. Se pide antes de guardar: si falta algo, no queda nada a medias. */
 async function readerFor(db: Db, member: Member, planId: string): Promise<Reader> {
-  const config = sketchAi({ orgId: member.orgId, projectId: planId });
+  const config = await readerConfig({ orgId: member.orgId, projectId: planId });
   if (!config) {
     throw new PlanError(503, "AI_NOT_CONFIGURED", "Falta conectar la IA en el computador.");
   }
   return { config, db: await detachedClient(db) };
 }
 
+async function readerConfig(meta: {
+  orgId: string;
+  projectId: string;
+}): Promise<SketchAiConfig | null> {
+  if (demoMode() && process.env.NODE_ENV !== "production") {
+    const { demoReader } = await import("../demo/ai");
+    const canned = demoReader();
+    if (canned) return canned;
+  }
+  return sketchAi(meta);
+}
+
 interface Reading {
   intent: IntentRow;
   /** Foto recién mandada; null: se usa la última guardada. */
   photo: Uint8Array | null;
-  base: Doc;
+  /** Propuesta que sigue sin aceptar y a la que se le suma lo nuevo. null: ya es parte del plano. */
+  pending: ProposalRow | null;
   history: Exchange[];
 }
 
@@ -425,15 +506,19 @@ function startReading(
   { config, db }: Reader,
   member: Member,
   plan: PlanSnapshot,
-  { intent, photo, base, history }: Reading,
+  { intent, photo, pending, history }: Reading,
 ): void {
+  // Lo que se guarda tiene que poder aplicarse sobre la versión del mensaje: si la propuesta anterior
+  // no se aceptó, sus operaciones van primero.
+  const saved = pending ? plan.base : plan.doc;
+  const earlier = pending ? (readOps(pending.ops) ?? []) : [];
   const photoPath = [...plan.intents, intent].findLast((row) => row.snapshot_path)?.snapshot_path;
   startJob(plan.id, async (onStep) => {
     const started = Date.now();
     const bytes = photo ?? (photoPath ? await downloadPhoto(db, photoPath) : null);
     const result = await readSketch(
       {
-        doc: base,
+        doc: plan.doc,
         said: intent.transcript ?? "",
         ...(bytes
           ? {
@@ -454,7 +539,7 @@ function startReading(
       revision_id: intent.revision_id,
       intent_id: intent.id,
       source: SKETCH_SOURCE,
-      ops: (changesPlan(base, result) ? result.ops : []) as unknown as Json,
+      ops: (changesPlan(saved, result) ? [...earlier, ...result.ops] : []) as unknown as Json,
       question: (result.questions[0] ?? null) as unknown as Json,
       reading: result.understood,
       details: {
@@ -472,7 +557,21 @@ function startReading(
       console.error(JSON.stringify({ event: "proposal_insert_failed", code: error.code }));
       throw new SketchError("AI_UNAVAILABLE", "No pude guardar la respuesta. Vuelva a intentarlo.");
     }
+    if (pending) await supersede(db, member, pending.id);
   });
+}
+
+/** Marca la propuesta que otra reemplazó. Si falla no importa: solo vale la última. */
+async function supersede(db: Db, member: Member, proposalId: string): Promise<void> {
+  const { data, error } = await db
+    .from("proposal")
+    .update({ status: "superseded", decided_by: member.userId })
+    .eq("id", proposalId)
+    .eq("status", "pending")
+    .select("id");
+  if (error || !updatedExactlyOne(data)) {
+    console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: proposalId }));
+  }
 }
 
 /**
@@ -480,6 +579,7 @@ function startReading(
  * una clave de servicio, así que las reglas de la base se siguen aplicando.
  */
 async function detachedClient(db: Db): Promise<Db> {
+  if (demoMode()) return db;
   const { data } = await db.auth.getSession();
   let session = data.session;
   const left = (session?.expires_at ?? 0) * 1000 - Date.now();

@@ -1,31 +1,32 @@
 import Link from "next/link";
 
-import { Button } from "../ui/button";
+import { AppBar, HomeLink, SignOutButton } from "../app-bar";
 
-/** Cabecera de las páginas fuera de la mesa de dibujo. */
-export function PageHeader({ current }: { current: "planos" | "aprendido" }) {
+/** Cabecera de las páginas fuera de la mesa de dibujo: marca, secciones y salir. */
+export function PageHeader({ current }: { current: "planos" | "aprendido" | null }) {
   const link = (href: string, text: string, active: boolean) => (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex min-h-12 items-center border-b-3 px-1 text-lg ${
-        active ? "border-ink font-semibold" : "text-ink-soft border-transparent"
+      className={`flex min-h-12 items-center rounded-lg px-3 text-base sm:px-4 sm:text-lg ${
+        active
+          ? "bg-paper-deep text-ink font-semibold"
+          : "text-ink-soft hover:bg-paper hover:text-ink font-medium"
       }`}
     >
       {text}
     </Link>
   );
   return (
-    <header className="border-line flex items-center justify-between gap-4 border-b px-4 lg:px-8">
-      <nav aria-label="Principal" className="flex gap-6">
+    <AppBar>
+      <HomeLink />
+      <nav aria-label="Principal" className="ml-1 flex gap-1 sm:ml-4">
         {link("/planos", "Mis planos", current === "planos")}
         {link("/aprendido", "Lo que aprendí", current === "aprendido")}
       </nav>
-      <form action="/auth/salir" method="post">
-        <Button type="submit" variant="ghost" size="touch">
-          Salir
-        </Button>
-      </form>
-    </header>
+      <div className="ml-auto">
+        <SignOutButton />
+      </div>
+    </AppBar>
   );
 }
