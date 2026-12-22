@@ -264,6 +264,9 @@ export function idsOf(command: Command): string[] {
 export const DELETE = /\b(?:borr|elimin|suprim)[a-z]*/;
 /** "Saca la campana" es borrarla; "sácale 10" y "saca la campana 20 a la derecha", no. */
 export const TAKE_OUT = /\b(?:quit|sac|saqu|bot)(?:a|e|ar|en|an)(?:me|nos)?(?:l[ao]s?)?\b/;
+/** "Saca el refrigerador un poco" es correrlo; "borra la mitad del muro" no es borrarlo entero. */
+const PARTLY =
+  /\bun (?:poc|poq|pel|tant|pit|resto|pedaz|troz|tram|cach)[a-z]*|\b(?:mitad|parte|pedazo|trozo|tramo|apenas|casi)\b/;
 const MOVE =
   /\b(?:corr|muev|mov|desplaz|desplac|tir|empuj|llev|acerc|acerqu|arrim|alej|separ|despeg|sub|baj|sac|saqu|pon|dej|pas)[a-z]*/;
 export const TURN = /\b(?:gir|rot|volte|vuelta|enderez|orient|incl|lade)[a-z]*|\bgrados?\b/;
@@ -292,6 +295,11 @@ function verbProblems(command: Command, clause: Clause): Problem[] {
   const takesOut = TAKE_OUT.test(text) && quantities.length === 0;
   if (unknownObject && /^(?:delete|set_state|replace)$/.test(command.verb)) {
     return [{ text: "Lo que nombró no está en el plano: pregunta a qué se refiere." }];
+  }
+  const goes =
+    command.verb === "delete" || (command.verb === "set_state" && command.state === "demolish");
+  if (goes && PARTLY.test(text)) {
+    return [{ text: "No pidió sacarla entera: pregunta si es correrla, achicarla o borrarla." }];
   }
   switch (command.verb) {
     case "delete":

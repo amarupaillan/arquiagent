@@ -409,3 +409,19 @@ describe("defectos que daban de más o de menos", () => {
     expect(ask?.commands).toEqual([move("left", 200), move("right", 200)]);
   });
 });
+
+describe("borrar algo solo si lo pidió entero", () => {
+  const demolish = (id: string) => ({ verb: "set_state", id, state: "demolish" });
+  bad([
+    ["saca el refrigerador un poco", erase("e1"), []],
+    ["saca un poquito el refrigerador", erase("e1"), []],
+    ["sácalo un pelo", erase("e1"), ["e1"]],
+    ["borra la mitad de la ventana", erase("v1"), []],
+    ["bota un pedazo del muro", demolish("w1"), ["w1"]],
+    ["bota parte del muro", demolish("w1"), ["w1"]],
+  ]);
+  good([
+    ["saca el refrigerador", erase("e1"), []],
+    ["bota el muro", demolish("w1"), ["w1"]],
+  ]);
+});
