@@ -1,0 +1,143 @@
+{
+  "id": "b04-tabique",
+  "half": "held",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 4375,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 4375,
+        "y": -75
+      },
+      "b": {
+        "x": 4375,
+        "y": 6075
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 6075
+      },
+      "b": {
+        "x": 4375,
+        "y": 6075
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 6075
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w3",
+      "offset": 1575,
+      "width": 1100,
+      "type": "door",
+      "swing": "right",
+      "hinge": "start"
+    },
+    {
+      "op": "wall.add",
+      "id": "w5",
+      "a": {
+        "x": -75,
+        "y": 2250
+      },
+      "b": {
+        "x": 4375,
+        "y": 2250
+      },
+      "thickness": 100,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p2",
+      "wall_id": "w5",
+      "offset": 2675,
+      "width": 1000,
+      "type": "pass"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "4,30",
+      "mm": 4300,
+      "state": "clear"
+    },
+    {
+      "text": "2,20",
+      "mm": 2200,
+      "state": "clear"
+    },
+    {
+      "text": "3,70",
+      "mm": 3700,
+      "state": "clear"
+    },
+    {
+      "text": "3,10",
+      "mm": 3100,
+      "state": "crossed"
+    },
+    {
+      "text": "1,50",
+      "mm": 1500,
+      "state": "clear"
+    },
+    {
+      "text": "110",
+      "mm": 1100,
+      "state": "clear"
+    },
+    {
+      "text": "2,60",
+      "mm": 2600,
+      "state": "clear"
+    },
+    {
+      "text": "1,00",
+      "mm": 1000,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": ["LAVADO", "COCINA"]
+}

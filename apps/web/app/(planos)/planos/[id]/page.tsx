@@ -1,17 +1,22 @@
-import { planDrawing } from "@arquiagent/plan-core";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Workspace } from "../../../../components/plan/workspace";
+import { PageHeader } from "../../../../components/plan/page-header";
+import { PlanDesk } from "../../../../components/scene/plan-desk";
+import { StatusMessage } from "../../../../components/status-page";
+import { Button } from "../../../../components/ui/button";
 import { CAN_DRAW } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
+import { demoMode } from "../../../../lib/demo/flag";
+import { isUnreadable } from "../../../../lib/plans/doc";
+import { PlanError } from "../../../../lib/plans/errors";
 import { jobView } from "../../../../lib/plans/jobs";
+import { lessonFor } from "../../../../lib/plans/learning";
 import { markerOf } from "../../../../lib/plans/marker";
 import { listLearned, loadPlan } from "../../../../lib/plans/store";
-import { removedShapes } from "../../../../lib/plans/removed";
 import { viewOf } from "../../../../lib/plans/state";
 import { parseProjectId } from "../../../../lib/project-id";
-import { hasPlan } from "../../../../lib/sketch/prompt";
 import { createServerSupabase } from "../../../../lib/supabase/server";
 import { remember } from "../../aprendido/actions";
 
@@ -26,27 +31,39 @@ export default async function PlanPage({ params }: Props) {
   const id = parseProjectId((await params).id);
   if (id === null) notFound();
   const db = await createServerSupabase();
-  const [plan, learned] = await Promise.all([loadPlan(db, id), listLearned(db)]);
+  const [plan, learned] = await Promise.all([
+    loadPlan(db, id, member.orgId).catch((error: unknown) => {
+      if (isUnreadable(error)) return error;
+      throw error;
+    }),
+    listLearned(db, member.orgId),
+  ]);
   if (!plan) notFound();
+  if (plan instanceof PlanError) return <UnreadablePlan message={plan.message} />;
 
-  const drawing = hasPlan(plan.doc) ? planDrawing(plan.doc) : null;
+  const notes = learned.map((note) => note.text);
   const lastProposal = plan.proposals.at(-1);
   return (
-    <Workspace
+    <PlanDesk
+      // Hasta que three.js se apruebe como dependencia, la maqueta solo se abre en la demostración.
+      three={
+        demoMode() && process.env.ARQUIAGENT_THREE_DIR ? "/api/demo/three/three.module.js" : null
+      }
       canDraw={CAN_DRAW.includes(member.role)}
-      learned={learned.map((note) => note.text)}
+      learned={notes}
+      lesson={await lessonFor(member.orgId, notes)}
       remember={remember}
       plan={{
         id: plan.id,
         name: plan.name,
         version: plan.current?.seq ?? 1,
-        drawing,
-        changed: plan.changed,
-        ghosts: plan.pendingId === null ? null : removedShapes(plan.base, plan.doc),
-        pending: plan.pendingId !== null,
+        doc: plan.doc,
+        base: plan.base,
+        pendingId: plan.pendingId,
         canUndo: plan.canUndo,
         seen: viewOf(plan.current?.id ?? null, plan.pendingId),
         messages: plan.messages,
+        versions: plan.versions,
         job: jobView(id),
         marker: markerOf({
           revision: plan.current,
@@ -55,5 +72,26 @@ export default async function PlanPage({ params }: Props) {
         }),
       }}
     />
+  );
+}
+
+/** Sin plano a la vista, sin conversación y sin exportar: nada que pueda pisar lo guardado. */
+function UnreadablePlan({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <PageHeader current={null} />
+      <main className="flex flex-1 flex-col">
+        <StatusMessage
+          title="No puedo abrir este plano"
+          actions={
+            <Button asChild size="lg">
+              <Link href="/planos">Ver mis planos</Link>
+            </Button>
+          }
+        >
+          <p>{message}</p>
+        </StatusMessage>
+      </main>
+    </div>
   );
 }

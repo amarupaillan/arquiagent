@@ -9,12 +9,21 @@ import { usePhoto } from "./use-photo";
 
 interface ComposerProps {
   disabled: boolean;
+  /** Cada vez que sube, el cursor va a la caja: alguien tocó "Escribir". */
+  focus?: number;
+  /** Algo que dijo y no se pudo mandar: se pone en la caja cada vez que sube `count`. */
+  unsent?: { text: string; count: number };
   /** Devuelve true si se envió: recién ahí se limpia lo escrito. */
   onSend: (said: string, photo: PreparedPhoto | null) => Promise<boolean>;
 }
 
-export function Composer({ disabled, onSend }: ComposerProps) {
+export function Composer({ disabled, focus = 0, unsent, onSend }: ComposerProps) {
   const [text, setText] = useState("");
+  const [recovered, setRecovered] = useState(0);
+  if (unsent && unsent.count !== recovered) {
+    setRecovered(unsent.count);
+    setText((written) => [written.trim(), unsent.text].filter(Boolean).join(" "));
+  }
   const { photo, preparing, problem, choose, clear } = usePhoto();
   const [sending, setSending] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -28,6 +37,10 @@ export function Composer({ disabled, onSend }: ComposerProps) {
     box.style.height = `${Math.min(box.scrollHeight, 168)}px`;
   }, [text]);
 
+  useEffect(() => {
+    if (focus > 0) area.current?.focus();
+  }, [focus]);
+
   const submit = async (): Promise<void> => {
     if (!ready) return;
     setSending(true);
@@ -40,7 +53,7 @@ export function Composer({ disabled, onSend }: ComposerProps) {
 
   return (
     <form
-      className="border-line bg-sheet space-y-2 border-t p-3"
+      className="border-line bg-sheet space-y-2 border-t p-3 sm:px-4"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -63,7 +76,7 @@ export function Composer({ disabled, onSend }: ComposerProps) {
               URL.revokeObjectURL(photo.url);
               clear();
             }}
-            className="bg-ink absolute -top-2 -right-4 flex size-11 items-center justify-center rounded-full text-white"
+            className="bg-ink absolute -top-2 -right-4 flex size-12 items-center justify-center rounded-full text-white"
           >
             <CloseIcon />
           </button>
@@ -76,7 +89,7 @@ export function Composer({ disabled, onSend }: ComposerProps) {
         </p>
       ) : null}
       <div className="flex items-end gap-2">
-        <label className="hover:bg-accent has-focus-visible:outline-ring flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-lg has-focus-visible:outline-2">
+        <label className="border-input hover:bg-paper-deep has-focus-visible:outline-ring flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl border has-focus-visible:outline-3 has-focus-visible:outline-offset-2">
           <CameraIcon />
           <span className="sr-only">Agregar una foto</span>
           <input
@@ -106,13 +119,13 @@ export function Composer({ disabled, onSend }: ComposerProps) {
             event.preventDefault();
             void submit();
           }}
-          className="border-input focus-visible:outline-ring min-h-12 flex-1 resize-none rounded-lg border bg-white px-3 py-2.5 text-lg leading-6 focus-visible:outline-2 focus-visible:outline-offset-1"
+          className="border-input placeholder:text-ink-soft/80 focus-visible:outline-ring bg-paper min-h-12 min-w-0 flex-1 resize-none rounded-xl border px-3.5 py-2.5 text-lg leading-6 focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
         />
         <button
           type="submit"
           aria-label="Enviar"
           disabled={!ready}
-          className="bg-ink flex size-12 shrink-0 items-center justify-center rounded-lg text-white disabled:opacity-35"
+          className="bg-ink flex size-12 shrink-0 items-center justify-center rounded-xl text-white disabled:opacity-35"
         >
           <SendIcon />
         </button>

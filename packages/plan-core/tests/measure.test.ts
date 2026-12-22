@@ -97,6 +97,74 @@ describe("checkMeasure", () => {
     expect(moved("no-existe", 500)).toBe("unchecked");
   });
 
+  it("comprueba también pilares, ductos y cenefas", () => {
+    const doc = build(
+      [
+        {
+          op: "element.add",
+          id: "k1",
+          type: "column",
+          path: [pt(3000, 2300)],
+          section: { kind: "rect", w: 400, d: 300 },
+          base_z: 0,
+        },
+        {
+          op: "element.add",
+          id: "k2",
+          type: "duct",
+          path: [pt(4900, 300)],
+          section: { kind: "round", diameter: 250 },
+          base_z: 0,
+        },
+        {
+          op: "soffit.add",
+          id: "s1",
+          polygon: [pt(0, 0), pt(5200, 0), pt(5200, 600), pt(0, 600)],
+          drop: 300,
+        },
+      ],
+      kitchen(),
+    );
+    const size = (id: string, mm: number) =>
+      checkMeasure(doc, { kind: "equipment_size", equipment_id: id }, mm);
+    expect(size("k1", 400).status).toBe("ok");
+    expect(size("k1", 300).status).toBe("ok");
+    expect(size("k1", 500)).toEqual({ status: "mismatch", actual: 400 });
+    expect(size("k2", 250).status).toBe("ok");
+    expect(size("s1", 600).status).toBe("ok");
+    expect(size("s1", 300).status).toBe("ok");
+    expect(size("s1", 450).status).toBe("mismatch");
+    const gap = (id: string, wall: string, mm: number) =>
+      checkMeasure(doc, { kind: "equipment_from_wall", equipment_id: id, wall_id: wall }, mm);
+    expect(gap("k1", "w4", 2800)).toEqual({ status: "ok", actual: 2800 });
+    expect(gap("k1", "w1", 2150).status).toBe("ok");
+    expect(gap("k1", "w4", 3000)).toEqual({ status: "mismatch", actual: 2800 });
+    expect(gap("k2", "w1", 175).status).toBe("ok");
+    expect(gap("s1", "w1", 0).status).toBe("ok");
+  });
+
+  it("una viga que corre no tiene un largo y un ancho que comparar", () => {
+    const beam = build(
+      [
+        {
+          op: "element.add",
+          id: "k1",
+          type: "beam",
+          path: [pt(0, 2000), pt(5200, 2000)],
+          section: { kind: "rect", w: 200, d: 400 },
+          base_z: 2200,
+        },
+      ],
+      kitchen(),
+    );
+    const target = { kind: "equipment_size", equipment_id: "k1" } as const;
+    expect(checkMeasure(beam, target, 200).status).toBe("ok");
+    expect(
+      checkMeasure(beam, { kind: "equipment_from_wall", equipment_id: "k1", wall_id: "w1" }, 1900)
+        .status,
+    ).toBe("unchecked");
+  });
+
   it("no da por buena una medida que no puede comprobar", () => {
     const doc = kitchen();
     expect(checkMeasure(doc, { kind: "other" }, 2400).status).toBe("unchecked");

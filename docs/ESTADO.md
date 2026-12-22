@@ -14,3 +14,11 @@ El dueño pidió construir sin esperar la prueba con croquis reales (etapa 2). E
 | 2 prueba | en curso | | se hace con la app y croquis reales |
 | 3 y 4 diseño y arquitectura | 2026-12-11 | | en `docs/PRODUCTO.md` |
 | 5 construcción | 2026-12-11 | | foto → plano → corrección → DXF y PDF, en `main` (#23) |
+
+## En ramas, sin publicar (2026-12-22)
+
+Nada de esto está en la app que se usa. Lo que hay que decidir está en `docs/pendientes/decisiones-2d-3d.md`.
+
+- **`redesign-ui`:** la mesa nueva. Se corrige tocando, hablando, escribiendo o con el lápiz; la app pregunta de a una cosa, guarda qué entendió mal y muestra el historial.
+- **`orq-3d-render`:** la maqueta que sale del plano, con terminaciones y foto fija.
+- **`integracion-2d-3d`:** las dos juntas, para probarlas en este computador con planos de ejemplo.

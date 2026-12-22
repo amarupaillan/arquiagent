@@ -1,0 +1,142 @@
+{
+  "id": "b07-ducto-cenefa",
+  "half": "held",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 5475,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 5475,
+        "y": -75
+      },
+      "b": {
+        "x": 5475,
+        "y": 3975
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 3975
+      },
+      "b": {
+        "x": 5475,
+        "y": 3975
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 3975
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w2",
+      "offset": 2375,
+      "width": 900,
+      "type": "door",
+      "swing": "left",
+      "hinge": "start"
+    },
+    {
+      "op": "element.add",
+      "id": "k1",
+      "type": "duct",
+      "path": [
+        {
+          "x": 350,
+          "y": 3600
+        }
+      ],
+      "section": {
+        "kind": "rect",
+        "w": 700,
+        "d": 600
+      },
+      "base_z": 0,
+      "state": "existing"
+    },
+    {
+      "op": "soffit.add",
+      "id": "s1",
+      "polygon": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 5400,
+          "y": 0
+        },
+        {
+          "x": 5400,
+          "y": 600
+        },
+        {
+          "x": 0,
+          "y": 600
+        }
+      ],
+      "drop": 300
+    }
+  ],
+  "numbers": [
+    {
+      "text": "5,40",
+      "mm": 5400,
+      "state": "clear"
+    },
+    {
+      "text": "3,90",
+      "mm": 3900,
+      "state": "clear"
+    },
+    {
+      "text": "2,30",
+      "mm": 2300,
+      "state": "clear"
+    },
+    {
+      "text": "90",
+      "mm": 900,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": []
+}

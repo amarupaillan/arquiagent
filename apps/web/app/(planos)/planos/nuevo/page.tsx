@@ -14,8 +14,14 @@ export default async function NewPlanPage() {
   return (
     <>
       <PageHeader current="planos" />
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 lg:px-8">
-        <h1 className="text-2xl font-semibold">Nuevo plano</h1>
+      <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+        <div className="space-y-1">
+          <h1 className="font-plan text-4xl leading-tight font-medium">Nuevo plano</h1>
+          <p className="text-ink-soft text-lg">
+            Una foto del croquis y unas palabras. Yo le propongo el plano y le pregunto lo que no
+            entienda.
+          </p>
+        </div>
         <NewPlanForm />
       </main>
     </>

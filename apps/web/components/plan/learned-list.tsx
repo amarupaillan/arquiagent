@@ -22,7 +22,7 @@ export function LearnedList({ notes, canEdit, remember, forget }: LearnedListPro
     <div className="space-y-6">
       {canEdit ? (
         <form
-          className="space-y-2"
+          className="bg-sheet shadow-card space-y-3 rounded-xl border p-5 sm:p-6"
           onSubmit={(event) => {
             event.preventDefault();
             startTransition(async () => {
@@ -32,7 +32,7 @@ export function LearnedList({ notes, canEdit, remember, forget }: LearnedListPro
             });
           }}
         >
-          <label htmlFor={fieldId} className="block font-medium">
+          <label htmlFor={fieldId} className="block text-lg font-semibold">
             Enséñeme algo
           </label>
           <div className="flex gap-2">
@@ -42,29 +42,32 @@ export function LearnedList({ notes, canEdit, remember, forget }: LearnedListPro
               maxLength={240}
               onChange={(event) => setText(event.target.value)}
               placeholder="Ej.: LF es lavafondos"
-              className="border-input bg-sheet focus-visible:outline-ring min-h-12 min-w-0 flex-1 rounded-lg border px-3 text-lg focus-visible:outline-2"
+              className="border-input bg-sheet placeholder:text-ink-soft/80 focus-visible:outline-ring min-h-12 min-w-0 flex-1 rounded-lg border px-3.5 text-lg focus-visible:outline-3 focus-visible:outline-offset-1"
             />
             <Button type="submit" size="touch" disabled={busy || text.trim() === ""}>
               Guardar
             </Button>
           </div>
+          <p className="text-ink-soft text-base">
+            Una palabra suya, un símbolo o una costumbre. La uso en todos los croquis.
+          </p>
         </form>
       ) : null}
       {problem ? (
-        <p role="alert" className="text-redline">
+        <p role="alert" className="bg-redline-soft text-redline rounded-lg p-3">
           {problem}
         </p>
       ) : null}
       {notes.length === 0 ? (
-        <p className="border-line rounded-lg border border-dashed p-6">
+        <p className="border-line-strong text-ink-soft rounded-xl border border-dashed p-6 text-lg">
           Todavía nada. Cuando me corrija algo que sirva para otros croquis, le voy a preguntar si
           lo recuerdo.
         </p>
       ) : (
-        <ul className="bg-sheet border-line divide-line divide-y rounded-lg border">
+        <ul className="bg-sheet border-line divide-line shadow-card divide-y rounded-xl border">
           {notes.map((note) => (
-            <li key={note.id} className="flex items-center gap-3 px-4 py-2">
-              <span className="min-w-0 flex-1 break-words">{note.text}</span>
+            <li key={note.id} className="flex items-center gap-3 py-2 pr-2 pl-5">
+              <span className="min-w-0 flex-1 text-lg break-words">{note.text}</span>
               {canEdit ? (
                 <Button
                   type="button"

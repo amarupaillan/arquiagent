@@ -6,8 +6,15 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { type CliError, DOC_COLLECTIONS, runCli, type CliResult } from "../bin/plan-core-cli.mts";
+import {
+  type CliError,
+  runCli,
+  type CliResult,
+  V1_COLLECTIONS,
+  V2_COLLECTIONS,
+} from "../bin/plan-core-cli.mts";
 import { emptyDoc } from "../src/index.ts";
+import { fixture } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../bin/plan-core-cli.mts", import.meta.url));
 
@@ -137,7 +144,61 @@ describe("plan-core CLI: validate", () => {
 
 describe("plan-core CLI: subcomandos y proceso", () => {
   it("las colecciones que exige `doc` son las de emptyDoc()", () => {
-    expect([...DOC_COLLECTIONS].sort()).toEqual(Object.keys(emptyDoc()).sort());
+    expect(["version", ...V1_COLLECTIONS, ...V2_COLLECTIONS].sort()).toEqual(
+      Object.keys(emptyDoc()).sort(),
+    );
+  });
+
+  it("acepta un doc antiguo sin version y rechaza uno v2 incompleto o más nuevo", () => {
+    const v1: Json = Object.fromEntries(V1_COLLECTIONS.map((key) => [key, {}]));
+    expect(docOf(runCli("apply", { doc: v1, ops: [] }))).toEqual(emptyDoc());
+    const partial: Json = { ...emptyDoc() };
+    delete partial.spaces;
+    expect(errorOf(runCli("apply", { doc: partial, ops: [] })).message).toContain("doc.spaces");
+    const newer = { ...emptyDoc(), version: 3 };
+    expect(errorOf(runCli("apply", { doc: newer, ops: [] })).code).toBe("INVALID_INPUT");
+  });
+
+  it("resolve: devuelve operaciones, preguntas o el motivo por el que no se puede", () => {
+    const doc = fixture("cocina-simple");
+    const move = { verb: "move_by", id: "e1", direction: "right", mm: 500 };
+    const straight = runCli("resolve", { doc, command: move });
+    expect(straight).toMatchObject({
+      exitCode: 0,
+      output: { ok: true, resolved: { kind: "ops", ops: [{ position: { x: 3000, y: 350 } }] } },
+    });
+    // Con el plano girado media vuelta, la derecha es la izquierda.
+    const view = { kind: "plan", rotation_deg: 180 };
+    expect(runCli("resolve", { doc, command: move, view }).output).toMatchObject({
+      resolved: { ops: [{ position: { x: 2000, y: 350 } }] },
+    });
+    const gone = runCli("resolve", { doc, command: { verb: "delete", id: "nada" } });
+    expect(gone.output).toMatchObject({ ok: true, resolved: { kind: "error" } });
+  });
+
+  it("resolve: una orden o un plano mal formados salen con INVALID_INPUT y message_es", () => {
+    const doc = fixture("cocina-simple");
+    const bad = errorOf(runCli("resolve", { doc, command: { verb: "volar", id: "e1" } }));
+    expect(bad.code).toBe("INVALID_INPUT");
+    expect(bad.message_es).toContain("command");
+    const broken = { ...doc, walls: { w1: { id: "w1" } } };
+    const command = { verb: "delete", id: "e1" };
+    expect(errorOf(runCli("resolve", { doc: broken, command })).code).toBe("INVALID_INPUT");
+  });
+
+  it("diff: dice qué cambió entre dos planos", () => {
+    const before = fixture("cocina-simple");
+    const after = docOf(runCli("apply", { doc: before, ops: [{ op: "wall.delete", id: "w1" }] }));
+    expect(runCli("diff", { before, after }).output).toMatchObject({
+      ok: true,
+      diff: {
+        removed: [
+          { collection: "walls", id: "w1" },
+          { collection: "openings", id: "v1" },
+        ],
+        added: [],
+      },
+    });
   });
 
   it("un subcomando desconocido sale con código 2 y UNKNOWN_COMMAND", () => {

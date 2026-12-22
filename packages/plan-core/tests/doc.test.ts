@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalJson, docsEqual, emptyDoc } from "../src/index.ts";
+import type { Op } from "@arquiagent/ops-schema";
+import { emptyPlan, PlanDoc } from "@arquiagent/plan-contract";
+
+import {
+  apply,
+  canonicalJson,
+  type Doc,
+  docsEqual,
+  emptyDoc,
+  invert,
+  validate,
+} from "../src/index.ts";
 import { takeId } from "../src/doc.ts";
-import { build, corridorDoc, pt } from "./helpers.ts";
+import { build, corridorDoc, fixture, pt } from "./helpers.ts";
 
 describe("canonicalJson", () => {
   it("ordena las claves, así el orden de inserción no cambia el resultado", () => {
@@ -77,15 +88,60 @@ describe("takeId (contador de ids)", () => {
 });
 
 describe("emptyDoc", () => {
-  it("tiene siete colecciones vacías y ningún contador (seq ausente)", () => {
-    expect(Object.keys(emptyDoc()).sort()).toEqual([
-      "dimensions",
-      "equipment",
-      "notes",
-      "openings",
-      "soffits",
-      "underlays",
-      "walls",
-    ]);
+  it("es un plano de la versión 2 vacío y sin contador (seq ausente)", () => {
+    expect(emptyDoc()).toEqual(emptyPlan());
+    expect(PlanDoc.safeParse(emptyDoc()).success).toBe(true);
+    expect(emptyDoc()).not.toHaveProperty("seq");
+  });
+});
+
+describe("documento v2", () => {
+  it("la igualdad mira la altura, los recintos, los cielos, los elementos y los datos", () => {
+    const changes: Array<(doc: Doc) => void> = [
+      (doc) => (doc.level.ceiling_h = 2700),
+      (doc) => (doc.spaces.r1 = { ...doc.spaces.r1!, name: "Otra" }),
+      (doc) => (doc.ceilings.c2 = { ...doc.ceilings.c2!, thickness: 120 }),
+      (doc) => (doc.elements.k1 = { ...doc.elements.k1!, base_z: 100 }),
+      (doc) => (doc.facts["w1.a"] = { source: "survey", sure: "verified" }),
+    ];
+    for (const change of changes) {
+      const doc = fixture("cocina-en-l");
+      change(doc);
+      expect(docsEqual(doc, fixture("cocina-en-l"))).toBe(false);
+    }
+    expect(docsEqual(fixture("cocina-en-l"), fixture("cocina-en-l"))).toBe(true);
+  });
+
+  it("el contador no cuenta para la igualdad", () => {
+    expect(docsEqual({ ...emptyDoc(), seq: { w: 4 } }, emptyDoc())).toBe(true);
+  });
+
+  it("los recintos, cielos y elementos tienen su prefijo de id", () => {
+    const doc = fixture("cocina-en-l");
+    expect(takeId(doc, "r", doc.spaces)).toBe("r3");
+    expect(takeId(doc, "c", doc.ceilings)).toBe("c3");
+    expect(takeId(doc, "k", doc.elements)).toBe("k2");
+  });
+
+  it("un documento guardado sin version se puede editar y deshacer exacto", () => {
+    const v1 = {
+      walls: {},
+      openings: {},
+      soffits: {},
+      equipment: {},
+      dimensions: {},
+      notes: {},
+      underlays: {},
+    } as unknown as Doc;
+    const ops: Op[] = [{ op: "wall.add", a: pt(0, 0), b: pt(1000, 0), thickness: 150 }];
+    const after = build(ops, v1);
+    expect(PlanDoc.safeParse(after).success).toBe(true);
+    const undo = invert(v1, ops);
+    if (!undo.ok) throw new Error(undo.error.message);
+    const back = apply(after, undo.value);
+    if (!back.ok) throw new Error(back.error.message);
+    expect(JSON.stringify(back.value)).toBe(JSON.stringify(v1));
+    expect(docsEqual(v1, emptyDoc())).toBe(true);
+    expect(validate(v1)).toEqual([]);
   });
 });

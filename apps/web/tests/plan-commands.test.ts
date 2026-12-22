@@ -1,0 +1,213 @@
+import type { Command } from "@arquiagent/plan-contract";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Member } from "../lib/auth/session";
+import { type NewCommand, proposeCommand } from "../lib/plans/commands";
+import { startJob } from "../lib/plans/jobs";
+import { PLAN_VIEW, type Resolver } from "../lib/plans/run-command";
+import { viewOf } from "../lib/plans/state";
+import {
+  createPlan,
+  type Db,
+  decide,
+  loadPlan,
+  PlanError,
+  type PlanSnapshot,
+} from "../lib/plans/store";
+import { FakeDb } from "./fake-db";
+import { kitchen, stubResolve } from "./stub-resolve";
+
+vi.mock("server-only", () => ({}));
+
+const person = (userId: string): Member => ({
+  userId,
+  orgId: "org",
+  role: "architect",
+  email: undefined,
+  displayName: null,
+});
+const ana = person("ana");
+const beto = person("beto");
+
+let base: FakeDb;
+let planId: string;
+const as = (who: Member): Db => base.as(who.userId) as unknown as Db;
+
+beforeEach(async () => {
+  base = new FakeDb();
+  planId = await createPlan(as(ana), ana, "Cocina");
+  base.insert("revision", "ana", {
+    project_id: planId,
+    kind: "plan",
+    seq: 1,
+    parent_id: null,
+    based_on: {},
+    doc: kitchen(),
+  });
+});
+
+const plan = async (): Promise<PlanSnapshot> => (await loadPlan(as(ana), planId, ana.orgId))!;
+const seenNow = async (): Promise<string> => {
+  const now = await plan();
+  return viewOf(now.current?.id ?? null, now.pendingId);
+};
+const move = (mm: number, id = "e1", direction: "left" | "right" = "right"): Command => ({
+  verb: "move_by",
+  id,
+  direction,
+  mm,
+});
+async function propose(
+  command: Command,
+  over: Partial<NewCommand> = {},
+  who = ana,
+  resolve: Resolver = stubResolve,
+) {
+  return proposeCommand(
+    as(who),
+    who,
+    planId,
+    {
+      commands: [command],
+      view: PLAN_VIEW,
+      said: "Mover el mesón",
+      seen: await seenNow(),
+      selected: ["e1"],
+      source: "button",
+      ...over,
+    },
+    resolve,
+  );
+}
+const codeOf = (attempt: Promise<unknown>): Promise<string> =>
+  attempt.then(
+    () => "ok",
+    (error: unknown) => (error instanceof PlanError ? error.code : String(error)),
+  );
+const xOf = (snapshot: PlanSnapshot, id = "e1") => snapshot.doc.equipment[id]?.position.x;
+
+describe("proponer un cambio con los botones", () => {
+  it("queda pendiente, con su frase, y sin tocar el plano guardado", async () => {
+    const result = await propose(move(100));
+    const now = await plan();
+    expect(result).toEqual({
+      kind: "proposed",
+      said: "Corrí mesón 10 cm (right).",
+      seen: viewOf(now.current!.id, now.pendingId),
+    });
+    expect([now.current?.seq, xOf(now), now.base.equipment.e1?.position.x]).toEqual([
+      1, 1400, 1300,
+    ]);
+    expect(now.changed).toEqual(["e1"]);
+    expect(now.messages.at(-1)).toMatchObject({
+      said: "Mover el mesón",
+      reply: { understood: "Corrí mesón 10 cm (right).", outcome: "pending" },
+    });
+    expect(base.tables.intent[0]?.selected_entity_ids).toEqual(["e1"]);
+  });
+
+  it("los toques seguidos sobre la misma pieza son un solo cambio", async () => {
+    await propose(move(10));
+    await propose(move(10));
+    await propose(move(10));
+    const now = await plan();
+    expect([now.current?.seq, now.revisions.length, xOf(now)]).toEqual([1, 1, 1330]);
+    expect(now.messages).toHaveLength(1);
+    expect(now.messages[0]?.reply?.understood).toBe("Corrí mesón 3 cm (right).");
+    expect(base.tables.proposal.map((row) => row.status)).toEqual([
+      "superseded",
+      "superseded",
+      "pending",
+    ]);
+  });
+
+  it("deshacer bota todos esos toques de una vez", async () => {
+    await propose(move(10));
+    await propose(move(10));
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    const now = await plan();
+    expect([xOf(now), now.pendingId, now.revisions.length]).toEqual([1300, null, 1]);
+  });
+
+  it("ir y volver deja el plano como estaba, sin nada pendiente", async () => {
+    await propose(move(50));
+    const back = await propose(move(50, "e1", "left"));
+    const now = await plan();
+    expect([now.pendingId, xOf(now)]).toEqual([null, 1300]);
+    expect(back).toMatchObject({ kind: "proposed", seen: viewOf(now.current!.id, null) });
+  });
+
+  it("otra pieza es otra corrección: da por buena la anterior (D53)", async () => {
+    await propose(move(100));
+    await propose(move(50, "e2"));
+    const now = await plan();
+    expect([now.current?.seq, now.base.equipment.e1?.position.x, xOf(now, "e2")]).toEqual([
+      2, 1400, 4050,
+    ]);
+    expect(now.changed).toEqual(["e2"]);
+    expect(now.versions[0]).toMatchObject({
+      said: "Mover el mesón",
+      did: "Corrí mesón 10 cm (right).",
+    });
+  });
+
+  it("una frase sobre la misma pieza no se suma a los toques", async () => {
+    await propose(move(100));
+    await propose(move(100), { source: "phrase" });
+    const now = await plan();
+    expect([now.current?.seq, xOf(now)]).toEqual([2, 1500]);
+  });
+
+  it("si otra persona sigue el ajuste, la respuesta queda a su nombre", async () => {
+    await propose(move(10));
+    await propose(move(10), {}, beto);
+    const now = await plan();
+    expect([now.current?.seq, xOf(now)]).toEqual([1, 1320]);
+    expect(base.tables.intent.map((row) => row.created_by)).toEqual(["ana", "beto"]);
+  });
+});
+
+describe("lo que no se puede proponer", () => {
+  it("una pregunta vuelve con opciones y no guarda ni acepta nada", async () => {
+    await propose(move(100));
+    const before = structuredClone(base.tables);
+    const result = await propose({
+      verb: "snap_to",
+      id: "e2",
+      target: { kind: "corner" },
+      angle: 45,
+    });
+    expect(result).toMatchObject({ kind: "question", options: [{ label: "Girada" }, {}] });
+    expect(base.tables).toEqual(before);
+  });
+
+  it("un error tampoco cambia nada", async () => {
+    await propose(move(100));
+    const before = structuredClone(base.tables);
+    expect(await codeOf(propose(move(10, "no-existe")))).toBe("CANNOT");
+    expect(base.tables).toEqual(before);
+  });
+
+  it("no toca lo que la persona no estaba viendo", async () => {
+    const old = await seenNow();
+    await propose(move(100));
+    expect(await codeOf(propose(move(100), { seen: old }))).toBe("STALE");
+  });
+
+  it("espera a que termine la lectura en curso", async () => {
+    let finish = (): void => {};
+    startJob(planId, () => new Promise((done) => (finish = done)));
+    expect(await codeOf(propose(move(100)))).toBe("BUSY");
+    finish();
+  });
+
+  it("calcula todo en el servidor: dos toques a la vez no pisan nada", async () => {
+    const seen = await seenNow();
+    const both = await Promise.all([
+      codeOf(propose(move(10), { seen })),
+      codeOf(propose(move(10), { seen })),
+    ]);
+    expect(both.sort()).toEqual(["STALE", "ok"]);
+    expect(xOf(await plan())).toBe(1310);
+  });
+});

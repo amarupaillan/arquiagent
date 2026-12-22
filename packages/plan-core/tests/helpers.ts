@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+
 import type { Op } from "@arquiagent/ops-schema";
+import { readPlan } from "@arquiagent/plan-contract";
 
 import {
   apply,
@@ -43,4 +46,14 @@ export function squareDoc(side = 3000): Doc {
     { op: "wall.add", id: "w3", a: pt(side, side), b: pt(0, side), thickness: 150 },
     { op: "wall.add", id: "w4", a: pt(0, side), b: pt(0, 0), thickness: 150 },
   ]);
+}
+
+export const FIXTURE_NAMES = ["cocina-simple", "cocina-en-l", "comedor-boveda"] as const;
+
+/** Plano de ejemplo del contrato. Cada llamada devuelve una copia nueva. */
+export function fixture(name: (typeof FIXTURE_NAMES)[number]): Doc {
+  const url = new URL(`../../plan-contract/fixtures/${name}.json`, import.meta.url);
+  const read = readPlan(JSON.parse(readFileSync(url, "utf8")));
+  if (!read.ok) throw new Error(`${name}: ${read.detail}`);
+  return read.plan;
 }

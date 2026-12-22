@@ -12,14 +12,14 @@ export const metadata: Metadata = { title: "Lo que aprendí" };
 
 export default async function LearnedPage() {
   const member = await requireMember();
-  const notes = await listLearned(await createServerSupabase());
+  const notes = await listLearned(await createServerSupabase(), member.orgId);
   return (
     <>
       <PageHeader current="aprendido" />
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 lg:px-8">
-        <div className="space-y-2">
-          <h1 className="text-2xl font-semibold">Lo que aprendí de usted</h1>
-          <p className="text-ink-soft">
+      <main className="mx-auto max-w-3xl space-y-8 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+        <div className="space-y-1">
+          <h1 className="font-plan text-4xl leading-tight font-medium">Lo que aprendí de usted</h1>
+          <p className="text-ink-soft text-lg">
             Leo esto antes de cada croquis: sus palabras, sus símbolos y sus costumbres.
           </p>
         </div>

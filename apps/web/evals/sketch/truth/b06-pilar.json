@@ -1,0 +1,152 @@
+{
+  "id": "b06-pilar",
+  "half": "held",
+  "ops": [
+    {
+      "op": "wall.add",
+      "id": "w1",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": 6275,
+        "y": -75
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w2",
+      "a": {
+        "x": 6275,
+        "y": -75
+      },
+      "b": {
+        "x": 6275,
+        "y": 4875
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w3",
+      "a": {
+        "x": -75,
+        "y": 4875
+      },
+      "b": {
+        "x": 6275,
+        "y": 4875
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "wall.add",
+      "id": "w4",
+      "a": {
+        "x": -75,
+        "y": -75
+      },
+      "b": {
+        "x": -75,
+        "y": 4875
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    {
+      "op": "opening.add",
+      "id": "p1",
+      "wall_id": "w1",
+      "offset": 4175,
+      "width": 1000,
+      "type": "door",
+      "swing": "left",
+      "hinge": "end"
+    },
+    {
+      "op": "opening.add",
+      "id": "v1",
+      "wall_id": "w3",
+      "offset": 2075,
+      "width": 2200,
+      "type": "window"
+    },
+    {
+      "op": "element.add",
+      "id": "k1",
+      "type": "column",
+      "path": [
+        {
+          "x": 3550,
+          "y": 2750
+        }
+      ],
+      "section": {
+        "kind": "rect",
+        "w": 300,
+        "d": 300
+      },
+      "base_z": 0,
+      "state": "existing"
+    }
+  ],
+  "numbers": [
+    {
+      "text": "4,10",
+      "mm": 4100,
+      "state": "clear"
+    },
+    {
+      "text": "1,00",
+      "mm": 1000,
+      "state": "clear"
+    },
+    {
+      "text": "6,20",
+      "mm": 6200,
+      "state": "clear"
+    },
+    {
+      "text": "4,80",
+      "mm": 4800,
+      "state": "clear"
+    },
+    {
+      "text": "4,60",
+      "mm": 4600,
+      "state": "crossed"
+    },
+    {
+      "text": "2,00",
+      "mm": 2000,
+      "state": "clear"
+    },
+    {
+      "text": "2,20",
+      "mm": 2200,
+      "state": "clear"
+    },
+    {
+      "text": "3,40",
+      "mm": 3400,
+      "state": "clear"
+    },
+    {
+      "text": "2,60",
+      "mm": 2600,
+      "state": "clear"
+    }
+  ],
+  "loose": {
+    "position": [],
+    "width": [],
+    "swing": [],
+    "size": []
+  },
+  "names": []
+}

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 
-import { APP_NAME } from "../lib/app-name";
+import { Wordmark } from "./brand";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 
+/** Pantallas de ingreso: la marca arriba y una sola tarjeta centrada sobre el papel. */
 export function AuthCard({
   title,
   description,
@@ -13,10 +14,10 @@ export function AuthCard({
   children: ReactNode;
 }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10">
+      <Wordmark />
+      <Card className="w-full max-w-md">
         <CardHeader>
-          <p className="text-muted-foreground text-xs uppercase tracking-wide">{APP_NAME}</p>
           <CardTitle>{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </CardHeader>
@@ -25,3 +26,7 @@ export function AuthCard({
     </main>
   );
 }
+
+/** Enlace de texto con área de toque de 48 px. */
+export const TEXT_LINK =
+  "text-ink inline-flex min-h-12 items-center font-medium underline underline-offset-4 hover:decoration-2";
