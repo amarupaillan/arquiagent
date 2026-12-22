@@ -173,17 +173,18 @@ function distance(said: string): number {
 function addCounter(plan: SeenPlan): SketchReply {
   const xs = plan.walls.flatMap((item) => [item.a[0], item.b[0]]);
   const ys = plan.walls.flatMap((item) => [item.a[1], item.b[1]]);
-  const middle = (values: number[]): number =>
-    Math.round((Math.min(...values) + Math.max(...values)) / 2);
+  const along = (values: number[], share: number): number =>
+    Math.round(Math.min(...values) + share * (Math.max(...values) - Math.min(...values)));
   let n = plan.equipment.length + 1;
   while (plan.equipment.some((item) => item.id === `e${n}`)) n += 1;
-  return reply("Puse un mesón de 1,40 por 0,70 m al medio.", {
+  return reply("Puse un mesón de 1,40 por 0,70 m.", {
     ops: [
       {
         op: "equipment.place",
         id: `e${n}`,
         label: "mesón",
-        position: { x: middle(xs), y: middle(ys) },
+        // Más abajo del centro, donde va el nombre del recinto.
+        position: { x: along(xs, 0.5), y: along(ys, 0.72) },
         rotation: 0,
         footprint: { w: 1400, d: 700 },
       },

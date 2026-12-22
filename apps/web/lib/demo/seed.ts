@@ -153,7 +153,7 @@ function openConversation(tables: DemoTables): void {
     openings: Object.values(doc.value.openings),
     equipment: Object.values(doc.value.equipment),
   };
-  const said = "agrega un mesón al medio";
+  const said = "agrega un mesón";
   const prompt = `Plano actual:\n${JSON.stringify(plan)}\n\nEl arquitecto dice ahora: «${said}»`;
   exchange(tables, planId, second, said, cannedReply(prompt));
 }

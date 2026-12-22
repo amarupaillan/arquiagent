@@ -28,6 +28,29 @@ Variables de entorno, además de las de Supabase:
 | `AI_SKETCH_EFFORT` | `low` | `low`, `medium` o `high` |
 | `CAD_PYTHON` | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF |
 
+### Qué guarda cada mensaje
+
+- **Corrección nueva**: da por buena la propuesta que estaba en pantalla (D53) y la lectura parte de ahí.
+- **Respuesta a una pregunta** (el formulario lleva `answers`: el id de la propuesta que preguntó): no acepta nada. La lectura nueva se guarda sobre la misma versión con las operaciones pendientes más las suyas, y la anterior queda `superseded`. "Deshacer" descarta todo y "Está bien" lo acepta todo.
+- **Volver a una versión** (`POST /api/planos/[id]/restaurar`, `{ version, seen }`): guarda una versión nueva igual a esa; ninguna se edita ni se borra.
+- **Plano que la app no entiende** (más nuevo o dañado): `readDoc` lanza `PLAN_NEWER` o `PLAN_UNREADABLE`. La página lo avisa y no deja cambiar ni exportar; nunca se muestra en blanco.
+
+### Demostración local
+
+```sh
+pnpm --filter @arquiagent/web demo:seed                      # planos de ejemplo
+ARQUIAGENT_DEMO_AI=fake pnpm --filter @arquiagent/web demo   # http://localhost:3461/planos
+```
+
+Corre sin base alojada y con una persona de prueba que ya entró. Solo escucha en este computador y se niega a correr en producción (`next build` y `next start` fallan con la marca puesta). Los datos quedan en `.demo/`, fuera de git. `demo:seed` deja como nuevos sus tres planos y no toca los demás. Código en `lib/demo/`: solo `flag.ts` se importa de forma directa.
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `ARQUIAGENT_DEMO` | apagada | `1` la enciende (la ponen los dos comandos) |
+| `ARQUIAGENT_DEMO_DIR` | `apps/web/.demo` | carpeta con los datos |
+| `ARQUIAGENT_DEMO_AI` | ninguno | `fake`: lector de mentira, sin red ni costo. Sin ella se usa la IA de `AI_PROVIDER` |
+| `ARQUIAGENT_DEMO_DELAY_MS` | `1200` | cuánto demora el lector de mentira |
+
 Lo que sigue describe las pantallas de W11 y W15, en pausa pero accesibles por dirección.
 
 ## Rutas (W11)
