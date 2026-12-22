@@ -289,6 +289,8 @@ const OPENERS = new Set(
 );
 /** Con esto al final, la frase quedó a medias. */
 const HANGING = new Set("la el las los un una unos unas mi que o por como".split(" "));
+/** "Borra el muro de la izquierda, el de arriba": se corrige o son dos. No se sabe cuál. */
+const ANOTHER = /(?:,|\by\b) (?:el|la|los|las) (?:de|del)\b/;
 const SIZE_NOUNS = /^(?:ancho|largo|alto)$/;
 
 /**
@@ -351,7 +353,7 @@ function proofOf(
   }
   return {
     order: infinitive ? "infinitive" : "imperative",
-    onlyNames: [...before, ...said.slice(verb + 1)].every(names),
+    onlyNames: !ANOTHER.test(all.join(" ")) && [...before, ...said.slice(verb + 1)].every(names),
   };
 }
 

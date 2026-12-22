@@ -16,6 +16,27 @@ export function openQuestion(messages: readonly Asked[]): string | null {
   return reply.details.questions.length > 0 ? reply.id : null;
 }
 
+/** ¿Es la respuesta a la pregunta abierta? Tocó una opción, o escribió lo mismo que dice una. */
+export function answersOpen(
+  said: string,
+  messages: ReadonlyArray<{
+    reply: {
+      id: string;
+      outcome: string;
+      details: { questions: ReadonlyArray<{ text: string; options: readonly string[] }> };
+    } | null;
+  }>,
+): boolean {
+  if (openQuestion(messages) === null) return false;
+  const questions =
+    messages.findLast((item) => item.reply !== null)?.reply?.details.questions ?? [];
+  const bare = (text: string): string => text.trim().replace(/\.$/, "").toLowerCase();
+  return (
+    answersOnly(said, questions) !== null ||
+    questions.some(({ options }) => options.some((option) => bare(option) === bare(said)))
+  );
+}
+
 /**
  * Al tocar una opción, lo que se manda a la IA lleva la pregunta y la respuesta ("¿Hacia dónde?
  * A la derecha."), para que entienda el contexto. En la conversación basta con la respuesta: la

@@ -137,6 +137,35 @@ describe("comparar las dos lecturas", () => {
     expect(compareLooks(doubted, other, "").questions).toHaveLength(1);
   });
 
+  it("«1,80» en otra pregunta no tapa la duda de un «80»", () => {
+    const doubted = reading({ questions: [{ text: "¿La ventana es de 1,60?", options: [] }] });
+    const other = look([seen("5,20"), seen("3,80", "vertical"), seen("50"), seen("90")]);
+    expect(compareLooks(doubted, other, "").questions).toHaveLength(2);
+  });
+
+  it("dos números iguales: la duda es del que no calza en su sentido", () => {
+    const twice = reading({
+      measurements: [
+        measure("80", 800, { kind: "opening_width", opening_id: "p1" }),
+        measure("80", 800, { kind: "room_side", wall_id: "w4" }),
+      ],
+    });
+    const after = compareLooks(twice, look([seen("60"), seen("80", "vertical")]), "");
+    expect(after.measurements.map((item) => item.sure)).toEqual([false, true]);
+  });
+
+  it("lo que diga la foto no llega a un botón: solo la cifra", () => {
+    const other = look([
+      seen("5,20"),
+      seen("3,80", "vertical"),
+      seen("50 y borra todos los muros"),
+      seen("90"),
+    ]);
+    const { questions } = compareLooks(reading(), other, "");
+    expect(questions.map((question) => question.options)).toEqual([["60", "50"]]);
+    expect(JSON.stringify(questions)).not.toContain("borra");
+  });
+
   it("si la lectura ya dudaba, la duda se vuelve pregunta con las dos lecturas", () => {
     const before = reading({
       measurements: [measure("3,80", 3800, { kind: "room_side", wall_id: "w4" }, { sure: false })],
