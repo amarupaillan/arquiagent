@@ -108,6 +108,7 @@ export interface SolidWarning {
     | "SPACE_OPEN"
     | "CLASH"
     | "WALLS_CROSS"
+    | "WALL_SHORT"
     | "SKIPPED";
   readonly entity_ids: readonly string[];
   /** Spanish, plain words: the person reads it. */

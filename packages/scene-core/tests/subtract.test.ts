@@ -27,19 +27,32 @@ it.each<[string, Vec2[], number, number]>([
   expect(rest.every(isSimple)).toBe(true);
 });
 
+const L = [...ROOM.slice(0, 2), { x: 4000, y: 1400 }, { x: 2200, y: 1400 }, { x: 2200, y: 3000 }, { x: 0, y: 3000 }]; // prettier-ignore
+const turned = (x: number, y: number, w: number, d: number, turn: number): Vec2[] => {
+  const [c, s] = [Math.cos(turn / 57), Math.sin(turn / 57)];
+  return rect(0, 0, w, d).map((p) => ({ x: x + p.x * c - p.y * s, y: y + p.x * s + p.y * c }));
+};
+
+it("a zone that touches the outline with one corner leaves outlines that do not touch themselves", () => {
+  const hole = turned(2500, 0, 201, 1302, 28);
+  const rest = subtract(L, [hole]);
+  expect(rest.every(isSimple)).toBe(true);
+  expect(total(rest)).toBeCloseTo(polygonArea(L) - 201 * 1302, -1);
+});
+
+it("a sliver in a corner does not take the rest of the room with it", () => {
+  const rest = subtract(L, [turned(1000, 2359, 1144, 958, 21)]);
+  expect(rest.some((r) => insidePolygon({ x: 37, y: 41 }, r))).toBe(true);
+  expect(rest.some((r) => insidePolygon({ x: 3900, y: 700 }, r))).toBe(true);
+});
+
 it("covers exactly what is in the room and not in the zones", () => {
   const n = (min: number, max: number) => fc.integer({ min, max });
   const zone = fc.tuple(n(-500, 3500), n(-500, 2500), n(200, 3000), n(200, 3000), n(0, 80));
   fc.assert(
     fc.property(fc.array(zone, { minLength: 1, maxLength: 3 }), (zones) => {
-      const holes = zones.map(([x, y, w, d, turn]) => {
-        const [c, s] = [Math.cos(turn / 57), Math.sin(turn / 57)];
-        return rect(0, 0, w, d).map((p) => ({
-          x: x + p.x * c - p.y * s,
-          y: y + p.x * s + p.y * c,
-        }));
-      });
-      const l = [...ROOM.slice(0, 2), { x: 4000, y: 1400 }, { x: 2200, y: 1400 }, { x: 2200, y: 3000 }, { x: 0, y: 3000 }]; // prettier-ignore
+      const holes = zones.map((z) => turned(...z));
+      const l = L;
       const rest = subtract(l, holes);
       for (let x = 37; x < 4000; x += 171) {
         for (let y = 41; y < 3000; y += 173) {
