@@ -1,7 +1,12 @@
 import { Command } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
-import { type Quick, quickCommand, type QuickContext, saysUndo } from "../../lib/understand/quick.ts";
+import {
+  type Quick,
+  quickCommand,
+  type QuickContext,
+  saysUndo,
+} from "../../lib/understand/quick.ts";
 import type { PieceType, Selected } from "../../lib/understand/types.ts";
 import { kitchen, PLAN_VIEW, SCENE_VIEW } from "./fixture.ts";
 
