@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,6 +8,7 @@ import {
   type CorrectionStore,
   createFileCorrections,
   createMemoryCorrections,
+  RETENTION_DAYS,
 } from "../../lib/corrections/store.ts";
 import { toExample } from "../../lib/corrections/similar.ts";
 import { correction, daysAgo, moveBy, NOW, ORG_A, ORG_B } from "./fixture.ts";
@@ -69,7 +70,83 @@ describe.each<[string, () => CorrectionStore]>([
   });
 });
 
+describe.each<[string, () => CorrectionStore]>([
+  ["en memoria", () => createMemoryCorrections(() => NOW)],
+  ["en archivos", () => createFileCorrections(dir, () => NOW)],
+])("cuánto se guarda %s", (_name, create) => {
+  const transcripts = async (store: CorrectionStore, org = ORG_A) =>
+    (await store.list(org)).map((item) => item.asked.transcript);
+
+  it("olvidar un plano borra lo suyo, y solo en su organización", async () => {
+    const store = create();
+    const other = "99999999-9999-4999-8999-999999999999";
+    const mine = correction("uno");
+    await store.add(mine);
+    await store.add(correction("dos", { project_id: other }));
+    await store.add(correction("tres", { org_id: ORG_B }));
+    expect(await store.forgetProject(ORG_A, mine.project_id as string)).toBe(1);
+    expect(await transcripts(store)).toEqual(["dos"]);
+    expect(await transcripts(store, ORG_B)).toEqual(["tres"]);
+    expect(await store.settle(ORG_A, mine.id, { outcome: "accepted" })).toBe(false);
+  });
+
+  it("lo que pasó el plazo ya no aparece", async () => {
+    const store = create();
+    await store.add(correction("vieja", { at: daysAgo(RETENTION_DAYS + 1) }));
+    await store.add(correction("reciente", { at: daysAgo(RETENTION_DAYS - 1) }));
+    expect(await transcripts(store)).toEqual(["reciente"]);
+  });
+
+  it("no acepta una sola anotación gigante", async () => {
+    const store = create();
+    const huge = correction("x");
+    huge.agent.ops = Array.from({ length: 250 }, (_, index) => ({
+      op: "note.add",
+      id: `n${index}`,
+      position: { x: 0, y: 0 },
+      text: "a".repeat(500),
+      stroke_ids: [],
+    })) as never;
+    await expect(store.add(huge)).rejects.toThrow("demasiado grande");
+    expect(await transcripts(store)).toEqual([]);
+  });
+});
+
 describe("archivos", () => {
+  const fileA = () => join(dir, "corrections", `${ORG_A}.jsonl`);
+
+  it("una línea a medias no se lleva la siguiente", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await createFileCorrections(dir, () => NOW).add(correction("uno"));
+    appendFileSync(fileA(), '{"id":"cortada');
+    const store = createFileCorrections(dir, () => NOW);
+    await store.add(correction("dos"));
+    expect((await store.list(ORG_A)).map((item) => item.asked.transcript)).toEqual(["uno", "dos"]);
+  });
+
+  it("al olvidar o vencer, también desaparece del disco", async () => {
+    const store = createFileCorrections(dir, () => NOW);
+    const mine = correction("frase privada");
+    await store.add(mine);
+    await store.settle(ORG_A, mine.id, { outcome: "undone" });
+    await store.forgetProject(ORG_A, mine.project_id as string);
+    expect(readFileSync(fileA(), "utf8")).not.toContain("frase privada");
+    await store.add(correction("frase vencida", { at: daysAgo(RETENTION_DAYS + 1) }));
+    await store.list(ORG_A);
+    expect(readFileSync(fileA(), "utf8")).not.toContain("frase vencida");
+    expect(statSync(fileA()).mode & 0o777).toBe(0o600);
+  });
+
+  it("al llegar al tamaño máximo bota lo más antiguo", async () => {
+    const store = createFileCorrections(dir, () => NOW, { maxBytes: 20_000 });
+    for (let n = 0; n < 60; n += 1) await store.add(correction(`frase ${n}`));
+    expect(statSync(fileA()).size).toBeLessThanOrEqual(20_000);
+    const left = (await store.list(ORG_A)).map((item) => item.asked.transcript);
+    expect(left.at(-1)).toBe("frase 59");
+    expect(left).not.toContain("frase 0");
+    expect(left.length).toBeGreaterThan(5);
+  });
+
   it("sigue ahí al reiniciar, y solo lo lee su dueño", async () => {
     const item = correction("súbela 10");
     await createFileCorrections(dir).add(item);
