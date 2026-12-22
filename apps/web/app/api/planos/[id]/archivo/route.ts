@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { CAN_DRAW } from "../../../../../lib/auth/roles";
 import { getAccess } from "../../../../../lib/auth/session";
 import { explain } from "../../../../../lib/plans/api";
 import { docOrEmpty } from "../../../../../lib/plans/doc";
@@ -23,6 +24,9 @@ export async function GET(
 ): Promise<Response> {
   const { member } = await getAccess();
   if (!member) return noticePage(401, "Su sesión venció. Vuelva a ingresar.");
+  if (!CAN_DRAW.includes(member.role)) {
+    return noticePage(403, "Su cuenta puede ver los planos, pero no bajarlos.");
+  }
   const id = parseProjectId((await context.params).id);
   const query = Query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   const missing = (): Response => noticePage(404, "Ese plano no existe.");

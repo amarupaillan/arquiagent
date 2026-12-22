@@ -6,7 +6,7 @@ import { HOME_PATH } from "../../lib/auth/access";
 import { hasPasswordSetupSession } from "../../lib/auth/recovery";
 import { passwordSchema } from "../../lib/projects/forms";
 import { createServerSupabase } from "../../lib/supabase/server";
-import type { AuthFormState } from "../ingresar/actions";
+import type { AuthFormState } from "../../lib/auth/sign-in";
 
 export async function setNewPassword(
   _previous: AuthFormState,

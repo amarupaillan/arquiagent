@@ -14,7 +14,7 @@ import type { InterpretDeps } from "./interpret/pipeline.ts";
 import { createMemoryStore, type InterpretStore } from "./interpret/store.ts";
 
 export interface AppServices {
-  /** Null hasta que exista el mecanismo de sesión (W09): las rutas quedan cerradas (503). */
+  /** Null: `/api/interpret` queda cerrada (503). La voz usa `lib/auth/plan-port.ts`. */
   auth: AuthPort | null;
   interpret: InterpretDeps | null;
   voice: VoiceProvider | null;

@@ -5,10 +5,14 @@ import { useActionState } from "react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
-import { signIn, type AuthFormState } from "./actions";
+import { type AuthFormState, sendSignIn } from "../../lib/auth/sign-in";
+import { signIn } from "./actions";
 
 export function LoginForm({ next }: { next: string }) {
-  const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signIn, undefined);
+  const [state, formAction, pending] = useActionState<AuthFormState, FormData>(
+    (previous, form) => sendSignIn(signIn, previous, form),
+    undefined,
+  );
 
   return (
     <form action={formAction} className="grid gap-5">

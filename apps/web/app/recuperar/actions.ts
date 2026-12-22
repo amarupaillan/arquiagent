@@ -2,7 +2,7 @@
 
 import { siteOrigin } from "../../lib/site";
 import { createServerSupabase } from "../../lib/supabase/server";
-import type { AuthFormState } from "../ingresar/actions";
+import type { AuthFormState } from "../../lib/auth/sign-in";
 
 const GENERIC_MESSAGE =
   "Si el correo está registrado, le enviamos un enlace para cambiar la contraseña.";

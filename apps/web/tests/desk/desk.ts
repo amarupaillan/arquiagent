@@ -1,6 +1,6 @@
 import type { Doc } from "@arquiagent/plan-core";
 import { act, type ComponentProps, createElement, type ReactElement, type ReactNode } from "react";
-import { vi } from "vitest";
+import { beforeAll, vi } from "vitest";
 
 import type { PlanMessage } from "../../lib/plans/state.ts";
 import type { Workspace, WorkspacePlan } from "../../components/plan/workspace.tsx";
@@ -86,6 +86,14 @@ export function server(routes: Record<string, Handler>): Array<{ path: string; b
 }
 export const refused = (code: string, message: string): Response =>
   Response.json({ error: { code, message } }, { status: 409 });
+
+// Cargar la mesa entera demora varios segundos con el equipo ocupado. Fuera de la primera prueba, que
+// si no se pasa de tiempo y deja a las siguientes esperando.
+beforeAll(async () => {
+  fakeDom();
+  await import("react-dom/client");
+  await import("../../components/plan/workspace.tsx");
+}, 60_000);
 
 /** Monta la mesa de verdad. `show` hace llegar otro plano del servidor. */
 export async function mount(

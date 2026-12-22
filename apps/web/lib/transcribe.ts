@@ -23,6 +23,8 @@ export interface TranscribeDeps {
   /** Precio por minuto de audio (STT_USD_PER_MINUTE). Si falta, el costo queda en 0 y se marca. */
   usdPerMinute: number | null;
   now?: () => Date;
+  /** Dice si la organización ya gastó el tope del día. Sin él no hay tope. */
+  overLimit?: (orgId: string) => Promise<boolean>;
   /** Log de costos perdidos. Por defecto, stderr en JSON. Nunca recibe audio ni transcripción. */
   logger?: Logger;
 }
@@ -67,6 +69,10 @@ export async function handleTranscribe(request: Request, deps: TranscribeDeps): 
       "STT_NOT_CONFIGURED",
       "La voz a texto no está configurada (falta STT_API_KEY).",
     );
+  }
+
+  if (await deps.overLimit?.(access.scope.orgId)) {
+    return jsonError(429, "DAILY_LIMIT", "Hoy ya se llegó al tope de gasto en IA.");
   }
 
   let result: Awaited<ReturnType<VoiceProvider["transcribe"]>>;
