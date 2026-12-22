@@ -1,12 +1,12 @@
 import type { Command, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 
 import { mentioned, nearestPoint, type Piece, piecesOf, screenSide } from "./pieces.ts";
-import { type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
+import { plain, type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
 import { currentSize } from "./check.ts";
 import type { Selected } from "./types.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMMAND_PROMPT_VERSION = "orden-1";
+export const COMMAND_PROMPT_VERSION = "orden-2";
 
 /** Texto fijo: va siempre primero e igual, para que se pueda reutilizar de una llamada a otra. */
 export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chileno, que corrige un plano de cocina industrial, en una orden exacta. Otro programa calcula las coordenadas y mueve la pieza: tú solo eliges el verbo, la pieza y la referencia.
@@ -101,7 +101,10 @@ export function buildCommandPrompt(input: CommandPromptInput): string {
   if (input.asked) parts.push(`Usted le había preguntado: ${quote(input.asked)}`);
   const quantities = tokenize(input.said).filter((token) => token.kind === "quantity");
   if (quantities.length > 0) {
-    parts.push(`Medidas que dijo, en orden: ${quantities.map(reading).join("; ")}`);
+    const turns = MAY_BE_DEGREES.test(plain(input.said));
+    parts.push(
+      `Medidas que dijo, en orden: ${quantities.map((quantity) => reading(quantity, turns)).join("; ")}`,
+    );
   }
   parts.push(`El arquitecto dice: ${quote(input.said)}`);
   return parts.join("\n\n");
@@ -210,11 +213,14 @@ function facts(doc: PlanDoc, piece: Piece): Record<string, unknown> {
   return base;
 }
 
-function reading(quantity: Quantity): string {
+/** Solo si habla de girar, de una esquina o de un canto: si no, ofrecer grados confunde a la IA. */
+const MAY_BE_DEGREES = /\bgir|\brot|vuelta|esquina|rincon|borde|canto|angulo|inclin/;
+
+function reading(quantity: Quantity, mayBeDegrees: boolean): string {
   if (quantity.unit === "deg") return `${quantity.value} grados`;
   const mm = toMm(quantity);
   if (mm !== null) {
-    return quantity.unit === null
+    return quantity.unit === null && mayBeDegrees
       ? `${mm} mm (o ${quantity.value} grados, si habla de un ángulo o un giro)`
       : `${mm} mm`;
   }
