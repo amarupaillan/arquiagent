@@ -38,6 +38,7 @@ export {
   type DrawingOptions,
 } from "./drawing.ts";
 export type { DrawingLabel } from "./labels.ts";
+export { type LabelScene, type LabelSizes, placeLabels, textWidth } from "./labels.ts";
 export { planSheet, type Sheet } from "./sheet.ts";
 export { resolveRef } from "./refs.ts";
 export {
