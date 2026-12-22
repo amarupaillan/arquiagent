@@ -7,6 +7,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
+import { demoMode } from "../demo/flag";
 import { publicSupabaseEnv } from "../env";
 import { updatedExactlyOne } from "../projects/updates";
 import type { Exchange } from "../sketch/prompt";
@@ -462,11 +463,23 @@ interface Reader {
 
 /** Lo que hace falta para leer. Se pide antes de guardar: si falta algo, no queda nada a medias. */
 async function readerFor(db: Db, member: Member, planId: string): Promise<Reader> {
-  const config = sketchAi({ orgId: member.orgId, projectId: planId });
+  const config = await readerConfig({ orgId: member.orgId, projectId: planId });
   if (!config) {
     throw new PlanError(503, "AI_NOT_CONFIGURED", "Falta conectar la IA en el computador.");
   }
   return { config, db: await detachedClient(db) };
+}
+
+async function readerConfig(meta: {
+  orgId: string;
+  projectId: string;
+}): Promise<SketchAiConfig | null> {
+  if (demoMode() && process.env.NODE_ENV !== "production") {
+    const { demoReader } = await import("../demo/ai");
+    const canned = demoReader();
+    if (canned) return canned;
+  }
+  return sketchAi(meta);
 }
 
 interface Reading {
@@ -556,6 +569,7 @@ async function supersede(db: Db, member: Member, proposalId: string): Promise<vo
  * una clave de servicio, así que las reglas de la base se siguen aplicando.
  */
 async function detachedClient(db: Db): Promise<Db> {
+  if (demoMode()) return db;
   const { data } = await db.auth.getSession();
   let session = data.session;
   const left = (session?.expires_at ?? 0) * 1000 - Date.now();
