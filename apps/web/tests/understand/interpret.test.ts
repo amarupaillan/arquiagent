@@ -12,7 +12,7 @@ import {
   interpretCommand,
 } from "../../lib/understand/interpret.ts";
 import { REPLY_JSON_SCHEMA } from "../../lib/understand/reply.ts";
-import type { Resolver, Selected } from "../../lib/understand/types.ts";
+import type { Selected } from "../../lib/understand/types.ts";
 import { kitchen, PLAN_VIEW } from "./fixture.ts";
 
 const TABLE: Selected = { id: "e2", type: "equipment", label: "mesón" };
@@ -188,14 +188,6 @@ describe("respuestas que no se creen", () => {
     const unsure = reply({ commands: [move("right", 500)], confidence: 0.3 });
     const { result } = await run("córrela 50 a la derecha", [unsure, unsure]);
     expect(result).toMatchObject({ kind: "escalate", reason: "low_confidence" });
-  });
-
-  it("lo que no cabe en el plano también vuelve con su mensaje", async () => {
-    const resolve: Resolver = () => ({ kind: "error", message: "Ahí choca con la campana." });
-    const twice = [orders(move("right", 500)), orders(move("right", 500))];
-    const { result, calls } = await run("córrela 50 a la derecha", twice, {}, { resolve });
-    expect(result.kind).toBe("escalate");
-    expect(calls[1]?.prompt).toContain("Ahí choca con la campana.");
   });
 
   it("sin forma, vacía o con orden y pregunta a la vez, no sirve", async () => {

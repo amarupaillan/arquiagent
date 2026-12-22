@@ -82,7 +82,7 @@ export async function understand(
       similar,
       lessons,
     },
-    { ...deps.ai, knowledge, resolve: deps.resolve },
+    { ...deps.ai, knowledge },
   );
   switch (read.kind) {
     case "escalate":

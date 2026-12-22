@@ -12,7 +12,7 @@ import {
   REPLY_JSON_SCHEMA,
   toCommand,
 } from "./reply.ts";
-import type { Resolver, Selected } from "./types.ts";
+import type { Selected } from "./types.ts";
 
 export interface InterpretInput {
   said: string;
@@ -31,8 +31,6 @@ export interface InterpretDeps {
   model: string;
   /** Textos de `knowledge/` que tocan a este pedido. */
   knowledge?: readonly string[];
-  /** Si está, una orden que no se puede cumplir también cuenta como error a corregir. */
-  resolve?: Resolver | null;
   clock?: () => number;
 }
 
@@ -115,7 +113,7 @@ export async function interpretCommand(
       continue;
     }
 
-    const read = readReply(output, input, deps.resolve ?? null);
+    const read = readReply(output, input);
     if (read.ok) return finish(read.value);
     reason = read.reason;
     next = buildCommandRetry(prompt, output, read.problems);
@@ -126,7 +124,7 @@ export async function interpretCommand(
 type Read =
   { ok: true; value: Interpretation } | { ok: false; reason: EscalateReason; problems: string[] };
 
-function readReply(output: unknown, input: InterpretInput, resolve: Resolver | null): Read {
+function readReply(output: unknown, input: InterpretInput): Read {
   const invalid = (problems: string[]): Read => ({ ok: false, reason: "invalid", problems });
   const parsed = ReplySchema.safeParse(output);
   if (!parsed.success) {
@@ -158,10 +156,6 @@ function readReply(output: unknown, input: InterpretInput, resolve: Resolver | n
   const { problems, ask } = judge(commands, checkInput(input));
   if (ask) return { ok: true, value: questionOf(ask.text, ask.commands, input) };
   if (problems.length > 0) return invalid(problems);
-  // La primera se puede comprobar sola; las que siguen dependen de cómo quede el plano.
-  const first = commands[0] as Command;
-  const outcome = resolve?.(input.doc, first, input.view);
-  if (outcome?.kind === "error") return invalid([outcome.message]);
   if (reply.confidence < MIN_CONFIDENCE) {
     return {
       ok: false,
@@ -175,7 +169,7 @@ function readReply(output: unknown, input: InterpretInput, resolve: Resolver | n
     ok: true,
     value:
       commands.length === 1
-        ? { kind: "command", command: first, confidence: reply.confidence }
+        ? { kind: "command", command: commands[0] as Command, confidence: reply.confidence }
         : { kind: "commands", commands, confidence: reply.confidence },
   };
 }

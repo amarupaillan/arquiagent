@@ -135,6 +135,18 @@ describe("understand", () => {
     });
   });
 
+  it("lo que el cálculo no permite se avisa con su mensaje, sin otra llamada a la IA", async () => {
+    const { answer, calls } = ask("córrela 45 metros pa la derecha no más", [
+      reply({ commands: [move(45_000)] }),
+    ]);
+    expect(await answer).toMatchObject({
+      level: "interpret",
+      kind: "cannot",
+      message: "No se puede ahí.",
+    });
+    expect(calls).toHaveLength(1);
+  });
+
   it("sin IA, o si no calza, pasa al lector grande", async () => {
     expect(await ask("agrega un muro", null).answer).toEqual({
       level: "escalate",
