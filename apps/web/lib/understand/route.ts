@@ -8,6 +8,7 @@ import {
   interpretCommand,
   type Spent,
 } from "./interpret.ts";
+import { type LengthUnit, tokenize } from "./quantities.ts";
 import { quickCommand, type QuickContext } from "./quick.ts";
 import type { Applier, Resolver, Selected } from "./types.ts";
 
@@ -26,6 +27,8 @@ export interface UnderstandDeps {
   apply: Applier;
   /** null: no hay IA configurada; lo que no se entiende solo pasa al lector grande. */
   ai: Pick<InterpretDeps, "ai" | "model"> | null;
+  /** Unidad que él enseñó para los números sin unidad. Solo se pide si la frase trae uno. */
+  taught: () => Promise<LengthUnit | null>;
   /** Lo que solo hace falta si se va a llamar a la IA. */
   background: () => Promise<
     Pick<InterpretInput, "similar" | "lessons"> & { knowledge: readonly string[] }
@@ -53,12 +56,17 @@ export async function understand(
   input: UnderstandInput,
   deps: UnderstandDeps,
 ): Promise<Understood> {
-  const quick = quickCommand(input.said, input);
+  const bare = tokenize(input.said).some((token) => token.kind === "quantity" && !token.unit);
+  const quick = quickCommand(input.said, { ...input, taught: bare ? await deps.taught() : null });
   if (quick.kind === "control") {
     return { level: "quick", kind: "control", action: quick.action, spent: null };
   }
   if (quick.kind === "command") {
     return { ...carryOut([quick.command], "quick", input, deps), spent: null };
+  }
+  if (quick.kind === "question") {
+    const options = possible(quick.options, input, deps.resolve);
+    return { level: "quick", ...quick, options, commands: [], spent: null };
   }
   if (!deps.ai) return { ...escalate("ai_unavailable"), spent: null };
 
@@ -74,13 +82,15 @@ export async function understand(
       similar,
       lessons,
     },
-    { ...deps.ai, knowledge, resolve: deps.resolve },
+    { ...deps.ai, knowledge },
   );
   switch (read.kind) {
     case "escalate":
       return { ...escalate(read.reason), spent };
-    case "question":
-      return { level: "interpret", ...read, commands: [], spent };
+    case "question": {
+      const options = possible(read.options, input, deps.resolve);
+      return { level: "interpret", ...read, options, commands: [], spent };
+    }
     case "command":
       return { ...carryOut([read.command], "interpret", input, deps), spent };
     case "commands":
@@ -93,6 +103,16 @@ const escalate = (reason: EscalateReason): Answer & { level: "escalate" } => ({
   kind: "escalate",
   reason,
 });
+
+/** Saca las opciones que no se podrían hacer, mientras queden al menos dos para elegir. */
+function possible(
+  options: CommandOption[],
+  { doc, view }: UnderstandInput,
+  resolve: Resolver,
+): CommandOption[] {
+  const left = options.filter(({ command }) => resolve(doc, command, view).kind !== "error");
+  return left.length > 1 ? left : options;
+}
 
 /** Calcula las operaciones. Cada orden parte del plano que dejó la anterior: van todas o ninguna. */
 export function carryOut(

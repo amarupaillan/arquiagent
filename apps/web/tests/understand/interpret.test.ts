@@ -12,7 +12,7 @@ import {
   interpretCommand,
 } from "../../lib/understand/interpret.ts";
 import { REPLY_JSON_SCHEMA } from "../../lib/understand/reply.ts";
-import type { Resolver, Selected } from "../../lib/understand/types.ts";
+import type { Selected } from "../../lib/understand/types.ts";
 import { kitchen, PLAN_VIEW } from "./fixture.ts";
 
 const TABLE: Selected = { id: "e2", type: "equipment", label: "mesón" };
@@ -109,10 +109,18 @@ describe("respuestas que sirven", () => {
     expect((await run(said, wrong)).result.kind).toBe("escalate");
   });
 
-  it("una lección confirmada puede dar el lado y la unidad", async () => {
-    const lessons = ["Cuando dice «calle», quiere decir hacia abajo.", "Habla en milímetros."];
-    const { result } = await run("50 hacia la calle", [orders(move("down", 50))], { lessons });
+  it("una lección de unidades vale; un lado que solo está en una lección, no", async () => {
+    const lessons = [
+      "Cuando dice «calle», quiere decir hacia abajo.",
+      "Cuando dice un número sin unidad, son milímetros.",
+    ];
+    const down = orders(move("down", 50));
+    expect((await run("50 hacia la calle", [down, down], { lessons })).result.kind).toBe(
+      "escalate",
+    );
+    const { result, calls } = await run("50 más allá, hacia abajo", [down], { lessons });
     expect(result).toMatchObject({ command: move("down", 50) });
+    expect(calls[0]?.prompt).toContain("Medidas que dijo, en orden: 50 mm");
   });
 });
 
@@ -122,7 +130,6 @@ describe("respuestas que no se creen", () => {
     ["otra pieza que no nombró", "córrela 50 a la derecha", move("right", 500, "e1"), /e1/],
     ["medida inventada", "córrela un poco a la derecha", move("right", 50), /ninguna medida/],
     ["medida mal convertida", "córrela 50 a la derecha", move("right", 50), /500/],
-    ["unidad dudosa", "córrela 5 a la derecha", move("right", 50), /unidad/],
     ["lado inventado", "córrela 50", move("right", 500), /lado/],
     ["lado al revés", "córrela 50 a la izquierda", move("right", 500), /dirección/],
     ["distancia cero", "córrela 0 a la derecha", move("right", 0), /mayor que 0/],
@@ -183,14 +190,6 @@ describe("respuestas que no se creen", () => {
     expect(result).toMatchObject({ kind: "escalate", reason: "low_confidence" });
   });
 
-  it("lo que no cabe en el plano también vuelve con su mensaje", async () => {
-    const resolve: Resolver = () => ({ kind: "error", message: "Ahí choca con la campana." });
-    const twice = [orders(move("right", 500)), orders(move("right", 500))];
-    const { result, calls } = await run("córrela 50 a la derecha", twice, {}, { resolve });
-    expect(result.kind).toBe("escalate");
-    expect(calls[1]?.prompt).toContain("Ahí choca con la campana.");
-  });
-
   it("sin forma, vacía o con orden y pregunta a la vez, no sirve", async () => {
     const mixed = reply({
       commands: [move("right", 500)],
@@ -217,8 +216,42 @@ describe("preguntas y escalamiento", () => {
     expect(result).toMatchObject({
       kind: "question",
       text: "¿Hacia qué lado?",
-      options: question.options.slice(0, 2),
+      options: [
+        { label: "Correr el mesón 50 cm a la derecha", command: move("right", 500) },
+        { label: "Correr el mesón 50 cm a la izquierda", command: move("left", 500) },
+      ],
     });
+  });
+
+  it("el texto de una opción sale de su orden, no del modelo", async () => {
+    const question = {
+      text: "¿Cuál?",
+      options: [
+        { label: "50 cm a la derecha", command: { verb: "delete", id: "e2" } },
+        { label: "Borrarla", command: move("right", 500) },
+        { label: "50 cm a la izquierda", command: move("left", 500) },
+      ],
+    };
+    const { result } = await run("50", [reply({ question })]);
+    // Borrar no lo pidió nadie: esa opción no aparece.
+    expect((result as { options: { label: string }[] }).options.map((item) => item.label)).toEqual([
+      "Correr el mesón 50 cm a la derecha",
+      "Correr el mesón 50 cm a la izquierda",
+    ]);
+  });
+
+  it("si solo falta la unidad o cuál pieza, pregunta sin volver a llamar a la IA", async () => {
+    const unit = await run("córrela 5 a la derecha", [orders(move("right", 50))]);
+    expect(unit.result).toMatchObject({
+      kind: "question",
+      options: [{ command: move("right", 50) }, { command: move("right", 5000) }],
+      spent: { calls: 1 },
+    });
+    const wall = { verb: "snap_to", id: "e2", target: { kind: "wall", wall_id: "w3" } };
+    const { result } = await run("pégala al muro", [orders(wall)]);
+    expect((result as { options: { label: string }[] }).options[0]?.label).toBe(
+      "Dejar el mesón contra el muro de la izquierda",
+    );
   });
 
   it("¿cuál puerta?: las opciones pueden apuntar a piezas sin seleccionar", async () => {

@@ -11,6 +11,7 @@ import { loadSkills, pickSkills } from "./knowledge.ts";
 import { piecesOf } from "./pieces.ts";
 import { type Answer, understand, type Understood } from "./route.ts";
 import type { QuickContext } from "./quick.ts";
+import { taughtUnit } from "./taught.ts";
 import type { Applier, Resolver, Selected } from "./types.ts";
 
 /** Lo que manda la pantalla en `POST /api/planos/[id]/orden`. */
@@ -71,6 +72,8 @@ export async function takeOrder(
   const types = [...new Set(selected.map((piece) => piece.type))];
   const skills = pickSkills({ surface, said: body.said, types });
   let similarIds: string[] = [];
+  let loaded: Promise<string[]> | undefined;
+  const lessonsOnce = (): Promise<string[]> => (loaded ??= deps.lessons());
 
   const { spent, ...answer }: Understood = await understand(
     {
@@ -86,10 +89,11 @@ export async function takeOrder(
       resolve: deps.resolve,
       apply: deps.apply,
       ai: deps.ai,
+      taught: async () => taughtUnit(await lessonsOnce()),
       background: async () => {
         const [found, lessons, knowledge] = await Promise.all([
           deps.corrections.similar({ org: context.orgId, surface, types, said: body.said }),
-          deps.lessons(),
+          lessonsOnce(),
           (deps.skills ?? loadSkills)(skills),
         ]);
         similarIds = found.map((item) => item.id);
