@@ -1,20 +1,14 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import type { ComponentProps } from "react";
+import { type ComponentProps, lazy, Suspense, useState } from "react";
 
 import type { ScenePlace } from "../plan/scene-pane";
 import { Workspace } from "../plan/workspace";
+import { SceneGuard } from "./scene-guard";
 
-// El visor usa la pantalla del equipo: no se arma en el servidor.
-const DeskScene = dynamic(() => import("./desk-scene").then((module) => module.DeskScene), {
-  ssr: false,
-  loading: () => (
-    <p className="text-ink-soft flex h-full items-center justify-center text-lg">
-      Levantando el plano…
-    </p>
-  ),
-});
+// Se pide recién al abrir la maqueta. Uno nuevo por intento: el que falló recuerda su falla.
+const askScene = () =>
+  lazy(() => import("./desk-scene").then((module) => ({ default: module.DeskScene })));
 
 type Props = Omit<ComponentProps<typeof Workspace>, "scene"> & {
   /** De dónde sale three.js. null: la maqueta no está disponible y su botón queda apagado. */
@@ -23,12 +17,27 @@ type Props = Omit<ComponentProps<typeof Workspace>, "scene"> & {
 
 /** La mesa de trabajo con la maqueta puesta en su lugar. */
 export function PlanDesk({ three, ...props }: Props) {
+  const [DeskScene, setDeskScene] = useState(askScene);
   return (
     <Workspace
       {...props}
       {...(three === null
         ? {}
-        : { scene: (place: ScenePlace) => <DeskScene place={place} three={three} /> })}
+        : {
+            scene: (place: ScenePlace) => (
+              <SceneGuard onRetry={() => setDeskScene(askScene)}>
+                <Suspense fallback={<Raising />}>
+                  <DeskScene place={place} three={three} />
+                </Suspense>
+              </SceneGuard>
+            ),
+          })}
     />
   );
 }
+
+const Raising = () => (
+  <p className="text-ink-soft flex h-full items-center justify-center text-lg">
+    Levantando el plano…
+  </p>
+);
