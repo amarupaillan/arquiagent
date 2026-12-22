@@ -373,4 +373,39 @@ describe("defectos que daban de más o de menos", () => {
     const other = "borra la campana, no el mesón";
     expect(check(other, { verb: "delete", id: "e2" }, []).problems).not.toEqual([]);
   });
+
+  it("«acércala 20 a la campana» es correrla 20, no dejarla a 20", () => {
+    const gap = {
+      verb: "snap_to",
+      id: "e2",
+      target: { kind: "piece", id: "e3" },
+      gap: 200,
+    } as const;
+    expect(check("acércala 20 a la campana", gap, ["e2"]).problems).not.toEqual([]);
+    expect(check("acércala 20 a la campana", move("right", 200), ["e2"]).problems).toEqual([]);
+    for (const said of ["déjala a 20 de la campana", "acércala a 20 de la campana"]) {
+      expect(check(said, gap, ["e2"]).problems).toEqual([]);
+    }
+  });
+
+  it("«5 más» se lee en la única unidad que deja una medida normal", () => {
+    const drop = (mm: number) => ({ verb: "resize", id: "s1", dimension: "drop", mm }) as const;
+    expect(check("que la cenefa baje 5 más", drop(350), []).problems).toEqual([]);
+    expect(check("que la cenefa baje 5 más", drop(5300), []).problems).not.toEqual([]);
+  });
+
+  it("dictado sin comas, «60 no 70» puede ser cualquiera de las dos: se pregunta", () => {
+    const both = [move("right", 600), move("right", 700)];
+    for (const command of both) {
+      const { problems, ask } = check("córrela a la derecha unos 60 no 70", command, ["e2"]);
+      expect(problems).not.toEqual([]);
+      expect(ask?.commands).toEqual(both);
+    }
+    expect(check("córrela a la derecha 60, no, 70", both[1]!, ["e2"]).problems).toEqual([]);
+  });
+
+  it("dos lados para un solo movimiento se preguntan", () => {
+    const { ask } = check("córrela 20 a la izquierda no a la derecha", move("left", 200), ["e2"]);
+    expect(ask?.commands).toEqual([move("left", 200), move("right", 200)]);
+  });
 });

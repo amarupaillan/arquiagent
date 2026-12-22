@@ -52,8 +52,9 @@ function onSide(
   const labelled = pieces.filter((piece) => WORD[side].test(plain(piece.name)));
   if (labelled.length > 0) return labelled;
   if (from && pieces.every((piece) => piece.type === "wall")) {
+    // Al lado de una esquina puede no tener ninguno al frente: vale el de más a ese lado.
     const wall = wallOn(side, from, pieces, doc, view);
-    return wall ? [wall] : [];
+    if (wall) return [wall];
   }
   const ranked = pieces
     .map((piece) => ({ piece, far: along(onScreen({ x: 0, y: 0 }, piece.at, view), side) }))

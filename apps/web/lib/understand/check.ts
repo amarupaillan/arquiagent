@@ -476,9 +476,16 @@ function evidence(command: Command, clause: Clause, context: Context): Problem[]
     put: (mm: number) => Command,
     typical: Range | null = null,
     final: (mm: number) => number = (value) => value,
+    pick: (readings: number[]) => number[] = (readings) => readings,
   ): Problem[] => {
     const same = (value: number): boolean => Math.abs(final(value) - mm) < 1;
     const clear = lengths.flatMap((quantity) => toMm(quantity, { typical, taught }) ?? []);
+    // Dictado sin comas, "60 no 70" es una corrección o una negación: no hay cómo saberlo.
+    if (!context.open && clear.length === 2 && /# no #/.test(text)) {
+      const commands = clear.map((value) => put(final(value)));
+      const ask = { text: "¿Cuál de las dos medidas?", commands };
+      return [{ text: "No está claro cuál de las dos medidas vale: pregunta.", ask }];
+    }
     if (clear.some(same)) return [];
     if (lengths.length === 0) {
       return context.open
@@ -490,7 +497,13 @@ function evidence(command: Command, clause: Clause, context: Context): Problem[]
       const right = [...new Set(clear.map(final))].join(", ");
       return [{ text: `${mm} mm no es lo que dijo. Lo que dijo son ${right} mm.` }];
     }
-    const readings = unclear.flatMap((quantity) => readingsMm(quantity, typical));
+    const readings = pick(unclear.flatMap((quantity) => readingsMm(quantity, typical)));
+    if (lengths.length === 1 && readings.length === 1) {
+      const right = final(readings[0] as number);
+      return same(readings[0] as number)
+        ? []
+        : [{ text: `${mm} mm no es lo que dijo. Lo que dijo son ${right} mm.` }];
+    }
     if (context.open && readings.some(same)) return [];
     const problem = "La unidad del número no está clara: pregunta, con una opción por unidad.";
     const commands = readings.map((value) => put(final(value)));
@@ -553,6 +566,7 @@ type LengthCheck = (
   put: (mm: number) => Command,
   typical?: Range | null,
   final?: (mm: number) => number,
+  pick?: (readings: number[]) => number[],
 ) => Problem[];
 
 function sideProblems(
@@ -567,6 +581,11 @@ function sideProblems(
   // En 3D quien calcula ya sabe que arriba es altura.
   if (upright && context.view.kind === "plan" && mayMeanHeight(piece, clause.text, context)) {
     return [{ text: "Subir o bajar eso es cambiarle la altura: ponlo en beyond." }];
+  }
+  if (!context.open && sides.size > 1) {
+    const commands = [...sides].map((direction) => ({ ...command, direction }));
+    const ask = { text: "¿Hacia qué lado?", commands };
+    return [{ text: "Dijo más de un lado: pregunta cuál.", ask }];
   }
   if (sides.has(command.direction)) return [];
   if (sides.size > 0) {
@@ -601,8 +620,13 @@ function snapProblems(
 ): Problem[] {
   const { target, gap, angle } = command;
   const problems: Problem[] = [];
-  if (gap) problems.push(...length(gap, (mm) => ({ ...command, gap: mm })));
-  else if (lengths.length > 0 && !angle && target.kind !== "point" && !context.open) {
+  if (gap) {
+    problems.push(...length(gap, (mm) => ({ ...command, gap: mm })));
+    // "Acércala 20 a la campana" dice cuánto correrla; "a 20 de la campana", a qué distancia queda.
+    if (/(?<!\ba (?:unos |unas |como )?)# (?:mas )?(?:a|al|hacia) /.test(clause.text)) {
+      problems.push({ text: "Dijo cuánto correrla, no a qué distancia dejarla: es move_by." });
+    }
+  } else if (lengths.length > 0 && !angle && target.kind !== "point" && !context.open) {
     problems.push({ text: "Dijo una distancia y no la usaste: va en gap." });
   }
   if (angle) problems.push(...angleProblems(angle, clause, context));
@@ -789,7 +813,15 @@ function resizeProblems(
       return [...problems, { text: "Puede ser hasta ahí o eso de más: pregunta.", ask }];
     }
     if (either.includes(command.mm)) return problems;
-    problems.push(...length(command.mm, (mm) => ({ ...command, mm }), typical, final));
+    problems.push(
+      ...length(
+        command.mm,
+        (mm) => ({ ...command, mm }),
+        typical,
+        final,
+        (all) => usualOnly(all, final, type, dimension),
+      ),
+    );
   }
   const across = [...clause.sides].filter((side) => side === "left" || side === "right");
   if (!keep && !context.open && dimension === "width" && across.length === 1) {
@@ -824,6 +856,20 @@ export function lowered(
   const mm = toMm(quantity, { typical: null, taught: taught ?? taughtUnit(lessons) });
   if (mm === null) return [];
   return mm > now ? [mm, now + mm] : [now + mm];
+}
+
+/** Si una sola lectura deja la pieza de un tamaño normal, es esa: "5 más" no son 5 metros. */
+export function usualOnly(
+  readings: number[],
+  final: (mm: number) => number,
+  type: PieceType | undefined,
+  dimension: Dimension,
+): number[] {
+  const range = typicalSize(type, dimension);
+  const usual = readings.filter(
+    (mm) => range !== null && final(mm) >= range.min && final(mm) <= range.max,
+  );
+  return usual.length === 1 ? usual : readings;
 }
 
 /** Sin decir cuál medida, "de dos metros" en un equipo solo puede ser el ancho. */

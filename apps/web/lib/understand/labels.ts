@@ -114,7 +114,7 @@ const against = (to: Target, name: Name): string =>
   to.kind === "corner" || to.kind === "point"
     ? `en ${target(to, name)}`
     : `contra ${target(to, name)}`;
-const of = (name: string): string =>
+export const of = (name: string): string =>
   name.startsWith("el ") ? `del ${name.slice(3)}` : `de ${name}`;
 
 const number = (value: number): string => String(Math.round(value * 100) / 100).replace(".", ",");

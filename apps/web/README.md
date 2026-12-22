@@ -15,7 +15,7 @@ App Next.js (TypeScript, App Router). Interfaz en español (Chile), componentes 
 
 - `lib/sketch/`: instrucciones de la IA (`prompt.ts`), forma de su respuesta (`reply.ts`) y lectura con comprobación de medidas y una vuelta de corrección (`read.ts`).
 - `lib/plans/`: `state.ts` deduce de las filas qué versión vale, qué está pendiente y qué se deshizo; `store.ts` lee y guarda con la sesión de la persona (sin `service_role`); `jobs.ts` guarda en memoria las lecturas en curso (un solo proceso); `sheet-file.ts` llama al exportador de Python.
-- `lib/understand/`: órdenes cortas (`POST /api/planos/[id]/orden`): reglas sin IA (`quick.ts`), modelo chico (`interpret.ts`) y comprobación de lo que respondió contra lo que se dijo (`check.ts`). Una a la vez por plano.
+- `lib/understand/`: órdenes cortas (`POST /api/planos/[id]/orden`): reglas sin IA (`quick.ts` y `draft.ts`, que también arma las opciones cuando falta un solo dato), modelo chico (`interpret.ts`) y comprobación de lo que respondió contra lo que se dijo (`check.ts`). Una a la vez por plano.
 - `lib/corrections/`: qué se pidió, qué se entendió y cómo terminó. `lib/costs/shared.ts`: registro de costos del proceso y tope diario.
 - `components/plan/`: la pantalla.
 - Probar la lectura con una foto y la IA de verdad: `evals/sketch/run.ts`.

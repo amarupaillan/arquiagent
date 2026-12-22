@@ -151,9 +151,9 @@ describe("preguntas de la IA", () => {
   });
 
   it("si calzan dos, sigue siendo una pregunta", async () => {
-    const near = { verb: "snap_to", id: "e2", target: { kind: "piece", id: "e3" }, gap: 200 };
-    const { result } = await run("acércala 20 a la campana", [
-      asks("¿Correrla 20 o dejarla a 20?", move("right", 200), near),
+    const line = (axis: string) => ({ verb: "align", id: "e2", with_id: "e3", axis });
+    const { result } = await run("alinéala con la campana", [
+      asks("¿En qué línea?", line("x"), line("y")),
     ]);
     expect(result).toMatchObject({ kind: "question", options: [{}, {}] });
   });

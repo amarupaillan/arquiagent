@@ -15,8 +15,9 @@ import {
   SMALLER,
   TAKE_OUT,
   TURN,
+  usualOnly,
 } from "./check.ts";
-import { describePiece, humanMm, TOWARD } from "./labels.ts";
+import { describePiece, humanMm, of, TOWARD } from "./labels.ts";
 import { type Clause, type Mention, readPhrase } from "./phrase.ts";
 import { onScreen, type Piece, piecesOf } from "./pieces.ts";
 import { type Quantity, readingsMm, toMm } from "./quantities.ts";
@@ -291,7 +292,7 @@ function resize(clause: Clause, piece: Piece, said: readonly Dimension[], input:
     // Sin medida solo se puede ofrecer si dijo "más" o "menos" de algo que se sabe cuánto mide.
     const steps =
       quantities.length > 0
-        ? lengthsOf(quantities[0], typical, input)
+        ? usualOnly(lengthsOf(quantities[0], typical, input), final, piece.type, dimension)
         : change === "final"
           ? []
           : [...STEPS_MM];
@@ -309,7 +310,7 @@ function resize(clause: Clause, piece: Piece, said: readonly Dimension[], input:
   if (said.length === 0 && possible.length === 1) return one(possible[0] as Command);
   // Falta saber cuál medida. Un lado ("más ancha a la derecha") ya la habría dicho.
   if (said.length > 0 || sides.size > 0 || options.some((item) => item.length !== 1)) return null;
-  return { text: `¿Qué medida le cambio a ${name}?`, commands: options.flat() };
+  return { text: `¿Qué medida ${of(name)} cambio?`, commands: options.flat() };
 }
 const isUsual = (mm: number, typical: Range | null): boolean =>
   typical === null || (mm >= typical.min && mm <= typical.max);

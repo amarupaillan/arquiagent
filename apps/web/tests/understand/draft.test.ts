@@ -60,6 +60,12 @@ describe("una frase completa es una orden", () => {
     ["el pilarcito ese sácalo", [], [{ verb: "delete", id: "k1" }]],
     ["borra la muralla que está marcada para botar", [], [{ verb: "delete", id: "w8" }]],
     ["gira el refri media vuelta", [], [{ verb: "rotate", id: "e1", by_deg: 180 }]],
+    ["que la cenefa baje 5 más", [], [size("s1", "drop", 350)]],
+    [
+      "deja la puerta a medio metro del muro de abajo", // la puerta está en el muro del lado
+      [],
+      [wall("p1", "w5", { gap: 500 })],
+    ],
     ["baja la cenefa 10", [], [size("s1", "drop", 400)]],
     ["que el refri tenga dos metros", [], [size("e1", "width", 2000)]],
     ["gíralo 45 a la izquierda", ["e1"], [{ verb: "rotate", id: "e1", by_deg: -45 }]],
@@ -115,6 +121,12 @@ describe("si falta un dato, la pregunta trae qué tocar", () => {
     ],
   ])("«%s»", (said, selected, commands) => {
     expect(draft(L, said, selected)).toMatchObject({ kind: "ask", sure: true, commands });
+  });
+
+  it("la pregunta se lee bien con el artículo", () => {
+    expect(draft(L, "agranda el refri 20")).toMatchObject({
+      text: "¿Qué medida del refrigerador 2 puertas cambio?",
+    });
   });
 
   it("dos iguales: una opción por cada una", () => {
