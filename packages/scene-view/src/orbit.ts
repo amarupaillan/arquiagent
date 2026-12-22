@@ -90,7 +90,9 @@ export function zoom(
   inside?: readonly { x: number; z: number }[],
 ): Pose {
   if (pose.mode === "around") {
-    return { ...pose, distance: clamp(pose.distance / factor, DISTANCE.min, DISTANCE.max) };
+    // The whole view of a very big plan starts beyond the limit: from there it only comes closer.
+    const max = Math.max(DISTANCE.max, pose.distance);
+    return { ...pose, distance: clamp(pose.distance / factor, DISTANCE.min, max) };
   }
   const step = Math.log(factor) * 2;
   const next = {
@@ -128,19 +130,21 @@ export function homePose(box: { min: Vec; max: Vec }, fovDeg: number, aspect: nu
     y: box.max.y - box.min.y,
     z: box.max.z - box.min.z,
   };
-  const radius = Math.hypot(size.x, size.y, size.z) / 2;
+  // Looks at the lower part, where the things are, so the top corners are the farthest ones.
+  const low = 0.2;
+  const radius = Math.hypot(size.x / 2, size.y * (1 - low), size.z / 2);
   const half = (fovDeg * Math.PI) / 360;
   const narrow = Math.min(half, Math.atan(Math.tan(half) * aspect));
   return {
     mode: "around",
     anchor: {
       x: (box.min.x + box.max.x) / 2,
-      y: box.min.y + size.y * 0.2,
+      y: box.min.y + size.y * low,
       z: (box.min.z + box.max.z) / 2,
     },
     turn: 0.5,
     tilt: 0.85,
-    distance: clamp((radius / Math.sin(narrow)) * 1.02, DISTANCE.min, DISTANCE.max),
+    distance: Math.max((radius / Math.sin(narrow)) * 1.02, DISTANCE.min),
   };
 }
 

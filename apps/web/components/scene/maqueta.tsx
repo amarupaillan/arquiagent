@@ -5,6 +5,8 @@ import { emptyScene, type Phase, type SceneDoc, type SolidWarning } from "@arqui
 import { createViewer, type ScreenBox, type Viewer } from "@arquiagent/scene-view";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 
+import { Button } from "../ui/button";
+
 /** Lo que la pantalla le puede pedir a la maqueta. */
 export interface MaquetaHandle {
   /** Desde dónde está mirando la persona, para resolver "a la derecha". */
@@ -50,6 +52,8 @@ export function Maqueta({
   const frame = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [failed, setFailed] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const select = useRef(onSelect);
   const warn = useRef(onWarnings);
   const load = useRef(loadThree);
@@ -71,6 +75,7 @@ export function Maqueta({
           three,
           container,
           onPick: (hit) => select.current(hit?.entity_id ?? null, hit),
+          onStopped: setStopped,
         });
         setViewer(made);
       })
@@ -82,7 +87,7 @@ export function Maqueta({
       made?.dispose();
       setViewer(null);
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (viewer) {
@@ -116,6 +121,24 @@ export function Maqueta({
         <p role="alert" className="absolute inset-x-4 top-4 text-center">
           Este equipo no pudo abrir la maqueta. El plano sigue funcionando igual.
         </p>
+      ) : null}
+      {stopped ? (
+        <div
+          role="alert"
+          className="bg-paper absolute inset-0 grid place-content-center justify-items-center gap-4 text-center"
+        >
+          <p>La maqueta se detuvo.</p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setStopped(false);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Abrirla de nuevo
+          </Button>
+        </div>
       ) : null}
     </div>
   );
