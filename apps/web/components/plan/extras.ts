@@ -23,7 +23,9 @@ export function planExtras(
     ...drawing.equipment.map((item) => boxOf(item.polygon)),
     ...drawing.walls.map((item) => boxOf(item.polygon)),
     ...elements.flatMap((item) => item.shapes.map(boxOf)),
-    ...drawing.dims.map((dim) => around(middle(dim.line_a, dim.line_b), text * 2, text * 2)),
+    ...(frame?.dims ?? drawing.dims.map((dim) => dim.text)).map(({ at, size }) =>
+      around(at, size * 2.5, size * 2.5),
+    ),
     ...(frame?.labels ?? []).map(labelBox),
   ];
   const rooms: PlanExtras["rooms"] = [];
@@ -53,7 +55,6 @@ export function planExtras(
   return { elements, rooms, assumed, assumedDims };
 }
 
-const middle = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const around = (p: Point, width: number, height: number): Box => ({
   x0: p.x - width / 2,
   y0: p.y - height / 2,

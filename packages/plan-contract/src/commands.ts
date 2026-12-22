@@ -22,6 +22,7 @@ export const Target = z.discriminatedUnion("kind", [
     where: z.enum(["top_left", "top_right", "bottom_left", "bottom_right"]).optional(),
   }),
   z.strictObject({ kind: z.literal("piece"), id: Id }),
+  /** `at` es donde queda el centro de la pieza, no una esquina. */
   z.strictObject({ kind: z.literal("point"), at: Pt }),
 ]);
 

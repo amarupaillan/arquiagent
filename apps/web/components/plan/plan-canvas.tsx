@@ -10,7 +10,7 @@ import { type Box, boxOf, type Point } from "./geometry";
 import { selectAt, type Tap } from "./hit";
 import { boxToScreen, matrixOf, toPlan } from "./matrix";
 import { describePiece, piecesOf } from "./pieces";
-import { type Ghosts, planFrame, PlanView, viewBoxOf } from "./plan-view";
+import { type Ghosts, type PlanFrame, planFrame, PlanView, viewBoxOf } from "./plan-view";
 import { SelectionLayer, type Tone } from "./selection-layer";
 import type { Trace } from "./traces";
 import { type Zoom, ZoomPane } from "./zoom-pane";
@@ -84,7 +84,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
   };
 
   const tap = (at: Point): void => {
-    const dim = dimAt(drawing, at, matrix.scale, minText);
+    const dim = dimAt(drawing, frame, at, matrix.scale);
     if (dim) {
       const box = boxToScreen(matrix, boxOf([dim.line_a, dim.line_b]));
       props.onDim(dimEdit(plan.doc, dim), box);
@@ -168,28 +168,22 @@ function minTextMm(drawing: Drawing, zoom: Zoom): number {
   return scale > 0 ? (MIN_TEXT_PX * 1.08) / scale : 0;
 }
 
-/** La cota cuyo número está bajo el dedo. El número va al medio de su línea, corrido hacia afuera. */
+/** La cota cuyo número está bajo el dedo. */
 function dimAt(
   drawing: Drawing,
+  frame: PlanFrame,
   at: Point,
   scale: number,
-  minText: number,
 ): Drawing["dims"][number] | null {
-  const text = Math.max(drawing.text_mm, minText * 0.92);
   let best: Drawing["dims"][number] | null = null;
   let least = DIM_REACH_PX / scale;
-  for (const dim of drawing.dims) {
-    const [dx, dy] = [dim.line_b.x - dim.line_a.x, dim.line_b.y - dim.line_a.y];
-    const upright = Math.abs(dy) > Math.abs(dx);
-    const number = {
-      x: (dim.line_a.x + dim.line_b.x) / 2 - (upright ? text * 0.6 : 0),
-      y: (dim.line_a.y + dim.line_b.y) / 2 - (upright ? 0 : text * 0.6),
-    };
+  drawing.dims.forEach((dim, index) => {
+    const number = frame.dims[index]?.at ?? dim.text.at;
     const away = Math.hypot(at.x - number.x, at.y - number.y);
     if (away < least) {
       best = dim;
       least = away;
     }
-  }
+  });
   return best;
 }

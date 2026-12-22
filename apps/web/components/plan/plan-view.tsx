@@ -1,7 +1,7 @@
 import type { Drawing } from "@arquiagent/plan-core";
 
 import { metres, squareMetres } from "./format";
-import { labelBox, layoutLabels, type PlacedLabel } from "./label-layout";
+import { labelBox, layoutTexts, type PlacedLabel } from "./label-layout";
 
 /** Figuras de una versión anterior que la propuesta elimina. */
 export interface Ghosts {
@@ -52,12 +52,14 @@ export interface PlanExtras {
 export interface PlanFrame {
   view: Drawing["bounds"];
   labels: PlacedLabel[];
+  /** Número de cada cota, en el orden de `drawing.dims`. */
+  dims: Array<Drawing["dims"][number]["text"]>;
 }
 
 /** Encuadre del plano con sus nombres. Lo que se ponga encima usa el mismo `viewBox`. */
 export function planFrame(drawing: Drawing, minTextMm: number): PlanFrame {
-  const labels = screenLabels(drawing, minTextMm);
-  return { labels, view: grow(drawing.bounds, labels) };
+  const { labels, dims } = layoutTexts(drawing, minTextMm);
+  return { labels, dims, view: grow(drawing.bounds, labels) };
 }
 
 export const viewBoxOf = (view: Drawing["bounds"]): string =>
@@ -78,8 +80,8 @@ export function PlanView({
   const { bounds, text_mm: base } = drawing;
   // Las cotas y los recintos también se agrandan, un poco menos que los nombres.
   const text = Math.max(base, minTextMm * 0.92);
-  const { labels, view } = small
-    ? { labels: [], view: bounds }
+  const { labels, dims, view } = small
+    ? { labels: [], dims: [], view: bounds }
     : (frame ?? planFrame(drawing, minTextMm));
   const thin = base * (small ? 0.14 : 0.055);
   const medium = base * (small ? 0.22 : 0.1);
@@ -215,7 +217,7 @@ export function PlanView({
             <DimLine
               key={index}
               dim={dim}
-              text={text}
+              number={dims[index] ?? dim.text}
               thin={thin}
               assumed={extras?.assumedDims.has(index) ?? false}
             />
@@ -272,32 +274,6 @@ export function PlanView({
         </>
       )}
     </svg>
-  );
-}
-
-/** Nombres de los equipos para la pantalla; sin mínimo, en el lugar que eligió `plan-core`. */
-function screenLabels(drawing: Drawing, minTextMm: number): PlacedLabel[] {
-  if (minTextMm <= 0) {
-    return drawing.equipment.map((item) => ({
-      id: item.id,
-      lines: item.text.lines,
-      size: item.text.size,
-      at: item.text.at,
-      leader: null,
-      angle: item.text.angle,
-    }));
-  }
-  const walls = drawing.walls.filter((wall) => wall.kind !== "demolish").map((w) => w.polygon);
-  return layoutLabels(
-    drawing.equipment.map((item) => ({
-      id: item.id,
-      label: item.label,
-      polygon: item.polygon,
-      overhead: item.overhead,
-      size: item.text.size,
-    })),
-    walls,
-    minTextMm,
   );
 }
 
@@ -422,28 +398,18 @@ function arcPath(arc: { from: Point; to: Point; center: Point; radius: number })
 
 function DimLine({
   dim,
-  text,
+  number,
   thin,
   assumed,
 }: {
   dim: Drawing["dims"][number];
-  text: number;
+  number: Drawing["dims"][number]["text"];
   thin: number;
   assumed: boolean;
 }) {
-  const dx = dim.line_b.x - dim.line_a.x;
-  const dy = dim.line_b.y - dim.line_a.y;
-  const length = Math.hypot(dx, dy);
-  if (length === 0) return null;
-  let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  if (angle > 90) angle -= 180;
-  if (angle <= -90.001) angle += 180;
-  if (Math.abs(angle - 90) < 0.01) angle = -90;
-  const value = `${assumed ? "≈ " : ""}${metres(dim.value)}`;
-  // Un tramo corto lleva la letra más chica para no pisar al de al lado.
-  const size = Math.max(text * 0.62, Math.min(text, (length * 0.92) / (value.length * 0.5)));
-  const mid = { x: (dim.line_a.x + dim.line_b.x) / 2, y: (dim.line_a.y + dim.line_b.y) / 2 };
-  const tick = text * 0.22;
+  if (Math.hypot(dim.line_b.x - dim.line_a.x, dim.line_b.y - dim.line_a.y) === 0) return null;
+  const { size } = number;
+  const tick = size * 0.22;
   return (
     <g stroke="var(--ink-soft)" strokeWidth={thin}>
       <line x1={dim.a.x} y1={dim.a.y} x2={dim.line_a.x} y2={dim.line_a.y} strokeOpacity={0.45} />
@@ -460,16 +426,18 @@ function DimLine({
         />
       ))}
       <text
-        transform={`translate(${round(mid.x)} ${round(mid.y)}) rotate(${round(angle)})`}
-        y={-size * 0.28}
+        transform={`translate(${round(number.at.x)} ${round(number.at.y)}) rotate(${round(number.angle)})`}
+        // El lugar es el centro del texto; el SVG lo escribe desde la línea de base.
+        y={round(size * 0.36)}
         textAnchor="middle"
-        fontSize={size}
+        fontSize={round(size)}
         fill={assumed ? "var(--doubt)" : "var(--ink)"}
         stroke="var(--sheet)"
         strokeWidth={size * 0.22}
         paintOrder="stroke"
       >
-        {value}
+        {assumed ? "≈ " : ""}
+        {metres(dim.value)}
       </text>
     </g>
   );

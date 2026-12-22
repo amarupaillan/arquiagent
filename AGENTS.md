@@ -25,8 +25,10 @@ arquiagent/
 │   └── web/                # Next.js: app iPad del arquitecto + panel del operador + API
 ├── packages/
 │   ├── ops-schema/         # esquema de operaciones CAD/3D (Zod + JSON Schema), compartido TS/Python
+│   ├── plan-contract/      # contrato compartido 2D/3D: plano v2, órdenes, vista y correcciones
 │   ├── plan-core/          # modelo semántico del plano: apply, invert, validate, render SVG (fuente de verdad)
 │   └── ai-adapter/         # adaptador de proveedores de IA (visión + texto), intercambiable
+├── knowledge/              # guías cortas (formato Skill) que la IA recibe al leer y corregir planos
 ├── services/
 │   ├── cad-worker/         # Python: CADCraft headless (MCP) + ezdxf para validar y exportar
 │   ├── model-worker/       # Sculta CLI/MCP: plano + levantamiento → escena GLB + previsualización
