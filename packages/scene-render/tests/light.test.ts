@@ -132,8 +132,7 @@ describe("materials", () => {
           }
           const label = `metal ${metal} rough ${rough} cos ${cos}`;
           expect(sum / n, label).toBeLessThan(1.02);
-          // Half a metal does not exist; it only has to stay close.
-          expect(sum / n, label).toBeGreaterThan(metal === 0.5 ? 0.85 : 0.97);
+          expect(sum / n, label).toBeGreaterThan(0.97);
         }
   });
 });

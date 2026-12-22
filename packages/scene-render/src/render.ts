@@ -14,7 +14,7 @@ import type { Done, Task, WorkerData } from "./worker.ts";
 const TILE = 32;
 const CHUNK = 8;
 /** Share of the budget kept for cleaning and developing, and its floor per million pixels. */
-const FINISH = { ms_per_megapixel: 1500 };
+const FINISH = { ms_per_megapixel: 3000 };
 /** Brightest indirect sample, in units of the exposed picture (white is about 1). */
 const CLAMP = 12;
 

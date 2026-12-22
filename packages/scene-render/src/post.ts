@@ -1,7 +1,7 @@
 import { luminance } from "./pack.ts";
 
 /** Where the average of the room lands. Kitchens are white: grey-card 0.18 would look dim. */
-const KEY = 0.42;
+const KEY = 0.37;
 /** Out of these limits a scene is really dark (or burnt), and pushing it would only show noise. */
 const LIMITS = [1 / 256, 256] as const;
 

@@ -247,40 +247,23 @@ export function createIntersector(
     for (;;) {
       if (ref >= 0) {
         const o = ref * 12;
-        let a = (boxes[o]! - ox) * ix;
-        let b = (boxes[o + 3]! - ox) * ix;
-        let lo0 = a < b ? a : b;
-        let hi0 = a < b ? b : a;
-        a = (boxes[o + 1]! - oy) * iy;
-        b = (boxes[o + 4]! - oy) * iy;
-        let n = a < b ? a : b;
-        let f = a < b ? b : a;
-        if (n > lo0) lo0 = n;
-        if (f < hi0) hi0 = f;
-        a = (boxes[o + 2]! - oz) * iz;
-        b = (boxes[o + 5]! - oz) * iz;
-        n = a < b ? a : b;
-        f = a < b ? b : a;
-        if (n > lo0) lo0 = n;
-        if (f < hi0) hi0 = f;
-
-        a = (boxes[o + 6]! - ox) * ix;
-        b = (boxes[o + 9]! - ox) * ix;
-        let lo1 = a < b ? a : b;
-        let hi1 = a < b ? b : a;
-        a = (boxes[o + 7]! - oy) * iy;
-        b = (boxes[o + 10]! - oy) * iy;
-        n = a < b ? a : b;
-        f = a < b ? b : a;
-        if (n > lo1) lo1 = n;
-        if (f < hi1) hi1 = f;
-        a = (boxes[o + 8]! - oz) * iz;
-        b = (boxes[o + 11]! - oz) * iz;
-        n = a < b ? a : b;
-        f = a < b ? b : a;
-        if (n > lo1) lo1 = n;
-        if (f < hi1) hi1 = f;
-
+        // Math.min and Math.max are one instruction each: no branch to guess wrong.
+        const ax0 = (boxes[o]! - ox) * ix;
+        const bx0 = (boxes[o + 3]! - ox) * ix;
+        const ay0 = (boxes[o + 1]! - oy) * iy;
+        const by0 = (boxes[o + 4]! - oy) * iy;
+        const az0 = (boxes[o + 2]! - oz) * iz;
+        const bz0 = (boxes[o + 5]! - oz) * iz;
+        const lo0 = Math.max(Math.min(ax0, bx0), Math.min(ay0, by0), Math.min(az0, bz0));
+        const hi0 = Math.min(Math.max(ax0, bx0), Math.max(ay0, by0), Math.max(az0, bz0));
+        const ax1 = (boxes[o + 6]! - ox) * ix;
+        const bx1 = (boxes[o + 9]! - ox) * ix;
+        const ay1 = (boxes[o + 7]! - oy) * iy;
+        const by1 = (boxes[o + 10]! - oy) * iy;
+        const az1 = (boxes[o + 8]! - oz) * iz;
+        const bz1 = (boxes[o + 11]! - oz) * iz;
+        const lo1 = Math.max(Math.min(ax1, bx1), Math.min(ay1, by1), Math.min(az1, bz1));
+        const hi1 = Math.min(Math.max(ax1, bx1), Math.max(ay1, by1), Math.max(az1, bz1));
         const h0 = hi0 >= 0 && lo0 <= hi0 * 1.0000001 + 1e-9 && lo0 < best;
         const h1 = hi1 >= 0 && lo1 <= hi1 * 1.0000001 + 1e-9 && lo1 < best;
         const c0 = children[ref * 2]!;

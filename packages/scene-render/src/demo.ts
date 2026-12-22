@@ -280,7 +280,7 @@ export function demoScene(): RenderScene {
   b.define("green", plain([0.3, 0.46, 0.2], 0.6));
   b.define("lemon", plain([0.95, 0.78, 0.15], 0.45));
   b.define("cloth", plain([0.32, 0.42, 0.5], 1));
-  b.define("outside", plain([0.72, 0.7, 0.66], 1));
+  b.define("outside", plain([0.62, 0.68, 0.5], 1));
 
   // Room.
   const [W, H, D] = [4, 2.6, 3];
@@ -306,7 +306,7 @@ export function demoScene(): RenderScene {
   b.box("frame", [fx0, y1 - w, z0], [fx1, y1, z1]);
   for (const z of [z0, (z0 + z1 - w) / 2, z1 - w]) b.box("frame", [fx0, y0, z], [fx1, y1, z + w]);
   b.face("glass", [[-0.135, y0, z0], [-0.135, y0, z1], [-0.135, y1, z1], [-0.135, y1, z0]]); // prettier-ignore
-  b.box("outside", [-7, -1, -8], [-6.8, 2.1, 12]);
+  b.box("outside", [-7, -1, -8], [-6.8, 1.75, 12]);
   // Skirting.
   b.box("china", [0, 0, 0], [0.012, 0.1, D], 0.003);
 
@@ -369,9 +369,10 @@ export function demoScene(): RenderScene {
   b.box("steel", [h0, hy, 0.01], [h1, hy + 0.09, hz], 0.004);
   const [t0, t1, ty, tz] = [1.6, 2.4, 2.36, 0.5];
   const low = hy + 0.09;
-  b.face("steel", [[h0, low, hz], [h1, low, hz], [t1, ty, tz], [t0, ty, tz]]); // prettier-ignore
-  b.face("steel", [[h0, low, 0.01], [h0, low, hz], [t0, ty, tz], [t0, ty, 0.01]]); // prettier-ignore
-  b.face("steel", [[h1, low, 0.01], [h1, low, hz], [t1, ty, tz], [t1, ty, 0.01]]); // prettier-ignore
+  const i = 0.008;
+  b.face("steel", [[h0 + i, low, hz - i], [h1 - i, low, hz - i], [t1, ty, tz], [t0, ty, tz]]); // prettier-ignore
+  b.face("steel", [[h0 + i, low, 0.01], [h0 + i, low, hz - i], [t0, ty, tz], [t0, ty, 0.01]]); // prettier-ignore
+  b.face("steel", [[h1 - i, low, 0.01], [h1 - i, low, hz - i], [t1, ty, tz], [t1, ty, 0.01]]); // prettier-ignore
   b.box("steel", [t0, ty, 0.01], [t1, H, tz], 0.003);
 
   // Shelf over the left counter, with crockery.
@@ -435,7 +436,7 @@ export function demoScene(): RenderScene {
       v: [0, 0, s * 2],
       radiance: [10.4, 10, 9.3],
     })),
-    sky: { zenith: [1.9, 2.6, 3.9], horizon: [4.6, 4.9, 5.2], ground: [1.2, 1.15, 1.05] },
+    sky: { zenith: [1.9, 2.6, 3.9], horizon: [4.6, 4.9, 5.2], ground: [2.4, 2.4, 2.2] },
     sun: { direction: [-0.75, 0.75, 0.42], irradiance: [13, 11.8, 9.8], radius_deg: 0.5 },
     portals: [{ center: [-T / 2, (y0 + y1) / 2, (z0 + z1) / 2], u: [0, 0, z1 - z0], v: [0, y1 - y0, 0] }], // prettier-ignore
     camera: { position: [3.42, 1.5, 2.88], target: [1.62, 1.2, 0], fov_deg: 50 },
