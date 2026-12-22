@@ -29,6 +29,8 @@ export interface NewPiece {
   depth?: number | undefined;
   height?: number | undefined;
   place: Place;
+  /** Recinto que nombró. */
+  space?: string | undefined;
 }
 
 /** Palabras que unen y no dicen cuál es. */
@@ -123,26 +125,29 @@ const noRoom = (label: string): Said => ({
 
 /** Lo que entendió la IA. null: apunta a algo que no existe o no se puede poner así. */
 export function addPieces(input: AddInput, pieces: readonly NewPiece[]): Said | null {
-  const wishes: Array<{ found: Wish[]; place: Place }> = [];
+  const wishes: Array<{ found: Wish[]; place: Place; space: string | undefined }> = [];
   for (const piece of pieces) {
     const found = wishOf(input, piece);
     if (!Array.isArray(found)) return found;
-    wishes.push({ found, place: piece.place });
+    wishes.push({ found, place: piece.place, space: piece.space ?? input.space });
   }
   const [only] = wishes;
   if (!only) return null;
-  if (wishes.length === 1) return addPiece(input, only.found, only.place);
+  if (wishes.length === 1) return addPiece({ ...input, space: only.space }, only.found, only.place);
   // Con varias a la vez no se pregunta cuál y dónde de cada una: hace falta que esté claro.
   if (wishes.some(({ found }) => found.length !== 1)) return null;
-  const all = wishes.flatMap(({ found: [wish], place }) => (wish ? [{ wish, place }] : []));
+  const all = wishes.flatMap(({ found: [wish], place, space }) =>
+    wish ? [{ wish, place, space }] : [],
+  );
   if (!all.some(({ place }) => vague(input, place))) {
     const put = together(input, all);
     if (put === null) return null;
     return typeof put === "string" ? noRoom(put) : { kind: "commands", commands: put };
   }
   const options = SIDES.flatMap(([side, name]) => {
-    const placed = all.map(({ wish, place }) => ({
+    const placed = all.map(({ wish, place, space }) => ({
       wish,
+      space,
       place: vague(input, place) ? ({ kind: "side", side } as const) : place,
     }));
     const put = together(input, placed);
@@ -204,15 +209,24 @@ function wishOf(input: AddInput, piece: NewPiece): Wish[] | Said {
   return [resized(box, size)];
 }
 
+interface Placement {
+  wish: Wish;
+  place: Place;
+  space: string | undefined;
+}
+
 /** Una tras otra sobre el mismo plano, para que no se tapen. Un texto: esa pieza no cupo. */
-function together(
-  input: AddInput,
-  all: ReadonlyArray<{ wish: Wish; place: Place }>,
-): Command[] | string | null {
+function together(input: AddInput, all: readonly Placement[]): Command[] | string | null {
+  const put = inTurn(input, all);
+  // Partiendo del centro a veces no caben todas: entonces, desde una punta.
+  return typeof put === "string" ? inTurn({ ...input, packed: true }, all) : put;
+}
+
+function inTurn(input: AddInput, all: readonly Placement[]): Command[] | string | null {
   let { doc } = input;
   const commands: Command[] = [];
   const last = new Map<string, string>();
-  for (const { wish, place } of all) {
+  for (const { wish, place, space } of all) {
     if (whyNot(wish.product)) return labelOf(wish.product);
     const key = JSON.stringify(place);
     const before = last.get(key);
@@ -222,7 +236,7 @@ function together(
       before !== undefined && (place.kind === "here" || place.kind === "beside")
         ? { kind: "beside", id: before, side }
         : place;
-    const spots = locate({ ...input, doc }, wish, next);
+    const spots = locate({ ...input, doc, space }, wish, next);
     if (spots === null) return null;
     const spot: Spot | undefined = spots[0];
     if (!spot) return labelOf(wish.product);

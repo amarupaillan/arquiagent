@@ -4,6 +4,7 @@ import { mentioned, nearestPoint, type Piece, piecesOf, screenSide } from "./pie
 import { type LengthUnit, plain, type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
 import { changeOf, currentSize, saidDimensions } from "./check.ts";
 import { type Range, typicalSize } from "./sizes.ts";
+import { wallsOf } from "./rooms.ts";
 import { taughtUnit } from "./taught.ts";
 import { wallOn } from "./which.ts";
 import type { Selected } from "./types.ts";
@@ -29,8 +30,9 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 - add_wall: agregar un muro nuevo dentro de un recinto; llega solo de muro a muro. at dice por dónde: beside, paralelo a otro muro (wall_id) a una distancia (gap); middle, por la mitad ("que divida la cocina en dos"); here si dice "acá" y marcó un lugar. run es el sentido como se ve: across de lado a lado u horizontal, away hacia el fondo o vertical; con beside no hace falta. length solo si dijo un largo; thickness solo si dijo un espesor.
 
 # Agregar
-Un equipo o mueble que todavía no está va en add, con commands vacío y question null: "falta un lavafondos", "ponme dos mesones al lado de la cocina" son dos en add. what es como lo llama él, en singular y sin medidas. kind es la forma más parecida; unknown si ninguna se parece. width, depth y height solo si dijo esa medida: "de 1,50 por 70" es width y depth; "de 40" a secas es width.
-place: wall, contra un muro que nombró; beside, al lado de un equipo, con side solo si dijo cuál lado; over, encima de un equipo; here si dice "acá" y marcó un lugar; middle, al medio del recinto; unsaid si no dijo dónde. No elijas tú el lugar ni preguntes: con unsaid, el programa le ofrece lugares.
+Un equipo o mueble que todavía no está va en add, con commands vacío y question null: "falta un lavafondos", "ponme dos mesones al lado de la cocina" son dos en add. what es como lo llama él, en singular y sin medidas, pero con sus platos, tazas o puertas ("cocina 4 platos"). kind es la forma más parecida; unknown si ninguna se parece. width, depth y height solo si dijo esa medida: "de 1,50 por 70" es width y depth; "de 40" a secas es width.
+place: wall, contra un muro que nombró; beside, al lado de un equipo, con side solo si dijo cuál lado; over, encima de un equipo; here si dice "acá" y marcó un lugar; middle, al medio; unsaid si no dijo dónde. No elijas tú el lugar ni preguntes: con unsaid, el programa le ofrece lugares. space_id solo si nombró el recinto ("en la bodega"): ahí el muro es uno de los de ese recinto, en "Recintos".
+"Al lado de la cocina" y "sobre la cocina" son el equipo; "en la cocina", el recinto.
 "Pon la campana al lado de la cocina", si la campana ya está, es moverla. Un muro nuevo es add_wall.
 
 # Reglas
@@ -214,7 +216,11 @@ function describeSurroundings({ doc, selected, view, hit, said }: CommandPromptI
       )
       .join("\n")}`,
   ];
-  const rooms = Object.values(doc.spaces).map((space) => ({ id: space.id, nombre: space.name }));
+  const rooms = Object.values(doc.spaces).map((space) => ({
+    id: space.id,
+    nombre: space.name,
+    muros: wallsOf(doc, space.id, view).map((wall) => ({ id: wall.id, lado: SIDE[wall.side] })),
+  }));
   if (rooms.length > 0) lines.push(`Recintos: ${JSON.stringify(rooms)}`);
   return lines.join("\n");
 }

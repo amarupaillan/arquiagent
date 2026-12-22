@@ -216,7 +216,10 @@ const isFloor = (hit: Hit, doc: PlanDoc): boolean =>
 const TALL_MM = 3000;
 
 /** Dentro de la maqueta o del render, "la derecha" es la del recinto donde uno está parado. */
-function standingIn(doc: PlanDoc, view: View): { space: string | undefined; from: Piece } | null {
+export function standingIn(
+  doc: PlanDoc,
+  view: View,
+): { space: string | undefined; from: Piece } | null {
   if (view.kind !== "scene") return null;
   const { x, y, z } = view.camera.position;
   const room = interiorRooms(doc as unknown as Doc).find((item) =>

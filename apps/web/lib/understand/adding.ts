@@ -4,6 +4,7 @@ import type { InterpretInput } from "./interpret.ts";
 import { piecesOf } from "./pieces.ts";
 import { readPhrase, wonders } from "./phrase.ts";
 import { plain, readingsMm, tokenize } from "./quantities.ts";
+import { wallsOf } from "./rooms.ts";
 import type { ModelAdd } from "./reply.ts";
 
 /**
@@ -13,10 +14,10 @@ import type { ModelAdd } from "./reply.ts";
 export type Adding = { ok: true; pieces: NewPiece[] } | { ok: false; problems: string[] };
 
 const ASKS =
-  /\b(?:pon|agreg|coloc|met[ae]|anad|sum[ae]|quier|quisier|necesit|dibuj|falt|instal|deja|haz|hag|incorpor|trae|traig|vaya|va[ns]?\b)/;
+  /^(?:un|una|otr[oa]|dos|tres|cuatro)\b|\b(?:pon|agreg|coloc|met[ae]|anad|sum[ae]|quier|quisier|necesit|dibuj|falt|instal|deja|haz|hag|incorpor|trae|traig|vaya|va[ns]?\b)/;
 const AT_WALL = /\b(?:muro|pared|murall|tabique|fondo|esquina|rincon)/;
 const BY_PIECE =
-  /\b(?:lado|junto|derech|izquierd|entre|sobre|encima|arriba|abajo|debajo|frente|cerca|despues|antes|pegad|siguiente|continuacion)/;
+  /\b(?:lad(?:o|ito)\b|junto|derech|izquierd|entre|sobre|encima|arriba|abajo|debajo|frente|cerca|despues|antes|pegad|siguiente|continuacion)/;
 /** "Freidoras" y "freidora" son la misma palabra. */
 const STEM = 4;
 const MIN_WORD = 4;
@@ -50,12 +51,23 @@ export function checkAdds(adds: readonly ModelAdd[], input: InterpretInput): Add
         problems.push(`No dijo una medida de ${mm} mm: pon solo las que dijo.`);
       }
     }
-    return { what, kind, width, depth, height, place: placeOf(add.place, text, input) };
+    const room = add.space_id === undefined ? undefined : input.doc.spaces[add.space_id];
+    const space =
+      room && ` ${heard.join(" ")} `.includes(` ${words(room.name)} `) ? room.id : undefined;
+    return { what, kind, width, depth, height, place: placeOf(add.place, text, input), space };
   });
   if (pieces.some(({ place }) => place.kind === "here") && !input.hit) {
     problems.push('Usaste "here", pero no hay ningún lugar marcado: usa unsaid.');
   }
-  for (const { place } of adds) {
+  for (const { place, space_id } of adds) {
+    if (place.kind === "wall" && space_id !== undefined) {
+      const walls = wallsOf(input.doc, space_id, input.view).map(({ id }) => id);
+      if (walls.length > 0 && !walls.includes(place.wall_id)) {
+        problems.push(
+          `"${place.wall_id}" no es de ese recinto: los suyos son ${walls.join(", ")}.`,
+        );
+      }
+    }
     if (place.kind === "wall" && !input.doc.walls[place.wall_id]) {
       problems.push(`No hay ningún muro "${place.wall_id}".`);
     }

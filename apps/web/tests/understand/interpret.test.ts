@@ -366,7 +366,7 @@ describe("lo que se le manda", () => {
     const prompt = calls[0]?.prompt ?? "";
     expect(prompt).toContain('"id":"e2"');
     expect(prompt).toContain("campana");
-    expect(prompt).toContain('{"id":"r2","nombre":"Bodega"}');
+    expect(prompt).toContain('{"id":"r2","nombre":"Bodega","muros":[{"id":"w1","lado":"arriba"}');
     expect(prompt).not.toContain("far39");
     expect(prompt).not.toContain("SECRETO");
     expect(prompt.length).toBeLessThan(3500);

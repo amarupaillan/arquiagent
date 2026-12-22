@@ -282,6 +282,48 @@ describe("con algo elegido", () => {
   });
 });
 
+describe("con dos recintos", () => {
+  /** El mismo recinto partido en dos: cocina a la izquierda y bodega a la derecha. */
+  const split = (): PlanDoc => {
+    const built = apply(room(), [
+      {
+        op: "wall.add",
+        id: "m",
+        a: { x: 3200, y: 0 },
+        b: { x: 3200, y: 4000 },
+        thickness: 100,
+        kind: "existing",
+      },
+      { op: "space.add", id: "r1", name: "Cocina", anchor: { x: 1500, y: 2500 } },
+      { op: "space.add", id: "r2", name: "Bodega", anchor: { x: 4000, y: 2500 } },
+    ]);
+    if (!built.ok) throw new Error(built.error.message);
+    return built.value;
+  };
+  const inside = (said: string, more: More = {}) => {
+    const answer = say(said, { ...GENERICS, doc: split(), ...more });
+    if (answer?.kind !== "commands") throw new Error(JSON.stringify(answer));
+    return run(answer.commands, split());
+  };
+
+  it.each([
+    "pon un mesón de 1,20 en el muro de abajo de la bodega",
+    "pon un mesón de 1,20 en la bodega contra el muro de abajo",
+    "pon un mesón de 1,20 contra el muro de abajo en la bodega",
+  ])("%s", (said) => {
+    const piece = inside(said);
+    expect(piece.attach?.to).toMatchObject({ wall_id: "s" });
+    expect(piece.position.x).toBeGreaterThan(3250 + 600 - 5);
+  });
+
+  it("la derecha de la cocina es el muro del medio, y «al lado de la cocina», el equipo", () => {
+    expect(inside("pon un mesón en la pared de la derecha de la cocina").attach?.to).toMatchObject({
+      wall_id: "m",
+    });
+    expect(inside("pon una freidora de 30 al lado de la cocina").position.y).toBeLessThan(600);
+  });
+});
+
 describe("lo que entendió la IA", () => {
   const add = (pieces: NewPiece[], more: More = {}) =>
     addPieces(
@@ -344,6 +386,13 @@ describe("lo que entendió la IA", () => {
     if (ran.kind !== "ops") throw new Error(JSON.stringify(ran));
     const [a, b] = Object.values(ran.doc.equipment).filter((item) => item.id !== "stove");
     expect(Math.abs(a!.position.x - b!.position.x)).toBeGreaterThanOrEqual((400 + 1500) / 2 - 5);
+  });
+
+  it("varias que solo caben en fila parten de una punta", () => {
+    const one = { what: "mesón", kind: "counter", place: south } as const;
+    const answer = add([one, one, one]);
+    expect(answer).toMatchObject({ kind: "commands" });
+    expect(add([one, one, one, one])).toMatchObject({ kind: "cannot" });
   });
 
   it("al lado de una pieza o en el punto que tocó", () => {

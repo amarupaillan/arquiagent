@@ -19,6 +19,7 @@ import { stillCurrent } from "../../../../../lib/plans/state";
 import { type Db, learnedNotes, loadPlan } from "../../../../../lib/plans/store";
 import { commandAi } from "../../../../../lib/understand/ai";
 import { alone } from "../../../../../lib/understand/alone";
+import { standingIn } from "../../../../../lib/understand/new-wall";
 import { OrderBody, takeOrder } from "../../../../../lib/understand/order";
 import { planApplier, planResolver } from "../../../../../lib/understand/resolver";
 
@@ -61,6 +62,10 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
     view: order.view,
     hit: pointOf(order, read.plan),
     selected: order.selected,
+    // El recinto elegido, o aquel donde está parado en la maqueta.
+    space:
+      order.selected.find((item) => read.plan.spaces[item]) ??
+      standingIn(read.plan, order.view)?.space,
     products: await productsOf(db, member),
     newId: () => `e-${randomUUID().slice(0, 8)}`,
   });

@@ -72,31 +72,52 @@ export const asksProduct = (said: string): boolean => ASKS.test(plain(said));
 export function sayProduct(input: SayInput): Said | null {
   const size = readSize(input.said);
   // Con un número que no es una medida, como el de un modelo, se lee tal cual.
-  const asked = ASKS.exec(size?.text ?? plain(input.said))?.[1];
+  const { text, space } = inRoom(size?.text ?? plain(input.said), input.doc);
+  const asked = ASKS.exec(text)?.[1];
   if (asked === undefined) return null;
   const { what, where } = split(asked);
   // "Al lado de la cocina de 90": no se sabe de cuál es la medida.
   if (size?.last && (where.kind === "beside" || where.kind === "over")) return null;
   const place = placeOf(input, where);
   if (!place) return null;
+  const scene = { ...input, space: space ?? input.space };
   const counts = size?.counts ?? [];
   const found = wanted([what, ...counts].join(" "), input.products, size?.dims ?? {}).filter(
     ({ product }) => counts.length === 0 || !product.generic,
   );
-  if (found.length > 0) return addPiece(input, found, place);
+  if (found.length > 0) return addPiece(scene, found, place);
   if (counts.length === 0) return null;
   // Los platos y las tazas van en el nombre, que es de donde la maqueta saca la forma.
   const named = wanted(what, input.products, size?.dims ?? {}).filter(
     ({ product }) => product.generic,
   );
   return addPiece(
-    input,
+    scene,
     named.map((wish) => ({
       ...wish,
       product: { ...wish.product, name: [wish.product.name, ...counts].join(" ") },
     })),
     place,
   );
+}
+
+const BY_WALL = /\b(?:muro|pared|muralla|tabique)(?: del?)?(?: la| el)? [a-z]+$/;
+
+/** "En la bodega" o "el muro de abajo de la bodega": el recinto, y la frase sin él. */
+function inRoom(said: string, doc: PlanDoc): { text: string; space: string | undefined } {
+  const text = `${said} `;
+  for (const { id, name } of Object.values(doc.spaces)) {
+    for (const joint of ["en la", "en el", "en", "de la", "del"]) {
+      const words = ` ${joint} ${plain(name)} `;
+      const at = text.indexOf(words);
+      if (at < 0) continue;
+      // "Al lado de la cocina" es el equipo: solo el muro es "de la cocina".
+      if (joint.startsWith("de") && !BY_WALL.test(text.slice(0, at))) continue;
+      const rest = `${text.slice(0, at)} ${text.slice(at + words.length)}`;
+      return { text: rest.trim(), space: id };
+    }
+  }
+  return { text: said, space: undefined };
 }
 
 function split(asked: string): { what: string; where: Where } {

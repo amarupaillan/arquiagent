@@ -116,6 +116,7 @@ const ModelAdd = z.strictObject({
     z.strictObject({ kind: z.literal("middle") }),
     z.strictObject({ kind: z.literal("unsaid") }),
   ]),
+  space_id: Id.optional(),
 });
 export type ModelAdd = z.infer<typeof ModelAdd>;
 
