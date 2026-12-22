@@ -141,6 +141,14 @@ describe("una pieza nombrada", () => {
     expect(ask(said, [HOOD])).toEqual(UNSURE);
   });
 
+  it("«la puerta derecha» es cuál puerta, no hacia dónde", () => {
+    for (const said of ["corre la puerta derecha 50", "mueve la ventana izquierda 20 cm"]) {
+      expect(ask(said, [])).toEqual(UNSURE);
+      expect(ask(said, [DOOR])).toEqual(UNSURE);
+    }
+    expect(ask("corre la puerta a la derecha 50", [])).toEqual(move("right", 500, "p1"));
+  });
+
   it("con varias iguales vale la elegida", () => {
     expect(ask("corre el muro 50 a la derecha", [WALL])).toEqual(move("right", 500, "w1"));
   });
