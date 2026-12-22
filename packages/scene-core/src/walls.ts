@@ -1,6 +1,6 @@
 import type { Wall } from "@arquiagent/ops-schema";
 
-import { distance, meetLines, segmentDistance } from "./polygon.ts";
+import { distance, isSimple, meetLines, segmentDistance } from "./polygon.ts";
 import type { FaceName, Vec2 } from "./types.ts";
 
 export interface WallOutline {
@@ -11,6 +11,8 @@ export interface WallOutline {
   readonly to: number;
 }
 
+/** A wall this long or less is a slip of the hand (mm). */
+export const SHORTEST = 1;
 /** Ends closer than this are the same corner (mm). */
 const JOIN = 20;
 /** A corner sharper than this many thicknesses is cut square instead of ending in a needle. */
@@ -36,10 +38,11 @@ const leftOf = (d: Vec2): Vec2 => ({ x: -d.y, y: d.x });
 
 /**
  * Outline of each wall with its corners resolved: two walls that meet share the cut, a wall that
- * reaches another one half way stops at its face, and no two outlines overlap.
+ * reaches another one half way stops at its face. Only walls that cross or run over each other in the
+ * drawing overlap here too.
  */
 export function wallOutlines(walls: readonly Wall[]): Map<string, WallOutline> {
-  const usable = walls.filter((w) => distance(w.a, w.b) > 1);
+  const usable = walls.filter((w) => distance(w.a, w.b) > SHORTEST);
   const ends = usable.flatMap((wall) => [endOf(wall, "a"), endOf(wall, "b")]);
   const trims = new Map<string, Trim>();
   const pending = new Set(ends);
@@ -155,7 +158,7 @@ function assemble(wall: Wall, start: Trim, end: Trim): WallOutline {
     to: Math.min(...end.map(along)),
   };
   // Two corners that would cross in a very short wall: keep the plain rectangle.
-  if (outline.to - outline.from > 1) return outline;
+  if (outline.to - outline.from > 1 && isSimple(footprint)) return outline;
   const n = leftOf(d);
   const k = wall.thickness / 2;
   return {

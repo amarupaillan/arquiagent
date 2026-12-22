@@ -144,7 +144,12 @@ export interface FaceLook {
 export function faceUvs(
   mesh: SolidMesh,
   look: (group: SolidMesh["groups"][number]) => FaceLook,
-  options: { readonly anchor?: Anchor; readonly orientation?: 1 | -1 } = {},
+  options: {
+    readonly anchor?: Anchor;
+    readonly orientation?: 1 | -1;
+    /** Height of the finished floor: the first course starts there. */
+    readonly floor?: number;
+  } = {},
 ): Float32Array {
   const out = new Float32Array(mesh.indices.length * 2);
   const sign = options.orientation ?? orientationOf(mesh);
@@ -161,7 +166,10 @@ export function faceUvs(
         z: (corners[0].z + corners[1].z + corners[2].z) / 3,
       };
       const shift = options.anchor?.(centre, normal) ?? 0;
-      corners.forEach((p, k) => out.set(uvFor(p, normal, finish, material, shift), (c + k) * 2));
+      corners.forEach((p, k) => {
+        const over = { ...p, z: p.z - (options.floor ?? 0) };
+        out.set(uvFor(over, normal, finish, material, shift), (c + k) * 2);
+      });
     }
   }
   return out;

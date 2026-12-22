@@ -24,13 +24,20 @@ import type {
  * the faces of a wall. Two faces that share an edge are therefore cut at the same points.
  */
 export function meshSolid(solid: Pick<Solid, "id" | "shape">): SolidMesh {
-  const build = new Builder();
   const { shape } = solid;
+  const known = meshes.get(shape);
+  if (known !== undefined) return { ...known, id: solid.id };
+  const build = new Builder();
   if (shape.kind === "prism") meshPrism(shape, build);
   else if (shape.kind === "extrusion") meshExtrusion(shape, build);
   else meshTube(shape, build);
-  return build.finish(solid.id);
+  const mesh = build.finish(solid.id);
+  meshes.set(shape, mesh);
+  return mesh;
 }
+
+/** Shapes never change once made, and the check of the plan, the viewer and the photo all ask. */
+const meshes = new WeakMap<Solid["shape"], SolidMesh>();
 
 /** Signed volume in mm³. Positive when the faces look out. */
 export function meshVolume(mesh: Pick<SolidMesh, "positions" | "indices">): number {

@@ -268,7 +268,7 @@ function extrusion({ section, from, to }: ExtrusionShape, tally: Tally): void {
     volume,
     volume * ((from.x + to.x) / 2 - dy * cs),
     volume * ((from.y + to.y) / 2 + dx * cs),
-    volume * (from.z + cz),
+    volume * ((from.z + to.z) / 2 + cz),
   );
   for (const end of [from, to]) {
     for (const p of section) tally.reach(end.x - dy * p.s, end.y + dx * p.s, end.z + p.z);

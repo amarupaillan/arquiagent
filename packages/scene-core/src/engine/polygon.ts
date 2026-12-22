@@ -7,32 +7,7 @@ export const at = <T>(ring: readonly T[], i: number): T =>
 export const signedArea = (ring: readonly Vec2[]): number =>
   ring.reduce((sum, p, i) => sum + p.x * at(ring, i + 1).y - at(ring, i + 1).x * p.y, 0) / 2;
 
-const cross = (o: Vec2, a: Vec2, b: Vec2): number =>
-  (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-
-/** True when no two sides touch, other than neighbours at their shared corner. */
-export function isSimple(ring: readonly Vec2[]): boolean {
-  const n = ring.length;
-  if (n < 3) return false;
-  const onSegment = (a: Vec2, b: Vec2, p: Vec2) =>
-    Math.min(a.x, b.x) <= p.x &&
-    p.x <= Math.max(a.x, b.x) &&
-    Math.min(a.y, b.y) <= p.y &&
-    p.y <= Math.max(a.y, b.y);
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      const [a, b, c, d] = [at(ring, i), at(ring, i + 1), at(ring, j), at(ring, j + 1)];
-      const [abc, abd, cda, cdb] = [cross(a, b, c), cross(a, b, d), cross(c, d, a), cross(c, d, b)];
-      if (abc * abd < 0 && cda * cdb < 0) return false;
-      if (abc === 0 && onSegment(a, b, c)) return false;
-      if (abd === 0 && onSegment(a, b, d)) return false;
-      if (cda === 0 && onSegment(c, d, a)) return false;
-      if (cdb === 0 && onSegment(c, d, b)) return false;
-    }
-  }
-  return true;
-}
+export { isSimple } from "../polygon.ts";
 
 /**
  * The ring after the flagged sides move in by `inset`: each corner is where its two moved sides
