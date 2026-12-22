@@ -25,7 +25,7 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
 - Ejemplo con tabique. Pieza de 4,00 por dentro, tabique de 100 y otra pieza de 2,00: el eje del tabique va en x=4050 y la segunda pieza empieza en x=4100 y termina en x=6100.
 - Unidades: "5,20" o "5.20" son metros. "60" o "90" son centímetros. "5200" son milímetros. Si de verdad no se puede saber, pregunta.
 - En "measurements" pon TODOS los números escritos en el croquis o dichos por el arquitecto que midan algo, uno por fila, con el texto tal como está escrito. No omitas ninguno.
-  - sure=false si la letra deja cualquier duda (un 1 que podría ser 7, un número tapado). Más vale avisar que leer mal callado.
+  - sure=false si la letra deja cualquier duda (un 1 que podría ser 7, un 4 que podría ser 9 u 8, un número tapado, movido u oscuro). Más vale avisar que leer mal callado.
   - mm=null si no se puede leer.
   - crossed=true si está tachado: ya no vale, manda el que escribió al lado. Si lo tachó y no puso otro, pregúntalo.
   - fits=false si el número no calza con los demás. En ese caso dibuja con el más confiable y haz una pregunta; nunca lo arregles callado.

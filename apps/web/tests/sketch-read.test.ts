@@ -370,6 +370,50 @@ describe("lo que el croquis dice a medias", () => {
     expect(asked.warnings).toEqual([]);
   });
 
+  it("si una suma no cierra por un 1 que parece 7, lo dice para leerlo de nuevo", async () => {
+    // Arriba dice 2,10 + 3,10 = 5,20 y se leyó 2,70: el resto da 60 cm menos.
+    const window = {
+      op: "opening.add",
+      id: "v1",
+      wall_id: "w1",
+      offset: 2775,
+      width: 1000,
+      type: "window",
+    } as never;
+    const wrong = [
+      width(),
+      width({
+        text: "2,70",
+        mm: 2700,
+        what: "hasta la ventana",
+        target: { kind: "opening_from_wall", opening_id: "v1", wall_id: "w4" } as never,
+      }),
+      width({
+        text: "2,10",
+        mm: 2100,
+        what: "de la ventana a la derecha",
+        fits: false,
+        target: { kind: "opening_from_wall", opening_id: "v1", wall_id: "w2" } as never,
+      }),
+    ];
+    const answer = reply({ ops: [...room(), window], measurements: wrong });
+    const { ai, requests } = fakeAi(answer, answer);
+    const result = await read(ai);
+    expect(requests[1]?.prompt).toContain("«2,70» fuera «2,10»");
+    expect(result.warnings).toEqual([
+      "La medida «2,10» (de la ventana a la derecha) no calza: en el plano da 1,50 m. Calzaría si «2,70» fuera «2,10» o «2,10» fuera «2,70».",
+    ]);
+  });
+
+  it("si ninguna cifra parecida lo explica, no gasta otra vuelta", async () => {
+    const odd = width({ text: "5,40", mm: 5400, fits: false });
+    const { ai, requests } = fakeAi(reply({ measurements: [width(), odd] }));
+    expect((await read(ai)).warnings).toEqual([
+      "La medida «5,40» (ancho de la pieza) no calza: en el plano da 5,20 m.",
+    ]);
+    expect(requests).toHaveLength(1);
+  });
+
   const door = (id: string, over: object = {}) =>
     ({
       op: "opening.add",

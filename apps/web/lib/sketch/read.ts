@@ -199,6 +199,13 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
 
   const problems: string[] = [];
   for (const item of measurements) {
+    const lookalikes = lookalikesFor(item, measurements);
+    if (lookalikes) {
+      problems.push(
+        `La medida "${item.text}" (${item.what}) no calza, pero cerraría si ${lookalikes}. Vuelve a mirar esos números en la foto. Si alguno estaba mal leído, corrígelo con sure=false. Si no, pregúntalo y ofrece esa lectura entre las opciones.`,
+      );
+      continue;
+    }
     if (!item.fits) continue;
     const what = `La medida "${item.text}" (${item.what}, ${JSON.stringify(item.target)})`;
     if (item.check.status === "mismatch") {
@@ -356,6 +363,46 @@ function placement(doc: Doc, ids: readonly string[]): string {
     .join(" ");
 }
 
+/** Cifras que se confunden en letra de mano. */
+const LOOKALIKES: Readonly<Record<string, string>> = {
+  "1": "7",
+  "7": "1",
+  "4": "9",
+  "9": "4",
+  "3": "8",
+  "8": "3",
+  "0": "6",
+  "6": "0",
+};
+const LOOKALIKE_SLACK_MM = 6;
+
+/**
+ * Una suma que no cierra por la diferencia justa entre dos cifras parecidas casi siempre es un número
+ * mal leído, no un croquis contradictorio. Devuelve cuáles y qué dirían.
+ */
+function lookalikesFor(
+  wrong: CheckedMeasurement,
+  all: readonly CheckedMeasurement[],
+): string | undefined {
+  if (wrong.mm === null || wrong.check.status !== "mismatch") return undefined;
+  const off = Math.abs(wrong.check.actual - wrong.mm);
+  const found = new Set<string>();
+  for (const item of all) {
+    const value = Number(item.text.replace(",", "."));
+    if (item.mm === null || !(value > 0)) continue;
+    for (const [index, digit] of [...item.text].entries()) {
+      const other = LOOKALIKES[digit];
+      if (other === undefined) continue;
+      const maybe = item.text.slice(0, index) + other + item.text.slice(index + 1);
+      const change = Math.abs(Number(maybe.replace(",", ".")) - value) * (item.mm / value);
+      if (Math.abs(change - off) <= LOOKALIKE_SLACK_MM) {
+        found.add(`«${item.text}» fuera «${maybe}»`);
+      }
+    }
+  }
+  return found.size > 0 ? [...found].slice(0, 3).join(" o ") : undefined;
+}
+
 /** Lo que no se pudo corregir se dice; nunca se esconde. */
 function warningsFor(attempt: Attempt): string[] {
   const warnings: string[] = [];
@@ -366,8 +413,9 @@ function warningsFor(attempt: Attempt): string[] {
     if (item.mm === null) {
       warnings.push(`No pude leer un número: ${item.what}.`);
     } else if (item.check.status === "mismatch") {
+      const lookalikes = lookalikesFor(item, attempt.measurements);
       warnings.push(
-        `La medida «${item.text}» (${item.what}) no calza: en el plano da ${metres(item.check.actual)}.`,
+        `La medida «${item.text}» (${item.what}) no calza: en el plano da ${metres(item.check.actual)}.${lookalikes ? ` Calzaría si ${lookalikes}.` : ""}`,
       );
     } else if (!item.fits && !asks(item.text)) {
       warnings.push(
