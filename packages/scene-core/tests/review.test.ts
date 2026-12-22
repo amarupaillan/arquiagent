@@ -423,8 +423,31 @@ describe("walls that run into each other", () => {
     const walls = with5(P(2000, -400), P(2000, 3000));
     const { warnings } = planSolids(plan({ walls }));
     expect(warnings.find((w) => w.code === "WALLS_CROSS")?.message).toBe(
-      "Los muros w1 y w5 se cruzan. En 3D quedan uno dentro del otro: corte uno de los dos en el cruce.",
+      "Dos muros se cruzan. En 3D quedan uno dentro del otro: corte uno de los dos en el cruce.",
     );
+  });
+
+  it("never says the id of a piece, which only the program knows", () => {
+    const sound = plan({ walls: with5(P(2000, -400), P(2000, 3000)) });
+    const wall = Object.values(sound.walls)[0]!;
+    const broken = {
+      ...sound,
+      walls: { ...sound.walls, "wall-copy": { ...wall, id: "wall-copy" } },
+      soffits: {
+        "soffit-9": {
+          id: "soffit-9",
+          polygon: [P(500, 500), P(1500, 500), P(1500, 1500)],
+          drop: 0,
+          edge: [0, 1],
+          state: "existing",
+        },
+      },
+    } as unknown as PlanDoc;
+    const { warnings } = planSolids(broken);
+    expect(new Set(warnings.map((w) => w.code))).toEqual(new Set(["WALLS_CROSS", "SKIPPED"]));
+    for (const w of warnings)
+      for (const id of w.entity_ids)
+        expect(w.message).not.toMatch(new RegExp(`(^|\\W)${id}(\\W|$)`));
   });
 
   it("the one that goes and the one that comes are never there together", () => {
