@@ -52,7 +52,10 @@ export interface Viewer {
   readonly inside: boolean;
   /** From where the person is looking, as the plan commands need it. */
   view(): Extract<View, { kind: "scene" }>;
-  /** Touches the screen at a place, as a finger would. */
+  /**
+   * Touches the screen at a place, as a finger would. What is proposed can be touched too: a piece
+   * that is still not in the plan comes with the id it has in the proposal.
+   */
   pickAt(x: number, y: number): Hit | undefined;
   /** Where a piece is in the container, in CSS pixels, or `null` when it is out of view. */
   boxOf(entity: string): ScreenBox | null;
@@ -110,6 +113,8 @@ export function createViewer(options: ViewerOptions): Viewer {
   let pose: Pose | undefined;
   let selected: string | undefined;
   let proposed = new Set<string>();
+  /** What is drawn for the proposal: in blue what would be there, in red what would go. */
+  let ghosts: Piece[] = [];
   let frame = 0;
   const stats = { entities: 0, triangles: 0, lastShowMs: 0 };
 
@@ -137,6 +142,17 @@ export function createViewer(options: ViewerOptions): Viewer {
     redraw();
   });
   resize.observe(container);
+  /**
+   * An iPad takes the drawing memory away while the app is in the background. three.js sends shapes
+   * and finishes again on its own; what was drawn in advance has to be drawn again, and nobody asks
+   * for the first picture.
+   */
+  const restored = (): void => {
+    world.environment = studioLight(THREE, renderer);
+    renderer.shadowMap.needsUpdate = true;
+    redraw();
+  };
+  canvas.addEventListener("webglcontextrestored", restored);
 
   /** From outside, the ceilings and the walls in front would hide everything: they step aside. */
   let hidden = "";
@@ -216,7 +232,6 @@ export function createViewer(options: ViewerOptions): Viewer {
     mesh.receiveShadow = !glass;
     mesh.name = solid.id;
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), lines.normal);
-    mesh.userData.id = solid.id;
     return { solid, key: "", mesh, edges, ranges };
   };
   const stateOf = (solid: Solid): "normal" | "removed" =>
@@ -342,17 +357,15 @@ export function createViewer(options: ViewerOptions): Viewer {
   });
 
   const clearProposal = (): void => {
-    for (const child of [...ghost.children]) {
-      child.geometry.dispose();
-      ghost.remove(child);
-    }
+    for (const piece of ghosts) drop(piece);
+    ghosts = [];
     proposed = new Set();
   };
 
   const propose: Viewer["propose"] = (plan) => {
     clearProposal();
     if (plan === undefined || shown === undefined) {
-      redraw();
+      select(selected);
       return [];
     }
     const { solids } = planSolids(plan, { phase: shown.phase });
@@ -368,6 +381,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       const gone = build(solid, solidPatches(solid, shown.scene, context), removedPaint);
       gone.edges.material = lines.removed;
       ghost.add(gone.mesh, gone.edges);
+      ghosts.push(gone);
     }
     for (const solid of solids) {
       const old = pieces.get(solid.id)?.solid;
@@ -376,13 +390,19 @@ export function createViewer(options: ViewerOptions): Viewer {
       const made = build(solid, solidPatches(solid, shown.scene, context), ghostPaint);
       made.edges.material = lines.proposal;
       ghost.add(made.mesh, made.edges);
+      ghosts.push(made);
     }
-    redraw();
+    select(selected);
     return [...entities];
   };
 
+  /** As they are seen now: where the proposal puts them, when it moves them. */
   const entityPieces = (entity: string): Piece[] =>
-    [...pieces.values()].filter(({ solid }) => solid.entity === entity);
+    seenPieces().filter(({ solid }) => solid.entity === entity);
+  const seenPieces = (): Piece[] => [
+    ...[...pieces.values()].filter(({ solid }) => !proposed.has(solid.id)),
+    ...ghosts,
+  ];
 
   const glow = new THREE.MeshBasicMaterial({
     color: INK.proposal,
@@ -502,10 +522,13 @@ export function createViewer(options: ViewerOptions): Viewer {
       1 - (y / container.clientHeight) * 2,
     );
     ray.setFromCamera(spot, camera);
-    const seen = [...pieces.values()].filter((p) => p.mesh.visible).map((p) => p.mesh);
-    const [found] = ray.intersectObjects(seen, false);
+    const seen = seenPieces().filter((p) => p.mesh.visible);
+    const [found] = ray.intersectObjects(
+      seen.map((p) => p.mesh),
+      false,
+    );
     if (found === undefined) return undefined;
-    const piece = pieces.get(found.object.userData.id as string);
+    const piece = seen.find((p) => p.mesh === found.object);
     const patch = piece?.ranges.find((r) => found.faceIndex < r.until)?.patch;
     if (piece === undefined || patch === undefined) return undefined;
     return hitOf(piece.solid, patch, found.point as Vec);
@@ -544,6 +567,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     dispose: () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
+      canvas.removeEventListener("webglcontextrestored", restored);
       clearProposal();
       for (const piece of pieces.values()) drop(piece);
       pieces.clear();
