@@ -80,6 +80,7 @@ const VERB: Readonly<Record<Command["verb"], string>> = {
   distribute: "repartir las piezas",
   delete: "borrar la pieza",
   set_state: "cambiar el estado de la pieza",
+  set_part: "sacar o poner una parte",
   replace: "cambiar el equipo por otro",
   set_ceiling: "cambiar la altura del cielo",
   add_wall: "agregar un muro",

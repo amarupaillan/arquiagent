@@ -1,5 +1,5 @@
-import { BOWL_WORDS, countInLabel } from "./classify.ts";
-import { bar, doors, frame, knobs, legs, tableBays } from "./fronts.ts";
+import { BOWL_WORDS, countInLabel } from "@arquiagent/plan-core";
+import { bar, doors, frame, hasShelf, knobs, legs, splashback, tableBays } from "./fronts.ts";
 import { cap, cells, clamp, inset, mid, modules, part, span, type Kit, type Range } from "./kit.ts";
 
 /**
@@ -69,6 +69,8 @@ export function sink(k: Kit): void {
     const y = open.y[0] + ledge / 2;
     faucet(k, i / (n > 2 ? 2 : 1) + 1, mid(x), [y, part(open.y, 0, 0.55)[1]], [ledgeZ, h], r);
   });
+  splashback(k);
+  if (!hasShelf(k)) return;
   const shelf = 0.2 * deep;
   bays.forEach((x, i) =>
     k.box(`shelf_${i + 1}`, "steel", x, [-D, D], [shelf, shelf + cap(30, 0.04, h)]),
@@ -89,7 +91,11 @@ export function handSink(k: Kit): void {
   k.box("bowl_1_left", "steel", [-W, -W + t], [y0, D], z);
   k.box("bowl_1_right", "steel", [W - t, W], [y0, D], z);
   k.box("bowl_1_front", "steel", [-W + t, W - t], [D - t, D], z);
-  if (column) k.box("column", "steel", part([-W, W], 0.3, 0.7), part([-D, D], 0.1, 0.6), [0, low]);
+  if (k.build.stand === "base") {
+    k.box("column", "steel", part([-W, W], 0.05, 0.95), part([-D, D], 0.02, 0.95), [0, low]);
+  } else if (column && k.build.stand !== "wall") {
+    k.box("column", "steel", part([-W, W], 0.3, 0.7), part([-D, D], 0.1, 0.6), [0, low]);
+  }
   const r = Math.min(13, 0.05 * k.w, 0.05 * k.d, 0.08 * (h - rim));
   const at = part([rim, h], 0, 0.62)[1];
   const tip = part([-D, D], 0, 0.52)[1];

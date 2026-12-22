@@ -11,6 +11,7 @@ import {
 } from "./interpret.ts";
 import { labelOf } from "./labels.ts";
 import { newWall } from "./new-wall.ts";
+import { readParts } from "./parts.ts";
 import { type LengthUnit, tokenize } from "./quantities.ts";
 import { quickCommand, type QuickContext } from "./quick.ts";
 import type { Applier, Resolver, Selected } from "./types.ts";
@@ -74,25 +75,20 @@ export async function understand(
   }
   /** Lo que tocó en la maqueta viene con la vista. */
   const hit = input.hit ?? (input.view.kind === "scene" ? input.view.hit : undefined);
+  const parts = input.asked ? null : readParts(input);
+  if (parts?.kind === "clear") {
+    return { ...carryOut(parts.commands, "quick", input, deps), spent: null };
+  }
+  if (parts?.kind === "ask") {
+    return { ...asks(parts.text, parts.commands, input, deps.resolve), spent: null };
+  }
   const wall = input.asked ? null : newWall({ ...input, hit, taught });
   if (wall?.kind === "clear") {
     return { ...carryOut([wall.command], "quick", input, deps), spent: null };
   }
   // Sin IA, preguntar por dónde va es mejor que pasárselo a quien solo lee croquis.
   if (wall?.kind === "ask" && (wall.sure || !deps.ai)) {
-    const options = possible(
-      wall.commands.map((command) => ({ label: labelOf(command, input.doc, input.view), command })),
-      input,
-      deps.resolve,
-    );
-    return {
-      level: "quick",
-      kind: "question",
-      text: wall.text,
-      options,
-      commands: [],
-      spent: null,
-    };
+    return { ...asks(wall.text, wall.commands, input, deps.resolve), spent: null };
   }
   const draft = wall
     ? null
@@ -101,22 +97,7 @@ export async function understand(
     return { ...carryOut(draft.commands, "quick", input, deps), spent: null };
   }
   if (draft?.kind === "ask" && draft.sure) {
-    const options = possible(
-      draft.commands.map((command) => ({
-        label: labelOf(command, input.doc, input.view),
-        command,
-      })),
-      input,
-      deps.resolve,
-    );
-    return {
-      level: "quick",
-      kind: "question",
-      text: draft.text,
-      options,
-      commands: [],
-      spent: null,
-    };
+    return { ...asks(draft.text, draft.commands, input, deps.resolve), spent: null };
   }
   if (!deps.ai) return { ...escalate("ai_unavailable"), spent: null };
 
@@ -156,6 +137,24 @@ const escalate = (reason: EscalateReason): Answer & { level: "escalate" } => ({
   level: "escalate",
   kind: "escalate",
   reason,
+});
+
+/** Pregunta con una opción por cada orden posible. */
+const asks = (
+  text: string,
+  commands: readonly Command[],
+  input: UnderstandInput,
+  resolve: Resolver,
+): Answer => ({
+  level: "quick",
+  kind: "question",
+  text,
+  options: possible(
+    commands.map((command) => ({ label: labelOf(command, input.doc, input.view), command })),
+    input,
+    resolve,
+  ),
+  commands: [],
 });
 
 /** Saca las opciones que no se podrían hacer, mientras queden al menos dos para elegir. */

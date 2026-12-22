@@ -105,6 +105,7 @@ export function equipmentPlace({ doc }: Ctx, op: Extract<Op, { op: "equipment.pl
         state: op.state,
         moved_from: op.moved_from,
         attach: op.attach,
+        build: op.build,
       }),
     ),
     "equipo",

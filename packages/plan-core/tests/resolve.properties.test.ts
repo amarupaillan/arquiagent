@@ -158,6 +158,22 @@ function commandArb(doc: Doc): fc.Arbitrary<Command> {
       .record({ id, edge: fc.constantFrom("square", "chamfer", "round"), mm: maybe(mm) })
       .map((fields) => command({ verb: "set_edge", ...fields })),
     id.map((value) => command({ verb: "replace", id: value, label: "mesón" })),
+    {
+      weight: 2,
+      arbitrary: fc
+        .record({
+          id: fc.constantFrom(...idsOf(doc, ["equipment"]), ...ids),
+          part: fc.constantFrom("legs", "legs", "shelf", "splashback"),
+          on: fc.boolean(),
+          hold: maybe(
+            fc.oneof(
+              fc.constant({ kind: "base" }),
+              fc.record({ kind: fc.constant("wall"), wall_id: maybe(fc.constantFrom(...walls)) }),
+            ),
+          ),
+        })
+        .map((fields) => command({ verb: "set_part", ...fields })),
+    },
     fc
       .record({
         space_id: maybe(fc.constantFrom(...idsOf(doc, ["spaces"]))),

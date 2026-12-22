@@ -43,12 +43,12 @@ export function setEdge({ doc }: Ask, { id, edge, mm }: CommandOf<"set_edge">): 
   };
 }
 
-/** Cambia qué es, no dónde está ni cuánto ocupa. La categoría era del equipo anterior y se borra. */
+/** Cambia qué es, no dónde está ni cuánto ocupa. La categoría y las partes eran del equipo anterior. */
 export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const { id, label, catalog_id } = command;
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
   if (own(doc.equipment, id)) {
-    const patch = { label, catalog_id: catalog_id ?? null, category: null };
+    const patch = { label, catalog_id: catalog_id ?? null, category: null, build: null };
     return { ops: [{ op: "equipment.set", id, patch }], said };
   }
   if (own(doc.elements, id) && catalog_id === undefined) {

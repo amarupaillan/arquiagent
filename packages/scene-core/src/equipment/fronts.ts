@@ -1,7 +1,19 @@
 import { cap, cells, inset, mid, part, span, type Kit, type Look, type Range } from "./kit.ts";
 
-/** Round legs, four plus two for each extra bay. Returns the clear x between them, bay by bay. */
+/**
+ * What holds a piece up to `height`: round legs, four plus two for each extra bay. Without legs, a
+ * closed plinth down to the floor, or brackets on the wall. Returns the clear x between legs, bay
+ * by bay.
+ */
 export function legs(k: Kit, height: number, radius = 20, bays = 1): Range[] {
+  if (k.build.stand === "base") plinth(k, height);
+  if (k.build.stand === "wall") {
+    const thick = cap(15, 0.015, k.w);
+    const edge = 0.005 * k.w;
+    bracket(k, 1, [-k.W + edge, -k.W + edge + thick], height);
+    bracket(k, 2, [k.W - edge - thick, k.W - edge], height);
+  }
+  if (k.build.stand !== undefined) return [];
   const r = Math.min(radius, 0.06 * k.w, 0.06 * k.d);
   const off = cap(15, 0.03, Math.min(k.w, k.d)) + r;
   const step = (k.w - 2 * off) / bays;
@@ -15,6 +27,38 @@ export function legs(k: Kit, height: number, radius = 20, bays = 1): Range[] {
     const from = -k.W + off + i * step;
     return [from + r, from + step - r];
   });
+}
+
+/** Four thin panels, set back a little: hollow, so what hangs inside does not clash with them. */
+function plinth(k: Kit, height: number): void {
+  const t = cap(15, 0.015, Math.min(k.w, k.d));
+  const x = inset([-k.W, k.W], 0.005 * k.w);
+  const y = inset([-k.D, k.D], 0.005 * k.d);
+  const z: Range = [0, height];
+  k.box("plinth_1", "steel", x, [y[0], y[0] + t], z);
+  k.box("plinth_2", "steel", x, [y[1] - t, y[1]], z);
+  k.box("plinth_3", "steel", [x[0], x[0] + t], inset(y, t), z);
+  k.box("plinth_4", "steel", [x[1] - t, x[1]], inset(y, t), z);
+}
+
+/** Triangle under a piece held by the wall behind it. */
+export function bracket(k: Kit, i: number, x: Range, height: number): void {
+  const low = height - Math.min(320, 0.45 * height);
+  k.wedge(`bracket_${i}`, "steel_dark", x, [
+    [-k.D, low],
+    [part([-k.D, k.D], 0, 0.8)[1], height],
+    [-k.D, height],
+  ]);
+}
+
+/** A shelf needs legs to rest on. */
+export const hasShelf = (k: Kit): boolean => k.build.shelf !== false && !k.build.stand;
+
+/** Upstand at the back edge of a worktop. */
+export function splashback(k: Kit): void {
+  if (!k.build.splashback) return;
+  const t = cap(15, 0.03, k.d);
+  k.box("splashback", "steel", [-k.W, k.W], [-k.D, -k.D + t], [k.h, k.h + 100]);
 }
 
 /** Bays for a table: a leg every 2.2 m at most. */

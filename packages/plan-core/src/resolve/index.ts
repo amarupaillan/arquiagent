@@ -2,7 +2,7 @@ import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-co
 
 import { completeDoc, type Doc, docsEqual, ENTITY_COLLECTIONS } from "../doc.ts";
 import { add, dot, leftNormal, scale } from "../geometry.ts";
-import { human } from "../names.ts";
+import { human, nameOf } from "../names.ts";
 import { addWall } from "./add-wall.ts";
 import { align, distribute, rotate } from "./arrange.ts";
 export { pieceCenter } from "./arrange.ts";
@@ -12,6 +12,7 @@ import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { remove, replace, setEdge, setState } from "./edit.ts";
 import { moveBy } from "./move.ts";
 import { moveTo } from "./move-to.ts";
+import { leftHanging, setPart } from "./part.ts";
 import { resize } from "./resize.ts";
 import { snapTo } from "./snap.ts";
 import { option, Stop, stop } from "./stop.ts";
@@ -84,6 +85,8 @@ function draftOf(context: Ask, command: Command): Draft {
       return remove(context, command);
     case "set_state":
       return setState(context, command);
+    case "set_part":
+      return setPart(context, command);
     case "replace":
       return replace(context, command);
     case "set_ceiling":
@@ -116,7 +119,10 @@ function finish(context: Ask, command: Command, { ops, said }: Draft): Resolved 
   }
   const doors = trial.fresh.filter((warning) => warning.code === "DOOR_BLOCKED_BY_EQUIPMENT");
   const extra = doors.length > 0 ? ["Ojo: ahora hay algo que estorba en una puerta."] : [];
-  return { kind: "ops", ops, said: [said, ...trial.notices, ...extra].join(" ") };
+  const loose = leftHanging(doc, trial.after).map(
+    (id) => `Ojo: ${nameOf(doc, id)} va en voladizo y quedó lejos del muro.`,
+  );
+  return { kind: "ops", ops, said: [said, ...trial.notices, ...extra, ...loose].join(" ") };
 }
 
 /** Un cambio que no se puede hacer. Si hay algo parecido que sí cabe, se ofrece; nunca se hace solo. */

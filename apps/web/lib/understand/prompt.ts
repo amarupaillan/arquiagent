@@ -9,7 +9,7 @@ import { wallOn } from "./which.ts";
 import type { Selected } from "./types.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMMAND_PROMPT_VERSION = "orden-5";
+export const COMMAND_PROMPT_VERSION = "orden-6";
 
 /** Texto fijo: va siempre primero e igual, para que se pueda reutilizar de una llamada a otra. */
 export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chileno, que corrige un plano de cocina industrial, en una orden exacta. Otro programa calcula las coordenadas y mueve la pieza: tú solo eliges el verbo, la pieza y la referencia.
@@ -23,6 +23,7 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 - set_edge: canto de una cenefa. chamfer es cortado a 45, round redondeado, square recto. mm solo si dijo cuánto.
 - distribute: repartir varias piezas a la misma distancia.
 - delete: borrar del plano. set_state: demolish si dice botar o demoler algo que ya está; new si es por construir; existing si ya está.
+- set_part: sacarle (on false) o ponerle (on true) una parte a un equipo. legs, las patas; shelf, la repisa de abajo; splashback, el respaldo contra el muro. "Sácale las patas" es esto, nunca delete. hold solo si dice cómo queda sin patas: wall, en voladizo o afirmado al muro; base, cerrado hasta el piso.
 - replace: cambiar un equipo por otro. label es el nombre del equipo nuevo.
 - set_ceiling: altura del cielo de un recinto (space_id), o de todo el plano sin space_id. to solo si es inclinado.
 - add_wall: agregar un muro nuevo dentro de un recinto; llega solo de muro a muro. at dice por dónde: beside, paralelo a otro muro (wall_id) a una distancia (gap); middle, por la mitad ("que divida la cocina en dos"); here si dice "acá" y marcó un lugar. run es el sentido como se ve: across de lado a lado u horizontal, away hacia el fondo o vertical; con beside no hace falta. length solo si dijo un largo; thickness solo si dijo un espesor.
@@ -243,6 +244,7 @@ function facts(doc: PlanDoc, piece: Piece): Record<string, unknown> {
       add("fondo", size("depth"));
       add("alto", size("height"));
       add("estado", doc.equipment[piece.id]?.state);
+      add("hecho", doc.equipment[piece.id]?.build);
       break;
     case "soffit":
       add("baja", size("drop"));

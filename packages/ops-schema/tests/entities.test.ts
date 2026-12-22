@@ -113,6 +113,16 @@ describe("Equipment", () => {
     expect(Equipment.safeParse(equipment).success).toBe(true);
   });
 
+  it("guarda cómo está hecho lo que no es como siempre: sin patas, sin repisa, con respaldo", () => {
+    const build = { stand: "wall", shelf: false, splashback: true };
+    expect(Equipment.parse({ ...equipment, build }).build).toEqual(build);
+  });
+
+  it("rechaza una parte o un apoyo que no existe", () => {
+    expect(Equipment.safeParse({ ...equipment, build: { stand: "air" } }).success).toBe(false);
+    expect(Equipment.safeParse({ ...equipment, build: { wheels: true } }).success).toBe(false);
+  });
+
   it("rechaza una rotación fuera de -360 a 360 grados", () => {
     expect(Equipment.safeParse({ ...equipment, rotation: 361 }).success).toBe(false);
   });

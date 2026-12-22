@@ -181,6 +181,36 @@
     {
       "type": "object",
       "properties": {
+        "verb": { "type": "string", "const": "set_part" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "part": { "type": "string", "enum": ["legs", "shelf", "splashback"] },
+        "on": { "type": "boolean" },
+        "hold": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "const": "wall" },
+                "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": { "kind": { "type": "string", "const": "base" } },
+              "required": ["kind"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": ["verb", "id", "part", "on"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
         "verb": { "type": "string", "const": "replace" },
         "id": { "type": "string", "minLength": 1, "maxLength": 64 },
         "label": { "type": "string", "minLength": 1, "maxLength": 120 },
@@ -625,6 +655,15 @@
                       "angle": { "type": "number", "minimum": -360, "maximum": 360 }
                     },
                     "required": ["to", "gap"],
+                    "additionalProperties": false
+                  },
+                  "build": {
+                    "type": "object",
+                    "properties": {
+                      "stand": { "type": "string", "enum": ["wall", "base"] },
+                      "shelf": { "type": "boolean" },
+                      "splashback": { "type": "boolean" }
+                    },
                     "additionalProperties": false
                   }
                 },
@@ -1077,6 +1116,20 @@
                               "angle": { "type": "number", "minimum": -360, "maximum": 360 }
                             },
                             "required": ["to", "gap"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "build": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "stand": { "type": "string", "enum": ["wall", "base"] },
+                              "shelf": { "type": "boolean" },
+                              "splashback": { "type": "boolean" }
+                            },
                             "additionalProperties": false
                           },
                           { "type": "null" }

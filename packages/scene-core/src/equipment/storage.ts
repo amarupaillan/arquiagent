@@ -1,16 +1,26 @@
-import { legs, tableBays } from "./fronts.ts";
+import { bracket, hasShelf, legs, splashback, tableBays } from "./fronts.ts";
 import { cap, cells, clamp, inset, modules, part, type Kit, type Range } from "./kit.ts";
 
 export function counter(k: Kit): void {
   const { W, D, h } = k;
   const top = h - cap(45, 0.06, h);
   const apron = top - cap(60, 0.08, h);
-  const bays = legs(k, apron, 22, tableBays(k));
+  const spans = tableBays(k);
+  const bays = legs(k, apron, 22, spans);
+  if (k.build.stand === "wall") {
+    const thick = cap(15, 0.015, k.w);
+    for (let i = 1; i < spans; i++) {
+      const x = -W + (i * k.w) / spans;
+      bracket(k, i + 2, [x - thick / 2, x + thick / 2], apron);
+    }
+  }
   k.box("top", "counter", [-W, W], [-D, D], [top, h]);
   const side = inset([-W, W], 0.02 * k.w);
   const t = cap(20, 0.04, k.d);
   k.box("apron_front", "steel", side, [D - 2 * t, D - t], [apron, top]);
   k.box("apron_back", "steel", side, [-D + t, -D + 2 * t], [apron, top]);
+  splashback(k);
+  if (!hasShelf(k)) return;
   const z = 0.22 * h;
   bays.forEach((x, i) =>
     k.box(`shelf_${i + 1}`, "steel", x, part([-D, D], 0.04, 0.96), [z, z + cap(30, 0.04, h)]),

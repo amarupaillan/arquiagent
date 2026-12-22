@@ -68,6 +68,13 @@ const ModelCommand = z.discriminatedUnion("verb", [
     id: Id,
     state: z.enum(["existing", "new", "demolish"]),
   }),
+  z.strictObject({
+    verb: z.literal("set_part"),
+    id: Id,
+    part: z.enum(["legs", "shelf", "splashback"]),
+    on: z.boolean(),
+    hold: z.enum(["wall", "base"]).optional(),
+  }),
   z.strictObject({ verb: z.literal("replace"), id: Id, label: z.string().min(1).max(120) }),
   z.strictObject({
     verb: z.literal("set_ceiling"),
@@ -144,6 +151,7 @@ export function toCommand(
         : undefined;
     raw = { ...model, target, ...(how ? { how } : {}) };
   }
+  if (model.verb === "set_part" && model.hold) raw = { ...model, hold: { kind: model.hold } };
   if (model.verb === "add_wall" && model.at.kind === "here") {
     if (!hit) {
       return {

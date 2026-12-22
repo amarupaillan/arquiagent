@@ -45,6 +45,15 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
       return `Borrar ${name(command.id)}`;
     case "set_state":
       return `Marcar ${name(command.id)} ${STATE[command.state]}`;
+    case "set_part": {
+      const { part, on, hold } = command;
+      const it = name(command.id);
+      if (part === "legs" && !on && hold) {
+        const how = hold.kind === "wall" ? "afirmado al muro" : "cerrado hasta el piso";
+        return `Dejar ${it} sin patas, ${how}`;
+      }
+      return `${on ? "Ponerle" : "Sacarle"} ${on ? PART[part].some : PART[part].the} ${to(it)}`;
+    }
     case "replace":
       return `Cambiar ${name(command.id)} por ${short(command.label)}`;
     case "set_ceiling": {
@@ -105,6 +114,11 @@ const AXIS = {
   y: ", en la misma línea horizontal",
 } as const;
 const STATE = { existing: "como existente", new: "como nuevo", demolish: "para botarlo" } as const;
+const PART = {
+  legs: { some: "patas", the: "las patas" },
+  shelf: { some: "una repisa abajo", the: "la repisa" },
+  splashback: { some: "respaldo", the: "el respaldo" },
+} as const;
 const DIMENSION = {
   width: "ancho",
   depth: "fondo",
@@ -137,6 +151,8 @@ const against = (to: Target, name: Name): string =>
     : `contra ${target(to, name)}`;
 export const of = (name: string): string =>
   name.startsWith("el ") ? `del ${name.slice(3)}` : `de ${name}`;
+
+const to = (name: string): string => (name.startsWith("el ") ? `al ${name.slice(3)}` : `a ${name}`);
 
 const number = (value: number): string => String(Math.round(value * 100) / 100).replace(".", ",");
 

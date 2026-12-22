@@ -634,6 +634,22 @@
         },
         "attach": {
           "$ref": "#/$defs/Attach"
+        },
+        "build": {
+          "type": "object",
+          "properties": {
+            "stand": {
+              "type": "string",
+              "enum": ["wall", "base"]
+            },
+            "shelf": {
+              "type": "boolean"
+            },
+            "splashback": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": ["op", "label", "position", "rotation"],
@@ -1103,6 +1119,29 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Attach"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "build": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stand": {
+                  "type": "string",
+                  "enum": ["wall", "base"]
+                },
+                "shelf": {
+                  "type": "boolean"
+                },
+                "splashback": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
             },
             {
               "type": "null"

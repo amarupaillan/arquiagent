@@ -32,6 +32,15 @@ const VALID: Record<string, unknown>[] = [
     rotation: 0,
     footprint: { w: 1200, d: 800 },
   },
+  {
+    op: "equipment.place",
+    label: "Mesón",
+    position: pt,
+    rotation: 0,
+    build: { stand: "wall" },
+  },
+  { op: "equipment.set", id: "e1", patch: { build: { stand: "base", shelf: false } } },
+  { op: "equipment.set", id: "e1", patch: { build: null } },
   { op: "equipment.move", id: "e1", position: pt2 },
   { op: "equipment.remove", id: "e1" },
   {

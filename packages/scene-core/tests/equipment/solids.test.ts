@@ -75,6 +75,20 @@ const anyPiece = fc
     }),
   );
 const runs = { numRuns: 1500 };
+/** The same, with parts taken away or added. */
+const builtPiece = fc
+  .record({
+    eq: anyPiece,
+    build: fc.record(
+      {
+        stand: fc.constantFrom("wall" as const, "base" as const),
+        shelf: fc.boolean(),
+        splashback: fc.boolean(),
+      },
+      { requiredKeys: [] },
+    ),
+  })
+  .map(({ eq, build }) => ({ ...eq, build }));
 
 const numbers = (value: unknown): number[] =>
   typeof value === "number"
@@ -310,4 +324,109 @@ describe("ids and hash", () => {
   it("is tested with pieces the plan accepts", () => {
     expect(Equipment.safeParse(equipment("plancha")).success).toBe(true);
   });
+});
+
+describe("a piece with parts taken away or added", () => {
+  const names = (label: string, build?: Equipment["build"]): string[] =>
+    equipmentSolids(
+      equipment(label, {
+        footprint: { w: 1500, d: 700 },
+        height: 900,
+        mount: "floor",
+        ...(build ? { build } : {}),
+      }),
+    ).solids.map((s) => s.id.replace(/^e1\//, "").replace(/_\d+$/, ""));
+  const has = (all: string[], name: string): boolean => all.some((n) => n.startsWith(name));
+
+  it.each(["mesón", "lavafondos 1 taza"])("%s: as usual it has legs and a shelf", (label) => {
+    const all = names(label);
+    expect([has(all, "leg"), has(all, "shelf"), has(all, "bracket")]).toEqual([true, true, false]);
+  });
+
+  it.each(["mesón", "lavafondos 1 taza"])(
+    "%s: off the wall, brackets and nothing below",
+    (label) => {
+      const all = names(label, { stand: "wall" });
+      expect([has(all, "leg"), has(all, "shelf"), has(all, "bracket")]).toEqual([
+        false,
+        false,
+        true,
+      ]);
+    },
+  );
+
+  it.each(["mesón", "freidora", "lavafondos 1 taza"])("%s: closed down to the floor", (label) => {
+    const all = names(label, { stand: "base" });
+    expect([has(all, "leg"), has(all, "shelf"), has(all, "plinth")]).toEqual([false, false, true]);
+  });
+
+  it("without its shelf it keeps the legs", () => {
+    const all = names("mesón", { shelf: false });
+    expect([has(all, "leg"), has(all, "shelf")]).toEqual([true, false]);
+  });
+
+  it("the splashback stands on the back edge of the worktop", () => {
+    const eq = equipment("mesón", {
+      footprint: { w: 1500, d: 700 },
+      height: 900,
+      build: { splashback: true },
+    });
+    const splash = equipmentSolids(eq).solids.find((s) => s.id === "e1/splashback")!;
+    const box = bounds(localPoints(splash.shape, eq));
+    expect(box.y[0]).toBeCloseTo(-350);
+    expect(box.y[1]).toBeLessThan(-320);
+    expect(box.z).toEqual([900, 1000]);
+  });
+
+  it("a hand sink held by the wall has no column", () => {
+    const eq = equipment("lavamanos", { height: 900, build: { stand: "wall" } });
+    expect(equipmentSolids(eq).solids.map((s) => s.id)).not.toContain("e1/column");
+  });
+
+  it(
+    "at any size, the parts stay in place, are positive and never share volume",
+    () => {
+      fc.assert(
+        fc.property(builtPiece, (eq) => {
+          const { w, d } = eq.footprint;
+          const { solids } = equipmentSolids(eq);
+          expect(new Set(solids.map((s) => s.id)).size).toBe(solids.length);
+          const all = solids.map((s) => ({ s, box: bounds(localPoints(s.shape, eq)) }));
+          for (const { s, box } of all) {
+            const out = /\/(handle|faucet)/.test(s.id) ? 40 : 0;
+            expect(Math.min(...sizes(s.shape)), s.id).toBeGreaterThan(0);
+            expect(box.x[0], s.id).toBeGreaterThanOrEqual(-w / 2 - 0.01);
+            expect(box.x[1], s.id).toBeLessThanOrEqual(w / 2 + 0.01);
+            expect(box.y[0], s.id).toBeGreaterThanOrEqual(-d / 2 - 0.01);
+            expect(box.y[1], s.id).toBeLessThanOrEqual(d / 2 + out + 0.01);
+          }
+        }),
+        runs,
+      );
+    },
+    SLOW,
+  );
+
+  it(
+    "at any size, no two parts share volume",
+    () => {
+      fc.assert(
+        fc.property(builtPiece, (eq) => {
+          const flat = { ...eq, rotation: 0 };
+          const parts = equipmentSolids(flat).solids.map((s) => ({
+            id: s.id,
+            shape: s.shape,
+            pts: localPoints(s.shape, flat),
+          }));
+          parts.forEach((a, i) => {
+            for (const b of parts.slice(i + 1)) {
+              expect(overlap(a, b), `${eq.label}: ${a.id} with ${b.id}`).toBe(false);
+            }
+          });
+        }),
+        { numRuns: 600 },
+      );
+    },
+    SLOW,
+  );
 });

@@ -2,6 +2,7 @@ import type { Command, Direction, PlanDoc, View } from "@arquiagent/plan-contrac
 import { LIMITS } from "@arquiagent/ops-schema";
 
 import { asksWall } from "./new-wall.ts";
+import { namesPart, partProblem } from "./parts.ts";
 import {
   type Clause,
   describes,
@@ -64,6 +65,7 @@ const ALLOWED: Readonly<Record<Exclude<Command["verb"], "raw">, readonly PieceTy
   distribute: ["opening", "equipment", "element"],
   delete: [...MOVABLE, "ceiling", "space", "note"],
   set_state: [...MOVABLE, "ceiling"],
+  set_part: ["equipment"],
   replace: ["equipment"],
   set_ceiling: ["space"],
   add_wall: [],
@@ -185,6 +187,7 @@ function inspect(command: Command, said: Clause, context: Context): Problem[] {
   if (impossible.length > 0) return impossible;
 
   const clause = answered(said, context.question);
+  if (command.verb === "set_part") return partProblems(command, clause, context);
   const either = context.open ? null : wideOrMoved(acted, clause, context);
   if (either) return [either];
   return [
@@ -307,6 +310,9 @@ function verbProblems(command: Command, clause: Clause): Problem[] {
   }
   const goes =
     command.verb === "delete" || (command.verb === "set_state" && command.state === "demolish");
+  if (goes && namesPart(text)) {
+    return [{ text: "Habló de una parte de la pieza, no de la pieza entera: es set_part." }];
+  }
   if (goes && PARTLY.test(text)) {
     return [{ text: "No pidió sacarla entera: pregunta si es correrla, achicarla o borrarla." }];
   }
@@ -354,6 +360,21 @@ function verbProblems(command: Command, clause: Clause): Problem[] {
 }
 
 // ---------- Qué pieza ----------
+
+/** "Sácale las patas al mesón": las patas no son una pieza del plano, el mesón sí. */
+function partProblems(
+  command: Extract<Command, { verb: "set_part" }>,
+  clause: Clause,
+  context: Context,
+): Problem[] {
+  const wrong = partProblem(command, clause.text);
+  if (wrong) return [{ text: wrong }];
+  const mentions = clause.mentions
+    .filter((item) => item.candidates.some((piece) => piece.type === "equipment"))
+    // "Las patas al mesón" es del mesón, no hacia el mesón.
+    .map((item): Mention => ({ ...item, role: "object" }));
+  return actedProblems(command, command.id, { ...clause, mentions }, context);
+}
 
 function actedProblems(command: Command, id: string, clause: Clause, context: Context): Problem[] {
   const piece = context.byId.get(id) as Piece;

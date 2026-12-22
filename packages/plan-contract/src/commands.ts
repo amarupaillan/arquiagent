@@ -102,6 +102,20 @@ export const Command = z.discriminatedUnion("verb", [
     id: Id,
     state: z.enum(["existing", "new", "demolish"]),
   }),
+  /** Saca o pone una parte de un equipo: "sácale las patas", "ponle respaldo". */
+  z.strictObject({
+    verb: z.literal("set_part"),
+    id: Id,
+    part: z.enum(["legs", "shelf", "splashback"]),
+    on: z.boolean(),
+    /** En qué se afirma si queda sin patas. Sin dato: el muro que toca y, si no toca, se pregunta. */
+    hold: z
+      .discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("wall"), wall_id: Id.optional() }),
+        z.strictObject({ kind: z.literal("base") }),
+      ])
+      .optional(),
+  }),
   z.strictObject({
     verb: z.literal("replace"),
     id: Id,

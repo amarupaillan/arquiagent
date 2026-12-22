@@ -1,4 +1,4 @@
-import { countInLabel, DOOR_WORDS, plain } from "./classify.ts";
+import { countInLabel, DOOR_WORDS, plain } from "@arquiagent/plan-core";
 import { bar, doors, legs } from "./fronts.ts";
 import {
   cap,
