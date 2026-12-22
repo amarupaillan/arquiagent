@@ -9,11 +9,12 @@ Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de ve
 | `apply(doc, ops, options?) → Result<Doc>` | Aplica un lote de operaciones. Puro, atómico, valida cada operación. |
 | `invert(before, ops, options?) → Result<UndoToken>` | Token opaco que deshace `ops` aplicadas sobre `before` (se usa con `apply(doc, token)`). |
 | `validate(doc, options?) → ValidationWarning[]` | Advertencias deterministas. No modifica el documento. |
+| `ceilingHeightAt(doc, punto) → mm \| undefined` | Altura del cielo sobre un punto: plano, inclinado o curvo. |
 | `detectRooms(doc, options?) → DetectedRoom[]` | Recintos derivados de los muros (no se guardan). |
 | `render(doc) → string` | SVG por capas: calco, muros, vanos, cenefas, equipos, cotas, notas. |
 | `canonicalJson`, `canonicalEntities`, `docsEqual`, `entitiesOf`, `emptyDoc`, `cloneDoc` | Utilidades del documento. |
 
-`Result<T>` es `{ ok: true, value }` o `{ ok: false, error: { code, message, opIndex? } }`. Los errores tienen códigos estables (`ZERO_LENGTH`, `OPENING_OUT_OF_WALL`, `OPENING_OVERLAP`, `REF_IN_USE`, `NOT_FOUND`, `ID_EXISTS`, `INVALID_OP`, `INVALID_ENTITY`, `DIM_DEGENERATE`, `DIM_REF_FIXED`, `DIM_CANNOT_CLOSE`, `SOFFIT_DEGENERATE`) y un mensaje en español.
+`Result<T>` es `{ ok: true, value, notices? }` o `{ ok: false, error: { code, message, opIndex? } }`. Los errores tienen códigos estables (`ZERO_LENGTH`, `OPENING_OUT_OF_WALL`, `OPENING_OVERLAP`, `REF_IN_USE`, `NOT_FOUND`, `ID_EXISTS`, `INVALID_OP`, `INVALID_ENTITY`, `DIM_DEGENERATE`, `DIM_REF_FIXED`, `DIM_CANNOT_CLOSE`, `SOFFIT_DEGENERATE`) y un mensaje en español.
 
 ## Decisiones de diseño
 
@@ -94,6 +95,36 @@ Cambia la distancia real entre `from` y `to` a `value` (mm):
 - `provisional = (sin catalog_id)`. Un equipo sin catálogo es un dato sin confirmar. Invariante del documento: `provisional === (catalog_id === undefined)`.
 - `position` es el centro del footprint. `rotation` gira alrededor de ese centro.
 
+- `equipment.set` cambia todo menos el lugar; `provisional` se recalcula solo. `equipment.move` cambia el lugar.
+
+### Apoyos (`attach`)
+
+Un equipo o una cenefa puede estar apoyado en un muro, en una esquina o en otro equipo. Sirve para que se mueva junto con él.
+
+- **Se mueve el muro** (`wall.move`, `wall.set`, `dim.set`): la pieza se corre lo mismo que la **cara** del muro de su lado, también si el muro cambia de espesor. A lo largo lo acompaña solo si el muro se movió entero; si se alargó o se acortó, la pieza se queda en su lugar. Si el muro gira, la pieza gira en torno al extremo que menos se movió.
+- **Esquina:** la pieza se corre lo mismo que el cruce de las dos caras.
+- **Varias operaciones de muro seguidas cuentan como un solo cambio**: los apoyos se resuelven al terminar la racha (o antes de la siguiente operación que toque piezas).
+- **Se suelta y se queda donde estaba**, con un aviso `DETACHED` en `notices`, si el centro de la pieza queda fuera del largo del muro, o si la esquina se abrió o cambió de ángulo.
+- **Se mueve la pieza:** sigue ligada, con el `gap` y el `angle` nuevos. Así, moverla y devolverla deja todo igual. Solo se suelta si queda metida en el muro. En una esquina `gap` no alcanza para describir el corrimiento y no cambia.
+- **Se mueve un equipo que sostiene a otros** (la campana sobre la cocina): van con él, también al girar.
+
+### Borrar
+
+Borrar una entidad borra sus `facts` y retira su id. Además:
+
+| Se borra | Qué pasa con lo que apuntaba a eso |
+|---|---|
+| Muro | Se borran sus vanos (y sus datos). Lo apoyado se suelta y no se mueve. |
+| Equipo | Lo apoyado en él se suelta y no se mueve. |
+| Recinto | Se borra el cielo que lo cubría entero. Un cielo con zona propia se queda, sin recinto. |
+| Muro, vano o equipo con cotas | No se borra: `REF_IN_USE`. Primero se borran las cotas. |
+
+Un id retirado no vuelve a salir del contador, aunque la entidad viniera con id escrito en el documento.
+
+### Cielo
+
+`ceilingHeightAt` usa la zona más chica que cubre el punto; si no hay, el cielo de su recinto; si no, `level.ceiling_h`; si no, `undefined`. Un recinto llega hasta la cara interior de los muros que rodean su `anchor`. `bulge` es el de DXF con `u` a la derecha y `h` hacia arriba: negativo, el arco sube.
+
 ### Muros demolish
 
 Se dibujan con trazos en `render` (`stroke-dasharray`). No se exportan a 3D (el 3D no existe aún: regla para A9). En `validate` no cuentan para choques ni pasillos. En `detectRooms` **no forman contorno**: un recinto que depende de un muro demolido desaparece.
@@ -110,11 +141,17 @@ Advertencias con código estable, ids ordenados y mensaje en español:
 |---|---|
 | `OPENING_OUT_OF_WALL` | Vano fuera de su muro (documento construido fuera de `apply`). |
 | `OPENING_OVERLAP` | Dos vanos solapados en el mismo muro. |
-| `REF_NOT_FOUND` | Vano apuntando a un muro inexistente, o cota con referencia rota. |
+| `REF_NOT_FOUND` | Vano, cota, apoyo, cielo o dato (`facts`) que apunta a algo que no existe. |
 | `EQUIPMENT_WALL_CLASH` | Equipo que atraviesa un muro (rectángulo contra muro engrosado). |
-| `EQUIPMENT_OVERLAP` | Dos equipos que se superponen. |
+| `EQUIPMENT_OVERLAP` | Dos equipos que se superponen. No cuenta si uno va colgado sobre el otro o si sus alturas no se tocan. |
+| `EQUIPMENT_ABOVE_CEILING` | Equipo o campana más alto que el cielo que tiene encima. |
+| `OPENING_ABOVE_CEILING` | Vano cuyo dintel queda sobre el cielo de un recinto al que da. |
+| `OPENING_HEIGHTS` | Vano con el antepecho a la altura del dintel o más arriba. |
+| `SOFFIT_TOO_DEEP` | Cenefa que baja tanto o más que la altura del cielo. |
 | `AISLE_TOO_NARROW` | Pasillo (distancia libre) menor que el mínimo, entre equipos o entre equipo y muro. Por defecto **900 mm**, configurable con `minAisleMm`. Distancia cero (pegado) no cuenta. |
 | `DOOR_BLOCKED_BY_EQUIPMENT` | Puerta cuyo hueco se superpone con un equipo. Ventanas y pasos no. |
+
+Lo que no se sabe no se avisa: sin altura del equipo o del cielo no hay error. Los equipos `demolish` no cuentan. `BLOCKING_CODES` son los errores de verdad; los demás (pasillo, puerta tapada) son avisos.
 
 ## Recintos (`detectRooms`)
 
@@ -171,7 +208,7 @@ Pruebas: `tests/cli.test.ts` (por función, por proceso y por un enlace simbóli
 
 ## Lo que queda fuera de W10
 
-- Levantamiento (`level.set`, perfiles, pendientes) y escena 3D (`scene.*`): A7 y A10.
+- Escena 3D (`scene.*`): A10.
 - Cruces en X (un muro que atraviesa a otro sin extremo en el cruce) y uniones en T de `wall.move`/`wall.set`.
 - Área libre de recintos (restar espesores).
 - Exportación a DXF/GLB y cualquier salida 3D.

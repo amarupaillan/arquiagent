@@ -13,7 +13,8 @@ export {
   DEFAULT_MIN_AISLE_MM,
   DEFAULT_SNAP_TOLERANCE_MM,
 } from "./defaults.ts";
-export { type PlanError, type PlanErrorCode, type Result } from "./errors.ts";
+export { type PlanError, type PlanErrorCode, type PlanNotice, type Result } from "./errors.ts";
+export { ceilingHeightAt } from "./ceiling.ts";
 export { invert } from "./invert.ts";
 export type { UndoToken } from "./undo.ts";
 export { detectRooms, type DetectedRoom, type DetectRoomsOptions } from "./rooms.ts";
@@ -42,6 +43,7 @@ export { planSheet, type Sheet } from "./sheet.ts";
 export { resolveRef } from "./refs.ts";
 export { resolveCommand } from "./resolve/index.ts";
 export {
+  BLOCKING_CODES,
   validate,
   type ValidateOptions,
   type ValidationWarning,

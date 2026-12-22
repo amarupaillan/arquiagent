@@ -29,13 +29,14 @@ describe("JSON Schema exportado", () => {
     const schema = buildOpJsonSchema() as { oneOf: unknown[]; title: string };
     expect(schema.title).toBe("Op");
     expect(schema.oneOf).toHaveLength(OP_NAMES.length);
-    expect(OP_NAMES).toHaveLength(18);
+    expect(OP_NAMES).toHaveLength(32);
   });
 
-  it("declara que un parche de muro o vano no puede estar vacío (minProperties)", () => {
+  it("declara que ningún parche puede estar vacío (minProperties)", () => {
     const schema = buildOpJsonSchema() as { $defs: Record<string, { minProperties?: number }> };
-    expect(schema.$defs.WallPatch?.minProperties).toBe(1);
-    expect(schema.$defs.OpeningPatch?.minProperties).toBe(1);
+    const patches = Object.keys(schema.$defs).filter((name) => name.endsWith("Patch"));
+    expect(patches).toHaveLength(8);
+    for (const name of patches) expect(schema.$defs[name]?.minProperties).toBe(1);
   });
 
   it("nombra las definiciones compartidas (Pt, Ref, WallPatch) en $defs", () => {
