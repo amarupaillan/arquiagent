@@ -20,10 +20,11 @@ import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
+import { aboutPlan, askRender, type RenderAsk, sceneHelp } from "../../lib/understand/render-talk";
 import { Button } from "../ui/button";
 import { ActionBar, BarButton } from "./action-bar";
 import { answersOpen, openQuestion } from "./answers";
-import { ChatPanel, type Draft, Progress } from "./chat-panel";
+import { type Aside, ChatPanel, type Draft, Progress } from "./chat-panel";
 import { DeskHeader, type Space } from "./desk-header";
 import { ExportButton } from "./export-button";
 import { History } from "./history";
@@ -105,7 +106,7 @@ interface Doubt {
   /** Frase de la que salió, y su anotación. */
   heard?: string;
   correction?: string | undefined;
-  /** Se entendió pero no se puede: queda pedírselo a la IA con la misma frase. */
+  /** No se entendió, o no se puede: queda pedírselo a la IA con la misma frase. */
   cannot?: boolean;
   /** Rectángulo dibujado al que le falta el nombre. */
   place?: Place;
@@ -152,7 +153,9 @@ export function Workspace(props: WorkspaceProps) {
   const [unsent, setUnsent] = useState({ text: "", count: 0 });
   const [space, setSpace] = useState<Space>("plano");
   const scene = useRef<SceneHandle | null>(null);
-  const inScene = space === "maqueta";
+  const inScene = space !== "plano";
+  const [asides, setAsides] = useState<readonly Aside[]>([]);
+  const [photoAsked, setPhotoAsked] = useState(false);
   const online = useOnline();
   const { lesson, drop: dropLesson } = useLesson(props.lesson);
   const [lessonProblem, setLessonProblem] = useState<string | null>(null);
@@ -395,7 +398,10 @@ export function Workspace(props: WorkspaceProps) {
         refresh();
         return true;
       case "escalate":
-        return toReader(said, null);
+        // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
+        return space !== "plano" && !aboutPlan(said)
+          ? notUnderstood(said, space, ids)
+          : toReader(said, null);
       case "control":
         setDraft(null);
         return decide(answer.action === "accept" ? "aceptar" : "deshacer");
@@ -410,16 +416,62 @@ export function Workspace(props: WorkspaceProps) {
     }
   };
 
+  /** Lo que contesta la maqueta o el render queda también en la conversación. */
+  const note = (said: string, answer: string): void =>
+    setAsides((before) => [
+      ...before,
+      { id: before.length, after: plan.messages.at(-1)?.id ?? null, said, answer },
+    ]);
+
+  /** La maqueta o el render no lo entendió. Con un toque se lo puede mandar igual a la IA. */
+  const notUnderstood = (
+    said: string,
+    where: "maqueta" | "render",
+    ids: string[] = [],
+  ): boolean => {
+    const text = sceneHelp(where);
+    setDraft(null);
+    setDoubt({ text, options: [], ids, heard: said, cannot: true });
+    note(said, text);
+    return true;
+  };
+
+  /** "Renderiza", "saca una foto": sirve desde cualquier modo. */
+  const render = (said: string, wanted: RenderAsk): boolean => {
+    const photo = wanted.kind === "photo" || space === "render";
+    if (space !== "render" && !go("render")) return false;
+    quiet();
+    if (photo && !pending) setPhotoAsked(true);
+    note(
+      said,
+      !photo
+        ? "Este es el render. Puede moverse por dentro y sacar una foto."
+        : pending
+          ? "Falta aceptar o deshacer el cambio. Después le saco la foto."
+          : "Sacando la foto. Demora cerca de un minuto y queda guardada con su plano y su maqueta.",
+    );
+    return true;
+  };
+
   /** Lo escrito y lo hablado siguen el mismo camino. */
   const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
     // Lo recuperado ya está en la caja: que no vuelva a aparecer si la caja se abre de nuevo.
     setUnsent((before) => ({ ...before, text: "" }));
     // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
     // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
-    const finish = photo === null && inScene && !answersOpen(said, plan.messages);
-    if (finish && scene.current?.say(said)) {
+    const free = photo === null && !answersOpen(said, plan.messages);
+    const wanted = free && props.scene && now ? askRender(said) : null;
+    if (wanted) return render(said, wanted);
+    const answer = free && inScene ? (scene.current?.say(said) ?? null) : null;
+    if (answer !== null) {
       quiet();
+      note(said, answer);
       return true;
+    }
+    // Con una pregunta del plano abierta, algo corto ("a la izquierda") todavía puede ser la respuesta.
+    if (free && now && space !== "plano" && openQuestion(plan.messages) !== null) {
+      const short = said.trim().split(/\s+/).length <= 3;
+      if (!short && !aboutPlan(said)) return notUnderstood(said, space);
     }
     if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
       return toReader(said, photo);
@@ -562,10 +614,10 @@ export function Workspace(props: WorkspaceProps) {
     setLooking(plan.versions.find((version) => version.id === id)?.current ? null : id);
   };
 
-  /** Entre el plano y la maqueta. Lo elegido y lo propuesto se mantienen. */
-  const go = (next: Space): void => {
+  /** Entre el plano, la maqueta y el render. Lo elegido y lo propuesto se mantienen. */
+  const go = (next: Space): boolean => {
     // Una marca recién hecha se lee antes de irse. Si no se entendió, primero se responde.
-    if (next !== "plano" && ink.current?.finish()) return;
+    if (next !== "plano" && ink.current?.finish()) return false;
     if (doubt?.strokes) clearDoubt();
     setStrokes(0);
     setDrawing(false);
@@ -574,7 +626,9 @@ export function Workspace(props: WorkspaceProps) {
     setFinding(null);
     setTool(null);
     setDim(null);
+    setPhotoAsked(false);
     setSpace(next);
+    return true;
   };
 
   const canUndo = pending || plan.canUndo || strokes > 0;
@@ -728,7 +782,9 @@ export function Workspace(props: WorkspaceProps) {
       <span className="text-ink-soft">
         {chosen
           ? "Elija qué hacer, o dígalo."
-          : "Toque una pieza para cambiarla, o diga qué quiere."}
+          : space === "render"
+            ? "Arrastre para mirar y junte dos dedos para caminar. Diga qué quiere cambiar."
+            : "Toque una pieza para cambiarla, o diga qué quiere."}
       </span>
     </NoteStrip>
   ) : null;
@@ -828,11 +884,18 @@ export function Workspace(props: WorkspaceProps) {
             inScene && props.scene ? (
               <ScenePane
                 onPick={pick}
-                floating={(place) => (aiming || !canDraw ? null : cards(place))}
+                floating={(place) =>
+                  aiming || !canDraw || space === "render" ? null : cards(place)
+                }
               >
                 {(onPick) =>
                   props.scene?.({
                     planId: plan.id,
+                    mode: space === "render" ? "render" : "maqueta",
+                    revision: plan.versions.find((version) => version.current)?.id ?? null,
+                    photoAsked,
+                    onPhotoStarted: () => setPhotoAsked(false),
+                    onRender: () => go("render"),
                     plan: shown.base,
                     proposal: pending ? shown.doc : null,
                     selected: chosen,
@@ -902,6 +965,7 @@ export function Workspace(props: WorkspaceProps) {
             <ChatPanel
               planId={plan.id}
               messages={plan.messages}
+              asides={asides}
               draft={draft}
               working={working}
               job={job}

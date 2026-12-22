@@ -27,11 +27,6 @@ interface Props {
   proposal?: PlanDoc | null | undefined;
   /** Lo que la maqueta tuvo que suponer o no pudo dibujar, en palabras, cada vez que se dibuja. */
   onWarnings?: ((warnings: readonly SolidWarning[]) => void) | undefined;
-  /**
-   * three.js todavía no es dependencia de la app: lo entrega quien monta la maqueta. Cuando se
-   * apruebe, queda `() => import("three")`.
-   */
-  loadThree: () => Promise<unknown>;
   ref?: Ref<MaquetaHandle>;
 }
 
@@ -46,7 +41,6 @@ export function Maqueta({
   onSelect,
   proposal,
   onWarnings,
-  loadThree,
   ref,
 }: Props) {
   const frame = useRef<HTMLDivElement>(null);
@@ -56,7 +50,6 @@ export function Maqueta({
   const [attempt, setAttempt] = useState(0);
   const select = useRef(onSelect);
   const warn = useRef(onWarnings);
-  const load = useRef(loadThree);
   useEffect(() => {
     select.current = onSelect;
     warn.current = onWarnings;
@@ -67,8 +60,7 @@ export function Maqueta({
     if (!container) return;
     let made: Viewer | null = null;
     let gone = false;
-    load
-      .current()
+    import("three")
       .then((three) => {
         if (gone) return;
         made = createViewer({

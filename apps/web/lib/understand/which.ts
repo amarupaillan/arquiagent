@@ -1,6 +1,6 @@
 import type { Direction, PlanDoc, View } from "@arquiagent/plan-contract";
 
-import type { Mention } from "./phrase.ts";
+import { INTO_DEPTH, type Mention } from "./phrase.ts";
 import { nearestPoint, onScreen, type Piece, piecesOf } from "./pieces.ts";
 import { plain } from "./quantities.ts";
 import type { PieceType, Selected } from "./types.ts";
@@ -110,14 +110,14 @@ export function wallOn(
 
 /**
  * "Baja la campana 10" puede ser de altura y no hacia abajo en el plano; "córrela para abajo", no.
- * En 3D, arriba y abajo siempre son altura.
+ * En 3D, arriba y abajo siempre son altura; "hacia el fondo", nunca.
  */
 export function mayMeanHeight(
   piece: Pick<Piece, "id" | "type">,
   text: string,
   { doc, view }: Pick<Scene, "doc" | "view">,
 ): boolean {
-  if (view.kind === "scene") return true;
+  if (view.kind === "scene") return !INTO_DEPTH.test(text);
   if (!/\b(?:sub|baj)(?:a|e|as|es|ar|en|an)(?:me|le|nos)?(?:l[aeo]s?)?\b/.test(text)) return false;
   if (piece.type === "opening") return doc.openings[piece.id]?.type === "window";
   if (piece.type === "element") return doc.elements[piece.id]?.type !== "column";

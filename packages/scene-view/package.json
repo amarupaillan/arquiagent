@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./photo": "./src/photo.ts",
+    "./studio": "./src/studio.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -15,6 +17,7 @@
   "devDependencies": {
     "@arquiagent/scene-render": "workspace:*",
     "@types/node": "22.20.7",
+    "@types/three": "0.188.0",
     "eslint": "9.39.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
@@ -23,6 +26,10 @@
     "@arquiagent/ops-schema": "workspace:*",
     "@arquiagent/plan-contract": "workspace:*",
     "@arquiagent/plan-core": "workspace:*",
-    "@arquiagent/scene-core": "workspace:*"
+    "@arquiagent/scene-core": "workspace:*",
+    "oidn-webgpu": "0.7.1",
+    "three": "0.188.0",
+    "three-gpu-pathtracer": "0.0.31",
+    "three-mesh-bvh": "0.10.1"
   }
 }

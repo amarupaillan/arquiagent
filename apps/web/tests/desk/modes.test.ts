@@ -1,0 +1,171 @@
+import type { View } from "@arquiagent/plan-contract";
+import type { Doc } from "@arquiagent/plan-core";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ScenePlace } from "../../components/plan/scene-pane.tsx";
+import { kitchen, SCENE_VIEW } from "../understand/fixture.ts";
+import { does, mount, planOf, replied, routerRefresh, seen, server, stub } from "./desk.ts";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
+vi.mock("../../components/plan/desk-header.tsx", () => ({ DeskHeader: stub("header") }));
+vi.mock("../../components/plan/export-button.tsx", () => ({ ExportButton: () => null }));
+vi.mock("../../components/plan/action-bar.tsx", () => ({
+  ActionBar: stub("bar", (props) => [props.talk, props.pencil]),
+  BarButton: () => null,
+}));
+vi.mock("../../components/plan/voice/talk-button.tsx", () => ({ TalkButton: stub("talk") }));
+vi.mock("../../components/plan/chat-panel.tsx", () => ({
+  ChatPanel: stub("chat"),
+  Progress: () => null,
+}));
+vi.mock("../../components/plan/side-panel.tsx", () => ({ SidePanel: stub("panel") }));
+vi.mock("../../components/plan/history.tsx", () => ({ History: () => null }));
+vi.mock("../../components/plan/review-panel.tsx", () => ({ ReviewPanel: () => null }));
+vi.mock("../../components/plan/scene-pane.tsx", () => ({
+  ScenePane: stub("pane", (props) => (props.children as (pick: unknown) => ReactNode)(() => null)),
+}));
+vi.mock("../../components/plan/ink/ink-layer.tsx", () => ({ InkLayer: () => null }));
+vi.mock("../../components/plan/sheet.tsx", () => ({
+  Sheet: stub("sheet", (props) =>
+    props.photoOnly
+      ? null
+      : ((props.scene as ReactNode) ?? (props.children as (zoom: unknown) => ReactNode)({})),
+  ),
+}));
+vi.mock("../../components/plan/plan-canvas.tsx", () => ({
+  PlanCanvas: stub("canvas", () => null),
+}));
+vi.mock("../../components/plan/piece-cards.tsx", () => ({ PieceCards: () => null }));
+
+const doc = kitchen() as unknown as Doc;
+const quiet = { estado: () => ({ marker: "k0", job: null }), versiones: () => ({ versions: [] }) };
+/** La única frase de la maqueta de mentira que es una terminación. */
+const FINISH = "los muros con azulejo blanco";
+let place: ScenePlace;
+const scene = (given: ScenePlace): ReactNode => {
+  place = given;
+  given.handle.current = {
+    view: () => SCENE_VIEW as View,
+    undo: () => false,
+    say: (said) => (said === FINISH ? "Puse azulejo blanco." : null),
+  };
+  return null;
+};
+
+let close: (() => Promise<void>) | null = null;
+const open = async (mode: "plano" | "maqueta" | "render", plan = planOf(doc)) => {
+  const desk = await mount(plan, scene);
+  close = desk.close;
+  if (mode !== "plano") await does(() => seen.header!.onSpace(mode));
+  return desk;
+};
+afterEach(async () => {
+  await close?.();
+  close = null;
+  vi.unstubAllGlobals();
+});
+const say = (said: string) => does(() => seen.talk!.onText(said));
+const mode = (): unknown => seen.header!.space;
+const answers = (): string[] =>
+  (seen.chat!.asides as Array<{ answer: string }>).map((item) => item.answer);
+const escalates = () => ({ kind: "escalate", reason: "ai_unavailable" });
+
+describe("el chat según el modo", () => {
+  it("un muro pedido en la maqueta va al servidor con la vista 3D y queda propuesto en el plano", async () => {
+    const calls = server({
+      ...quiet,
+      orden: () => ({ kind: "proposed", said: "Agregué un muro.", seen: "r2|n1" }),
+    });
+    const desk = await open("maqueta");
+    await say("agrega un muro a 1,50 del de la derecha");
+    expect(calls).toMatchObject([
+      {
+        path: "orden",
+        body: { said: "agrega un muro a 1,50 del de la derecha", view: { kind: "scene" } },
+      },
+    ]);
+    const walled = structuredClone(doc);
+    walled.walls.w9 = { ...walled.walls.w2!, id: "w9", kind: "new" } as never;
+    const more = { base: doc, pendingId: "n1", seen: "r2|n1" };
+    await desk.show(planOf(walled, more));
+    // El mismo plano en los tres modos.
+    expect(place.proposal?.walls).toHaveProperty("w9");
+    await does(() => seen.header!.onSpace("plano"));
+    expect((seen.canvas!.plan.doc as Doc).walls).toHaveProperty("w9");
+  });
+
+  it.each(["plano", "maqueta"] as const)(
+    "«renderiza» en %s abre el render, sin pasar por quien lee el plano",
+    async (from) => {
+      const calls = server(quiet);
+      await open(from);
+      await say("renderiza");
+      expect(mode()).toBe("render");
+      expect(place).toMatchObject({ mode: "render", revision: "r2", photoAsked: false });
+      expect(calls).toEqual([]);
+      expect(answers().join()).toContain("Este es el render");
+    },
+  );
+
+  it("«saca una foto» en la maqueta abre el render y la pide una sola vez", async () => {
+    server(quiet);
+    await open("maqueta");
+    await say("saca una foto");
+    expect(place).toMatchObject({ mode: "render", photoAsked: true });
+    await does(() => place.onPhotoStarted());
+    await does(() => seen.header!.onSpace("plano"));
+    await does(() => seen.header!.onSpace("render"));
+    expect(place.photoAsked).toBe(false);
+  });
+
+  it("con un cambio sin aceptar no saca la foto, y lo dice", async () => {
+    server(quiet);
+    await open("maqueta", planOf(doc, { base: doc, pendingId: "n1", seen: "r2|n1" }));
+    await say("saca una foto");
+    expect(place.photoAsked).toBe(false);
+    expect(answers().join()).toContain("aceptar o deshacer");
+  });
+
+  it("una terminación la contesta la maqueta y queda en la conversación", async () => {
+    const calls = server(quiet);
+    await open("maqueta");
+    await say(FINISH);
+    expect(calls).toEqual([]);
+    expect(seen.chat!.asides).toMatchObject([{ said: FINISH, answer: "Puse azulejo blanco." }]);
+  });
+
+  it.each(["maqueta", "render"] as const)(
+    "en %s, lo que no es del plano no llega a quien lee el plano",
+    async (space) => {
+      const calls = server({ ...quiet, orden: escalates });
+      await open(space);
+      await say("que se vea más acogedor");
+      expect(calls.map((call) => call.path)).toEqual(["orden"]);
+      expect(answers().join()).toContain(space === "maqueta" ? "En la maqueta" : "En el render");
+    },
+  );
+
+  it("en el plano sigue leyéndolo quien lee el plano", async () => {
+    const calls = server({ ...quiet, orden: escalates, mensajes: () => ({ ok: true }) });
+    await open("plano");
+    await say("que se vea más acogedor");
+    expect(calls.map((call) => call.path)).toEqual(["orden", "mensajes"]);
+  });
+
+  it("con una pregunta del plano abierta, la maqueta sigue atendiendo lo suyo", async () => {
+    const asked = replied("a1", "croquis");
+    asked.reply!.details.questions = [{ text: "¿Qué recinto es?", options: [] }] as never;
+    asked.reply!.outcome = "proposed" as never;
+    const calls = server({ ...quiet, mensajes: () => ({ ok: true }) });
+    await open("maqueta", planOf(doc, { messages: [asked] }));
+    await say("que se vea más acogedor todo");
+    expect(calls).toEqual([]);
+    expect(answers().join()).toContain("En la maqueta");
+    // Algo corto todavía puede ser la respuesta.
+    await say("la cocina");
+    expect(calls.map((call) => call.path)).toEqual(["mensajes"]);
+    await say("quiero ver el render");
+    expect(mode()).toBe("render");
+  });
+});

@@ -96,6 +96,24 @@ describe("una frase completa es una orden", () => {
   });
 });
 
+describe("en la maqueta", () => {
+  it.each<[string, string, string]>([
+    ["corre el muro del fondo 30 hacia el fondo", "w1", "up"],
+    ["mueve el muro del fondo 30 cm hacia atrás", "w1", "up"],
+    ["corre el muro del fondo 30 hacia adelante", "w1", "down"],
+    ["mueve el muro de la derecha 30 cm a la izquierda", "w2", "left"],
+  ])("«%s» mueve el muro", (said, id, direction) => {
+    expect(draft(SIMPLE, said, [], SCENE_VIEW)).toEqual({
+      kind: "clear",
+      commands: [move(id, direction, 300)],
+    });
+  });
+
+  it("subir un muro no es correrlo", () => {
+    expect(draft(SIMPLE, "sube el muro del fondo 20", [], SCENE_VIEW)?.kind).not.toBe("clear");
+  });
+});
+
 describe("si falta un dato, la pregunta trae qué tocar", () => {
   it.each<[string, string[], object[]]>([
     [

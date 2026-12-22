@@ -102,6 +102,14 @@ export function Said({
   );
 }
 
+/** Una respuesta corta, sin medidas ni preguntas. */
+export const Answer = ({ text }: { text: string }) => (
+  <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3">
+    <BrandMark className="mt-0.5 size-7" />
+    <p className="min-w-0 whitespace-pre-wrap">{text}</p>
+  </div>
+);
+
 function Reply({
   reply,
   last,

@@ -1,9 +1,9 @@
 import type { Doc } from "@arquiagent/plan-core";
-import { act, createElement, type ReactElement, type ReactNode } from "react";
+import { act, type ComponentProps, createElement, type ReactElement, type ReactNode } from "react";
 import { vi } from "vitest";
 
 import type { PlanMessage } from "../../lib/plans/state.ts";
-import type { WorkspacePlan } from "../../components/plan/workspace.tsx";
+import type { Workspace, WorkspacePlan } from "../../components/plan/workspace.tsx";
 import { fakeDom } from "./fake-dom.ts";
 
 type Props = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -81,7 +81,10 @@ export const refused = (code: string, message: string): Response =>
   Response.json({ error: { code, message } }, { status: 409 });
 
 /** Monta la mesa de verdad. `show` hace llegar otro plano del servidor. */
-export async function mount(plan: WorkspacePlan) {
+export async function mount(
+  plan: WorkspacePlan,
+  scene?: ComponentProps<typeof Workspace>["scene"],
+) {
   for (const name of Object.keys(seen)) delete seen[name];
   const container = fakeDom();
   const { createRoot } = await import("react-dom/client");
@@ -96,6 +99,7 @@ export async function mount(plan: WorkspacePlan) {
           lesson: null,
           canDraw: true,
           remember: async () => null,
+          ...(scene ? { scene } : {}),
         }),
       );
     });

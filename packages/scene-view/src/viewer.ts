@@ -1,8 +1,6 @@
 import type { Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import {
-  drawPattern,
   type FaceName,
-  type Material,
   type Patch,
   patchContext,
   type Phase,
@@ -16,19 +14,12 @@ import {
 } from "@arquiagent/scene-core";
 
 import { Fingers, type Touch } from "./fingers.ts";
+import { INK } from "./ink.ts";
 import { watchLoss } from "./loss.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
 import { type ScreenBox, screenBox } from "./screen.ts";
+import { MaterialShelf } from "./shelf.ts";
 import type { Object3, Three } from "./three.ts";
-
-/** The colours of the 2D plan. They mean the same here. */
-export const INK = {
-  paper: 0xf5f3ee,
-  line: 0x17222a,
-  proposal: 0x1d66c2,
-  removed: 0xb3372b,
-  assumed: 0xc47f00,
-} as const;
 
 export interface ViewerOptions {
   readonly three: Three;
@@ -639,92 +630,6 @@ function insideOutline(
     if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
-}
-
-/** Finishes as three.js materials. Each one is drawn once. */
-class MaterialShelf {
-  private readonly made = new Map<string, Object3>();
-  private readonly THREE: Three;
-  private readonly renderer: Object3;
-  private readonly size: number;
-
-  constructor(THREE: Three, renderer: Object3, size: number) {
-    this.THREE = THREE;
-    this.renderer = renderer;
-    this.size = size;
-  }
-
-  get(material: Material, state: "normal" | "removed"): Object3 {
-    const key = `${material.key}|${state}`;
-    const known = this.made.get(key);
-    if (known !== undefined) return known;
-    const made = state === "removed" ? this.removed() : this.draw(material);
-    this.made.set(key, made);
-    return made;
-  }
-
-  private removed(): Object3 {
-    return new this.THREE.MeshStandardMaterial({
-      color: INK.removed,
-      roughness: 0.9,
-      transparent: true,
-      opacity: 0.4,
-    });
-  }
-
-  private draw(material: Material): Object3 {
-    const { THREE } = this;
-    const [r, g, b] = material.color;
-    const base = {
-      metalness: material.metalness,
-      roughness: material.roughness,
-      ...(material.opacity !== undefined && material.opacity < 1
-        ? { transparent: true, opacity: material.opacity, depthWrite: false }
-        : {}),
-    };
-    if (material.texture === undefined) {
-      const color = new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
-      return new THREE.MeshStandardMaterial({ ...base, color });
-    }
-    const image = drawPattern(material, this.size);
-    const rough =
-      image.roughness && this.texture(image.roughness, image.width, image.height, false);
-    return new THREE.MeshStandardMaterial({
-      ...base,
-      map: this.texture(image.color, image.width, image.height, true),
-      ...(rough ? { roughnessMap: rough, metalnessMap: rough, roughness: 1, metalness: 1 } : {}),
-      ...(image.normal
-        ? { normalMap: this.texture(image.normal, image.width, image.height, false) }
-        : {}),
-    });
-  }
-
-  private texture(data: Uint8ClampedArray, w: number, h: number, colour: boolean): Object3 {
-    const { THREE } = this;
-    // Row 0 of the drawing is its top, and a data texture ignores `flipY`: turn the rows here.
-    const rows = new Uint8Array(data.length);
-    for (let y = 0; y < h; y += 1) {
-      rows.set(data.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4);
-    }
-    const texture = new THREE.DataTexture(rows, w, h, THREE.RGBAFormat);
-    if (colour) texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.generateMipmaps = true;
-    texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    texture.needsUpdate = true;
-    return texture;
-  }
-
-  dispose(): void {
-    for (const material of this.made.values()) {
-      for (const map of [material.map, material.roughnessMap, material.normalMap]) map?.dispose();
-      material.dispose();
-    }
-    this.made.clear();
-  }
 }
 
 /** Soft light of a white room with a big window: gives steel something to reflect. */

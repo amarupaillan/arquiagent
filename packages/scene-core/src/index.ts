@@ -1,5 +1,6 @@
 export * from "./equipment.ts";
 export * from "./finishes.ts";
+export * from "./lighting.ts";
 export * from "./materials.ts";
 export * from "./patches.ts";
 export * from "./patterns.ts";
