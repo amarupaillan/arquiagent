@@ -141,4 +141,48 @@ describe("si se pierde la respuesta", () => {
     await other.send("/api/planos/1/orden", JSON.stringify({ said: "borra la puerta" }));
     expect(other.did).toHaveLength(2);
   });
+
+  const said = (text: string, answers: string | null) =>
+    messageForm({ said: text, photo: null, seen: "r1|n1", answers });
+
+  it("un «Sí» a otra pregunta no es el mismo «Sí»", async () => {
+    const { did, send } = flaky(2);
+    await send("/api/planos/1/mensajes", said("Sí", "p1"));
+    await send("/api/planos/1/mensajes", said("Sí", "p2"));
+    expect(did).toHaveLength(2);
+  });
+
+  it("la misma frase sobre otra pieza tampoco es la misma", async () => {
+    const about = (id: string) => JSON.stringify({ said: "córrela 20", selected: [id], seen: "x" });
+    const { did, send } = flaky(2);
+    await send("/api/planos/1/orden", about("p1"));
+    await send("/api/planos/1/orden", about("v1"));
+    expect(did).toHaveLength(2);
+  });
+
+  it("lo que pasó a la IA grande no se hace dos veces, aunque la orden corta sí conteste", async () => {
+    const { did, send } = flaky(0);
+    const lost = flaky(2);
+    await lost.send("/api/planos/1/mensajes", said("agrega un mesón", null));
+    vi.unstubAllGlobals();
+    vi.stubGlobal("fetch", async () => Response.json({ kind: "escalate" }));
+    await send("/api/planos/1/orden", order("r1|n1"));
+    const ids: (string | null)[] = [];
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      ids.push((init.headers as Headers).get("X-Request-Id"));
+      return Response.json({ ok: true }, { headers: { "X-Repeated": "1" } });
+    });
+    const again = await send("/api/planos/1/mensajes", said("agrega un mesón", null));
+    expect(again).toMatchObject({ ok: true, repeated: true, again: true });
+    expect(did).toHaveLength(0);
+    expect(ids).toHaveLength(1);
+  });
+
+  it("después de aceptar, la misma frase es un cambio nuevo", async () => {
+    const { did, send } = flaky(2);
+    await send("/api/planos/1/orden", order("r1|"));
+    await send("/api/planos/1/decidir", JSON.stringify({ decision: "aceptar", seen: "r1|n1" }));
+    await send("/api/planos/1/orden", order("r2|"));
+    expect(did).toHaveLength(3);
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answersOnly, openQuestion } from "../components/plan/answers";
+import { answersOnly, answersOpen, openQuestion } from "../components/plan/answers";
 
 const asked = [
   { text: "¿Está bien la puerta corrida hacia la derecha?", options: ["Sí", "No"] },
@@ -45,5 +45,20 @@ describe("openQuestion", () => {
 
   it("stays open when the answer got no reply", () => {
     expect(openQuestion([...reply("pending", asked), { reply: null }])).toBe("p1");
+  });
+});
+
+describe("answersOpen", () => {
+  const messages = (outcome = "pending") => [
+    { reply: { id: "n1", outcome, details: { questions: asked } } },
+  ];
+  it("tocar una opción, o escribirla igual, contesta la pregunta", () => {
+    expect(answersOpen("¿El mesón llega hasta la esquina? Sí.", messages())).toBe(true);
+    expect(answersOpen("sí", messages())).toBe(true);
+  });
+  it("otra cosa no la contesta, y sin pregunta abierta no hay nada que contestar", () => {
+    expect(answersOpen("el piso de porcelanato gris", messages())).toBe(false);
+    expect(answersOpen("sí", messages("undone"))).toBe(false);
+    expect(answersOpen("sí", [])).toBe(false);
   });
 });

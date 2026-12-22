@@ -24,7 +24,7 @@ import {
 import { describePiece, humanMm, of, TOWARD } from "./labels.ts";
 import { type Clause, isVerb, type Mention, pointsElsewhere, readPhrase } from "./phrase.ts";
 import { onScreen, type Piece, piecesOf } from "./pieces.ts";
-import { type Quantity, readingsMm, toMm } from "./quantities.ts";
+import { plain, type Quantity, readingsMm, toMm } from "./quantities.ts";
 import { type Dimension, type Range, typicalSize } from "./sizes.ts";
 import { taughtUnit } from "./taught.ts";
 import { mayMeanHeight, narrow, wallOn } from "./which.ts";
@@ -43,6 +43,8 @@ export type Draft =
 export function draftOf(input: CheckInput): Draft | null {
   // Una respuesta a medias o un "acá" dependen de algo que no está en la frase.
   if (input.asked || input.hitId) return null;
+  // "Al otro lado del muro" no es pegarla de este lado, ni "20 por lado" son 20 en total.
+  if (/\botro lado\b|\b(?:por|cada|ambos|los dos) lados?\b/.test(plain(input.said))) return null;
   const pieces = piecesOf(input.doc);
   const { clauses, refused } = readPhrase(input.said, pieces);
   if (refused) return null;
@@ -50,6 +52,10 @@ export function draftOf(input: CheckInput): Draft | null {
   const complete = parts.every((part) => part?.commands.length === 1 && part.sure);
   if (parts.length > 0 && complete) {
     const commands = parts.flatMap((part) => part?.commands ?? []);
+    // "Saca la puerta y llévala al muro de arriba" es moverla: no se borra lo que después se mueve.
+    const moved = (id: string, from: number): boolean =>
+      commands.slice(from).some((next) => "id" in next && next.id === id);
+    if (commands.some((item, at) => item.verb === "delete" && moved(item.id, at + 1))) return null;
     return judge(commands, input).problems.length === 0 ? { kind: "clear", commands } : null;
   }
   const [part] = parts;

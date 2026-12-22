@@ -2,7 +2,7 @@
 
 export type Reply<T> =
   /** `repeated`: ya estaba hecho de antes, y esta vez solo se contestó de nuevo. */
-  | { ok: true; data: T; repeated?: boolean }
+  | { ok: true; data: T; repeated?: boolean; /** Él lo pidió de nuevo. */ again?: boolean }
   /** `data`: lo que el servidor alcanzó a hacer antes de fallar. */
   | {
       ok: false;
@@ -23,14 +23,25 @@ const AGAIN_MS = 1_000;
 /** Después de esto, pedir lo mismo ya es pedirlo otra vez. */
 const SAME_MS = 2 * 60_000;
 
-/** El último pedido que quedó sin respuesta: si lo repite, va con el mismo número y no se hace dos veces. */
-let unanswered: { what: string; id: string; at: number } | null = null;
+/** Lo que sirve para saber si dos pedidos son el mismo. */
+interface Asked {
+  what: string;
+  /** A qué contesta o de qué habla. Al reintentar puede faltar; si está y es otro, es otro pedido. */
+  about: Record<string, string>;
+}
+/** Los que quedaron sin respuesta: si se repiten, van con el mismo número y no se hacen dos veces. */
+let unanswered: Array<Asked & { id: string; at: number }> = [];
+
+const isSame = (a: Asked, b: Asked): boolean =>
+  a.what === b.what &&
+  Object.entries(a.about).every(([key, value]) => (b.about[key] ?? value) === value);
 
 export async function ask<T>(path: string, init?: RequestInit): Promise<Reply<T>> {
   if (init?.method !== "POST") return patient<T>(path, init);
-  const what = `${path} ${contentOf(init.body)}`;
-  const same = unanswered?.what === what && Date.now() - unanswered.at < SAME_MS;
-  const id = same && unanswered ? unanswered.id : newId();
+  const asked = askedIn(path, init.body);
+  unanswered = unanswered.filter((item) => Date.now() - item.at < SAME_MS);
+  const before = unanswered.find((item) => isSame(item, asked));
+  const id = before?.id ?? newId();
   const headers = new Headers(init.headers);
   headers.set("X-Request-Id", id);
   const send = (): Promise<Reply<T>> => patient<T>(path, { ...init, headers });
@@ -41,28 +52,36 @@ export async function ask<T>(path: string, init?: RequestInit): Promise<Reply<T>
     await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
     reply = await send();
   }
+  // Hecho un cambio, lo que pida después es nuevo aunque lo diga igual.
+  if (reply.ok && /\/(?:cambio|decidir|restaurar)$/.test(path)) unanswered = [];
+  else unanswered = unanswered.filter((item) => item !== before);
   // Una flecha apretada de nuevo es un paso más, no el mismo.
-  if (!reply.ok && reply.lost) {
-    unanswered = path.endsWith("/cambio") ? null : { what, id, at: Date.now() };
-  } else if (reply.ok) unanswered = null;
-  return reply;
+  if (!reply.ok && reply.lost && !path.endsWith("/cambio")) {
+    unanswered.push({ ...asked, id, at: Date.now() });
+  }
+  return reply.ok && reply.repeated && before ? { ...reply, again: true } : reply;
 }
 
 const hasPhoto = (body: unknown): boolean => body instanceof FormData && body.has("photo");
 
 /** Lo que se pide, sin lo que cambia solo entre un intento y otro. */
-function contentOf(body: unknown): string {
+function askedIn(path: string, body: unknown): Asked {
+  const about: Record<string, string> = {};
+  const note = (key: string, value: unknown): void => {
+    const empty = value === null || value === undefined || (Array.isArray(value) && !value.length);
+    if (!empty) about[key] = JSON.stringify(value);
+  };
   if (body instanceof FormData) {
     const photo = body.get("photo");
-    return JSON.stringify([
-      body.get("said"),
-      body.get("plan"),
-      photo instanceof Blob ? photo.size : 0,
-    ]);
+    note("answers", body.get("answers"));
+    const rest = [body.get("said"), body.get("plan"), photo instanceof Blob ? photo.size : 0];
+    return { what: `${path} ${JSON.stringify(rest)}`, about };
   }
-  if (typeof body !== "string") return "";
-  const changing = new Set(["seen", "view"]);
-  return JSON.stringify(JSON.parse(body), (key, value) => (changing.has(key) ? undefined : value));
+  if (typeof body !== "string") return { what: path, about };
+  const rest = JSON.parse(body) as Record<string, unknown>;
+  for (const key of ["selected", "asked"]) note(key, rest[key]);
+  for (const key of ["seen", "view", "selected", "asked"]) delete rest[key];
+  return { what: `${path} ${JSON.stringify(rest)}`, about };
 }
 
 /** `crypto.randomUUID` no existe en el iPad cuando la dirección no es https. */

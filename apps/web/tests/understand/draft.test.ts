@@ -167,6 +167,14 @@ describe("si falta un dato, la pregunta trae qué tocar", () => {
 describe("lo que no entiende entero no lo da por claro", () => {
   it.each<[string, string[]]>([
     ["no corras el refri 20 a la derecha", []],
+    ["lleva el refri al otro lado del muro de arriba", []],
+    ["gira el refri 90 al otro lado", []],
+    ["agranda la ventana 20 por lado", []],
+    ["agranda la ventana 20 al otro lado", []],
+    ["borra el muro de la izquierda, el de arriba", []],
+    ["borra el muro de la izquierda y el de arriba", []],
+    ["saca la puerta y llévala al muro de arriba", []],
+    ["quita la campana y muévela 20 a la derecha", []],
     ["corre el refri 20 a la derecha hasta la pared", []],
     ["corre el refri 20 a la derecha si cabe", []],
     ["corre el refri un poco menos de 50 a la derecha", []],

@@ -110,13 +110,16 @@ export function compareLooks(result: SketchResult, look: SecondLook, said: strin
       : [{ index, text: item.text, item, mm, axis: axisOf(result.doc, item) }];
   });
   let theirs = seen.filter((item) => !item.crossed && !crossed.includes(item.mm));
-  const mine = first.filter((entry) => {
-    const same =
-      theirs.find((other) => other.mm === entry.mm && other.axis === entry.axis) ??
-      theirs.find((other) => other.mm === entry.mm);
-    theirs = theirs.filter((other) => other !== same);
-    return same === undefined;
-  });
+  // Primero los que calzan en número y en sentido: si no, un "80" de ancho se lleva el "80" de alto.
+  const unmatched = (left: typeof first, sameAxis: boolean): typeof first =>
+    left.filter((entry) => {
+      const found = theirs.find(
+        (other) => other.mm === entry.mm && (!sameAxis || other.axis === entry.axis),
+      );
+      theirs = theirs.filter((other) => other !== found);
+      return found === undefined;
+    });
+  const mine = unmatched(unmatched(first, true), false);
   // Un "80" repetido en una sola fila es el mismo número, no uno que falte.
   theirs = theirs.filter((other) => !first.some((entry) => entry.mm === other.mm));
 
@@ -130,8 +133,9 @@ export function compareLooks(result: SketchResult, look: SecondLook, said: strin
     return [{ entry, other }];
   });
 
+  // Números enteros: "80" no está preguntado porque otra pregunta diga "1,80".
   const asked = (text: string): boolean =>
-    result.questions.some((question) => spoken(question).includes(text));
+    result.questions.some((question) => numbersIn(spoken(question)).includes(onlyNumber(text)));
   const fresh = pairs.filter(({ entry }) => !asked(entry.text));
   const spokenNumbers = said.match(/\d+(?:[.,]\d+)?/g)?.map(readNumber) ?? [];
   const alone = mine.filter(
@@ -145,8 +149,8 @@ export function compareLooks(result: SketchResult, look: SecondLook, said: strin
     ...alone.map((e) => e.index),
   ]);
   const numberQuestions = fresh.map(({ entry, other }) => ({
-    text: `¿Dice ${entry.text} o ${other.text}? Es: ${lowerFirst(entry.item.what)}. Lo dibujé con ${entry.text}.`,
-    options: [entry.text, other.text],
+    text: `¿Dice ${entry.text} o ${onlyNumber(other.text)}? Es: ${lowerFirst(entry.item.what)}. Lo dibujé con ${entry.text}.`,
+    options: [entry.text, onlyNumber(other.text)],
   }));
   const doors = doorDisagreements(result, look, said);
   return {
@@ -169,12 +173,16 @@ export function compareLooks(result: SketchResult, look: SecondLook, said: strin
         .slice(MAX_QUESTIONS)
         .map(
           ({ entry, other }) =>
-            `Revise «${entry.text}» (${entry.item.what}): también podría decir «${other.text}».`,
+            `Revise «${entry.text}» (${entry.item.what}): también podría decir «${onlyNumber(other.text)}».`,
         ),
       ...alone.filter((entry) => entry.item.sure).map((entry) => doubtNotice(entry.item)),
     ],
   };
 }
+
+const numbersIn = (text: string): string[] => text.match(/\d+(?:[.,]\d+)?/g) ?? [];
+/** Solo la cifra: lo demás que diga la foto no llega a la pantalla ni a un botón. */
+const onlyNumber = (text: string): string => numbersIn(text)[0] ?? text;
 
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
