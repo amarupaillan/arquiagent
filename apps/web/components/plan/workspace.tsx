@@ -557,6 +557,7 @@ export function Workspace(props: WorkspaceProps) {
   const undo = (): void => {
     if (doubt?.strokes) clearDoubt();
     else if (strokes > 0) ink.current?.undo();
+    else if (inScene && scene.current?.undo()) quiet();
     else void decide("deshacer");
   };
   const escape = (): void => {

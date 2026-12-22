@@ -1,7 +1,7 @@
 import { Command } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
-import { type Quick, quickCommand, type QuickContext } from "../../lib/understand/quick.ts";
+import { type Quick, quickCommand, type QuickContext, saysUndo } from "../../lib/understand/quick.ts";
 import type { PieceType, Selected } from "../../lib/understand/types.ts";
 import { kitchen, PLAN_VIEW, SCENE_VIEW } from "./fixture.ts";
 
@@ -107,6 +107,15 @@ describe("lo que se entiende sin IA", () => {
     expect(ask("bótalo", [piece("w7", "wall")])).toEqual(UNSURE);
     expect(ask("bótala", [TABLE])).toEqual(UNSURE);
   });
+});
+
+it("reconoce «deshaz» solo si no dice nada más", () => {
+  for (const said of ["deshaz", "Deshágalo.", "deshacer lo último, por favor"]) {
+    expect(saysUndo(said)).toBe(true);
+  }
+  for (const said of ["deshaz el muro", "no deshagas", "deshaz 2", "", "50 a la derecha"]) {
+    expect(saysUndo(said)).toBe(false);
+  }
 });
 
 describe("una pieza nombrada", () => {
