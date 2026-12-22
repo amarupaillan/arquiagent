@@ -2,6 +2,9 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
+  // Si se corta la red al pedir el plano de nuevo, Next espera y reintenta. Sin esto carga la dirección
+  // entera, y en vez del plano queda la página de error del navegador.
+  experimental: { useOffline: true },
   // Los paquetes del monorepo son TypeScript fuente (exports en src/index.ts).
   transpilePackages: [
     "@arquiagent/ai-adapter",
