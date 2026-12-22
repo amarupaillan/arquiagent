@@ -47,7 +47,7 @@ import type {
   Vec3,
 } from "./types.ts";
 import { subtract } from "./subtract.ts";
-import { SHORTEST, type WallOutline, wallOutlines } from "./walls.ts";
+import { SHORTEST, type WallOutline, wallOutlines, wallsThatCross } from "./walls.ts";
 
 export const ASSUMED = {
   ceilingH: 2400,
@@ -141,6 +141,13 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
     if (!walls.includes(wall)) {
       warnings.push(skipped(KIND.wall, wall.id, "hay otro muro igual en el mismo lugar"));
     }
+  }
+  for (const [p, q] of wallsThatCross(walls)) {
+    warnings.push({
+      code: "WALLS_CROSS",
+      entity_ids: [p.id, q.id],
+      message: `Los muros ${p.id} y ${q.id} se cruzan. En 3D quedan uno dentro del otro: corte uno de los dos en el cruce.`,
+    });
   }
   const rooms = roomsOf(plan, phase, warnings);
   const zones = byId(plan.ceilings)

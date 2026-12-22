@@ -102,7 +102,13 @@ export interface Solid {
 
 export interface SolidWarning {
   readonly code:
-    "CEILING_ASSUMED" | "HEIGHT_ASSUMED" | "OPENING_CLAMPED" | "SPACE_OPEN" | "CLASH" | "SKIPPED";
+    | "CEILING_ASSUMED"
+    | "HEIGHT_ASSUMED"
+    | "OPENING_CLAMPED"
+    | "SPACE_OPEN"
+    | "CLASH"
+    | "WALLS_CROSS"
+    | "SKIPPED";
   readonly entity_ids: readonly string[];
   /** Spanish, plain words: the person reads it. */
   readonly message: string;
