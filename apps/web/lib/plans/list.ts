@@ -2,9 +2,19 @@ import "server-only";
 
 import type { Doc } from "@arquiagent/plan-core";
 
-import { docOrEmpty } from "./doc";
+import { docOrEmpty, isUnreadable } from "./doc";
 import { type IntentRow, pendingProposal, type ProposalRow, withProposal } from "./state";
 import { type Db, PlanError, SKETCH_SOURCE } from "./store";
+
+/** Un plano que no se entiende no puede botar la lista de los demás. */
+function docOrNull(raw: unknown): Doc | null {
+  try {
+    return docOrEmpty(raw);
+  } catch (error) {
+    if (isUnreadable(error)) return null;
+    throw error;
+  }
+}
 
 export interface PlanCard {
   id: string;
@@ -15,7 +25,8 @@ export interface PlanCard {
   /** Lo último que escribió el arquitecto, para reconocer el plano en la lista. */
   lastSaid: string | null;
   version: number;
-  doc: Doc;
+  /** null: está guardado, pero esta versión de la app no lo entiende. */
+  doc: Doc | null;
   pending: boolean;
 }
 
@@ -56,9 +67,9 @@ export async function listPlans(db: Db): Promise<PlanCard[]> {
   }
   return data.map((row) => {
     const current = row.revision[0];
-    const base = docOrEmpty(current?.doc);
-    const pending = pendingProposal(current?.id ?? null, row.proposal);
-    const proposed = pending ? withProposal(base, pending) : null;
+    const base = docOrNull(current?.doc);
+    const pending = base && pendingProposal(current?.id ?? null, row.proposal);
+    const proposed = base && pending ? withProposal(base, pending) : null;
     const times = [row.created_at, row.intent[0]?.created_at, row.proposal[0]?.created_at];
     const updatedAt = times
       .filter((time): time is string => typeof time === "string")

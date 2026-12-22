@@ -104,7 +104,7 @@ function NewPlanButton() {
 }
 
 function cardOf(plan: PlanCard, now: Date) {
-  const drawing = hasPlan(plan.doc) ? planDrawing(plan.doc) : null;
+  const drawing = plan.doc && hasPlan(plan.doc) ? planDrawing(plan.doc) : null;
   const rooms = drawing?.notes.map((note) => note.text).filter(Boolean) ?? [];
   const area = drawing?.rooms.reduce((sum, room) => sum + room.area_m2, 0) ?? 0;
   const facts = [
@@ -130,7 +130,7 @@ function cardOf(plan: PlanCard, now: Date) {
             />
           ) : (
             <p className="text-ink-soft absolute inset-0 m-auto h-fit text-center">
-              Todavía sin dibujo
+              {plan.doc ? "Todavía sin dibujo" : "Está guardado, pero no lo puedo mostrar"}
             </p>
           )}
           {plan.pending ? (

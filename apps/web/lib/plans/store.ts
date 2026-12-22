@@ -14,6 +14,7 @@ import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
 import { docOrEmpty, readOps } from "./doc";
+import { PlanError } from "./errors";
 import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
 import {
   changedIds,
@@ -30,6 +31,8 @@ import {
   withProposal,
 } from "./state";
 
+export { PlanError };
+
 export type Db = SupabaseClient<AppDatabase>;
 
 export const SKETCH_SOURCE = "sketch";
@@ -38,19 +41,6 @@ const PROPOSAL_COLUMNS =
 const INTENT_COLUMNS =
   "id, revision_id, transcript, snapshot_path, created_by, created_at" as const;
 const HISTORY_TURNS = 8;
-
-/** Error con un mensaje que la persona puede leer y el código HTTP que corresponde. */
-export class PlanError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.name = "PlanError";
-    this.status = status;
-    this.code = code;
-  }
-}
 
 const unavailable = (): PlanError =>
   new PlanError(
@@ -82,7 +72,10 @@ export interface PlanSnapshot {
   versions: PlanVersion[];
 }
 
-/** Lee un plano con su conversación. null: no existe o la persona no puede verlo (RLS). */
+/**
+ * Lee un plano con su conversación. null: no existe o la persona no puede verlo (RLS). Lanza
+ * `PlanError` si el documento guardado no se entiende: así tampoco se puede cambiar ni exportar.
+ */
 export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | null> {
   const [project, revisions, latest, intents, proposals] = await Promise.all([
     db.from("project").select("id, org_id, name, created_at").eq("id", planId).maybeSingle(),

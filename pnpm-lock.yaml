@@ -215,6 +215,9 @@ importers:
       '@arquiagent/ops-schema':
         specifier: workspace:*
         version: link:../../packages/ops-schema
+      '@arquiagent/plan-contract':
+        specifier: workspace:*
+        version: link:../../packages/plan-contract
       '@arquiagent/plan-core':
         specifier: workspace:*
         version: link:../../packages/plan-core

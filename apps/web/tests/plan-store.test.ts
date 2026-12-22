@@ -1,4 +1,4 @@
-import { emptyDoc } from "@arquiagent/plan-core";
+import { docsEqual, emptyDoc } from "@arquiagent/plan-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Member } from "../lib/auth/session";
@@ -466,7 +466,10 @@ describe("aceptar, deshacer y exportar", () => {
     await versionToExport(as(ana), ana, planId, seen);
     await decide(as(ana), ana, planId, "deshacer", seen);
     const now = await plan();
-    expect([now.doc, now.messages[0]?.reply?.outcome]).toEqual([emptyDoc(), "undone"]);
+    expect([docsEqual(now.doc, emptyDoc()), now.messages[0]?.reply?.outcome]).toEqual([
+      true,
+      "undone",
+    ]);
   });
 
   it("esperan mientras la IA lee", async () => {
@@ -681,5 +684,39 @@ describe("mezclas al azar", () => {
         expect([message.said, message.reply?.outcome !== "undone"]).toEqual([message.said, alive]);
       });
     }
+  });
+});
+
+describe("un plano que la app no entiende", () => {
+  it("no se abre, no se cambia y no se exporta", async () => {
+    await say("un muro");
+    const seen = await seenNow();
+    const { versions } = await plan();
+    base.tables.revision[0]!.doc = { version: 99, walls: {} };
+    const before = structuredClone(base.tables);
+    const tries = [
+      loadPlan(as(ana), planId),
+      sendMessage(as(ana), ana, planId, { said: "otro", photo: null, seen }),
+      decide(as(ana), ana, planId, "aceptar", seen),
+      decide(as(ana), ana, planId, "deshacer", seen),
+      versionToExport(as(ana), ana, planId, seen),
+      restoreVersion(as(ana), ana, planId, versions[0]!.id, seen),
+      retryLast(as(ana), ana, planId),
+    ];
+    for (const attempt of tries) expect(await codeOf(attempt)).toBe("PLAN_NEWER");
+    expect(base.tables).toEqual(before);
+  });
+
+  it("tampoco se vuelve a una versión que no se entiende", async () => {
+    await say("A");
+    await say("B");
+    base.tables.revision[0]!.doc = { version: 99 };
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    const first = (await plan()).versions.at(-1)!.id;
+    const count = base.tables.revision.length;
+    expect(await codeOf(restoreVersion(as(ana), ana, planId, first, await seenNow()))).toBe(
+      "PLAN_NEWER",
+    );
+    expect(base.tables.revision).toHaveLength(count);
   });
 });

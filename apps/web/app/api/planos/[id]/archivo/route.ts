@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { getAccess } from "../../../../../lib/auth/session";
+import { explain } from "../../../../../lib/plans/api";
 import { docOrEmpty } from "../../../../../lib/plans/doc";
 import { noticePage } from "../../../../../lib/plans/notice";
 import {
@@ -40,7 +41,13 @@ export async function GET(
       .maybeSingle(),
   ]);
   if (!project.data || !revision.data) return missing();
-  const doc = docOrEmpty(revision.data.doc);
+  let doc;
+  try {
+    doc = docOrEmpty(revision.data.doc);
+  } catch (error) {
+    const { status, message } = explain(error);
+    return noticePage(status, message);
+  }
   if (!hasPlan(doc)) return noticePage(409, "Todavía no hay un plano para exportar.");
 
   const format = query.data.formato;
