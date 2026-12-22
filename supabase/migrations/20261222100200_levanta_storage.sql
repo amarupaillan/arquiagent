@@ -30,20 +30,34 @@ create policy levanta_files_select on storage.objects
   for select to authenticated
   using (bucket_id = 'levanta' and private.is_member(private.storage_org(name)));
 
--- objects.name va calificado: levanta.survey también tiene una columna "name".
-create policy levanta_files_insert on storage.objects
-  for insert to authenticated
-  with check (
-    bucket_id = 'levanta'
-    and private.valid_storage_name(name)
-    and private.has_role(private.storage_org(name), array['architect', 'admin'])
+-- Quién puede subir y dónde: exactamente tres segmentos, para que borrar la carpeta de la pieza los
+-- encuentre todos, y dentro de una pieza viva. Es una función y no una consulta en la política porque
+-- Postgres junta las políticas de todos los buckets: con la consulta directa, subir un croquis en
+-- ArquiAgent pasaría a depender de los permisos sobre levanta.survey. Va en private, que la API no expone.
+create function private.levanta_can_add_file(p_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.valid_storage_name(p_name)
+    and p_name ~ '^[^/]+/[^/]+/[^/]+$'
+    and private.has_role(private.storage_org(p_name), array['architect', 'admin'])
     and exists (
       select 1 from levanta.survey s
-      where s.id::text = split_part(objects.name, '/', 2)
-        and s.org_id = private.storage_org(objects.name)
+      where s.id::text = split_part(p_name, '/', 2)
+        and s.org_id = private.storage_org(p_name)
         and s.deleted_at is null
     )
-  );
+$$;
+
+revoke all on function private.levanta_can_add_file(text) from public, anon, service_role;
+grant execute on function private.levanta_can_add_file(text) to authenticated;
+
+create policy levanta_files_insert on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'levanta' and private.levanta_can_add_file(name));
 
 create policy levanta_files_delete on storage.objects
   for delete to authenticated

@@ -15,7 +15,7 @@ create table levanta.plan_link (
   revision_id uuid not null references public.revision on delete cascade,
   created_by uuid default auth.uid() references auth.users on delete set null,
   created_at timestamptz not null default now(),
-  unique (survey_version_id, revision_id),
+  unique (survey_version_id),   -- traer dos veces la misma versión no hace dos planos
   foreign key (survey_version_id, org_id)
     references levanta.survey_version (id, org_id) on delete cascade
 );
@@ -47,3 +47,42 @@ create policy plan_link_insert on levanta.plan_link
         and r.kind = 'plan'
     )
   );
+
+-- ── Traer de Levanta ─────────────────────────────────────────
+-- Plano y enlace en un solo paso. Por separado, un corte a la mitad dejaría un plano repetido, y un
+-- proyecto con revisiones no se puede borrar. Si la versión ya se trajo, devuelve el mismo proyecto.
+-- security invoker: corre con los permisos de la persona y pasa por las mismas políticas que la app.
+create function levanta.import_plan(p_survey_version uuid, p_name text, p_doc jsonb)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_org uuid;
+  v_project uuid;
+  v_revision uuid;
+begin
+  select l.project_id into v_project
+  from levanta.plan_link l where l.survey_version_id = p_survey_version;
+  if found then
+    return v_project;
+  end if;
+
+  select v.org_id into v_org from levanta.survey_version v where v.id = p_survey_version;
+  if not found then
+    raise exception 'la versión % no existe o fue borrada', p_survey_version using errcode = '23503';
+  end if;
+
+  insert into public.project (org_id, name, created_by)
+  values (v_org, p_name, auth.uid()) returning id into v_project;
+  insert into public.revision (org_id, project_id, kind, seq, doc, created_by)
+  values (v_org, v_project, 'plan', 1, p_doc, auth.uid()) returning id into v_revision;
+  insert into levanta.plan_link (org_id, survey_version_id, project_id, revision_id)
+  values (v_org, p_survey_version, v_project, v_revision);
+  return v_project;
+end
+$$;
+
+revoke all on function levanta.import_plan(uuid, text, jsonb) from public, anon, service_role;
+grant execute on function levanta.import_plan(uuid, text, jsonb) to authenticated;

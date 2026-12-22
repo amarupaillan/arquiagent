@@ -76,15 +76,19 @@ describe("esquema levanta: cerrado por defecto", () => {
     );
   });
 
-  it("nadie puede ejecutar sus funciones a mano y todas fijan search_path", async () => {
+  it("a mano solo se puede ejecutar import_plan, sin privilegios propios; todas fijan search_path", async () => {
     const r = await c.query<{ proname: string; open: boolean; fixed: boolean }>(`
       select p.proname,
              has_function_privilege('anon', p.oid, 'execute')
                or has_function_privilege('authenticated', p.oid, 'execute') as open,
              coalesce(p.proconfig, '{}') @> array['search_path=""'] as fixed
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'levanta'`);
-    expect(r.rows.length).toBeGreaterThan(0);
-    for (const f of r.rows) expect(f).toMatchObject({ open: false, fixed: true });
+    expect(r.rows.filter((f) => f.open).map((f) => f.proname)).toEqual(["import_plan"]);
+    expect(r.rows.every((f) => f.fixed)).toBe(true);
+    const own = await c.query(
+      "select prosecdef from pg_proc where oid = 'levanta.import_plan(uuid, text, jsonb)'::regprocedure",
+    );
+    expect(own.rows).toEqual([{ prosecdef: false }]);
   });
 });
 
@@ -128,7 +132,9 @@ describe("piezas y versiones", () => {
     expect((await attempt(c, "select 1 from levanta.survey_version")).rowCount).toBe(0);
     expect((await attempt(c, "update levanta.survey set deleted_at = now()")).rowCount).toBe(0);
     expect((await addSurvey(uid(), w.orgA)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
-    expect((await addVersion(uid(), w.orgA, survey, 2)).error).toBeDefined();
+    // Mismo código con la pieza viva o inexistente: el error no revela si existe.
+    expect((await addVersion(uid(), w.orgA, survey, 2)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    expect((await addVersion(uid(), w.orgA, uid(), 2)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
     // Con su propia organización, colgándose de una pieza ajena.
     expect((await addVersion(uid(), w.orgB, survey, 2)).error?.code).toBe(GONE);
   });
@@ -192,6 +198,14 @@ describe("subir desde el teléfono", () => {
     await assume(c, user(w.users.admin));
     expect((await addVersion(uid(), w.orgA, survey, 2)).error?.code).toBe(UNIQUE_VIOLATION);
     expect((await addVersion(uid(), w.orgA, survey, 3)).error).toBeUndefined();
+  });
+
+  it("no se salta números: un número enorme dejaría la pieza sin poder recibir más", async () => {
+    const { survey } = await surveyOfA();
+    expect((await addVersion(uid(), w.orgA, survey, 2_147_483_647)).error?.code).toBe(
+      CHECK_VIOLATION,
+    );
+    expect((await addVersion(uid(), w.orgA, survey, 2)).error).toBeUndefined();
   });
 });
 
@@ -257,6 +271,43 @@ describe("enlace con el plano de ArquiAgent", () => {
     expect((await link(version, w.projectB, w.planB)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
+  it("import_plan crea plano y enlace juntos, y repetirlo devuelve el mismo", async () => {
+    const { version } = await surveyOfA();
+    const bring = (): Promise<Outcome> =>
+      attempt(c, "select levanta.import_plan($1, 'Cocina', '{\"version\": 2}') as id", [version]);
+    const first = await bring();
+    expect(first.error).toBeUndefined();
+    expect((await bring()).rows).toEqual(first.rows);
+    const made = await attempt(
+      c,
+      `select r.kind, r.seq, r.status, r.created_by, r.doc from public.revision r
+       join levanta.plan_link l on l.revision_id = r.id and l.project_id = r.project_id
+       where r.project_id = $1`,
+      [first.rows[0]?.id],
+    );
+    expect(made.rows).toEqual([
+      { kind: "plan", seq: 1, status: "draft", created_by: w.users.architect, doc: { version: 2 } },
+    ]);
+  });
+
+  it("import_plan respeta los permisos y no deja nada a medias", async () => {
+    const { version } = await surveyOfA();
+    const bring = (): Promise<Outcome> =>
+      attempt(c, "select levanta.import_plan($1, 'Cocina', '{}')", [version]);
+    await assume(c, user(w.users.viewer));
+    expect((await bring()).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    // El operator sí crea proyectos en ArquiAgent, pero no planos: tampoco le queda el proyecto vacío.
+    await assume(c, user(w.users.operator));
+    expect((await bring()).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    await assume(c, user(w.users.adminB));
+    expect((await bring()).error?.code).toBe(GONE);
+    await assume(c, { as: "anon" });
+    expect((await bring()).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    await assume(c, { as: "superuser" });
+    const left = await c.query("select 1 from public.project where name = 'Cocina'");
+    expect(left.rowCount).toBe(0);
+  });
+
   it("viewer no enlaza y nadie cambia un enlace", async () => {
     const { version } = await surveyOfA();
     await link(version, w.projectA, w.plan1);
@@ -293,12 +344,19 @@ describe("archivos (bucket levanta)", () => {
   });
 
   it("solo se sube dentro de una pieza viva de la organización", async () => {
+    // En las dos organizaciones: la ruta de B con una pieza de A falla por la pieza, no por el rol.
+    await c.query(
+      "insert into public.membership (org_id, user_id, role) values ($1, $2, 'architect')",
+      [w.orgB, w.users.architect],
+    );
     const { survey } = await surveyOfA();
     expect((await put(`${w.orgA}/${survey}/muro-a.jpg`)).error).toBeUndefined();
     for (const bad of [
       `${w.orgA}/${uid()}/muro-a.jpg`,
       `${w.orgB}/${survey}/muro-a.jpg`,
       `${w.orgA}/muro-a.jpg`,
+      `${w.orgA}/${survey}`,
+      `${w.orgA}/${survey}/sub/muro-a.jpg`,
       `${w.orgA}/${survey}/../x.jpg`,
     ]) {
       expect((await put(bad)).error?.code, bad).toBe(INSUFFICIENT_PRIVILEGE);
@@ -321,6 +379,17 @@ describe("archivos (bucket levanta)", () => {
     expect((await attempt(c, remove)).rowCount).toBe(0);
     await assume(c, user(w.users.architect));
     expect((await attempt(c, remove)).rowCount).toBe(1);
+  });
+
+  it("subir un croquis en ArquiAgent no depende de los permisos de levanta", async () => {
+    await c.query("revoke all on levanta.survey from authenticated");
+    await assume(c, user(w.users.architect));
+    const r = await attempt(
+      c,
+      "insert into storage.objects (bucket_id, name) values ('sources', $1)",
+      [`${w.orgA}/croquis.jpg`],
+    );
+    expect(r.error).toBeUndefined();
   });
 
   it("poder borrar en levanta no permite borrar en los buckets de ArquiAgent", async () => {

@@ -82,28 +82,45 @@ create trigger survey_purge_deleted
   when (new.deleted_at is not null)
   execute function levanta.purge_deleted_survey();
 
--- Una versión no entra a una pieza borrada. El bloqueo ordena los dos casos cuando un teléfono borra
--- justo mientras el otro sube. 23503: "la pieza ya no existe", distinto de "no tienes permiso" (42501).
-create function levanta.require_live_survey()
+-- Una versión entra solo a una pieza viva, y con el número que sigue. Corre antes que las políticas, por
+-- eso revisa primero el permiso: a quien no es de la organización no le dice si la pieza existe.
+--   42501  no tienes permiso
+--   23503  la pieza no existe o fue borrada
+--   23505  ese número ya está: otro teléfono subió antes (lo responde unique (survey_id, seq))
+--   23514  el número se salta uno
+-- El bloqueo ordena los dos casos cuando un teléfono borra justo mientras el otro sube.
+create function levanta.guard_new_version()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_last int;
 begin
+  if auth.uid() is not null
+     and not private.has_role(new.org_id, array['architect', 'admin']) then
+    raise exception 'sin permiso para subir a esta organización' using errcode = '42501';
+  end if;
   perform 1 from levanta.survey s
   where s.id = new.survey_id and s.org_id = new.org_id and s.deleted_at is null
   for share;
   if not found then
     raise exception 'la pieza % no existe o fue borrada', new.survey_id using errcode = '23503';
   end if;
+  select coalesce(max(v.seq), 0) into v_last
+  from levanta.survey_version v where v.survey_id = new.survey_id;
+  if new.seq > v_last + 1 then
+    raise exception 'la versión % se salta un número: la última es %', new.seq, v_last
+      using errcode = '23514';
+  end if;
   return new;
 end
 $$;
 
-create trigger survey_version_require_live_survey
+create trigger survey_version_guard_new
   before insert on levanta.survey_version
-  for each row execute function levanta.require_live_survey();
+  for each row execute function levanta.guard_new_version();
 
 revoke all on all functions in schema levanta from public, anon, authenticated, service_role;
 
