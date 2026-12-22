@@ -18,6 +18,7 @@ export interface RevisionLink {
   seq: number;
   parent_id: string | null;
   based_on: unknown;
+  created_at?: string;
 }
 
 export interface ProposalRow {
@@ -145,20 +146,19 @@ export function changedIds(before: Doc, after: Doc): string[] {
 }
 
 /**
- * Versión a la que vuelve "Deshacer". Una versión creada al deshacer copia a otra (`based_on.plan`):
- * el siguiente deshacer parte de esa copia, para no rebotar entre las dos últimas.
+ * Versión a la que vuelve "Deshacer". Se recorre la historia como una pila: un cambio agrega y
+ * deshacer saca. Una versión que copia a otra (`based_on.plan`) es un deshacer si copia justo a la
+ * anterior de la pila; si copia a cualquier otra, alguien volvió a esa versión, y eso es un cambio
+ * más: deshacerlo devuelve lo que había.
  */
 export function undoTarget(revisions: readonly RevisionLink[]): string | null {
-  const byId = new Map(revisions.map((revision) => [revision.id, revision]));
-  let cursor = latest(revisions);
-  const seen = new Set<string>();
-  while (cursor && !seen.has(cursor.id)) {
-    seen.add(cursor.id);
-    const source = copiedFrom(cursor);
-    if (source === null) return cursor.parent_id;
-    cursor = byId.get(source);
+  const trail: string[] = [];
+  for (const revision of [...revisions].sort((a, b) => a.seq - b.seq)) {
+    const source = copiedFrom(revision);
+    if (source !== null && source === trail.at(-2)) trail.splice(-2, 2, revision.id);
+    else trail.push(revision.id);
   }
-  return null;
+  return trail.at(-2) ?? null;
 }
 
 /** Versiones de las que está hecho el plano vigente. Lo que se deshizo queda fuera. */
@@ -204,6 +204,7 @@ export function toMessages(
 ): PlanMessage[] {
   const byIntent = new Map(proposals.map((proposal) => [proposal.intent_id, proposal]));
   const kept = standing(revisions);
+  const context: Context = { proposals, revisions, kept, pendingId };
   // Reintentar puede guardar de nuevo el mismo mensaje: el que quedó sin respuesta no se repite.
   const shown = intents.filter((intent, index) => {
     const next = intents[index + 1];
@@ -225,26 +226,122 @@ export function toMessages(
             id: proposal.id,
             understood: proposal.reading ?? "",
             details: readDetails(proposal.details),
-            outcome: outcomeOf(proposal, proposals, kept, pendingId),
+            outcome: outcomeOf(proposal, context),
           }
         : null,
     };
   });
 }
 
+interface Context {
+  proposals: readonly ProposalRow[];
+  revisions: readonly RevisionLink[];
+  /** Versiones de las que está hecho el plano vigente. */
+  kept: ReadonlySet<string>;
+  pendingId: string | null;
+}
+
 function outcomeOf(
   proposal: ProposalRow,
-  proposals: readonly ProposalRow[],
-  kept: ReadonlySet<string>,
-  pendingId: string | null,
+  context: Context,
 ): "pending" | "accepted" | "undone" | "info" {
-  if (proposal.id === pendingId) return "pending";
-  if (proposal.status === "accepted" || proposal.status === "edited") {
-    const result = proposal.resulting_revision_id;
-    return result === null || kept.has(result) ? "accepted" : "undone";
-  }
+  if (proposal.id === context.pendingId) return "pending";
   if (proposal.status === "rejected") return "undone";
-  // Sus cambios siguieron en la propuesta que la reemplazó: corre la misma suerte.
-  const heir = proposedChanges(proposal) ? replacementOf(proposal, proposals) : undefined;
-  return heir ? outcomeOf(heir, proposals, kept, pendingId) : "info";
+  const decided = proposal.status === "accepted" || proposal.status === "edited";
+  if (!decided) {
+    if (!proposedChanges(proposal)) return "info";
+    // Sus cambios siguieron en la propuesta que la reemplazó: corre la misma suerte.
+    const heir = replacementOf(proposal, context.proposals);
+    if (heir) return outcomeOf(heir, context);
+    // Alguien volvió a otra versión sin aceptarla.
+    const next = nextOf(proposal, context.revisions);
+    if (next && copiedFrom(next) !== null) return "undone";
+  }
+  const result = resultOf(proposal, context.revisions);
+  if (result === null) return decided ? "accepted" : "info";
+  return context.kept.has(result) ? "accepted" : "undone";
+}
+
+/**
+ * Versión que siguió a esta propuesta. Normalmente está anotada en ella. Si esa marca se perdió
+ * (`proposal_mark_failed`), es la que nació de la misma versión: después de cada una hay solo una.
+ */
+function resultOf(proposal: ProposalRow, revisions: readonly RevisionLink[]): string | null {
+  if (proposal.resulting_revision_id !== null) return proposal.resulting_revision_id;
+  if (proposal.status === "accepted" || proposal.status === "edited") return null;
+  return nextOf(proposal, revisions)?.id ?? null;
+}
+
+const nextOf = (
+  proposal: ProposalRow,
+  revisions: readonly RevisionLink[],
+): RevisionLink | undefined =>
+  revisions.find((revision) => revision.parent_id === proposal.revision_id);
+
+/** Una versión guardada, para la historia del plano. */
+export interface PlanVersion {
+  id: string;
+  seq: number;
+  at?: string;
+  /** Lo que pidió el arquitecto. Si es una copia, lo de la versión copiada. */
+  said: string;
+  /** `start`: la primera, en blanco. `undo`: copia de una anterior (`copyOf`). */
+  kind: "change" | "undo" | "start";
+  copyOf: string | null;
+  /** El plano vigente está hecho de esta versión: no se deshizo. */
+  standing: boolean;
+  current: boolean;
+}
+
+/** Todas las versiones, de la más nueva a la más antigua. */
+export function toVersions(
+  intents: readonly IntentRow[],
+  proposals: readonly ProposalRow[],
+  revisions: readonly RevisionLink[],
+): PlanVersion[] {
+  const kept = standing(revisions);
+  const current = latest(revisions);
+  const said = new Map<string, string>();
+  const versions: PlanVersion[] = [];
+  for (const revision of [...revisions].sort((a, b) => a.seq - b.seq)) {
+    const copyOf = copiedFrom(revision);
+    said.set(
+      revision.id,
+      copyOf === null
+        ? askedFor(revision.id, intents, proposals, revisions)
+        : (said.get(copyOf) ?? ""),
+    );
+    versions.unshift({
+      id: revision.id,
+      seq: revision.seq,
+      ...(revision.created_at === undefined ? {} : { at: revision.created_at }),
+      said: said.get(revision.id) ?? "",
+      kind: copyOf !== null ? "undo" : revision.parent_id === null ? "start" : "change",
+      copyOf,
+      standing: kept.has(revision.id),
+      current: revision.id === current?.id,
+    });
+  }
+  return versions;
+}
+
+/** El mensaje que dio origen a una versión: el primero, si después hubo preguntas y respuestas. */
+function askedFor(
+  revisionId: string,
+  intents: readonly IntentRow[],
+  proposals: readonly ProposalRow[],
+  revisions: readonly RevisionLink[],
+): string {
+  const accepted = proposals.findLast(
+    (row) =>
+      row.status !== "rejected" && proposedChanges(row) && resultOf(row, revisions) === revisionId,
+  );
+  if (!accepted) return "";
+  let first = accepted;
+  for (const row of proposals.slice(0, proposals.indexOf(accepted)).reverse()) {
+    if (row.revision_id !== accepted.revision_id) break;
+    if (row.status === "rejected" || !proposedChanges(row)) break;
+    first = row;
+  }
+  return intents.find((intent) => intent.id === first.intent_id)?.transcript ?? "";
 }

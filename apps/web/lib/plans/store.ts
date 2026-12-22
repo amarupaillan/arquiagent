@@ -20,10 +20,12 @@ import {
   type IntentRow,
   pendingProposal,
   type PlanMessage,
+  type PlanVersion,
   type ProposalRow,
   type RevisionLink,
   stillCurrent,
   toMessages,
+  toVersions,
   undoTarget,
   withProposal,
 } from "./state";
@@ -76,6 +78,8 @@ export interface PlanSnapshot {
   intents: IntentRow[];
   proposals: ProposalRow[];
   revisions: RevisionLink[];
+  /** Historia del plano, de la versión más nueva a la más antigua. */
+  versions: PlanVersion[];
 }
 
 /** Lee un plano con su conversación. null: no existe o la persona no puede verlo (RLS). */
@@ -84,7 +88,7 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
     db.from("project").select("id, org_id, name, created_at").eq("id", planId).maybeSingle(),
     db
       .from("revision")
-      .select("id, seq, parent_id, based_on")
+      .select("id, seq, parent_id, based_on, created_at")
       .eq("project_id", planId)
       .eq("kind", "plan")
       .order("seq", { ascending: false }),
@@ -134,6 +138,7 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
     intents: intentRows,
     proposals: proposalRows,
     revisions: revisions.data ?? [],
+    versions: toVersions(intentRows, proposalRows, revisions.data ?? []),
   };
 }
 
@@ -248,29 +253,74 @@ async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promis
 
 /** Deshace lo último: descarta la propuesta, o vuelve a la versión anterior creando otra. */
 async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
-  if (plan.pendingId !== null) {
-    const { data, error } = await db
-      .from("proposal")
-      .update({ status: "rejected", decided_by: member.userId })
-      .eq("id", plan.pendingId)
-      .eq("status", "pending")
-      .select("id");
-    if (error) throw unavailable();
-    if (!updatedExactlyOne(data)) throw changedMeanwhile();
-    return;
-  }
+  if (plan.pendingId !== null) return discard(db, member, plan.pendingId);
   const target = undoTarget(plan.revisions);
   if (target === null || !plan.current) {
     throw new PlanError(409, "NOTHING_TO_UNDO", "No hay nada más que deshacer.");
   }
-  const { data, error } = await db.from("revision").select("doc").eq("id", target).maybeSingle();
+  await copyVersion(db, member, plan, plan.current, target);
+}
+
+/** Descarta la propuesta pendiente. El plano guardado no cambia. */
+async function discard(db: Db, member: Member, proposalId: string): Promise<void> {
+  const { data, error } = await db
+    .from("proposal")
+    .update({ status: "rejected", decided_by: member.userId })
+    .eq("id", proposalId)
+    .eq("status", "pending")
+    .select("id");
+  if (error) throw unavailable();
+  if (!updatedExactlyOne(data)) throw changedMeanwhile();
+}
+
+/** Guarda una versión nueva igual a una anterior. La anterior no se toca. */
+async function copyVersion(
+  db: Db,
+  member: Member,
+  plan: PlanSnapshot,
+  current: { id: string; seq: number },
+  sourceId: string,
+): Promise<void> {
+  const { data, error } = await db.from("revision").select("doc").eq("id", sourceId).maybeSingle();
   if (error || !data) throw unavailable();
   await insertRevision(db, member, plan.id, {
-    seq: plan.current.seq + 1,
-    parentId: plan.current.id,
+    seq: current.seq + 1,
+    parentId: current.id,
     doc: docOrEmpty(data.doc),
     ops: [],
-    basedOn: target,
+    basedOn: sourceId,
+  });
+}
+
+/**
+ * Vuelve a una versión de la historia creando una nueva igual a ella; ninguna se borra. La propuesta
+ * que estaba en pantalla se descarta: la persona eligió otra cosa.
+ */
+export function restoreVersion(
+  db: Db,
+  member: Member,
+  planId: string,
+  revisionId: string,
+  seen: string,
+): Promise<void> {
+  return changing(db, planId, async (plan) => {
+    if (!stillCurrent(seen, plan)) throw changedMeanwhile();
+    if (!plan.current || !plan.revisions.some((revision) => revision.id === revisionId)) {
+      throw new PlanError(404, "NOT_FOUND", "Esa versión no existe.");
+    }
+    const { pendingId } = plan;
+    if (revisionId === plan.current.id) {
+      if (pendingId === null) {
+        throw new PlanError(409, "SAME_VERSION", "Ya está viendo esa versión.");
+      }
+      return discard(db, member, pendingId);
+    }
+    await copyVersion(db, member, plan, plan.current, revisionId);
+    if (pendingId === null) return;
+    // La versión ya quedó guardada; sin la marca, la propuesta igual no se vuelve a ofrecer.
+    await discard(db, member, pendingId).catch(() => {
+      console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: pendingId }));
+    });
   });
 }
 

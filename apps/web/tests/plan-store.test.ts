@@ -11,6 +11,7 @@ import {
   loadPlan,
   PlanError,
   type PlanSnapshot,
+  restoreVersion,
   retryLast,
   sendMessage,
   versionToExport,
@@ -94,7 +95,8 @@ const seenNow = async (): Promise<string> => {
   const now = await plan();
   return viewOf(now.current?.id ?? null, now.pendingId);
 };
-const settled = () => vi.waitFor(() => expect(isWorking(jobOf(planId))).toBe(false));
+const settled = () =>
+  vi.waitFor(() => expect(isWorking(jobOf(planId))).toBe(false), { interval: 1 });
 
 async function say(said: string, who = ana, seen?: string): Promise<void> {
   const now = seen ?? (await seenNow());
@@ -474,5 +476,210 @@ describe("aceptar, deshacer y exportar", () => {
     for (const action of actions(ana, seen)) expect(await codeOf(action())).toBe("BUSY");
     await release();
     expect((await plan()).pendingId).not.toBeNull();
+  });
+});
+
+describe("historia", () => {
+  const story = async () =>
+    (await plan()).messages.map((message) => [message.said, message.reply?.outcome]);
+
+  it("aceptar A, aceptar B, deshacer, deshacer y seguir con C queda en orden", async () => {
+    for (const said of ["A", "B"]) {
+      await say(said);
+      await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    }
+    for (let i = 0; i < 2; i += 1) {
+      await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    }
+    expect(await story()).toEqual([
+      ["A", "undone"],
+      ["B", "undone"],
+    ]);
+    await say("C");
+    expect(await story()).toEqual([
+      ["A", "undone"],
+      ["B", "undone"],
+      ["C", "pending"],
+    ]);
+    expect(wallIds(await plan())).toEqual(["w3"]);
+  });
+
+  it("marca como deshecho un cambio aunque haya fallado la marca de aceptado", async () => {
+    await say("A");
+    base.updatesFail = true;
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    base.updatesFail = false;
+    expect(await story()).toEqual([["A", "accepted"]]);
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(await story()).toEqual([["A", "undone"]]);
+  });
+
+  it("la lista de versiones va de la más nueva a la más antigua y dice cuáles valen", async () => {
+    await say("A");
+    await say("B");
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    const { versions, current } = await plan();
+    expect(versions.map(({ seq, said, kind, standing }) => [seq, said, kind, standing])).toEqual([
+      [4, "A", "undo", true],
+      [3, "B", "change", false],
+      [2, "A", "change", true],
+      [1, "", "start", true],
+    ]);
+    expect(versions.filter((version) => version.current).map((version) => version.id)).toEqual([
+      current?.id,
+    ]);
+    expect(versions[0]?.copyOf).toBe(versions[2]?.id);
+    expect(versions.every((version) => typeof version.at === "string")).toBe(true);
+  });
+
+  it("una versión armada con respuestas lleva lo que se pidió al principio", async () => {
+    await say("un muro");
+    const answers = (await plan()).messages[0]!.reply!.id;
+    const seen = await seenNow();
+    await sendMessage(as(ana), ana, planId, { said: "¿Dónde? Ahí.", photo: null, seen, answers });
+    await settled();
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    expect((await plan()).versions[0]).toMatchObject({ said: "un muro", kind: "change" });
+  });
+});
+
+describe("volver a una versión", () => {
+  const versionId = async (seq: number): Promise<string> =>
+    (await plan()).versions.find((version) => version.seq === seq)!.id;
+  const accept = async (said: string): Promise<void> => {
+    await say(said);
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+  };
+
+  beforeEach(async () => {
+    await accept("A");
+    await accept("B");
+    await accept("C");
+  });
+
+  it("crea una versión nueva igual a esa y no toca ninguna otra", async () => {
+    const before = structuredClone(base.tables.revision);
+    await restoreVersion(as(ana), ana, planId, await versionId(2), await seenNow());
+    const now = await plan();
+    expect([now.current?.seq, wallIds(now)]).toEqual([5, ["w1"]]);
+    expect(base.tables.revision.slice(0, 4)).toEqual(before);
+    expect(now.messages.map((message) => message.reply?.outcome)).toEqual([
+      "accepted",
+      "undone",
+      "undone",
+    ]);
+  });
+
+  it("Deshacer vuelve a lo que había antes de restaurar, y sigue hacia atrás", async () => {
+    await restoreVersion(as(ana), ana, planId, await versionId(2), await seenNow());
+    const seen: string[][] = [];
+    for (let i = 0; i < 4; i += 1) {
+      await decide(as(ana), ana, planId, "deshacer", await seenNow());
+      seen.push(wallIds(await plan()));
+    }
+    expect(seen).toEqual([["w1", "w2", "w3"], ["w1", "w2"], ["w1"], []]);
+    expect((await plan()).canUndo).toBe(false);
+  });
+
+  it("descarta la propuesta pendiente y la marca", async () => {
+    await say("D");
+    await restoreVersion(as(ana), ana, planId, await versionId(3), await seenNow());
+    const now = await plan();
+    expect([now.pendingId, wallIds(now)]).toEqual([null, ["w1", "w2"]]);
+    expect(now.messages.at(-1)?.reply?.outcome).toBe("undone");
+  });
+
+  it("la descarta aunque falle la marca: la versión ya quedó guardada", async () => {
+    await say("D");
+    const target = await versionId(3);
+    base.updatesFail = true;
+    await restoreVersion(as(ana), ana, planId, target, await seenNow());
+    base.updatesFail = false;
+    const now = await plan();
+    expect([now.pendingId, now.messages.at(-1)?.reply?.outcome]).toEqual([null, "undone"]);
+  });
+
+  it("volver a la vigente solo descarta la propuesta", async () => {
+    await say("D");
+    await restoreVersion(as(ana), ana, planId, await versionId(4), await seenNow());
+    expect([(await plan()).current?.seq, (await plan()).pendingId]).toEqual([4, null]);
+    const again = restoreVersion(as(ana), ana, planId, await versionId(4), await seenNow());
+    expect(await codeOf(again)).toBe("SAME_VERSION");
+  });
+
+  it("no hace nada con una pantalla atrasada ni con una versión de otro plano", async () => {
+    const old = await seenNow();
+    const first = await versionId(1);
+    await say("D");
+    const before = structuredClone(base.tables);
+    expect(await codeOf(restoreVersion(as(ana), ana, planId, first, old))).toBe("STALE");
+    const foreign = "00000000-0000-4000-8000-000000000009";
+    expect(await codeOf(restoreVersion(as(ana), ana, planId, foreign, await seenNow()))).toBe(
+      "NOT_FOUND",
+    );
+    expect(base.tables).toEqual(before);
+  });
+});
+
+/** Cualquier mezcla de acciones se compara con un modelo simple: una pila de lo que vale. */
+describe("mezclas al azar", () => {
+  it.each([1, 2, 3, 4, 5, 6])("semilla %i", async (seed) => {
+    let state = seed * 7919;
+    const random = (): number => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
+    let turn = 0;
+    /** Muros de cada versión a la que Deshacer puede volver; la última es la vigente. */
+    const trail: string[][] = [];
+    let pending: string[] | null = null;
+    const order: string[] = [];
+    const accept = (): void => {
+      if (pending) trail.push(pending);
+      pending = null;
+    };
+    for (let step = 0; step < 14; step += 1) {
+      const dice = random();
+      const now = await plan();
+      if (dice < 0.5 || trail.length === 0) {
+        const answering = dice < 0.2 && now.proposals.length > 0;
+        const said = `m${(turn += 1)}`;
+        const answers = answering ? now.proposals.at(-1)!.id : null;
+        await sendMessage(as(ana), ana, planId, {
+          said,
+          photo: null,
+          seen: await seenNow(),
+          answers,
+        });
+        await settled();
+        if (trail.length === 0) trail.push([]);
+        if (!answering) accept();
+        pending = [...(pending ?? trail.at(-1)!), `w${walls}`];
+        order.push(said);
+      } else if (dice < 0.65) {
+        await decide(as(ana), ana, planId, "aceptar", await seenNow());
+        accept();
+      } else if (dice < 0.9) {
+        if (!now.canUndo) continue;
+        await decide(as(ana), ana, planId, "deshacer", await seenNow());
+        if (pending) pending = null;
+        else trail.pop();
+      } else {
+        // La inmediatamente anterior equivale a deshacer: se prueba aparte.
+        const target = now.versions.find((version) => !version.standing);
+        if (!target) continue;
+        const doc = base.tables.revision.find((row) => row.id === target.id)!.doc;
+        await restoreVersion(as(ana), ana, planId, target.id, await seenNow());
+        pending = null;
+        trail.push(Object.keys((doc as { walls: object }).walls));
+      }
+      const after = await plan();
+      expect(wallIds(after)).toEqual(pending ?? trail.at(-1));
+      expect(after.canUndo).toBe(pending !== null || trail.length > 1);
+      expect(after.messages.map((message) => message.said)).toEqual(order);
+      // Cada mensaje agrega un muro: está vivo si y solo si su muro se ve.
+      after.messages.forEach((message, index) => {
+        const alive = wallIds(after).includes(`w${index + 1}`);
+        expect([message.said, message.reply?.outcome !== "undone"]).toEqual([message.said, alive]);
+      });
+    }
   });
 });
