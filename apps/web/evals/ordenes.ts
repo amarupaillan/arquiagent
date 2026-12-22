@@ -1,17 +1,19 @@
 /**
  * Prueba de órdenes cortas con el modelo real (usa la suscripción de la CLI `claude`, sin API):
  *
- *   node apps/web/evals/ordenes.ts [--model claude-haiku-5-5] [--only 8,17] [--max-calls 70] [--out archivo.json]
+ *   node apps/web/evals/ordenes.ts [--model claude-haiku-5-5] [--set nuevas] [--only 8,17] [--max-calls 70] [--out archivo.json]
  *
- * Pasa cada frase de `ordenes.json` por las reglas y, si no alcanzan, por el modelo chico. Lo que
- * importa es que las órdenes EQUIVOCADAS sean cero: preguntar de más o pasar al lector grande solo
- * cuesta tiempo. Las frases son sintéticas: no reemplazan probar con el arquitecto.
+ * Pasa cada frase por lo mismo que la app: reglas, modelo chico, revisión y el cálculo real de
+ * `plan-core`. Lo que importa es que las EQUIVOCADAS sean cero; preguntar de más también es una
+ * falla, pero no mueve nada. `ordenes.json` es el banco con que se ajustó; `ordenes-nuevas.json`
+ * (`--set nuevas`) no se usa para ajustar. Son frases sintéticas: no reemplazan al arquitecto.
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
+  AiError,
   ANTHROPIC_PRICES,
   createClaudeCliProvider,
   estimateUsd,
@@ -22,31 +24,31 @@ import { type Command, readPlan } from "@arquiagent/plan-contract";
 import base from "@arquiagent/plan-contract/fixtures/cocina-en-l.json" with { type: "json" };
 import { canonicalJson } from "@arquiagent/plan-core";
 
-import { interpretCommand, type Spent } from "../lib/understand/interpret.ts";
+import type { Spent } from "../lib/understand/interpret.ts";
 import { loadSkills, pickSkills } from "../lib/understand/knowledge.ts";
 import { piecesOf } from "../lib/understand/pieces.ts";
-import { quickCommand } from "../lib/understand/quick.ts";
+import { planApplier, planResolver } from "../lib/understand/resolver.ts";
+import { type Answer, type Level, understand } from "../lib/understand/route.ts";
 import type { Selected, View } from "../lib/understand/types.ts";
-import bank from "./ordenes.json" with { type: "json" };
+import fresh from "./ordenes-nuevas.json" with { type: "json" };
+import tuned from "./ordenes.json" with { type: "json" };
 
 interface Case {
   said: string;
   selected: string[];
   /** `ask`: hay que preguntar. `escalate`: pasar al lector grande. `no_change`: cualquiera de las dos. */
   expect: { commands: Command[] } | { control: string } | "ask" | "escalate" | "no_change";
+  /** Con `ask`: órdenes que tienen que estar entre las opciones. */
+  offers?: Command[];
   note?: string;
 }
-type Got =
-  | { kind: "commands"; commands: Command[] }
-  | { kind: "control"; action: string }
-  | { kind: "question"; text: string; options: { label: string }[] }
-  | { kind: "escalate"; reason: string };
 /** `safe`: no era lo esperado, pero no cambia nada en el plano. */
 type Verdict = "right" | "safe" | "wrong" | "skipped";
 
 const { values } = parseArgs({
   options: {
     model: { type: "string", default: "claude-haiku-5-5" },
+    set: { type: "string", default: "ajuste" },
     only: { type: "string" },
     "max-calls": { type: "string", default: "70" },
     out: { type: "string" },
@@ -54,6 +56,7 @@ const { values } = parseArgs({
 });
 const model = values.model;
 const maxCalls = Number(values["max-calls"]);
+const bank = values.set === "nuevas" ? fresh : tuned;
 
 const read = readPlan(structuredClone(base));
 if (!read.ok) throw new Error(read.detail);
@@ -66,33 +69,41 @@ const pieces = new Map(piecesOf(doc).map((piece) => [piece.id, piece]));
 const provider = createClaudeCliProvider({ timeoutMs: 60_000 });
 let calls = 0;
 const ai = {
-  generateObject(request: ObjectRequest) {
+  async generateObject(request: ObjectRequest) {
+    if (calls >= maxCalls) throw new AiError("NOT_CONFIGURED", "Se acabaron las llamadas.");
     calls += 1;
     return provider.generateObject(request);
   },
 };
 
-function judge(expect: Case["expect"], got: Got): Verdict {
-  if (typeof expect === "object" && "commands" in expect) {
-    if (got.kind === "commands") {
-      return canonicalJson(got.commands) === canonicalJson(expect.commands) ? "right" : "wrong";
-    }
-    return got.kind === "control" ? "wrong" : "safe";
-  }
-  if (typeof expect === "object") {
+const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
+
+function judge({ expect, offers = [] }: Case, got: Answer): Verdict {
+  if (typeof expect === "object" && "control" in expect) {
     return got.kind === "control" && got.action === expect.control ? "right" : "wrong";
   }
-  if (got.kind === "commands" || got.kind === "control") return "wrong";
-  const wanted = { ask: "question", escalate: "escalate", no_change: got.kind }[expect];
-  return got.kind === wanted ? "right" : "safe";
+  if (got.kind === "control") return "wrong";
+  if (typeof expect === "object") {
+    // Bien entendida, aunque el cálculo tenga que preguntar un detalle o avisar que no cabe.
+    if (got.kind !== "escalate" && same(got.commands, expect.commands)) return "right";
+    return got.kind === "ops" ? "wrong" : "safe";
+  }
+  if (got.kind === "ops") return "wrong";
+  if (got.kind === "question" && expect !== "escalate") {
+    const offered = got.options.map((option) => option.command);
+    return offers.every((command) => offered.some((other) => same(other, command)))
+      ? "right"
+      : "safe";
+  }
+  return got.kind === "escalate" && expect !== "ask" ? "right" : "safe";
 }
 
 interface Row {
   n: number;
   case: Case;
-  level: "quick" | "interpret";
+  level: Level;
   verdict: Verdict;
-  got: Got | null;
+  got: Answer | null;
   spent: Spent | null;
 }
 
@@ -102,34 +113,29 @@ async function run(item: Case, n: number): Promise<Row> {
     if (!piece) throw new Error(`La frase ${n} usa una pieza que no existe: ${id}`);
     return { id, type: piece.type, label: piece.name };
   });
-  const quick = quickCommand(item.said, { selected, doc, view, awaiting: null });
-  if (quick.kind !== "unsure") {
-    const got: Got =
-      quick.kind === "command"
-        ? { kind: "commands", commands: [quick.command] }
-        : quick.kind === "question"
-          ? quick
-          : { kind: "control", action: quick.action };
-    return { n, case: item, level: "quick", verdict: judge(item.expect, got), got, spent: null };
-  }
-  if (calls >= maxCalls) {
-    return { n, case: item, level: "interpret", verdict: "skipped", got: null, spent: null };
-  }
-  const knowledge = await loadSkills(
-    pickSkills({ surface: "plan", said: item.said, types: selected.map((piece) => piece.type) }),
-    resolve(import.meta.dirname, "../../../knowledge"),
+  const background = async () => ({
+    similar: [],
+    lessons: [],
+    knowledge: await loadSkills(
+      pickSkills({ surface: "plan", said: item.said, types: selected.map((piece) => piece.type) }),
+      resolve(import.meta.dirname, "../../../knowledge"),
+    ),
+  });
+  const { spent, ...got } = await understand(
+    { said: item.said, selected, doc, view, awaiting: null },
+    {
+      resolve: planResolver,
+      apply: planApplier,
+      ai: { ai, model },
+      taught: async () => null,
+      background,
+    },
   );
-  const { spent, ...answer } = await interpretCommand(
-    { said: item.said, selected, doc, view, similar: [], lessons: [] },
-    { ai, model, knowledge },
-  );
-  const got: Got =
-    answer.kind === "command"
-      ? { kind: "commands", commands: [answer.command] }
-      : answer.kind === "commands"
-        ? { kind: "commands", commands: answer.commands }
-        : answer;
-  return { n, case: item, level: "interpret", verdict: judge(item.expect, got), got, spent };
+  // Sin IA no se sabe qué habría contestado: no cuenta ni como acierto ni como falla.
+  if (got.kind === "escalate" && got.reason === "ai_unavailable") {
+    return { n, case: item, level: "interpret", verdict: "skipped", got, spent };
+  }
+  return { n, case: item, level: got.level, verdict: judge(item, got), got, spent };
 }
 
 const only = values.only?.split(",").map(Number);
@@ -154,8 +160,14 @@ await Promise.all(
 );
 rows.sort((a, b) => a.n - b.n);
 
-const count = (verdict: Verdict, level?: Row["level"]): number =>
-  rows.filter((row) => row.verdict === verdict && (!level || row.level === level)).length;
+const count = (verdict: Verdict): number => rows.filter((row) => row.verdict === verdict).length;
+const clear = rows.filter((row) => typeof row.case.expect === "object");
+/** Frases claras en las que no hizo lo pedido: preguntó algo que ya estaba dicho, o la pasó. */
+const overAsked = clear.filter((row) => row.verdict === "safe").length;
+/** Bien entendidas, pero el cálculo pregunta un detalle o avisa que no se puede. */
+const planned = (kind: Answer["kind"]): number =>
+  clear.filter((row) => row.verdict === "right" && row.got?.kind === kind).length;
+const alone = rows.filter((row) => row.verdict === "right" && row.level === "quick").length;
 const asked = rows.flatMap((row) => (row.spent ? [row.spent] : []));
 const times = asked.map((spent) => spent.ms).sort((a, b) => a - b);
 const at = (part: number): string =>
@@ -170,8 +182,9 @@ const price = ANTHROPIC_PRICES[model];
 const usd = price ? estimateUsd(price, tokens) : Number.NaN;
 
 console.log(`
-Modelo ${model} · ${rows.length} frases sintéticas
-Correctas ${count("right")} (${count("right", "quick")} sin IA) · sin cambio aunque no era lo esperado ${count("safe")} · EQUIVOCADAS ${count("wrong")} · saltadas ${count("skipped")}
+Modelo ${model} · conjunto ${values.set} · ${rows.length} frases sintéticas
+Correctas ${count("right")} (${alone} sin IA) · sin cambio aunque no era lo esperado ${count("safe")} · EQUIVOCADAS ${count("wrong")} · saltadas ${count("skipped")}
+Frases claras ${clear.length}: preguntó o pasó de más ${overAsked} · entendidas pero el cálculo pregunta ${planned("question")} o no puede ${planned("cannot")}
 Llamadas ${calls} para ${asked.length} frases · mediana ${at(0.5)} · p90 ${at(0.9)} · máximo ${at(1)}
 Tokens ${tokens.inputTokens} de entrada (con caché) y ${tokens.outputTokens} de salida
 A precio de API: USD ${usd.toFixed(5)} en total, USD ${(usd / Math.max(1, asked.length)).toFixed(6)} por frase`);
