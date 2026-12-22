@@ -13,6 +13,17 @@ await writeFile("foto.png", encodePng(foto.width, foto.height, foto.rgba));
 node packages/scene-render/src/cli.ts --demo --out foto.png --seconds 60
 ```
 
+Desde un plano, con sus terminaciones y mirando desde donde está el visor:
+
+```ts
+import { planPhoto } from "@arquiagent/scene-render/plan";
+
+const { camera } = viewer.view();
+const foto = await renderStill(planPhoto(plan, scene, { camera }), { width: 1280, height: 800, seconds: 45 });
+```
+
+`planPhoto` supone las luces (paneles en el cielo, ventanas y sol): el plano todavía no las trae, y la foto se muestra como borrador.
+
 ## Qué recibe
 
 `RenderScene` (`src/types.ts`): triángulos, materiales, luces, cielo, sol y cámara. Metros, `y` hacia arriba, ejes de glTF. No sabe nada del plano.

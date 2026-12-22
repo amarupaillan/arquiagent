@@ -30,6 +30,7 @@ const ROOTS: Readonly<Record<string, string>> = {
   "/zod/": await realpath(join(REPO, "packages/scene-core/node_modules/zod")),
   "/three/": join(REPO, "spikes/s4-sculta/viewer/node_modules/three/build"),
   "/lab/": HERE,
+  "/apps/web/lib/understand/": join(REPO, "apps/web/lib/understand"),
 };
 const TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -57,7 +58,7 @@ async function file(path: string, res: ServerResponse): Promise<void> {
   const type = TYPES[extname(path)];
   if (entry === undefined || type === undefined) return json(res, 404, { error: "No existe." });
   const [prefix, root] = entry;
-  const full = normalize(join(root, path.slice(prefix.length)));
+  const full = join(root, normalize(`/${path.slice(prefix.length)}`));
   if (!full.startsWith(root + sep)) return json(res, 404, { error: "No existe." });
   if (extname(full) === ".ts") {
     return send(res, 200, type, stripTypeScriptTypes(await readFile(full, "utf8")));
@@ -130,10 +131,19 @@ async function photo(req: IncomingMessage, res: ServerResponse): Promise<void> {
   }
 }
 
+/** An address that cannot be read is one that does not exist. */
+function pathOf(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url, "http://lab").pathname);
+  } catch {
+    return "/no-existe";
+  }
+}
+
 const server = createServer((req, res) => {
-  const path = decodeURIComponent(new URL(req.url ?? "/", "http://lab").pathname);
   const mine = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? "");
   const answer = async (): Promise<void> => {
+    const path = pathOf(req.url ?? "/");
     if (!mine) return json(res, 403, { error: "Solo en este computador." });
     if (req.method === "POST" && path === "/api/model") return model(req, res);
     if (req.method === "POST" && path === "/api/photo") return photo(req, res);

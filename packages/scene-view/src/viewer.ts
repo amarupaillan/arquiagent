@@ -15,6 +15,7 @@ import {
   spacesOf,
 } from "@arquiagent/scene-core";
 
+import { Fingers, type Touch } from "./fingers.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
 import type { Object3, Three } from "./three.ts";
 
@@ -227,7 +228,7 @@ export function createViewer(options: ViewerOptions): Viewer {
   const show: Viewer["show"] = (plan, scene, { phase = shown?.phase ?? "design" } = {}) => {
     const started = performance.now();
     clearProposal();
-    const first = shown === undefined;
+    const empty = pieces.size === 0;
     shown = { plan, scene, phase };
     const { solids, warnings } = planSolids(plan, { phase });
     const context = patchContext(plan, phase);
@@ -256,7 +257,8 @@ export function createViewer(options: ViewerOptions): Viewer {
     stats.triangles = [...pieces.values()].reduce((n, p) => n + (p.ranges.at(-1)?.until ?? 0), 0);
     stats.lastShowMs = performance.now() - started;
     if (standing !== undefined) standing = spaces.find((s) => s.id === standing?.id);
-    if (first || pose === undefined) home();
+    // With nothing drawn before, the person was looking at nowhere.
+    if (empty || pose === undefined) home();
     else light();
     select(selected !== undefined && entityPieces(selected).length > 0 ? selected : undefined);
     redraw();
@@ -379,19 +381,19 @@ export function createViewer(options: ViewerOptions): Viewer {
   const entityPieces = (entity: string): Piece[] =>
     [...pieces.values()].filter(({ solid }) => solid.entity === entity);
 
+  const glow = new THREE.MeshBasicMaterial({
+    color: INK.proposal,
+    transparent: true,
+    opacity: 0.07,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   const select = (entity: string | undefined): void => {
     selected = entity;
     marks.clear();
     if (entity !== undefined) {
-      const glow = new THREE.MeshBasicMaterial({
-        color: INK.proposal,
-        transparent: true,
-        opacity: 0.07,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
       for (const { mesh, edges } of entityPieces(entity)) {
         const over = new THREE.Mesh(mesh.geometry, glow);
         const outline = new THREE.LineSegments(edges.geometry, lines.selected);
@@ -441,42 +443,34 @@ export function createViewer(options: ViewerOptions): Viewer {
 
   // --- Fingers, mouse and pencil ---
 
-  const fingers = new Map<number, { x: number; y: number }>();
-  let press: { x: number; y: number; time: number; moved: boolean } | undefined;
+  const fingers = new Fingers();
+  const touchOf = (event: PointerEvent): Touch => ({
+    id: event.pointerId,
+    type: event.pointerType,
+    x: event.clientX,
+    y: event.clientY,
+    time: event.timeStamp,
+    slide: (event.buttons & 2) !== 0 || event.shiftKey,
+  });
   const down = (event: PointerEvent): void => {
     canvas.setPointerCapture(event.pointerId);
-    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    press =
-      fingers.size === 1
-        ? { x: event.clientX, y: event.clientY, time: event.timeStamp, moved: false }
-        : undefined;
+    fingers.start(touchOf(event));
   };
   const move = (event: PointerEvent): void => {
-    const before = fingers.get(event.pointerId);
-    if (before === undefined || pose === undefined) return;
-    const now = { x: event.clientX, y: event.clientY };
-    if (press !== undefined && Math.hypot(now.x - press.x, now.y - press.y) > 8) press.moved = true;
-    const others = [...fingers].filter(([id]) => id !== event.pointerId).map(([, p]) => p);
-    fingers.set(event.pointerId, now);
-    // The pencil draws and picks. It never turns the view.
-    if (event.pointerType === "pen" || press?.moved === false) return;
-    const [dx, dy] = [now.x - before.x, now.y - before.y];
-    const other = others[0];
-    if (other !== undefined) {
-      const spread = (p: { x: number; y: number }): number =>
-        Math.max(20, Math.hypot(p.x - other.x, p.y - other.y));
-      pose = pan(pose, dx / 2, dy / 2, perPixel());
-      pose = zoom(pose, spread(now) / spread(before), standing && outlineOf(standing));
-    } else if ((event.buttons & 2) !== 0 || event.shiftKey) pose = pan(pose, dx, dy, perPixel());
-    else pose = rotate(pose, dx, dy);
+    const gesture = fingers.move(touchOf(event));
+    if (gesture === undefined || pose === undefined) return;
+    const { dx, dy } = gesture;
+    if (gesture.kind === "turn") pose = rotate(pose, dx, dy);
+    else pose = pan(pose, dx, dy, perPixel());
+    if (gesture.kind === "pinch") {
+      pose = zoom(pose, gesture.scale, standing && outlineOf(standing));
+    }
     redraw();
   };
   const up = (event: PointerEvent): void => {
-    fingers.delete(event.pointerId);
-    if (press === undefined || press.moved || event.type === "pointercancel") return;
+    if (!fingers.end(touchOf(event), event.type === "pointercancel")) return;
     const rect = canvas.getBoundingClientRect();
     options.onPick?.(pickAt(event.clientX - rect.left, event.clientY - rect.top));
-    press = undefined;
   };
   const wheel = (event: WheelEvent): void => {
     event.preventDefault();
@@ -543,6 +537,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       clearProposal();
       for (const piece of pieces.values()) drop(piece);
       pieces.clear();
+      for (const made of [glow, ghostPaint, removedPaint, ...Object.values(lines)]) made.dispose();
       materials.dispose();
       renderer.dispose();
       canvas.remove();
