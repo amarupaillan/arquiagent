@@ -53,7 +53,12 @@ const sameView = (a: View, b: View): boolean => JSON.stringify(a) === JSON.strin
  * viajan juntos.
  */
 export function useCommands({ planId, seen, saved, view, resolve, refresh }: Options) {
-  const [local, setLocal] = useState<{ shown: Shown; seen: string | null } | null>(null);
+  const [local, setLocal] = useState<{
+    shown: Shown;
+    seen: string | null;
+    /** Ya se aceptó o se deshizo mirando este plano: el próximo que llegue es el que vale. */
+    decidedOn?: Shown;
+  } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -66,6 +71,8 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
     setLastSeen(seen);
     if (!saving) setLocal(null);
   }
+
+  if (local?.decidedOn && local.decidedOn !== saved) setLocal(null);
 
   // Lo calculado aquí manda hasta que llega del servidor el plano con ese mismo cambio.
   const arrived = local !== null && local.seen !== null && local.seen === seen;
@@ -204,6 +211,10 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
     settled,
     dismiss: useCallback(() => setQuestion(null), []),
     clearProblem: useCallback(() => setProblem(null), []),
-    drop: useCallback(() => setLocal(null), []),
+    /** Se aceptó, se deshizo o se volvió atrás: lo azul se queda solo hasta que llegue otro plano. */
+    decided: useCallback(
+      () => setLocal((before) => before && { ...before, decidedOn: saved }),
+      [saved],
+    ),
   };
 }

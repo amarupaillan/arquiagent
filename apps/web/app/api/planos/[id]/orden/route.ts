@@ -5,6 +5,7 @@ import { corrections } from "../../../../../lib/corrections/store";
 import { DailyLimitError } from "../../../../../lib/costs/shared";
 import { jsonError } from "../../../../../lib/http";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
+import { once } from "../../../../../lib/plans/once";
 import { proposeCommand } from "../../../../../lib/plans/commands";
 import { isWorking, jobOf } from "../../../../../lib/plans/jobs";
 import { stillCurrent } from "../../../../../lib/plans/state";
@@ -25,13 +26,15 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  return withDrawer(async ({ db, member }) => {
-    const id = planIdOrThrow((await context.params).id);
-    const body = OrderBody.safeParse(await request.json().catch(() => null));
-    if (!body.success) return jsonError(400, "INVALID", "No entendí ese pedido.");
-    if (isWorking(jobOf(id))) return busy();
-    return (await alone(id, () => answer(id, body.data, db, member))) ?? busy();
-  });
+  return withDrawer(
+    once(request, async ({ db, member }) => {
+      const id = planIdOrThrow((await context.params).id);
+      const body = OrderBody.safeParse(await request.json().catch(() => null));
+      if (!body.success) return jsonError(400, "INVALID", "No entendí ese pedido.");
+      if (isWorking(jobOf(id))) return busy();
+      return (await alone(id, () => answer(id, body.data, db, member))) ?? busy();
+    }),
+  );
 }
 
 async function answer(id: string, order: OrderBody, db: Db, member: Member): Promise<Response> {
