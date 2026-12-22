@@ -5,7 +5,7 @@ import { add, dot, leftNormal, scale } from "../geometry.ts";
 import { human } from "../names.ts";
 import { align, distribute, rotate } from "./arrange.ts";
 export { pieceCenter } from "./arrange.ts";
-import { axesOf, bodyOf, placeOps } from "./body.ts";
+import { axesOf, bodyOf, own, placeOps } from "./body.ts";
 import { setCeiling } from "./ceilings.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { remove, replace, setEdge, setState } from "./edit.ts";
@@ -35,7 +35,10 @@ export function resolveCommand(source: Doc, command: Command, view: View): Resol
 }
 
 function resolveOnce(source: Doc, command: Command, view: View): Resolved {
-  const context: Ask = { doc: completeDoc(source), frame: frameOf(view) };
+  const doc = completeDoc(source);
+  const frame = frameOf(view);
+  const upIsVertical = frame.upIsVertical && hangs(doc, command);
+  const context: Ask = { doc, frame: { ...frame, upIsVertical } };
   try {
     checkIds(context.doc, command);
     return finish(context, command, draftOf(context, command));
@@ -43,6 +46,18 @@ function resolveOnce(source: Doc, command: Command, view: View): Resolved {
     if (error instanceof Stop) return error.resolved;
     throw error;
   }
+}
+
+/**
+ * Solo sube y baja lo que está colgado o en alto. Un refrigerador, una puerta o un muro se corren por
+ * el piso aunque se les mire de frente: si no, la misma flecha cambiaría de sentido al girar la vista.
+ */
+function hangs(doc: Doc, command: Command): boolean {
+  if (command.verb !== "move_by") return true;
+  const { id } = command;
+  if (own(doc.soffits, id)) return true;
+  if (own(doc.openings, id)) return doc.openings[id]?.type === "window";
+  return ((own(doc.equipment, id) ?? own(doc.elements, id))?.base_z ?? 0) > 0;
 }
 
 function draftOf(context: Ask, command: Command): Draft {

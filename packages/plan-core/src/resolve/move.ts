@@ -32,9 +32,6 @@ export function moveBy(context: Ask, raw: CommandOf<"move_by">): Draft {
 
 function moveWall({ doc, frame }: Ask, command: CommandOf<"move_by">, wall: Wall): Draft {
   const { direction, mm } = command;
-  if (isVertical(frame, direction)) {
-    stop("Un muro no sube ni baja. Si quiere, puedo cambiarle la altura.");
-  }
   const dir = unit(sub(wall.b, wall.a));
   const normal = leftNormal(dir);
   const wanted = alignedVector(frame, direction, dir);

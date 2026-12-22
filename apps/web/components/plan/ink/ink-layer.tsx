@@ -8,7 +8,7 @@ import type { Stroke } from "../../../lib/ink/strokes";
 import type { InkDoc } from "../../../lib/ink/targets";
 import { createInkSurface, type InkSurface } from "./surface";
 
-export type InkHandle = Pick<InkSurface, "undo" | "dismiss" | "snapshot">;
+export type InkHandle = Pick<InkSurface, "undo" | "dismiss" | "finish" | "snapshot">;
 
 export interface InkLayerProps {
   doc: InkDoc;
@@ -76,6 +76,7 @@ export function InkLayer({
     () => ({
       undo: () => surface.current?.undo() ?? false,
       dismiss: (strokes) => surface.current?.dismiss(strokes),
+      finish: () => surface.current?.finish() ?? false,
       snapshot: async (strokes) => (await surface.current?.snapshot(strokes)) ?? null,
     }),
     [],

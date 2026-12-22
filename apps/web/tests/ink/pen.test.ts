@@ -201,6 +201,23 @@ describe("reading", () => {
     expect(readings).toHaveLength(1);
   });
 
+  it("reads at once when he leaves the plan, and says if a mark was left to answer", () => {
+    const { pen, readings } = setup();
+    expect(pen.finish()).toBe(false);
+    cross(pen);
+    expect(pen.finish()).toBe(false);
+    expect(readings.map(({ result }) => result.kind)).toEqual(["command"]);
+    vi.advanceTimersByTime(5000);
+    expect(readings).toHaveLength(1);
+
+    // Un garabato en el vacío no se entiende: se queda a la vista.
+    bar(pen, [250, 250], [330, 300]);
+    bar(pen, [330, 300], [255, 330]);
+    bar(pen, [255, 330], [340, 260]);
+    expect(pen.finish()).toBe(true);
+    expect(readings.at(-1)?.result.kind).not.toBe("command");
+  });
+
   it("does not read after being closed", () => {
     const { pen, readings } = setup();
     cross(pen);

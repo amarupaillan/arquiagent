@@ -76,7 +76,6 @@ export function moveOpening(
   const name = nameOf(doc, opening.id);
   const words = directionWords(frame, direction);
   if (isVertical(frame, direction)) {
-    if (opening.type !== "window") stop(`No se puede subir ni bajar ${name}: parte desde el piso.`);
     const { sill, head } = opening;
     if (sill === undefined || head === undefined) {
       stop("No sé a qué altura está la ventana. Dígame primero su antepecho y su alto.");
