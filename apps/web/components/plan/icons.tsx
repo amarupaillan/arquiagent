@@ -143,3 +143,10 @@ export const ChevronIcon = ({ up }: { up: boolean }) => (
     <path d={up ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
   </Icon>
 );
+
+export const KeyboardIcon = () => (
+  <Icon>
+    <rect x="3" y="6" width="18" height="12" rx="2" />
+    <path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" />
+  </Icon>
+);

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import { CheckIcon, PenIcon, ThumbDownIcon, UndoIcon } from "./icons";
+import { CheckIcon, KeyboardIcon, ThumbDownIcon, UndoIcon } from "./icons";
 
 interface ActionBarProps {
   /** Botón del lápiz. Sin él, su lugar queda vacío. */
@@ -49,14 +49,19 @@ export function ActionBar(props: ActionBarProps) {
           <button
             type="button"
             onClick={props.onWrite}
-            className="bg-ink hover:bg-ink/88 flex min-h-14 items-center justify-center gap-2 rounded-full px-6 text-lg font-semibold whitespace-nowrap text-white sm:px-10"
+            className="bg-ink hover:bg-ink/88 flex min-h-16 items-center justify-center gap-2 rounded-full px-6 text-lg font-semibold whitespace-nowrap text-white sm:px-10"
           >
-            <PenIcon />
+            <KeyboardIcon />
             Escribir un cambio
           </button>
         )}
       </div>
-      <div className="flex justify-end">
+      <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-2">
+        {props.talk ? (
+          <BarButton label="Escribir" onPress={props.onWrite}>
+            <KeyboardIcon />
+          </BarButton>
+        ) : null}
         <button
           type="button"
           disabled={props.disabled || !props.pending}

@@ -35,8 +35,24 @@ export function saidFor(command: Command, doc: Doc): string {
       return `Cambiar ${name(command.id)} por ${command.label}`;
     case "set_ceiling":
       return `Cielo a ${metres(command.h)} m`;
+    case "raw":
+      return drawn(command.ops[0]);
     default:
       return "Cambio en el plano";
+  }
+}
+
+/** Lo que llega ya con sus medidas: algo dibujado con el lápiz. */
+function drawn(op: Extract<Command, { verb: "raw" }>["ops"][number] | undefined): string {
+  switch (op?.op) {
+    case "wall.add":
+      return "Muro dibujado con el lápiz";
+    case "opening.add":
+      return "Vano dibujado con el lápiz";
+    case "equipment.place":
+      return `Poner: ${op.label}`;
+    default:
+      return "Cambio dibujado con el lápiz";
   }
 }
 

@@ -3,6 +3,7 @@ import { readPlan } from "@arquiagent/plan-contract";
 import { corrections } from "../../../../../lib/corrections/store";
 import { jsonError } from "../../../../../lib/http";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
+import { proposeCommand } from "../../../../../lib/plans/commands";
 import { isWorking, jobOf } from "../../../../../lib/plans/jobs";
 import { stillCurrent } from "../../../../../lib/plans/state";
 import { learnedNotes, loadPlan } from "../../../../../lib/plans/store";
@@ -10,7 +11,10 @@ import { commandAi } from "../../../../../lib/understand/ai";
 import { OrderBody, takeOrder } from "../../../../../lib/understand/order";
 import { planApplier, planResolver } from "../../../../../lib/understand/resolver";
 
-/** Entiende una corrección corta sobre lo que está en pantalla. No guarda cambios en el plano. */
+/**
+ * Entiende una corrección corta sobre lo que está en pantalla. Si queda claro qué hacer, la deja aquí
+ * mismo como propuesta: de la pantalla nunca vuelven operaciones. El plano guardado no cambia.
+ */
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -58,6 +62,17 @@ export async function POST(
     if (!result.ok) {
       return jsonError(409, "UNKNOWN_PIECE", "Esa pieza ya no está en el plano. Tóquela de nuevo.");
     }
-    return Response.json({ ...result.answer, correction_id: result.correction_id });
+    const { answer, correction_id } = result;
+    if (answer.kind !== "ops") return Response.json({ ...answer, correction_id });
+    const proposed = await proposeCommand(db, member, id, {
+      commands: answer.commands,
+      view: body.data.view,
+      said: body.data.said,
+      seen: body.data.seen,
+      selected: body.data.selected,
+      source: "phrase",
+      ...(correction_id ? { correctionId: correction_id } : {}),
+    });
+    return Response.json({ ...proposed, correction_id });
   });
 }

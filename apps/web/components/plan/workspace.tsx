@@ -9,21 +9,27 @@ import {
   useEffect,
   useEffectEvent,
   useMemo,
+  useRef,
   useState,
   useTransition,
 } from "react";
 
+import { type Place, placeCommand, type Reading } from "../../lib/ink/recognise";
+import type { Stroke } from "../../lib/ink/strokes";
 import type { JobView } from "../../lib/plans/jobs";
 import { removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
 import { Button } from "../ui/button";
-import { ActionBar } from "./action-bar";
+import { ActionBar, BarButton } from "./action-bar";
 import { openQuestion } from "./answers";
 import { ChatPanel, type Draft, Progress } from "./chat-panel";
 import { DeskHeader, type Space } from "./desk-header";
 import { ExportButton } from "./export-button";
 import { History } from "./history";
+import { PenIcon } from "./icons";
+import { EraseStrokeButton } from "./ink/erase-stroke-button";
+import { type InkHandle, InkLayer } from "./ink/ink-layer";
 import type { PreparedPhoto } from "./photo";
 import { PieceCards, type TouchedDim } from "./piece-cards";
 import type { SnapKind, Tool } from "./piece-tools";
@@ -39,7 +45,9 @@ import { type PanelState, SidePanel, type Tab } from "./side-panel";
 import { shortcutOf } from "./shortcuts";
 import {
   Banner,
+  LessonStrip,
   NoteStrip,
+  PlaceStrip,
   ProblemStrip,
   ProposalStrip,
   QuestionStrip,
@@ -49,9 +57,11 @@ import {
 import { tracesOf } from "./traces";
 import { type Shown, useCommands } from "./use-commands";
 import { useKeyboardHeight } from "./use-keyboard-height";
+import { useLesson } from "./use-lesson";
 import { useOnline } from "./use-online";
 import { useReading } from "./use-reading";
 import { useVersions } from "./use-versions";
+import { TalkButton } from "./voice/talk-button";
 
 export interface WorkspacePlan {
   id: string;
@@ -75,15 +85,41 @@ export interface WorkspacePlan {
 interface WorkspaceProps {
   plan: WorkspacePlan;
   learned: string[];
+  /** Algo que corrigió varias veces y convendría recordar. */
+  lesson: string | null;
   canDraw: boolean;
   remember: (text: string) => Promise<string | null>;
   /** Quién calcula las órdenes. Solo se cambia en las pruebas. */
   resolve?: Resolver;
   /** La maqueta en 3D. Sin ella, su botón queda apagado. */
   scene?: ReactNode;
-  /** Qué estaba mal en lo que acaba de sacar. */
-  onWrong?: (kind: WrongKind) => void;
 }
+
+/** Algo que hay que aclarar: una frase o una marca del lápiz que se puede entender de varias formas. */
+interface Doubt {
+  text: string;
+  /** Sin orden: la respuesta es que no era eso. */
+  options: Array<{ label: string; command?: Command; pick?: string }>;
+  ids: string[];
+  /** Frase de la que salió, y su anotación. */
+  heard?: string;
+  correction?: string | undefined;
+  /** Se entendió pero no se puede: queda pedírselo a la IA con la misma frase. */
+  cannot?: boolean;
+  /** Rectángulo dibujado al que le falta el nombre. */
+  place?: Place;
+  /** Trazos que siguen a la vista hasta que se aclare. */
+  strokes?: Stroke[];
+}
+
+/** Lo que responde `POST /orden`. Si quedó claro, el servidor ya lo dejó propuesto. */
+type Ordered = { correction_id: string | null } & (
+  | { kind: "proposed" }
+  | { kind: "question"; text: string; options: Array<{ label: string; command: Command }> }
+  | { kind: "cannot"; message: string }
+  | { kind: "control"; action: "accept" | "undo" }
+  | { kind: "escalate" }
+);
 
 type Deciding = "aceptar" | "deshacer" | "reintentar" | "volver";
 
@@ -95,13 +131,18 @@ export function Workspace(props: WorkspaceProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [exported, setExported] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const [doubt, setDoubt] = useState<Doubt | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [strokes, setStrokes] = useState(0);
+  const ink = useRef<InkHandle>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [dim, setDim] = useState<TouchedDim | null>(null);
   const [aiming, setAiming] = useState<{ id: string; at: "wall" | "center" } | null>(null);
   const [looking, setLooking] = useState<string | null>(null);
   const [before, setBefore] = useState(false);
-  const [asking, setAsking] = useState(false);
+  /** Propuesta que acaba de sacar con "No era eso": falta que diga qué estaba mal. */
+  const [asking, setAsking] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [finding, setFinding] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>("conversacion");
@@ -109,6 +150,8 @@ export function Workspace(props: WorkspaceProps) {
   const [writing, setWriting] = useState(0);
   const [space, setSpace] = useState<Space>("plano");
   const online = useOnline();
+  const { lesson, drop: dropLesson } = useLesson(props.lesson);
+  const [lessonProblem, setLessonProblem] = useState<string | null>(null);
   useKeyboardHeight();
 
   const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
@@ -201,31 +244,43 @@ export function Workspace(props: WorkspaceProps) {
     [reviewing, shown.doc, written],
   );
   const pointed = finding === null ? null : (findings[finding] ?? null);
-  const chosen = selected !== null && describePiece(shown.doc, selected) ? selected : null;
+  // Lo que ya no está en el plano se suelta solo.
+  const held = picked.filter((id) => describePiece(shown.doc, id) !== null);
+  const chosen = held.length === 1 ? (held[0] as string) : null;
 
   // ---------- Lo que se hace ----------
 
   const letGo = useCallback((): void => {
-    setSelected(null);
+    setPicked([]);
     setTool(null);
     setDim(null);
     setAiming(null);
   }, []);
+  /** Se aclaró, o ya no importa: la marca que quedaba a la vista se borra. */
+  const clearDoubt = (): void => {
+    if (doubt?.strokes) ink.current?.dismiss(doubt.strokes);
+    setDoubt(null);
+  };
   const quiet = (): void => {
     setProblem(null);
-    setAsking(false);
+    setAsking(null);
+    clearDoubt();
     setBefore(false);
     setFinding(null);
     commands.dismiss();
     commands.clearProblem();
   };
 
-  const run = (command: Command, said = saidFor(command, shown.doc)): void => {
+  const run = (
+    command: Command,
+    said = saidFor(command, shown.doc),
+    correction?: string | undefined,
+  ): void => {
     if (locked || plain) return;
     quiet();
     setDim(null);
     setAiming(null);
-    commands.propose(command, said, "id" in command ? [command.id] : []);
+    commands.propose(command, said, "id" in command ? [command.id] : [], correction);
   };
 
   const pick = (id: string | null): void => {
@@ -238,8 +293,8 @@ export function Workspace(props: WorkspaceProps) {
       return;
     }
     if (aiming) return;
-    if (id !== selected) setTool(null);
-    setSelected(id);
+    if (id !== chosen) setTool(null);
+    setPicked(id === null ? [] : [id]);
     setDim(null);
     setFinding(null);
   };
@@ -249,7 +304,11 @@ export function Workspace(props: WorkspaceProps) {
     else setAiming({ id, at: kind });
   };
 
-  const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
+  /** Lo que se marcó o se eligió, para que "esto" y "acá" se entiendan. */
+  const about = (): string[] => (held.length > 0 ? held : (doubt?.ids ?? []));
+
+  /** La frase la lee la IA completa, con la conversación. */
+  const toReader = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
     quiet();
     setDraft({ said, photo: photo?.url ?? null });
     const seen = await commands.settled();
@@ -276,6 +335,108 @@ export function Workspace(props: WorkspaceProps) {
     }
     await check();
     return true;
+  };
+
+  /** Una frase corta sobre lo que está en pantalla. Lo que no se entiende pasa a la IA completa. */
+  const order = async (said: string): Promise<boolean> => {
+    const ids = about();
+    const asked = doubt?.heard && !doubt.cannot ? `${doubt.heard}. ${doubt.text}` : undefined;
+    quiet();
+    setDraft({ said, photo: null });
+    const seen = await commands.settled();
+    if (seen === null) {
+      setDraft(null);
+      return false;
+    }
+    const reply = await ask<Ordered>(`/api/planos/${plan.id}/orden`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        said,
+        selected: ids,
+        view: PLAN_VIEW,
+        seen,
+        ...(asked ? { asked: asked.slice(0, 300) } : {}),
+      }),
+    });
+    if (!reply.ok) {
+      if (reply.code === "ORDERS_NOT_READY" || reply.code === "UNKNOWN_PIECE") {
+        return toReader(said, null);
+      }
+      setDraft(null);
+      setProblem(reply.message);
+      if (reply.code === "STALE") refresh();
+      return false;
+    }
+    const answer = reply.data;
+    const correction = answer.correction_id ?? undefined;
+    switch (answer.kind) {
+      case "proposed":
+        // El borrador se queda hasta que llega el plano con la propuesta.
+        refresh();
+        return true;
+      case "escalate":
+        return toReader(said, null);
+      case "control":
+        setDraft(null);
+        return decide(answer.action === "accept" ? "aceptar" : "deshacer");
+      case "question":
+        setDraft(null);
+        setDoubt({ text: answer.text, options: answer.options, ids, heard: said, correction });
+        return true;
+      case "cannot":
+        setDraft(null);
+        setDoubt({ text: answer.message, options: [], ids, heard: said, cannot: true });
+        return true;
+    }
+  };
+
+  /** Lo escrito y lo hablado siguen el mismo camino. */
+  const send = (said: string, photo: PreparedPhoto | null): Promise<boolean> =>
+    photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null
+      ? toReader(said, photo)
+      : order(said);
+
+  const readMark = (result: Reading, marks: Stroke[]): void => {
+    switch (result.kind) {
+      case "command":
+        return run(result.command);
+      case "select":
+        quiet();
+        setTool(null);
+        setDim(null);
+        return setPicked(result.ids);
+      case "ask":
+        quiet();
+        return setDoubt({
+          text: result.text,
+          options: result.options,
+          ids: [],
+          strokes: marks,
+          ...(result.place ? { place: result.place } : {}),
+        });
+      case "unknown":
+        quiet();
+        return setDoubt({
+          text: "No entendí esa marca. Dígame qué quiere hacer, o toque la pieza.",
+          options: result.nearby.slice(0, 4).flatMap((id) => {
+            const info = describePiece(shown.doc, id);
+            return info ? [{ label: info.name, pick: id }] : [];
+          }),
+          ids: result.nearby,
+          strokes: marks,
+        });
+    }
+  };
+  const clearUp = (option: Doubt["options"][number]): void => {
+    if (!doubt) return;
+    const { heard, correction } = doubt;
+    if (option.command) {
+      run(option.command, heard ? `${heard} (${option.label})` : undefined, correction);
+    } else {
+      clearDoubt();
+      if (option.pick) setPicked([option.pick]);
+    }
   };
 
   /** Hace algo en el servidor y trae el plano de nuevo. true: resultó. */
@@ -306,7 +467,20 @@ export function Workspace(props: WorkspaceProps) {
     return settle(decision, (seen) => post("decidir", { decision, seen }));
   };
   const wrong = async (): Promise<void> => {
-    if (await decide("deshacer")) setAsking(true);
+    let proposal = "";
+    setTool(null);
+    const done = await settle("deshacer", (seen) => {
+      proposal = seen.split("|")[1] ?? "";
+      return post("decidir", { decision: "deshacer", seen });
+    });
+    if (done) setAsking(proposal);
+  };
+  const tellWrong = (kind: WrongKind): void => {
+    // Aprender es secundario: si no llega, no se le interrumpe por eso.
+    if (asking)
+      void post("aprender", { proposal: asking, ...(kind === "other" ? {} : { wrong: kind }) });
+    setAsking(null);
+    if (kind === "other") write();
   };
   const restore = async (version: string): Promise<void> => {
     if (await settle("volver", (seen) => post("restaurar", { version, seen }))) setLooking(null);
@@ -318,6 +492,13 @@ export function Workspace(props: WorkspaceProps) {
     if (!reply.ok) setProblem(reply.message);
     await check();
     setDeciding(null);
+  };
+
+  const keep = async (text: string): Promise<string | null> => {
+    const failed = await remember(text);
+    setLessonProblem(failed);
+    if (failed === null) refresh();
+    return failed;
   };
 
   const openPanel = (next: Tab): void => {
@@ -338,10 +519,11 @@ export function Workspace(props: WorkspaceProps) {
   const escape = (): void => {
     if (before) setBefore(false);
     else if (looking !== null) setLooking(null);
+    else if (strokes > 0 && !doubt) ink.current?.undo();
     else if (aiming) setAiming(null);
     else if (dim) setDim(null);
     else if (tool) setTool(null);
-    else if (asking || commands.question || finding !== null) quiet();
+    else if (asking !== null || doubt || commands.question || finding !== null) quiet();
     else letGo();
   };
   const onKey = useEffectEvent((event: KeyboardEvent): void => {
@@ -387,11 +569,14 @@ export function Workspace(props: WorkspaceProps) {
 
   // Una pregunta de la IA o un plano sin dibujar se atienden en la conversación: se abre sola.
   const wanted = openQuestion(plan.messages) !== null || !now || failure !== null;
+  const drawHint = drawing && strokes === 0;
   const panelState: PanelState = panel === "auto" && wanted ? "open" : panel;
   const notice = problem ?? commands.problem;
   // Con la conversación a la vista, los avisos van ahí, al lado de lo que se escribió.
   const inChat = panelState === "open" && tab === "conversacion";
 
+  const marked =
+    pointed?.ids ?? commands.question?.ids ?? (doubt ? doubt.ids : held.length > 1 ? held : []);
   const footer = !now ? null : !online ? (
     <NoteStrip>
       <span className="font-semibold">Sin conexión.</span> Puede mirar el plano. Para cambiarlo hay
@@ -410,26 +595,60 @@ export function Workspace(props: WorkspaceProps) {
       text={commands.question.text}
       options={commands.question.options}
       disabled={locked}
-      onChoose={(option) => run(option.command)}
+      onChoose={(option) => {
+        const { said, correction } = commands.question ?? {};
+        run(option.command, said, correction);
+      }}
       onClose={commands.dismiss}
     />
-  ) : asking ? (
-    <WrongStrip
-      onChoose={(kind) => {
-        setAsking(false);
-        props.onWrong?.(kind);
-        if (kind === "other") write();
-      }}
-      onClose={() => setAsking(false)}
+  ) : doubt?.place ? (
+    <PlaceStrip
+      text={doubt.text}
+      disabled={locked}
+      onName={(name) => run(placeCommand(doubt.place as Place, name))}
+      onClose={clearDoubt}
     />
-  ) : working && !inChat ? (
-    <div className="lg:hidden">
+  ) : doubt ? (
+    <QuestionStrip
+      heard={doubt.heard}
+      text={doubt.text}
+      options={doubt.cannot ? [{ label: "Que lo vea la IA" }] : doubt.options}
+      close={doubt.cannot ? "Cerrar" : doubt.strokes ? "Borrar la marca" : "Ninguna"}
+      disabled={locked}
+      onChoose={(option) => {
+        if (doubt.cannot && doubt.heard) void toReader(doubt.heard, null);
+        else clearUp(option);
+      }}
+      onClose={clearDoubt}
+    />
+  ) : asking !== null ? (
+    <WrongStrip onChoose={tellWrong} onClose={() => setAsking(null)} />
+  ) : working && !(inChat && !draft) ? (
+    <div className={panelState === "closed" ? "" : "lg:hidden"}>
       <NoteStrip>
+        {draft?.said ? <span className="block font-semibold">«{draft.said}»</span> : null}
         <Progress job={job} first={false} />
       </NoteStrip>
     </div>
+  ) : held.length > 1 ? (
+    <NoteStrip>
+      <span className="font-semibold">{held.length} piezas elegidas.</span> Diga o escriba qué
+      quiere hacer con ellas.
+    </NoteStrip>
   ) : pending ? (
     <ProposalStrip said={firstSentence(shown.said ?? "")} removes={change.ghosts !== null} />
+  ) : drawHint ? (
+    <NoteStrip>
+      <span className="font-semibold">Dibuje sobre el plano</span> con el lápiz o el mouse. Una cruz
+      borra, una flecha mueve y un círculo elige. El dedo solo mueve el plano.
+    </NoteStrip>
+  ) : lesson && canDraw ? (
+    <LessonStrip
+      text={lesson}
+      problem={lessonProblem}
+      onRemember={() => void keep(lesson)}
+      onDrop={dropLesson}
+    />
   ) : null;
 
   const banner =
@@ -503,6 +722,11 @@ export function Workspace(props: WorkspaceProps) {
                     }
                   : null
               }
+              tools={
+                strokes > 0 && !plain ? (
+                  <EraseStrokeButton count={strokes} onErase={() => ink.current?.undo()} />
+                ) : null
+              }
               banner={banner}
               footer={footer}
             >
@@ -516,8 +740,14 @@ export function Workspace(props: WorkspaceProps) {
                     ghosts={plain ? null : change.ghosts}
                     traces={plain ? [] : change.traces}
                     selected={plain ? null : chosen}
-                    marked={plain ? [] : (pointed?.ids ?? commands.question?.ids ?? [])}
-                    tone={pointed?.level === "fix" ? "fix" : "look"}
+                    marked={plain ? [] : marked}
+                    tone={
+                      pointed?.level === "fix"
+                        ? "fix"
+                        : held.length > 1 && !pointed
+                          ? "pick"
+                          : "look"
+                    }
                     readOnly={plain || !canDraw}
                     zoom={zoom}
                     onPick={pick}
@@ -528,6 +758,19 @@ export function Workspace(props: WorkspaceProps) {
                       if (edit) setDim({ edit, at });
                       else setProblem(SHARED_DIM);
                     }}
+                    overlay={() =>
+                      canDraw ? (
+                        <InkLayer
+                          ref={ink}
+                          doc={shown.doc}
+                          view={PLAN_VIEW}
+                          mode={drawing ? "draw" : "view"}
+                          disabled={locked || plain || aiming !== null}
+                          onReading={readMark}
+                          onStrokesChange={(now) => setStrokes(now.length)}
+                        />
+                      ) : null
+                    }
                     floating={(place) =>
                       plain || aiming || !canDraw ? null : (
                         <PieceCards
@@ -577,11 +820,7 @@ export function Workspace(props: WorkspaceProps) {
                   learned={learned}
                   onSend={send}
                   onRetry={() => void retry()}
-                  onRemember={async (text) => {
-                    const failed = await remember(text);
-                    if (failed === null) refresh();
-                    return failed;
-                  }}
+                  onRemember={keep}
                 />
               </div>
               {tab === "conversacion" ? null : (
@@ -611,6 +850,27 @@ export function Workspace(props: WorkspaceProps) {
           </div>
           {canDraw ? (
             <ActionBar
+              talk={
+                now ? (
+                  <TalkButton
+                    projectId={plan.id}
+                    disabled={locked || looking !== null}
+                    onText={(text) => void send(text, null)}
+                  />
+                ) : undefined
+              }
+              pencil={
+                now ? (
+                  <BarButton
+                    label="Lápiz"
+                    pressed={drawing}
+                    disabled={locked || looking !== null}
+                    onPress={() => setDrawing(!drawing)}
+                  >
+                    <PenIcon />
+                  </BarButton>
+                ) : undefined
+              }
               pending={pending && looking === null}
               canUndo={canUndo && looking === null}
               disabled={locked}

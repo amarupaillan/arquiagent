@@ -76,7 +76,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
   const pieces = useMemo(() => piecesOf(plan.doc, plan.drawing), [plan]);
   const matrix = matrixOf(frame.view, zoom);
   const last = useRef<Tap | null>(null);
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean; down: boolean } | null>(null);
 
   const screenBox = (id: string): Box | null => {
     const piece = pieces.find((item) => item.id === id);
@@ -102,15 +102,21 @@ export function PlanCanvas(props: PlanCanvasProps) {
       className="relative h-full min-h-0"
       onPointerDown={(event) => {
         const plain = event.pointerType === "mouse" && event.button === 0;
-        drag.current = plain ? { x: event.clientX, y: event.clientY, moved: false } : null;
+        drag.current = plain
+          ? { x: event.clientX, y: event.clientY, moved: false, down: true }
+          : null;
       }}
       onPointerMove={(event) => {
         const from = drag.current;
-        if (!from || (event.buttons & 1) === 0) return;
+        if (!from?.down || (event.buttons & 1) === 0) return;
         const [dx, dy] = [from.x - event.clientX, from.y - event.clientY];
         if (!from.moved && Math.hypot(dx, dy) < 5) return;
         zoom.pan(dx, dy);
-        drag.current = { x: event.clientX, y: event.clientY, moved: true };
+        drag.current = { x: event.clientX, y: event.clientY, moved: true, down: true };
+      }}
+      // Lo que se dibuja con el lápiz no avisa que empezó: un arrastre viejo no puede seguir vivo.
+      onPointerUp={() => {
+        if (drag.current) drag.current.down = false;
       }}
     >
       <ZoomPane label="Plano" attach={zoom.frame} zoom={zoom.zoom} focusable={props.readOnly}>

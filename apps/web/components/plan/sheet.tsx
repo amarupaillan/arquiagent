@@ -19,6 +19,8 @@ interface SheetProps {
   /** null: no hay un antes que mostrar. */
   before: { showing: boolean; show: (on: boolean) => void } | null;
   onReview: (() => void) | null;
+  /** Lo del lápiz: va en la barra, fuera del dibujo. */
+  tools?: ReactNode;
   /** Avisos sobre el plano: qué versión se está mirando, qué hay que tocar. */
   banner: ReactNode;
   /** Lo que hay por decidir o contestar, debajo del plano. */
@@ -82,6 +84,7 @@ export function Sheet(props: SheetProps) {
               </Button>
             ) : null}
             {showPlan && before ? <BeforeButton {...before} /> : null}
+            {showPlan ? props.tools : null}
             {showPlan ? (
               <div className="ml-auto">
                 <ZoomControls label="Plano" zoom={planZoom} />

@@ -21,6 +21,9 @@ export interface Question {
   text: string;
   options: CommandOption[];
   ids: string[];
+  /** De qué frase o botón salió, para que la respuesta siga siendo parte de lo mismo. */
+  said: string;
+  correction?: string | undefined;
 }
 
 interface Options {
@@ -37,6 +40,7 @@ interface Queued {
   command: Command;
   said: string;
   selected: string[];
+  correction?: string | undefined;
 }
 
 /**
@@ -86,7 +90,13 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
         if (!reply.ok) setProblem(reply.message);
         else if (reply.data.kind === "question") {
           const { text, options } = reply.data;
-          setQuestion({ text, options, ids: next.selected });
+          setQuestion({
+            text,
+            options,
+            ids: next.selected,
+            said: next.said,
+            correction: next.correction,
+          });
         }
         current = "";
         break;
@@ -102,9 +112,12 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
     return current !== "";
   }, [planId, refresh, view]);
 
-  /** Propone una orden. true: quedó en azul; false: hubo una pregunta o no se pudo. */
+  /**
+   * Propone una orden. true: quedó en azul; false: hubo una pregunta o no se pudo. `correction`:
+   * anotación de la frase de la que salió.
+   */
   const propose = useCallback(
-    (command: Command, said: string, ids: string[]): boolean => {
+    (command: Command, said: string, ids: string[], correction?: string): boolean => {
       setProblem(null);
       setQuestion(null);
       const now = newest.current.shown;
@@ -116,7 +129,7 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
       const base = earlier ? now.base : now.doc;
       const ran = runCommands(base, commands, view, resolve);
       if (ran.kind === "question") {
-        setQuestion({ text: ran.text, options: ran.options, ids });
+        setQuestion({ text: ran.text, options: ran.options, ids, said, correction });
         return false;
       }
       if (ran.kind === "error") {
@@ -139,7 +152,7 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
         const together = coalesce([tail.command, command]);
         queue.current.splice(-1, 1, ...together.map((item) => ({ ...tail, command: item })));
       } else {
-        queue.current.push({ command, said, selected: ids });
+        queue.current.push({ command, said, selected: ids, correction });
       }
       sending.current ??= flush().finally(() => {
         sending.current = null;

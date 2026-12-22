@@ -1,7 +1,6 @@
 "use client";
 
-import type { CommandOption } from "@arquiagent/plan-contract";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Button } from "../ui/button";
 import { CloseIcon } from "./icons";
@@ -62,17 +61,22 @@ export function ProposalStrip({ said, removes }: { said: string | null; removes:
 }
 
 /** Una pregunta sobre el plano: se contesta tocando. */
-export function QuestionStrip({
+export function QuestionStrip<Option extends { label: string }>({
+  heard,
   text,
   options,
+  close = "Ninguna",
   disabled,
   onChoose,
   onClose,
 }: {
+  /** Lo que se le escuchó: así se nota si el problema es que oí mal. */
+  heard?: string | undefined;
   text: string;
-  options: readonly CommandOption[];
+  options: readonly Option[];
+  close?: string;
   disabled: boolean;
-  onChoose: (option: CommandOption) => void;
+  onChoose: (option: Option) => void;
   onClose: () => void;
 }) {
   return (
@@ -82,13 +86,14 @@ export function QuestionStrip({
         aria-label="Pregunta"
         className="flex flex-wrap items-center gap-x-4 gap-y-2"
       >
-        <p role="alert" className="min-w-56 flex-1 text-lg leading-snug font-semibold">
-          {text}
-        </p>
+        <div role="alert" className="min-w-56 flex-1 text-lg leading-snug">
+          {heard ? <p className="text-ink-soft">«{heard}»</p> : null}
+          <p className="font-semibold">{text}</p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
-          {options.map((option) => (
+          {options.map((option, index) => (
             <Button
-              key={option.label}
+              key={`${index}-${option.label}`}
               type="button"
               variant="outline"
               disabled={disabled}
@@ -99,7 +104,111 @@ export function QuestionStrip({
             </Button>
           ))}
           <Button type="button" variant="ghost" className="min-h-14" onClick={onClose}>
-            Ninguna
+            {close}
+          </Button>
+        </div>
+      </div>
+    </Strip>
+  );
+}
+
+const THINGS = ["Mesón", "Cocina", "Horno", "Refrigerador", "Lavaplatos", "Campana"] as const;
+
+/** Dibujó un rectángulo: falta saber qué es. */
+export function PlaceStrip({
+  text,
+  disabled,
+  onName,
+  onClose,
+}: {
+  text: string;
+  disabled: boolean;
+  onName: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState("");
+  return (
+    <Strip tone="plain">
+      <div className="flex items-center gap-2">
+        <p role="alert" className="flex-1 text-lg leading-snug font-semibold">
+          {text}
+        </p>
+        <CloseButton label="Borrar lo dibujado" onPress={onClose} />
+      </div>
+      <form
+        className="mt-2 flex flex-wrap gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (name.trim()) onName(name.trim());
+        }}
+      >
+        {THINGS.map((thing) => (
+          <Button
+            key={thing}
+            type="button"
+            variant="outline"
+            disabled={disabled}
+            className="min-h-14 px-4 text-lg"
+            onClick={() => onName(thing)}
+          >
+            {thing}
+          </Button>
+        ))}
+        <span className="flex min-w-64 flex-1 gap-2">
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">Otro nombre</span>
+            <input
+              value={name}
+              maxLength={120}
+              autoComplete="off"
+              placeholder="Otro: escriba el nombre"
+              onChange={(event) => setName(event.target.value)}
+              className="border-input placeholder:text-ink-soft focus-visible:outline-ring bg-sheet h-14 w-full rounded-lg border px-3 text-lg focus-visible:outline-3 focus-visible:outline-offset-1"
+            />
+          </label>
+          <Button type="submit" size="lg" disabled={disabled || name.trim() === ""}>
+            Poner
+          </Button>
+        </span>
+      </form>
+    </Strip>
+  );
+}
+
+/** Corrigió lo mismo varias veces: se le pregunta una vez si conviene recordarlo. */
+export function LessonStrip({
+  text,
+  problem,
+  onRemember,
+  onDrop,
+}: {
+  text: string;
+  problem: string | null;
+  onRemember: () => void;
+  onDrop: () => void;
+}) {
+  return (
+    <Strip tone="plain">
+      <div
+        role="group"
+        aria-label="Algo para recordar"
+        className="flex flex-wrap items-center gap-3"
+      >
+        <p className="min-w-56 flex-1 text-lg leading-snug">
+          <span className="font-semibold">¿Lo recuerdo para la próxima?</span> {text}
+          {problem ? <span className="text-redline block">{problem}</span> : null}
+        </p>
+        <div className="flex gap-2">
+          <Button type="button" className="min-h-14 px-6 text-lg" onClick={onRemember}>
+            Recordar
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-14 px-6 text-lg"
+            onClick={onDrop}
+          >
+            No
           </Button>
         </div>
       </div>

@@ -9,7 +9,7 @@ import { proposeCommand } from "../../../../../lib/plans/commands";
 const Body = z.strictObject({
   command: Command,
   view: View,
-  said: z.string().trim().min(1).max(500),
+  said: z.string().trim().min(1).max(2200),
   seen: z.string().max(100),
   selected: z.array(Id).max(50).default([]),
   /** Anotación de la frase, si esto contesta una pregunta que salió de ella. */

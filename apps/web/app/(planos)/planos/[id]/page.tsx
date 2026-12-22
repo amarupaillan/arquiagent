@@ -11,6 +11,7 @@ import { requireMember } from "../../../../lib/auth/session";
 import { isUnreadable } from "../../../../lib/plans/doc";
 import { PlanError } from "../../../../lib/plans/errors";
 import { jobView } from "../../../../lib/plans/jobs";
+import { lessonFor } from "../../../../lib/plans/learning";
 import { markerOf } from "../../../../lib/plans/marker";
 import { listLearned, loadPlan } from "../../../../lib/plans/store";
 import { viewOf } from "../../../../lib/plans/state";
@@ -39,11 +40,13 @@ export default async function PlanPage({ params }: Props) {
   if (!plan) notFound();
   if (plan instanceof PlanError) return <UnreadablePlan message={plan.message} />;
 
+  const notes = learned.map((note) => note.text);
   const lastProposal = plan.proposals.at(-1);
   return (
     <Workspace
       canDraw={CAN_DRAW.includes(member.role)}
-      learned={learned.map((note) => note.text)}
+      learned={notes}
+      lesson={await lessonFor(member.orgId, notes)}
       remember={remember}
       plan={{
         id: plan.id,
