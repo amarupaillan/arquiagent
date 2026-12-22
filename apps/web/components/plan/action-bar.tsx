@@ -20,16 +20,16 @@ interface ActionBarProps {
 
 /**
  * Las cosas que más se usan, siempre abajo y siempre en el mismo lugar. "No era eso" aparece y se va,
- * pero no corre a las demás.
+ * pero no corre a las demás. Lo que no cabe en una línea baja a otra: nunca queda un botón sobre otro.
  */
 export function ActionBar(props: ActionBarProps) {
   return (
     <div
       role="toolbar"
       aria-label="Acciones"
-      className="bg-sheet border-line relative z-20 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4"
+      className="bg-sheet border-line relative z-20 flex shrink-0 flex-wrap items-center justify-center gap-2 border-t px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-4"
     >
-      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+      <div className="flex min-w-max flex-1 items-center gap-1 sm:gap-2">
         <BarButton
           label="Deshacer"
           disabled={props.disabled || !props.canUndo}
@@ -44,7 +44,7 @@ export function ActionBar(props: ActionBarProps) {
         ) : null}
         <div className="ml-auto">{props.pencil}</div>
       </div>
-      <div className="flex min-w-0 justify-center">
+      <div className="flex min-w-max justify-center">
         {props.talk ?? (
           <button
             type="button"
@@ -56,7 +56,7 @@ export function ActionBar(props: ActionBarProps) {
           </button>
         )}
       </div>
-      <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-2">
+      <div className="flex min-w-max flex-1 items-center justify-end gap-1 sm:gap-2">
         {props.talk ? (
           <BarButton label="Escribir" onPress={props.onWrite}>
             <KeyboardIcon />
