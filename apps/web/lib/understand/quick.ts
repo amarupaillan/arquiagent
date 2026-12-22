@@ -142,9 +142,12 @@ function order(
   return askUnit(readingsMm(quantity, wanted.typical).filter(fits).map(wanted.at), context);
 }
 
-/** "Pon el mesón de 90" puede ser uno nuevo: con esos verbos decide la IA. */
+/**
+ * "Pon el mesón de 90" puede ser uno nuevo, y "baja la repisa 10" suele ser su altura y no hacia abajo
+ * en la pantalla: con esos verbos decide la IA.
+ */
 const ON_NAMED =
-  /^(?:corr[ea]|muev[ea]|desplac?[ea]|desplaza|tir[ae]|dej[ea]|gir[ea]|rot[ea]|borr[ea]|elimin[ea]|bot[ea]|sub[ea]|baj[ea])$/;
+  /^(?:corr[ea]|muev[ea]|desplac?[ea]|desplaza|tir[ae]|dej[ea]|gir[ea]|rot[ea]|borr[ea]|elimin[ea]|bot[ea])$/;
 
 /**
  * "Corre el refrigerador 20 a la izquierda" es "córrelo 20 a la izquierda" sobre esa pieza, siempre
