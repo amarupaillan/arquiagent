@@ -1,7 +1,10 @@
+import type { PlanDoc } from "@arquiagent/plan-contract";
+
 import { materialOf, rankMaterials } from "../materials.ts";
 import { type Finish, type SceneDoc, type SceneOp, targetParts } from "../scene.ts";
 import type { EntityType, FaceName } from "../types.ts";
 import { heightIn } from "./height.ts";
+import { piecesNamed, THING } from "./named.ts";
 
 /** What the person was touching when they spoke. */
 export interface Picked {
@@ -14,6 +17,8 @@ export interface Picked {
 
 export interface FinishTalk {
   readonly scene: SceneDoc;
+  /** To find a piece by its name. Without it, a phrase is always about what was touched. */
+  readonly plan?: PlanDoc;
   readonly picked?: Picked;
   /** The space the person is in or looking at: for "el piso" with nothing touched. */
   readonly space?: string;
@@ -71,12 +76,12 @@ const FROM = [
   new RegExp(`\\b(?:desde|de)\\s+(?:los\\s+|las\\s+)?${HEIGHT}.*?\\s(?:a|hasta)\\s+(.*)$`),
   new RegExp(`\\b(?:desde|sobre|arriba\\s+de)\\s+(?:los\\s+|las\\s+)?${HEIGHT}()`),
 ];
-/** Things of the plan with a body of their own. "Un mesón de acero" is a new piece, not a finish. */
-const THING =
-  /\b(meson(?:es)?|campanas?|muros?|tabiques?|pared|puertas?|ventanas?|cenefas?|pilar(?:es)?|columnas?|ductos?|vigas?|refrigerador(?:es)?|congelador(?:es)?|freezer|hornos?|lavaplatos|lavafondos|lavamanos|lavavajillas|freidoras?|planchas?|anafes?|mesas?|repisas?|estantes?|muebles?|equipos?|vitrinas?|maquinas?|fogon(?:es)?)\b/;
 const NEW_THING = new RegExp(
   `\\b(?:un|una|unos|unas|otro|otra|pon(?:ga|gale|le|er)?|coloque|coloca|instale|instala)\\s+(?:nuevo\\s+|nueva\\s+)?${THING.source}`,
 );
+/** "Cambia la campana por una de acero", and not "cambia la cerámica por pintura". */
+const SWAP =
+  /\b(?:cambi\w*|reempla[cz]\w*|sustitu\w*)\s+(?:(.*?)\s+)?por\s+((?:un|una|uno|otr[oa])\b)?(.*)$/;
 /** Furniture and openings, that have to be touched to take a finish. */
 const PIECES = ["equipment", "element", "opening", "soffit"];
 
@@ -90,23 +95,26 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
     .normalize("NFD")
     .replace(/\p{Mn}/gu, "")
     .toLowerCase();
-  if (PLAN_ORDER.test(plain) || NEW_THING.test(plain)) return undefined;
+  if (PLAN_ORDER.test(plain) || NEW_THING.test(plain) || swapsPiece(plain)) return undefined;
   const named = FINISH.test(plain);
   const known = (rankMaterials(withoutPlace(plain))[0]?.score ?? 0) >= 3;
   if (UP_DOWN.test(plain) && !named && (!known || THING.test(plain))) return undefined;
   const several = eachSurface(plain, talk);
   if (several !== undefined) return several;
-  const target = targetOf(plain, talk);
+  const { target, doubt } = whichPlace(plain, talk);
 
   const instead = known ? otherFinish(plain) : undefined;
   if (instead === undefined && (CLEAR.test(plain) || SAID_WITHOUT.test(plain))) {
     // "Quite la puerta" takes the door away: only a finish is taken off here.
-    if (!named || target === undefined) return undefined;
-    const set = nearest(talk.scene, target);
-    if (set === undefined) return undefined;
+    if (!named) return undefined;
+    if (target === undefined) return doubt && ask(doubt);
+    const sets = [target.key, ...target.more].flatMap((key) => nearest(talk.scene, key) ?? []);
+    if (sets.length === 0) return undefined;
+    const ops = [...new Set(sets)].map((set): SceneOp => ({ op: "finish.clear", target: set }));
+    if (doubt !== undefined) return ask(doubt, ops);
     return {
       kind: "ops",
-      ops: [{ op: "finish.clear", target: set }],
+      ops,
       said: `Le saqué la terminación a ${target.name}.`,
     };
   }
@@ -123,8 +131,8 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
   const whole = upTo !== undefined && /\b(cielo|techo|arriba|tope)\b/.test(upTo);
 
   // "Súbale la cerámica hasta 2,40": the one that is there, with another height.
-  if (named && top < 3 && target !== undefined && (height !== undefined || whole)) {
-    const set = nearest(talk.scene, target);
+  if (named && top < 3 && target && !doubt && (height !== undefined || whole)) {
+    const set = nearest(talk.scene, target.key);
     const old = set === undefined ? undefined : talk.scene.materials[set];
     if (set !== undefined && old !== undefined) {
       const finish: Finish = {
@@ -142,7 +150,9 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
   }
   // Under 3 no word of the name of any finish was said.
   if (top < 3) return undefined;
+  if (target === undefined && doubt !== undefined) return ask(doubt);
   if (
+    talk.plan === undefined &&
     !SURFACE.test(plain) &&
     THING.test(plain) &&
     !PIECES.includes(talk.picked?.entity_type ?? "")
@@ -167,7 +177,11 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
       ...(turn === undefined ? {} : { rotation: turn }),
       ...(height === undefined ? {} : { up_to_z: height }),
     };
-    const ops: SceneOp[] = [{ op: "finish.set", target: place.key, finish }];
+    const ops = [place.key, ...place.more].map((target): SceneOp => ({
+      op: "finish.set",
+      target,
+      finish,
+    }));
     // A choice for a whole space is also for the walls that had their own.
     if (place.every) {
       for (const own of place.within) ops.unshift({ op: "finish.clear", target: own });
@@ -176,7 +190,7 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
   };
 
   const tied = ranked.filter((m) => m.score === top);
-  const there = nearest(talk.scene, place);
+  const there = nearest(talk.scene, place.key);
   const already = there === undefined ? undefined : talk.scene.materials[there]?.material;
   const best = [
     // "Suba la cerámica a 2,40" is about the one that is there.
@@ -186,9 +200,10 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
     tied,
   ].find((some) => some.length > 0) as typeof tied;
   if (best.length > 1) {
+    if (doubt !== undefined && place.more.length > 0) return ask(doubt);
     return {
       kind: "question",
-      text: "¿Cuál de estas?",
+      text: doubt?.text ?? "¿Cuál de estas?",
       options: best.slice(0, 4).map(({ key }) => {
         const { ops, name } = make(key, height);
         return { label: name, ops };
@@ -207,6 +222,7 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
     };
   }
   const { ops, name } = make(key, height);
+  if (doubt !== undefined) return ask(doubt, ops);
   if (from !== undefined) {
     const label = height === undefined ? "Todo el alto" : `Desde el piso hasta ${metres(height)}`;
     return {
@@ -231,6 +247,67 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
   }
   const until = height === undefined ? "" : ` hasta ${metres(height)}`;
   return { kind: "ops", ops, said: `${name} en ${place.name}${until}.` };
+}
+
+/** "Cambia X por Y": a new piece when X is one, or when Y is "una de acero" and not a finish. */
+function swapsPiece(plain: string): boolean {
+  const [, old = "", one, rest = ""] = SWAP.exec(plain) ?? [];
+  if (FINISH.test(old) || SURFACE.test(old)) return false;
+  return /\bcocinas?\b/.test(old) || THING.test(old) || (one !== undefined && !FINISH.test(rest));
+}
+
+/** What to ask before touching anything, and the way to say yes. */
+interface Doubt {
+  readonly text: string;
+  readonly yes: string;
+}
+const ask = ({ text, yes }: Doubt, ops?: readonly SceneOp[]): SceneAnswer => ({
+  kind: "question",
+  text,
+  options: ops === undefined ? [] : [{ label: yes, ops }],
+});
+
+/** Where it goes: a surface that is named, a piece that is named, or else what was touched. */
+function whichPlace(plain: string, talk: FinishTalk): { target?: Target; doubt?: Doubt } {
+  const touched = targetOf(plain, talk);
+  const here = touched === undefined ? {} : { target: touched };
+  if (talk.plan === undefined || SURFACE.test(withoutLimits(plain))) return here;
+  const named = piecesNamed(plain, talk.plan);
+  if (named === undefined) return here;
+  if (named.several) {
+    return {
+      doubt: { text: "Vamos de a una: dígame primero una pieza y después la otra.", yes: "" },
+    };
+  }
+  const { found, plural } = named;
+  if (!plural && found.some((piece) => piece.id === talk.picked?.entity_id)) return here;
+  const [first, ...others] = found;
+  if (first === undefined) {
+    return PIECES.includes(talk.picked?.entity_type ?? "")
+      ? {
+          ...here,
+          doubt: {
+            text: "No encuentro esa pieza en el plano. ¿Es la que tocó?",
+            yes: "Sí, esa",
+          },
+        }
+      : { doubt: { text: "Toque esa pieza y dígalo de nuevo.", yes: "" } };
+  }
+  const target: Target = {
+    key: first.id,
+    more: others.map((piece) => piece.id),
+    name: others.length === 0 ? first.name : `las ${found.length} piezas`,
+    every: false,
+    within: [],
+  };
+  if (plural || others.length === 0) return { target };
+  return {
+    target,
+    doubt: {
+      text: `Hay ${found.length} así. Toque la pieza que quiere y dígalo de nuevo.`,
+      yes: `En las ${found.length}`,
+    },
+  };
 }
 
 /** What goes there once the old one is off, or `undefined` when nothing else was asked for. */
@@ -303,7 +380,7 @@ function saysAll(phrase: string, name: string): boolean {
  * "no quiero pintura, ponga cerámica" wants tiles. `undefined` when it only says what is not wanted.
  */
 function whatIsWanted(plain: string): string | undefined {
-  const swapped = /\b(?:cambi\w*|reemplac\w*)\b.*?\bpor\b(.*)$/.exec(plain)?.[1];
+  const swapped = /\b(?:cambi\w*|reempla[cz]\w*)\b.*?\bpor\b(.*)$/.exec(plain)?.[1];
   if (swapped !== undefined) return swapped;
   const text = plain.replace(/\ben (?:vez|lugar) de\b[^,]*,?/g, " ");
   if (!NO.test(text)) return text;
@@ -332,6 +409,8 @@ export function targetAt({ entity_id, entity_type, face, spaces }: Picked): stri
 
 interface Target {
   readonly key: string;
+  /** Other pieces that take the same finish: "los mesones". */
+  readonly more: readonly string[];
   readonly name: string;
   readonly every: boolean;
   /** Finishes already given to single walls of that space. */
@@ -349,6 +428,7 @@ function targetOf(
       ? undefined
       : {
           key: `${inside}:${slot}`,
+          more: [],
           name,
           every: slot === "walls",
           within:
@@ -372,12 +452,12 @@ function targetOf(
     soffit: "la cenefa",
   };
   const name = names[picked.entity_type] ?? "esta pieza";
-  return { key: targetAt(picked), name, every: false, within: [] };
+  return { key: targetAt(picked), more: [], name, every: false, within: [] };
 }
 
 /** The finish that is being seen there: the one of the wall, or else the one of its space. */
-function nearest(scene: SceneDoc, target: Target): string | undefined {
-  return [target.key, targetParts(target.key).piece].find((k) => Object.hasOwn(scene.materials, k));
+function nearest(scene: SceneDoc, key: string): string | undefined {
+  return [key, targetParts(key).piece].find((k) => Object.hasOwn(scene.materials, k));
 }
 
 /** "en el piso" says where, not what: a finish must not win for being a floor. */

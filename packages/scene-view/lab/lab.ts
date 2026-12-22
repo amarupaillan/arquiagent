@@ -162,6 +162,7 @@ function ask(phrase: string): void {
   const space = who?.spaces[0] ?? spacesOf(plan, phase)[0]?.id;
   const answer = finishTalk(phrase, {
     scene,
+    plan: now.plan,
     ...(who ? { picked: who } : {}),
     ...(space ? { space } : {}),
     facesOf: (id) => [...faces].filter(([, seen]) => seen.includes(id)).map(([key]) => key),
