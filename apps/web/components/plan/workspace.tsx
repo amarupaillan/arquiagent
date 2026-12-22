@@ -20,6 +20,7 @@ import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
+import { FLOOR_ID } from "../../lib/understand/floor";
 import { asksWall } from "../../lib/understand/new-wall";
 import {
   aboutLight,
@@ -47,7 +48,8 @@ import { describePiece } from "./pieces";
 import { type CanvasPlan, type Placing, PlanCanvas } from "./plan-canvas";
 import { squareMetres } from "./format";
 import { ask, messageForm } from "./request";
-import { quotesOf } from "./quote";
+import type { Point } from "./geometry";
+import { quotesOf, SPOT } from "./quote";
 import { reviewPlan } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
@@ -147,6 +149,8 @@ export function Workspace(props: WorkspaceProps) {
   const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [exported, setExported] = useState<string | null>(null);
   const [picked, setPicked] = useState<readonly string[]>([]);
+  /** Un lugar vacío que tocó en el plano, en mm: el "acá" de lo que diga. */
+  const [touched, setTouched] = useState<{ id: string; at: Point } | null>(null);
   const [doubt, setDoubt] = useState<Doubt | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [strokes, setStrokes] = useState(0);
@@ -274,12 +278,14 @@ export function Workspace(props: WorkspaceProps) {
   const pointed = finding === null ? null : (findings[finding] ?? null);
   // Lo que ya no está en el plano se suelta solo.
   const held = picked.filter((id) => describePiece(shown.doc, id) !== null);
+  const spot = space === "plano" && looking === null ? touched : null;
   const chosen = held.length === 1 ? (held[0] as string) : null;
 
   // ---------- Lo que se hace ----------
 
   const letGo = useCallback((): void => {
     setPicked([]);
+    setTouched(null);
     setTool(null);
     setDim(null);
     setAiming(null);
@@ -341,7 +347,7 @@ export function Workspace(props: WorkspaceProps) {
     },
   });
 
-  const pick = (id: string | null): void => {
+  const pick = (id: string | null, at?: Point): void => {
     if (aiming && id !== null && id !== aiming.id) {
       if (aiming.at === "center") {
         run({ verb: "align", id: aiming.id, with_id: id, axis: "center" });
@@ -353,6 +359,9 @@ export function Workspace(props: WorkspaceProps) {
     if (aiming) return;
     if (id !== chosen) setTool(null);
     setPicked(id === null ? [] : [id]);
+    // Un recinto es el piso: ahí también hay un "acá". Una pieza ya dice de qué se habla.
+    const floor = id === null || describePiece(shown.doc, id)?.kind === "space";
+    setTouched(at && floor ? { id: id ?? FLOOR_ID, at } : null);
     setDim(null);
     setFinding(null);
   };
@@ -407,6 +416,7 @@ export function Workspace(props: WorkspaceProps) {
   const order = async (said: string): Promise<boolean> => {
     const ids = about();
     const from = lookFrom();
+    const here = spot;
     const asked = doubt?.heard && !doubt.cannot ? `${doubt.heard}. ${doubt.text}` : undefined;
     quiet();
     setLooking(null);
@@ -424,6 +434,9 @@ export function Workspace(props: WorkspaceProps) {
         selected: ids,
         view: from,
         seen,
+        ...(here
+          ? { hit: { entity_id: here.id, point: { x: here.at.x, y: here.at.y, z: 0 } } }
+          : {}),
         ...(asked ? { asked: asked.slice(0, 300) } : {}),
       }),
     });
@@ -440,6 +453,7 @@ export function Workspace(props: WorkspaceProps) {
     const correction = answer.correction_id ?? undefined;
     switch (answer.kind) {
       case "proposed":
+        setTouched(null);
         // El borrador se queda hasta que llega el plano con la propuesta.
         setDraft((now) => (now && !reply.repeated ? { ...now, sent: true } : null));
         refresh();
@@ -1005,6 +1019,7 @@ export function Workspace(props: WorkspaceProps) {
                 zoom={zoom}
                 // Con el lápiz puesto para dibujar, sobre la pieza también se dibuja.
                 mover={plain || !canDraw || drawing ? null : mover}
+                spot={plain ? null : (spot?.at ?? null)}
                 onPick={pick}
                 onDim={(edit, at) => {
                   if (aiming) return;
@@ -1059,8 +1074,9 @@ export function Workspace(props: WorkspaceProps) {
               focus={writing}
               unsent={unsent}
               learned={learned}
-              about={quotesOf(shown.doc, held)}
+              about={[...quotesOf(shown.doc, held), ...(spot ? [SPOT] : [])]}
               onForget={(id) => {
+                if (id === SPOT.id) return setTouched(null);
                 letGo();
                 setPicked(held.filter((other) => other !== id));
               }}

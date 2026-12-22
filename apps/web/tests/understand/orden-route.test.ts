@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
   wait: null as Promise<void> | null,
   lessons: [] as string[],
   proposed: [] as object[],
+  output: null as object | null,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("../../lib/plans/api", async () => {
@@ -57,7 +58,7 @@ vi.mock("@arquiagent/ai-adapter", async (original) => {
           fake.calls += 1;
           await fake.wait;
           return {
-            output: {
+            output: fake.output ?? {
               commands: [{ verb: "move_by", id: "e2", direction: "right", mm: 500 }],
               question: null,
               beyond: null,
@@ -77,7 +78,7 @@ vi.mock("@arquiagent/ai-adapter", async (original) => {
 const { POST } = await import("../../app/api/planos/[id]/orden/route.ts");
 
 const PLAN = "33333333-3333-4333-8333-333333333333";
-const order = async (said: string, id = PLAN) => {
+const order = async (said: string, id = PLAN, more: object = {}) => {
   const response = await POST(
     new Request("http://localhost/x", {
       method: "POST",
@@ -85,6 +86,7 @@ const order = async (said: string, id = PLAN) => {
         said,
         selected: ["e2"],
         seen: viewOf(null, null),
+        ...more,
       }),
     }),
     { params: Promise.resolve({ id }) },
@@ -95,7 +97,7 @@ const order = async (said: string, id = PLAN) => {
 const SHARED = ["arquiagent.costs", "arquiagent.corrections", "arquiagent.orders"];
 beforeEach(() => {
   for (const key of SHARED) delete (globalThis as Record<symbol, unknown>)[Symbol.for(key)];
-  Object.assign(fake, { calls: 0, wait: null, lessons: [], proposed: [] });
+  Object.assign(fake, { calls: 0, wait: null, lessons: [], proposed: [], output: null });
   vi.stubEnv("ARQUIAGENT_DATA_DIR", "");
   vi.stubEnv("ARQUIAGENT_DEMO_AI", "");
   vi.stubEnv("AI_DAILY_LIMIT_USD", "");
@@ -120,6 +122,44 @@ describe("POST /api/planos/[id]/orden", () => {
         source: "phrase",
         correctionId: body.correction_id,
       }),
+    ]);
+    expect(fake.calls).toBe(1);
+  });
+
+  const placed = () =>
+    (fake.proposed as Array<{ commands: Array<{ ops: object[] }> }>).map(
+      ({ commands }) => commands[0]?.ops[0],
+    );
+  const point = { x: 2000, y: 2000, z: 0 };
+
+  it("«acá» es el punto que tocó: en el plano, en un recinto o en la maqueta", async () => {
+    const camera = { position: point, target: { x: 1, y: 1, z: 1 }, fov_deg: 50 };
+    for (const more of [
+      { selected: [], hit: { entity_id: "suelo", point } },
+      { selected: [], view: { kind: "scene", camera, hit: { entity_id: "piso", point } } },
+    ]) {
+      expect((await order("pon un mesón de 1,20 acá", PLAN, more)).body).toMatchObject({
+        kind: "proposed",
+      });
+    }
+    const piece = { op: "equipment.place", label: "Mesón", position: { x: 2000, y: 2000 } };
+    expect(placed()).toMatchObject([piece, piece]);
+    expect(fake.calls).toBe(0);
+  });
+
+  it("lo que las reglas no conocen lo nombra la IA y lo pone el programa", async () => {
+    fake.output = {
+      commands: [],
+      add: [{ what: "mesa pizzera", kind: "counter", width: 1000, place: { kind: "here" } }],
+      question: null,
+      beyond: null,
+      confidence: 0.9,
+    };
+    const more = { selected: [], hit: { entity_id: "suelo", point } };
+    const { body } = await order("falta una mesa pizzera de un metro por acá", PLAN, more);
+    expect(body).toMatchObject({ kind: "proposed" });
+    expect(placed()).toMatchObject([
+      { label: "Mesa pizzera", footprint: { w: 1000 }, position: { x: 2000, y: 2000 } },
     ]);
     expect(fake.calls).toBe(1);
   });

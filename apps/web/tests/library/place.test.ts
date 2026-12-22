@@ -54,7 +54,7 @@ describe("poner un producto en el plano", () => {
     expect(piece.position.x).toBe(2000);
     expect(piece.position.y).toBeCloseTo(50 + 783 / 2, 0);
     expect(facts["e-1.footprint"]).toMatchObject({ source: "catalog", sure: "read" });
-    expect(said).toBe("Agregué: horno combi Unox XEVC-0711.");
+    expect(said).toBe("Agregué: horno combi Unox XEVC-0711 (0,75 × 0,78 m).");
   });
 
   it("lejos de los muros, en el techo o girado a mano queda donde se soltó", () => {

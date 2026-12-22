@@ -1,6 +1,7 @@
 import type { Command, CommandOption, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import type { Op } from "@arquiagent/ops-schema";
 
+import { onFloor } from "./floor.ts";
 import { draftOf } from "./draft.ts";
 import {
   type EscalateReason,
@@ -29,6 +30,8 @@ export interface UnderstandInput {
 export interface UnderstandDeps {
   resolve: Resolver;
   apply: Applier;
+  /** Pone piezas nuevas en el plano, con lo que hay en la librería. */
+  add?: InterpretDeps["add"];
   /** null: no hay IA configurada; lo que no se entiende solo pasa al lector grande. */
   ai: Pick<InterpretDeps, "ai" | "model"> | null;
   /** Unidad que él enseñó para los números sin unidad. Solo se pide si la frase trae uno. */
@@ -92,7 +95,7 @@ export async function understand(
   }
   const draft = wall
     ? null
-    : draftOf({ ...input, hitId: input.hit?.entity_id, lessons: [], taught });
+    : draftOf({ ...input, hitId: touchedPiece(input), lessons: [], taught });
   if (draft?.kind === "clear") {
     return { ...carryOut(draft.commands, "quick", input, deps), spent: null };
   }
@@ -113,7 +116,7 @@ export async function understand(
       similar,
       lessons,
     },
-    { ...deps.ai, knowledge },
+    { ...deps.ai, knowledge, add: deps.add },
   );
   switch (read.kind) {
     case "escalate":
@@ -122,12 +125,18 @@ export async function understand(
       const options = possible(read.options, input, deps.resolve);
       return { level: "interpret", ...read, options, commands: [], spent };
     }
+    case "cannot":
+      return { level: "interpret", ...read, commands: [], spent };
     case "command":
       return { ...carryOut([read.command], "interpret", input, deps), spent };
     case "commands":
       return { ...carryOut(read.commands, "interpret", input, deps), spent };
   }
 }
+
+/** El piso no es una pieza: tocarlo dice dónde, no cuál. */
+const touchedPiece = ({ hit, doc }: UnderstandInput): string | undefined =>
+  hit && !onFloor(doc, hit) ? hit.entity_id : undefined;
 
 /** Una pieza elegida ya es "esto". Lo demás que tocó (el piso, un muro) es "acá". */
 const marked = (hit: Hit | undefined, selected: readonly Selected[]): Hit | undefined =>

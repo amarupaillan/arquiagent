@@ -161,6 +161,7 @@ async function modelOnly(
     { ai, model, knowledge: (await deps.background()).knowledge },
   );
   if (answer.kind === "question") return { level: "interpret", commands: [], ...answer, spent };
+  if (answer.kind === "cannot") return { level: "interpret", commands: [], ...answer, spent };
   if (answer.kind === "escalate") return { level: "escalate", ...answer, spent };
   const commands = answer.kind === "command" ? [answer.command] : answer.commands;
   return { ...carryOut(commands, "interpret", input, deps), spent };

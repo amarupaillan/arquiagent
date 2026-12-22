@@ -5,6 +5,7 @@ import {
   type Hit,
 } from "@arquiagent/plan-contract";
 import { Id, Rotation } from "@arquiagent/ops-schema";
+import { EQUIPMENT_KINDS } from "@arquiagent/plan-core";
 import { z } from "zod";
 
 /**
@@ -96,8 +97,31 @@ const ModelCommand = z.discriminatedUnion("verb", [
 ]);
 export type ModelCommand = z.infer<typeof ModelCommand>;
 
+/** Una pieza que todavía no está. Qué mide y dónde cabe lo calcula el código. */
+const ModelAdd = z.strictObject({
+  what: z.string().trim().min(1).max(80),
+  kind: z.enum(EQUIPMENT_KINDS),
+  width: mm.optional(),
+  depth: mm.optional(),
+  height: mm.optional(),
+  place: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("wall"), wall_id: Id }),
+    z.strictObject({
+      kind: z.literal("beside"),
+      id: Id,
+      side: z.enum(["left", "right"]).optional(),
+    }),
+    z.strictObject({ kind: z.literal("over"), id: Id }),
+    z.strictObject({ kind: z.literal("here") }),
+    z.strictObject({ kind: z.literal("middle") }),
+    z.strictObject({ kind: z.literal("unsaid") }),
+  ]),
+});
+export type ModelAdd = z.infer<typeof ModelAdd>;
+
 export const ModelReply = z.strictObject({
   commands: z.array(ModelCommand).max(5),
+  add: z.array(ModelAdd).max(4).optional(),
   question: z
     .strictObject({
       text: z.string().min(1).max(300),

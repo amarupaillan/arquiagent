@@ -19,6 +19,9 @@ export const quotesOf = (doc: Doc, ids: readonly string[]): Quoted[] =>
       : { id, name: "Algo que ya no está", size: "" };
   });
 
+/** El punto vacío que tocó: lo que se diga con "acá" va ahí. */
+export const SPOT: Quoted = { id: "aca", name: "Acá", size: "el punto que tocó" };
+
 /** De qué habla lo que va a decir. La equis la suelta. */
 export function QuoteBar({
   quotes,

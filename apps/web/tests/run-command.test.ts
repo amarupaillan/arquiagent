@@ -111,6 +111,11 @@ describe("calcular una orden", () => {
       return ran.kind === "ops" ? ran.said : null;
     };
     expect(said({ op: "equipment.place", label: "Horno" })).toBe("Agregué: horno.");
+    const box = { op: "equipment.place", footprint: { w: 1500, d: 700 } };
+    expect(said({ ...box, label: "Mesón" })).toBe("Agregué: mesón (1,50 × 0,70 m).");
+    expect(said({ ...box, label: "Tandoor" })).toBe(
+      "Agregué: tandoor (1,50 × 0,70 m, dibujado como una caja).",
+    );
     expect(said({ op: "wall.add" })).toBe("Agregué el muro.");
     expect(said({ op: "opening.add" })).toBe("Agregué el vano.");
     expect(said({ op: "wall.delete" })).toBe("Hice el cambio.");

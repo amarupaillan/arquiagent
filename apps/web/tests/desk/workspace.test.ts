@@ -65,6 +65,25 @@ afterEach(async () => {
 });
 
 describe("la mesa de verdad, sin navegador", () => {
+  it("tocar el piso deja un «acá» que va con lo que diga, y tocar una pieza lo saca", async () => {
+    const calls = server({ ...quiet, orden: () => ({ kind: "cannot", message: "No cabe." }) });
+    await open();
+    await does(() => seen.canvas!.onPick(null, { x: 1500, y: 2000 }));
+    expect(seen.chat!.about).toEqual([{ id: "aca", name: "Acá", size: "el punto que tocó" }]);
+    expect(seen.canvas!.spot).toEqual({ x: 1500, y: 2000 });
+    await does(() => seen.chat!.onSend("pon un mesón acá", null));
+    expect(calls.at(-1)?.body).toMatchObject({
+      selected: [],
+      hit: { entity_id: "suelo", point: { x: 1500, y: 2000, z: 0 } },
+    });
+
+    await does(() => seen.canvas!.onPick("e2", { x: 1, y: 1 }));
+    expect(seen.canvas!.spot).toBeNull();
+    await does(() => seen.canvas!.onPick(null, { x: 1500, y: 2000 }));
+    await does(() => seen.chat!.onForget("aca"));
+    expect(seen.chat!.about).toEqual([]);
+  });
+
   it("una flecha se ve al tiro y va al servidor con lo que había en pantalla", async () => {
     const calls = server({
       ...quiet,

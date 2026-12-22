@@ -53,7 +53,10 @@ interface PlanCanvasProps {
   /** No se puede cambiar: se mira y se agranda, nada más. */
   readOnly: boolean;
   zoom: Zoom;
-  onPick: (id: string | null) => void;
+  /** `at`: el punto que tocó, en mm. Sin él, la eligió con el teclado. */
+  onPick: (id: string | null, at?: Point) => void;
+  /** El "acá" que dejó marcado, en mm. */
+  spot?: Point | null;
   onDim: (edit: DimEdit | null, at: Box) => void;
   /** Para tomar lo elegido con la mano. null: solo se mira, o se está dibujando. */
   mover: Mover | null;
@@ -115,7 +118,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
     const before = last.current && { at: last.current.at, selected: props.selected };
     const next = selectAt(pieces, at, matrix.scale, before);
     last.current = { at, selected: next };
-    props.onPick(next);
+    props.onPick(next, at);
   };
 
   return (
@@ -170,8 +173,9 @@ export function PlanCanvas(props: PlanCanvasProps) {
             tone={props.tone}
             traces={props.traces}
             disabled={props.readOnly}
-            onPick={props.onPick}
+            onPick={(id) => props.onPick(id)}
           />
+          {props.spot ? <SpotMark at={toScreen(props.spot)} /> : null}
           {props.overlay?.({
             viewBox: viewBoxOf(frame.view),
             className: "absolute inset-0 h-full w-full p-3",
@@ -195,6 +199,21 @@ export function PlanCanvas(props: PlanCanvasProps) {
       ) : null}
       {zoom.size.width > 0 ? props.floating?.({ frame: zoom.size, boxOf: screenBox }) : null}
     </div>
+  );
+}
+
+/** Dónde queda "acá". No se toca: lo de abajo sigue a mano. */
+function SpotMark({ at }: { at: Point }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="-14 -14 28 28"
+      className="text-pencil pointer-events-none absolute size-7"
+      style={{ left: at.x - 14, top: at.y - 14 }}
+    >
+      <circle r="8" className="fill-pencil-soft" stroke="currentColor" strokeWidth="2" />
+      <path d="M-13 0H13M0 -13V13" stroke="currentColor" strokeWidth="2" />
+    </svg>
   );
 }
 

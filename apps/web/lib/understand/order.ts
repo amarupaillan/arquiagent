@@ -7,6 +7,7 @@ import { z } from "zod";
 import { toExample } from "../corrections/similar.ts";
 import type { CorrectionStore } from "../corrections/store.ts";
 import type { InterpretDeps } from "./interpret.ts";
+import { onFloor } from "./floor.ts";
 import { loadSkills, pickSkills } from "./knowledge.ts";
 import { piecesOf } from "./pieces.ts";
 import { type Answer, understand, type Understood } from "./route.ts";
@@ -40,6 +41,7 @@ export interface OrderContext {
 export interface OrderDeps {
   resolve: Resolver;
   apply: Applier;
+  add?: InterpretDeps["add"];
   ai: Pick<InterpretDeps, "ai" | "model"> | null;
   corrections: CorrectionStore;
   lessons: () => Promise<string[]>;
@@ -63,7 +65,9 @@ export async function takeOrder(
 ): Promise<OrderResult> {
   const pieces = new Map(piecesOf(context.doc).map((piece) => [piece.id, piece]));
   const selected: Selected[] = [];
-  for (const id of new Set([...body.selected, ...(body.hit ? [body.hit.entity_id] : [])])) {
+  // Un punto del piso dice dónde, no de qué habla.
+  const touched = body.hit && !onFloor(context.doc, body.hit) ? body.hit : null;
+  for (const id of new Set([...body.selected, ...(touched ? [touched.entity_id] : [])])) {
     const piece = pieces.get(id);
     if (!piece) return { ok: false, code: "UNKNOWN_PIECE" };
     selected.push({ id, type: piece.type, label: piece.name });
@@ -89,6 +93,7 @@ export async function takeOrder(
       resolve: deps.resolve,
       apply: deps.apply,
       ai: deps.ai,
+      add: deps.add,
       taught: async () => taughtUnit(await lessonsOnce()),
       background: async () => {
         const [found, lessons, knowledge] = await Promise.all([

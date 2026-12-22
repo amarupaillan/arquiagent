@@ -9,7 +9,7 @@ import { wallOn } from "./which.ts";
 import type { Selected } from "./types.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMMAND_PROMPT_VERSION = "orden-6";
+export const COMMAND_PROMPT_VERSION = "orden-7";
 
 /** Texto fijo: va siempre primero e igual, para que se pueda reutilizar de una llamada a otra. */
 export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chileno, que corrige un plano de cocina industrial, en una orden exacta. Otro programa calcula las coordenadas y mueve la pieza: tú solo eliges el verbo, la pieza y la referencia.
@@ -27,6 +27,11 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 - replace: cambiar un equipo por otro. label es el nombre del equipo nuevo.
 - set_ceiling: altura del cielo de un recinto (space_id), o de todo el plano sin space_id. to solo si es inclinado.
 - add_wall: agregar un muro nuevo dentro de un recinto; llega solo de muro a muro. at dice por dónde: beside, paralelo a otro muro (wall_id) a una distancia (gap); middle, por la mitad ("que divida la cocina en dos"); here si dice "acá" y marcó un lugar. run es el sentido como se ve: across de lado a lado u horizontal, away hacia el fondo o vertical; con beside no hace falta. length solo si dijo un largo; thickness solo si dijo un espesor.
+
+# Agregar
+Un equipo o mueble que todavía no está va en add, con commands vacío y question null: "falta un lavafondos", "ponme dos mesones al lado de la cocina" son dos en add. what es como lo llama él, en singular y sin medidas. kind es la forma más parecida; unknown si ninguna se parece. width, depth y height solo si dijo esa medida: "de 1,50 por 70" es width y depth; "de 40" a secas es width.
+place: wall, contra un muro que nombró; beside, al lado de un equipo, con side solo si dijo cuál lado; over, encima de un equipo; here si dice "acá" y marcó un lugar; middle, al medio del recinto; unsaid si no dijo dónde. No elijas tú el lugar ni preguntes: con unsaid, el programa le ofrece lugares.
+"Pon la campana al lado de la cocina", si la campana ya está, es moverla. Un muro nuevo es add_wall.
 
 # Reglas
 - Una frase puede traer varias órdenes: devuélvelas en commands, en el orden en que las dijo.
@@ -60,7 +65,7 @@ text es una pregunta corta, de usted, sin id ni palabras técnicas. options: sie
 No preguntes lo que ya dijo. Si pide dejar algo en la esquina con un ángulo, es snap_to con corner y angle: no preguntes cómo queda, el programa lo pregunta.
 
 # Cuando no calza
-Pon el motivo en beyond, con commands vacío y question null, si pide algo que estos verbos no hacen: agregar una pieza o una puerta, cambiar hacia dónde abre una puerta, rehacer una parte, o si solo pregunta o comenta algo.
+Pon el motivo en beyond, con commands vacío y question null, si pide algo que estos verbos no hacen: agregar una puerta, una ventana o un paso, cambiar hacia dónde abre una puerta, rehacer una parte, o si solo pregunta o comenta algo.
 
 confidence: de 0 a 1, qué tan seguro estás de que eso es lo que quiso decir.
 

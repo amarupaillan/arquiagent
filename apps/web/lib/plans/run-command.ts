@@ -1,6 +1,6 @@
 import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-contract";
 import type { Op } from "@arquiagent/ops-schema";
-import { apply, type Doc } from "@arquiagent/plan-core";
+import { apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
 
 /** `resolveCommand` de plan-core. Se inyecta para poder probar sin él. */
 export type Resolver = (doc: Doc, command: Command, view: View) => Resolved;
@@ -52,11 +52,14 @@ export function runCommands(
 function drawnText(command: Command): string | null {
   if (command.verb !== "raw") return null;
   // De dónde salió cada dato va junto con la pieza y no es un cambio aparte.
-  const [op, ...others] = command.ops.filter((item) => item.op !== "fact.set");
+  const changes = command.ops.filter((item) => item.op !== "fact.set");
+  const placed = changes.filter((item) => item.op === "equipment.place");
+  if (placed.length > 0 && placed.length === changes.length) {
+    return `Agregué: ${listed(placed.map((item) => placedText(item, command.ops)))}.`;
+  }
+  const [op, ...others] = changes;
   if (others.length > 0) return null;
   switch (op?.op) {
-    case "equipment.place":
-      return `Agregué: ${op.label.charAt(0).toLowerCase()}${op.label.slice(1)}.`;
     case "wall.add":
       return "Agregué el muro.";
     case "opening.add":
@@ -65,6 +68,28 @@ function drawnText(command: Command): string | null {
       return null;
   }
 }
+
+type Placed = Extract<Op, { op: "equipment.place" }>;
+
+/** "mesón (1,50 × 0,70 m, medidas supuestas)": lo que no se sabe de verdad se dice. */
+function placedText(place: Placed, ops: readonly Op[]): string {
+  const { id, label, footprint } = place;
+  const guessed = ops.some(
+    (item) =>
+      item.op === "fact.set" && item.key === `${id}.footprint` && item.fact?.sure === "assumed",
+  );
+  const boxed = !place.catalog_id && footprint && classifyEquipment(place) === "unknown";
+  const notes = [
+    footprint ? `${metres(footprint.w)} × ${metres(footprint.d)} m` : null,
+    guessed ? "medidas supuestas" : null,
+    boxed ? "dibujado como una caja" : null,
+  ].filter((note) => note !== null);
+  const name = label.charAt(0).toLowerCase() + label.slice(1);
+  return notes.length > 0 ? `${name} (${notes.join(", ")})` : name;
+}
+const metres = (mm: number): string => (mm / 1000).toFixed(2).replace(".", ",");
+const listed = (items: readonly string[]): string =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} y ${items.at(-1)}` : (items[0] ?? "");
 
 type Nudge = Extract<Command, { verb: "move_by" | "move_to" | "rotate" | "resize" }>;
 
