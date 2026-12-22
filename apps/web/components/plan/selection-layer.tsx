@@ -78,9 +78,6 @@ export function SelectionLayer(props: SelectionLayerProps) {
       style={{ fontFamily: "var(--font-plan)", fontWeight: 500 }}
     >
       <g aria-hidden="true">
-        {traces.map((trace) => (
-          <TraceMark key={trace.id} trace={trace} px={px} />
-        ))}
         {ringed.flatMap(({ id, colour }) => {
           const piece = pieces.find((item) => item.id === id);
           return (piece?.shapes ?? []).map((shape, index) => {
@@ -100,6 +97,9 @@ export function SelectionLayer(props: SelectionLayerProps) {
             );
           });
         })}
+        {traces.map((trace) => (
+          <TraceMark key={trace.id} trace={trace} px={px} />
+        ))}
       </g>
       {props.disabled ? null : (
         <g role="group" aria-label="Piezas del plano. Con las flechas pasa de una a otra.">
@@ -159,6 +159,9 @@ function TraceMark({ trace, px }: { trace: Trace; px: (value: number) => number 
   );
 }
 
+/** Más corta que esto, la flecha taparía el nombre de la pieza: va dentro de la etiqueta. */
+const SHORT_PX = 90;
+
 function TraceArrow({
   moved,
   length,
@@ -168,24 +171,42 @@ function TraceArrow({
   length: number;
   px: (value: number) => number;
 }) {
-  const { from, to } = moved;
+  const { from, to, bottom } = moved;
   const u = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
   const label = distanceText(moved.mm);
   const size = px(17);
-  const width = label.length * size * 0.52 + px(14);
-  // La etiqueta va al lado de la flecha, no encima: con un cambio chico taparía la pieza entera.
+  const short = length < px(SHORT_PX);
   const flat = Math.abs(u.x) >= Math.abs(u.y);
-  const at = {
-    x: (from.x + to.x) / 2 + (flat ? 0 : width / 2 + px(10)),
-    y: (from.y + to.y) / 2 + (flat ? px(26) : 0),
-  };
-  const head = Math.min(px(11), length * 0.6);
+  const wide = label.length * size * 0.52;
+  const width = wide + px(short ? 38 : 14);
+  // Corta: sobre el borde de abajo de la pieza. Larga: al lado de la flecha.
+  const at = short
+    ? { x: to.x, y: bottom }
+    : {
+        x: (from.x + to.x) / 2 + (flat ? 0 : width / 2 + px(10)),
+        y: (from.y + to.y) / 2 + (flat ? px(26) : 0),
+      };
+  const tip = short ? { x: at.x + width / 2 - px(16) + u.x * px(8), y: at.y + u.y * px(8) } : to;
+  const tail = short ? { x: tip.x - u.x * px(16), y: tip.y - u.y * px(16) } : from;
+  const head = px(short ? 8 : 11);
   const wing = (side: 1 | -1): string =>
-    `${to.x - u.x * head - side * u.y * head * 0.55},${to.y - u.y * head + side * u.x * head * 0.55}`;
+    `${tip.x - u.x * head - side * u.y * head * 0.6},${tip.y - u.y * head + side * u.x * head * 0.6}`;
+  const arrow = (colour: string) => (
+    <>
+      <line
+        x1={tail.x}
+        y1={tail.y}
+        x2={tip.x - u.x * head * 0.5}
+        y2={tip.y - u.y * head * 0.5}
+        stroke={colour}
+        strokeWidth={px(2.5)}
+      />
+      <polygon points={`${tip.x},${tip.y} ${wing(1)} ${wing(-1)}`} fill={colour} stroke="none" />
+    </>
+  );
   return (
     <>
-      <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeWidth={px(2.5)} />
-      <polygon points={`${to.x},${to.y} ${wing(1)} ${wing(-1)}`} fill="var(--pencil)" />
+      {short ? null : arrow("var(--pencil)")}
       <rect
         x={at.x - width / 2}
         y={at.y - size * 0.72}
@@ -197,7 +218,7 @@ function TraceArrow({
         strokeWidth={px(2)}
       />
       <text
-        x={at.x}
+        x={at.x - (short ? px(12) : 0)}
         y={at.y + size * 0.34}
         textAnchor="middle"
         fontSize={size}
@@ -206,6 +227,7 @@ function TraceArrow({
       >
         {label}
       </text>
+      {short ? arrow("#ffffff") : null}
     </>
   );
 }

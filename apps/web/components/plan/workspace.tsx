@@ -310,6 +310,7 @@ export function Workspace(props: WorkspaceProps) {
   /** La frase la lee la IA completa, con la conversación. */
   const toReader = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
     quiet();
+    setLooking(null);
     setDraft({ said, photo: photo?.url ?? null });
     const seen = await commands.settled();
     if (seen === null) {
@@ -342,6 +343,7 @@ export function Workspace(props: WorkspaceProps) {
     const ids = about();
     const asked = doubt?.heard && !doubt.cannot ? `${doubt.heard}. ${doubt.text}` : undefined;
     quiet();
+    setLooking(null);
     setDraft({ said, photo: null });
     const seen = await commands.settled();
     if (seen === null) {
@@ -398,6 +400,11 @@ export function Workspace(props: WorkspaceProps) {
       : order(said);
 
   const readMark = (result: Reading, marks: Stroke[]): void => {
+    if (deciding !== null) {
+      ink.current?.dismiss(marks);
+      setProblem("Todavía estaba guardando lo anterior. Haga la marca de nuevo.");
+      return;
+    }
     switch (result.kind) {
       case "command":
         return run(result.command);
@@ -515,7 +522,13 @@ export function Workspace(props: WorkspaceProps) {
     setLooking(plan.versions.find((version) => version.id === id)?.current ? null : id);
   };
 
-  const canUndo = pending || plan.canUndo;
+  const canUndo = pending || plan.canUndo || strokes > 0;
+  /** Lo último que hizo: si es una marca sin responder, se borra ella y no una versión guardada. */
+  const undo = (): void => {
+    if (doubt?.strokes) clearDoubt();
+    else if (strokes > 0) ink.current?.undo();
+    else void decide("deshacer");
+  };
   const escape = (): void => {
     if (before) setBefore(false);
     else if (looking !== null) setLooking(null);
@@ -541,7 +554,7 @@ export function Workspace(props: WorkspaceProps) {
     if (locked || plain) return;
     if (shortcut.kind === "accept") void decide("aceptar");
     else if (shortcut.kind === "undo") {
-      if (canUndo) void decide("deshacer");
+      if (canUndo) undo();
     } else if (chosen !== null) {
       run(
         shortcut.kind === "delete"
@@ -623,13 +636,10 @@ export function Workspace(props: WorkspaceProps) {
     />
   ) : asking !== null ? (
     <WrongStrip onChoose={tellWrong} onClose={() => setAsking(null)} />
-  ) : working && !(inChat && !draft) ? (
-    <div className={panelState === "closed" ? "" : "lg:hidden"}>
-      <NoteStrip>
-        {draft?.said ? <span className="block font-semibold">«{draft.said}»</span> : null}
-        <Progress job={job} first={false} />
-      </NoteStrip>
-    </div>
+  ) : working ? (
+    <NoteStrip>
+      <Progress job={job} first={false} said={draft?.said ?? ""} />
+    </NoteStrip>
   ) : held.length > 1 ? (
     <NoteStrip>
       <span className="font-semibold">{held.length} piezas elegidas.</span> Diga o escriba qué
@@ -649,6 +659,15 @@ export function Workspace(props: WorkspaceProps) {
       onRemember={() => void keep(lesson)}
       onDrop={dropLesson}
     />
+  ) : canDraw ? (
+    // Siempre hay una franja: si apareciera y se fuera, el plano cambiaría de tamaño con cada toque.
+    <NoteStrip>
+      <span className="text-ink-soft">
+        {chosen
+          ? "Elija qué hacer, o dígalo."
+          : "Toque una pieza para cambiarla, o diga qué quiere."}
+      </span>
+    </NoteStrip>
   ) : null;
 
   const banner =
@@ -765,7 +784,8 @@ export function Workspace(props: WorkspaceProps) {
                           doc={shown.doc}
                           view={PLAN_VIEW}
                           mode={drawing ? "draw" : "view"}
-                          disabled={locked || plain || aiming !== null}
+                          // Mientras se guarda se puede seguir dibujando: la marca se lee después.
+                          disabled={working || !online || plain || aiming !== null}
                           onReading={readMark}
                           onStrokesChange={(now) => setStrokes(now.length)}
                         />
@@ -874,7 +894,7 @@ export function Workspace(props: WorkspaceProps) {
               pending={pending && looking === null}
               canUndo={canUndo && looking === null}
               disabled={locked}
-              onUndo={() => void decide("deshacer")}
+              onUndo={undo}
               onWrong={() => void wrong()}
               onAccept={() => void decide("aceptar")}
               onWrite={write}

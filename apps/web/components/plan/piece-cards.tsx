@@ -2,6 +2,7 @@
 
 import type { Command } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
+import { type ComponentProps, useState } from "react";
 
 import type { DimEdit } from "./dim-target";
 import { Floating } from "./floating";
@@ -16,6 +17,7 @@ import {
   TurnPad,
 } from "./piece-tools";
 import { describePiece } from "./pieces";
+import { shapeFor } from "./placement";
 import type { Placing } from "./plan-canvas";
 
 /** Número que se tocó en el plano, y dónde estaba en ese momento. */
@@ -46,7 +48,9 @@ export function PieceCards(props: PieceCardsProps) {
     const { id, label, current, command } = dim.edit;
     return (
       <Floating key="dim" beside={dim.at} frame={place.frame} hold label={label}>
-        <MeasurePad
+        <ShapedMeasure
+          at={dim.at}
+          frame={place.frame}
           title="Medida"
           name={describePiece(doc, id)?.name ?? ""}
           measures={[{ label, mm: current, assumed: false }]}
@@ -72,7 +76,9 @@ export function PieceCards(props: PieceCardsProps) {
       label={info.name}
     >
       {tool === "move" ? (
-        <MovePad
+        <ShapedMove
+          at={box}
+          frame={place.frame}
           info={info}
           disabled={disabled}
           onMove={(direction, mm) => onCommand({ verb: "move_by", id, direction, mm })}
@@ -80,7 +86,9 @@ export function PieceCards(props: PieceCardsProps) {
           onClose={back}
         />
       ) : tool === "measure" ? (
-        <MeasurePad
+        <ShapedMeasure
+          at={box}
+          frame={place.frame}
           title={info.kind === "space" ? "Cielo" : "Medidas"}
           name={info.name}
           measures={info.measures}
@@ -125,4 +133,22 @@ export function PieceCards(props: PieceCardsProps) {
       )}
     </Floating>
   );
+}
+
+type Placed = { at: Box; frame: Placing["frame"] };
+
+/** La forma se elige al abrir y no cambia mientras se corre la pieza: las teclas no se mueven. */
+function useLow({ at, frame }: Placed): boolean {
+  const [low] = useState(() => shapeFor(at, frame) === "low");
+  return low;
+}
+function ShapedMove({ at, frame, ...pad }: Omit<ComponentProps<typeof MovePad>, "low"> & Placed) {
+  return <MovePad {...pad} low={useLow({ at, frame })} />;
+}
+function ShapedMeasure({
+  at,
+  frame,
+  ...pad
+}: Omit<ComponentProps<typeof MeasurePad>, "low"> & Placed) {
+  return <MeasurePad {...pad} low={useLow({ at, frame })} />;
 }

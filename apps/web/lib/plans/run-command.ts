@@ -43,9 +43,25 @@ export function runCommands(
     if (!applied.ok) return { kind: "error", message: applied.error.message };
     current = applied.value;
     ops.push(...resolved.ops);
-    said.push(resolved.said);
+    said.push(drawnText(command) ?? resolved.said);
   }
   return { kind: "ops", ops, doc: current, said: said.join(" ") };
+}
+
+/** Lo dibujado con el lápiz llega ya con sus medidas: se dice qué se agregó. */
+function drawnText(command: Command): string | null {
+  if (command.verb !== "raw" || command.ops.length !== 1) return null;
+  const [op] = command.ops;
+  switch (op?.op) {
+    case "equipment.place":
+      return `Agregué: ${op.label.charAt(0).toLowerCase()}${op.label.slice(1)}.`;
+    case "wall.add":
+      return "Agregué el muro.";
+    case "opening.add":
+      return "Agregué el vano.";
+    default:
+      return null;
+  }
 }
 
 type Nudge = Extract<Command, { verb: "move_by" | "rotate" | "resize" }>;

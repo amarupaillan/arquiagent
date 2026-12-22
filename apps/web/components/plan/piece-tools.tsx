@@ -186,16 +186,24 @@ function Card({
 }
 
 export type SnapKind = "wall" | "corner" | "center";
+const SNAPS: ReadonlyArray<[SnapKind, string]> = [
+  ["wall", "Al muro"],
+  ["corner", "A la esquina"],
+  ["center", "Centrar con…"],
+];
 
 /** Correr una pieza: cuánto con el teclado y hacia dónde con las flechas. */
 export function MovePad({
   info,
+  low,
   disabled,
   onMove,
   onSnap,
   onClose,
 }: {
   info: PieceInfo;
+  /** Más ancho y bajo, para cuando no cabe sin tapar la pieza. */
+  low: boolean;
   disabled: boolean;
   onMove: (direction: Direction, mm: number) => void;
   onSnap: (kind: SnapKind) => void;
@@ -214,6 +222,22 @@ export function MovePad({
     >
       <ArrowIcon turn={turn} />
     </button>
+  );
+  const snaps = (
+    <div className={`flex flex-1 gap-2 ${low ? "flex-col" : ""}`}>
+      {SNAPS.map(([kind, label]) => (
+        <Button
+          key={kind}
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          className="min-h-14 flex-1 px-2"
+          onClick={() => onSnap(kind)}
+        >
+          {label}
+        </Button>
+      ))}
+    </div>
   );
   return (
     <Card title="Mover" name={info.name} onClose={onClose}>
@@ -238,27 +262,9 @@ export function MovePad({
           </p>
         </div>
         <Keypad value={typed} onChange={setTyped} />
+        {low ? <div className="border-line flex w-36 border-l pl-4">{snaps}</div> : null}
       </div>
-      <div className="border-line mt-3 flex gap-2 border-t pt-3">
-        {(
-          [
-            ["wall", "Al muro"],
-            ["corner", "A la esquina"],
-            ["center", "Centrar con…"],
-          ] as const
-        ).map(([kind, label]) => (
-          <Button
-            key={kind}
-            type="button"
-            variant="outline"
-            disabled={disabled}
-            className="min-h-14 flex-1 px-2"
-            onClick={() => onSnap(kind)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      {low ? null : <div className="border-line mt-3 border-t pt-3">{snaps}</div>}
     </Card>
   );
 }
@@ -273,12 +279,15 @@ export function MeasurePad({
   title,
   name,
   measures,
+  low = false,
   disabled,
   onChange,
   onClose,
 }: {
   title: string;
   name: string;
+  /** Más ancho y bajo, para cuando no cabe sin tapar la pieza. */
+  low?: boolean;
   measures: ReadonlyArray<Pick<Measure, "label" | "mm" | "assumed">>;
   disabled: boolean;
   onChange: (index: number, mm: number) => void;
@@ -312,7 +321,7 @@ export function MeasurePad({
           apply();
         }}
       >
-        <div className="flex w-52 flex-col gap-2">
+        <div className={low ? "flex gap-4 *:w-44" : "flex w-52 flex-col gap-2"}>
           {measures.length > 1 ? (
             <div role="group" aria-label="Qué medida" className="flex flex-col gap-1">
               {measures.map((item, index) => (
@@ -339,43 +348,45 @@ export function MeasurePad({
               <MeasureValue measure={measure} />
             </p>
           )}
-          <label className="mt-auto">
-            <span className="sr-only">{`${measure.label} nuevo`}</span>
-            <input
-              ref={field}
-              value={typed}
-              inputMode="none"
-              autoComplete="off"
-              placeholder="Nueva medida"
-              onChange={(event) => setTyped(event.target.value)}
-              className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-full rounded-lg border px-3 text-2xl font-semibold tabular-nums placeholder:text-lg placeholder:font-normal focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
-            />
-          </label>
-          <div
-            role="group"
-            aria-label="En qué está"
-            className="bg-paper-deep flex rounded-lg p-0.5"
-          >
-            {UNITS.map(([value, label]) => {
-              const active = (read?.unit ?? unit) === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setUnit(value)}
-                  className={`min-h-12 flex-1 rounded-md text-base font-medium ${
-                    active ? "bg-sheet shadow-card" : "text-ink-soft hover:text-ink"
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
+          <div className="mt-auto flex flex-col gap-2">
+            <label>
+              <span className="sr-only">{`${measure.label} nuevo`}</span>
+              <input
+                ref={field}
+                value={typed}
+                inputMode="none"
+                autoComplete="off"
+                placeholder="Nueva medida"
+                onChange={(event) => setTyped(event.target.value)}
+                className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-full rounded-lg border px-3 text-2xl font-semibold tabular-nums placeholder:text-lg placeholder:font-normal focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
+              />
+            </label>
+            <div
+              role="group"
+              aria-label="En qué está"
+              className="bg-paper-deep flex rounded-lg p-0.5"
+            >
+              {UNITS.map(([value, label]) => {
+                const active = (read?.unit ?? unit) === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setUnit(value)}
+                    className={`min-h-12 flex-1 rounded-md text-base font-medium ${
+                      active ? "bg-sheet shadow-card" : "text-ink-soft hover:text-ink"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <Button type="submit" size="lg" disabled={disabled || read === null} className="px-3">
+              {read ? `Dejar en ${metres(read.mm)} m` : typed === "" ? "Cambiar" : "No entiendo"}
+            </Button>
           </div>
-          <Button type="submit" size="lg" disabled={disabled || read === null} className="px-3">
-            {read ? `Dejar en ${metres(read.mm)} m` : typed === "" ? "Cambiar" : "No entiendo"}
-          </Button>
         </div>
         <div className="flex flex-col justify-end">
           <Keypad value={typed} onChange={setTyped} />

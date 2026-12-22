@@ -8,7 +8,12 @@ export interface Trace {
   id: string;
   was: Point[][];
   /** Si solo se corrió: desde y hasta dónde, y cuánto. null: cambió de forma o de giro. */
-  moved: { from: Point; to: Point; mm: number } | null;
+  moved: {
+    from: Point;
+    to: Point;
+    mm: number;
+    /** Borde de abajo, donde quedó. */ bottom: number;
+  } | null;
 }
 
 const SAME_MM = 1;
@@ -34,7 +39,12 @@ export function tracesOf(
         moved:
           shift === null
             ? null
-            : { from: centerOf(a), to: centerOf(b), mm: Math.hypot(shift.x, shift.y) },
+            : {
+                from: centerOf(a),
+                to: centerOf(b),
+                mm: Math.hypot(shift.x, shift.y),
+                bottom: Math.max(...b.map((p) => p.y)),
+              },
       },
     ];
   });

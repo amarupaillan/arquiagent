@@ -1,4 +1,3 @@
-import { CheckIcon } from "./icons";
 import { CHECKED, type Finding, type FindingLevel } from "./review";
 
 const TITLES: Record<FindingLevel, string> = {
@@ -70,9 +69,11 @@ export function ReviewPanel({
         <ul className="text-ink-soft space-y-1.5">
           {CHECKED.map((item) => (
             <li key={item} className="flex gap-2 leading-snug">
-              <span className="text-ink mt-px [&_svg]:size-5">
-                <CheckIcon />
-              </span>
+              {/* Un punto y no un visto: también se revisó lo que sí tenía un problema. */}
+              <span
+                aria-hidden="true"
+                className="bg-ink-soft mt-2.5 size-1.5 shrink-0 rounded-full"
+              />
               {item.charAt(0).toUpperCase() + item.slice(1)}.
             </li>
           ))}

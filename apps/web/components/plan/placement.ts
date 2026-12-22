@@ -9,8 +9,10 @@ export interface Spot {
   top: number;
 }
 
-const GAP = 14;
+/** Alcanza para la etiqueta con lo que se corrió, que va en el borde de la pieza. */
+const GAP = 24;
 const EDGE = 8;
+const RING = 10;
 
 /** Lo que dos cajas se pisan, en px². */
 export function overlap(a: Box, b: Box): number {
@@ -42,10 +44,17 @@ export function placeBeside(piece: Box, card: Size, frame: Size): Spot {
     { left: right, top: EDGE },
     { left: EDGE, top: EDGE },
   ].map((spot) => ({ left: fitX(spot.left), top: fitY(spot.top) }));
+  // El borde de lo elegido se dibuja por fuera: eso tampoco se tapa.
+  const around = {
+    x0: piece.x0 - RING,
+    y0: piece.y0 - RING,
+    x1: piece.x1 + RING,
+    y1: piece.y1 + RING,
+  };
   let best = spots[0] as Spot;
   let least = Infinity;
   for (const spot of spots) {
-    const covered = overlap(piece, {
+    const covered = overlap(around, {
       x0: spot.left,
       y0: spot.top,
       x1: spot.left + card.width,
@@ -57,4 +66,25 @@ export function placeBeside(piece: Box, card: Size, frame: Size): Spot {
     }
   }
   return best;
+}
+
+const TALL: Size = { width: 440, height: 424 };
+const LOW: Size = { width: 610, height: 340 };
+
+/**
+ * Forma de los teclados. En un iPad horizontal el alto tapaba la pieza que se estaba corriendo: ahí va
+ * uno más bajo y ancho, si con eso queda libre.
+ */
+export function shapeFor(piece: Box, frame: Size): "tall" | "low" {
+  const free = ({ width, height }: Size): boolean =>
+    width + 2 * EDGE <= frame.width &&
+    height + 2 * EDGE <= frame.height &&
+    Math.max(
+      piece.y0 - height,
+      frame.height - piece.y1 - height,
+      piece.x0 - width,
+      frame.width - piece.x1 - width,
+    ) >=
+      RING + EDGE;
+  return !free(TALL) && free(LOW) ? "low" : "tall";
 }

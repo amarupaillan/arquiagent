@@ -91,4 +91,16 @@ describe("calcular una orden", () => {
     }));
     expect(ran.kind).toBe("error");
   });
+  it("lo dibujado con el lápiz dice qué se agregó, no solo que hubo un cambio", () => {
+    const generic = () => ({ kind: "ops" as const, ops: [], said: "Hice el cambio." });
+    const said = (op: object) => {
+      const command = { verb: "raw", ops: [op] } as unknown as Command;
+      const ran = runCommands(kitchen(), [command], PLAN_VIEW, generic);
+      return ran.kind === "ops" ? ran.said : null;
+    };
+    expect(said({ op: "equipment.place", label: "Horno" })).toBe("Agregué: horno.");
+    expect(said({ op: "wall.add" })).toBe("Agregué el muro.");
+    expect(said({ op: "opening.add" })).toBe("Agregué el vano.");
+    expect(said({ op: "wall.delete" })).toBe("Hice el cambio.");
+  });
 });

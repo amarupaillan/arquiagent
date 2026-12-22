@@ -107,9 +107,21 @@ const workingText = (job: JobView | null, first: boolean): string =>
         ? "Leyendo el croquis"
         : "Pensando el cambio";
 
-export function Progress({ job, first }: { job: JobView | null; first: boolean }) {
+export function Progress({
+  job,
+  first,
+  said,
+}: {
+  job: JobView | null;
+  first: boolean;
+  /** En la franja va junto a lo que se dijo, en una línea: así el plano no cambia de tamaño. */
+  said?: string;
+}) {
   return (
-    <p className="text-pencil bg-pencil-soft rounded-xl px-4 py-3 font-medium">
+    <p
+      className={`text-pencil font-medium ${said === undefined ? "bg-pencil-soft rounded-xl px-4 py-3" : ""}`}
+    >
+      {said ? <span className="text-ink font-semibold">«{said}» </span> : null}
       {workingText(job, first)}…{" "}
       {job && job.seconds > 2 ? (
         <span className="text-ink-soft font-normal" aria-hidden="true">

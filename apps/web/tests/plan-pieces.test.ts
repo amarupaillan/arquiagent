@@ -5,7 +5,7 @@ import { distanceText } from "../components/plan/format";
 import { hitsAt, selectAt } from "../components/plan/hit";
 import { press, readMeasure } from "../components/plan/measure-input";
 import { describePiece, isAssumed, piecesOf } from "../components/plan/pieces";
-import { overlap, placeBeside } from "../components/plan/placement";
+import { overlap, placeBeside, shapeFor } from "../components/plan/placement";
 import { shortcutOf } from "../components/plan/shortcuts";
 import corner from "../../../packages/plan-contract/fixtures/cocina-en-l.json";
 import { kitchen } from "./stub-resolve";
@@ -154,6 +154,24 @@ describe("dónde va la tarjeta de una pieza", () => {
   it("si la pieza ocupa todo, igual queda dentro del marco", () => {
     const box = boxAt(placeBeside({ x0: 0, y0: 0, x1: 800, y1: 600 }, card, frame));
     expect(box.x0 >= 0 && box.y1 <= 600).toBe(true);
+  });
+});
+
+describe("teclado alto o bajo, según dónde cabe", () => {
+  // El plano en un iPad horizontal con la conversación abierta.
+  const frame = { width: 796, height: 566 };
+
+  it("una pieza contra el muro de arriba: bajo, para que quepa debajo", () => {
+    expect(shapeFor({ x0: 340, y0: 100, x1: 484, y1: 178 }, frame)).toBe("low");
+  });
+  it("una pieza a un costado: alto, para que quepa al lado", () => {
+    expect(shapeFor({ x0: 553, y0: 190, x1: 650, y1: 286 }, frame)).toBe("tall");
+  });
+  it("si no cabe de ninguna forma o cabe de las dos, alto", () => {
+    expect(shapeFor({ x0: 0, y0: 0, x1: 796, y1: 566 }, frame)).toBe("tall");
+    expect(shapeFor({ x0: 340, y0: 100, x1: 484, y1: 178 }, { width: 820, height: 900 })).toBe(
+      "tall",
+    );
   });
 });
 

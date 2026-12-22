@@ -266,9 +266,9 @@ export function ProblemStrip({ text, onClose }: { text: string; onClose: () => v
 export function NoteStrip({ children }: { children: ReactNode }) {
   return (
     <Strip tone="plain">
-      <p role="status" className="text-lg leading-snug">
+      <div role="status" className="text-lg leading-snug">
         {children}
-      </p>
+      </div>
     </Strip>
   );
 }
