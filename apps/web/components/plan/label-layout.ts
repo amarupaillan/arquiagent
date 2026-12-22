@@ -1,4 +1,6 @@
-import { type Drawing, type DrawingLabel, placeLabels, textWidth } from "@arquiagent/plan-core";
+import type { Drawing } from "@arquiagent/plan-core";
+// Solo las etiquetas: el paquete completo llevaría sus validadores al navegador.
+import { type DrawingLabel, placeLabels, textWidth } from "@arquiagent/plan-core/labels";
 
 /**
  * Nombres de los equipos en la pantalla: siempre legibles y sin taparse.

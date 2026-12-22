@@ -1,5 +1,7 @@
 {
   "doc": {
+    "version": 2,
+    "level": {},
     "walls": {
       "w1": {
         "id": "w1",
@@ -72,6 +74,8 @@
         "hinge": "start"
       }
     },
+    "spaces": {},
+    "ceilings": {},
     "soffits": {},
     "equipment": {
       "e1": {
@@ -145,6 +149,7 @@
         "provisional": true
       }
     },
+    "elements": {},
     "dimensions": {},
     "notes": {
       "n1": {
@@ -157,7 +162,8 @@
         "stroke_ids": []
       }
     },
-    "underlays": {}
+    "underlays": {},
+    "facts": {}
   },
   "sheet": {
     "paper": {
@@ -541,7 +547,9 @@
           "d": 600,
           "overhead": false,
           "text": {
-            "lines": ["mesón"],
+            "lines": [
+              "mesón"
+            ],
             "size": 157.5,
             "angle": 0,
             "at": {
@@ -581,7 +589,9 @@
           "d": 400,
           "overhead": false,
           "text": {
-            "lines": ["lavaplatos"],
+            "lines": [
+              "lavaplatos"
+            ],
             "size": 157.5,
             "angle": 0,
             "at": {
@@ -630,7 +640,10 @@
           "d": 600,
           "overhead": false,
           "text": {
-            "lines": ["cocina", "4 platos"],
+            "lines": [
+              "cocina",
+              "4 platos"
+            ],
             "size": 157.5,
             "angle": 0,
             "at": {
@@ -670,7 +683,9 @@
           "d": 700,
           "overhead": true,
           "text": {
-            "lines": ["campana"],
+            "lines": [
+              "campana"
+            ],
             "size": 157.5,
             "angle": 0,
             "at": {
@@ -711,7 +726,9 @@
           "d": 2650,
           "overhead": false,
           "text": {
-            "lines": ["mesón"],
+            "lines": [
+              "mesón"
+            ],
             "size": 157.5,
             "angle": 0,
             "at": {
