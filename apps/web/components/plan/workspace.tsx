@@ -470,6 +470,8 @@ export function Workspace(props: WorkspaceProps) {
     const seen = await commands.settled();
     const reply = seen === null ? null : await act(seen);
     if (reply && !reply.ok) setProblem(reply.message);
+    // No quedó guardado: se muestra así al tiro, sin esperar un plano que quizás no llegue.
+    if (!reply?.ok) setDeciding(null);
     startTransition(() => {
       router.refresh();
       setDeciding(null);
