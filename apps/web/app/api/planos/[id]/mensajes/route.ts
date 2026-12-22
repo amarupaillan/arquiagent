@@ -11,8 +11,8 @@ export async function POST(
     const id = planIdOrThrow((await context.params).id);
     const form = await readMessageForm(await request.formData());
     if (!form.ok) return jsonError(400, "INVALID", form.message);
-    const { said, photo, seen } = form.value;
-    await sendMessage(db, member, id, { said, photo, seen });
+    const { said, photo, seen, answers } = form.value;
+    await sendMessage(db, member, id, { said, photo, seen, answers });
     return Response.json({ ok: true }, { status: 202 });
   });
 }

@@ -57,7 +57,7 @@ export async function listPlans(db: Db): Promise<PlanCard[]> {
   return data.map((row) => {
     const current = row.revision[0];
     const base = docOrEmpty(current?.doc);
-    const pending = pendingProposal(current?.id ?? null, row.intent, row.proposal);
+    const pending = pendingProposal(current?.id ?? null, row.proposal);
     const proposed = pending ? withProposal(base, pending) : null;
     const times = [row.created_at, row.intent[0]?.created_at, row.proposal[0]?.created_at];
     const updatedAt = times

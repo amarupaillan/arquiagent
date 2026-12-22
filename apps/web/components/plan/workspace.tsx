@@ -9,6 +9,7 @@ import type { JobView } from "../../lib/plans/jobs";
 import type { PlanMessage } from "../../lib/plans/state";
 import { AppBar, HomeLink } from "../app-bar";
 import { Button } from "../ui/button";
+import { openQuestion } from "./answers";
 import { Composer } from "./composer";
 import { Message, Said } from "./conversation";
 import { BackIcon, UndoIcon } from "./icons";
@@ -125,7 +126,13 @@ export function Workspace({ plan, learned, canDraw, remember }: WorkspaceProps) 
     setDraft({ said, photo: photo?.url ?? null });
     const reply = await ask(`/api/planos/${plan.id}/mensajes`, {
       method: "POST",
-      body: messageForm({ said, photo: photo?.blob ?? null, seen: plan.seen }),
+      body: messageForm({
+        said,
+        photo: photo?.blob ?? null,
+        seen: plan.seen,
+        // Con una pregunta abierta, tocar una opción o escribir abajo la responde: no acepta nada.
+        answers: openQuestion(plan.messages),
+      }),
     });
     if (!reply.ok) {
       setDraft(null);

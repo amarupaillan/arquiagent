@@ -21,6 +21,7 @@ export class FakeDb {
   };
   readonly uploads: string[] = [];
   uploadsFail = false;
+  updatesFail = false;
   private clock = Date.parse("2026-12-11T20:00:00Z");
 
   /** Cliente con la sesión de una persona. */
@@ -133,7 +134,16 @@ class Query implements PromiseLike<Answer> {
     const matches = this.db.tables[this.table].filter((row) =>
       this.filters.every(([column, value]) => row[column] === value),
     );
-    if (this.write) for (const row of matches) Object.assign(row, this.write.values);
+    if (this.write) {
+      if (this.db.updatesFail) return { data: null, error: { code: "08006" } };
+      for (const row of matches) {
+        if (this.table !== "proposal") Object.assign(row, this.write.values);
+        // Una propuesta decidida no cambia más, y queda firmada por quien la decide.
+        else if (row.status !== "pending" || this.write.values.decided_by !== this.userId) {
+          return { data: null, error: { code: "42501" } };
+        } else Object.assign(row, this.write.values);
+      }
+    }
     const { sort } = this;
     if (sort) {
       const sign = sort.ascending ? 1 : -1;

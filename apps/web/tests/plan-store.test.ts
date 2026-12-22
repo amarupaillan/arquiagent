@@ -199,6 +199,195 @@ describe("mandar un mensaje", () => {
   });
 });
 
+describe("responder una pregunta (AC-3)", () => {
+  const QUESTION = { text: "¿Hacia qué lado?", options: ["Derecha", "Izquierda"] };
+  /** La próxima lectura propone estas operaciones y, si se pide, pregunta algo. */
+  const nextReply = (ops: unknown[], questions: unknown[] = []): void => {
+    fake.generateObject = async () => {
+      const reply = answer(...ops);
+      return { ...reply, output: { ...reply.output, questions } };
+    };
+  };
+  const lastReplyId = async (): Promise<string> => (await plan()).messages.at(-1)!.reply!.id;
+  async function reply(said: string, who = ana): Promise<void> {
+    const now = { photo: null, seen: await seenNow(), answers: await lastReplyId() };
+    await sendMessage(as(who), who, planId, { said, ...now });
+    await settled();
+  }
+  const statuses = (): unknown[] => base.tables.proposal.map((row) => row.status);
+
+  beforeEach(async () => {
+    nextReply([wall("w1", 1000)], [QUESTION]);
+    await say("un muro");
+  });
+
+  it("no acepta nada: suma la respuesta a lo que ya se veía en azul", async () => {
+    nextReply([wall("w2", 2000)]);
+    await reply("¿Hacia qué lado? Derecha.");
+    const now = await plan();
+    expect(base.tables.revision).toHaveLength(1);
+    expect(now.current?.seq).toBe(1);
+    expect(now.base.walls).toEqual({});
+    expect([wallIds(now), now.changed]).toEqual([
+      ["w1", "w2"],
+      ["w1", "w2"],
+    ]);
+    expect(statuses()).toEqual(["superseded", "pending"]);
+    expect(now.messages.map((message) => message.reply?.outcome)).toEqual(["pending", "pending"]);
+  });
+
+  it("la IA lee el plano con la propuesta puesta", async () => {
+    let prompt = "";
+    nextReply([]);
+    const canned = fake.generateObject!;
+    fake.generateObject = (request) => {
+      prompt = request.prompt;
+      return canned(request);
+    };
+    await reply("¿Hacia qué lado? Derecha.");
+    expect(prompt).toContain('"id":"w1"');
+  });
+
+  it("mientras la IA lee la respuesta, la propuesta sigue en pantalla", async () => {
+    const before = await plan();
+    const answers = await lastReplyId();
+    const release = holdAi();
+    await sendMessage(as(ana), ana, planId, {
+      said: "Derecha",
+      photo: null,
+      seen: await seenNow(),
+      answers,
+    });
+    const during = await plan();
+    expect([during.pendingId, wallIds(during)]).toEqual([before.pendingId, ["w1"]]);
+    await release();
+  });
+
+  it("una respuesta que no cambia nada más conserva la propuesta", async () => {
+    nextReply([]);
+    await reply("¿Hacia qué lado? Derecha.");
+    const now = await plan();
+    expect([now.current?.seq, wallIds(now), now.pendingId]).toEqual([
+      1,
+      ["w1"],
+      expect.any(String),
+    ]);
+    expect(statuses()).toEqual(["superseded", "pending"]);
+  });
+
+  it("una respuesta que saca lo propuesto deja el plano como estaba", async () => {
+    nextReply([{ op: "wall.delete", id: "w1" }], [QUESTION]);
+    await reply("¿Hacia qué lado? Ninguno.");
+    const now = await plan();
+    expect([now.pendingId, wallIds(now), now.current?.seq]).toEqual([null, [], 1]);
+  });
+
+  it("Deshacer descarta todo; Está bien lo guarda todo en una sola versión", async () => {
+    nextReply([wall("w2", 2000)]);
+    await reply("Derecha");
+    const seen = await seenNow();
+    const tables = structuredClone(base.tables);
+    await decide(as(ana), ana, planId, "deshacer", seen);
+    const undone = await plan();
+    expect([wallIds(undone), undone.pendingId]).toEqual([[], null]);
+    expect(undone.messages.map((message) => message.reply?.outcome)).toEqual(["undone", "undone"]);
+
+    Object.assign(base.tables, tables);
+    await decide(as(ana), ana, planId, "aceptar", seen);
+    const accepted = await plan();
+    expect([accepted.current?.seq, wallIds(accepted), accepted.pendingId]).toEqual([
+      2,
+      ["w1", "w2"],
+      null,
+    ]);
+    expect(accepted.messages.map((message) => message.reply?.outcome)).toEqual([
+      "accepted",
+      "accepted",
+    ]);
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect((await plan()).messages.map((message) => message.reply?.outcome)).toEqual([
+      "undone",
+      "undone",
+    ]);
+  });
+
+  it("lo guardado se puede aplicar entero sobre la versión vigente", async () => {
+    nextReply([{ op: "wall.move", id: "w1", delta: { x: 0, y: 500 } }], [QUESTION]);
+    await reply("Derecha");
+    nextReply([wall("w3", 3000)]);
+    await reply("Izquierda");
+    const last = base.tables.proposal.at(-1)!;
+    expect((last.ops as Array<{ op: string }>).map((op) => op.op)).toEqual([
+      "wall.add",
+      "wall.move",
+      "wall.add",
+    ]);
+    expect((await plan()).doc.walls.w1?.a.y).toBe(1500);
+    expect(base.tables.revision).toHaveLength(1);
+  });
+
+  it("si la IA falla, la propuesta sigue ahí y se puede reintentar sin aceptarla", async () => {
+    fake.generateObject = async () => {
+      throw new Error("sin conexión");
+    };
+    await reply("Derecha");
+    expect([wallIds(await plan()), base.tables.revision.length]).toEqual([["w1"], 1]);
+    nextReply([wall("w2", 2000)]);
+    await retryLast(as(ana), ana, planId);
+    await settled();
+    const now = await plan();
+    expect([now.current?.seq, wallIds(now)]).toEqual([1, ["w1", "w2"]]);
+    expect(statuses()).toEqual(["superseded", "pending"]);
+  });
+
+  it("también sirve si solo preguntaba, y si responde otra persona", async () => {
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    nextReply([], [QUESTION]);
+    await say("corre el muro");
+    nextReply([wall("w2", 2000)]);
+    await reply("Derecha", beto);
+    const now = await plan();
+    expect([now.current?.seq, wallIds(now), Object.keys(now.base.walls)]).toEqual([
+      2,
+      ["w1", "w2"],
+      ["w1"],
+    ]);
+  });
+
+  it("no vale responder una pregunta que ya no es la última", async () => {
+    const old = await lastReplyId();
+    nextReply([wall("w2", 2000)]);
+    await say("otro muro");
+    const before = structuredClone(base.tables);
+    const late = { said: "Derecha", photo: null, seen: await seenNow(), answers: old };
+    expect(await codeOf(sendMessage(as(ana), ana, planId, late))).toBe("STALE");
+    expect(base.tables).toEqual(before);
+  });
+
+  it("una corrección nueva sí da por bueno lo que estaba en pantalla (D53)", async () => {
+    nextReply([wall("w2", 2000)]);
+    await say("otro muro");
+    const now = await plan();
+    expect([now.current?.seq, Object.keys(now.base.walls), wallIds(now)]).toEqual([
+      2,
+      ["w1"],
+      ["w1", "w2"],
+    ]);
+  });
+
+  it("si no se pudo marcar la anterior, igual vale solo la última", async () => {
+    base.updatesFail = true;
+    nextReply([wall("w2", 2000)]);
+    await reply("Derecha");
+    base.updatesFail = false;
+    expect(wallIds(await plan())).toEqual(["w1", "w2"]);
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    const now = await plan();
+    expect([now.pendingId, wallIds(now)]).toEqual([null, []]);
+    expect(now.messages.map((message) => message.reply?.outcome)).toEqual(["undone", "undone"]);
+  });
+});
+
 describe("volver a intentar", () => {
   it("responde el mismo mensaje, sin copiarlo", async () => {
     await sayAndFail("un muro");

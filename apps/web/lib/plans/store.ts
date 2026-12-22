@@ -13,7 +13,7 @@ import type { Exchange } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
-import { docOrEmpty } from "./doc";
+import { docOrEmpty, readOps } from "./doc";
 import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
 import {
   changedIds,
@@ -116,7 +116,7 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
   const base = docOrEmpty(latest.data?.doc);
   const intentRows = intents.data ?? [];
   const proposalRows = proposals.data ?? [];
-  const pending = pendingProposal(current?.id ?? null, intentRows, proposalRows);
+  const pending = pendingProposal(current?.id ?? null, proposalRows);
   const proposed = pending ? withProposal(base, pending) : null;
   const pendingId = proposed && pending ? pending.id : null;
   return {
@@ -218,7 +218,7 @@ export function versionToExport(
 
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
 async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
-  const pending = plan.proposals.find((row) => row.id === plan.pendingId);
+  const pending = pendingOf(plan);
   if (!pending || !plan.current) {
     if (!plan.current) throw new PlanError(409, "EMPTY", "Todavía no hay un plano.");
     return plan.current.id;
@@ -294,11 +294,14 @@ export interface NewMessage {
   photo: Uint8Array | null;
   /** Lo que la persona tenía en pantalla. null: es el primer mensaje de un plano nuevo. */
   seen: string | null;
+  /** Propuesta cuya pregunta responde este mensaje; sin ella, es una corrección nueva. */
+  answers?: string | null;
 }
 
 /**
  * Guarda lo que dijo el arquitecto y deja a la IA leyéndolo. Seguir corrigiendo da por buena la
- * propuesta que estaba en pantalla: lo nuevo se construye encima de ella.
+ * propuesta que estaba en pantalla (D53). Responder una pregunta no: la propuesta sigue pendiente y
+ * lo nuevo se le suma.
  */
 export function sendMessage(
   db: Db,
@@ -307,19 +310,26 @@ export function sendMessage(
   message: NewMessage,
 ): Promise<void> {
   return changing(db, planId, async (plan) => {
-    const { seen } = message;
+    const { seen, answers = null } = message;
     if (seen === null ? plan.messages.length > 0 : !stillCurrent(seen, plan)) {
       throw changedMeanwhile();
     }
+    if (answers !== null && answers !== plan.proposals.at(-1)?.id) throw changedMeanwhile();
     const reader = await readerFor(db, member, planId);
-    const revisionId = plan.current
-      ? await acceptPending(db, member, plan)
-      : await insertRevision(db, member, planId, {
-          seq: 1,
-          parentId: null,
-          doc: emptyDoc(),
-          ops: [],
-        });
+    const pending = answers === null ? null : pendingOf(plan);
+    let revisionId: string;
+    if (!plan.current) {
+      revisionId = await insertRevision(db, member, planId, {
+        seq: 1,
+        parentId: null,
+        doc: emptyDoc(),
+        ops: [],
+      });
+    } else if (answers !== null) {
+      revisionId = plan.current.id;
+    } else {
+      revisionId = await acceptPending(db, member, plan);
+    }
     const intent = await insertIntent(db, member, planId, {
       revisionId,
       said: message.said,
@@ -328,7 +338,7 @@ export function sendMessage(
     startReading(reader, member, plan, {
       intent,
       photo: message.photo,
-      base: plan.doc,
+      pending,
       history: historyOf(plan.messages),
     });
   });
@@ -355,11 +365,15 @@ export function retryLast(db: Db, member: Member, planId: string): Promise<void>
     startReading(reader, member, plan, {
       intent,
       photo: null,
-      base: plan.base,
+      // Con una propuesta en pantalla, el mensaje sin respuesta era la respuesta a su pregunta.
+      pending: pendingOf(plan),
       history: historyOf(plan.messages.slice(0, -1)),
     });
   });
 }
+
+const pendingOf = (plan: PlanSnapshot): ProposalRow | null =>
+  plan.proposals.find((row) => row.id === plan.pendingId) ?? null;
 
 async function savePhoto(
   db: Db,
@@ -416,7 +430,8 @@ interface Reading {
   intent: IntentRow;
   /** Foto recién mandada; null: se usa la última guardada. */
   photo: Uint8Array | null;
-  base: Doc;
+  /** Propuesta que sigue sin aceptar y a la que se le suma lo nuevo. null: ya es parte del plano. */
+  pending: ProposalRow | null;
   history: Exchange[];
 }
 
@@ -425,15 +440,19 @@ function startReading(
   { config, db }: Reader,
   member: Member,
   plan: PlanSnapshot,
-  { intent, photo, base, history }: Reading,
+  { intent, photo, pending, history }: Reading,
 ): void {
+  // Lo que se guarda tiene que poder aplicarse sobre la versión del mensaje: si la propuesta anterior
+  // no se aceptó, sus operaciones van primero.
+  const saved = pending ? plan.base : plan.doc;
+  const earlier = pending ? (readOps(pending.ops) ?? []) : [];
   const photoPath = [...plan.intents, intent].findLast((row) => row.snapshot_path)?.snapshot_path;
   startJob(plan.id, async (onStep) => {
     const started = Date.now();
     const bytes = photo ?? (photoPath ? await downloadPhoto(db, photoPath) : null);
     const result = await readSketch(
       {
-        doc: base,
+        doc: plan.doc,
         said: intent.transcript ?? "",
         ...(bytes
           ? {
@@ -454,7 +473,7 @@ function startReading(
       revision_id: intent.revision_id,
       intent_id: intent.id,
       source: SKETCH_SOURCE,
-      ops: (changesPlan(base, result) ? result.ops : []) as unknown as Json,
+      ops: (changesPlan(saved, result) ? [...earlier, ...result.ops] : []) as unknown as Json,
       question: (result.questions[0] ?? null) as unknown as Json,
       reading: result.understood,
       details: {
@@ -472,7 +491,21 @@ function startReading(
       console.error(JSON.stringify({ event: "proposal_insert_failed", code: error.code }));
       throw new SketchError("AI_UNAVAILABLE", "No pude guardar la respuesta. Vuelva a intentarlo.");
     }
+    if (pending) await supersede(db, member, pending.id);
   });
+}
+
+/** Marca la propuesta que otra reemplazó. Si falla no importa: solo vale la última. */
+async function supersede(db: Db, member: Member, proposalId: string): Promise<void> {
+  const { data, error } = await db
+    .from("proposal")
+    .update({ status: "superseded", decided_by: member.userId })
+    .eq("id", proposalId)
+    .eq("status", "pending")
+    .select("id");
+  if (error || !updatedExactlyOne(data)) {
+    console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: proposalId }));
+  }
 }
 
 /**

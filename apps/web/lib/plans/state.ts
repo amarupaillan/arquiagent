@@ -9,6 +9,8 @@ import { readOps } from "./doc";
  * - La versión vigente es la revisión con `seq` más alto. Nunca se edita: todo cambio crea otra.
  * - La respuesta de la IA es una propuesta pendiente sobre la versión vigente. Se ve en azul y
  *   recién pasa al plano cuando la persona la acepta (o sigue corrigiendo sobre ella).
+ * - Responder una pregunta no acepta nada: la lectura nueva trae las operaciones pendientes más las
+ *   suyas, sobre la misma versión, y reemplaza a la anterior (`superseded`).
  */
 
 export interface RevisionLink {
@@ -68,18 +70,32 @@ export function readDetails(raw: unknown): ReplyDetails {
   return parsed.success ? parsed.data : NO_DETAILS;
 }
 
-/** La propuesta que está esperando decisión, si la hay: solo la del último mensaje y al día. */
+/**
+ * La propuesta que está esperando decisión, si la hay: la última, si sigue al día. `proposals` va de
+ * la más antigua a la más nueva. Sigue en pantalla aunque haya un mensaje posterior sin respuesta:
+ * solo puede ser la respuesta a una pregunta, porque una corrección la habría aceptado antes.
+ */
 export function pendingProposal(
   currentRevisionId: string | null,
-  intents: readonly IntentRow[],
   proposals: readonly ProposalRow[],
 ): ProposalRow | null {
-  const last = intents.at(-1);
-  const proposal = proposals.find((row) => row.intent_id === last?.id);
+  const proposal = proposals.at(-1);
   if (!proposal || proposal.status !== "pending") return null;
   if (proposal.revision_id !== currentRevisionId) return null;
-  return (readOps(proposal.ops)?.length ?? 0) > 0 ? proposal : null;
+  return proposedChanges(proposal) ? proposal : null;
 }
+
+const proposedChanges = (proposal: ProposalRow): boolean =>
+  (readOps(proposal.ops)?.length ?? 0) > 0;
+
+/** La propuesta que siguió a esta sobre la misma versión. */
+const replacementOf = (
+  proposal: ProposalRow,
+  proposals: readonly ProposalRow[],
+): ProposalRow | undefined =>
+  proposals
+    .slice(proposals.indexOf(proposal) + 1)
+    .find((row) => row.revision_id === proposal.revision_id);
 
 /** Lo que se ve en la pantalla: una versión y, si hay, la propuesta en azul encima. */
 export const viewOf = (revisionId: string | null, pendingId: string | null): string =>
@@ -171,6 +187,8 @@ export interface PlanMessage {
   hasPhoto: boolean;
   at: string;
   reply: {
+    /** Id de la propuesta: va en `answers` cuando el mensaje siguiente la responde. */
+    id: string;
     understood: string;
     details: ReplyDetails;
     /** Qué pasó con los cambios que propuso. "info": no proponía cambios. */
@@ -204,9 +222,10 @@ export function toMessages(
       at: intent.created_at,
       reply: proposal
         ? {
+            id: proposal.id,
             understood: proposal.reading ?? "",
             details: readDetails(proposal.details),
-            outcome: outcomeOf(proposal, kept, pendingId),
+            outcome: outcomeOf(proposal, proposals, kept, pendingId),
           }
         : null,
     };
@@ -215,6 +234,7 @@ export function toMessages(
 
 function outcomeOf(
   proposal: ProposalRow,
+  proposals: readonly ProposalRow[],
   kept: ReadonlySet<string>,
   pendingId: string | null,
 ): "pending" | "accepted" | "undone" | "info" {
@@ -224,5 +244,7 @@ function outcomeOf(
     return result === null || kept.has(result) ? "accepted" : "undone";
   }
   if (proposal.status === "rejected") return "undone";
-  return "info";
+  // Sus cambios siguieron en la propuesta que la reemplazó: corre la misma suerte.
+  const heir = proposedChanges(proposal) ? replacementOf(proposal, proposals) : undefined;
+  return heir ? outcomeOf(heir, proposals, kept, pendingId) : "info";
 }
