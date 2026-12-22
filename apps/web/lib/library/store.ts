@@ -10,13 +10,23 @@ import { PlanError } from "../plans/errors";
 import { oneAtATime } from "../plans/jobs";
 import type { Db } from "../plans/store";
 import { fetchFile, formatOf, IMAGE_TYPES } from "./fetch-file";
-import { type FinderDeps, type Found, findProducts, isPdf, queryOf, readCandidate } from "./finder";
+import {
+  findAtSuppliers,
+  type FinderDeps,
+  type Found,
+  findProducts,
+  isPdf,
+  queryOf,
+  readCandidate,
+} from "./finder";
 import { type Web, WebError } from "./firecrawl";
 import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
 import { GENERIC, kindOf, matches, plain } from "./kinds";
 import { downloadPolyHaven } from "./polyhaven";
 import { publicUrl, siteOf } from "./sites";
+import { listSuppliers, MAX_SUPPLIERS } from "./supplier-store";
+import type { Supplier } from "./suppliers";
 import {
   type Candidate,
   type Dims,
@@ -266,7 +276,7 @@ const StoredCandidate: z.ZodType<Candidate> = z.object({
   family: z.enum(FAMILIES),
   category: z.string(),
   mount: z.enum(["floor", "counter", "wall", "ceiling"]).nullable(),
-  state: z.enum(["read", "blocked", "failed"]),
+  state: z.enum(["read", "found", "blocked", "failed"]),
   dims: DimsInput.nullable(),
   dimsSource: NullText,
   dimsUnclear: z.boolean(),
@@ -291,7 +301,12 @@ async function allowedSites(db: Db, member: Member): Promise<Set<string>> {
 export async function searchProducts(
   db: Db,
   member: Member,
-  input: { text: string; photo: Uint8Array | null },
+  input: {
+    text: string;
+    photo: Uint8Array | null;
+    /** Buscar en los sitios de estos proveedores, o de todos los de la lista. */
+    at?: readonly Supplier[] | "suppliers" | undefined;
+  },
   outside: Outside,
 ): Promise<SearchResult> {
   let query = input.text;
@@ -301,7 +316,13 @@ export async function searchProducts(
     }
     query = queryOf(await outside.identify(input.photo, input.text));
   }
-  const found = await findProducts(query, { ...outside, allowed: await allowedSites(db, member) });
+  const suppliers = input.at === "suppliers" ? await listSuppliers(db, member) : input.at;
+  if (suppliers?.length === 0) {
+    throw new PlanError(409, "NO_SUPPLIERS", "Primero diga en qué empresas busco.");
+  }
+  const found = suppliers
+    ? await findAtSuppliers(query, suppliers.slice(0, MAX_SUPPLIERS), outside.web)
+    : await findProducts(query, { ...outside, allowed: await allowedSites(db, member) });
   const candidates = await markSaved(db, member, found.candidates);
   const { data, error } = await db
     .from("library_search")
@@ -471,10 +492,14 @@ async function save(
   const open =
     candidate.origin === "polyhaven"
       ? site === "polyhaven.com"
-      : candidate.state !== "blocked" && (await allowedSites(db, member)).has(site);
+      : (candidate.state === "read" || candidate.state === "failed") &&
+        (await allowedSites(db, member)).has(site);
   const key = keyOf(candidate);
   const before = await savedAs(db, member, key);
   if (before) return complete(db, member, before, open ? candidate : null, site, downloads);
+  if (!open && candidate.state === "found") {
+    throw new PlanError(409, "NOT_READ", "Primero abra esa página para ver sus medidas.");
+  }
   if (!open) throw new PlanError(409, "SITE", "Primero permita abrir ese sitio.");
 
   const files = await bringFiles(

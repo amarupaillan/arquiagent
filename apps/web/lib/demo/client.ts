@@ -269,13 +269,15 @@ function refusedInsert(
   return null;
 }
 
-/** Se cambian las búsquedas, los productos sin confirmar y una propuesta pendiente, firmada. */
+/** Se cambian las búsquedas, los sitios del catálogo, los productos sin confirmar y una propuesta pendiente, firmada. */
 const canDecide = (table: DemoTable, row: DemoRow, values: DemoRow): boolean =>
   table === "library_search" ||
+  (table === "source_allowlist" && row.purpose === "catalog") ||
   (table === "catalog_item" && row.status === "draft") ||
   (table === "proposal" && row.status === "pending" && values.decided_by === DEMO_USER.id);
 
-/** Se borra lo aprendido y los productos sin confirmar. En la base, lo que no se puede no aparece. */
+/** Se borra lo aprendido, los sitios del catálogo y los productos sin confirmar. En la base, lo que no se puede no aparece. */
 const canRemove = (table: DemoTable, rows: readonly DemoRow[]): boolean =>
   table === "learned_note" ||
+  (table === "source_allowlist" && rows.every((row) => row.purpose === "catalog")) ||
   (table === "catalog_item" && rows.every((row) => row.status === "draft"));

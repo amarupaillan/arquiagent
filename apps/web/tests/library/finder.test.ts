@@ -20,6 +20,7 @@ const web = (over: Partial<Web> = {}): Web => ({
     image: null,
     url: null,
   }),
+  pages: async () => [],
   ...over,
 });
 const deps = (over: object = {}) => ({
@@ -55,6 +56,7 @@ describe("buscador", () => {
       candidates: [chair],
       internet: "not_connected",
       polyhaven: "ok",
+      suppliers: [],
     });
     const search = async () => {
       throw new WebError("limit");

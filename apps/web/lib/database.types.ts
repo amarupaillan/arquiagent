@@ -693,16 +693,19 @@ export type Database = {
           org_id: string;
           domain: string;
           purpose: string | null;
+          name: string | null;
         };
         Insert: {
           org_id: string;
           domain: string;
           purpose?: string | null;
+          name?: string | null;
         };
         Update: {
           org_id?: string;
           domain?: string;
           purpose?: string | null;
+          name?: string | null;
         };
       };
       stroke: {

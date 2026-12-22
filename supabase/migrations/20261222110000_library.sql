@@ -90,14 +90,26 @@ create policy storage_insert_library on storage.objects
 update storage.buckets set file_size_limit = 52428800 where id = 'assets';
 
 -- ── 4. Sitios que el buscador puede abrir (D20) ──────────────
--- El arquitecto permite un sitio nuevo con un toque. Quitarlo sigue siendo de operator y admin.
+-- El arquitecto permite un sitio nuevo con un toque, y lleva la lista de empresas donde se busca: una
+-- empresa es un sitio del catálogo con nombre. Puede ponerle nombre y quitarlo, y quitarlo también deja
+-- de permitirlo. Los sitios para otra cosa siguen siendo de operator y admin.
 alter table public.source_allowlist
+  add column name text check (length(btrim(name)) between 1 and 60),
   add constraint source_allowlist_domain
     check (domain ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$') not valid;
 
 create policy source_allowlist_insert_architect on public.source_allowlist
   for insert to authenticated
   with check (private.has_role(org_id, array['architect']) and purpose = 'catalog');
+
+create policy source_allowlist_update_architect on public.source_allowlist
+  for update to authenticated
+  using (private.has_role(org_id, array['architect']) and purpose = 'catalog')
+  with check (private.has_role(org_id, array['architect']) and purpose = 'catalog');
+
+create policy source_allowlist_delete_architect on public.source_allowlist
+  for delete to authenticated
+  using (private.has_role(org_id, array['architect']) and purpose = 'catalog');
 
 -- ── 5. Búsquedas ─────────────────────────────────────────────
 -- Lo que se encontró, para que al elegir una opción el servidor no dependa de lo que mande la pantalla.

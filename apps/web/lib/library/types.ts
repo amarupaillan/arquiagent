@@ -64,10 +64,10 @@ export interface Candidate {
   category: string;
   mount: Mount | null;
   /**
-   * `read`: se leyó la página. `blocked`: el sitio todavía no está permitido (D20) y falta que la
-   * persona lo permita. `failed`: no se pudo leer.
+   * `read`: se leyó la página. `found`: el sitio está permitido y falta abrirla. `blocked`: el sitio
+   * todavía no está permitido (D20) y falta que la persona lo permita. `failed`: no se pudo leer.
    */
-  state: "read" | "blocked" | "failed";
+  state: "read" | "found" | "blocked" | "failed";
   dims: Dims | null;
   /** Frase de la página de la que salieron las medidas. */
   dimsSource: string | null;

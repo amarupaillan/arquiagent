@@ -3,6 +3,7 @@ import { type Kind, kindOf } from "./kinds.ts";
 import { readPage, titleOf } from "./page.ts";
 import type { Seen } from "./identify.ts";
 import { isNever, publicUrl, siteOf } from "./sites.ts";
+import { pagesOf, type Supplier, wantedOf } from "./suppliers.ts";
 import type { Candidate } from "./types.ts";
 
 export interface FinderDeps {
@@ -18,6 +19,15 @@ export interface Found {
   /** Cómo le fue a cada fuente, para decirlo en pantalla. */
   internet: "ok" | "not_connected" | "limit" | "failed";
   polyhaven: "ok" | "failed";
+  /** Cómo le fue a cada proveedor, si se buscó en sus sitios. */
+  suppliers: SupplierResult[];
+}
+
+export interface SupplierResult extends Supplier {
+  /** `nothing`: se buscó y no tiene. Los demás no se alcanzaron a buscar. */
+  state: "ok" | "nothing" | "limit" | "failed";
+  /** Cuántas opciones son suyas. */
+  found: number;
 }
 
 const MAX_WEB = 8;
@@ -53,8 +63,67 @@ export async function findProducts(query: string, deps: FinderDeps): Promise<Fou
     candidates: [...web.candidates, ...haven.candidates],
     internet: web.internet,
     polyhaven: haven.ok ? "ok" : "failed",
+    suppliers: [],
   };
 }
+
+/** Opciones de una búsqueda en proveedores: más no se alcanzan a mirar. */
+const MAX_OPTIONS = 40;
+const MAX_EACH = 12;
+/** Páginas que se abren por proveedor, según cuántos son. Las demás se abren si las piden. */
+const readEach = (suppliers: number): number => (suppliers <= 4 ? 3 : 1);
+
+/** Busca lo pedido en el sitio de cada proveedor, y dice cuáles no lo tienen. */
+export async function findAtSuppliers(
+  query: string,
+  suppliers: readonly Supplier[],
+  web: Web | null,
+): Promise<Found> {
+  if (!web) {
+    return { candidates: [], internet: "not_connected", polyhaven: "ok", suppliers: [] };
+  }
+  const { words, must, kind } = wantedOf(query);
+  const each = Math.min(MAX_EACH, Math.max(1, Math.floor(MAX_OPTIONS / suppliers.length)));
+  const results = await Promise.all(
+    suppliers.map(async (supplier) => {
+      try {
+        let pages: ReturnType<typeof pagesOf> = [];
+        for (const word of words) {
+          pages = pagesOf(supplier.site, await web.pages(supplier.site, word), must, each);
+          if (pages.length > 0) break;
+        }
+        const candidates = await Promise.all(
+          pages.map(({ url, title }, i) => {
+            const item: Candidate = { ...blocked(url, title, kind), state: "found" };
+            return i < readEach(suppliers.length) ? tryCandidate(item, web) : item;
+          }),
+        );
+        const state = candidates.length > 0 ? ("ok" as const) : ("nothing" as const);
+        return { supplier: { ...supplier, state, found: candidates.length }, candidates };
+      } catch (error) {
+        if (!(error instanceof WebError)) throw error;
+        return { supplier: { ...supplier, state: error.reason, found: 0 }, candidates: [] };
+      }
+    }),
+  );
+  const states = results.map((item) => item.supplier.state);
+  return {
+    candidates: results.flatMap((item) => item.candidates).sort((a, b) => rank(a) - rank(b)),
+    // Con uno que contestó ya hay respuesta; el detalle va en cada proveedor.
+    internet:
+      states.some((state) => state === "ok" || state === "nothing") || states.length === 0
+        ? "ok"
+        : states.includes("limit")
+          ? "limit"
+          : "failed",
+    polyhaven: "ok",
+    suppliers: results.map((item) => item.supplier),
+  };
+}
+
+/** Primero lo que ya se puede guardar. */
+const rank = (item: Candidate): number =>
+  item.state === "read" ? (item.file ? 0 : 1) + (item.dims ? 0 : 1) : 3;
 
 async function onTheWeb(
   query: string,
@@ -75,15 +144,14 @@ async function onTheWeb(
       const url = publicUrl(raw);
       if (!url || isNever(url) || seen.has(url.href) || isPdf(url)) return [];
       seen.add(url.href);
-      return [blocked(url, title, known ?? kindOf(title) ?? OTHER)];
+      const item = blocked(url, title, known ?? kindOf(title) ?? OTHER);
+      return [allowed.has(item.site) ? { ...item, state: "found" as const } : item];
     })
     .slice(0, MAX_WEB);
-  const readable = options.filter((item) => allowed.has(item.site)).slice(0, MAX_READ);
+  const readable = options.filter((item) => item.state === "found").slice(0, MAX_READ);
   const candidates = await Promise.all(
     options.map((item) => (readable.includes(item) ? tryCandidate(item, web) : item)),
   );
-  const rank = (item: Candidate): number =>
-    item.state === "read" ? (item.file ? 0 : 1) + (item.dims ? 0 : 1) : 3;
   return { candidates: candidates.sort((a, b) => rank(a) - rank(b)), internet: "ok" };
 }
 

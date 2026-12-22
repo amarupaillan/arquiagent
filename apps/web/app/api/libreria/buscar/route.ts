@@ -7,7 +7,7 @@ import { once } from "../../../../lib/plans/once";
 
 const MAX_TEXT = 200;
 
-/** Busca un producto afuera, por su nombre (`said`), una foto (`photo`) o las dos cosas. */
+/** Busca un producto afuera, por su nombre (`said`), una foto (`photo`) o las dos cosas. Con `where=suppliers`, en sus empresas. */
 export async function POST(request: Request): Promise<Response> {
   return withDrawer(
     once(request, async ({ db, member }) => {
@@ -19,8 +19,9 @@ export async function POST(request: Request): Promise<Response> {
       if (said.length > MAX_TEXT) {
         return jsonError(400, "INVALID", `Escríbalo más corto (máximo ${MAX_TEXT} letras).`);
       }
+      const at = data.get("where") === "suppliers" ? ("suppliers" as const) : undefined;
       return Response.json(
-        await searchProducts(db, member, { text: said, photo }, outside(member)),
+        await searchProducts(db, member, { text: said, photo, at }, outside(member)),
       );
     }),
   );

@@ -91,7 +91,7 @@ const DEFAULTS = {
     confirmed_by: null,
     created_by: null,
   },
-  source_allowlist: { org_id: null, domain: "", purpose: null },
+  source_allowlist: { org_id: null, domain: "", purpose: null, name: null },
   library_search: { org_id: null, query: "", candidates: [], created_by: null },
 } satisfies Record<string, DemoRow>;
 

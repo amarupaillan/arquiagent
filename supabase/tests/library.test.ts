@@ -158,14 +158,41 @@ describe("sitios permitidos", () => {
       "insert into public.source_allowlist (org_id, domain, purpose) values ($1, $2, $3)",
       [org, domain, purpose],
     );
-  it("el arquitecto agrega uno, bien escrito y en su organización, y no lo quita", async () => {
+  it("el arquitecto agrega uno, bien escrito y en su organización", async () => {
     await as(w.users.architect);
     expect((await allow("unox.com")).error).toBeUndefined();
     expect((await allow("https://unox.com/")).error?.code).toBe(CHECK);
     expect((await allow("rational-online.com", w.orgB)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
-    expect((await attempt(c, "delete from public.source_allowlist")).rowCount).toBe(0);
     await as(w.users.viewer);
     expect((await allow("truemfg.com")).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
+  it("el arquitecto nombra y quita empresas del catálogo, y nada más", async () => {
+    const rename = (domain: string, name: string | null) =>
+      attempt(c, "update public.source_allowlist set name = $2 where domain = $1", [domain, name]);
+    const remove = (domain: string) =>
+      attempt(c, "delete from public.source_allowlist where domain = $1", [domain]);
+    await as(w.users.admin);
+    expect((await allow("unox.com")).error).toBeUndefined();
+    expect((await allow("texturas.com", w.orgA, "assets")).error).toBeUndefined();
+    expect((await allow("sinuso.com", w.orgA, null)).error).toBeUndefined();
+    await as(w.users.adminB);
+    expect((await allow("rational-online.com", w.orgB)).error).toBeUndefined();
+
+    await as(w.users.viewer);
+    expect((await rename("unox.com", "Unox")).rowCount).toBe(0);
+    expect((await remove("unox.com")).rowCount).toBe(0);
+
+    await as(w.users.architect);
+    expect((await rename("unox.com", "Unox")).rowCount).toBe(1);
+    expect((await rename("unox.com", " ")).error?.code).toBe(CHECK);
+    for (const other of ["texturas.com", "sinuso.com", "rational-online.com"]) {
+      expect((await rename(other, "X")).rowCount).toBe(0);
+      expect((await remove(other)).rowCount).toBe(0);
+    }
+    const reuse = "update public.source_allowlist set purpose = 'assets' where domain = 'unox.com'";
+    expect((await attempt(c, reuse)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+    expect((await remove("unox.com")).rowCount).toBe(1);
   });
 });
 

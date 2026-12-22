@@ -120,9 +120,15 @@ export function readDims(raw: string): ReadDims {
   return other ? UNCLEAR : { dims: first.dims, source: tidy(first.source), unclear: false };
 }
 
+/** `25 ⅞" (657 mm)`: la misma medida dos veces. Vale la métrica, que no hay que convertir. */
+const INCHES_AND_MM =
+  /\d{1,3}(?:[.,]\d{1,3}|[ \-–]?(?:[¼½¾⅛⅜⅝⅞]|\d{1,2}[/⁄]\d{1,2}))? ?(?:"|”|″|in\.?|inches) ?\((\d{1,4}(?:[.,]\d{1,3})?) ?(mm|cm)\)/gi;
+
 /** Un espacio donde hay muchos: las reglas de arriba se vuelven lentas con miles de espacios seguidos. */
 const squeeze = (text: string): string =>
-  text.replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : " "));
+  text
+    .replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : " "))
+    .replace(INCHES_AND_MM, "$1 $2");
 
 /** ¿Lo que sigue es de la caja? Manda lo último que se dijo. */
 function inBox(context: string, before: boolean): boolean {

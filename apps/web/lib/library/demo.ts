@@ -26,6 +26,7 @@ const PAGES: ReadonlyArray<{ url: string; title: string; markdown: string }> = [
 ];
 
 export const demoWeb: Web = {
+  pages: async (site) => PAGES.filter(({ url }) => url.includes(site)),
   search: async () => PAGES.map(({ url, title }) => ({ url, title })),
   read: async (url) => {
     const page = PAGES.find((item) => item.url === url);

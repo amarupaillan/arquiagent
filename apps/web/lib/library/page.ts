@@ -43,7 +43,7 @@ export function readPage(url: URL, page: Page, fallbackTitle: string): Read {
     .slice(0, MAX_TEXT)
     .replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : " "));
   const fullTitle = (page.title ?? fallbackTitle).slice(0, MAX_TITLE);
-  const title = titleOf(fullTitle);
+  const title = columnTitle(text) ?? titleOf(fullTitle);
   const { dims, source, unclear } = readDims(text);
   const file = fileIn(url, text);
   return {
@@ -58,6 +58,22 @@ export function readPage(url: URL, page: Page, fallbackTitle: string): Read {
     ready: file?.format === "glb",
     licenseUrl: termsIn(url, text),
   };
+}
+
+/**
+ * Página con todos los modelos de una línea que muestra las medidas de uno solo (Rational): el nombre
+ * es el de esa columna, no el de la línea. Si no, las medidas de uno pasarían por las de todos.
+ */
+function columnTitle(text: string): string | null {
+  const names = new Set<string>();
+  const table = /^\| *\|([^|\n]{2,80})\|(?: *\|)*\n\|[ :|-]+\n((?:\|[^\n]*\n?){1,40})/gm;
+  for (const [, name = "", rows = ""] of text.matchAll(table)) {
+    if (/^\| *(?:width|ancho|anchura|frente) *\|/im.test(rows)) names.add(tidy(name));
+  }
+  const [only = ""] = names;
+  return names.size === 1 && /\p{L}/u.test(only) && !/^(?:mm|cm|metric|m[eé]tric)/i.test(only)
+    ? only
+    : null;
 }
 
 const tidy = (raw: string): string => raw.slice(0, MAX_TITLE).replace(/\s+/g, " ").trim();

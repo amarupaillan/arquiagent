@@ -10,10 +10,14 @@ type Env = Readonly<Record<string, string | undefined>>;
 export interface WebResult {
   url: string;
   title: string;
+  /** Lo que el sitio dice de esa página, si se sabe. */
+  about?: string;
 }
 /** Lo que el buscador necesita de internet. En la demostración es de mentira. */
 export interface Web {
   search(query: string): Promise<WebResult[]>;
+  /** Páginas de un sitio que hablan de algo, sin abrirlas. */
+  pages(site: string, words: string): Promise<WebResult[]>;
   read(url: string): Promise<Page>;
 }
 
@@ -29,8 +33,10 @@ export class WebError extends Error {
 
 const API = "https://api.firecrawl.dev/v2";
 const RESULTS = 10;
+/** Cobra lo mismo por una dirección que por cien, y un sitio las repite en cada idioma. */
+const PAGES = 100;
 /** Lo más que cobra cada pedido con estas opciones, para apartarlo antes de salir. */
-const MAX_CREDITS = { search: 2, scrape: 2 } as const;
+const MAX_CREDITS = { search: 2, scrape: 2, map: 1 } as const;
 /** USD por crédito en el plan más caro por unidad. Se ajusta con FIRECRAWL_USD_PER_CREDIT. */
 const USD_PER_CREDIT = 0.006;
 const TIMEOUT_MS = 45_000;
@@ -39,6 +45,14 @@ const Found = z.object({
   data: z.object({
     web: z.array(z.object({ url: z.string(), title: z.string().nullish() })).default([]),
   }),
+  creditsUsed: z.number().nonnegative().optional(),
+});
+const Mapped = z.object({
+  links: z
+    .array(
+      z.object({ url: z.string(), title: z.string().nullish(), description: z.string().nullish() }),
+    )
+    .default([]),
   creditsUsed: z.number().nonnegative().optional(),
 });
 const text = z
@@ -75,7 +89,7 @@ export function firecrawl(
   const usdPerCredit = Number.isFinite(price) && price >= 0 ? price : USD_PER_CREDIT;
 
   const call = async <T>(
-    kind: "search" | "scrape",
+    kind: keyof typeof MAX_CREDITS,
     body: object,
     read: (raw: unknown) => { value: T; credits: number | undefined },
   ): Promise<T> => {
@@ -123,6 +137,16 @@ export function firecrawl(
       call("search", { query, limit: RESULTS, sources: ["web"] }, (raw) => {
         const { data, creditsUsed } = Found.parse(raw);
         const value = data.web.map(({ url, title }) => ({ url, title: title ?? "" }));
+        return { value, credits: creditsUsed };
+      }),
+    pages: (site, words) =>
+      call("map", { url: `https://${site}`, search: words, limit: PAGES }, (raw) => {
+        const { links, creditsUsed } = Mapped.parse(raw);
+        const value = links.map(({ url, title, description }) => ({
+          url,
+          title: title ?? "",
+          about: description ?? "",
+        }));
         return { value, credits: creditsUsed };
       }),
     read: (url) =>
