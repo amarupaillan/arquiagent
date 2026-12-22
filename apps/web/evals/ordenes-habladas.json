@@ -1,0 +1,577 @@
+{
+  "about": "Frases SINTÉTICAS, escritas por un agente como hablaría un arquitecto chileno frente al iPad; no las dijo nadie. Se usan para ajustar.",
+  "cases": [
+    {
+      "plan": "cocina-en-l",
+      "said": "acerca el refrigerador a la pared de la derecha",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "snap_to",
+            "id": "e1",
+            "target": {
+              "kind": "wall",
+              "wall_id": "w2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "corre la puerta para abajo unos 20",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "p1",
+            "direction": "down",
+            "mm": 200
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "achica la ventana a un metro y medio",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "v1",
+            "dimension": "width",
+            "mm": 1500
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "pon un lavafondos de 60 por 60 al lado del pilar",
+      "selected": [],
+      "expect": "escalate"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "oye ya mira el refri muévelo como medio metro para la derecha",
+      "selected": ["e1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e1",
+            "direction": "right",
+            "mm": 500
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "la ventanita esa agrandala unos 20 para el lado derecho",
+      "selected": ["v1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "v1",
+            "dimension": "width",
+            "mm": 2000,
+            "keep": "left"
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "el pilarcito ese sácalo",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "delete",
+            "id": "k1"
+          }
+        ]
+      },
+      "also": [
+        [
+          {
+            "verb": "set_state",
+            "id": "k1",
+            "state": "demolish"
+          }
+        ]
+      ]
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "corre el paso 30 para arriba",
+      "selected": ["p2"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "p2",
+            "direction": "up",
+            "mm": 300
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "borra la muralla que está marcada para botar",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "delete",
+            "id": "w8"
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "la puerta hazla de 80",
+      "selected": ["p1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 800
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "muevela un poquito a la derecha",
+      "selected": ["e1"],
+      "expect": "ask"
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "que la cenefa baje unos 40",
+      "selected": ["s1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "s1",
+            "dimension": "drop",
+            "mm": 400
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "sube el antepecho de la ventana a uno veinte",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "v1",
+            "dimension": "sill",
+            "mm": 1200
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-en-l",
+      "said": "el refri arrimalo a la pared del fondo no perdon a la de la derecha",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "snap_to",
+            "id": "e1",
+            "target": {
+              "kind": "wall",
+              "wall_id": "w2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "corre el lavaplatos como 30 a la derecha",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e1",
+            "direction": "right",
+            "mm": 300
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "el lavaplato tiralo mas a la izquierda unos veinte centimetros",
+      "selected": ["e1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e1",
+            "direction": "left",
+            "mm": 200
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "la puerta un metro a la derecha",
+      "selected": ["p1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "p1",
+            "direction": "right",
+            "mm": 1000
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "gira el lavaplatos 90 y pegalo al muro de la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "rotate",
+            "id": "e1",
+            "by_deg": 90
+          },
+          {
+            "verb": "snap_to",
+            "id": "e1",
+            "target": {
+              "kind": "wall",
+              "wall_id": "w4"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "hazlo un poco mas ancho",
+      "selected": ["e1"],
+      "expect": "ask"
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "que quede de uno sesenta de ancho",
+      "selected": ["e1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "e1",
+            "dimension": "width",
+            "mm": 1600
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "la ventana mas angosta dejala en un metro veinte",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "v1",
+            "dimension": "width",
+            "mm": 1200
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "corre la cocina pa abajo unos 40",
+      "selected": ["e2"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e2",
+            "direction": "down",
+            "mm": 400
+          }
+        ]
+      },
+      "note": "el recinto también se llama Cocina"
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "bueno la campana corrala unos 10 cm a la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e3",
+            "direction": "left",
+            "mm": 100
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "borra la ventana",
+      "selected": ["e1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "delete",
+            "id": "v1"
+          }
+        ]
+      },
+      "note": "tiene otra cosa seleccionada"
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "saca la campana y corre la cocina 20 para arriba",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "delete",
+            "id": "e3"
+          },
+          {
+            "verb": "move_by",
+            "id": "e2",
+            "direction": "up",
+            "mm": 200
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "agranda la puerta a un metro",
+      "selected": ["p1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 1000
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "centra el lavaplatos con la ventana",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "align",
+            "id": "e1",
+            "with_id": "v1",
+            "axis": "center"
+          }
+        ]
+      }
+    },
+    {
+      "plan": "cocina-simple",
+      "said": "no mejor dejalo donde estaba",
+      "selected": ["e1"],
+      "expect": "no_change"
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "la cocina correla unos 50 para la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e1",
+            "direction": "left",
+            "mm": 500
+          }
+        ]
+      }
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "mueve la puerta un metro mas abajo",
+      "selected": ["p1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "p1",
+            "direction": "down",
+            "mm": 1000
+          }
+        ]
+      }
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "achicame la puerta a uno veinte",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 1200
+          }
+        ]
+      }
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "acerca la cocina al muro de la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "snap_to",
+            "id": "e1",
+            "target": {
+              "kind": "wall",
+              "wall_id": "w4"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "el muro de abajo correlo 30 para abajo",
+      "selected": ["w3"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "w3",
+            "direction": "down",
+            "mm": 300
+          }
+        ]
+      }
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "cambia la cocina por una plancha",
+      "selected": ["e1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "replace",
+            "id": "e1",
+            "label": "plancha"
+          }
+        ]
+      }
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "ponle 25 de espesor",
+      "selected": ["w1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "w1",
+            "dimension": "thickness",
+            "mm": 250
+          }
+        ]
+      }
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "correla para la derecha",
+      "selected": ["e1"],
+      "expect": "ask"
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "pega la cocina al muro",
+      "selected": [],
+      "expect": "ask"
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "el techo a dos sesenta",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "set_ceiling",
+            "space_id": "r1",
+            "h": 2600
+          }
+        ]
+      },
+      "also": [
+        [
+          {
+            "verb": "set_ceiling",
+            "h": 2600
+          }
+        ]
+      ]
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "las dos la cocina y la campana un metro a la izquierda",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e1",
+            "direction": "left",
+            "mm": 1000
+          },
+          {
+            "verb": "move_by",
+            "id": "e2",
+            "direction": "left",
+            "mm": 1000
+          }
+        ]
+      }
+    },
+    {
+      "plan": "comedor-boveda",
+      "said": "cuanto mide esa puerta",
+      "selected": ["p1"],
+      "expect": "no_change"
+    }
+  ]
+}
