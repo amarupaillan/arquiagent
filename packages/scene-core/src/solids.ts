@@ -207,13 +207,24 @@ function nameOf(plan: PlanDoc, { entity, entity_type }: Solid): string {
   return `${entity_type === "floor" ? "El piso" : "El cielo"} de ${space === undefined ? "un recinto sin nombre" : `«${space}»`}`;
 }
 
+/**
+ * Shapes already seen to be drawable. While a piece is dragged the plan is raised again in every frame,
+ * and almost all of it is the same as before.
+ */
+const sound = new Set<string>();
+const MANY = 5000;
+
 /** One piece that cannot be drawn never takes the others with it. Names are never repeated. */
 function drawable(plan: PlanDoc, solids: readonly Solid[], warnings: SolidWarning[]): Solid[] {
   const used = new Set<string>();
   const lost = new Set<string>();
   return solids.flatMap((solid) => {
     try {
-      if (meshVolume(meshSolid(solid)) < 1) throw new Error("no volume");
+      if (!sound.has(solid.hash)) {
+        if (meshVolume(meshSolid(solid)) < 1) throw new Error("no volume");
+        if (sound.size > MANY) sound.clear();
+        sound.add(solid.hash);
+      }
     } catch {
       if (!lost.has(solid.entity)) {
         const what = nameOf(plan, solid);
