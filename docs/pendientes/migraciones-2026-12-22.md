@@ -1,20 +1,19 @@
-# Migraciones del 2026-12-22: paquete listo para aplicar
+# Migraciones del 2026-12-22
 
-**Todavía no se aplicó nada en la base real.** Lo aplica Amaru, o un agente cuando él lo diga.
+| Archivo para pegar | Qué trae | Estado |
+|---|---|---|
+| `supabase/paquete/aplicar.sql` | seis migraciones: Levanta, librería, arreglos y correcciones | **aplicado el 2026-12-22** |
+| `supabase/paquete/papelera-aplicar.sql` | la papelera de planos | **falta aplicarlo** |
 
-## Para aplicar
+El primero se comprobó en la base real, solo leyendo: quedó idéntico al del repositorio, los 28 planos, 75 versiones y 27 archivos siguen ahí, ninguna tabla quedó sin protección y desapareció el aviso crítico de `private.agent_org_binding`.
+
+## Para aplicar la papelera
 
 1. Abrir el [SQL Editor de Supabase](https://supabase.com/dashboard/project/ztvwvijaqzzyhrrwiyaj/sql/new).
-2. Pegar entero `supabase/paquete/aplicar.sql` y tocar **Run**, una sola vez.
-3. Tiene que responder `LISTO: 15 migraciones aplicadas`.
+2. Pegar entero `supabase/paquete/papelera-aplicar.sql` y tocar **Run**, una sola vez.
+3. Tiene que responder `LISTO: 16 migraciones aplicadas`.
 
 Es todo o nada: si aparece un error, la base queda como estaba. Si dice `lock timeout`, alguien estaba usando la app: esperar un minuto y repetir. Pegarlo dos veces no hace nada.
-
-La app que se usa hoy sigue funcionando igual: el paquete solo agrega. No hace falta respaldar planos, porque no los toca y los 28 que hay son de prueba.
-
-### Después, la papelera de planos
-
-Va aparte y en segundo lugar. Se pega igual, `supabase/paquete/papelera-aplicar.sql`, y responde `LISTO: 16 migraciones aplicadas`. Si falta el paquete anterior, se niega y no cambia nada.
 
 Hasta que la app nueva esté puesta no se nota ningún cambio. Al revés no funciona: **la app con papelera no carga la lista de planos si esta migración no está aplicada.**
 
@@ -72,7 +71,7 @@ Con la sesión de la persona, sobre `project`. No hay función ni ruta nueva en 
 ## Lo que falta
 
 1. **Cerrar el registro público.** No se puede con una migración. [Panel](https://supabase.com/dashboard/project/ztvwvijaqzzyhrrwiyaj/auth/providers), apagar "Allow new users to sign up".
-2. **Después de aplicar**, y antes de publicar la app nueva: revisar los avisos de seguridad de Supabase y guardar un producto de prueba como arquitecto. Es la primera vez que las reglas nuevas pasan por la API y el Storage de verdad.
+2. **Antes de publicar la app nueva:** guardar un producto de prueba como arquitecto. Es la primera vez que las reglas nuevas pasan por la API y el Storage de verdad.
 3. **Que la app use `correction`.** Hoy sigue guardando en archivos: falta la versión de `CorrectionStore` sobre la tabla. Tiene que pedir las columnas por nombre, sin `cost`, y dejar que la base ponga autor y hora.
 4. **Cuando exista la app de Levanta:** agregar `levanta` en Settings > API > Exposed schemas, siempre después de aplicar. No usar `supabase config push`.
 
@@ -88,17 +87,18 @@ La papelera se deshace primero, con `supabase/paquete/papelera-deshacer.sql`, y 
 
 En un Postgres local, nunca en la base real:
 
-- 318 pruebas en verde. Se quitaron 10 protecciones del paquete y 12 de la papelera, una por una, y cada vez falló alguna prueba.
+- 319 pruebas en verde. Se quitaron 10 protecciones del paquete y 13 de la papelera, una por una, y cada vez falló alguna prueba.
 - La papelera, con su propio ensayo: aplicar, repetir, con la app ocupada, sin el paquete anterior, deshacer (la base queda idéntica) y aplicar de nuevo. De lo que ya existía solo cambia la regla que limita al arquitecto.
 - El paquete, con el mismo tipo de usuario que usa Supabase: se aplica entero; se niega si se repite o si la base es otra; con la app ocupada no deja nada a medias; al deshacer, la base queda idéntica.
 - El CLI de Supabase deja la misma base que el paquete, y después no encuentra nada pendiente.
-- Una revisión de seguridad independiente no encontró fallas críticas ni altas, ni forma de cruzar organizaciones.
+- Una revisión de seguridad independiente del paquete no encontró fallas críticas ni altas, ni forma de cruzar organizaciones. Otra, de la papelera, leyó el código y no encontró fallas; sus mejoras menores están incorporadas.
 - En la base real, solo leyendo: está en la migración esperada y `postgres` tiene los permisos que el paquete necesita.
 
 Repetir: `node supabase/scripts/check-package.ts --cli`. Si cambia una migración pendiente, regenerar antes con `node supabase/scripts/build-package.ts`.
 
 ## Conocido y aceptado
 
+- **Supabase marca seis vistas como "Security Definer View"** (`proposal_costs`, `agent_task_costs`, `render_job_costs`, `render_batch_costs`, `job_details`, `agent_task_details`). Es a propósito desde W09: cada una filtra por rol, porque la persona no puede leer la tabla de atrás. Ver `supabase/README.md`.
 - **Un plano con versiones no se puede borrar para siempre** (R-3), solo mandar a la papelera, y por eso tampoco la cuenta de quien lo hizo. A quien se va se le quita la membresía. Cambiarlo es una decisión de Amaru: borrar un plano sería para siempre.
 - **Una escena se puede aprobar con archivos provisionales.** Así era antes. El bloqueo corresponde a la entrega (`CONTEXT.md`), que todavía no existe.
 - **Fotos de una pieza borrada en Levanta:** quedan hasta que la app las borre. Hay que resolverlo al escribir esa app.

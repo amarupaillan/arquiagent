@@ -12,7 +12,7 @@ Fuente del esquema: `docs/DATA_MODEL.md`. Reglas de acceso: `docs/PLAN.md` A1 y 
 | `seed.sql` | Una organización y un proyecto de ejemplo. Idempotente. Sin datos reales ni secretos |
 | `config.toml` | Auth con email y contraseña, registro deshabilitado, contraseña mínima de 12; Storage local con 50 MB por archivo |
 | `tests/` | Pruebas Vitest de cada política (positiva y negativa), disparadores, semilla y tipos |
-| `paquete/` | Lo pendiente en un solo archivo para pegar en Supabase, y cómo deshacerlo |
+| `paquete/` | Archivos para pegar en Supabase, uno por entrega, y cómo deshacer cada uno |
 | `scripts/` | Arranque de PostgreSQL local y generador de tipos TypeScript |
 
 Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano).

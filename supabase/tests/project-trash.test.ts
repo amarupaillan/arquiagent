@@ -103,6 +103,17 @@ describe("papelera de planos (D57)", () => {
     },
   );
 
+  it("aunque se abriera esa columna, el arquitecto no la cambia", async () => {
+    await trashedLongAgo(w.projectA, w.users.admin);
+    await c.query("grant update (trashed_by) on public.project to authenticated");
+    await assume(c, { as: "user", uid: w.users.architect });
+    const r = await attempt(c, "update public.project set trashed_by = $2 where id = $1", [
+      w.projectA,
+      w.users.viewer,
+    ]);
+    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
   it("mandarlo dos veces conserva la primera fecha y la primera persona", async () => {
     await trashedLongAgo(w.projectA, w.users.admin);
     await assume(c, { as: "user", uid: w.users.architect });

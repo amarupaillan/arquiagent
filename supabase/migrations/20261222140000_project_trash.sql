@@ -20,7 +20,7 @@ comment on column public.project.trashed_at is 'Desde cuándo está en la papele
 comment on column public.project.trashed_by is
   'Quién lo mandó a la papelera. null: está en la lista, lo hizo el servidor o esa cuenta ya no existe.';
 
--- Solo la fecha. `trashed_by` no se puede escribir, y un plano no nace en la papelera.
+-- Solo la fecha: con sesión de persona no se escribe `trashed_by` ni nace un plano en la papelera.
 grant update (trashed_at) on public.project to authenticated;
 
 create function private.stamp_project_trash()
@@ -49,8 +49,9 @@ create trigger project_stamp_trash
   before update of trashed_at on public.project
   for each row execute function private.stamp_project_trash();
 
--- La guarda de D34 dejaba al arquitecto cambiar solo `settings`: ahora también la papelera. `trashed_by`
--- va en la lista por la base, no por la persona, que no tiene permiso para escribirla.
+-- La guarda de D34 dejaba al arquitecto cambiar solo `settings`: ahora también `trashed_at`. `trashed_by`
+-- no: la guarda corre antes que project_stamp_trash (orden por nombre), así que solo ve lo que pidió la
+-- persona, no lo que pone la base.
 create or replace function private.guard_architect_project_update()
 returns trigger
 language plpgsql
@@ -63,8 +64,8 @@ begin
   end if;
   if private.has_role(old.org_id, array['architect'])
      and not private.has_role(old.org_id, array['operator', 'admin'])
-     and (to_jsonb(new) - array['settings', 'trashed_at', 'trashed_by'])
-         is distinct from (to_jsonb(old) - array['settings', 'trashed_at', 'trashed_by']) then
+     and (to_jsonb(new) - array['settings', 'trashed_at'])
+         is distinct from (to_jsonb(old) - array['settings', 'trashed_at']) then
     raise exception 'el arquitecto solo puede cambiar project.settings y la papelera (proyecto %)', old.id
       using errcode = '42501';
   end if;

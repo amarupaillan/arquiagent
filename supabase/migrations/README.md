@@ -19,6 +19,6 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 15. `20261222130000_correction.sql`: qué se pidió, qué entendió la IA y cómo terminó.
 16. `20261222140000_project_trash.sql` (D57): papelera de planos, `project.trashed_at` y `trashed_by`.
 
-De la 10 a la 16 **no están aplicadas en el proyecto alojado**. Van en este orden, en dos archivos para pegar: ver `docs/pendientes/migraciones-2026-12-22.md`.
+Hasta la 15 están aplicadas en el proyecto alojado (2026-12-22). La 16 **no**: ver `docs/pendientes/migraciones-2026-12-22.md`.
 
 Una migración nueva va con marca de tiempo posterior y su prueba en `../tests/`. Ver `../README.md`.
