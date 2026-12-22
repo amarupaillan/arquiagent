@@ -109,6 +109,43 @@ describe("lo que se entiende sin IA", () => {
   });
 });
 
+describe("una pieza nombrada", () => {
+  it.each<[string, Quick]>([
+    ["corre la puerta 50 a la derecha", move("right", 500, "p1")],
+    ["corre 50 a la derecha la puerta", move("right", 500, "p1")],
+    ["mueve la campana 20 a la izquierda", move("left", 200, "e3")],
+    ["deja la puerta de 90 de ancho", size("width", 900, "p1")],
+    ["gira el mesón 90", turn(90)],
+    ["borra la campana", { kind: "command", command: { verb: "delete", id: "e3" } }],
+  ])("«%s» no necesita que la haya tocado", (said, expected) => {
+    expect(ask(said, [])).toEqual(expected);
+    // Lo que nombra manda sobre lo que tenga elegido.
+    expect(ask(said, [WALL])).toEqual(expected);
+  });
+
+  it.each([
+    "corre el muro 50 a la derecha", // hay varios
+    "corre la puerta de la derecha 50 a la izquierda",
+    "corre el mesón chico 50 a la derecha",
+    "corre otra puerta 50 a la derecha",
+    "corre el mesón y la campana 50 a la derecha",
+    "corre el mesón 50 hacia la campana",
+    "corre 50 a la derecha de la campana",
+    "no corras la campana 50 a la derecha",
+    "pon el mesón de 90 de ancho", // puede ser uno nuevo
+    "sube la campana 10",
+    "corre la cocina 50 a la derecha", // es un recinto
+    "bota el mesón",
+  ])("«%s» queda para la IA, aunque haya algo elegido", (said) => {
+    expect(ask(said, [])).toEqual(UNSURE);
+    expect(ask(said, [HOOD])).toEqual(UNSURE);
+  });
+
+  it("con varias iguales vale la elegida", () => {
+    expect(ask("corre el muro 50 a la derecha", [WALL])).toEqual(move("right", 500, "w1"));
+  });
+});
+
 describe("lo que no es seguro no se adivina", () => {
   it.each([
     "",
@@ -139,7 +176,6 @@ describe("lo que no es seguro no se adivina", () => {
     "50 a la derecha del muro",
     "córrela a 50 de la derecha",
     "ponla a 50 a la derecha",
-    "corre la puerta 50 a la derecha",
     "córrela 50 a la derecha hasta el muro",
     "córrelas 50 a la derecha",
     "50 más ancha",

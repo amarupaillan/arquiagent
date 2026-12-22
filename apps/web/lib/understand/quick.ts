@@ -3,6 +3,7 @@ import type { Command, CommandOption, PlanDoc, View } from "@arquiagent/plan-con
 import { labelOf } from "./labels.ts";
 import { type LengthUnit, type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
 import { type Dimension, type Range, typicalSize } from "./sizes.ts";
+import { nameTokens, piecesOf } from "./pieces.ts";
 import type { Selected } from "./types.ts";
 
 /**
@@ -105,7 +106,24 @@ export function quickCommand(said: string, context: QuickContext): Quick {
     }
   }
 
-  const piece = context.selected.length === 1 ? context.selected[0] : undefined;
+  const named = byName(shape, context);
+  if (named === "unclear") return UNSURE;
+  return named
+    ? order(named.shape, quantity, named.piece, context)
+    : order(
+        shape,
+        quantity,
+        context.selected.length === 1 ? context.selected[0] : undefined,
+        context,
+      );
+}
+
+function order(
+  shape: string,
+  quantity: Quantity | null,
+  piece: Selected | undefined,
+  context: QuickContext,
+): Quick {
   if (!piece || !existsIn(context.doc, piece)) return UNSURE;
   if (!quantity) {
     const command = withoutQuantity(shape, piece, context.doc);
@@ -122,6 +140,57 @@ export function quickCommand(said: string, context: QuickContext): Quick {
   const mm = toMm(quantity, { typical: wanted.typical, taught: context.taught ?? null });
   if (mm !== null) return fits(mm) ? { kind: "command", command: wanted.at(mm) } : UNSURE;
   return askUnit(readingsMm(quantity, wanted.typical).filter(fits).map(wanted.at), context);
+}
+
+/** "Pon el mesón de 90" puede ser uno nuevo: con esos verbos decide la IA. */
+const ON_NAMED =
+  /^(?:corr[ea]|muev[ea]|desplac?[ea]|desplaza|tir[ae]|dej[ea]|gir[ea]|rot[ea]|borr[ea]|elimin[ea]|bot[ea]|sub[ea]|baj[ea])$/;
+
+/**
+ * "Corre el refrigerador 20 a la izquierda" es "córrelo 20 a la izquierda" sobre esa pieza, siempre
+ * que haya una sola con ese nombre. Se saca el nombre y lo que queda tiene que calzar ENTERO con una
+ * forma fija, así que "el refrigerador chico" o "la puerta de la derecha" siguen yendo a la IA.
+ * null: no nombra ninguna. "unclear": nombra una y no se sabe cuál, aunque haya otra elegida.
+ */
+function byName(
+  shape: string,
+  { doc, selected }: QuickContext,
+): { shape: string; piece: Selected } | "unclear" | null {
+  const words = shape.split(" ");
+  const pieces = piecesOf(doc).map((piece) => ({ ...piece, tokens: nameTokens(piece.name) }));
+  for (let at = 1; at < words.length; at += 1) {
+    const head = nameTokens(words[at] as string)[0];
+    if (head === undefined) continue;
+    let found = pieces.filter((piece) => piece.tokens[0] === head);
+    if (found.length === 0) {
+      if (pieces.some((piece) => piece.tokens.includes(head))) return "unclear";
+      continue;
+    }
+    if (!/^(?:el|la)$/.test(words[at - 1] as string) || !ON_NAMED.test(words[0] as string)) {
+      return "unclear";
+    }
+    let end = at + 1;
+    for (;;) {
+      const next = words[end] === "de" ? end + 1 : end;
+      const more = words[next] === undefined ? undefined : nameTokens(words[next])[0];
+      const fewer = found.filter((piece) => more && piece.tokens.slice(1).includes(more));
+      if (fewer.length === 0) break;
+      found = fewer;
+      end = next + 1;
+    }
+    // Con dos puertas, "la puerta" es la que tiene elegida.
+    if (found.length > 1 && selected.length === 1) {
+      found = found.filter((piece) => piece.id === selected[0]?.id);
+    }
+    const [piece, another] = found;
+    if (!piece || another || !MOVABLE.has(piece.type)) return "unclear";
+    const rest = [...words.slice(1, at - 1), ...words.slice(end)];
+    return {
+      shape: [`${words[0]}lo`, ...rest].join(" "),
+      piece: { id: piece.id, type: piece.type },
+    };
+  }
+  return null;
 }
 
 /** La misma orden con cada unidad posible. Con una sola no hay nada que elegir. */
@@ -217,11 +286,15 @@ function rotate(quantity: Quantity, side: string | undefined, piece: Selected): 
 
 function withoutQuantity(shape: string, piece: Selected, doc: PlanDoc): Command | null {
   if (ERASE.test(shape)) return { verb: "delete", id: piece.id };
-  // "Bótalo" en un muro que ya está es demolerlo (glosario de CONTEXT.md), no borrarlo del plano.
-  if (KNOCK_DOWN.test(shape) && doc.walls[piece.id]?.kind === "existing") {
+  // "Bótalo" en algo que ya está es demolerlo (glosario de CONTEXT.md), no borrarlo del plano.
+  if (KNOCK_DOWN.test(shape) && stateOf(piece, doc) === "existing") {
     return { verb: "set_state", id: piece.id, state: "demolish" };
   }
   return null;
+}
+
+function stateOf(piece: Selected, doc: PlanDoc): string | undefined {
+  return piecesOf(doc).find((item) => item.id === piece.id && item.type === piece.type)?.state;
 }
 
 const COLLECTION = {
