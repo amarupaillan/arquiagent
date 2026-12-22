@@ -31,11 +31,11 @@ export default async function PlanPage({ params }: Props) {
   if (id === null) notFound();
   const db = await createServerSupabase();
   const [plan, learned] = await Promise.all([
-    loadPlan(db, id).catch((error: unknown) => {
+    loadPlan(db, id, member.orgId).catch((error: unknown) => {
       if (isUnreadable(error)) return error;
       throw error;
     }),
-    listLearned(db),
+    listLearned(db, member.orgId),
   ]);
   if (!plan) notFound();
   if (plan instanceof PlanError) return <UnreadablePlan message={plan.message} />;

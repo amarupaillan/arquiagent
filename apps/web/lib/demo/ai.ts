@@ -1,16 +1,17 @@
 import type { Op } from "@arquiagent/ops-schema";
 
 import type { SketchAiConfig } from "../plans/ai.ts";
+import { fakeAi } from "./flag.ts";
 import type { SketchReply } from "../sketch/reply.ts";
 
 /**
- * Lector de mentira (`ARQUIAGENT_DEMO_AI=fake`): responde siempre lo mismo a lo mismo, sin red ni
+ * Lector de mentira de la demostración (salvo con `ARQUIAGENT_DEMO_AI=real`): responde siempre lo mismo a lo mismo, sin red ni
  * costo. Lee el pedido que recibiría la IA de verdad. null: se usa el proveedor del entorno.
  */
 export function demoReader(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): SketchAiConfig | null {
-  if (env.ARQUIAGENT_DEMO_AI !== "fake") return null;
+  if (!fakeAi(env)) return null;
   const delay = Number(env.ARQUIAGENT_DEMO_DELAY_MS ?? 1200);
   return {
     model: "demo",

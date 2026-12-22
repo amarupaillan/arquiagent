@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Lo que aprendí" };
 
 export default async function LearnedPage() {
   const member = await requireMember();
-  const notes = await listLearned(await createServerSupabase());
+  const notes = await listLearned(await createServerSupabase(), member.orgId);
   return (
     <>
       <PageHeader current="aprendido" />

@@ -79,12 +79,22 @@ export interface PlanSnapshot {
 }
 
 /**
- * Lee un plano con su conversación. null: no existe o la persona no puede verlo (RLS). Lanza
+ * Lee un plano con su conversación. null: no existe, la persona no puede verlo (RLS) o es de otra
+ * organización que la de la sesión: lo que se aprende de él se guarda en la de la sesión. Lanza
  * `PlanError` si el documento guardado no se entiende: así tampoco se puede cambiar ni exportar.
  */
-export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | null> {
+export async function loadPlan(
+  db: Db,
+  planId: string,
+  orgId: string,
+): Promise<PlanSnapshot | null> {
   const [project, revisions, latest, intents, proposals] = await Promise.all([
-    db.from("project").select("id, org_id, name, created_at").eq("id", planId).maybeSingle(),
+    db
+      .from("project")
+      .select("id, org_id, name, created_at")
+      .eq("id", planId)
+      .eq("org_id", orgId)
+      .maybeSingle(),
     db
       .from("revision")
       .select("id, seq, parent_id, based_on, created_at")
@@ -209,6 +219,7 @@ async function insertRevision(
  */
 export function changing<T>(
   db: Db,
+  member: Member,
   planId: string,
   change: (plan: PlanSnapshot) => Promise<T>,
 ): Promise<T> {
@@ -216,7 +227,7 @@ export function changing<T>(
     if (isWorking(jobOf(planId))) {
       throw new PlanError(409, "BUSY", "Todavía estoy con lo anterior. Espere a que termine.");
     }
-    const plan = await loadPlan(db, planId);
+    const plan = await loadPlan(db, planId, member.orgId);
     if (!plan) throw new PlanError(404, "NOT_FOUND", "Ese plano no existe.");
     return change(plan);
   });
@@ -232,7 +243,7 @@ export function decide(
   decision: Decision,
   seen: string,
 ): Promise<void> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     if (!stillCurrent(seen, plan)) throw changedMeanwhile();
     if (decision === "aceptar") await acceptPending(db, member, plan);
     else await undo(db, member, plan);
@@ -249,7 +260,7 @@ export function versionToExport(
   planId: string,
   seen: string,
 ): Promise<string> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     if (!stillCurrent(seen, plan)) throw changedMeanwhile();
     return acceptPending(db, member, plan);
   });
@@ -359,7 +370,7 @@ export function restoreVersion(
   revisionId: string,
   seen: string,
 ): Promise<void> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     if (!stillCurrent(seen, plan)) throw changedMeanwhile();
     if (!plan.current || !plan.revisions.some((revision) => revision.id === revisionId)) {
       throw new PlanError(404, "NOT_FOUND", "Esa versión no existe.");
@@ -415,7 +426,7 @@ export function sendMessage(
   planId: string,
   message: NewMessage,
 ): Promise<void> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     const { seen, answers = null } = message;
     if (seen === null ? plan.messages.length > 0 : !stillCurrent(seen, plan)) {
       throw changedMeanwhile();
@@ -452,7 +463,7 @@ export function sendMessage(
 
 /** Vuelve a leer el último mensaje, si quedó sin respuesta. */
 export function retryLast(db: Db, member: Member, planId: string): Promise<void> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     const last = plan.intents.at(-1);
     if (!last || !plan.current || plan.proposals.some((row) => row.intent_id === last.id)) {
       throw new PlanError(409, "NOTHING_TO_RETRY", "Ese mensaje ya tiene respuesta.");
@@ -581,7 +592,7 @@ function startReading(
               },
             }
           : {}),
-        lessons: await learnedNotes(db),
+        lessons: await learnedNotes(db, member.orgId),
         history,
       },
       { ai: config.ai, model: config.model, effort: config.effort, onStep },
@@ -658,14 +669,15 @@ export interface LearnedNote {
   text: string;
 }
 
-export async function learnedNotes(db: Db): Promise<string[]> {
-  return (await listLearned(db)).map((note) => note.text);
+export async function learnedNotes(db: Db, orgId: string): Promise<string[]> {
+  return (await listLearned(db, orgId)).map((note) => note.text);
 }
 
-export async function listLearned(db: Db): Promise<LearnedNote[]> {
+export async function listLearned(db: Db, orgId: string): Promise<LearnedNote[]> {
   const { data, error } = await db
     .from("learned_note")
     .select("id, text")
+    .eq("org_id", orgId)
     .order("created_at", { ascending: true });
   if (error) throw unavailable();
   return data ?? [];

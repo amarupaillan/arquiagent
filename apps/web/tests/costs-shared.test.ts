@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  AiError,
   type AiProvider,
   ANTHROPIC_PRICES,
   createFakeAiProvider,
@@ -90,11 +91,34 @@ describe("tope diario", () => {
     expect(await costs.spentToday(ORG_A)).toBeCloseTo(0.5, 5);
   });
 
-  it("una llamada que falla suelta lo apartado", async () => {
+  it("una llamada que no alcanzó a salir suelta lo apartado", async () => {
     const { ai, costs } = setup(10);
-    const broken = createFakeAiProvider({ replies: [] });
-    await expect(ai(ORG_A, broken).generateObject(request)).rejects.toThrow();
+    const full: AiProvider = {
+      ...createFakeAiProvider({ replies: [] }),
+      generateObject: () => Promise.reject(new AiError("USAGE_LIMIT", "Llegó a su tope.")),
+    };
+    await expect(ai(ORG_A, full).generateObject(request)).rejects.toThrow();
     expect(costs.reserved(ORG_A)).toBe(0);
+  });
+
+  it("una que se corta sin decir cuánto gastó queda contada: no se puede fallar gratis", async () => {
+    const { ai, costs } = setup(1);
+    const cut = (code: "UPSTREAM" | "NOT_CONFIGURED") =>
+      ai(ORG_A, {
+        ...createFakeAiProvider({ replies: [] }),
+        generateObject: () => Promise.reject(new AiError(code, "Se cortó.")),
+      }).generateObject(request);
+    await expect(cut("NOT_CONFIGURED")).rejects.toThrow();
+    expect(costs.reserved(ORG_A)).toBe(0);
+    await expect(cut("UPSTREAM")).rejects.toThrow();
+    expect(costs.reserved(ORG_A)).toBeGreaterThan(0);
+    let tries = 0;
+    for (; tries < 500; tries += 1) {
+      const error = await cut("UPSTREAM").catch((reason: unknown) => reason);
+      if (error instanceof DailyLimitError) break;
+    }
+    expect(tries).toBeLessThan(500);
+    expect(await costs.spentToday(ORG_B)).toBe(0);
   });
 
   it("el día es el de Chile", async () => {

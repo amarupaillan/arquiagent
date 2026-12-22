@@ -2,13 +2,17 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { proxyRedirect } from "./lib/auth/access";
-import { demoMode } from "./lib/demo/flag";
+import { demoMode, isOwnRequest } from "./lib/demo/flag";
 import { publicSupabaseEnv } from "./lib/env";
 import type { AppDatabase } from "./lib/supabase/database";
 
 /** Refresca la sesión de Supabase en cada navegación y redirige según haya o no sesión. */
 export async function proxy(request: NextRequest) {
-  if (demoMode()) return routed(request, true, NextResponse.next({ request }));
+  if (demoMode()) {
+    if (!isOwnRequest(request.headers, request.nextUrl))
+      return new NextResponse(null, { status: 403 });
+    return routed(request, true, NextResponse.next({ request }));
+  }
   const { url, anonKey } = publicSupabaseEnv();
   let response = NextResponse.next({ request });
 

@@ -22,16 +22,16 @@ App Next.js (TypeScript, App Router). Interfaz en español (Chile), componentes 
 
 Variables de entorno, además de las de Supabase:
 
-| Variable | Por defecto | Para qué |
-|---|---|---|
-| `AI_PROVIDER` | ninguno | `claude-cli` usa la suscripción de este computador (D44) |
-| `AI_MODEL_SKETCH` | `claude-opus-5-5` | modelo que lee los croquis |
-| `AI_MODEL_SKETCH_FALLBACK` | `claude-sonnet-5-5` | el que entra si el primero llega a su límite de uso |
-| `AI_SKETCH_EFFORT` | `low` | `low`, `medium` o `high` |
-| `AI_MODEL_COMMAND` | `claude-haiku-5-5` | modelo chico que entiende las órdenes cortas ("córrela 50 a la derecha") |
-| `AI_DAILY_LIMIT_USD` | `5` | tope de gasto en IA por organización y por día (hora de Chile). Se revisa antes de cada llamada, a precio de API aunque se use la suscripción. `0` apaga la IA; un valor que no se entiende vale 5 |
-| `ARQUIAGENT_DATA_DIR` | ninguna | carpeta, fuera del repo, con el registro de costos (`costs/`) y el de correcciones (`corrections/`), un archivo por organización. Sin ella los dos viven en memoria y **se pierden al reiniciar**, también lo gastado en el día |
-| `CAD_PYTHON` | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF |
+| Variable                   | Por defecto                   | Para qué                                                                                                                                                                                                                        |
+| -------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_PROVIDER`              | ninguno                       | `claude-cli` usa la suscripción de este computador (D44)                                                                                                                                                                        |
+| `AI_MODEL_SKETCH`          | `claude-opus-5-5`             | modelo que lee los croquis                                                                                                                                                                                                      |
+| `AI_MODEL_SKETCH_FALLBACK` | `claude-sonnet-5-5`           | el que entra si el primero llega a su límite de uso                                                                                                                                                                             |
+| `AI_SKETCH_EFFORT`         | `low`                         | `low`, `medium` o `high`                                                                                                                                                                                                        |
+| `AI_MODEL_COMMAND`         | `claude-haiku-5-5`            | modelo chico que entiende las órdenes cortas ("córrela 50 a la derecha")                                                                                                                                                        |
+| `AI_DAILY_LIMIT_USD`       | `5`                           | tope de gasto en IA por organización y por día (hora de Chile). Se revisa antes de cada llamada, a precio de API aunque se use la suscripción. `0` apaga la IA; un valor que no se entiende vale 5                              |
+| `ARQUIAGENT_DATA_DIR`      | ninguna                       | carpeta, fuera del repo, con el registro de costos (`costs/`) y el de correcciones (`corrections/`), un archivo por organización. Sin ella los dos viven en memoria y **se pierden al reiniciar**, también lo gastado en el día |
+| `CAD_PYTHON`               | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF                                                                                                                                                                                              |
 
 ### Qué guarda cada mensaje
 
@@ -59,17 +59,17 @@ Variables de entorno, además de las de Supabase:
 
 ```sh
 pnpm --filter @arquiagent/web demo:seed                      # planos de ejemplo
-ARQUIAGENT_DEMO_AI=fake pnpm --filter @arquiagent/web demo   # http://localhost:3461/planos
+pnpm --filter @arquiagent/web demo   # http://localhost:3461/planos
 ```
 
 Corre sin base alojada y con una persona de prueba que ya entró. Solo escucha en este computador y se niega a correr en producción (`next build` y `next start` fallan con la marca puesta). Los datos quedan en `.demo/`, fuera de git. `demo:seed` deja como nuevos sus tres planos y no toca los demás. Código en `lib/demo/`: solo `flag.ts` se importa de forma directa.
 
-| Variable                   | Por defecto      | Para qué                                                                            |
-| -------------------------- | ---------------- | ----------------------------------------------------------------------------------- |
-| `ARQUIAGENT_DEMO`          | apagada          | `1` la enciende (la ponen los dos comandos)                                         |
-| `ARQUIAGENT_DEMO_DIR`      | `apps/web/.demo` | carpeta con los datos                                                               |
-| `ARQUIAGENT_DEMO_AI`       | ninguno          | `fake`: lector de mentira, sin red ni costo. Sin ella se usa la IA de `AI_PROVIDER` |
-| `ARQUIAGENT_DEMO_DELAY_MS` | `1200`           | cuánto demora el lector de mentira                                                  |
+| Variable                   | Por defecto      | Para qué                                                                                                  |
+| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `ARQUIAGENT_DEMO`          | apagada          | `1` la enciende (la ponen los dos comandos)                                                               |
+| `ARQUIAGENT_DEMO_DIR`      | `apps/web/.demo` | carpeta con los datos                                                                                     |
+| `ARQUIAGENT_DEMO_AI`       | ninguno          | la demostración usa un lector de mentira, sin red ni costo. Con `real` usa la IA de `AI_PROVIDER` y gasta |
+| `ARQUIAGENT_DEMO_DELAY_MS` | `1200`           | cuánto demora el lector de mentira                                                                        |
 
 Lo que sigue describe las pantallas de W11 y W15, en pausa pero accesibles por dirección.
 
