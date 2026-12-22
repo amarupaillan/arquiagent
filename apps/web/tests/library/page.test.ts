@@ -4,7 +4,7 @@ import { readPage } from "../../lib/library/page";
 import { isNever, publicUrl, siteOf } from "../../lib/library/sites";
 
 const read = (url: string, title: string, markdown: string, image: string | null = null) =>
-  readPage(new URL(url), { title, markdown, image }, "");
+  readPage(new URL(url), { title, markdown, image, url: null }, "");
 
 describe("página de un producto", () => {
   it("lee nombre, marca, modelo, medidas, foto y archivo", () => {
@@ -54,6 +54,13 @@ describe("página de un producto", () => {
       photo: null,
     });
     expect(read("https://tienda.cl/p", "Horno", "Marca: Rational\n").brand).toBe("Rational");
+  });
+
+  it("un título o un texto con miles de espacios no la congela", () => {
+    const gap = " ".repeat(150_000);
+    const start = Date.now();
+    read("https://marca.com/x", `Silla${gap}x`, `a${"\n\u00a0".repeat(90_000)}Marca`);
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 
   it("una dirección mal escrita en la página no la bota", () => {

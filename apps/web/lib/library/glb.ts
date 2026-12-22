@@ -4,7 +4,10 @@ import type { ModelBounds } from "@arquiagent/scene-core";
 /** Un archivo que las necesita no se ve sin un decodificador aparte: se guarda, pero no se muestra. */
 const NEEDS_DECODER =
   /^(?:KHR_draco_mesh_compression|EXT_meshopt_compression|KHR_meshopt_compression|KHR_texture_basisu|KHR_mesh_quantization)$/;
-const MAX_NODES = 20_000;
+/** Nodos y mallas que se recorren: un archivo chico puede repetir la misma malla miles de veces. */
+const MAX_STEPS = 50_000;
+/** El índice de un modelo de verdad pesa poco: lo grande son los vértices y las fotos. */
+const MAX_INDEX = 5 * 1024 * 1024;
 const FLOAT = 5126;
 
 type Vec = [number, number, number];
@@ -19,6 +22,8 @@ const IDENTITY: Matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
  */
 export function readyBounds(bytes: Uint8Array): ModelBounds | null {
   try {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (view.getUint32(12, true) > MAX_INDEX) return null;
     const { json } = parseGlb(bytes);
     const files = [...(json.buffers ?? []), ...((json.images as object[] | undefined) ?? [])];
     // Un archivo que pide otros por internet no se abre: diría a otro sitio quién lo está mirando.
@@ -38,11 +43,13 @@ function boundsOf(json: Gltf): ModelBounds | null {
   const visit = (index: number, parent: Matrix, depth: number): void => {
     const node = json.nodes?.[index];
     visited += 1;
-    if (!node || depth > 32 || visited > MAX_NODES) throw new Error("nodos dañados");
+    if (!node || depth > 32 || visited > MAX_STEPS) throw new Error("nodos dañados");
     const world = multiply(parent, matrixOf(node));
     for (const { attributes } of node.mesh === undefined
       ? []
       : (json.meshes?.[node.mesh]?.primitives ?? [])) {
+      visited += 1;
+      if (visited > MAX_STEPS) throw new Error("demasiadas mallas");
       // glTF obliga a decir el mínimo y el máximo de las posiciones: no hay que leer los vértices.
       const accessor = json.accessors?.[attributes["POSITION"] ?? -1] as
         { componentType: number; min?: number[]; max?: number[] } | undefined;

@@ -3,7 +3,7 @@ import { apply, emptyDoc, resolveCommand } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
 import { GENERIC } from "../../lib/library/kinds";
-import { labelOf, placeProduct } from "../../lib/library/place";
+import { labelOf, placeProduct, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { PLAN_VIEW, runCommands } from "../../lib/plans/run-command";
 
@@ -96,6 +96,22 @@ describe("poner un producto en el plano", () => {
     const at = { id: "e-1", at: { x: 0, y: 0 } };
     expect(placeProduct(room.value, { ...oven, dims: null }, at)).toBeNull();
     expect(placeProduct(room.value, { ...oven, dims: { w: 9000, d: 1, h: 1 } }, at)).toBeNull();
+  });
+
+  it("algo muy delgado se pone con lo mínimo que se dibuja, y se nota", () => {
+    const { piece, facts } = drop({ ...oven, dims: { w: 600, d: 30, h: 800 } }, 2000, 1500);
+    expect(piece.footprint).toEqual({ w: 600, d: 50 });
+    expect(facts["e-1.footprint"]?.sure).toBe("assumed");
+    expect(facts["e-1.height"]?.sure).toBe("read");
+    expect(whyNot({ ...oven, dims: { w: 9000, d: 1, h: 1 } })?.code).toBe("TOO_BIG");
+    expect(whyNot({ ...oven, dims: null })?.code).toBe("NO_SIZE");
+  });
+
+  it("no se apoya en un muro que se va a botar", () => {
+    const doc = structuredClone(room.value);
+    doc.walls["n"]!.kind = "demolish";
+    const [command] = placeProduct(doc, oven, { id: "e-1", at: { x: 2000, y: 600 } })!;
+    expect(JSON.stringify(command)).not.toContain("attach");
   });
 
   it("todas las piezas genéricas se pueden poner", () => {

@@ -24,7 +24,7 @@ const LABELLED = new RegExp(
 );
 /** Las tres juntas, con el orden dicho: "(W x D x H) 750 x 783 x 843 mm". */
 const ORDER = String.raw`(?:w|width|ancho|an|a|frente)\s*[x×*/]\s*(?:d|depth|p|f|fondo|prof(?:undidad)?)\s*[x×*/]\s*(?:h|height|al|alto|altura)`;
-const TRIPLE = String.raw`(${NUMBER})\s*(?:${UNIT})?\s*[x×*]\s*(${NUMBER})\s*(?:${UNIT})?\s*[x×*]\s*(${NUMBER})\s*(${UNIT})`;
+const TRIPLE = String.raw`(${NUMBER})\s?(?:(?:${UNIT})\s?)?[x×*]\s?(${NUMBER})\s?(?:(?:${UNIT})\s?)?[x×*]\s?(${NUMBER})\s?(${UNIT})(?![\p{L}\d])`;
 const BEFORE = new RegExp(String.raw`(?<!\p{L})${ORDER}(?!\p{L})[^\d]{0,20}${TRIPLE}`, "giu");
 const AFTER = new RegExp(String.raw`${TRIPLE}[^\d\p{L}]{0,6}${ORDER}(?!\p{L})`, "giu");
 const MM: Readonly<Record<string, number>> = { mm: 1, cm: 10, m: 1000, mt: 1000, mts: 1000 };
@@ -52,49 +52,114 @@ const sideOf = (label: string): Side => {
   return LABELS.d.split("|").includes(word) ? "d" : "h";
 };
 
+/** Lo que viene después es de la caja o del hueco de adentro, no del producto. */
+const NOT_OUTSIDE =
+  /embalaje|embalad[ao]|empaque|despacho|packag|packing|packed|shipping|crated?\b|carton|imballo|verpackung|interior|internal|\binner|\binside|cavity|chamber|cámara|\bcuba\b|\bútil(?:es)?\b/i;
+/** Y aquí vuelve a hablar del producto. */
+const OUTSIDE = /exterior|external|outer|overall|product|producto|equipo|generales|\bnet\b|neto/i;
+/** Una parte del producto: "seat height" no es el alto de la silla. */
+const PART =
+  /(?:seat|door|legs?|arms?|armrest|back|backrest|cord|cable|shelf|handle|base|foot|worktop|work|working|opening|clearance|table ?top|drawer|asiento|puerta|patas?|brazos?|respaldo|repisa|bandeja|cajón|cubierta)\s*$/i;
+/** Otro número en la misma fila, con su unidad: una columna por modelo. */
+const NEXT_VALUE = new RegExp(
+  String.raw`^\s?(?:\||/|;|,|-|–|y|o|or|and)\s?(${NUMBER})\s?(${UNIT})(?![\p{L}\d])`,
+  "iu",
+);
+/** Medidas sueltas más cerca que esto hablan del mismo producto. */
+const NEARBY = 300;
+const CONTEXT = 80;
+
+/** Pulgadas redondeadas y milímetros de la misma pieza no son dos tamaños distintos. */
+const alike = (a: number, b: number): boolean => Math.abs(a - b) <= 5;
+const same = (a: Dims, b: Dims): boolean =>
+  (["w", "d", "h"] as const).every((side) => alike(a[side], b[side]));
+
+const UNCLEAR: ReadDims = { dims: null, source: null, unclear: true };
+
 /**
  * Medidas de un producto en el texto de su página. Solo valen las que dicen qué son y en qué unidad:
  * lo que no está claro se pregunta, no se adivina.
  */
-export function readDims(text: string): ReadDims {
-  const found: Array<{ dims: Dims; source: string }> = [];
-  const add = (w: number | null, d: number | null, h: number | null, source: string): void => {
-    if (w !== null && d !== null && h !== null) found.push({ dims: { w, d, h }, source });
-  };
+export function readDims(raw: string): ReadDims {
+  const text = squeeze(raw);
+  const found: Array<{ dims: Dims; source: string; at: number }> = [];
 
   for (const pattern of [BEFORE, AFTER]) {
-    for (const [source, w = "", d = "", h = "", unit = ""] of text.matchAll(pattern)) {
-      add(toMm(w, unit), toMm(d, unit), toMm(h, unit), source);
+    for (const match of text.matchAll(pattern)) {
+      const [source, ...sides] = match;
+      const [w, d, h] = sides.slice(0, 3).map((side) => toMm(side, sides[3] ?? ""));
+      const context = text.slice(Math.max(0, match.index - CONTEXT), match.index);
+      if (w && d && h && !inBox(context, false)) {
+        found.push({ dims: { w, d, h }, source, at: match.index });
+      }
     }
   }
-  for (const row of metricTables(text)) add(row.w, row.d, row.h, row.source);
 
-  const labelled = [...text.matchAll(LABELLED)].flatMap((match) => {
-    const [whole, label = "", before, raw = "", after] = match;
-    const unit = after ?? before;
-    const mm = unit === undefined ? null : toMm(raw, unit);
-    return mm === null
-      ? []
-      : [{ side: sideOf(label), mm, at: match.index, end: match.index + whole.length }];
-  });
+  const tables = metricTables(text);
+  if (tables === "unclear") return UNCLEAR;
+  found.push(...tables);
+
+  const labelled = outsideOnly(text);
+  if (labelled === "unclear") return UNCLEAR;
   for (const [i, first] of labelled.entries()) {
     const group = labelled.slice(i, i + 3);
     const sides = new Map(group.map((item) => [item.side, item.mm]));
     const end = group.at(-1)?.end ?? 0;
     if (sides.size !== 3 || end - first.at > TOGETHER) continue;
     const { w, d, h } = Object.fromEntries(sides) as Record<Side, number>;
-    add(w, d, h, text.slice(first.at, end));
+    found.push({ dims: { w, d, h }, source: text.slice(first.at, end), at: first.at });
   }
 
   const [first] = found;
   if (!first) return { dims: null, source: null, unclear: false };
-  // Pulgadas redondeadas y milímetros de la misma pieza no son dos tamaños distintos.
-  const same = (a: Dims, b: Dims): boolean =>
-    (["w", "d", "h"] as const).every((side) => Math.abs(a[side] - b[side]) <= 5);
-  if (found.some((item) => !same(item.dims, first.dims))) {
-    return { dims: null, source: null, unclear: true };
+  const other =
+    found.some((item) => !same(item.dims, first.dims)) ||
+    labelled.some(
+      ({ side, mm, at }) => Math.abs(at - first.at) < NEARBY && !alike(mm, first.dims[side]),
+    );
+  return other ? UNCLEAR : { dims: first.dims, source: tidy(first.source), unclear: false };
+}
+
+/** Un espacio donde hay muchos: las reglas de arriba se vuelven lentas con miles de espacios seguidos. */
+const squeeze = (text: string): string =>
+  text.replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : " "));
+
+/** ¿Lo que sigue es de la caja? Manda lo último que se dijo. */
+function inBox(context: string, before: boolean): boolean {
+  const last = (words: RegExp): number =>
+    Math.max(-1, ...[...context.matchAll(new RegExp(words, "gi"))].map((match) => match.index));
+  const [box, outside] = [last(NOT_OUTSIDE), last(OUTSIDE)];
+  return box === outside ? before : box > outside;
+}
+
+interface Labelled {
+  side: Side;
+  mm: number;
+  at: number;
+  end: number;
+}
+
+/** Medidas con nombre y unidad, sin las de la caja ni las de una parte. */
+function outsideOnly(text: string): Labelled[] | "unclear" {
+  const out: Labelled[] = [];
+  let boxed = false;
+  let last = 0;
+  for (const match of text.matchAll(LABELLED)) {
+    const [whole, label = "", before, raw = "", after] = match;
+    const at = match.index;
+    const end = at + whole.length;
+    const gap = text.slice(Math.max(last, at - CONTEXT), at);
+    boxed = inBox(gap, boxed && at - last < CONTEXT);
+    last = end;
+    const unit = after ?? before;
+    const mm = unit === undefined ? null : toMm(raw, unit);
+    if (mm === null || boxed || PART.test(gap)) continue;
+    const next = NEXT_VALUE.exec(text.slice(end, end + 40));
+    const second = next ? toMm(next[1] ?? "", next[2] ?? "") : null;
+    if (second !== null && !alike(second, mm)) return "unclear";
+    out.push({ side: sideOf(label), mm, at, end });
   }
-  return { dims: first.dims, source: tidy(first.source), unclear: false };
+  return out;
 }
 
 const tidy = (text: string): string =>
@@ -103,41 +168,65 @@ const tidy = (text: string): string =>
     .trim()
     .slice(0, 400);
 
-/** Tabla con una columna en milímetros: la unidad está en el título y no en cada número. */
-function metricTables(
-  text: string,
-): Array<{ w: number | null; d: number | null; h: number | null; source: string }> {
-  const out: ReturnType<typeof metricTables> = [];
-  const cells = (line: string): string[] =>
-    line
-      .split("|")
-      .slice(1, -1)
-      .map((cell) => cell.trim());
-  let column = -1;
-  let seen: Partial<Record<Side, number | null>> = {};
-  let source = "";
+/** Unidad de una columna según su título. null: no es una columna métrica o no se sabe. */
+function unitOf(title: string): "mm" | "cm" | "metric" | null {
+  if (/\bmm\b|milímetros|millimet/i.test(title)) return "mm";
+  if (/\bcm\b|centímetros|centimet/i.test(title)) return "cm";
+  return /^(?:metric|métric[ao])(?!.*\()/i.test(title) ? "metric" : null;
+}
+
+/** Tablas con la unidad en el título de la columna y no en cada número. */
+function metricTables(text: string): Array<{ dims: Dims; source: string; at: number }> | "unclear" {
+  const out: Array<{ dims: Dims; source: string; at: number }> = [];
+  let table: string[][] = [];
+  let before = "";
   for (const line of [...text.split("\n"), ""]) {
-    if (!line.trim().startsWith("|")) {
-      if (column >= 0 && (seen.w ?? seen.d ?? seen.h) !== undefined) {
-        out.push({ w: seen.w ?? null, d: seen.d ?? null, h: seen.h ?? null, source });
+    if (line.trim().startsWith("|")) {
+      table.push(
+        line
+          .trim()
+          .split("|")
+          .slice(1, -1)
+          .map((cell) => cell.trim()),
+      );
+      continue;
+    }
+    const [head = [], ...rows] = table;
+    if (!inBox(`${before} ${head.join(" ")}`, false)) {
+      for (const [column, title] of head.entries()) {
+        const unit = column === 0 ? null : unitOf(title);
+        const read = unit && columnDims(rows, column, unit);
+        // Lejos de todo: el resto del texto no la contradice.
+        if (read) out.push({ ...read, at: -Infinity });
       }
-      column = -1;
-      seen = {};
-      source = "";
-      continue;
     }
-    const row = cells(line);
-    if (column < 0) {
-      column = row.findIndex((cell, i) => i > 0 && /^(metric|métrico|mm|milímetros)\b/i.test(cell));
-      continue;
-    }
+    const [first] = out;
+    if (first && out.some((item) => !same(item.dims, first.dims))) return "unclear";
+    table = [];
+    if (line.trim() !== "") before = line.slice(-CONTEXT);
+  }
+  return out;
+}
+
+function columnDims(
+  rows: readonly string[][],
+  column: number,
+  unit: "mm" | "cm" | "metric",
+): { dims: Dims; source: string } | null {
+  const sides: Partial<Record<Side, number>> = {};
+  let source = "";
+  for (const row of rows) {
     const label = (row[0] ?? "").toLowerCase();
     const side = (["w", "d", "h"] as const).find((key) => LABELS[key].split("|").includes(label));
     const value = row[column] ?? "";
-    // Un número con decimales chicos en una columna métrica está en metros o en otra cosa.
-    if (!side || seen[side] !== undefined || !/^\d{2,4}$|^\d[.,]\d{3}$/.test(value)) continue;
-    seen[side] = toMm(value, "mm");
-    source += ` ${label} ${value} mm`;
+    if (!side || sides[side] !== undefined) continue;
+    if (!/^(?:\d{1,4}(?:[.,]\d)?|\d[.,\s]\d{3})$/.test(value)) return null;
+    const mm = toMm(value, unit === "cm" ? "cm" : "mm");
+    // "Metric" a secas puede ser centímetros: con números chicos no se sabe.
+    if (mm === null || (unit === "metric" && mm < 200)) return null;
+    sides[side] = mm;
+    source += ` ${label} ${value} ${unit === "cm" ? "cm" : "mm"}`;
   }
-  return out;
+  const { w, d, h } = sides;
+  return w && d && h ? { dims: { w, d, h }, source } : null;
 }

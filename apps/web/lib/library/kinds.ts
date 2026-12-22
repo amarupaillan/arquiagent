@@ -143,11 +143,13 @@ const INTERIOR: readonly Rule[] = [
 
 /** Qué es, por sus palabras. Equipo primero: "mesa refrigerada" no es un mueble de comedor. */
 export function kindOf(text: string): Kind | null {
-  const words = plain(text);
+  const words = plain(text).replace(/^(?:una?|la|el|los|las|unos|unas|the|an?) /, "");
   const interior = INTERIOR.find((item) => item.words.test(words));
   const equipment = classifyEquipment({ label: text });
   const generic = GENERIC.find((item) => item.id === `base:${equipment}`);
-  if (generic && !(interior && equipment === "counter")) {
+  // Lo primero que se nombra es lo que es: "silla de cocina" es una silla, "horno para pizzas", un horno.
+  const named = interior?.words.exec(words)?.index === 0;
+  if (generic && !named && !(interior && equipment === "counter")) {
     return { category: generic.category, family: "equipment", mount: generic.mount, haven: null };
   }
   if (!interior) return null;

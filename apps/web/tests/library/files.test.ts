@@ -115,6 +115,15 @@ describe("archivos GLB", () => {
     expect(readyBounds(text("hola"))).toBeNull();
   });
 
+  it("un archivo chico que repite mallas miles de veces no la congela", () => {
+    const start = Date.now();
+    const primitives = Array.from({ length: 20_000 }, () => ({ attributes: { POSITION: 0 } }));
+    const nodes = Array.from({ length: 20_000 }, () => ({ mesh: 0 }));
+    const scenes = [{ nodes: nodes.map((_, i) => i) }];
+    expect(readyBounds(glb({ meshes: [{ primitives }], nodes, scenes }))).toBeNull();
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+
   it("junta un glTF y sus archivos en uno solo", () => {
     const source = gltf({
       buffers: [{ uri: "a.bin", byteLength: 36 }],

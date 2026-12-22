@@ -46,7 +46,7 @@ describe("medidas de una página", () => {
 
   it("dos tamaños distintos se preguntan; el mismo en pulgadas y milímetros, no", () => {
     const one = "Width 750 mm Depth 783 mm Height 843 mm";
-    expect(readDims(`${one}\n\nPacking\n\nWidth 900 mm Depth 900 mm Height 1000 mm`)).toEqual({
+    expect(readDims(`${one}\n\nXL\n\nWidth 900 mm Depth 900 mm Height 1000 mm`)).toEqual({
       dims: null,
       source: null,
       unclear: true,
@@ -58,11 +58,69 @@ describe("medidas de una página", () => {
     });
   });
 
+  it("la caja, el hueco de adentro y las partes no son el producto", () => {
+    const one = "Width 750 mm Depth 783 mm Height 843 mm";
+    const product = { w: 750, d: 783, h: 843 };
+    expect(dims(`${one}\n\nPacking\n\nWidth 900 mm\n\nDepth 900 mm\n\nHeight 1000 mm`)).toEqual(
+      product,
+    );
+    expect(dims(`Medidas de embalaje: Ancho 900 mm Fondo 950 mm Alto 1100 mm`)).toBeNull();
+    expect(dims(`Dimensiones interiores: Ancho 900 mm Fondo 950 mm Alto 1100 mm`)).toBeNull();
+    expect(dims(`Packing (W x D x H): 900 x 950 x 1100 mm`)).toBeNull();
+    expect(
+      dims(`Packing: Width 900 mm Depth 950 mm Height 1100 mm\nProduct dimensions\n${one}`),
+    ).toEqual(product);
+    expect(dims("Width 500 mm Depth 550 mm Seat Height 450 mm Height 820 mm")).toEqual({
+      w: 500,
+      d: 550,
+      h: 820,
+    });
+    // Una parte que no conocemos: dos altos distintos juntos se preguntan.
+    expect(readDims("Width 500 mm Depth 550 mm Rim Height 450 mm Height 820 mm").unclear).toBe(
+      true,
+    );
+  });
+
+  it("varios modelos en columnas se preguntan", () => {
+    const table = (head: string, ...rows: string[]) => [head, "|-|-|-|", ...rows].join("\n");
+    expect(
+      readDims(
+        table(
+          "| | A | B |",
+          "| Width | 600 mm | 1200 mm |",
+          "| Depth | 700 mm | 700 mm |",
+          "| Height | 900 mm | 900 mm |",
+        ),
+      ),
+    ).toMatchObject({ dims: null, unclear: true });
+    expect(
+      readDims(
+        table(
+          "| Dim | Metric A-1 | Metric A-2 |",
+          "| Width | 600 | 1200 |",
+          "| Depth | 700 | 700 |",
+          "| Height | 900 | 900 |",
+        ),
+      ),
+    ).toMatchObject({ dims: null, unclear: true });
+  });
+
+  it("respeta la unidad del título de la columna", () => {
+    const table = (head: string) =>
+      `| Dimensions | Imperial | ${head} |\n|-|-|-|\n| Width | 29 | 75 |\n| Depth | 27 | 70 |\n| Height | 35 | 90 |`;
+    expect(dims(table("Metric (cm)"))).toEqual({ w: 750, d: 700, h: 900 });
+    expect(dims(table("Metric"))).toBeNull();
+    expect(dims(table("Metric (m)"))).toBeNull();
+  });
+
   it("no se queda pegado con una página hostil", () => {
     const start = Date.now();
     readDims("width ".repeat(40_000) + "1 x ".repeat(40_000) + "| ".repeat(40_000));
     readDims(`w${" ".repeat(100_000)}1`);
     readDims("1".repeat(200_000));
+    const gap = " ".repeat(60_000);
+    readDims(`1${gap}x1${gap}x1${gap}!`);
+    readDims(`1${"\u00a0\n".repeat(60_000)}x`);
     expect(Date.now() - start).toBeLessThan(2000);
   });
 });

@@ -22,12 +22,15 @@ export interface Placing {
 
 /**
  * Órdenes que ponen un producto en el plano. Las usan igual la pantalla, para la sombra mientras se
- * arrastra, y el servidor. null: al producto le faltan medidas o no caben en el plano.
+ * arrastra, y el servidor. null: no se puede poner (ver `whyNot`).
  */
 export function placeProduct(doc: Doc, product: Product, placing: Placing): Command[] | null {
   const { dims, mount } = product;
-  const { min, max } = LIMITS.equipmentSideMm;
-  if (!dims || [dims.w, dims.d].some((side) => side < min || side > max)) return null;
+  if (!dims || whyNot(product) !== null) return null;
+  // Un cuadro mide menos que lo mínimo que se dibuja: va con ese mínimo, y marcado como supuesto.
+  const { min } = LIMITS.equipmentSideMm;
+  const footprint = { w: Math.max(dims.w, min), d: Math.max(dims.d, min) };
+  const padded = footprint.w !== dims.w || footprint.d !== dims.d;
   const { id, at, rotation } = placing;
   const place: Extract<Op, { op: "equipment.place" }> = {
     op: "equipment.place",
@@ -37,7 +40,7 @@ export function placeProduct(doc: Doc, product: Product, placing: Placing): Comm
     ...(product.generic ? {} : { catalog_id: product.id }),
     position: { x: Math.round(at.x), y: Math.round(at.y) },
     rotation: rotation ?? 0,
-    footprint: { w: dims.w, d: dims.d },
+    footprint,
     height: dims.h,
     category: product.category,
     ...(mount ? { mount } : {}),
@@ -50,12 +53,24 @@ export function placeProduct(doc: Doc, product: Product, placing: Placing): Comm
   const facts: Op[] = ["footprint", "height"].map((field) => ({
     op: "fact.set",
     key: `${id}.${field}`,
-    fact,
+    fact: field === "footprint" && padded ? { ...fact, sure: "assumed" } : fact,
   }));
   const ops = [place, ...facts];
-  const wall = rotation === undefined && mount !== "ceiling" ? nearestWall(doc, at, dims.d) : null;
+  const wall =
+    rotation === undefined && mount !== "ceiling" ? nearestWall(doc, at, footprint.d) : null;
   const leaning = wall === null ? null : leanOn(doc, ops, id, wall);
   return [{ verb: "raw", ops: leaning ? [{ ...place, ...leaning }, ...facts] : ops }];
+}
+
+/** Por qué un producto no se puede poner en el plano. null: sí se puede. */
+export function whyNot({ dims }: Product): { code: "NO_SIZE" | "TOO_BIG"; message: string } | null {
+  if (!dims) {
+    return { code: "NO_SIZE", message: "Faltan sus medidas. Póngalas y lo dejo en el plano." };
+  }
+  const { max } = LIMITS.equipmentSideMm;
+  return dims.w > max || dims.d > max
+    ? { code: "TOO_BIG", message: `Es muy grande: el plano acepta hasta ${max / 1000} m por lado.` }
+    : null;
 }
 
 /**
@@ -94,6 +109,8 @@ export const placedText = (product: Product): string => `Puse: ${labelOf(product
 function nearestWall(doc: Doc, at: Point, depth: number): string | null {
   let best: { id: string; gap: number } | null = null;
   for (const wall of Object.values(doc.walls)) {
+    // Un muro que se va a botar no sostiene nada.
+    if (wall.kind === "demolish") continue;
     const gap = segmentDistance(at, wall.a, wall.b) - wall.thickness / 2 - depth / 2;
     if (gap <= NEAR_WALL_MM && (best === null || gap < best.gap)) best = { id: wall.id, gap };
   }

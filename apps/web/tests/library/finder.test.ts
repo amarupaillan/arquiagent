@@ -18,6 +18,7 @@ const web = (over: Partial<Web> = {}): Web => ({
     title: "Horno | Unox",
     markdown: "Width 750 mm Depth 783 mm Height 843 mm",
     image: null,
+    url: null,
   }),
   ...over,
 });
@@ -76,6 +77,15 @@ describe("buscador", () => {
     expect(candidates.map((item) => item.state).sort()).toEqual(["blocked", "failed"]);
   });
 
+  it("si el sitio manda a otro que nadie permitió, no se usa", async () => {
+    const read = async () => ({ ...(await web().read("")), url: "https://espia.com/x" });
+    const { candidates } = await findProducts("horno", deps({ web: web({ read }) }));
+    expect(candidates.find((item) => item.site === "unox.com")).toMatchObject({
+      state: "failed",
+      dims: null,
+    });
+  });
+
   it("de una foto arma la búsqueda", () => {
     expect(queryOf({ what: "horno combi", brand: "Unox", model: null })).toBe("horno combi Unox");
   });
@@ -119,7 +129,7 @@ describe("Firecrawl", () => {
     expect(await costs.spentToday("o")).toBe(0);
     const odd = firecrawl("o", env, { fetch: reply({ nada: 1 }), costs })!;
     await expect(odd.read("https://a.com")).rejects.toMatchObject({ reason: "failed" });
-    expect(await costs.spentToday("o")).toBeCloseTo(0.05);
+    expect(await costs.spentToday("o")).toBeCloseTo(0.02);
     expect(JSON.stringify(log.mock.calls)).not.toContain("clave");
   });
 
@@ -135,6 +145,11 @@ describe("Firecrawl", () => {
       title: "A",
       markdown: "x",
       image: "https://a.com/f.jpg",
+      url: null,
     });
+    const gone = reply({ data: { markdown: "x", metadata: { title: "404", statusCode: 404 } } });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const lost = firecrawl("o", env, { fetch: gone, costs: createSharedCosts() })!;
+    await expect(lost.read("https://a.com")).rejects.toMatchObject({ reason: "failed" });
   });
 });

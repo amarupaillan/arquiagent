@@ -29,7 +29,7 @@ export const demoWeb: Web = {
   search: async () => PAGES.map(({ url, title }) => ({ url, title })),
   read: async (url) => {
     const page = PAGES.find((item) => item.url === url);
-    return { title: page?.title ?? null, markdown: page?.markdown ?? "", image: null };
+    return { title: page?.title ?? null, markdown: page?.markdown ?? "", image: null, url: null };
   },
 };
 

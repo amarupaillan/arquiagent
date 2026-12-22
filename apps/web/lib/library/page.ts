@@ -9,13 +9,16 @@ export interface Page {
   title: string | null;
   /** La imagen que el sitio declara como la del producto (`og:image`). */
   image: string | null;
+  /** Dónde terminó, si el sitio redirige. */
+  url: string | null;
 }
 
 /** Más texto que esto no es la ficha de un producto. */
 const MAX_TEXT = 200_000;
+const MAX_TITLE = 400;
 
 /** Del mejor al peor: el primero se ve en la maqueta; los demás se guardan como vienen. */
-const FORMATS = ["glb", "step", "dwg", "rfa", "zip"] as const;
+const FORMATS = ["glb", "step", "dwg", "rfa", "skp", "fbx", "zip"] as const;
 type Format = (typeof FORMATS)[number];
 
 const LINK = /\[([^\]\n]{0,200})\]\(\s*<?(https?:\/\/[^\s)>]{1,2000})/g;
@@ -36,13 +39,16 @@ export type Read = Pick<
 
 /** Lo que una página dice de su producto. Lo que no dice queda en blanco. */
 export function readPage(url: URL, page: Page, fallbackTitle: string): Read {
-  const text = page.markdown.slice(0, MAX_TEXT);
-  const title = titleOf(page.title ?? fallbackTitle);
+  const text = page.markdown
+    .slice(0, MAX_TEXT)
+    .replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : " "));
+  const fullTitle = (page.title ?? fallbackTitle).slice(0, MAX_TITLE);
+  const title = titleOf(fullTitle);
   const { dims, source, unclear } = readDims(text);
   const file = fileIn(url, text);
   return {
     title,
-    brand: brandOf(url, page.title ?? fallbackTitle, text),
+    brand: brandOf(url, fullTitle, text),
     model: modelOf(title),
     dims,
     dimsSource: source,
@@ -54,10 +60,11 @@ export function readPage(url: URL, page: Page, fallbackTitle: string): Read {
   };
 }
 
+const tidy = (raw: string): string => raw.slice(0, MAX_TITLE).replace(/\s+/g, " ").trim();
+
 /** Sin el nombre del sitio, que casi siempre va al final: "TS-49-HC | True". */
 export const titleOf = (raw: string): string =>
-  (raw.split(/\s+[|–—·»]\s+|\s+-\s+/)[0] ?? raw).replace(/\s+/g, " ").trim().slice(0, 120) ||
-  "Producto";
+  (tidy(raw).split(/ (?:[|–—·»]|-) /)[0] ?? "").trim().slice(0, 120) || "Producto";
 
 /**
  * Marca: la que la página dice que es, o el nombre del sitio si aparece en el título. El nombre de
@@ -109,7 +116,7 @@ function format3d(link: URL, words: string): Format | null {
   const extension = /\.([a-z]{3,4})$/.exec(path)?.[1];
   if (extension === "glb") return "glb";
   if (extension === "stp" || extension === "step") return "step";
-  if (extension === "rfa") return "rfa";
+  if (extension === "rfa" || extension === "skp" || extension === "fbx") return extension;
   const about = `${path} ${words}`.toLowerCase();
   // Un DWG o un ZIP puede traer el plano en 2D, un manual o cualquier otra cosa.
   const solid = /(?:^|[^a-z\d])i?3-?d(?![a-z])|revit|\bbim\b/.test(about);

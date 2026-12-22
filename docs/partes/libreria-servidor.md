@@ -12,7 +12,7 @@ El arquitecto busca un equipo, una silla o una lámpara, la arrastra al plano o 
 - L-2 Un nombre o una foto devuelven opciones con sitio, medidas, foto y archivo 3D, cuando el sitio los publica. Nada entra a la librería hasta que una persona elige.
 - L-3 Una medida solo se guarda si la página la dice con su unidad. Si no la dice, o dice dos distintas, queda en blanco y se le pregunta a la persona. Nunca se inventa.
 - L-4 El buscador solo abre páginas de sitios permitidos (D20). Un sitio nuevo aparece en los resultados, pero se abre cuando la persona lo permite.
-- L-5 El archivo 3D se baja solo del mismo sitio del producto, o de Poly Haven. Si es GLB, queda listo para la maqueta. Si es DWG, Revit u otro, se guarda el original y la pieza se dibuja con sus medidas reales y la forma genérica.
+- L-5 El archivo 3D se baja solo del mismo sitio del producto, o de Poly Haven. Si es GLB, queda listo para la maqueta. Si es DWG, Revit, STEP, SketchUp, FBX o ZIP, se guarda el original y la pieza se dibuja con sus medidas reales y la forma genérica.
 - L-6 Guardar dos veces la misma opción deja un solo producto.
 - L-7 Soltar un producto cerca de un muro lo deja apoyado de espalda en él. Queda como propuesta, igual que cualquier otro cambio, y se puede deshacer.
 - L-8 Una medida supuesta se ve con ≈ en el plano.

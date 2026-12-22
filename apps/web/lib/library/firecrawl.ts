@@ -30,7 +30,7 @@ export class WebError extends Error {
 const API = "https://api.firecrawl.dev/v2";
 const RESULTS = 10;
 /** Lo más que cobra cada pedido con estas opciones, para apartarlo antes de salir. */
-const MAX_CREDITS = { search: 2, scrape: 5 } as const;
+const MAX_CREDITS = { search: 2, scrape: 2 } as const;
 /** USD por crédito en el plan más caro por unidad. Se ajusta con FIRECRAWL_USD_PER_CREDIT. */
 const USD_PER_CREDIT = 0.006;
 const TIMEOUT_MS = 45_000;
@@ -53,9 +53,11 @@ const Scraped = z.object({
         title: text,
         ogImage: text,
         "og:image": text,
+        url: text,
+        statusCode: z.number().optional().catch(undefined),
         creditsUsed: z.number().nonnegative().optional().catch(undefined),
       })
-      .default({ title: null, ogImage: null, "og:image": null }),
+      .default({ title: null, ogImage: null, "og:image": null, url: null }),
   }),
 });
 
@@ -124,10 +126,13 @@ export function firecrawl(
         return { value, credits: creditsUsed };
       }),
     read: (url) =>
-      call("scrape", { url, formats: ["markdown"], onlyMainContent: false }, (raw) => {
+      // Sin lector de PDF: cobra por hoja, y un manual tiene cientos.
+      call("scrape", { url, formats: ["markdown"], onlyMainContent: false, parsers: [] }, (raw) => {
         const { markdown, metadata } = Scraped.parse(raw).data;
+        // "Página no encontrada" también trae título: no es un producto.
+        if ((metadata.statusCode ?? 200) >= 400) throw new Error("la página no está");
         const image = metadata.ogImage || metadata["og:image"] || null;
-        const value = { markdown, title: metadata.title || null, image };
+        const value = { markdown, title: metadata.title || null, image, url: metadata.url || null };
         return { value, credits: metadata.creditsUsed };
       }),
   };

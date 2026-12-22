@@ -7,16 +7,18 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 | `GET /libreria?texto=&familia=&ids=` | `familia`: `equipment`, `furniture`, `lighting`, `decoration`. `ids`: productos de un plano, separados por coma (máximo 100) | `{ products: Product[] }`: lo guardado y después las piezas genéricas (`id` = `base:…`, `generic: true`) |
 | `POST /libreria/buscar` | formulario con `said` (texto, máximo 200) y/o `photo` (JPEG, máximo 8 MB) | `{ id, query, candidates: Candidate[], internet, polyhaven }` |
 | `POST /libreria/buscar/[id]/leer` | `{ option }`: posición en `candidates` | `{ candidate }`. Deja permitido ese sitio y lee su página |
-| `POST /libreria/guardar` | `{ search, option, name?, category?, dims? }` | `{ product, repeated, missing }`. `missing`: `photo` o `model` que no se pudo bajar |
+| `GET /libreria/buscar/[id]/foto/[n]` | posición en `candidates` | la foto de esa opción, si `candidate.photo` no es null |
+| `POST /libreria/guardar` | `{ search, option, name?, category?, dims? }` | `{ product, repeated, missing }`. `missing`: `photo` o `model` que no se pudo bajar; guardar de nuevo lo reintenta |
 | `PATCH /libreria/[id]` | `{ name?, dims?, confirmed?: true }` | `{ product }`. Confirmado ya no se cambia (409) |
 | `DELETE /libreria/[id]` | | 204. Lo que está en un plano no cambia |
 | `GET /libreria/[id]/archivo/foto` o `/modelo` | | el archivo |
-| `POST /planos/[id]/equipo` | `{ product, at: {x, y}, rotation?, view, seen, selected? }`; `at` es el centro, en mm del plano | lo mismo que `/cambio`, más `piece` (id de la pieza nueva). 422 `NO_SIZE`: faltan medidas |
+| `POST /planos/[id]/equipo` | `{ product, at: {x, y}, rotation?, view, seen, selected? }`; `at` es el centro, en mm del plano | lo mismo que `/cambio`, más `piece` (id de la pieza nueva). 422 `NO_SIZE`: faltan medidas; 422 `TOO_BIG`: más de 5 m por lado |
 
 ## Qué mostrar
 
 - `candidate.state`: `read` (listo para guardar), `blocked` (falta que la persona permita el sitio: botón que llama a `leer`), `failed` (no abrió).
 - `candidate.dims === null`: hay que pedir las medidas. Con `dimsUnclear`, la página dice más de un tamaño.
+- `candidate.photo` no se carga directo: use la ruta de la foto. Si no, el otro sitio sabe quién la mira.
 - `candidate.saved`: ya está en la librería, con ese id.
 - `internet`: `ok`, `not_connected` (falta la clave), `limit` (se usó el tope del día), `failed`.
 - `ready` o `model3d.ready`: hay archivo 3D para la maqueta. Sin él se dibuja la forma genérica con las medidas reales.

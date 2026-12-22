@@ -24,6 +24,9 @@ const MAX_WEB = 8;
 /** Cada página leída cuesta: con estas basta para elegir. Las demás se leen si las piden. */
 const MAX_READ = 4;
 
+/** Un manual no es la ficha, y leerlo sale caro. */
+export const isPdf = (url: URL): boolean => /\.pdf$/i.test(url.pathname);
+
 const OTHER: Kind = { category: "equipo", family: "equipment", mount: "floor", haven: null };
 
 export const queryOf = (seen: Seen): string =>
@@ -70,14 +73,14 @@ async function onTheWeb(
   const options = results
     .flatMap(({ url: raw, title }) => {
       const url = publicUrl(raw);
-      if (!url || isNever(url) || seen.has(url.href) || /\.pdf$/i.test(url.pathname)) return [];
+      if (!url || isNever(url) || seen.has(url.href) || isPdf(url)) return [];
       seen.add(url.href);
       return [blocked(url, title, known ?? kindOf(title) ?? OTHER)];
     })
     .slice(0, MAX_WEB);
   const readable = options.filter((item) => allowed.has(item.site)).slice(0, MAX_READ);
   const candidates = await Promise.all(
-    options.map((item) => (readable.includes(item) ? readCandidate(item, web) : item)),
+    options.map((item) => (readable.includes(item) ? tryCandidate(item, web) : item)),
   );
   const rank = (item: Candidate): number =>
     item.state === "read" ? (item.file ? 0 : 1) + (item.dims ? 0 : 1) : 3;
@@ -110,14 +113,27 @@ function blocked(url: URL, title: string, kind: Kind): Candidate {
   };
 }
 
-/** Abre la página de una opción y completa lo que dice. Quien llama ya revisó que el sitio se permite. */
+/** Si una página falla, las demás opciones siguen sirviendo. */
+const tryCandidate = (item: Candidate, web: Web): Promise<Candidate> =>
+  readCandidate(item, web).catch((error: unknown) => {
+    if (error instanceof WebError) return { ...item, state: "failed" };
+    throw error;
+  });
+
+/**
+ * Abre la página de una opción y completa lo que dice. Quien llama ya revisó que el sitio se permite.
+ * Lanza `WebError` si no se alcanzó a leer por el tope del día.
+ */
 export async function readCandidate(item: Candidate, web: Web): Promise<Candidate> {
   try {
     const page = await web.read(item.url);
+    const end = page.url === null ? null : publicUrl(page.url);
+    // Terminó en otro sitio, que nadie permitió.
+    if (page.url !== null && (!end || siteOf(end) !== item.site)) throw new WebError("failed");
     const read = readPage(new URL(item.url), page, item.title);
     return { ...item, ...read, attribution: read.brand ?? item.site, state: "read" };
   } catch (error) {
-    if (!(error instanceof WebError)) throw error;
+    if (!(error instanceof WebError) || error.reason === "limit") throw error;
     return { ...item, state: "failed" };
   }
 }

@@ -86,6 +86,9 @@ create policy storage_insert_library on storage.objects
     and split_part(name, '/', 2) = 'library'
   );
 
+-- El tope del código (MODEL_MAX en apps/web/lib/library/store.ts), también para quien suba directo.
+update storage.buckets set file_size_limit = 52428800 where id = 'assets';
+
 -- ── 4. Sitios que el buscador puede abrir (D20) ──────────────
 -- El arquitecto permite un sitio nuevo con un toque. Quitarlo sigue siendo de operator y admin.
 alter table public.source_allowlist

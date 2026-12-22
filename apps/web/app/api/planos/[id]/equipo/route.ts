@@ -5,7 +5,7 @@ import { View } from "@arquiagent/plan-contract";
 import { z } from "zod";
 
 import { jsonError } from "../../../../../lib/http";
-import { placedText, placeProduct } from "../../../../../lib/library/place";
+import { placedText, placeProduct, whyNot } from "../../../../../lib/library/place";
 import { getProduct } from "../../../../../lib/library/store";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
 import { proposeCommand } from "../../../../../lib/plans/commands";
@@ -35,13 +35,13 @@ export async function POST(
       if (!body.success) return jsonError(400, "INVALID", "No entendí dónde ponerlo.");
       const { product: productId, at, rotation, ...rest } = body.data;
       const product = await getProduct(db, member, productId);
+      const problem = whyNot(product);
+      if (problem) return jsonError(422, problem.code, problem.message);
       const plan = await loadPlan(db, planId, member.orgId);
       if (!plan) return jsonError(404, "NOT_FOUND", "Ese plano no existe.");
       const id = `e-${randomUUID().slice(0, 8)}`;
       const commands = placeProduct(plan.doc, product, { id, at, rotation });
-      if (!commands) {
-        return jsonError(422, "NO_SIZE", "Faltan sus medidas. Póngalas y lo dejo en el plano.");
-      }
+      if (!commands) return jsonError(422, "CANNOT", "No se puede poner en el plano.");
       const proposed = await proposeCommand(db, member, planId, {
         ...rest,
         commands,

@@ -7,10 +7,11 @@ import { z } from "zod";
 import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
 import { PlanError } from "../plans/errors";
+import { oneAtATime } from "../plans/jobs";
 import type { Db } from "../plans/store";
 import { fetchFile, formatOf, IMAGE_TYPES } from "./fetch-file";
-import { type FinderDeps, type Found, findProducts, queryOf, readCandidate } from "./finder";
-import type { Web } from "./firecrawl";
+import { type FinderDeps, type Found, findProducts, isPdf, queryOf, readCandidate } from "./finder";
+import { type Web, WebError } from "./firecrawl";
 import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
 import { GENERIC, kindOf, matches, plain } from "./kinds";
@@ -341,10 +342,10 @@ async function openSearch(
   member: Member,
   id: string,
   index: number,
-): Promise<{ query: string; candidates: Candidate[]; candidate: Candidate }> {
+): Promise<{ createdBy: string | null; candidates: Candidate[]; candidate: Candidate }> {
   const { data, error } = await db
     .from("library_search")
-    .select("query, candidates")
+    .select("created_by, candidates")
     .eq("id", id)
     .eq("org_id", member.orgId)
     .maybeSingle();
@@ -354,7 +355,7 @@ async function openSearch(
   if (!data || !stored.success || !candidate) {
     throw new PlanError(404, "NOT_FOUND", "Esa búsqueda ya no está. Búsquelo de nuevo.");
   }
-  return { query: data.query, candidates: stored.data, candidate };
+  return { createdBy: data.created_by, candidates: stored.data, candidate };
 }
 
 /** Permite el sitio de una opción, porque la persona lo pidió, y lee su página (L-4). */
@@ -365,10 +366,14 @@ export async function readOption(
   index: number,
   { web }: Pick<Outside, "web">,
 ): Promise<Candidate> {
-  const { candidates, candidate } = await openSearch(db, member, searchId, index);
+  const { createdBy, candidate } = await openSearch(db, member, searchId, index);
   if (candidate.state === "read") return candidate;
+  // La base solo deja anotar en una búsqueda propia: se avisa antes de gastar.
+  if (createdBy !== null && createdBy !== member.userId) {
+    throw new PlanError(409, "NOT_YOURS", "Esa búsqueda la hizo otra persona. Búsquelo de nuevo.");
+  }
   const url = publicUrl(candidate.url);
-  if (candidate.origin !== "web" || !url) throw notFound();
+  if (candidate.origin !== "web" || !url || isPdf(url)) throw notFound();
   if (!web) {
     throw new PlanError(503, "NOT_CONNECTED", "Falta conectar el buscador de internet.");
   }
@@ -377,18 +382,44 @@ export async function readOption(
     const { error } = await db
       .from("source_allowlist")
       .insert({ org_id: member.orgId, domain: site, purpose: "catalog" });
-    // 23505: otra persona lo permitió recién.
     if (error && error.code !== "23505") throw unavailable();
+    // Ya estaba en la lista: lo permitió otra persona recién, o quedó reservado para otra cosa.
+    if (error && !(await allowedSites(db, member)).has(site)) {
+      throw new PlanError(409, "SITE", "Ese sitio está permitido solo para otra cosa.");
+    }
   }
-  const read = await readCandidate(candidate, web);
-  const next = candidates.map((item, i) => (i === index ? read : item));
-  const { error } = await db
-    .from("library_search")
-    .update({ candidates: next as unknown as Json })
-    .eq("id", searchId)
-    .eq("org_id", member.orgId);
-  if (error) throw unavailable();
-  return read;
+  const read = await readCandidate(candidate, web).catch((error: unknown) => {
+    if (!(error instanceof WebError)) throw error;
+    throw new PlanError(429, "LIMIT", "Se usó el tope de búsquedas de hoy. Siga mañana.");
+  });
+  // Pueden leerse dos opciones a la vez: cada una anota la suya sobre lo que dejó la otra.
+  return oneAtATime(`busqueda:${searchId}`, async () => {
+    const { candidates } = await openSearch(db, member, searchId, index);
+    const next = candidates.map((item, i) => (i === index ? read : item));
+    const { data, error } = await db
+      .from("library_search")
+      .update({ candidates: next as unknown as Json })
+      .eq("id", searchId)
+      .eq("org_id", member.orgId)
+      .select("id");
+    if (error || data.length === 0) throw unavailable();
+    return read;
+  });
+}
+
+/** Foto de una opción. Pasa por aquí para que el otro sitio no sepa quién la mira. */
+export async function optionPhoto(
+  db: Db,
+  member: Member,
+  searchId: string,
+  index: number,
+  { download = fetchFile }: Pick<Outside, "download"> = {},
+): Promise<{ bytes: Uint8Array; format: string }> {
+  const { candidate } = await openSearch(db, member, searchId, index);
+  const bytes = candidate.photo ? await download(candidate.photo, { max: PHOTO_MAX }) : null;
+  const format = bytes ? formatOf(bytes) : null;
+  if (!bytes || format === null || !Object.hasOwn(IMAGE_TYPES, format)) throw notFound();
+  return { bytes, format };
 }
 
 export interface SaveInput {
@@ -408,47 +439,52 @@ export interface Saved {
   missing: Array<"photo" | "model">;
 }
 
+type Downloads = Pick<Outside, "download" | "downloadHaven">;
+
 /**
  * Guarda en la librería la opción que la persona eligió. Los archivos van primero y el producto al
- * final: si algo se corta queda un archivo suelto, nunca un producto a medias.
+ * final: si algo se corta queda un archivo suelto, nunca un producto a medias. Guardar de nuevo no lo
+ * repite, pero sí vuelve a buscar el archivo que faltó.
+ *
+ * Va de a uno: cada archivo pesa hasta 50 MB y varios a la vez dejan al servidor sin memoria.
  */
-export async function saveOption(
+export function saveOption(
   db: Db,
   member: Member,
   input: SaveInput,
-  {
-    download = fetchFile,
-    downloadHaven = downloadPolyHaven,
-  }: Pick<Outside, "download" | "downloadHaven"> = {},
+  downloads: Downloads = {},
+): Promise<Saved> {
+  return oneAtATime("libreria:guardar", () => save(db, member, input, downloads));
+}
+
+async function save(
+  db: Db,
+  member: Member,
+  input: SaveInput,
+  downloads: Downloads,
 ): Promise<Saved> {
   const { candidate } = await openSearch(db, member, input.search, input.option);
-  const key = keyOf(candidate);
-  const before = await savedAs(db, member, key);
-  if (before) return { product: await getProduct(db, member, before), repeated: true, missing: [] };
-
   const url = publicUrl(candidate.url);
   if (!url) throw notFound();
   const site = siteOf(url);
-  const haven = candidate.origin === "polyhaven";
   // La búsqueda es un registro que otra persona pudo escribir: lo que da permiso es la lista.
-  if (haven ? site !== "polyhaven.com" : !(await allowedSites(db, member)).has(site)) {
-    throw new PlanError(409, "SITE", "Primero permita abrir ese sitio.");
-  }
+  const open =
+    candidate.origin === "polyhaven"
+      ? site === "polyhaven.com"
+      : candidate.state !== "blocked" && (await allowedSites(db, member)).has(site);
+  const key = keyOf(candidate);
+  const before = await savedAs(db, member, key);
+  if (before) return complete(db, member, before, open ? candidate : null, site, downloads);
+  if (!open) throw new PlanError(409, "SITE", "Primero permita abrir ese sitio.");
 
-  const { photo, file } = candidate;
-  const [photoBytes, modelBytes] = await Promise.all([
-    photo ? download(photo, { max: PHOTO_MAX }) : null,
-    !file
-      ? null
-      : haven
-        ? downloadHaven(file.url, MODEL_MAX).catch(() => null)
-        : download(file.url, { max: MODEL_MAX, allowed: (next) => siteOf(next) === site }),
-  ]);
-  const [photoId, modelId] = await Promise.all([
-    photoBytes && storeFile(db, member, candidate, "photo", photoBytes),
-    modelBytes && storeFile(db, member, candidate, "model", modelBytes),
-  ]);
-
+  const files = await bringFiles(
+    db,
+    member,
+    candidate,
+    site,
+    { photo: true, model: true },
+    downloads,
+  );
   const category = plainCategory(input.category) ?? candidate.category;
   const kind = kindOf(category);
   const { data, error } = await db
@@ -463,8 +499,8 @@ export async function saveOption(
       model: candidate.model,
       dims_mm: (input.dims ?? candidate.dims) as unknown as Json,
       dims_source: input.dims ? null : candidate.dimsSource,
-      photo_asset_id: photoId || null,
-      model_asset_id: modelId || null,
+      photo_asset_id: files.photo,
+      model_asset_id: files.model,
       source_url: url.href,
       source_key: key,
     })
@@ -475,14 +511,69 @@ export async function saveOption(
     if (other) return { product: await getProduct(db, member, other), repeated: true, missing: [] };
   }
   if (error || !data) throw unavailable();
-  return {
-    product: await getProduct(db, member, data.id),
-    repeated: false,
-    missing: [
-      ...(photo && !photoId ? (["photo"] as const) : []),
-      ...(file && !modelId ? (["model"] as const) : []),
-    ],
-  };
+  const product = await getProduct(db, member, data.id);
+  return { product, repeated: false, missing: missingOf(candidate, product) };
+}
+
+/** Un producto que ya estaba: se le agrega el archivo que la primera vez no bajó. */
+async function complete(
+  db: Db,
+  member: Member,
+  id: string,
+  candidate: Candidate | null,
+  site: string,
+  downloads: Downloads,
+): Promise<Saved> {
+  const product = await getProduct(db, member, id);
+  const missing = candidate ? missingOf(candidate, product) : [];
+  if (!candidate || missing.length === 0 || product.confirmed) {
+    return { product, repeated: true, missing };
+  }
+  const want = { photo: missing.includes("photo"), model: missing.includes("model") };
+  const { photo, model } = await bringFiles(db, member, candidate, site, want, downloads);
+  if (photo === null && model === null) return { product, repeated: true, missing };
+  const { error } = await db
+    .from("catalog_item")
+    .update({
+      ...(photo === null ? {} : { photo_asset_id: photo }),
+      ...(model === null ? {} : { model_asset_id: model }),
+    })
+    .eq("id", id)
+    .eq("org_id", member.orgId)
+    .eq("status", "draft");
+  if (error) throw unavailable();
+  const next = await getProduct(db, member, id);
+  return { product: next, repeated: true, missing: missingOf(candidate, next) };
+}
+
+const missingOf = (candidate: Candidate, product: Product): Saved["missing"] => [
+  ...(candidate.photo && !product.photo ? (["photo"] as const) : []),
+  ...(candidate.file && !product.model3d ? (["model"] as const) : []),
+];
+
+/** Baja y guarda los archivos pedidos. null: no había, no bajó o no es lo que decía ser. */
+async function bringFiles(
+  db: Db,
+  member: Member,
+  candidate: Candidate,
+  site: string,
+  want: { photo: boolean; model: boolean },
+  { download = fetchFile, downloadHaven = downloadPolyHaven }: Downloads,
+): Promise<{ photo: string | null; model: string | null }> {
+  const { photo, file, origin } = candidate;
+  const [photoBytes, modelBytes] = await Promise.all([
+    photo && want.photo ? download(photo, { max: PHOTO_MAX }) : null,
+    !file || !want.model
+      ? null
+      : origin === "polyhaven"
+        ? downloadHaven(file.url, MODEL_MAX).catch(() => null)
+        : download(file.url, { max: MODEL_MAX, allowed: (next) => siteOf(next) === site }),
+  ]);
+  const [photoId, modelId] = await Promise.all([
+    photoBytes && storeFile(db, member, candidate, "photo", photoBytes),
+    modelBytes && storeFile(db, member, candidate, "model", modelBytes),
+  ]);
+  return { photo: photoId, model: modelId };
 }
 
 const plainCategory = (text: string | undefined): string | undefined =>

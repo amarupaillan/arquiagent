@@ -18,6 +18,10 @@ describe("tipos de producto", () => {
     expect(kindOf("piso de bar")?.category).toBe("piso de bar");
     expect(kindOf("lámpara colgante")?.mount).toBe("ceiling");
     expect(kindOf("lámpara de pie")?.mount).toBe("floor");
+    // Manda lo que se nombra primero, no dónde se usa.
+    expect(kindOf("una silla de cocina")?.category).toBe("silla");
+    expect(kindOf("lámpara para cocina")?.family).toBe("lighting");
+    expect(kindOf("horno para sillas")?.category).not.toBe("silla");
     expect(kindOf("algo raro")).toBeNull();
   });
 

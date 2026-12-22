@@ -118,7 +118,13 @@ export async function fetchFile(
         if (size > max) return null;
         chunks.push(chunk);
       }
-      return new Uint8Array(Buffer.concat(chunks));
+      const file = new Uint8Array(size);
+      let at = 0;
+      for (const chunk of chunks) {
+        file.set(chunk, at);
+        at += chunk.byteLength;
+      }
+      return file;
     }
   } catch (error) {
     const name = error instanceof Error ? error.name : "desconocido";
@@ -141,6 +147,9 @@ export function formatOf(bytes: Uint8Array): string | null {
   // Revit guarda sus familias en un contenedor de Microsoft.
   if (ascii(bytes, 0, 4) === "\xd0\xcf\x11\xe0") return "rfa";
   if (ascii(bytes, 0, 12) === "ISO-10303-21") return "step";
+  if (ascii(bytes, 0, 11) === "Kaydara FBX") return "fbx";
+  // SketchUp empieza con su nombre en letras de dos bytes.
+  if (ascii(bytes, 0, 4) === "\xff\xfe\xff\x0e" && bytes[4] === 0x53) return "skp";
   return null;
 }
 

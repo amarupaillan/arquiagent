@@ -16,12 +16,14 @@ import {
   getProduct,
   listProducts,
   openFile,
+  optionPhoto,
   type Outside,
   readOption,
   removeProduct,
   saveOption,
   searchProducts,
 } from "../../lib/library/store";
+import { WebError } from "../../lib/library/firecrawl";
 import type { Candidate } from "../../lib/library/types";
 import type { Db } from "../../lib/plans/store";
 
@@ -139,6 +141,47 @@ describe("librería", () => {
     expect(next.candidates.find((item) => item.site === "truemfg.com")?.state).toBe("read");
   });
 
+  it("dos opciones leídas a la vez quedan las dos", async () => {
+    const { id, candidates } = await search("refrigerador");
+    const blocked = candidates.flatMap((item, i) => (item.state === "blocked" ? [i] : []));
+    expect(blocked).toHaveLength(2);
+    await Promise.all(blocked.map((option) => readOption(db, member, id, option, outside)));
+    const stored = JSON.parse(readFileSync(join(dir, "db.json"), "utf8")).library_search;
+    const row = stored.find((item: { id: string }) => item.id === id);
+    expect(row.candidates.filter((item: Candidate) => item.state === "blocked")).toEqual([]);
+  });
+
+  it("un sitio reservado para otra cosa no se abre, y sin saldo lo dice", async () => {
+    const { id, candidates } = await search("refrigerador");
+    const option = candidates.findIndex((item) => item.site === "truemfg.com");
+    await db
+      .from("source_allowlist")
+      .insert({ org_id: member.orgId, domain: "truemfg.com", purpose: "assets" });
+    await expect(readOption(db, member, id, option, outside)).rejects.toMatchObject({
+      code: "SITE",
+    });
+    const other = candidates.findIndex((item) => item.site === "example.com");
+    const broke = {
+      ...demoWeb,
+      read: async () => {
+        throw new WebError("limit");
+      },
+    };
+    await expect(readOption(db, member, id, other, { web: broke })).rejects.toMatchObject({
+      code: "LIMIT",
+    });
+  });
+
+  it("la foto de una opción pasa por el servidor, y solo si es una foto", async () => {
+    const { id, candidates } = await search("silla");
+    const option = candidates.findIndex((item) => item.photo !== null);
+    expect((await optionPhoto(db, member, id, option, files)).format).toBe("png");
+    const svg = async () => new TextEncoder().encode("<svg/>");
+    await expect(optionPhoto(db, member, id, option, { download: svg })).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
   it("con una foto busca lo que se ve; sin IA lo dice", async () => {
     expect((await search("", PNG)).query).toBe("silla");
     await expect(
@@ -158,6 +201,14 @@ describe("librería", () => {
     );
     expect(saved.missing).toEqual(["photo", "model"]);
     expect(saved.product).toMatchObject({ photo: null, model3d: null });
+    // Guardar de nuevo busca lo que faltó, sin repetir el producto.
+    const again = await saveOption(db, member, { search: id, option }, files);
+    expect(again).toMatchObject({
+      repeated: true,
+      missing: [],
+      product: { id: saved.product.id, model3d: { ready: true } },
+    });
+    expect(again.product.photo).not.toBeNull();
   });
 
   it("usa las medidas de la persona y deja de citar la página", async () => {
