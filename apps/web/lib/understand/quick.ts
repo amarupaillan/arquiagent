@@ -4,6 +4,7 @@ import { labelOf } from "./labels.ts";
 import { type LengthUnit, type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
 import { type Dimension, type Range, typicalSize } from "./sizes.ts";
 import { nameTokens, piecesOf } from "./pieces.ts";
+import { tellsPast } from "./phrase.ts";
 import type { Selected } from "./types.ts";
 
 /**
@@ -96,7 +97,8 @@ const MOVABLE: ReadonlySet<Selected["type"]> = new Set([
 
 export function quickCommand(said: string, context: QuickContext): Quick {
   const parsed = shapeOf(said);
-  if (!parsed) return UNSURE;
+  // "Borré la puerta" cuenta algo; sin la tilde sería una orden.
+  if (!parsed || tellsPast(said)) return UNSURE;
   const { shape, quantity } = parsed;
 
   if (quantity === null) {

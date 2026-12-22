@@ -1,7 +1,7 @@
 import type { Direction } from "@arquiagent/plan-contract";
 
 import { nameTokens, type Piece } from "./pieces.ts";
-import { type Quantity, tokenize } from "./quantities.ts";
+import { plain, type Quantity, tokenize } from "./quantities.ts";
 
 /**
  * Lo que una frase dice de verdad, sin IA: qué piezas nombra y con qué papel, hacia qué lado, qué
@@ -23,6 +23,8 @@ export interface Mention {
   any: boolean;
   side: Direction | null;
   state: "new" | "existing" | "demolish" | null;
+  /** "La ventana de 80": esa medida dice cuál es o cómo queda, no cuánto correrla. */
+  sized: boolean;
 }
 
 export interface Clause {
@@ -37,6 +39,13 @@ export interface Clause {
   unknownObject: boolean;
   /** Palabras que nadie supo leer. Si hay alguna, la frase puede decir algo más. */
   extra: string[];
+  /**
+   * La prueba de que es una orden y no un reclamo, una pregunta o un comentario. null: no hay prueba,
+   * aunque se entiendan todas las palabras. `more`: "la ventana 20 más ancha".
+   */
+  order: "imperative" | "infinitive" | "more" | null;
+  /** Aparte del verbo, solo dice de qué pieza habla. Lo único que se acepta para borrar sin IA. */
+  onlyNames: boolean;
 }
 
 export interface Phrase {
@@ -73,6 +82,8 @@ export function joined(clauses: readonly Clause[]): Clause {
     mentions: clauses.flatMap((clause) => clause.mentions),
     unknownObject: clauses.some((clause) => clause.unknownObject),
     extra: clauses.flatMap((clause) => clause.extra),
+    order: null,
+    onlyNames: false,
   };
 }
 
@@ -92,7 +103,7 @@ function wordsOf(said: string, pieces: readonly Piece[]): { words: string[]; qua
       }),
     ),
   );
-  const tokens = tokenize(said);
+  const tokens = tokenize(said.normalize("NFC").replace(/\p{L}+/gu, toldApart));
   const words: string[] = [];
   const quantities: Slot[] = [];
   for (let at = 0; at < tokens.length; at += 1) {
@@ -144,7 +155,7 @@ const VERB = new RegExp(
 );
 const INFINITIVE = /[aei]r(?:me|te|se|nos)?(?:l[aeo]s?)?$/;
 
-const isVerb = (word: string): boolean => VERB.test(word);
+export const isVerb = (word: string): boolean => VERB.test(word);
 const hasClitic = (word: string): boolean => /l[ao]s?$/.test(VERB.exec(word)?.[1] ?? "");
 /** "Súbele 10 a la campana". */
 const hasIndirect = (word: string): boolean => /les?$/.test(VERB.exec(word)?.[1] ?? "");
@@ -174,6 +185,32 @@ function isRefused(words: readonly string[]): boolean {
   return words[back] === "de" && /^(?:vez|lugar)$/.test(words[back - 1] ?? "");
 }
 
+/** Lo que ya pasó no es una orden: "borraste", "borró", "borré". Queda como una palabra aparte. */
+const TOLD = "yapaso";
+const PAST = new RegExp(
+  `^(?:(?:${STEMS}|pus|hic|traj)(?:é|ó|ió|í|aste|iste|aron|ieron|aba|abas|aban|ía|ían)|` +
+    "borro|elimino|saco|quito|boto)$",
+);
+const toldApart = (word: string): string => (PAST.test(word.toLowerCase()) ? TOLD : word);
+/** ¿Cuenta algo que ya pasó? Sin tilde, "borre" es una orden; con tilde, no. */
+export const tellsPast = (said: string): boolean =>
+  (said.normalize("NFC").match(/\p{L}+/gu) ?? []).some((word) => toldApart(word) === TOLD);
+
+/** Cuenta cómo está algo y no pide nada: "la ventana está 20 a la derecha". */
+export const describes = ({ text, words }: Pick<Clause, "text" | "words">): boolean =>
+  /\b(?:esta (?=#|a |al |de |en |mas |muy |mal\b)|estaba|quedo\b|era\b|tenia\b)/.test(text) &&
+  !words.some(isVerb);
+
+/** Lo que dijo otro, lo que se pregunta por qué o lo que todavía está pensando. */
+export const wonders = (said: string): boolean =>
+  /\b(?:dice|dicen|dijo|dijeron|decia|segun) |\bpor que (?!favor)|\bhabria que\b|\b(?:quizas?|tal vez|a lo mejor|no se si|que pasa si|estoy pensando|estaba pensando)\b/.test(
+    plain(said),
+  );
+
+/** "Borra el de la derecha": habla de otra pieza, no de la que tiene elegida. */
+export const pointsElsewhere = (text: string): boolean =>
+  /(?<!\ba )\b(?:el|la|los|las) de (?:la )?(?:derecha|izquierda|arriba|abajo)\b/.test(text);
+
 // ---------- Partes ----------
 
 const JOINTS = new Set([",", ";", ".", "y", "e", "pero", "despues", "luego", "ademas", "sino"]);
@@ -192,7 +229,7 @@ function split(words: readonly string[]): Array<[number, number]> {
   let verb = -1;
   for (let at = 0; at < words.length; at += 1) {
     // "Más angosta" no es la orden de angostar.
-    if (isVerb(words[at] as string) && words[at - 1] !== "mas") {
+    if (words[at] === TOLD || (isVerb(words[at] as string) && words[at - 1] !== "mas")) {
       if (verb >= last()) {
         let start = jointBefore(at, verb);
         if (start < 0) {
@@ -235,6 +272,86 @@ function readClause(
     mentions: lastSaid(mentions, words),
     unknownObject,
     extra: words.filter((word, at) => !nouns.has(at) && !isPlain(word)),
+    ...proofOf(words, nouns),
+  };
+}
+
+// ---------- ¿Es una orden? ----------
+
+/** Formas con que se pide: "corre", "corra", "correr", "córrela". No "corres", "corren" ni "se corre". */
+const ORDER = new RegExp(
+  `^(?:(?:${STEMS})(?:a|e|ar|er|ir)|pon|ponga|poner|haz|haga|hacer|dar?|trae|traiga|traer)` +
+    "(?:me|nos)?((?:l[aeo]s?)?)$",
+);
+const COURTESY = new Set(", . ; ! ¡ porfa porfavor favor".split(" "));
+const OPENERS = new Set(
+  "y e pero oye oiga ya mira ahora bueno entonces ok eh tambien despues luego ademas".split(" "),
+);
+/** Con esto al final, la frase quedó a medias. */
+const HANGING = new Set("la el las los un una unos unas mi que o por como".split(" "));
+const SIZE_NOUNS = /^(?:ancho|largo|alto)$/;
+
+/**
+ * Entender cada palabra no basta: "borra la puerta" pide y "él borra la puerta" cuenta. Solo es una
+ * orden si parte con un verbo de pedir, si el verbo lleva el pronombre pegado ("la puerta bórrala")
+ * o si dice cuánto más ("la ventana 20 más ancha").
+ */
+function proofOf(
+  all: readonly string[],
+  nouns: ReadonlySet<number>,
+): Pick<Clause, "order" | "onlyNames"> {
+  const none = { order: null, onlyNames: false };
+  const said = all
+    .map((word, at) => ({ word, noun: nouns.has(at) }))
+    .filter(({ word }, at) => !COURTESY.has(word) && !(word === "por" && all[at + 1] === "favor"));
+  while (said[0] && !said[0].noun && OPENERS.has(said[0].word)) said.shift();
+  const words = said.map((item) => item.word);
+  const last = words.at(-1);
+  if (last === undefined || HANGING.has(last) || LINKS.has(last) || JOINTS.has(last)) return none;
+  const doubtful = said.some(({ word, noun }, at) => {
+    // "La ventana está 20 a la derecha", dictado sin tilde.
+    if (/^estas?$/.test(word)) return !said[at + 1]?.noun;
+    // "La puerta chica" dice cuál es, y el plano no sabe cuál es la chica.
+    if (noun || !(SIZED.test(word) || /^(?:chic[ao]|grande)$/.test(word)) || isVerb(word)) {
+      return false;
+    }
+    const before = words[at - 1] ?? "";
+    return !(
+      /^(?:mas|menos)$/.test(before) ||
+      (SIZE_NOUNS.test(word) && /^(?:de|el)$/.test(before))
+    );
+  });
+  if (doubtful) return none;
+
+  const names = ({ word, noun }: (typeof said)[number]): boolean =>
+    noun ||
+    ARTICLES.has(word) ||
+    word === TO_DEMOLISH ||
+    word === "existente" ||
+    /^(?:de|del)$/.test(word) ||
+    sideOf(word) !== null;
+  const verb = words.findIndex((word, at) => isVerb(word) && words[at - 1] !== "mas");
+  if (verb < 0) {
+    const more = /# mas [a-z]|\bmas [a-z ]*#/.test(words.join(" "));
+    const known = said.every(
+      (item) => names(item) || SIZED.test(item.word) || /^(?:#|mas|a|hacia|para)$/.test(item.word),
+    );
+    return more && known ? { order: "more", onlyNames: false } : none;
+  }
+  const form = ORDER.exec(words[verb] as string);
+  if (!form) return none;
+  const infinitive = INFINITIVE.test(words[verb] as string);
+  const before = said.slice(0, verb);
+  if (verb > 0) {
+    // "La puerta corre 20" cuenta algo; "la puerta córrela 20" lo pide.
+    const calm = before.every(
+      (item) => names(item) || /^(?:mas|cielo|techo)$/.test(item.word) || SIZED.test(item.word),
+    );
+    if (infinitive || !/^l[ao]/.test(form[1] ?? "") || !calm) return none;
+  }
+  return {
+    order: infinitive ? "infinitive" : "imperative",
+    onlyNames: [...before, ...said.slice(verb + 1)].every(names),
   };
 }
 
@@ -431,6 +548,7 @@ function readMentions(
       any: articles.some((article) => /^un[oa]?s?$/.test(article)),
       side: sideAfter(words, end),
       state: stateAround(articles, words[end + 1]),
+      sized: words[end + 1] === "de" && words[end + 2] === "#",
     });
     at = end;
   }

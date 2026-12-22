@@ -56,20 +56,29 @@ describe("una frase completa es una orden", () => {
     ],
     ["la puerta hazla de 80", [], [size("p1", "width", 800)]],
     ["sube el antepecho de la ventana a uno veinte", [], [size("v1", "sill", 1200)]],
-    ["que la cenefa baje unos 40", [], [size("s1", "drop", 400)]],
+    ["baja la cenefa a 40", [], [size("s1", "drop", 400)]],
     ["el pilarcito ese sácalo", [], [{ verb: "delete", id: "k1" }]],
     ["borra la muralla que está marcada para botar", [], [{ verb: "delete", id: "w8" }]],
     ["gira el refri media vuelta", [], [{ verb: "rotate", id: "e1", by_deg: 180 }]],
-    ["que la cenefa baje 5 más", [], [size("s1", "drop", 350)]],
     [
       "deja la puerta a medio metro del muro de abajo", // la puerta está en el muro del lado
       [],
       [wall("p1", "w5", { gap: 500 })],
     ],
     ["baja la cenefa 10", [], [size("s1", "drop", 400)]],
-    ["que el refri tenga dos metros", [], [size("e1", "width", 2000)]],
+    ["deja el refri de dos metros", [], [size("e1", "width", 2000)]],
+    [
+      "el cielo de la bodega súbelo a dos setenta",
+      [],
+      [{ verb: "set_ceiling", space_id: "r2", h: 2700 }],
+    ],
+    ["la ventana 20 más ancha", [], [size("v1", "width", 2000)]],
     ["gíralo 45 a la izquierda", ["e1"], [{ verb: "rotate", id: "e1", by_deg: -45 }]],
-    ["el cielo de la bodega a dos setenta", [], [{ verb: "set_ceiling", space_id: "r2", h: 2700 }]],
+    [
+      "deja el cielo de la bodega a dos setenta",
+      [],
+      [{ verb: "set_ceiling", space_id: "r2", h: 2700 }],
+    ],
     [
       "corre el refri 20 a la derecha y achica la ventana 30",
       [],
@@ -80,7 +89,7 @@ describe("una frase completa es una orden", () => {
   });
 
   it("con un solo recinto, el techo es el de ese", () => {
-    expect(draft(SIMPLE, "el techo a dos sesenta")).toEqual({
+    expect(draft(SIMPLE, "deja el techo a dos sesenta")).toEqual({
       kind: "clear",
       commands: [{ verb: "set_ceiling", space_id: "r1", h: 2600 }],
     });
@@ -115,7 +124,7 @@ describe("si falta un dato, la pregunta trae qué tocar", () => {
     ["baja la cenefa 40", [], [size("s1", "drop", 400), size("s1", "drop", 700)]],
     ["corre el refri 5 a la derecha", [], [move("e1", "right", 50), move("e1", "right", 5000)]],
     [
-      "el cielo a dos setenta",
+      "deja el cielo a dos setenta",
       [],
       [{ space_id: "r1" }, { space_id: "r2" }, {}].map((where) => ({
         verb: "set_ceiling",
@@ -174,6 +183,11 @@ describe("lo que no entiende entero no lo da por claro", () => {
     ["deja la muralla de abajo marcada para botar", []],
     ["agrega un lavafondos de 60 por 60 al lado del pilar", []],
     ["cuánto mide la puerta", ["p1"]],
+    // Se entienden, pero nada prueba que sean órdenes: también se dicen al contar o al pensar.
+    ["que la cenefa baje unos 40", []],
+    ["que el refri tenga dos metros", []],
+    ["el techo a dos sesenta", []],
+    ["el cielo de la bodega a dos setenta", []],
     ["córrelo", []],
     ["corre el refri a la pared del fondo, no, perdón, a la de la derecha", []],
     ["corre el refri para acá 20", []],
