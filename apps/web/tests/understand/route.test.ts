@@ -135,6 +135,27 @@ describe("understand", () => {
     });
   });
 
+  it("una frase completa con su relleno no gasta IA", async () => {
+    const { answer, calls } = ask("oye, el mesón córrelo unos 50 a la derecha, porfa", null);
+    expect(await answer).toMatchObject({
+      level: "quick",
+      kind: "ops",
+      commands: [move(500)],
+      spent: null,
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("si solo falta cuánto, pregunta al tiro y con opciones", async () => {
+    const { answer, calls } = ask("corre el mesón un poquito a la derecha", null);
+    expect(await answer).toMatchObject({
+      level: "quick",
+      kind: "question",
+      options: [{ command: move(100) }, { command: move(200) }, { command: move(500) }],
+    });
+    expect(calls).toHaveLength(0);
+  });
+
   it("lo que el cálculo no permite se avisa con su mensaje, sin otra llamada a la IA", async () => {
     const { answer, calls } = ask("córrela 45 metros pa la derecha no más", [
       reply({ commands: [move(45_000)] }),

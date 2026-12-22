@@ -3,6 +3,7 @@ import type { Command, CommandOption, Hit, PlanDoc, View } from "@arquiagent/pla
 
 import { DailyLimitError } from "../costs/shared.ts";
 import { type CheckInput, fitsAsOption, judge } from "./check.ts";
+import { draftOf } from "./draft.ts";
 import { labelOf } from "./labels.ts";
 import { buildCommandPrompt, buildCommandRetry, COMMAND_SYSTEM, type Example } from "./prompt.ts";
 import { plain } from "./quantities.ts";
@@ -81,6 +82,7 @@ export async function interpretCommand(
   const prompt = buildCommandPrompt(input);
   let next = prompt;
   let reason: EscalateReason = "invalid";
+  let bare: Interpretation | null = null;
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     let output: unknown;
@@ -116,13 +118,21 @@ export async function interpretCommand(
     const read = readReply(output, input);
     if (read.ok) return finish(read.value);
     reason = read.reason;
+    bare = read.bare ?? bare;
     next = buildCommandRetry(prompt, output, read.problems);
   }
-  return finish({ kind: "escalate", reason });
+  return finish(bare ?? { kind: "escalate", reason });
 }
 
 type Read =
-  { ok: true; value: Interpretation } | { ok: false; reason: EscalateReason; problems: string[] };
+  | { ok: true; value: Interpretation }
+  | {
+      ok: false;
+      reason: EscalateReason;
+      problems: string[];
+      /** Pregunta sin nada que tocar: sirve solo si al reintentar no sale algo mejor. */
+      bare?: Interpretation;
+    };
 
 function readReply(output: unknown, input: InterpretInput): Read {
   const invalid = (problems: string[]): Read => ({ ok: false, reason: "invalid", problems });
@@ -138,7 +148,7 @@ function readReply(output: unknown, input: InterpretInput): Read {
   if (reply.question !== null) {
     return reply.commands.length > 0
       ? invalid(["Pusiste commands y question a la vez: elige uno."])
-      : readQuestion(reply.question, input);
+      : readQuestion(reply.question, reply.confidence, input);
   }
   if (reply.commands.length === 0) {
     return invalid(["No pusiste ninguna orden, pregunta ni motivo."]);
@@ -147,8 +157,9 @@ function readReply(output: unknown, input: InterpretInput): Read {
   const said = plain(input.said);
   const commands: Command[] = [];
   const wrongShape: string[] = [];
+  const turns = reply.commands.some((item) => item.verb === "rotate");
   for (const item of reply.commands) {
-    const converted = toCommand(item, said, input.hit);
+    const converted = toCommand(item, said, input.hit, turns);
     if (converted.ok) commands.push(converted.command);
     else wrongShape.push(converted.problem);
   }
@@ -188,7 +199,11 @@ const checkInput = (input: InterpretInput): CheckInput => ({
  * Las opciones se tocan sin volver a pasar por la IA: una que no sirve se saca, y el texto de cada
  * una se arma desde su orden, nunca desde lo que escribió el modelo.
  */
-function readQuestion(question: NonNullable<ModelReply["question"]>, input: InterpretInput): Read {
+function readQuestion(
+  question: NonNullable<ModelReply["question"]>,
+  confidence: number,
+  input: InterpretInput,
+): Read {
   const said = plain(input.said);
   const commands = question.options.flatMap(({ command }): Command[] => {
     const converted = toCommand(command, said, input.hit);
@@ -196,16 +211,42 @@ function readQuestion(question: NonNullable<ModelReply["question"]>, input: Inte
       ? [converted.command]
       : [];
   });
-  return { ok: true, value: questionOf(question.text, commands, input) };
+  // Si lo que dijo ya decide entre las opciones, no había nada que preguntar.
+  const decided = commands.filter(
+    (command) => judge([command], checkInput(input)).problems.length === 0,
+  );
+  const [only, another] = distinct(decided, input);
+  if (only && !another) return { ok: true, value: { kind: "command", command: only, confidence } };
+  const value = questionOf(question.text, commands, input);
+  if (value.options.length > 0) return { ok: true, value };
+  const draft = draftOf(checkInput(input));
+  if (draft?.kind === "ask") {
+    return { ok: true, value: questionOf(draft.text, draft.commands, input) };
+  }
+  return {
+    ok: false,
+    reason: "invalid",
+    problems: [
+      "Preguntaste sin opciones para tocar. Pon de 2 a 4, cada una con su orden completa. Si no falta nada por saber, da la orden.",
+    ],
+    bare: value,
+  };
 }
+
+/** Dos órdenes que se leen igual son la misma opción. */
+const distinct = (commands: readonly Command[], { doc, view }: InterpretInput): Command[] => [
+  ...new Map(commands.map((command) => [labelOf(command, doc, view), command])).values(),
+];
 
 function questionOf(
   text: string,
   commands: readonly Command[],
-  { doc, view }: InterpretInput,
-): Interpretation {
-  const byLabel = new Map(commands.map((command) => [labelOf(command, doc, view), command]));
-  const options = [...byLabel].map(([label, command]) => ({ label, command }));
+  input: InterpretInput,
+): Extract<Interpretation, { kind: "question" }> {
+  const options = distinct(commands, input).map((command) => ({
+    label: labelOf(command, input.doc, input.view),
+    command,
+  }));
   // Con una sola opción no hay nada que elegir: mejor que conteste con sus palabras.
   return { kind: "question", text, options: options.length > 1 ? options : [] };
 }

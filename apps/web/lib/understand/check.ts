@@ -3,11 +3,11 @@ import { LIMITS } from "@arquiagent/ops-schema";
 
 import { type Clause, joined, type Mention, readPhrase, sideOf } from "./phrase.ts";
 import { nameTokens, type Piece, piecesOf, screenSide } from "./pieces.ts";
-import { plain, type Quantity, readingsMm, toMm } from "./quantities.ts";
+import { type LengthUnit, plain, type Quantity, readingsMm, toMm } from "./quantities.ts";
 import { type Dimension, type Range, typicalSize } from "./sizes.ts";
 import { taughtUnit } from "./taught.ts";
 import type { PieceType, Selected } from "./types.ts";
-import { narrow, wallOn } from "./which.ts";
+import { mayMeanHeight, narrow, wallOn } from "./which.ts";
 
 /**
  * Comprueba las órdenes de la IA contra el plano y contra la frase: que las piezas existan, que el
@@ -26,6 +26,8 @@ export interface CheckInput {
   lessons: readonly string[];
   /** Pregunta que está contestando: lo que no repite se busca ahí. */
   asked?: string | undefined;
+  /** Unidad que enseñó, si ya se sabe. Sin esto sale de `lessons`. */
+  taught?: LengthUnit | null | undefined;
 }
 
 export interface Judgement {
@@ -54,7 +56,7 @@ const ALLOWED: Readonly<Record<Exclude<Command["verb"], "raw">, readonly PieceTy
   set_ceiling: ["space"],
 };
 
-const LIMIT: Partial<Record<PieceType, Partial<Record<Dimension, Range>>>> = {
+export const LIMIT: Partial<Record<PieceType, Partial<Record<Dimension, Range>>>> = {
   wall: {
     thickness: LIMITS.wallThicknessMm,
     height: LIMITS.wallHeightMm,
@@ -85,7 +87,7 @@ const LIMIT: Partial<Record<PieceType, Partial<Record<Dimension, Range>>>> = {
     length: { min: 1, max: 100_000 },
   },
 };
-const MAX_OPTIONS = 4;
+export const MAX_OPTIONS = 4;
 
 /** Todo lo que respondió la IA a una frase. */
 export function judge(commands: readonly Command[], input: CheckInput): Judgement {
@@ -221,16 +223,16 @@ export function idsOf(command: Command): string[] {
 
 // ---------- Qué hacer ----------
 
-const DELETE = /\b(?:borr|elimin|suprim)[a-z]*/;
+export const DELETE = /\b(?:borr|elimin|suprim)[a-z]*/;
 /** "Saca la campana" es borrarla; "sácale 10" y "saca la campana 20 a la derecha", no. */
-const TAKE_OUT = /\b(?:quit|sac|saqu|bot)(?:a|e|ar|en|an)(?:me|nos)?(?:l[ao]s?)?\b/;
+export const TAKE_OUT = /\b(?:quit|sac|saqu|bot)(?:a|e|ar|en|an)(?:me|nos)?(?:l[ao]s?)?\b/;
 const MOVE =
   /\b(?:corr|muev|mov|desplaz|desplac|tir|empuj|llev|acerc|acerqu|arrim|alej|separ|despeg|sub|baj|sac|saqu|pon|dej|pas)[a-z]*/;
-const TURN = /\b(?:gir|rot|volte|vuelta|enderez|orient|incl|lade)[a-z]*|\bgrados?\b/;
+export const TURN = /\b(?:gir|rot|volte|vuelta|enderez|orient|incl|lade)[a-z]*|\bgrados?\b/;
 const CHANGE = /\b(?:cambi|reempla|sustitu)[a-z]*|\ben (?:vez|lugar) de\b/;
 const BIGGER =
   /\b(?:agrand|ensanch|alarg|aument|estir|sum|crec|sub[aei])[a-z]*|\bmas (?:anch|larg|alt|grande|grues|profund)[a-z]*/;
-const SMALLER =
+export const SMALLER =
   /\b(?:achic|achiqu|angost|acort|reduc|reduzc|encog|encoj|recort|rebaj|quit|sac|saqu|baj[ae])[a-z]*|\bmas (?:angost|cort|chic|baj|delgad)[a-z]*/;
 const EDGE = {
   chamfer: /\bcort|chaflan|bisel|ochav|\b45\b|diagonal/,
@@ -461,12 +463,12 @@ function sense(command: Command, { byId }: Context): string[] {
 
 // ---------- Medidas, ángulos y lados ----------
 
-const OPPOSITE = { left: "right", right: "left", up: "down", down: "up" } as const;
+export const OPPOSITE = { left: "right", right: "left", up: "down", down: "up" } as const;
 
 function evidence(command: Command, clause: Clause, context: Context): Problem[] {
   const { text } = clause;
   const lengths = clause.quantities.filter((quantity) => quantity.unit !== "deg");
-  const taught = taughtUnit(context.lessons);
+  const taught = context.taught ?? taughtUnit(context.lessons);
 
   /** `put` arma la misma orden con otra medida, para poder preguntar la unidad. */
   const length = (
@@ -474,9 +476,16 @@ function evidence(command: Command, clause: Clause, context: Context): Problem[]
     put: (mm: number) => Command,
     typical: Range | null = null,
     final: (mm: number) => number = (value) => value,
+    pick: (readings: number[]) => number[] = (readings) => readings,
   ): Problem[] => {
     const same = (value: number): boolean => Math.abs(final(value) - mm) < 1;
     const clear = lengths.flatMap((quantity) => toMm(quantity, { typical, taught }) ?? []);
+    // Dictado sin comas, "60 no 70" es una corrección o una negación: no hay cómo saberlo.
+    if (!context.open && clear.length === 2 && /# no #/.test(text)) {
+      const commands = clear.map((value) => put(final(value)));
+      const ask = { text: "¿Cuál de las dos medidas?", commands };
+      return [{ text: "No está claro cuál de las dos medidas vale: pregunta.", ask }];
+    }
     if (clear.some(same)) return [];
     if (lengths.length === 0) {
       return context.open
@@ -488,7 +497,13 @@ function evidence(command: Command, clause: Clause, context: Context): Problem[]
       const right = [...new Set(clear.map(final))].join(", ");
       return [{ text: `${mm} mm no es lo que dijo. Lo que dijo son ${right} mm.` }];
     }
-    const readings = unclear.flatMap((quantity) => readingsMm(quantity, typical));
+    const readings = pick(unclear.flatMap((quantity) => readingsMm(quantity, typical)));
+    if (lengths.length === 1 && readings.length === 1) {
+      const right = final(readings[0] as number);
+      return same(readings[0] as number)
+        ? []
+        : [{ text: `${mm} mm no es lo que dijo. Lo que dijo son ${right} mm.` }];
+    }
     if (context.open && readings.some(same)) return [];
     const problem = "La unidad del número no está clara: pregunta, con una opción por unidad.";
     const commands = readings.map((value) => put(final(value)));
@@ -551,6 +566,7 @@ type LengthCheck = (
   put: (mm: number) => Command,
   typical?: Range | null,
   final?: (mm: number) => number,
+  pick?: (readings: number[]) => number[],
 ) => Problem[];
 
 function sideProblems(
@@ -560,6 +576,17 @@ function sideProblems(
 ): Problem[] {
   // Si dijo un lado, manda ese. "Hacia la campana" solo vale cuando no dijo ninguno.
   const sides = clause.sides.size > 0 ? clause.sides : towardNamed(command.id, clause, context);
+  const upright = command.direction === "up" || command.direction === "down";
+  const piece = context.byId.get(command.id) as Piece;
+  // En 3D quien calcula ya sabe que arriba es altura.
+  if (upright && context.view.kind === "plan" && mayMeanHeight(piece, clause.text, context)) {
+    return [{ text: "Subir o bajar eso es cambiarle la altura: ponlo en beyond." }];
+  }
+  if (!context.open && sides.size > 1) {
+    const commands = [...sides].map((direction) => ({ ...command, direction }));
+    const ask = { text: "¿Hacia qué lado?", commands };
+    return [{ text: "Dijo más de un lado: pregunta cuál.", ask }];
+  }
   if (sides.has(command.direction)) return [];
   if (sides.size > 0) {
     return [{ text: `La dirección "${command.direction}" no es la que dijo.` }];
@@ -593,8 +620,13 @@ function snapProblems(
 ): Problem[] {
   const { target, gap, angle } = command;
   const problems: Problem[] = [];
-  if (gap) problems.push(...length(gap, (mm) => ({ ...command, gap: mm })));
-  else if (lengths.length > 0 && !angle && target.kind !== "point" && !context.open) {
+  if (gap) {
+    problems.push(...length(gap, (mm) => ({ ...command, gap: mm })));
+    // "Acércala 20 a la campana" dice cuánto correrla; "a 20 de la campana", a qué distancia queda.
+    if (/(?<!\ba (?:unos |unas |como )?)# (?:mas )?(?:a|al|hacia) /.test(clause.text)) {
+      problems.push({ text: "Dijo cuánto correrla, no a qué distancia dejarla: es move_by." });
+    }
+  } else if (lengths.length > 0 && !angle && target.kind !== "point" && !context.open) {
     problems.push({ text: "Dijo una distancia y no la usaste: va en gap." });
   }
   if (angle) problems.push(...angleProblems(angle, clause, context));
@@ -725,12 +757,12 @@ export function changeOf(text: string, dimension?: Dimension): Change {
   const heard = text.replaceAll(/\bno mas\b|\bnada mas\b|\bmas o menos\b/g, "");
   if (/# (?:de )?mas\b|\bmas #/.test(heard)) return "plus";
   if (/# (?:de )?menos\b|\bmenos #/.test(heard)) return "minus";
-  if (/\b(?:a|de|hasta|con|tenga|mida|mide|sea|quede|son) (?:unos |unas )?#/.test(heard)) {
+  if (/\b(?:a|de|en|hasta|con|tenga|mida|mide|sea|quede|son) (?:unos |unas |como )*#/.test(heard)) {
     return "final";
   }
   if (dimension === "drop") {
     // Una cenefa que baja más es más alta: "bájala 5" suma; "que baje 35" es la medida final.
-    if (/\bbaj[ae]l[ao]/.test(heard)) return "plus";
+    if (/\bbaj[ae]l[ao]/.test(heard) || /^(?!.*\bque\b).*\bbaj[ae]\b/.test(heard)) return "plus";
     return /\bsub[aei]/.test(heard) ? "minus" : "final";
   }
   if (BIGGER.test(heard)) return "plus";
@@ -749,7 +781,9 @@ function resizeProblems(
   const said = saidDimensions(text);
   const problems: Problem[] = [];
   // Una puerta "de un metro" es de ancho; en lo demás hay que decir cuál medida.
-  const usual = type === "opening" && dimension === "width";
+  const usual =
+    (type === "opening" && dimension === "width") ||
+    (changeOf(text, dimension) === "final" && onlySensible(type, dimension, command.mm));
   if (said.length > 0 ? !fitsWord(said, dimension, type) : !usual && !context.open) {
     problems.push({
       text:
@@ -772,7 +806,26 @@ function resizeProblems(
     const final = (mm: number): number =>
       change === "plus" ? base + mm : change === "minus" ? base - mm : mm;
     const typical = change === "final" ? typicalSize(type, dimension) : null;
-    problems.push(...length(command.mm, (mm) => ({ ...command, mm }), typical, final));
+    const either = lowered(text, dimension, base, context, clause);
+    if (either.length > 1 && !context.open) {
+      const commands = either.map((mm) => ({ ...command, mm }));
+      const ask = { text: "¿Hasta dónde baja la cenefa?", commands };
+      return [...problems, { text: "Puede ser hasta ahí o eso de más: pregunta.", ask }];
+    }
+    if (either.includes(command.mm)) return problems;
+    problems.push(
+      ...length(
+        command.mm,
+        (mm) => ({ ...command, mm }),
+        typical,
+        final,
+        (all) => usualOnly(all, final, type, dimension),
+      ),
+    );
+  }
+  const across = [...clause.sides].filter((side) => side === "left" || side === "right");
+  if (!keep && !context.open && dimension === "width" && across.length === 1) {
+    problems.push({ text: "Dijo hacia qué lado crece: pon en keep el lado que se queda quieto." });
   }
   if (keep && clause.sides.size > 0) {
     // "Más ancha hacia la derecha": lo que no se mueve es la izquierda.
@@ -782,6 +835,51 @@ function resizeProblems(
     }
   }
   return problems;
+}
+
+/**
+ * "Baja la cenefa 40": 40 más de lo que baja hoy o, si eso ya es más que ahora, 40 en total.
+ * Vacío: la frase no tiene esa duda.
+ */
+export function lowered(
+  text: string,
+  dimension: Dimension,
+  now: number,
+  { taught, lessons }: Pick<CheckInput, "taught" | "lessons">,
+  { quantities }: Pick<Clause, "quantities">,
+): number[] {
+  const [quantity, another] = quantities;
+  const plainOrder =
+    /\bbaj[ae] /.test(text) &&
+    !/\b(?:que|mas|menos|a|en|de|hasta) (?:unos )?#|\bque\b|# mas/.test(text);
+  if (dimension !== "drop" || !plainOrder || !quantity || another || now === 0) return [];
+  const mm = toMm(quantity, { typical: null, taught: taught ?? taughtUnit(lessons) });
+  if (mm === null) return [];
+  return mm > now ? [mm, now + mm] : [now + mm];
+}
+
+/** Si una sola lectura deja la pieza de un tamaño normal, es esa: "5 más" no son 5 metros. */
+export function usualOnly(
+  readings: number[],
+  final: (mm: number) => number,
+  type: PieceType | undefined,
+  dimension: Dimension,
+): number[] {
+  const range = typicalSize(type, dimension);
+  const usual = readings.filter(
+    (mm) => range !== null && final(mm) >= range.min && final(mm) <= range.max,
+  );
+  return usual.length === 1 ? usual : readings;
+}
+
+/** Sin decir cuál medida, "de dos metros" en un equipo solo puede ser el ancho. */
+function onlySensible(type: PieceType | undefined, dimension: Dimension, mm: number): boolean {
+  if (type !== "equipment" || (dimension !== "width" && dimension !== "depth")) return false;
+  const fits = (other: Dimension): boolean => {
+    const range = typicalSize(type, other);
+    return range !== null && mm >= range.min && mm <= range.max;
+  };
+  return fits(dimension) && !fits(dimension === "width" ? "depth" : "width");
 }
 
 function fitsWord(said: readonly Dimension[], dimension: Dimension, type?: PieceType): boolean {

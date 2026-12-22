@@ -106,7 +106,7 @@ describe("qué pieza", () => {
     ["borra esa cosa", erase("e2")],
     ["corre el muro nuevo 20 a la izquierda", move("left", 200, "w7"), []],
     ["ya, y ahora la campana córrela 15 a la izquierda", move("left", 150, "e3")],
-    ["a la campana súbele 10", move("up", 100, "e3")],
+    ["al mesón súbele 10", move("up", 100)],
     [
       "borra el mesón y corre la campana 30 a la izquierda",
       [erase("e2"), move("left", 300, "e3")],
@@ -328,5 +328,84 @@ describe("contestando una pregunta", () => {
     ).not.toEqual([]);
     expect(answer("¿Quiere borrar el mesón?", "sí", erase("e2"))).toEqual([]);
     expect(answer("¿Quiere borrar el mesón?", "no", erase("e2"))).not.toEqual([]);
+  });
+});
+
+describe("defectos que daban de más o de menos", () => {
+  it("bajar una campana puede ser cambiarle la altura", () => {
+    expect(check("baja la campana 10", move("down", 100, "e3"), []).problems).not.toEqual([]);
+    expect(check("corre la campana 10 para abajo", move("down", 100, "e3"), []).problems).toEqual(
+      [],
+    );
+    expect(check("baja el mesón 10", move("down", 100), []).problems).toEqual([]);
+  });
+
+  it("si dijo hacia qué lado crece, no puede crecer para los dos", () => {
+    const wider = { verb: "resize", id: "v1", dimension: "width", mm: 2000 } as const;
+    const said = "agranda la ventana 20 hacia la derecha";
+    expect(check(said, wider, []).problems).not.toEqual([]);
+    expect(check(said, { ...wider, keep: "left" }, []).problems).toEqual([]);
+  });
+
+  it("«baja la cenefa 10» la baja 10 más: nunca la deja más corta", () => {
+    const drop = (mm: number) => ({ verb: "resize", id: "s1", dimension: "drop", mm }) as const;
+    expect(check("baja la cenefa 10", drop(100), []).problems).not.toEqual([]);
+    expect(check("baja la cenefa 10", drop(400), []).problems).toEqual([]);
+    // 40 puede ser "hasta 40" o "40 más".
+    expect(check("baja la cenefa 40", drop(400), []).ask?.commands).toEqual([drop(400), drop(700)]);
+    expect(check("que la cenefa baje 40", drop(400), []).problems).toEqual([]);
+  });
+
+  it.each([
+    "el refri arrímalo a la pared del fondo no perdón a la de la derecha",
+    "arrima el refri al muro de arriba, perdón, al muro de la derecha",
+  ])("«%s»: vale el último muro que dijo", (said) => {
+    const against = (wall_id: string) =>
+      ({ verb: "snap_to", id: "e1", target: { kind: "wall", wall_id } }) as const;
+    expect(check(said, against("w2"), []).problems).toEqual([]);
+    expect(check(said, against("w1"), []).problems).not.toEqual([]);
+  });
+
+  it("si se corrige de pieza, vale la última", () => {
+    const said = "borra el mesón no, la campana";
+    expect(check(said, { verb: "delete", id: "e3" }, []).problems).toEqual([]);
+    expect(check(said, { verb: "delete", id: "e2" }, []).problems).not.toEqual([]);
+    const other = "borra la campana, no el mesón";
+    expect(check(other, { verb: "delete", id: "e2" }, []).problems).not.toEqual([]);
+  });
+
+  it("«acércala 20 a la campana» es correrla 20, no dejarla a 20", () => {
+    const gap = {
+      verb: "snap_to",
+      id: "e2",
+      target: { kind: "piece", id: "e3" },
+      gap: 200,
+    } as const;
+    expect(check("acércala 20 a la campana", gap, ["e2"]).problems).not.toEqual([]);
+    expect(check("acércala 20 a la campana", move("right", 200), ["e2"]).problems).toEqual([]);
+    for (const said of ["déjala a 20 de la campana", "acércala a 20 de la campana"]) {
+      expect(check(said, gap, ["e2"]).problems).toEqual([]);
+    }
+  });
+
+  it("«5 más» se lee en la única unidad que deja una medida normal", () => {
+    const drop = (mm: number) => ({ verb: "resize", id: "s1", dimension: "drop", mm }) as const;
+    expect(check("que la cenefa baje 5 más", drop(350), []).problems).toEqual([]);
+    expect(check("que la cenefa baje 5 más", drop(5300), []).problems).not.toEqual([]);
+  });
+
+  it("dictado sin comas, «60 no 70» puede ser cualquiera de las dos: se pregunta", () => {
+    const both = [move("right", 600), move("right", 700)];
+    for (const command of both) {
+      const { problems, ask } = check("córrela a la derecha unos 60 no 70", command, ["e2"]);
+      expect(problems).not.toEqual([]);
+      expect(ask?.commands).toEqual(both);
+    }
+    expect(check("córrela a la derecha 60, no, 70", both[1]!, ["e2"]).problems).toEqual([]);
+  });
+
+  it("dos lados para un solo movimiento se preguntan", () => {
+    const { ask } = check("córrela 20 a la izquierda no a la derecha", move("left", 200), ["e2"]);
+    expect(ask?.commands).toEqual([move("left", 200), move("right", 200)]);
   });
 });

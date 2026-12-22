@@ -124,6 +124,63 @@ describe("respuestas que sirven", () => {
   });
 });
 
+describe("preguntas de la IA", () => {
+  const wall = (gap?: number) => ({
+    verb: "snap_to",
+    id: "e3",
+    target: { kind: "wall", wall_id: "w7" },
+    ...(gap ? { gap } : {}),
+  });
+  const asks = (text: string, ...commands: object[]) =>
+    reply({ question: { text, options: commands.map((command) => ({ label: "x", command })) } });
+
+  it("sin opciones, se arman con lo que dijo la frase", async () => {
+    const { result, calls } = await run("córrela una pizca a la derecha", [asks("¿Cuánto?")]);
+    expect(result).toMatchObject({
+      kind: "question",
+      text: "¿Cuánto corro el mesón a la derecha?",
+      options: [100, 200, 500].map((mm) => ({ command: move("right", mm) })),
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("si una sola de sus opciones calza con lo que dijo, no había nada que preguntar", async () => {
+    const said = "ojalá pegue la campana al muro de la derecha";
+    const { result } = await run(said, [asks("¿Pegada o a 60 cm?", wall(), wall(600))]);
+    expect(result).toMatchObject({ kind: "command", command: wall() });
+  });
+
+  it("si calzan dos, sigue siendo una pregunta", async () => {
+    const line = (axis: string) => ({ verb: "align", id: "e2", with_id: "e3", axis });
+    const { result } = await run("alinéala con la campana", [
+      asks("¿En qué línea?", line("x"), line("y")),
+    ]);
+    expect(result).toMatchObject({ kind: "question", options: [{}, {}] });
+  });
+
+  it("si no hay cómo armarlas, se le piden una vez", async () => {
+    const said = "que se vea mejor";
+    const good = asks("¿Qué hago?", move("right", 100), move("left", 100));
+    const { result, calls } = await run(said, [asks("¿Qué hago?"), good]);
+    expect(result).toMatchObject({ kind: "question", options: [{}, {}] });
+    expect(calls[1]?.prompt).toContain("opciones");
+    const lost = await run(said, [asks("¿Qué hago?"), asks("¿Qué hago?")]);
+    expect(lost.result).toMatchObject({ kind: "question", text: "¿Qué hago?", options: [] });
+  });
+
+  it("girarla y después pegarla no es pegarla girada", async () => {
+    const both = [
+      { verb: "rotate", id: "e2", by_deg: 90 },
+      { ...wall(), id: "e2" },
+    ];
+    const { result } = await run("gira el mesón 90 y pégalo al muro de la derecha", [
+      orders(...both),
+    ]);
+    expect(result).toMatchObject({ kind: "commands", commands: both });
+    expect(JSON.stringify(result)).not.toContain("rotated");
+  });
+});
+
 describe("respuestas que no se creen", () => {
   it.each<[string, string, object, RegExp]>([
     ["pieza que no existe", "córrela 50 a la derecha", move("right", 500, "e99"), /e99/],

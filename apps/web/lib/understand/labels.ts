@@ -1,6 +1,7 @@
 import type { Command, Direction, PlanDoc, Target, View } from "@arquiagent/plan-contract";
 
 import { onScreen, type Piece, piecesOf } from "./pieces.ts";
+import { wallOn } from "./which.ts";
 
 /**
  * Texto de una opción, armado desde la orden que lleva. Nunca lo escribe la IA: lo que se lee en el
@@ -12,14 +13,15 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
     case "move_by":
       return `Correr ${name(command.id)} ${humanMm(command.mm)} ${TOWARD[command.direction]}`;
     case "snap_to": {
-      const place =
+      const place: Name = (id) => facing(id, command.id, doc, view) ?? name(id);
+      const where =
         command.gap === undefined || command.gap === 0
-          ? against(command.target, name)
-          : `a ${humanMm(command.gap)} ${of(target(command.target, name))}`;
+          ? against(command.target, place)
+          : `a ${humanMm(command.gap)} ${of(target(command.target, place))}`;
       const angle = command.angle ? `, a ${number(command.angle)}°` : "";
       const how =
         command.how === "diagonal" ? ", en diagonal" : command.how === "rotated" ? ", girado" : "";
-      return `Dejar ${name(command.id)} ${place}${angle}${how}`;
+      return `Dejar ${name(command.id)} ${where}${angle}${how}`;
     }
     case "set_edge": {
       const size = command.mm === undefined ? "" : ` de ${humanMm(command.mm)}`;
@@ -55,7 +57,7 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
   }
 }
 
-const TOWARD = {
+export const TOWARD = {
   left: "a la izquierda",
   right: "a la derecha",
   up: "hacia arriba",
@@ -112,7 +114,7 @@ const against = (to: Target, name: Name): string =>
   to.kind === "corner" || to.kind === "point"
     ? `en ${target(to, name)}`
     : `contra ${target(to, name)}`;
-const of = (name: string): string =>
+export const of = (name: string): string =>
   name.startsWith("el ") ? `del ${name.slice(3)}` : `de ${name}`;
 
 const number = (value: number): string => String(Math.round(value * 100) / 100).replace(".", ",");
@@ -139,9 +141,24 @@ export function describePiece(id: string, doc: PlanDoc, view: View): string {
   return same.length < 2 ? named : `${named} ${whichOf(piece, same, view, named.startsWith("la"))}`;
 }
 
+/** Un muro visto desde la pieza que va contra él: "el muro de la derecha". */
+function facing(id: string, from: string, doc: PlanDoc, view: View): string | null {
+  const pieces = piecesOf(doc);
+  const piece = pieces.find((item) => item.id === from);
+  const walls = pieces.filter((item) => item.type === "wall");
+  if (!piece || !walls.some((item) => item.id === id)) return null;
+  const side = (["left", "right", "up", "down"] as const).find(
+    (item) => wallOn(item, piece, walls, doc, view)?.id === id,
+  );
+  return side ? `el muro ${SIDE[side]}` : null;
+}
+
 function whichOf(piece: Piece, same: readonly Piece[], view: View, feminine: boolean): string {
   if (piece.state === "new" && same.filter((item) => item.state === "new").length === 1) {
     return feminine ? "nueva" : "nuevo";
+  }
+  if (piece.state === "demolish" && same.filter((item) => item.state === "demolish").length === 1) {
+    return "que se va a botar";
   }
   const places = same.map((item) => ({ item, ...onScreen({ x: 0, y: 0 }, item.at, view) }));
   const mine = places.find(({ item }) => item === piece) ?? { x: 0, y: 0 };
