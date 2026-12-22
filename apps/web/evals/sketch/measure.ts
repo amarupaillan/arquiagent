@@ -3,11 +3,12 @@
  *
  *   node apps/web/evals/sketch/measure.ts <fotos> --name antes [--half held] [--only a01]
  *     [--model claude-opus-5-5] [--effort low] [--system archivo.ts] [--max-calls 150]
- *     [--parallel 2]
+ *     [--parallel 2] [--check claude-sonnet-5-6]
  *
  * Cada respuesta queda guardada en <fotos>/llamadas: repetir una medición después de cambiar
  * `read.ts` solo paga lo que el código nuevo pregunta distinto. `--system` toma las instrucciones
- * de otra versión de `prompt.ts`, para comparar. Con `--dry` no llama a nadie.
+ * de otra versión de `prompt.ts`, para comparar. `--check` agrega la segunda mirada a los números y
+ * la guarda aparte. Con `--dry` no llama a nadie.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -24,10 +25,11 @@ import {
 } from "@arquiagent/ai-adapter";
 import { render } from "@arquiagent/plan-core";
 
-import { readSketch, type SketchAi } from "../../lib/sketch/read.ts";
+import { readSketch, type SketchAi, type SketchResult } from "../../lib/sketch/read.ts";
+import { compareLooks, lookAgain } from "../../lib/sketch/second-look.ts";
 import { SKETCHES } from "./plans.ts";
-import { scoreReading, type Score } from "./score.ts";
-import { truthOf } from "./spec.ts";
+import { type Alarms, alarmsOf, scoreReading, type Score } from "./score.ts";
+import { type SketchSpec, truthOf } from "./spec.ts";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -40,6 +42,7 @@ const { positionals, values } = parseArgs({
     system: { type: "string" },
     "max-calls": { type: "string", default: "150" },
     parallel: { type: "string", default: "2" },
+    check: { type: "string" },
     dry: { type: "boolean", default: false },
   },
 });
@@ -124,6 +127,47 @@ interface Row extends Score {
   repairs: number;
 }
 
+/** La segunda mirada sale junto con la lectura: si es más lenta, en la app se bota. */
+async function second(
+  spec: SketchSpec,
+  image: string,
+  result: SketchResult,
+  spent: readonly Call[],
+): Promise<void> {
+  const looked: Call[] = [];
+  try {
+    const look = await lookAgain(
+      { mediaType: "image/jpeg", base64: image },
+      { ai: recorded(looked), model: values.check as string, effort: "low" },
+    );
+    const { seconds, usd } = looked[0] as Call;
+    const truth = truthOf(spec);
+    const after = compareLooks(result, look, spec.said);
+    checks.push({
+      id: spec.id,
+      seconds,
+      usd,
+      late: seconds > spent.reduce((sum, call) => sum + call.seconds, 0),
+      silentBefore: scoreReading(truth, result).silent,
+      silentAfter: scoreReading(truth, after).silent,
+      ...alarmsOf(truth, result, after),
+    });
+    writeFileSync(join(out, `${spec.id}.check.json`), JSON.stringify({ look, after }, null, 2));
+  } catch (error) {
+    console.log(`${spec.id}, segunda mirada: ${(error as Error).message}`);
+  }
+}
+
+interface Check extends Alarms {
+  id: string;
+  seconds: number;
+  usd: number;
+  late: boolean;
+  silentBefore: number;
+  silentAfter: number;
+}
+const checks: Check[] = [];
+
 const specs = SKETCHES.filter(
   (spec) =>
     (values.half === undefined || spec.half === values.half) &&
@@ -150,6 +194,7 @@ async function work(): Promise<void> {
           effort: values.effort as NonNullable<ObjectRequest["effort"]>,
         },
       );
+      if (values.check) await second(spec, image, result, spent);
       writeFileSync(join(out, `${spec.id}.json`), JSON.stringify(result, null, 2));
       writeFileSync(join(out, `${spec.id}.svg`), render(result.doc));
       rows.push({
@@ -184,3 +229,22 @@ console.log(
     `${total((row) => row.needlessQuestions.length)} preguntas de más, ${(total((row) => row.seconds) / rows.length).toFixed(1)} s y USD ${(total((row) => row.usd) / rows.length).toFixed(3)} por croquis. ` +
     `Llamadas hechas en total: ${readdirSync(calls).length}.`,
 );
+if (checks.length > 0) {
+  checks.sort((a, b) => (a.id < b.id ? -1 : 1));
+  writeFileSync(join(out, "segunda.json"), JSON.stringify(checks, null, 2));
+  const sum = (pick: (check: Check) => number): number =>
+    checks.reduce((all, check) => all + pick(check), 0);
+  for (const check of checks) {
+    if (check.caught.length + check.falseOnes.length + check.silentBefore === 0 && !check.late) {
+      continue;
+    }
+    console.log(
+      `${check.id}: callados ${check.silentBefore} y después ${check.silentAfter}; acertó en ${check.caught.join(", ") || "nada"}; falsa alarma en ${check.falseOnes.join(", ") || "nada"}${check.late ? "; llegó tarde" : ""}`,
+    );
+  }
+  console.log(
+    `Segunda mirada con ${values.check}: errores callados de ${sum((check) => check.silentBefore)} a ${sum((check) => check.silentAfter)}, ` +
+      `${sum((check) => check.caught.length)} dudas acertadas, ${sum((check) => check.falseOnes.length)} falsas alarmas en ${checks.length} croquis, ` +
+      `${(sum((check) => check.seconds) / checks.length).toFixed(1)} s, USD ${(sum((check) => check.usd) / checks.length).toFixed(4)} por croquis, ${checks.filter((check) => check.late).length} tarde.`,
+  );
+}

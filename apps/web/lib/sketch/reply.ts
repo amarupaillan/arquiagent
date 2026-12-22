@@ -63,7 +63,7 @@ export const SKETCH_REPLY_JSON_SCHEMA = withoutDialect(
   z.toJSONSchema(SketchReplySchema, { target: "draft-2020-12", unrepresentable: "any" }),
 );
 
-function withoutDialect(schema: object): Record<string, unknown> {
+export function withoutDialect(schema: object): Record<string, unknown> {
   const copy: Record<string, unknown> = { ...schema };
   delete copy.$schema;
   return copy;

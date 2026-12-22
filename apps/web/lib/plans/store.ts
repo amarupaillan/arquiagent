@@ -595,7 +595,13 @@ function startReading(
         lessons: await learnedNotes(db, member.orgId),
         history,
       },
-      { ai: config.ai, model: config.model, effort: config.effort, onStep },
+      {
+        ai: config.ai,
+        model: config.model,
+        effort: config.effort,
+        onStep,
+        ...(config.check ? { check: config.check } : {}),
+      },
     );
     const { error } = await db.from("proposal").insert({
       org_id: member.orgId,

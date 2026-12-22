@@ -13,7 +13,13 @@ import {
   wrongDimensions,
 } from "@arquiagent/plan-core";
 
-import { buildRepairPrompt, buildSketchPrompt, type Exchange, SKETCH_SYSTEM } from "./prompt.ts";
+import {
+  buildRepairPrompt,
+  buildSketchPrompt,
+  type Exchange,
+  hasPlan,
+  SKETCH_SYSTEM,
+} from "./prompt.ts";
 import {
   type Measurement,
   type Question,
@@ -21,6 +27,10 @@ import {
   type SketchReply,
   SketchReplySchema,
 } from "./reply.ts";
+import { compareLooks, lookAgain, type SecondLook, type SecondLookOptions } from "./second-look.ts";
+import { doubtNotice, metres, short, spoken, swingQuestion, wallPlace } from "./words.ts";
+
+export { metres };
 
 export interface SketchAi {
   generateObject(request: ObjectRequest): Promise<{ output: unknown; model: string }>;
@@ -41,6 +51,8 @@ export interface ReadOptions {
   /** Vueltas de corrección después de la primera respuesta. */
   maxRepairs?: number;
   onStep?: (step: "reading" | "checking" | "repairing") => void;
+  /** Segunda mirada a los números, a la vez que la lectura. Nunca se la espera. */
+  check?: SecondLookOptions;
 }
 
 export interface CheckedMeasurement extends Measurement {
@@ -103,13 +115,20 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
   let best: Attempt | null = null;
   let nextPrompt = prompt;
   let repairs = 0;
+  const { image } = input;
+  // En una corrección la lista trae solo los números que dijo ahora: no hay qué comparar.
+  const check =
+    image && options.check && !(input.doc && hasPlan(input.doc))
+      ? { image, options: options.check }
+      : null;
+  let look: { value?: SecondLook } | null = null;
 
   for (let round = 0; round <= maxRepairs; round += 1) {
     options.onStep?.(round === 0 ? "reading" : "repairing");
     let output: unknown;
     let model = options.model;
     try {
-      const response = await options.ai.generateObject({
+      const answer = options.ai.generateObject({
         model: options.model,
         system: SKETCH_SYSTEM,
         prompt: nextPrompt,
@@ -119,6 +138,9 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
         maxTokens: 16_000,
         ...(options.effort ? { effort: options.effort } : {}),
       });
+      // Sale después: si queda un solo turno o poco presupuesto, son de la lectura.
+      if (check) look ??= startLook(check.image, check.options);
+      const response = await answer;
       output = response.output;
       model = response.model;
     } catch (error) {
@@ -131,7 +153,7 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
       throw toSketchError(error);
     }
     options.onStep?.("checking");
-    const attempt = check(base, output, model);
+    const attempt = checkReply(base, output, model);
     if (attempt.kind === "ok") {
       if (best === null || attempt.value.problems.length < best.problems.length) {
         best = attempt.value;
@@ -153,7 +175,7 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
       "No logré armar un plano que cierre con ese croquis. Pruebe con una foto más derecha y con más luz, o explíquelo con un poco más de detalle.",
     );
   }
-  return {
+  const result: SketchResult = {
     ops: best.reply.ops,
     doc: best.doc,
     understood: best.reply.understood,
@@ -165,11 +187,28 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
     model: best.model,
     repairs,
   };
+  if (look && !look.value) console.error(JSON.stringify({ event: "second_look_missing" }));
+  return look?.value ? compareLooks(result, look.value, input.said) : result;
+}
+
+/** Deja la segunda mirada andando. Si falla o no alcanza a llegar, la lectura sigue igual. */
+function startLook(image: ImageInput, options: SecondLookOptions): { value?: SecondLook } {
+  const look: { value?: SecondLook } = {};
+  lookAgain(image, options).then(
+    (value) => {
+      look.value = value;
+    },
+    (error: unknown) => {
+      const code = error instanceof AiError ? error.code : "UNEXPECTED";
+      console.error(JSON.stringify({ event: "second_look_failed", code }));
+    },
+  );
+  return look;
 }
 
 type CheckResult = { kind: "ok"; value: Attempt } | { kind: "invalid"; problems: string[] };
 
-function check(base: Doc, output: unknown, model: string): CheckResult {
+function checkReply(base: Doc, output: unknown, model: string): CheckResult {
   const parsed = SketchReplySchema.safeParse(output);
   if (!parsed.success) {
     return {
@@ -268,43 +307,8 @@ function doorDoubts(base: Doc, doc: Doc, asked: readonly Question[]): Question[]
     const list = `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
     return [{ text: `¿Hacia dónde abren estas puertas: ${list}?`.slice(0, 300), options: [] }];
   }
-  const wall = doc.walls[first.wall_id];
-  const flat = wall !== undefined && isFlat(wall);
-  const sides = flat ? ["arriba", "abajo"] : ["la derecha", "la izquierda"];
-  const hinges = flat ? ["a la izquierda", "a la derecha"] : ["arriba", "abajo"];
-  return [
-    {
-      text: `¿Hacia dónde abre la puerta de ${short(first.width)} ${wallPlace(doc, first.wall_id)}?`,
-      options: sides.flatMap((side) => hinges.map((hinge) => `Hacia ${side}, bisagra ${hinge}`)),
-    },
-  ];
+  return [swingQuestion(doc, first)];
 }
-
-const isFlat = (wall: Doc["walls"][string]): boolean =>
-  Math.abs(wall.b.x - wall.a.x) >= Math.abs(wall.b.y - wall.a.y);
-
-/** "del muro de abajo", como se ve en la pantalla. */
-function wallPlace(doc: Doc, wallId: string): string {
-  const wall = doc.walls[wallId];
-  if (wall === undefined) return "de un muro";
-  const axis = isFlat(wall) ? "y" : "x";
-  const middle = (item: Doc["walls"][string]): number => (item.a[axis] + item.b[axis]) / 2;
-  const all = Object.values(doc.walls).flatMap((item) => [item.a[axis], item.b[axis]]);
-  const [near, far] = [Math.min(...all), Math.max(...all)];
-  if (Math.abs(middle(wall) - near) <= wall.thickness) {
-    return axis === "y" ? "del muro de arriba" : "del muro de la izquierda";
-  }
-  if (Math.abs(middle(wall) - far) <= wall.thickness) {
-    return axis === "y" ? "del muro de abajo" : "del muro de la derecha";
-  }
-  return "de un muro de adentro";
-}
-
-const spoken = (question: Question): string => [question.text, ...question.options].join(" ");
-
-/** "90 cm" o "1,20 m". */
-const short = (mm: number): string =>
-  mm < 1000 ? `${(mm / 10).toLocaleString("es-CL", { maximumFractionDigits: 1 })} cm` : metres(mm);
 
 /** Un número que se dejó de lado se dice, por si no estaba tachado de verdad. */
 function crossedNotes({ crossed, reply }: Attempt): string[] {
@@ -436,7 +440,7 @@ function warningsFor(attempt: Attempt): string[] {
         `La medida «${item.text}» (${item.what}) no calza con las demás: revise cuál vale.`,
       );
     } else if (!item.sure) {
-      warnings.push(`Revise «${item.text}» (${item.what}): la letra me dejó dudas.`);
+      warnings.push(doubtNotice(item));
     } else if (item.check.status === "unchecked") {
       unverified.push(`«${item.text}» (${item.what})`);
     }
@@ -445,10 +449,6 @@ function warningsFor(attempt: Attempt): string[] {
     warnings.push(`No pude comprobar en el plano: ${unverified.join(", ")}.`);
   }
   return [...new Set([...warnings, ...attempt.notices])];
-}
-
-export function metres(mm: number): string {
-  return `${(mm / 1000).toLocaleString("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} m`;
 }
 
 /** ¿La respuesta cambia el plano? Una respuesta que solo pregunta o comenta no crea propuesta. */
