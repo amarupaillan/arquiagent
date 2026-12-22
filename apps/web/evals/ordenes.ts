@@ -1,14 +1,16 @@
 /**
  * Prueba de órdenes cortas con el modelo real (usa la suscripción de la CLI `claude`, sin API):
  *
- *   node apps/web/evals/ordenes.ts [--model claude-haiku-5-5] [--effort low] [--set habladas] [--only 8,17] [--max-calls 70] [--out archivo.json] [--quiet]
+ *   node apps/web/evals/ordenes.ts [--model claude-haiku-5-5] [--effort low] [--set habladas] [--only 8,17] [--max-calls 70] [--out archivo.json] [--quiet] [--model-only]
  *
  * Pasa cada frase por lo mismo que la app: reglas, modelo chico, revisión y el cálculo real de
- * `plan-core`. Lo que importa es que las EQUIVOCADAS sean cero; preguntar de más también es una
- * falla, pero no mueve nada, y una pregunta sin opciones para tocar no cuenta como buena. Con
- * `ordenes.json` y `ordenes-habladas.json` se ajusta; `ordenes-nuevas.json` y
- * `ordenes-reserva.json` no se usan para ajustar (`--quiet` guarda el resultado sin mostrarlo). Son
- * frases sintéticas: no reemplazan al arquitecto.
+ * `plan-core`. Lo que importa es que las EQUIVOCADAS sean cero. Preguntar de más también es una
+ * falla, pero no mueve nada, y una pregunta sin opciones para tocar no cuenta como buena.
+ *
+ * Con `ordenes.json` y `ordenes-habladas.json` se ajusta. `ordenes-nuevas.json` y
+ * `ordenes-reserva.json` no se usan para ajustar: `--quiet` guarda el resultado sin mostrarlo.
+ * `--model-only` se salta las reglas, para comparar modelos con todas las frases. Son frases
+ * sintéticas: no reemplazan al arquitecto.
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -28,11 +30,17 @@ import kitchen from "@arquiagent/plan-contract/fixtures/cocina-simple.json" with
 import dining from "@arquiagent/plan-contract/fixtures/comedor-boveda.json" with { type: "json" };
 import { canonicalJson } from "@arquiagent/plan-core";
 
-import type { Spent } from "../lib/understand/interpret.ts";
+import { interpretCommand, type Spent } from "../lib/understand/interpret.ts";
 import { loadSkills, pickSkills } from "../lib/understand/knowledge.ts";
 import { piecesOf } from "../lib/understand/pieces.ts";
 import { planApplier, planResolver } from "../lib/understand/resolver.ts";
-import { type Answer, type Level, understand } from "../lib/understand/route.ts";
+import {
+  type Answer,
+  carryOut,
+  type Level,
+  understand,
+  type Understood,
+} from "../lib/understand/route.ts";
 import type { PlanDoc, Selected, View } from "../lib/understand/types.ts";
 import spoken from "./ordenes-habladas.json" with { type: "json" };
 import fresh from "./ordenes-nuevas.json" with { type: "json" };
@@ -64,6 +72,7 @@ const { values } = parseArgs({
     set: { type: "string", default: "ajuste" },
     effort: { type: "string", default: "low" },
     quiet: { type: "boolean", default: false },
+    "model-only": { type: "boolean", default: false },
     only: { type: "string" },
     "max-calls": { type: "string", default: "70" },
     out: { type: "string" },
@@ -135,6 +144,20 @@ interface Row {
   spent: Spent | null;
 }
 
+async function modelOnly(
+  input: Parameters<typeof understand>[0],
+  deps: Parameters<typeof understand>[1],
+): Promise<Understood> {
+  const { spent, ...answer } = await interpretCommand(
+    { ...input, ...(await deps.background()) },
+    { ai, model, knowledge: (await deps.background()).knowledge },
+  );
+  if (answer.kind === "question") return { level: "interpret", commands: [], ...answer, spent };
+  if (answer.kind === "escalate") return { level: "escalate", ...answer, spent };
+  const commands = answer.kind === "command" ? [answer.command] : answer.commands;
+  return { ...carryOut(commands, "interpret", input, deps), spent };
+}
+
 async function run(item: Case, n: number): Promise<Row> {
   const doc = load(item.plan ?? "cocina-en-l");
   const pieces = new Map(piecesOf(doc).map((piece) => [piece.id, piece]));
@@ -151,16 +174,14 @@ async function run(item: Case, n: number): Promise<Row> {
       resolve(import.meta.dirname, "../../../knowledge"),
     ),
   });
-  const { spent, ...got } = await understand(
-    { said: item.said, selected, doc, view, awaiting: null },
-    {
-      resolve: planResolver,
-      apply: planApplier,
-      ai: { ai, model },
-      taught: async () => null,
-      background,
-    },
-  );
+  const input = { said: item.said, selected, doc, view, awaiting: null };
+  const { spent, ...got } = await (values["model-only"] ? modelOnly : understand)(input, {
+    resolve: planResolver,
+    apply: planApplier,
+    ai: { ai, model },
+    taught: async () => null,
+    background,
+  });
   // Sin IA no se sabe qué habría contestado: no cuenta ni como acierto ni como falla.
   if (got.kind === "escalate" && got.reason === "ai_unavailable") {
     return { n, case: item, level: "interpret", verdict: "skipped", got, spent };

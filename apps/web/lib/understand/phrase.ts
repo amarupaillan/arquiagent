@@ -9,6 +9,8 @@ import { type Quantity, tokenize } from "./quantities.ts";
  * duda, algo no cuenta como dicho: así se pregunta en vez de mover mal.
  */
 export interface Mention {
+  /** Dónde está en la frase. */
+  at: number;
   /** Piezas a las que puede referirse por el nombre. Vacío: habla de algo que no está en el plano. */
   candidates: Piece[];
   /** `object`: sobre lo que se actúa ("corre la campana"). `reference`: "hacia la campana". */
@@ -230,10 +232,41 @@ function readClause(
     text: words.join(" "),
     quantities: corrected(measures, words),
     sides: new Set(corrected(sides, words)),
-    mentions,
+    mentions: lastSaid(mentions, words),
     unknownObject,
     extra: words.filter((word, at) => !nouns.has(at) && !isPlain(word)),
   };
+}
+
+/**
+ * "Al muro de arriba, perdón, al de la derecha": vale lo último, y el "al de la derecha" sigue
+ * hablando de un muro. "La campana, no el mesón" no es una corrección: niega lo que sigue.
+ */
+function lastSaid(mentions: readonly Mention[], words: readonly string[]): Mention[] {
+  let kept = [...mentions];
+  words.forEach((word, mark) => {
+    const after = words[mark + 1] ?? "";
+    if (word === "no" && words[mark - 1] === "," && ARTICLES.has(after)) {
+      const denied = kept.find((item) => item.at > mark);
+      if (denied && denied.at - mark <= 3) kept = kept.filter((item) => item !== denied);
+      return;
+    }
+    const corrects =
+      /^(?:perdon|digo|corrijo)$/.test(word) || (word === "no" && /^(?:,|mejor)$/.test(after));
+    if (!corrects) return;
+    const before = kept.filter((item) => item.at < mark);
+    const later = kept.filter((item) => item.at > mark);
+    if (later.length > 0) {
+      kept = [...before.filter((old) => later.every((item) => item.role !== old.role)), ...later];
+      return;
+    }
+    const last = before.at(-1);
+    const rest = words.slice(mark + 1).join(" ");
+    const side = sideOf(/\b(?:la|el|al) (?:de )?(?:la )?([a-z]+)$/.exec(rest)?.[1]);
+    const which = /\b(?:la|el|al) de(?:l)? /.test(rest);
+    if (last && side && which) kept = [...before.slice(0, -1), { ...last, side, state: null }];
+  });
+  return kept;
 }
 
 const PLAIN = new Set(
@@ -390,6 +423,7 @@ function readMentions(
     }
     const articles = words.slice(from + 1, at);
     mentions.push({
+      at,
       candidates,
       role: roleOf(words, from, indirect),
       plural: articles.some((article) => PLURAL.has(article)),

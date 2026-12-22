@@ -355,4 +355,22 @@ describe("defectos que daban de más o de menos", () => {
     expect(check("baja la cenefa 40", drop(400), []).ask?.commands).toEqual([drop(400), drop(700)]);
     expect(check("que la cenefa baje 40", drop(400), []).problems).toEqual([]);
   });
+
+  it.each([
+    "el refri arrímalo a la pared del fondo no perdón a la de la derecha",
+    "arrima el refri al muro de arriba, perdón, al muro de la derecha",
+  ])("«%s»: vale el último muro que dijo", (said) => {
+    const against = (wall_id: string) =>
+      ({ verb: "snap_to", id: "e1", target: { kind: "wall", wall_id } }) as const;
+    expect(check(said, against("w2"), []).problems).toEqual([]);
+    expect(check(said, against("w1"), []).problems).not.toEqual([]);
+  });
+
+  it("si se corrige de pieza, vale la última", () => {
+    const said = "borra el mesón no, la campana";
+    expect(check(said, { verb: "delete", id: "e3" }, []).problems).toEqual([]);
+    expect(check(said, { verb: "delete", id: "e2" }, []).problems).not.toEqual([]);
+    const other = "borra la campana, no el mesón";
+    expect(check(other, { verb: "delete", id: "e2" }, []).problems).not.toEqual([]);
+  });
 });
