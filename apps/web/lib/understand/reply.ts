@@ -111,6 +111,8 @@ export function toCommand(
   model: ModelCommand,
   said: string,
   hit: Hit | undefined,
+  /** Girarla es otra orden de la misma frase: no dice cómo queda aquí. */
+  turnsApart = false,
 ): { ok: true; command: Command } | { ok: false; problem: string } {
   let raw: unknown = model;
   if (model.verb === "snap_to") {
@@ -124,7 +126,11 @@ export function toCommand(
       model.target.kind === "here" && hit
         ? { kind: "point", at: { x: hit.point.x, y: hit.point.y } }
         : model.target;
-    const how = DIAGONAL.test(said) ? "diagonal" : ROTATED.test(said) ? "rotated" : undefined;
+    const how = DIAGONAL.test(said)
+      ? "diagonal"
+      : !turnsApart && ROTATED.test(said)
+        ? "rotated"
+        : undefined;
     raw = { ...model, target, ...(how ? { how } : {}) };
   }
   // El lado que se queda quieto se respeta solo si nombró algún lado.

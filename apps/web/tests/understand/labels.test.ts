@@ -47,6 +47,16 @@ describe("labelOf", () => {
     expect(labelOf(command, doc, PLAN_VIEW)).toBe(label);
   });
 
+  it("un muro contra el que va una pieza se nombra por el lado en que queda", () => {
+    const against = (wall_id: string): string =>
+      labelOf({ verb: "snap_to", id: "e2", target: { kind: "wall", wall_id } }, doc, PLAN_VIEW);
+    expect(against("w7")).toBe("Dejar el mesón contra el muro de la derecha");
+    expect(against("w6")).toBe("Dejar el mesón contra el muro de la izquierda");
+    expect(labelOf({ verb: "delete", id: "w8" }, doc, PLAN_VIEW)).toBe(
+      "Borrar el muro que se va a botar",
+    );
+  });
+
   it("dos piezas iguales nunca llevan el mismo texto", () => {
     const labels = ["p1", "p8", "p9"].map((id) => labelOf({ verb: "delete", id }, doc, PLAN_VIEW));
     expect(new Set(labels).size).toBe(3);

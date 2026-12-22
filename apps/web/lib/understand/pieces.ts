@@ -160,6 +160,18 @@ const ALIASES: Readonly<Record<string, string>> = {
   meson: "meson",
   mesa: "meson",
   columna: "pilar",
+  puerte: "puerta",
+};
+/** "Pilarcito", "ventanita", "puertecita". Se aplica igual a los nombres del plano y a la frase. */
+const DIMINUTIVE: ReadonlyArray<[RegExp, string]> = [
+  [/(?<=[rne])cit[oa]$/, ""],
+  [/(?<=[a-z]{3})it([oa])$/, "$1"],
+];
+const undiminished = (word: string): string => {
+  for (const [ending, instead] of DIMINUTIVE) {
+    if (ending.test(word)) return word.replace(ending, instead);
+  }
+  return word;
 };
 
 /** Palabras con contenido, en singular y sin tildes. */
@@ -167,6 +179,7 @@ export function nameTokens(text: string): string[] {
   return (plain(text).match(/[a-z]+/g) ?? [])
     .filter((word) => word.length > 2 && !GENERIC.has(word))
     .map((word) => (word.length > 4 ? word.replace(/es$|s$/, "") : word))
+    .map(undiminished)
     .map((word) => (Object.hasOwn(ALIASES, word) ? (ALIASES[word] as string) : word));
 }
 

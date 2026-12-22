@@ -5,10 +5,11 @@ import { type LengthUnit, plain, type Quantity, readingsMm, tokenize, toMm } fro
 import { changeOf, currentSize, saidDimensions } from "./check.ts";
 import { type Range, typicalSize } from "./sizes.ts";
 import { taughtUnit } from "./taught.ts";
+import { wallOn } from "./which.ts";
 import type { Selected } from "./types.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMMAND_PROMPT_VERSION = "orden-3";
+export const COMMAND_PROMPT_VERSION = "orden-4";
 
 /** Texto fijo: va siempre primero e igual, para que se pueda reutilizar de una llamada a otra. */
 export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chileno, que corrige un plano de cocina industrial, en una orden exacta. Otro programa calcula las coordenadas y mueve la pieza: tú solo eliges el verbo, la pieza y la referencia.
@@ -27,7 +28,7 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 
 # Reglas
 - Una frase puede traer varias órdenes: devuélvelas en commands, en el orden en que las dijo.
-- La pieza es la seleccionada, salvo que nombre otra. Usa solo los id de la lista.
+- La pieza es la seleccionada, salvo que nombre otra. Si nombra algo y hay uno solo de ese tipo, es ese, aunque no haya nada seleccionado o sea otra cosa lo seleccionado. Usa solo los id de la lista.
 - Las medidas ya vienen calculadas en "Medidas que dijo". Copia ese número en milímetros, no lo recalcules.
 - Si se corrige a sí mismo ("50, no, 60"), vale lo último. "60, no 50" es 60.
 - Si dice que NO haga algo, no lo hagas.
@@ -35,14 +36,24 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 - "Hacia la izquierda" y "la puerta de la izquierda" son cosas distintas: lo segundo dice cuál puerta.
 - Lo que ya enseñó explica palabras. Nunca saques de ahí una medida, un ángulo o un lado que no dijo ahora.
 
+# Decidir sin preguntar
+Lo que respondas se le muestra dibujado en azul y él lo acepta o lo deshace. Si hay una lectura razonable, úsala:
+- "La pared de la derecha" es el muro que la pieza tiene a ese lado: está en sus "muros". Aunque el plano tenga más muros a la derecha, no preguntes cuál.
+- Acercar, arrimar, pegar, juntar o tirar una pieza contra un muro es snap_to sin gap. No preguntes a qué distancia.
+- "Unos 20", "como medio metro", "más o menos 30" son 20 cm, medio metro y 30 cm.
+- Agrandar o achicar una puerta, una ventana o un paso es su width, salvo que diga antepecho o dintel.
+- "La ventana más angosta, déjala en 1,20": es la medida final.
+- Si hay un solo recinto, el cielo o el techo es el de ese recinto.
+- "La cocina" que se corre, se gira o se borra es el equipo, no el recinto.
+
 # Preguntar
-Responde con question, y commands vacío, cuando:
+Responde con question, y commands vacío, solo cuando:
 - no dice cuánto ("un poco", "más allá") o no dice hacia qué lado;
 - no se sabe cuál pieza: dice "la puerta" y hay dos sin seleccionar, o no hay ninguna seleccionada;
 - dice "al muro" sin decir cuál, o habla de un cielo sin decir de qué recinto;
 - la unidad del número no está clara;
-- hay dos formas razonables de entenderlo.
-text es una pregunta corta, de usted, sin id ni palabras técnicas. options: 2 a 4 respuestas cortas, cada una con su orden completa. Si no puedes armar opciones completas, deja options vacío.
+- hay dos formas igual de razonables de entenderlo.
+text es una pregunta corta, de usted, sin id ni palabras técnicas. options: siempre 2 a 4 respuestas, cada una con su orden completa, para que conteste con un toque. Si no dijo cuánto, ofrece 10, 20 y 50 cm; si no dijo hacia dónde, los lados posibles; si no se sabe cuál, una por pieza.
 No preguntes lo que ya dijo. Si pide dejar algo en la esquina con un ángulo, es snap_to con corner y angle: no preguntes cómo queda, el programa lo pregunta.
 
 # Cuando no calza
@@ -74,6 +85,7 @@ export interface CommandPromptInput {
 }
 
 const MAX_NEIGHBOURS = 12;
+const FACES: ReadonlySet<Piece["type"]> = new Set(["opening", "equipment", "element"]);
 const MAX_LESSONS = 12;
 const SIDE = { left: "izquierda", right: "derecha", up: "arriba", down: "abajo" } as const;
 const TYPE = {
@@ -138,10 +150,23 @@ Responde de nuevo completo. Si el problema es que falta un dato, pregúntalo con
 
 function describeSurroundings({ doc, selected, view, hit, said }: CommandPromptInput): string {
   const pieces = piecesOf(doc);
-  const focusId = selected[0]?.id ?? hit?.entity_id;
-  const focus = pieces.find((piece) => piece.id === focusId);
   const chosen = new Set([...selected.map((item) => item.id), ...(hit ? [hit.entity_id] : [])]);
   const named = new Set(mentioned(pieces, said).map((piece) => piece.id));
+  // Sin nada seleccionado, se mira desde la única pieza que nombró.
+  const movable = pieces.filter((piece) => named.has(piece.id) && FACES.has(piece.type));
+  const focusId =
+    selected[0]?.id ?? hit?.entity_id ?? (movable.length === 1 ? movable[0]?.id : undefined);
+  const focus = pieces.find((piece) => piece.id === focusId);
+  const walls = pieces.filter((piece) => piece.type === "wall");
+  /** Muro que tiene a cada lado: "la pared de la derecha". */
+  const facing = (piece: Piece): Record<string, unknown> => {
+    if (!FACES.has(piece.type) || !(chosen.has(piece.id) || named.has(piece.id))) return {};
+    const sides = (["left", "right", "up", "down"] as const).flatMap((side) => {
+      const wall = wallOn(side, piece, walls, doc, view);
+      return wall ? [[SIDE[side], wall.id] as const] : [];
+    });
+    return { muros: Object.fromEntries(sides) };
+  };
   const middle = focus?.at ?? centre(pieces);
 
   const near = pieces
@@ -167,13 +192,17 @@ function describeSurroundings({ doc, selected, view, hit, said }: CommandPromptI
     chosen.size > 0
       ? `Seleccionada:\n${pieces
           .filter((piece) => chosen.has(piece.id))
-          .map((piece) => JSON.stringify(facts(doc, piece)))
+          .map((piece) => JSON.stringify({ ...facts(doc, piece), ...facing(piece) }))
           .join("\n")}`
       : "No hay ninguna pieza seleccionada.",
     ...(hit ? ['Marcó un lugar: si dice "acá", es here.'] : []),
-    `Cerca (lado: hacia dónde queda en la pantalla, visto desde ${focus ? "la seleccionada" : "el centro del plano"}):\n${near
+    `Cerca (lado: hacia dónde queda en la pantalla, visto desde ${focus ? (chosen.has(focus.id) ? "la seleccionada" : `"${focus.id}"`) : "el centro del plano"}):\n${near
       .map(({ piece, at }) =>
-        JSON.stringify({ ...facts(doc, piece), lado: SIDE[screenSide(middle, at, view)] }),
+        JSON.stringify({
+          ...facts(doc, piece),
+          lado: SIDE[screenSide(middle, at, view)],
+          ...facing(piece),
+        }),
       )
       .join("\n")}`,
   ];
