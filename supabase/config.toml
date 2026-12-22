@@ -6,7 +6,9 @@ project_id = "arquiagent"
 
 [api]
 enabled = true
-schemas = ["public"]
+# `levanta`: la app de levantamiento. En el proyecto alojado se agrega en Settings > API, y siempre
+# después de aplicar su migración.
+schemas = ["public", "levanta"]
 
 [db]
 major_version = 17
