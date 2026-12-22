@@ -62,6 +62,7 @@ Formato: fecha · decisión · motivo. Una decisión cambia solo con una nueva e
 | D54 | 2026-12-11 | **DXF y PDF los genera un comando de Python llamado por la app** (`python -m cad_worker.plan_sheet`), sin pasar por la cola `job`. Cumple D28, D29 y D31: el PDF se dibuja desde el mismo DXF, a escala, y el archivo se relee y se compara con el plano antes de entregarlo. La cola sigue para los trabajos largos | Tarda 3 segundos y la app corre en el mismo computador que Python (D46) |
 | D55 | 2026-12-11 | **Modelo para leer croquis**: Opus 5.5 con esfuerzo bajo, y Sonnet 5.5 si Opus llega a su límite de uso. Reemplaza a D19 en esta parte. Se cambia con `AI_MODEL_SKETCH`, `AI_MODEL_SKETCH_FALLBACK` y `AI_SKETCH_EFFORT` | Cuatro croquis de prueba leídos bien entre 10 y 30 segundos; con croquis reales se vuelve a mirar |
 | D56 | 2026-12-22 | **El arquitecto maneja los sitios del buscador**: permite, nombra y quita sitios del catálogo de su organización. Afina D20; los sitios para otra cosa siguen siendo de `operator` y `admin` | Dicho por el dueño: "el arquitecto por supuesto que puede autorizar sitios nuevos" |
+| D57 | 2026-12-22 | **Los planos tienen papelera.** Un plano sale de la lista y se puede recuperar; no se borra nada y no vence. La usan `architect`, `operator` y `admin`, porque se puede deshacer. Borrar para siempre sigue siendo de `admin` y `operator` (D34) | Aprobado por el dueño. Que el `architect` también la use lo propuso el agente: es el usuario principal |
 
 ## Preguntas abiertas
 

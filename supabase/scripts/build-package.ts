@@ -1,14 +1,44 @@
-// Junta las migraciones pendientes en un solo archivo para pegar en el SQL Editor de Supabase.
-// Uso: node supabase/scripts/build-package.ts   (escribe supabase/paquete/aplicar.sql)
-// El archivo se niega a correr si la base no está exactamente en la última migración aplicada.
+// Junta las migraciones pendientes en archivos para pegar en el SQL Editor de Supabase.
+// Uso: node supabase/scripts/build-package.ts   (escribe los `apply` de PACKAGES en supabase/paquete/)
+// Cada archivo se niega a correr si la base no está exactamente en la migración anterior a él.
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SUPABASE_DIR } from "./local-db.ts";
 
-/** Lo último aplicado en el proyecto alojado. */
-export const LAST_APPLIED = "20261211233127";
 export const PACKAGE_DIR = join(SUPABASE_DIR, "paquete");
+
+export interface Package {
+  /** La base tiene que estar justo aquí para aplicarlo. */
+  after: string;
+  /** Última migración que trae. */
+  until: string;
+  apply: string;
+  undo: string;
+  /** Por qué puede no estar la base donde corresponde. */
+  mismatch: string;
+}
+
+/**
+ * Se aplican en este orden. El `after` del primero es lo que el proyecto alojado tenía el
+ * 2026-12-22. Un paquete ya entregado no cambia: una migración nueva va en otro, al final.
+ */
+export const PACKAGES: Package[] = [
+  {
+    after: "20261211233127",
+    until: "20261222130000",
+    apply: "aplicar.sql",
+    undo: "deshacer.sql",
+    mismatch: "puede que este paquete ya esté aplicado",
+  },
+  {
+    after: "20261222130000",
+    until: "20261222140000",
+    apply: "papelera-aplicar.sql",
+    undo: "papelera-deshacer.sql",
+    mismatch: "falta aplicar antes aplicar.sql, o la papelera ya está aplicada",
+  },
+];
 
 const COUNTS = `select jsonb_build_object(
     'planos', (select count(*) from public.project),
@@ -18,13 +48,13 @@ const COUNTS = `select jsonb_build_object(
     'archivos', (select count(*) from storage.objects)
   )::text`;
 
-export async function buildPackage(): Promise<string> {
+export async function buildPackage({ after, until, mismatch }: Package): Promise<string> {
   const dir = join(SUPABASE_DIR, "migrations");
   const files = (await readdir(dir)).filter((n) => n.endsWith(".sql")).sort();
   const versionOf = (file: string): string => file.slice(0, 14);
   const quoted = (list: string[]): string => list.map((f) => `'${versionOf(f)}'`).join(", ");
-  const applied = files.filter((f) => versionOf(f) <= LAST_APPLIED);
-  const pending = files.filter((f) => versionOf(f) > LAST_APPLIED);
+  const applied = files.filter((f) => versionOf(f) <= after);
+  const pending = files.filter((f) => versionOf(f) > after && versionOf(f) <= until);
 
   const parts = await Promise.all(
     pending.map(async (file) => {
@@ -53,7 +83,7 @@ begin
   if to_regclass('supabase_migrations.schema_migrations') is null
      or (select array_agg(version order by version) from supabase_migrations.schema_migrations)
         is distinct from array[${quoted(applied)}] then
-    raise exception 'La base no está como se esperaba: puede que este paquete ya esté aplicado. No se cambió nada.';
+    raise exception 'La base no está como se esperaba: ${mismatch}. No se cambió nada.';
   end if;
   perform set_config('arquiagent.before', (${COUNTS}), true);
 end
@@ -85,5 +115,5 @@ from supabase_migrations.schema_migrations;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await writeFile(join(PACKAGE_DIR, "aplicar.sql"), await buildPackage());
+  for (const p of PACKAGES) await writeFile(join(PACKAGE_DIR, p.apply), await buildPackage(p));
 }

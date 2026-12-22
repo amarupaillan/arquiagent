@@ -17,7 +17,8 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 13. `20261222110000_library.sql`: librería de productos (nombre, familia, foto, medidas con su fuente), sitios que el arquitecto permite y búsquedas guardadas.
 14. `20261222120000_library_fixes.sql`: borrar la cuenta de quien creó un producto confirmado, reglas sin revisar y RLS en `private.agent_org_binding`.
 15. `20261222130000_correction.sql`: qué se pidió, qué entendió la IA y cómo terminó.
+16. `20261222140000_project_trash.sql` (D57): papelera de planos, `project.trashed_at` y `trashed_by`.
 
-De la 10 a la 15 **no están aplicadas en el proyecto alojado**. Van juntas y en este orden: ver `docs/pendientes/migraciones-2026-12-22.md`.
+De la 10 a la 16 **no están aplicadas en el proyecto alojado**. Van en este orden, en dos archivos para pegar: ver `docs/pendientes/migraciones-2026-12-22.md`.
 
 Una migración nueva va con marca de tiempo posterior y su prueba en `../tests/`. Ver `../README.md`.

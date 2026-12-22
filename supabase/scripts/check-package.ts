@@ -8,13 +8,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
-import { buildPackage, LAST_APPLIED, PACKAGE_DIR } from "./build-package.ts";
+import { buildPackage, PACKAGE_DIR, PACKAGES } from "./build-package.ts";
 import { SUPABASE_DIR } from "./local-db.ts";
 
 const MIGRATIONS = join(SUPABASE_DIR, "migrations");
 const files = (await readdir(MIGRATIONS)).filter((n) => n.endsWith(".sql")).sort();
-const applySql = await readFile(join(PACKAGE_DIR, "aplicar.sql"), "utf8");
-const undoSql = await readFile(join(PACKAGE_DIR, "deshacer.sql"), "utf8");
+const texts = await Promise.all(
+  PACKAGES.flatMap((p) => [p.apply, p.undo]).map((n) => readFile(join(PACKAGE_DIR, n), "utf8")),
+);
+const [applySql, undoSql, trashSql, untrashSql] = texts as [string, string, string, string];
+const LAST_APPLIED = PACKAGES[0]!.after;
 
 const probe = createServer().listen(0, "127.0.0.1");
 await new Promise((r) => probe.once("listening", r));
@@ -75,7 +78,7 @@ const catalog = async (c: pg.Client): Promise<string[]> =>
 const data = async (c: pg.Client): Promise<string> =>
   (
     await c.query<{ h: string }>(`select md5(string_agg(t, '|' order by t)) h from (
-      select p::text t from public.project p union all select r::text from public.revision r
+      select (to_jsonb(p) - array['trashed_at', 'trashed_by'])::text t from public.project p union all select r::text from public.revision r
       union all select m::text from public.membership m union all select u::text from auth.users u
       union all select o::text from storage.objects o) q`)
   ).rows[0]!.h;
@@ -88,7 +91,7 @@ const dropBucket = async (db: string): Promise<void> => {
   await admin.end();
 };
 
-async function applyAndUndo(db: string): Promise<string[]> {
+async function applyAndUndo(db: string): Promise<void> {
   const c = await open(db);
   const [before, rows] = [await catalog(c), await data(c)];
   const applied = await run(c, applySql);
@@ -114,7 +117,58 @@ async function applyAndUndo(db: string): Promise<string[]> {
   const back = diff(before, await catalog(c));
   check("al deshacer queda exactamente como antes", back === "" && (await data(c)) === rows, back);
   await c.end();
-  return after;
+}
+
+/** La papelera, encima del paquete anterior. */
+async function trash(db: string, early: string): Promise<void> {
+  const e = await open(early);
+  const tooSoon = await run(e, trashSql);
+  check("papelera: antes de aplicar.sql se niega", tooSoon.includes("falta aplicar"), tooSoon);
+  await e.end();
+
+  const [c, busy] = [await open(db), await open(db)];
+  const [before, rows] = [await catalog(c), await data(c)];
+  const notYet = await run(c, untrashSql);
+  check("papelera: deshacerla sin aplicarla se niega", notYet.includes("no está aplicada"), notYet);
+  await busy.query("begin; lock table public.project in access share mode");
+  const locked = await run(c, trashSql);
+  await busy.query("rollback");
+  check("papelera: con la app ocupada falla a los 5 s", locked.includes("lock timeout"), locked);
+  check("  y no deja nada a medias", diff(before, await catalog(c)) === "");
+
+  const applied = await run(c, trashSql);
+  check("papelera: se aplica entera", applied === "", applied);
+  const after = await catalog(c);
+  check("  los planos, personas y archivos quedan iguales", (await data(c)) === rows);
+  const lost = before.filter((x) => !after.includes(x));
+  check(
+    "  de lo que ya existía solo cambia la guarda del arquitecto",
+    lost.length === 1 && lost[0]!.startsWith("fun private.guard_architect_project_update()"),
+    lost.join(" ; "),
+  );
+  const again = await run(c, trashSql);
+  check("papelera: pegarla dos veces no hace nada", again.includes("ya está aplicada"), again);
+  const wrongOrder = await run(c, undoSql);
+  check("deshacer.sql espera a la papelera", wrongOrder.includes("posteriores"), wrongOrder);
+  check("  y la base sigue igual", diff(after, await catalog(c)) === "");
+
+  await c.query(
+    "update public.project set trashed_at = now() where id in (select id from public.project limit 2)",
+  );
+  const undone = await c.query(untrashSql).then(
+    (r) => (r as unknown as pg.QueryResult<{ resultado: string }>[]).at(-1)!.rows[0]!.resultado,
+    (cause: Error) => cause.message,
+  );
+  check(
+    "papelera: se deshace y cuenta los planos",
+    undone.includes("; 2 planos volvieron"),
+    undone,
+  );
+  const back = diff(before, await catalog(c));
+  check("  queda exactamente como antes", back === "" && (await data(c)) === rows, back);
+  const reapplied = await run(c, trashSql);
+  check("  y se puede aplicar de nuevo", reapplied === "", reapplied);
+  await Promise.all([c.end(), busy.end()]);
 }
 
 async function interrupted(db: string): Promise<void> {
@@ -142,8 +196,8 @@ function supabase(args: string[]): Promise<{ ok: boolean; out: string }> {
     );
   });
 }
-/** Lo mismo por el CLI, y que después del paquete el CLI no encuentre nada pendiente. */
-async function cli(byCli: string, byPackage: string): Promise<string[]> {
+/** Todo por el CLI deja la misma base que los paquetes, y después el CLI no encuentra nada pendiente. */
+async function cli(byCli: string, byPackage: string): Promise<void> {
   const dir = join(work, "project");
   await mkdir(join(dir, "supabase"), { recursive: true });
   await cp(MIGRATIONS, join(dir, "supabase", "migrations"), { recursive: true });
@@ -164,22 +218,34 @@ async function cli(byCli: string, byPackage: string): Promise<string[]> {
     ]);
   const p = await open(byPackage);
   await run(p, applySql);
+  await run(p, trashSql);
+  const expected = await catalog(p);
   await p.end();
   const [pushed, dry] = await Promise.all([push(byCli), push(byPackage, "--dry-run")]);
   check("el CLI también las aplica", pushed.ok, pushed.out);
   check(
-    "después del paquete, el CLI no ve nada pendiente",
+    "después de los paquetes, el CLI no ve nada pendiente",
     dry.ok && dry.out.includes('"upToDate":true'),
     dry.out,
   );
   const c = await open(byCli);
   const result = await catalog(c);
   await c.end();
-  return result;
+  check(
+    "los paquetes y el CLI dejan la misma base",
+    diff(expected, result) === "",
+    diff(expected, result),
+  );
 }
 
 try {
-  check("aplicar.sql está al día con las migraciones", applySql === (await buildPackage()));
+  for (const p of PACKAGES)
+    check(
+      `${p.apply} está al día con las migraciones`,
+      (await readFile(join(PACKAGE_DIR, p.apply), "utf8")) === (await buildPackage(p)),
+    );
+  const rest = files.filter((f) => f.slice(0, 14) > PACKAGES.at(-1)!.until);
+  check("ninguna migración queda fuera de los paquetes", rest.length === 0, rest.join(", "));
   await server.initialise();
   await server.start();
   const root = await open("postgres", "supabase_admin");
@@ -228,21 +294,20 @@ try {
     insert into storage.objects (bucket_id, name) select 'sources', id||'/'||g||'.jpg' from public.org, generate_series(1, 27) g where org.name = 'B';`);
   await base.end();
   const root2 = await open("postgres", "supabase_admin");
-  for (const n of ["a", "b", "c", "d"])
+  for (const n of ["a", "b", "c", "d", "early", "packaged"])
     await root2.query(`create database ${n} template base owner postgres`);
+  const packaged = await open("packaged");
+  await packaged.query(applySql);
+  await packaged.end();
+  await root2.query("create database e template packaged owner postgres");
   await root2.end();
 
-  const [byPackage, , byCli] = await Promise.all([
+  await Promise.all([
     applyAndUndo("a"),
     interrupted("b"),
+    trash("e", "early"),
     process.argv.includes("--cli") ? cli("c", "d") : undefined,
   ]);
-  if (byCli)
-    check(
-      "el paquete y el CLI dejan la misma base",
-      diff(byPackage, byCli) === "",
-      diff(byPackage, byCli),
-    );
 } finally {
   await server.stop();
   await rm(work, { recursive: true, force: true });

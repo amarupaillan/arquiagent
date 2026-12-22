@@ -490,6 +490,8 @@ export type Database = {
           settings: Json;
           created_by: string | null;
           created_at: string;
+          trashed_at: string | null;
+          trashed_by: string | null;
         };
         Insert: {
           id?: string;
@@ -501,6 +503,8 @@ export type Database = {
           settings?: Json;
           created_by?: string | null;
           created_at?: string;
+          trashed_at?: string | null;
+          trashed_by?: string | null;
         };
         Update: {
           id?: string;
@@ -512,6 +516,8 @@ export type Database = {
           settings?: Json;
           created_by?: string | null;
           created_at?: string;
+          trashed_at?: string | null;
+          trashed_by?: string | null;
         };
       };
       proposal: {

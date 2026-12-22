@@ -36,7 +36,9 @@ create table project (
   phase project_phase not null default 'plano',
   settings jsonb not null default '{}',      -- escala, tolerancias, capas
   created_by uuid references auth.users,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  trashed_at timestamptz,                    -- papelera (D57): null = está en la lista
+  trashed_by uuid references auth.users on delete set null   -- lo pone la base, igual que la fecha
 );
 
 create type revision_kind as enum ('plan','survey','scene');

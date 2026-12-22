@@ -12,6 +12,12 @@ Es todo o nada: si aparece un error, la base queda como estaba. Si dice `lock ti
 
 La app que se usa hoy sigue funcionando igual: el paquete solo agrega. No hace falta respaldar planos, porque no los toca y los 28 que hay son de prueba.
 
+### Después, la papelera de planos
+
+Va aparte y en segundo lugar. Se pega igual, `supabase/paquete/papelera-aplicar.sql`, y responde `LISTO: 16 migraciones aplicadas`. Si falta el paquete anterior, se niega y no cambia nada.
+
+Hasta que la app nueva esté puesta no se nota ningún cambio. Al revés no funciona: **la app con papelera no carga la lista de planos si esta migración no está aplicada.**
+
 ## Qué trae
 
 | Archivo | Qué agrega |
@@ -22,6 +28,7 @@ La app que se usa hoy sigue funcionando igual: el paquete solo agrega. No hace f
 | `20261222110000_library` | librería de productos, lista de empresas del arquitecto y búsquedas |
 | `20261222120000_library_fixes` | arreglos de este análisis |
 | `20261222130000_correction` | lo que se le pidió a la IA, qué entendió y cómo terminó |
+| `20261222140000_project_trash` (archivo aparte) | papelera de planos |
 
 ## Cómo quedó resuelto cada problema
 
@@ -41,6 +48,27 @@ La app que se usa hoy sigue funcionando igual: el paquete solo agrega. No hace f
 
 Decidido por Amaru el 2026-12-22: MCP en solo lectura; no se copian los planos de la demo; el arquitecto maneja los sitios del buscador (D56).
 
+## Papelera: cómo se usa desde la app
+
+Con la sesión de la persona, sobre `project`. No hay función ni ruta nueva en la base.
+
+| Qué | Cómo |
+|---|---|
+| Mandar a la papelera | `.update({ trashed_at: new Date().toISOString() }).eq("id", id).eq("org_id", orgId).select("id")` |
+| Recuperar | lo mismo, con `trashed_at: null` |
+| Lista de planos | agregar `.is("trashed_at", null)` |
+| Papelera | `.not("trashed_at", "is", null).order("trashed_at", { ascending: false })` |
+
+- La base pone la fecha y la persona (`trashed_by`) reales; el valor que mande la app no importa. Escribir `trashed_by` da error `42501`.
+- Pueden `architect`, `operator` y `admin`. A quien solo mira, o es de otra organización, la base le responde **cero filas y ningún error**: la app tiene que revisar que volvió una fila.
+- Mandarlo dos veces conserva la primera fecha y la primera persona. Recuperar algo que no estaba en la papelera no hace nada.
+- **La base no esconde el plano.** Abrirlo, exportarlo o seguir corrigiéndolo con su dirección sigue funcionando si la app no lo impide.
+- `levanta.import_plan` devuelve el plano que ya creó aunque esté en la papelera. Lo tiene que decir la app de Levanta cuando exista.
+
+## Orden de las que vengan
+
+`20261222140000` es la papelera. La de cuentas de proveedores (librería) va desde `20261222150000`, en su propio paquete, después de la papelera.
+
 ## Lo que falta
 
 1. **Cerrar el registro público.** No se puede con una migración. [Panel](https://supabase.com/dashboard/project/ztvwvijaqzzyhrrwiyaj/auth/providers), apagar "Allow new users to sign up".
@@ -54,11 +82,14 @@ Decidido por Amaru el 2026-12-22: MCP en solo lectura; no se copian los planos d
 
 `supabase/paquete/deshacer.sql`, con los pasos previos en su encabezado. Se niega a correr si ya hay productos, búsquedas, correcciones o levantamientos.
 
+La papelera se deshace primero, con `supabase/paquete/papelera-deshacer.sql`, y antes hay que volver a la app sin papelera. No borra planos: los que estaban ahí vuelven a la lista. `deshacer.sql` se niega mientras la papelera esté puesta.
+
 ## Cómo se probó
 
 En un Postgres local, nunca en la base real:
 
-- 298 pruebas en verde. Se quitaron 10 protecciones, una por una, y cada vez falló alguna prueba.
+- 318 pruebas en verde. Se quitaron 10 protecciones del paquete y 12 de la papelera, una por una, y cada vez falló alguna prueba.
+- La papelera, con su propio ensayo: aplicar, repetir, con la app ocupada, sin el paquete anterior, deshacer (la base queda idéntica) y aplicar de nuevo. De lo que ya existía solo cambia la regla que limita al arquitecto.
 - El paquete, con el mismo tipo de usuario que usa Supabase: se aplica entero; se niega si se repite o si la base es otra; con la app ocupada no deja nada a medias; al deshacer, la base queda idéntica.
 - El CLI de Supabase deja la misma base que el paquete, y después no encuentra nada pendiente.
 - Una revisión de seguridad independiente no encontró fallas críticas ni altas, ni forma de cruzar organizaciones.
@@ -68,7 +99,7 @@ Repetir: `node supabase/scripts/check-package.ts --cli`. Si cambia una migració
 
 ## Conocido y aceptado
 
-- **Un plano con versiones no se puede borrar** (R-3), y por eso tampoco la cuenta de quien lo hizo. A quien se va se le quita la membresía. Cambiarlo es una decisión de Amaru: borrar un plano sería para siempre.
+- **Un plano con versiones no se puede borrar para siempre** (R-3), solo mandar a la papelera, y por eso tampoco la cuenta de quien lo hizo. A quien se va se le quita la membresía. Cambiarlo es una decisión de Amaru: borrar un plano sería para siempre.
 - **Una escena se puede aprobar con archivos provisionales.** Así era antes. El bloqueo corresponde a la entrega (`CONTEXT.md`), que todavía no existe.
 - **Fotos de una pieza borrada en Levanta:** quedan hasta que la app las borre. Hay que resolverlo al escribir esa app.
 - **Una cuenta sin organización que ya conozca dos códigos internos** puede saber si un plano es de cierta organización, por el mensaje de error. Pasa desde W09 en otras tablas y no muestra ningún dato.
