@@ -34,6 +34,7 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
 
 # Puertas y ventanas (opening.add)
 - "id": p1, p2… para puertas; v1, v2… para ventanas. type: door, window o pass (paso sin puerta).
+- Cómo se ven: puerta, el muro se corta y sale una hoja con su arco. Ventana, dos o más rayas a lo largo del muro entre dos marcas cortas. Paso, el muro se corta y no hay nada.
 - offset va desde a del muro hasta el inicio del vano, medido sobre el eje. Desde la esquina interior es: distancia escrita + medio espesor del muro de la esquina. Ejemplo: puerta a 60 cm de la esquina izquierda, muros de 150: offset = 600 + 75 = 675.
 - Hacia dónde abre (swing) y dónde está la bisagra (hinge):
   - Muro horizontal: abre hacia abajo = "left"; hacia arriba = "right". Bisagra a la izquierda = "start"; a la derecha = "end".
@@ -57,7 +58,7 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
 # Otras
 - Nombre de cada recinto: note.add con el texto y la posición en un lugar libre del centro. Si el plano actual ya trae "spaces", el nombre se cambia ahí con space.set.
 - Botar algo que ya está no es borrarlo: en un muro, wall.set con patch {"kind":"demolish"}; en lo demás, su .set con patch {"state":"demolish"}.
-- Cenefa (cielo bajo): soffit.add. Símbolos corrientes: una X sobre un muro es botar ese muro; arco es puerta; dos o más rayas paralelas dentro del muro es ventana.
+- Cenefa (cielo bajo): soffit.add. Símbolos corrientes: una X sobre un muro es botar ese muro.
 
 # Cuando ya hay un plano
 - Devuelve SOLO las operaciones que cambian, usando los id que existen. No rehagas lo que está bien.

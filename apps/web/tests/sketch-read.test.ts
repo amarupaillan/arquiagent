@@ -370,6 +370,21 @@ describe("lo que el croquis dice a medias", () => {
     expect(asked.warnings).toEqual([]);
   });
 
+  it("dos números que no miden nada del plano: falta algo y manda a mirar de nuevo", async () => {
+    const other = { kind: "other" as const };
+    const chain = [
+      width({ text: "1,00", mm: 1000, what: "primer tramo a la izquierda", target: other }),
+      width({ text: "1,60", mm: 1600, what: "segundo tramo a la izquierda", target: other }),
+    ];
+    const { ai, requests } = fakeAi(reply({ measurements: [width(), ...chain] }), reply());
+    expect((await read(ai)).warnings).toEqual([]);
+    expect(requests[1]?.prompt).toContain('"1,00" (primer tramo a la izquierda), "1,60"');
+
+    const one = fakeAi(reply({ measurements: [width(), chain[0]!] }));
+    await read(one.ai);
+    expect(one.requests).toHaveLength(1);
+  });
+
   it("si una suma no cierra por un 1 que parece 7, lo dice para leerlo de nuevo", async () => {
     // Arriba dice 2,10 + 3,10 = 5,20 y se leyó 2,70: el resto da 60 cm menos.
     const window = {

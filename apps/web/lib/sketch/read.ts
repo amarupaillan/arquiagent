@@ -222,6 +222,17 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
       );
     }
   }
+  const stray = measurements.filter(
+    (item) =>
+      item.target.kind === "other" &&
+      item.mm !== null &&
+      !UPRIGHT.test(`${item.text} ${item.what}`),
+  );
+  if (stray.length >= 2) {
+    problems.push(
+      `Hay varios números que no miden nada de tu plano: ${stray.map((item) => `"${item.text}" (${item.what})`).join(", ")}. Casi siempre es una ventana, una puerta o un paso que falta dibujar en ese muro. Vuelve a mirarlo en la foto: si está, agrégalo y di qué mide cada número. Si de verdad no hay nada, déjalo igual.`,
+    );
+  }
   // Lo que ya venía igual en el plano anterior se avisó en su momento y la persona lo dejó.
   const known = new Set(flawsOf(base).map((flaw) => flaw.key));
   const flaws = flawsOf(doc).filter((flaw) => !known.has(flaw.key));
@@ -303,6 +314,9 @@ function crossedNotes({ crossed, reply }: Attempt): string[] {
     )
     .map((text) => `No usé «${text}»: está tachado.`);
 }
+
+/** Una altura no se ve en planta: que no mida nada del plano es normal. */
+const UPRIGHT = /\balt(o|a|ura)s?\b|\bcielo\b|\bbaja\b|\bantepecho\b|\bh\s*=/i;
 
 interface Flaw {
   /** Dice también cómo está cada pieza: si la corrección movió una, el defecto se mira de nuevo. */
