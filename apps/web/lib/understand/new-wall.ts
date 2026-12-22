@@ -2,11 +2,11 @@ import type { Command, Direction, Hit, PlanDoc, View } from "@arquiagent/plan-co
 import { LIMITS } from "@arquiagent/ops-schema";
 
 import { tellsPast, wonders } from "./phrase.ts";
-import { nameTokens, type Piece, piecesOf, type Point } from "./pieces.ts";
+import { nameTokens, nearestPoint, onScreen, type Piece, piecesOf, type Point } from "./pieces.ts";
 import { type LengthUnit, plain, type Quantity, tokenize, toMm } from "./quantities.ts";
 import { typicalSize } from "./sizes.ts";
 import type { Selected } from "./types.ts";
-import { wallOn } from "./which.ts";
+import { along, wallOn } from "./which.ts";
 
 type AddWall = Extract<Command, { verb: "add_wall" }>;
 
@@ -243,13 +243,48 @@ function wallsSaid(
 ): Piece[] {
   const facing = (side: Direction): Piece[] => {
     const wall = wallOn(side, from, walls, doc, view);
-    return wall ? [wall] : [];
+    return wall ? [wall] : aslant(side, from, walls, doc, view);
   };
   if (word !== undefined) return facing(SIDES[word] as Direction);
   const chosen = walls.filter((wall) => selected.some((item) => item.id === wall.id));
   if (chosen.length === 1) return chosen;
   const around = (["left", "right", "up", "down"] as const).flatMap(facing);
   return [...new Map(around.map((wall) => [wall.id, wall])).values()];
+}
+
+/**
+ * Mirando la maqueta en diagonal ningún muro queda justo a la derecha. Vale el que está más hacia ese
+ * lado; si hay dos parecidos, los dos, para preguntar.
+ */
+function aslant(
+  side: Direction,
+  from: Piece,
+  walls: readonly Piece[],
+  doc: PlanDoc,
+  view: View,
+): Piece[] {
+  if (view.kind !== "scene") return [];
+  const found = walls
+    .flatMap((piece) => {
+      const wall = doc.walls[piece.id];
+      if (!wall || wall.kind === "demolish") return [];
+      const near = nearestPoint(doc, piece, from.at);
+      const inFront = [wall.a, wall.b].every(
+        (end) => Math.hypot(end.x - near.x, end.y - near.y) > 1,
+      );
+      const to = onScreen(from.at, near, view);
+      const far = Math.hypot(to.x, to.y);
+      return inFront && far > 0
+        ? [{ piece, far, toward: along(to, side) / far, turn: Math.atan2(to.y, to.x) }]
+        : [];
+    })
+    .filter((item) => item.toward > 0.35)
+    .sort((a, b) => a.far - b.far)
+    // Detrás de un muro puede haber otro: vale el primero.
+    .filter((item, i, all) => !all.slice(0, i).some((o) => Math.abs(o.turn - item.turn) < 0.05))
+    .sort((a, b) => b.toward - a.toward);
+  const best = found[0]?.toward ?? 0;
+  return found.filter((item) => best - item.toward < 0.25).map((item) => item.piece);
 }
 
 const FILLER = new Set(

@@ -4,7 +4,7 @@
  */
 
 /** Where the average of an interior picture should be: bright, without burning the walls. */
-export const MIDDLE = 0.6;
+export const MIDDLE = 0.68;
 
 /** Average brightness as it is seen, 0 to 1. The brightest twentieth (lamps, windows) does not count. */
 export function brightness(rgba: ArrayLike<number>): number {

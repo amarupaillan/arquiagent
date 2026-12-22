@@ -11,7 +11,7 @@ import { PhotoFacts, type SavedPhoto } from "./types.ts";
  * Las fotos del render, en una carpeta de este computador. Cada una queda con el plano y la maqueta de
  * los que salió: aunque después cambien, siempre se puede saber qué mostraba.
  *
- *   <carpeta>/fotos/<organización>/<plano>/<foto>/foto.png, plano.json, maqueta.json, datos.json
+ *   <carpeta>/fotos/<organización>/<plano>/<foto>/foto.jpg, plano.json, maqueta.json, datos.json
  */
 export interface PhotoStore {
   save(place: PhotoPlace, photo: NewPhoto): Promise<SavedPhoto>;
@@ -34,7 +34,7 @@ export interface NewPhoto {
   facts: PhotoFacts;
 }
 
-/** Por plano. Cada una pesa cerca de 4 MB. */
+/** Por plano. Cada una pesa cerca de 1 MB. */
 export const MAX_PHOTOS = 200;
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -69,7 +69,7 @@ export function createPhotoStore(root: string, now: () => Date = () => new Date(
       await mkdir(draft, { recursive: true });
       try {
         await Promise.all([
-          writeFile(join(draft, "foto.png"), image),
+          writeFile(join(draft, "foto.jpg"), image),
           writeFile(join(draft, "plano.json"), JSON.stringify(plan, null, 1)),
           writeFile(join(draft, "maqueta.json"), JSON.stringify(scene, null, 1)),
           writeFile(join(draft, "datos.json"), JSON.stringify(saved, null, 1)),
@@ -99,7 +99,7 @@ export function createPhotoStore(root: string, now: () => Date = () => new Date(
     async image(place, id) {
       if (!PHOTO_ID.test(id)) return null;
       try {
-        return await readFile(join(folderOf(place), id, "foto.png"));
+        return await readFile(join(folderOf(place), id, "foto.jpg"));
       } catch {
         return null;
       }

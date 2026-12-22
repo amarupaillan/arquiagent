@@ -83,7 +83,7 @@ export function isOnSide(
   return along(onScreen(center, piece.at, view), side) > 0;
 }
 
-const along = ({ x, y }: { x: number; y: number }, side: Direction): number =>
+export const along = ({ x, y }: { x: number; y: number }, side: Direction): number =>
   side === "right" ? x : side === "left" ? -x : side === "down" ? y : -y;
 
 /** El muro más cercano a un lado de una pieza, de los que pasan frente a ella. */

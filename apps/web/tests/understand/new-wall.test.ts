@@ -52,6 +52,27 @@ const ask = (said: string, view: View = SCENE, replies: ScriptedReply[] | null =
   );
 };
 
+/** La maqueta entera, desde una esquina: como se abre. */
+const corner = (x: number, y: number): View => ({
+  kind: "scene",
+  camera: { position: { x, y, z: 6000 }, target: { x: 2500, y: 2000, z: 0 }, fov_deg: 45 },
+});
+
+describe("pedir un muro con la maqueta en diagonal", () => {
+  it("vale el muro que está más hacia ese lado", () => {
+    expect(command("agrega un muro a 1,50 del de la derecha", corner(500, 9000))).toMatchObject({
+      at: { kind: "beside", wall_id: "w2", gap: 1500 },
+    });
+  });
+
+  it("si dos quedan parecidos, pregunta cuál y conserva la medida", () => {
+    const found = read("agrega un muro a 1,50 del de la derecha", corner(-3500, 8000));
+    expect(found).toMatchObject({ kind: "ask", text: "¿Desde cuál muro mido?", sure: true });
+    expect(JSON.stringify(found)).toMatch(/w1.*w2|w2.*w1|w2.*w3|w3.*w2/);
+    expect(JSON.stringify(found)).toContain('"gap":1500');
+  });
+});
+
 describe("pedir un muro", () => {
   it.each([
     "agrega un muro",

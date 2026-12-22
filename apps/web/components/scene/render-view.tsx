@@ -351,7 +351,7 @@ export function RenderView(props: Props) {
                 </span>
               </p>
               <Button asChild variant="outline">
-                <a href={taking.url} download={`foto-version-${taking.saved?.version ?? "x"}.png`}>
+                <a href={taking.url} download={`foto-version-${taking.saved?.version ?? "x"}.jpg`}>
                   Descargar
                 </a>
               </Button>

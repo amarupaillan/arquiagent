@@ -11,7 +11,7 @@ export function sendPhoto(
   facts: PhotoSent,
 ): Promise<Reply<{ photo: SavedPhoto }>> {
   const form = new FormData();
-  form.set("photo", image, "foto.png");
+  form.set("photo", image, "foto.jpg");
   form.set("scene", JSON.stringify(scene));
   form.set("facts", JSON.stringify(facts));
   return ask(`/api/planos/${planId}/fotos`, { method: "POST", body: form });

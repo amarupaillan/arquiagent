@@ -4,7 +4,7 @@ import { PhotoSent } from "./types.ts";
 
 /** El servidor corta en 10 MB lo que recibe. */
 export const PHOTO_MAX_BYTES = 9_000_000;
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG = [0xff, 0xd8, 0xff];
 
 export type PhotoForm =
   | { ok: true; image: Uint8Array; scene: SceneDoc; facts: PhotoSent }
@@ -26,7 +26,7 @@ export async function readPhotoForm(form: FormData): Promise<PhotoForm> {
     };
   }
   const image = new Uint8Array(await photo.arrayBuffer());
-  if (!PNG.every((byte, i) => image[i] === byte)) return bad;
+  if (!JPEG.every((byte, i) => image[i] === byte)) return bad;
   const scene = SceneDoc.safeParse(json(form.get("scene")));
   const facts = PhotoSent.safeParse(json(form.get("facts")));
   return scene.success && facts.success

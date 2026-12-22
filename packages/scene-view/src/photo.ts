@@ -19,6 +19,8 @@ export interface PhotoOptions {
   readonly size?: number;
   /** Rays per pixel. */
   readonly samples?: number;
+  /** It is delivered at this point with the rays it has, unless they are too few to be cleaned. */
+  readonly seconds?: number;
   readonly signal?: AbortSignal;
   /** 0 to 1. `null` while it gets ready and there is no way to know. */
   readonly onProgress?: (done: number | null) => void;
@@ -43,9 +45,15 @@ export async function canTakePhotos(): Promise<boolean> {
 
 const SIZE = 1920;
 const SAMPLES = 160;
+/** Of the file: what it loses cannot be seen, and it weighs a tenth. */
+const QUALITY = 0.95;
+const SECONDS = 45;
+/** With fewer rays, what cleans the grain starts to invent. */
+const FEWEST = 24;
 
 export async function takePhoto(still: Still, options: PhotoOptions): Promise<Photo> {
-  const { container, size = SIZE, samples = SAMPLES, signal, onProgress } = options;
+  const { container, size = SIZE, samples = SAMPLES, seconds = SECONDS } = options;
+  const { signal, onProgress } = options;
   const { scene, camera, aspect } = still;
   const width = Math.round(aspect >= 1 ? size : size * aspect);
   const height = Math.round(aspect >= 1 ? size / aspect : size);
@@ -83,7 +91,7 @@ export async function takePhoto(still: Still, options: PhotoOptions): Promise<Ph
     }
     await tracer.setScene(scene, camera);
     signal?.throwIfAborted();
-    const done = await expose(tracer, renderer, samples, signal, onProgress);
+    const done = await expose(tracer, renderer, { samples, seconds, signal, onProgress });
     const image = await blobOf(canvas, tracer);
     return { image, width, height, samples: done };
   } finally {
@@ -98,19 +106,24 @@ export async function takePhoto(still: Still, options: PhotoOptions): Promise<Ph
   }
 }
 
+interface Exposure extends Pick<PhotoOptions, "signal" | "onProgress"> {
+  readonly samples: number;
+  readonly seconds: number;
+}
+
 /** Frame by frame until every pixel has its rays, setting the exposure on the way. */
 function expose(
   tracer: WebGPUPathTracer,
   renderer: WebGPURenderer,
-  samples: number,
-  signal: AbortSignal | undefined,
-  onProgress: PhotoOptions["onProgress"],
+  { samples, seconds, signal, onProgress }: Exposure,
 ): Promise<number> {
+  const started = performance.now();
   const small = document.createElement("canvas");
   [small.width, small.height] = [48, 32];
   const pixels = small.getContext("2d", { willReadFrequently: true });
   let metered = 0;
   let seen = 0;
+  let goal = samples;
   return new Promise((resolve, reject) => {
     let frames = 0;
     let asking = false;
@@ -118,8 +131,8 @@ function expose(
       if (signal?.aborted) return reject(signal.reason);
       try {
         tracer.renderSample();
-        // With a few rays the picture is already as bright as it will be.
-        if (pixels !== null && seen > 3 && metered < 12 && frames % 4 === 0) {
+        // With too few rays the grain makes it look darker than it is.
+        if (pixels !== null && seen > 8 && metered < 12 && frames % 4 === 0) {
           pixels.drawImage(renderer.domElement, 0, 0, small.width, small.height);
           const light = brightness(pixels.getImageData(0, 0, small.width, small.height).data);
           metered = isRight(light) ? 12 : metered + 1;
@@ -131,14 +144,21 @@ function expose(
         return reject(error as Error);
       }
       frames += 1;
-      if (tracer.complete) return resolve(samples);
+      if (tracer.complete) return resolve(goal);
+      const spent = (performance.now() - started) / 1000 / seconds;
+      // Out of time: these are all the rays there will be, and the grain is cleaned with them.
+      if (spent >= 1 && seen >= FEWEST && goal === samples) {
+        goal = Math.min(samples, Math.ceil(seen));
+        tracer.maxSamples = goal;
+      }
       if (!asking && frames % 20 === 0 && !tracer.compiling) {
         asking = true;
         tracer.getSampleCountsAsync().then(
           (counts) => {
             asking = false;
             seen = counts.avg;
-            onProgress?.(Math.min(1, counts.avg / samples));
+            const enough = Math.min(spent, counts.avg / FEWEST);
+            onProgress?.(Math.min(1, Math.max(enough, counts.avg / samples)));
           },
           () => (asking = false),
         );
@@ -160,7 +180,8 @@ function blobOf(canvas: HTMLCanvasElement, tracer: WebGPUPathTracer): Promise<Bl
   return new Promise((resolve, reject) =>
     flat.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error("the picture came out empty"))),
-      "image/png",
+      "image/jpeg",
+      QUALITY,
     ),
   );
 }

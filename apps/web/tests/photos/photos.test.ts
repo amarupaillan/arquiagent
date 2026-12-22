@@ -39,7 +39,7 @@ vi.mock("../../lib/plans/store.ts", async () => {
 const { POST, GET } = await import("../../app/api/planos/[id]/fotos/route.ts");
 const image = await import("../../app/api/planos/[id]/fotos/[photoId]/route.ts");
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
 const spot = { x: 1, y: 1.5, z: 2 };
 const facts = {
   revision: REVISION,
@@ -50,7 +50,7 @@ const facts = {
 };
 const form = (more: { photo?: Uint8Array; facts?: unknown; scene?: unknown } = {}): FormData => {
   const sent = new FormData();
-  sent.set("photo", new Blob([new Uint8Array(more.photo ?? PNG)]), "foto.png");
+  sent.set("photo", new Blob([new Uint8Array(more.photo ?? JPEG)]), "foto.jpg");
   sent.set("scene", JSON.stringify(more.scene ?? emptyScene(PLAN)));
   sent.set("facts", JSON.stringify(more.facts ?? facts));
   return sent;
@@ -92,11 +92,11 @@ describe("guardar una foto del render", () => {
     const saved = join(folder, "fotos", ORG, PLAN, body.photo.id);
     expect(readdirSync(saved).sort()).toEqual([
       "datos.json",
-      "foto.png",
+      "foto.jpg",
       "maqueta.json",
       "plano.json",
     ]);
-    expect(new Uint8Array(readFileSync(join(saved, "foto.png")))).toEqual(PNG);
+    expect(new Uint8Array(readFileSync(join(saved, "foto.jpg")))).toEqual(JPEG);
     // El plano es el de la base, no uno que mande la pantalla.
     expect(JSON.parse(readFileSync(join(saved, "plano.json"), "utf8"))).toEqual(kitchen());
     expect(JSON.parse(readFileSync(join(saved, "maqueta.json"), "utf8"))).toEqual(scene);
@@ -110,8 +110,8 @@ describe("guardar una foto del render", () => {
         params: Promise.resolve({ id: PLAN, photoId }),
       });
     const found = await see(body.photo.id);
-    expect(found.headers.get("content-type")).toBe("image/png");
-    expect(new Uint8Array(await found.arrayBuffer())).toEqual(PNG);
+    expect(found.headers.get("content-type")).toBe("image/jpeg");
+    expect(new Uint8Array(await found.arrayBuffer())).toEqual(JPEG);
     for (const bad of ["..", "../../x", "20261222T120000-00000000"]) {
       expect((await see(bad)).status).toBe(404);
     }
@@ -153,7 +153,7 @@ describe("la carpeta de fotos", () => {
     const store = createPhotoStore(folder, () => new Date(`2026-12-22T${hour}:00:00Z`));
     const place = { orgId: ORG, planId: PLAN };
     const photo = {
-      image: PNG,
+      image: JPEG,
       plan: kitchen() as never,
       scene: emptyScene(PLAN),
       facts: { ...facts, version: 1 },

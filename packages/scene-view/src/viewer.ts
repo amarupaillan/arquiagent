@@ -71,6 +71,9 @@ interface Piece {
 }
 
 const FOV = 45;
+/** Floors and ceilings. */
+const isShell = (solid: Solid): boolean =>
+  solid.entity_type === "ceiling" || solid.entity_type === "floor";
 
 export function createViewer(options: ViewerOptions): Viewer {
   const { three: THREE, container } = options;
@@ -376,9 +379,17 @@ export function createViewer(options: ViewerOptions): Viewer {
     const context = patchContext(plan, shown.phase);
     const after = new Map(solids.map((s) => [s.id, s]));
     const entities = new Set<string>();
+    const same = (a: Solid | undefined, b: Solid | undefined): boolean =>
+      a !== undefined && b !== undefined && a.hash === b.hash && a.state === b.state;
+    // A new wall also changes the floor and the ceiling it divides. In blue they would cover it.
+    const more =
+      [...pieces.values()].some(
+        (p) => !isShell(p.solid) && !same(p.solid, after.get(p.solid.id)),
+      ) || solids.some((s) => !isShell(s) && !same(s, pieces.get(s.id)?.solid));
     for (const { solid } of pieces.values()) {
       const next = after.get(solid.id);
-      if (next?.hash === solid.hash && next.state === solid.state) continue;
+      if (same(next, solid)) continue;
+      if (more && isShell(solid)) continue;
       proposed.add(solid.id);
       entities.add(solid.entity);
       if (next !== undefined) continue;
@@ -389,7 +400,8 @@ export function createViewer(options: ViewerOptions): Viewer {
     }
     for (const solid of solids) {
       const old = pieces.get(solid.id)?.solid;
-      if (old?.hash === solid.hash && old.state === solid.state) continue;
+      if (same(old, solid)) continue;
+      if (more && isShell(solid)) continue;
       entities.add(solid.entity);
       const made = build(solid, solidPatches(solid, shown.scene, context), ghostPaint);
       made.edges.material = lines.proposal;

@@ -420,7 +420,8 @@ export function createStudio(options: StudioOptions): Studio {
         flat.toBlob(
           (image) =>
             image ? resolve({ image, width, height }) : reject(new Error("empty picture")),
-          "image/png",
+          "image/jpeg",
+          0.95,
         ),
       );
     },

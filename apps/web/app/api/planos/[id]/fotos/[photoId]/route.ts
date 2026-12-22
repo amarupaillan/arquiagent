@@ -17,7 +17,7 @@ export async function GET(
     if (!image) return jsonError(404, "NOT_FOUND", "Esa foto no existe.");
     return new Response(new Uint8Array(image), {
       headers: {
-        "Content-Type": "image/png",
+        "Content-Type": "image/jpeg",
         "Content-Length": String(image.byteLength),
         "Cache-Control": "private, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
