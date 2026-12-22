@@ -1,6 +1,7 @@
 import type { Command, CommandOption, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import type { Op } from "@arquiagent/ops-schema";
 
+import { draftOf } from "./draft.ts";
 import {
   type EscalateReason,
   type InterpretDeps,
@@ -8,6 +9,7 @@ import {
   interpretCommand,
   type Spent,
 } from "./interpret.ts";
+import { labelOf } from "./labels.ts";
 import { type LengthUnit, tokenize } from "./quantities.ts";
 import { quickCommand, type QuickContext } from "./quick.ts";
 import type { Applier, Resolver, Selected } from "./types.ts";
@@ -57,7 +59,8 @@ export async function understand(
   deps: UnderstandDeps,
 ): Promise<Understood> {
   const bare = tokenize(input.said).some((token) => token.kind === "quantity" && !token.unit);
-  const quick = quickCommand(input.said, { ...input, taught: bare ? await deps.taught() : null });
+  const taught = bare ? await deps.taught() : null;
+  const quick = quickCommand(input.said, { ...input, taught });
   if (quick.kind === "control") {
     return { level: "quick", kind: "control", action: quick.action, spent: null };
   }
@@ -67,6 +70,28 @@ export async function understand(
   if (quick.kind === "question") {
     const options = possible(quick.options, input, deps.resolve);
     return { level: "quick", ...quick, options, commands: [], spent: null };
+  }
+  const draft = draftOf({ ...input, hitId: input.hit?.entity_id, lessons: [], taught });
+  if (draft?.kind === "clear") {
+    return { ...carryOut(draft.commands, "quick", input, deps), spent: null };
+  }
+  if (draft?.kind === "ask" && draft.sure) {
+    const options = possible(
+      draft.commands.map((command) => ({
+        label: labelOf(command, input.doc, input.view),
+        command,
+      })),
+      input,
+      deps.resolve,
+    );
+    return {
+      level: "quick",
+      kind: "question",
+      text: draft.text,
+      options,
+      commands: [],
+      spent: null,
+    };
   }
   if (!deps.ai) return { ...escalate("ai_unavailable"), spent: null };
 

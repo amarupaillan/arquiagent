@@ -87,3 +87,21 @@ export function wallOn(
     })
     .sort((a, b) => a.far - b.far)[0]?.piece;
 }
+
+/**
+ * "Baja la campana 10" puede ser de altura y no hacia abajo en el plano; "córrela para abajo", no.
+ * En 3D, arriba y abajo siempre son altura.
+ */
+export function mayMeanHeight(
+  piece: Pick<Piece, "id" | "type">,
+  text: string,
+  { doc, view }: Pick<Scene, "doc" | "view">,
+): boolean {
+  if (view.kind === "scene") return true;
+  if (!/\b(?:sub|baj)(?:a|e|as|es|ar|en|an)(?:me|le|nos)?(?:l[aeo]s?)?\b/.test(text)) return false;
+  if (piece.type === "opening") return doc.openings[piece.id]?.type === "window";
+  if (piece.type === "element") return doc.elements[piece.id]?.type !== "column";
+  if (piece.type !== "equipment") return piece.type !== "wall";
+  const item = doc.equipment[piece.id];
+  return item?.mount === "wall" || item?.mount === "ceiling" || (item?.base_z ?? 0) > 0;
+}

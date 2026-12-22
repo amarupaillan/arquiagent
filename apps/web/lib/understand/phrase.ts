@@ -17,6 +17,8 @@ export interface Mention {
   plural: boolean;
   /** "la otra puerta". */
   other: boolean;
+  /** "una puerta": cualquiera, o una que todavía no existe. */
+  any: boolean;
   side: Direction | null;
   state: "new" | "existing" | "demolish" | null;
 }
@@ -31,6 +33,8 @@ export interface Clause {
   mentions: Mention[];
   /** "Borra la silla", y en el plano no hay ninguna silla. */
   unknownObject: boolean;
+  /** Palabras que nadie supo leer. Si hay alguna, la frase puede decir algo más. */
+  extra: string[];
 }
 
 export interface Phrase {
@@ -66,6 +70,7 @@ export function joined(clauses: readonly Clause[]): Clause {
     sides: new Set(clauses.flatMap((clause) => [...clause.sides])),
     mentions: clauses.flatMap((clause) => clause.mentions),
     unknownObject: clauses.some((clause) => clause.unknownObject),
+    extra: clauses.flatMap((clause) => clause.extra),
   };
 }
 
@@ -106,8 +111,20 @@ function wordsOf(said: string, pieces: readonly Piece[]): { words: string[]; qua
       quantities.push(token);
     }
   }
+  // "La muralla que está marcada para botar": dice cuál es, no pide botarla.
+  for (let at = 0; at < words.length; at += 1) {
+    const found =
+      /^(?:que esta (?:marcad[ao] )?(?:para|por)|por) (?:botar|demoler|derribar)\b/.exec(
+        words.slice(at, at + 5).join(" "),
+      );
+    if (!found) continue;
+    const length = found[0].split(" ").length;
+    words.splice(at, length, TO_DEMOLISH);
+    quantities.splice(at, length, null);
+  }
   return { words, quantities };
 }
+const TO_DEMOLISH = "porbotar";
 
 const stem = (word: string): string => nameTokens(word)[0] ?? word;
 
@@ -172,7 +189,8 @@ function split(words: readonly string[]): Array<[number, number]> {
   };
   let verb = -1;
   for (let at = 0; at < words.length; at += 1) {
-    if (isVerb(words[at] as string)) {
+    // "Más angosta" no es la orden de angostar.
+    if (isVerb(words[at] as string) && words[at - 1] !== "mas") {
       if (verb >= last()) {
         let start = jointBefore(at, verb);
         if (start < 0) {
@@ -214,8 +232,28 @@ function readClause(
     sides: new Set(corrected(sides, words)),
     mentions,
     unknownObject,
+    extra: words.filter((word, at) => !nouns.has(at) && !isPlain(word)),
   };
 }
+
+const PLAIN = new Set(
+  (
+    "# , . ; ! ¡ a al de del en con contra hacia para pa por que y me te se le unos unas como mas " +
+    "menos aproximadamente lado media cuarto vuelta grados cenefa cielo techo oye oiga ya mira ahora " +
+    "bueno entonces ok eh tambien despues luego favor porfa porfavor quede queden sea sean mida tenga " +
+    "nuevo nueva existente chica chico grande poco poquito poquitito tantito"
+  ).split(" "),
+);
+const SIZED =
+  /^(?:anch[oa]|angost[oa]|larg[oa]|cort[oa]|alt[oa]|baj[oa]|grues[oa]|delgad[oa]|profund[oa])$/;
+const isPlain = (word: string): boolean =>
+  PLAIN.has(word) ||
+  word === TO_DEMOLISH ||
+  ARTICLES.has(word) ||
+  PARTS.has(word) ||
+  SIZED.test(word) ||
+  sideOf(word) !== null ||
+  isVerb(word);
 
 /** "50, no, 60" y "a la izquierda, perdón, a la derecha": vale lo que dijo al final. */
 function corrected<T>(
@@ -356,6 +394,7 @@ function readMentions(
       role: roleOf(words, from, indirect),
       plural: articles.some((article) => PLURAL.has(article)),
       other: articles.some((article) => /^otr/.test(article)),
+      any: articles.some((article) => /^un[oa]?s?$/.test(article)),
       side: sideAfter(words, end),
       state: stateAround(articles, words[end + 1]),
     });
@@ -393,5 +432,6 @@ function sideAfter(words: readonly string[], end: number): Direction | null {
 
 function stateAround(articles: readonly string[], after: string | undefined): Mention["state"] {
   if ([...articles, after].some((word) => /^nuev[ao]s?$/.test(word ?? ""))) return "new";
+  if (after === TO_DEMOLISH) return "demolish";
   return /^existentes?$/.test(after ?? "") ? "existing" : null;
 }

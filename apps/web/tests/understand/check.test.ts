@@ -106,7 +106,7 @@ describe("qué pieza", () => {
     ["borra esa cosa", erase("e2")],
     ["corre el muro nuevo 20 a la izquierda", move("left", 200, "w7"), []],
     ["ya, y ahora la campana córrela 15 a la izquierda", move("left", 150, "e3")],
-    ["a la campana súbele 10", move("up", 100, "e3")],
+    ["al mesón súbele 10", move("up", 100)],
     [
       "borra el mesón y corre la campana 30 a la izquierda",
       [erase("e2"), move("left", 300, "e3")],
@@ -328,5 +328,31 @@ describe("contestando una pregunta", () => {
     ).not.toEqual([]);
     expect(answer("¿Quiere borrar el mesón?", "sí", erase("e2"))).toEqual([]);
     expect(answer("¿Quiere borrar el mesón?", "no", erase("e2"))).not.toEqual([]);
+  });
+});
+
+describe("defectos que daban de más o de menos", () => {
+  it("bajar una campana puede ser cambiarle la altura", () => {
+    expect(check("baja la campana 10", move("down", 100, "e3"), []).problems).not.toEqual([]);
+    expect(check("corre la campana 10 para abajo", move("down", 100, "e3"), []).problems).toEqual(
+      [],
+    );
+    expect(check("baja el mesón 10", move("down", 100), []).problems).toEqual([]);
+  });
+
+  it("si dijo hacia qué lado crece, no puede crecer para los dos", () => {
+    const wider = { verb: "resize", id: "v1", dimension: "width", mm: 2000 } as const;
+    const said = "agranda la ventana 20 hacia la derecha";
+    expect(check(said, wider, []).problems).not.toEqual([]);
+    expect(check(said, { ...wider, keep: "left" }, []).problems).toEqual([]);
+  });
+
+  it("«baja la cenefa 10» la baja 10 más: nunca la deja más corta", () => {
+    const drop = (mm: number) => ({ verb: "resize", id: "s1", dimension: "drop", mm }) as const;
+    expect(check("baja la cenefa 10", drop(100), []).problems).not.toEqual([]);
+    expect(check("baja la cenefa 10", drop(400), []).problems).toEqual([]);
+    // 40 puede ser "hasta 40" o "40 más".
+    expect(check("baja la cenefa 40", drop(400), []).ask?.commands).toEqual([drop(400), drop(700)]);
+    expect(check("que la cenefa baje 40", drop(400), []).problems).toEqual([]);
   });
 });
