@@ -50,7 +50,10 @@ Arquitecto y administrador conectan y desconectan. Quien solo mira no ve la pant
 ## Pasos
 
 1. **Subir a mano:** la persona baja la ficha o el 3D del portal y lo suelta en el producto. Sirve para cualquier portal, sin guardar claves, y queda de respaldo donde se prohíba entrar.
-2. **Cuentas:** migración nueva `supplier_account` (fecha posterior a 20261222130000, sin aplicar), cifrado, rutas y registro de uso. Pruebas: otra organización y quien solo mira no llegan; la clave no aparece en respuestas ni registros; la llave equivocada no descifra.
+2. **Cuentas:** migración nueva `supplier_account` (`20261222150000` o posterior, sin aplicar), cifrado, rutas y registro de uso. Pruebas: otra organización y quien solo mira no llegan; la clave no aparece en respuestas ni registros; la llave equivocada no descifra.
+   - `lock_timeout` de 5 s, `enable row level security` y `revoke all` explícitos. `grant select` por columnas, sin la del texto cifrado, y nada para `agent_role`.
+   - Quién conectó y cuándo lo pone la base. La referencia a `auth.users` no traba el borrado de una cuenta.
+   - Una prueba por cada "no puede": otra organización, quien solo mira, sin sesión y agente.
 3. **Rational**, con su receta, probada contra un portal de mentira en las pruebas y después contra el real con la cuenta de la empresa.
 4. **Las demás**, una por una, cuando se confirme que hace falta.
 
