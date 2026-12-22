@@ -79,6 +79,8 @@ interface Attempt {
   problems: string[];
   /** Para la persona: lo que el cálculo encontró en el dibujo, si no estaba ya antes. */
   notices: string[];
+  /** Números tachados: no se usan ni se comprueban, solo se cuentan. */
+  crossed: string[];
   model: string;
 }
 
@@ -154,7 +156,7 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
     doc: best.doc,
     understood: best.reply.understood,
     measurements: best.measurements,
-    assumptions: best.reply.assumptions,
+    assumptions: [...best.reply.assumptions, ...crossedNotes(best)],
     questions: best.reply.questions,
     lessons: best.reply.lessons,
     warnings: warningsFor(best),
@@ -184,7 +186,8 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
     return { kind: "invalid", problems: [`${where}${applied.error.message}`] };
   }
   const doc = applied.value;
-  const measurements = reply.measurements.map((measurement) => ({
+  const standing = reply.measurements.filter((measurement) => measurement.crossed !== true);
+  const measurements = standing.map((measurement) => ({
     ...measurement,
     check:
       measurement.mm === null
@@ -218,10 +221,20 @@ function check(base: Doc, output: unknown, model: string): CheckResult {
     problems.push("El plano quedó sin ningún muro y no hay ninguna pregunta.");
   }
   const notices = flaws.map((flaw) => flaw.notice);
+  const crossed = reply.measurements.filter((item) => item.crossed).map((item) => item.text);
   return {
     kind: "ok",
-    value: { reply, doc, measurements, problems, notices, model },
+    value: { reply, doc, measurements, problems, notices, crossed, model },
   };
+}
+
+/** Un número que se dejó de lado se dice, por si no estaba tachado de verdad. */
+function crossedNotes({ crossed, reply }: Attempt): string[] {
+  return [...new Set(crossed)]
+    .filter(
+      (text) => !reply.assumptions.some((said) => /tachad/i.test(said) && said.includes(text)),
+    )
+    .map((text) => `No usé «${text}»: está tachado.`);
 }
 
 interface Flaw {

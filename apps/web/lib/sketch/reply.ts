@@ -35,6 +35,8 @@ export const MeasurementSchema = z.object({
   sure: z.boolean(),
   /** false: el número no calza con los demás y por eso se pregunta. */
   fits: z.boolean(),
+  /** true: está tachado en el croquis; ya no vale. */
+  crossed: z.boolean().optional(),
   target: MeasureTargetSchema,
 });
 

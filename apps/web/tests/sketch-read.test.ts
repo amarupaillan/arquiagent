@@ -341,6 +341,23 @@ describe("lo que el croquis dice a medias", () => {
     expect(result.warnings).toEqual([]);
     expect(requests[0]?.system).toContain("equipo, pilar, ducto o cenefa");
   });
+
+  it("un número tachado no se avisa como dudoso, pero se dice que no se usó", async () => {
+    const old = width({ text: "5,60", mm: 5600, what: "ancho, tachado", crossed: true } as never);
+    const { ai, requests } = fakeAi(reply({ measurements: [width(), old] }));
+    const result = await read(ai);
+    expect(requests).toHaveLength(1);
+    expect(result.measurements.map((item) => item.text)).toEqual(["5,20"]);
+    expect(result.warnings).toEqual([]);
+    expect(result.assumptions).toEqual(["No usé «5,60»: está tachado."]);
+  });
+
+  it("no repite lo tachado si la IA ya lo dijo", async () => {
+    const old = width({ text: "5,60", mm: 5600, what: "ancho", crossed: true } as never);
+    const said = "Usé 5,20 porque el 5,60 está tachado.";
+    const { ai } = fakeAi(reply({ measurements: [width(), old], assumptions: [said] }));
+    expect((await read(ai)).assumptions).toEqual([said]);
+  });
 });
 
 describe("corregir un plano", () => {

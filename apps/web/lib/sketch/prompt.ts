@@ -27,6 +27,7 @@ export const SKETCH_SYSTEM = `Eres el dibujante de un arquitecto chileno que dis
 - En "measurements" pon TODOS los números escritos en el croquis o dichos por el arquitecto que midan algo, uno por fila, con el texto tal como está escrito. No omitas ninguno.
   - sure=false si la letra deja cualquier duda (un 1 que podría ser 7, un número tapado). Más vale avisar que leer mal callado.
   - mm=null si no se puede leer.
+  - crossed=true si está tachado: ya no vale, manda el que escribió al lado. Si lo tachó y no puso otro, pregúntalo.
   - fits=false si el número no calza con los demás. En ese caso dibuja con el más confiable y haz una pregunta; nunca lo arregles callado.
   - target dice qué mide: room_side (largo libre de un muro visto desde dentro de la pieza), between_walls (distancia libre entre dos muros paralelos), outside_walls (por fuera), wall_length (muro suelto), wall_thickness, opening_width, opening_from_wall (distancia libre desde la cara de un muro hasta el borde más cercano de una puerta o ventana), openings_gap (entre dos vanos del mismo muro), equipment_size (un lado de un equipo, pilar, ducto o cenefa, o cuánto baja una cenefa; equipment_id es el id de esa pieza), equipment_from_wall (distancia libre desde la cara de un muro hasta un equipo, pilar, ducto o cenefa), moved (cuánto se corrió algo que ya estaba: "corre la puerta 50 cm"; "agranda 40 cm" es cuánto se corrió el muro), u other si no es ninguna.
   - En una corrección, pon solo los números que dijo ahora. No repitas los del croquis.
