@@ -13,6 +13,10 @@ export interface Zoom {
   zoom: number;
   /** Tamaño visible del marco, en px: sirve para que la letra del plano nunca quede chica. */
   size: { width: number; height: number };
+  /** Cuánto se ha recorrido el marco, px. */
+  scroll: { left: number; top: number };
+  /** Recorre el marco, como arrastrar el papel. */
+  pan: (dx: number, dy: number) => void;
   zoomTo: (next: number, at?: { x: number; y: number }) => void;
   zoomIn: () => void;
   zoomOut: () => void;
@@ -32,6 +36,7 @@ export function useZoom(): Zoom {
   const focus = useRef<{ x: number; y: number; rx: number; ry: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [scroll, setScroll] = useState({ left: 0, top: 0 });
   const current = useRef(1);
 
   const zoomTo = useCallback((next: number, at?: { x: number; y: number }) => {
@@ -66,6 +71,8 @@ export function useZoom(): Zoom {
       setSize({ width: box.clientWidth, height: box.clientHeight });
     });
     observer.observe(box);
+    const scrolled = (): void => setScroll({ left: box.scrollLeft, top: box.scrollTop });
+    box.addEventListener("scroll", scrolled, { passive: true });
     let pinch: { distance: number; zoom: number } | null = null;
     const spread = (touches: TouchList): { distance: number; x: number; y: number } | null => {
       const [a, b] = [touches[0], touches[1]];
@@ -99,16 +106,21 @@ export function useZoom(): Zoom {
     box.addEventListener("wheel", wheel, { passive: false });
     return () => {
       observer.disconnect();
+      box.removeEventListener("scroll", scrolled);
       box.removeEventListener("touchstart", start);
       box.removeEventListener("touchmove", move);
       box.removeEventListener("wheel", wheel);
     };
   }, [element, zoomTo]);
 
+  const pan = useCallback((dx: number, dy: number) => frame.current?.scrollBy(dx, dy), []);
+
   return {
     frame: attach,
     zoom,
     size,
+    scroll,
+    pan,
     zoomTo,
     zoomIn: () => zoomTo(current.current * 1.5),
     zoomOut: () => zoomTo(current.current / 1.5),
@@ -120,9 +132,12 @@ export function ZoomPane({
   label,
   attach,
   zoom,
+  focusable = true,
   children,
 }: {
   label: string;
+  /** false: lo de adentro ya recibe el foco. */
+  focusable?: boolean;
   /** `frame` de `useZoom`. */
   attach: (node: HTMLDivElement | null) => void;
   zoom: number;
@@ -132,7 +147,7 @@ export function ZoomPane({
   return (
     <div
       ref={attach}
-      tabIndex={0}
+      tabIndex={focusable ? 0 : undefined}
       aria-label={label}
       role="group"
       className="focus-visible:outline-ring h-full min-h-0 w-full min-w-0 overflow-auto overscroll-contain [touch-action:pan-x_pan-y] focus-visible:outline-3 focus-visible:-outline-offset-3"

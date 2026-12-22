@@ -547,9 +547,7 @@
           "d": 600,
           "overhead": false,
           "text": {
-            "lines": [
-              "mesón"
-            ],
+            "lines": ["mesón"],
             "size": 157.5,
             "angle": 0,
             "at": {
@@ -589,9 +587,7 @@
           "d": 400,
           "overhead": false,
           "text": {
-            "lines": [
-              "lavaplatos"
-            ],
+            "lines": ["lavaplatos"],
             "size": 157.5,
             "angle": 0,
             "at": {
@@ -640,10 +636,7 @@
           "d": 600,
           "overhead": false,
           "text": {
-            "lines": [
-              "cocina",
-              "4 platos"
-            ],
+            "lines": ["cocina", "4 platos"],
             "size": 157.5,
             "angle": 0,
             "at": {
@@ -683,9 +676,7 @@
           "d": 700,
           "overhead": true,
           "text": {
-            "lines": [
-              "campana"
-            ],
+            "lines": ["campana"],
             "size": 157.5,
             "angle": 0,
             "at": {
@@ -726,9 +717,7 @@
           "d": 2650,
           "overhead": false,
           "text": {
-            "lines": [
-              "mesón"
-            ],
+            "lines": ["mesón"],
             "size": 157.5,
             "angle": 0,
             "at": {

@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { readPlan } from "@arquiagent/plan-contract";
-import { type Doc, emptyDoc } from "@arquiagent/plan-core";
+import { type Doc, docsEqual, emptyDoc } from "@arquiagent/plan-core";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Member } from "../auth/session";
@@ -15,9 +15,10 @@ import type { Exchange } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
-import { docOrEmpty, readOps } from "./doc";
+import { docOrEmpty, readDoc, readOps } from "./doc";
 import { PlanError } from "./errors";
 import { isWorking, jobOf, oneAtATime, startJob } from "./jobs";
+import { learnAccepted, learnUndone } from "./learning";
 import {
   changedIds,
   type IntentRow,
@@ -26,6 +27,7 @@ import {
   type PlanVersion,
   type ProposalRow,
   type RevisionLink,
+  startsBlank,
   stillCurrent,
   toMessages,
   toVersions,
@@ -43,14 +45,16 @@ const PROPOSAL_COLUMNS =
 const INTENT_COLUMNS =
   "id, revision_id, transcript, snapshot_path, created_by, created_at" as const;
 const HISTORY_TURNS = 8;
+/** Dibujos que muestra el historial. Los más antiguos siguen guardados. */
+const VERSIONS_MAX = 60;
 
-const unavailable = (): PlanError =>
+export const unavailable = (): PlanError =>
   new PlanError(
     503,
     "DB_UNAVAILABLE",
     "No pude guardar. Revise la conexión y vuelva a intentarlo.",
   );
-const changedMeanwhile = (): PlanError =>
+export const changedMeanwhile = (): PlanError =>
   new PlanError(409, "STALE", "El plano cambió en otra pantalla. Mire la última versión.");
 
 export interface PlanSnapshot {
@@ -75,12 +79,22 @@ export interface PlanSnapshot {
 }
 
 /**
- * Lee un plano con su conversación. null: no existe o la persona no puede verlo (RLS). Lanza
+ * Lee un plano con su conversación. null: no existe, la persona no puede verlo (RLS) o es de otra
+ * organización que la de la sesión: lo que se aprende de él se guarda en la de la sesión. Lanza
  * `PlanError` si el documento guardado no se entiende: así tampoco se puede cambiar ni exportar.
  */
-export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | null> {
+export async function loadPlan(
+  db: Db,
+  planId: string,
+  orgId: string,
+): Promise<PlanSnapshot | null> {
   const [project, revisions, latest, intents, proposals] = await Promise.all([
-    db.from("project").select("id, org_id, name, created_at").eq("id", planId).maybeSingle(),
+    db
+      .from("project")
+      .select("id, org_id, name, created_at")
+      .eq("id", planId)
+      .eq("org_id", orgId)
+      .maybeSingle(),
     db
       .from("revision")
       .select("id, seq, parent_id, based_on, created_at")
@@ -128,13 +142,40 @@ export async function loadPlan(db: Db, planId: string): Promise<PlanSnapshot | n
     doc: proposed ?? base,
     pendingId,
     changed: proposed ? changedIds(base, proposed) : [],
-    canUndo: pendingId !== null || undoTarget(revisions.data ?? []) !== null,
+    canUndo: pendingId !== null || (await previousDrawn(db, revisions.data ?? [])) !== null,
     messages: toMessages(intentRows, proposalRows, revisions.data ?? [], pendingId),
     intents: intentRows,
     proposals: proposalRows,
     revisions: revisions.data ?? [],
     versions: toVersions(intentRows, proposalRows, revisions.data ?? []),
   };
+}
+
+/**
+ * Los dibujos guardados desde la versión `from`, para el historial. Uno que no se entiende se salta:
+ * no puede dejar sin historial a los demás.
+ */
+export async function versionDocs(
+  db: Db,
+  planId: string,
+  from: number,
+): Promise<Array<{ id: string; doc: Doc }>> {
+  const { data, error } = await db
+    .from("revision")
+    .select("id, seq, doc")
+    .eq("project_id", planId)
+    .eq("kind", "plan")
+    .order("seq", { ascending: false })
+    .limit(VERSIONS_MAX);
+  if (error) throw unavailable();
+  return (data ?? []).flatMap((row) => {
+    if (row.seq < from) return [];
+    try {
+      return [{ id: row.id, doc: readDoc(row.doc) }];
+    } catch {
+      return [];
+    }
+  });
 }
 
 async function insertRevision(
@@ -176,8 +217,9 @@ async function insertRevision(
  * Cambia un plano. Los cambios van de a uno y nunca mientras la IA lee, así cada cual parte de lo que
  * dejó el anterior.
  */
-function changing<T>(
+export function changing<T>(
   db: Db,
+  member: Member,
   planId: string,
   change: (plan: PlanSnapshot) => Promise<T>,
 ): Promise<T> {
@@ -185,7 +227,7 @@ function changing<T>(
     if (isWorking(jobOf(planId))) {
       throw new PlanError(409, "BUSY", "Todavía estoy con lo anterior. Espere a que termine.");
     }
-    const plan = await loadPlan(db, planId);
+    const plan = await loadPlan(db, planId, member.orgId);
     if (!plan) throw new PlanError(404, "NOT_FOUND", "Ese plano no existe.");
     return change(plan);
   });
@@ -201,7 +243,7 @@ export function decide(
   decision: Decision,
   seen: string,
 ): Promise<void> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     if (!stillCurrent(seen, plan)) throw changedMeanwhile();
     if (decision === "aceptar") await acceptPending(db, member, plan);
     else await undo(db, member, plan);
@@ -218,14 +260,14 @@ export function versionToExport(
   planId: string,
   seen: string,
 ): Promise<string> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     if (!stillCurrent(seen, plan)) throw changedMeanwhile();
     return acceptPending(db, member, plan);
   });
 }
 
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
-async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
+export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
   const pending = pendingOf(plan);
   if (!pending || !plan.current) {
     if (!plan.current) throw new PlanError(409, "EMPTY", "Todavía no hay un plano.");
@@ -251,21 +293,42 @@ async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promis
   if (error || !updatedExactlyOne(data)) {
     console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: pending.id }));
   }
+  await learnAccepted(member.orgId, plan, pending, revisionId);
   return revisionId;
+}
+
+/**
+ * Versión a la que vuelve "Deshacer". La hoja en blanco con que parte todo plano no cuenta: con un
+ * toque de más se perdería de vista el plano entero. Desde el historial sí se puede volver a ella.
+ */
+async function previousDrawn(db: Db, revisions: readonly RevisionLink[]): Promise<string | null> {
+  const target = undoTarget(revisions);
+  if (target === null || !startsBlank(revisions, target)) return target;
+  const { data, error } = await db.from("revision").select("doc").eq("id", target).maybeSingle();
+  if (error || !data) throw unavailable();
+  return docsEqual(docOrEmpty(data.doc), emptyDoc()) ? null : target;
 }
 
 /** Deshace lo último: descarta la propuesta, o vuelve a la versión anterior creando otra. */
 async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
-  if (plan.pendingId !== null) return discard(db, member, plan.pendingId);
-  const target = undoTarget(plan.revisions);
+  if (plan.pendingId !== null) {
+    await discard(db, member, plan.pendingId);
+    return learnUndone(member.orgId, pendingOf(plan) ?? undefined);
+  }
+  const target = await previousDrawn(db, plan.revisions);
   if (target === null || !plan.current) {
     throw new PlanError(409, "NOTHING_TO_UNDO", "No hay nada más que deshacer.");
   }
   await copyVersion(db, member, plan, plan.current, target, "undo");
+  const undone = plan.current.id;
+  await learnUndone(
+    member.orgId,
+    plan.proposals.find((row) => row.resulting_revision_id === undone),
+  );
 }
 
 /** Descarta la propuesta pendiente. El plano guardado no cambia. */
-async function discard(db: Db, member: Member, proposalId: string): Promise<void> {
+export async function discard(db: Db, member: Member, proposalId: string): Promise<void> {
   const { data, error } = await db
     .from("proposal")
     .update({ status: "rejected", decided_by: member.userId })
@@ -307,7 +370,7 @@ export function restoreVersion(
   revisionId: string,
   seen: string,
 ): Promise<void> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     if (!stillCurrent(seen, plan)) throw changedMeanwhile();
     if (!plan.current || !plan.revisions.some((revision) => revision.id === revisionId)) {
       throw new PlanError(404, "NOT_FOUND", "Esa versión no existe.");
@@ -363,7 +426,7 @@ export function sendMessage(
   planId: string,
   message: NewMessage,
 ): Promise<void> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     const { seen, answers = null } = message;
     if (seen === null ? plan.messages.length > 0 : !stillCurrent(seen, plan)) {
       throw changedMeanwhile();
@@ -400,7 +463,7 @@ export function sendMessage(
 
 /** Vuelve a leer el último mensaje, si quedó sin respuesta. */
 export function retryLast(db: Db, member: Member, planId: string): Promise<void> {
-  return changing(db, planId, async (plan) => {
+  return changing(db, member, planId, async (plan) => {
     const last = plan.intents.at(-1);
     if (!last || !plan.current || plan.proposals.some((row) => row.intent_id === last.id)) {
       throw new PlanError(409, "NOTHING_TO_RETRY", "Ese mensaje ya tiene respuesta.");
@@ -426,7 +489,7 @@ export function retryLast(db: Db, member: Member, planId: string): Promise<void>
   });
 }
 
-const pendingOf = (plan: PlanSnapshot): ProposalRow | null =>
+export const pendingOf = (plan: PlanSnapshot): ProposalRow | null =>
   plan.proposals.find((row) => row.id === plan.pendingId) ?? null;
 
 async function savePhoto(
@@ -443,11 +506,11 @@ async function savePhoto(
   return path;
 }
 
-async function insertIntent(
+export async function insertIntent(
   db: Db,
   member: Member,
   planId: string,
-  row: { revisionId: string; said: string; photoPath: string | null },
+  row: { revisionId: string; said: string; photoPath: string | null; selected?: string[] },
 ): Promise<IntentRow> {
   const { data, error } = await db
     .from("intent")
@@ -458,6 +521,7 @@ async function insertIntent(
       surface: "plan",
       transcript: row.said,
       snapshot_path: row.photoPath,
+      ...(row.selected ? { selected_entity_ids: row.selected } : {}),
       created_by: member.userId,
     })
     .select(INTENT_COLUMNS)
@@ -528,7 +592,7 @@ function startReading(
               },
             }
           : {}),
-        lessons: await learnedNotes(db),
+        lessons: await learnedNotes(db, member.orgId),
         history,
       },
       { ai: config.ai, model: config.model, effort: config.effort, onStep },
@@ -562,7 +626,7 @@ function startReading(
 }
 
 /** Marca la propuesta que otra reemplazó. Si falla no importa: solo vale la última. */
-async function supersede(db: Db, member: Member, proposalId: string): Promise<void> {
+export async function supersede(db: Db, member: Member, proposalId: string): Promise<void> {
   const { data, error } = await db
     .from("proposal")
     .update({ status: "superseded", decided_by: member.userId })
@@ -605,14 +669,15 @@ export interface LearnedNote {
   text: string;
 }
 
-export async function learnedNotes(db: Db): Promise<string[]> {
-  return (await listLearned(db)).map((note) => note.text);
+export async function learnedNotes(db: Db, orgId: string): Promise<string[]> {
+  return (await listLearned(db, orgId)).map((note) => note.text);
 }
 
-export async function listLearned(db: Db): Promise<LearnedNote[]> {
+export async function listLearned(db: Db, orgId: string): Promise<LearnedNote[]> {
   const { data, error } = await db
     .from("learned_note")
     .select("id, text")
+    .eq("org_id", orgId)
     .order("created_at", { ascending: true });
   if (error) throw unavailable();
   return data ?? [];

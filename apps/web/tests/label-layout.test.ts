@@ -1,7 +1,12 @@
 import { type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
-import { labelBox, layoutLabels, type PlacedLabel } from "../components/plan/label-layout";
+import {
+  labelBox,
+  layoutLabels,
+  layoutTexts,
+  type PlacedLabel,
+} from "../components/plan/label-layout";
 
 type Box = ReturnType<typeof labelBox>;
 
@@ -108,5 +113,19 @@ describe("layoutLabels", () => {
     const box = labelBox(label);
     expect(box.x1 - box.x0).toBeCloseTo(115);
     expect(box.y1 - box.y0).toBeGreaterThan(450);
+  });
+});
+
+describe("los números de las cotas en la pantalla", () => {
+  it("quedan donde los puso el papel si ya se leen", () => {
+    const drawing = kitchen();
+    expect(layoutTexts(drawing, 0).dims).toEqual(drawing.dims.map((dim) => dim.text));
+  });
+
+  it("se agrandan cuando el plano se ve chico", () => {
+    const drawing = kitchen();
+    const sizes = layoutTexts(drawing, 320).dims.map((text) => text.size);
+    expect(sizes).toHaveLength(drawing.dims.length);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(320 * 0.92);
   });
 });

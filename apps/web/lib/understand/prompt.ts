@@ -1,12 +1,14 @@
 import type { Command, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 
 import { mentioned, nearestPoint, type Piece, piecesOf, screenSide } from "./pieces.ts";
-import { plain, type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
-import { currentSize } from "./check.ts";
+import { type LengthUnit, plain, type Quantity, readingsMm, tokenize, toMm } from "./quantities.ts";
+import { changeOf, currentSize, saidDimensions } from "./check.ts";
+import { type Range, typicalSize } from "./sizes.ts";
+import { taughtUnit } from "./taught.ts";
 import type { Selected } from "./types.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMMAND_PROMPT_VERSION = "orden-2";
+export const COMMAND_PROMPT_VERSION = "orden-3";
 
 /** Texto fijo: va siempre primero e igual, para que se pueda reutilizar de una llamada a otra. */
 export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chileno, que corrige un plano de cocina industrial, en una orden exacta. Otro programa calcula las coordenadas y mueve la pieza: tú solo eliges el verbo, la pieza y la referencia.
@@ -15,8 +17,8 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 - move_by: correr una distancia hacia un lado. direction es como se ve en la pantalla: left, right, up, down.
 - snap_to: dejar una pieza pegada o a cierta distancia (gap) de algo. target: wall, corner, piece, o here si dice "acá" o "aquí". corner sin muros ni where es la esquina más cercana; usa where solo si dice cuál (arriba a la derecha = top_right). angle solo si dijo un ángulo.
 - align: alinear una pieza con otra. axis center si dice "centrada con"; y si las deja en una misma línea horizontal; x si las deja en una misma línea vertical. Si no dice cómo, sin axis.
-- rotate: girar en su lugar. Positivo es a la derecha, como el reloj; a la izquierda es negativo. Media vuelta es 180.
-- resize: dejar una medida en un valor FINAL. width ancho, depth fondo, height alto, thickness espesor, length largo, sill antepecho, head altura del dintel, drop cuánto baja una cenefa. "20 más ancha": suma tú la medida actual más 200. keep es el lado que se queda quieto, solo si lo dice.
+- rotate: girar en su lugar. Positivo es a la derecha, como el reloj; a la izquierda es negativo. Media vuelta es 180. Si el ángulo no es 90 ni 180 y no dijo hacia qué lado, pregunta.
+- resize: dejar una medida en un valor FINAL. width ancho, depth fondo, height alto, thickness espesor, length largo, sill antepecho, head altura del dintel, drop cuánto baja una cenefa. "20 más ancha": suma tú la medida actual más 200; "20 menos": réstalos. "Que tenga 90" es 900, sin sumar. keep es el lado que se queda quieto, solo si lo dice; "más ancha hacia la derecha" es keep left.
 - set_edge: canto de una cenefa. chamfer es cortado a 45, round redondeado, square recto. mm solo si dijo cuánto.
 - distribute: repartir varias piezas a la misma distancia.
 - delete: borrar del plano. set_state: demolish si dice botar o demoler algo que ya está; new si es por construir; existing si ya está.
@@ -29,11 +31,15 @@ export const COMMAND_SYSTEM = `Conviertes una frase corta de un arquitecto chile
 - Las medidas ya vienen calculadas en "Medidas que dijo". Copia ese número en milímetros, no lo recalcules.
 - Si se corrige a sí mismo ("50, no, 60"), vale lo último. "60, no 50" es 60.
 - Si dice que NO haga algo, no lo hagas.
+- "La campana 50 a la derecha, la que está sobre el mesón": lo que va después de la coma solo dice cuál es; el lado es a la derecha.
+- "Hacia la izquierda" y "la puerta de la izquierda" son cosas distintas: lo segundo dice cuál puerta.
+- Lo que ya enseñó explica palabras. Nunca saques de ahí una medida, un ángulo o un lado que no dijo ahora.
 
 # Preguntar
 Responde con question, y commands vacío, cuando:
 - no dice cuánto ("un poco", "más allá") o no dice hacia qué lado;
-- no se sabe cuál pieza: dice "la puerta" y hay dos, o no hay ninguna seleccionada;
+- no se sabe cuál pieza: dice "la puerta" y hay dos sin seleccionar, o no hay ninguna seleccionada;
+- dice "al muro" sin decir cuál, o habla de un cielo sin decir de qué recinto;
 - la unidad del número no está clara;
 - hay dos formas razonables de entenderlo.
 text es una pregunta corta, de usted, sin id ni palabras técnicas. options: 2 a 4 respuestas cortas, cada una con su orden completa. Si no puedes armar opciones completas, deja options vacío.
@@ -101,9 +107,13 @@ export function buildCommandPrompt(input: CommandPromptInput): string {
   if (input.asked) parts.push(`Usted le había preguntado: ${quote(input.asked)}`);
   const quantities = tokenize(input.said).filter((token) => token.kind === "quantity");
   if (quantities.length > 0) {
-    const turns = MAY_BE_DEGREES.test(plain(input.said));
+    const context = {
+      mayBeDegrees: MAY_BE_DEGREES.test(plain(input.said)),
+      typical: typicalOf(input),
+      taught: taughtUnit(input.lessons),
+    };
     parts.push(
-      `Medidas que dijo, en orden: ${quantities.map((quantity) => reading(quantity, turns)).join("; ")}`,
+      `Medidas que dijo, en orden: ${quantities.map((quantity) => reading(quantity, context)).join("; ")}`,
     );
   }
   parts.push(`El arquitecto dice: ${quote(input.said)}`);
@@ -216,16 +226,32 @@ function facts(doc: PlanDoc, piece: Piece): Record<string, unknown> {
 /** Solo si habla de girar, de una esquina o de un canto: si no, ofrecer grados confunde a la IA. */
 const MAY_BE_DEGREES = /\bgir|\brot|vuelta|esquina|rincon|borde|canto|angulo|inclin/;
 
-function reading(quantity: Quantity, mayBeDegrees: boolean): string {
+/** Lo normal en la medida de la que habla. null: habla de una distancia, o de sumar o quitar. */
+function typicalOf({ said, selected, doc }: CommandPromptInput): Range | null {
+  const heard = tokenize(said)
+    .map((token) => (token.kind === "word" ? token.text : "#"))
+    .join(" ");
+  if (/\bcielos?\b/.test(heard)) return typicalSize("space", "height");
+  const [named] = mentioned(piecesOf(doc), said);
+  const type = named?.type ?? selected[0]?.type;
+  const [dimension] = saidDimensions(heard);
+  if (!dimension || changeOf(heard, dimension) !== "final") return null;
+  return typicalSize(type, dimension) ?? typicalSize(type, "drop");
+}
+
+function reading(
+  quantity: Quantity,
+  context: { mayBeDegrees: boolean; typical: Range | null; taught: LengthUnit | null },
+): string {
   if (quantity.unit === "deg") return `${quantity.value} grados`;
-  const mm = toMm(quantity);
-  if (mm !== null) {
-    return quantity.unit === null && mayBeDegrees
-      ? `${mm} mm (o ${quantity.value} grados, si habla de un ángulo o un giro)`
-      : `${mm} mm`;
-  }
-  const options = [...new Set(readingsMm(quantity))].join(" o ");
-  return `${quantity.value} con unidad dudosa (puede ser ${options} mm): pregunta la unidad`;
+  const degrees =
+    quantity.unit === null && context.mayBeDegrees
+      ? ` (o ${quantity.value} grados, si habla de un ángulo o un giro)`
+      : "";
+  const mm = toMm(quantity, context);
+  if (mm !== null) return `${mm} mm${degrees}`;
+  const options = readingsMm(quantity, context.typical).join(" o ");
+  return `${quantity.value} con unidad dudosa (puede ser ${options} mm): pregunta la unidad${degrees}`;
 }
 
 function exampleLine(example: Example): string {

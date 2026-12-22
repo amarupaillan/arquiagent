@@ -1,0 +1,397 @@
+import type { Direction } from "@arquiagent/plan-contract";
+
+import { nameTokens, type Piece } from "./pieces.ts";
+import { type Quantity, tokenize } from "./quantities.ts";
+
+/**
+ * Lo que una frase dice de verdad, sin IA: qué piezas nombra y con qué papel, hacia qué lado, qué
+ * medidas y qué cosas pidió NO hacer. `check.ts` lo compara con lo que respondió el modelo. Ante la
+ * duda, algo no cuenta como dicho: así se pregunta en vez de mover mal.
+ */
+export interface Mention {
+  /** Piezas a las que puede referirse por el nombre. Vacío: habla de algo que no está en el plano. */
+  candidates: Piece[];
+  /** `object`: sobre lo que se actúa ("corre la campana"). `reference`: "hacia la campana". */
+  role: "object" | "reference";
+  /** "las puertas": se refiere a todas. */
+  plural: boolean;
+  /** "la otra puerta". */
+  other: boolean;
+  side: Direction | null;
+  state: "new" | "existing" | "demolish" | null;
+}
+
+export interface Clause {
+  /** Palabras sin tildes; cada medida queda como `#`. */
+  words: string[];
+  text: string;
+  quantities: Quantity[];
+  /** Lados hacia donde hay que mover o girar. No cuenta "la puerta de la derecha". */
+  sides: Set<Direction>;
+  mentions: Mention[];
+  /** "Borra la silla", y en el plano no hay ninguna silla. */
+  unknownObject: boolean;
+}
+
+export interface Phrase {
+  /** Lo que sí pidió, una parte por cada orden. */
+  clauses: Clause[];
+  /** Pidió no hacer algo ("no borres la campana"). */
+  refused: boolean;
+}
+
+export function readPhrase(said: string, pieces: readonly Piece[]): Phrase {
+  const { words, quantities } = wordsOf(said, pieces);
+  const phrase: Phrase = { clauses: [], refused: false };
+  let before: Mention[] = [];
+  for (const [from, to] of split(words)) {
+    const part = words.slice(from, to);
+    const clause = readClause(part, quantities.slice(from, to), pieces);
+    const objects = clause.mentions.filter((item) => item.role === "object");
+    // "Corre la campana 50 y gírala": la segunda parte sigue hablando de la campana.
+    if (objects.length === 0 && part.some(hasClitic)) clause.mentions.push(...before);
+    else before = objects;
+    if (isRefused(part)) phrase.refused = true;
+    else if (part.length > 0) phrase.clauses.push(clause);
+  }
+  return phrase;
+}
+
+/** Todas las partes como si fueran una sola. */
+export function joined(clauses: readonly Clause[]): Clause {
+  return {
+    words: clauses.flatMap((clause) => [...clause.words, ","]),
+    text: clauses.map((clause) => clause.text).join(" , "),
+    quantities: clauses.flatMap((clause) => clause.quantities),
+    sides: new Set(clauses.flatMap((clause) => [...clause.sides])),
+    mentions: clauses.flatMap((clause) => clause.mentions),
+    unknownObject: clauses.some((clause) => clause.unknownObject),
+  };
+}
+
+// ---------- Palabras ----------
+
+type Slot = Quantity | null;
+
+/** "La cocina de 6 quemadores": ese 6 es parte de un nombre, no una medida. */
+function wordsOf(said: string, pieces: readonly Piece[]): { words: string[]; quantities: Slot[] } {
+  const inNames = new Set(
+    pieces.flatMap((piece) =>
+      tokenize(piece.name).flatMap((token, index, all) => {
+        const next = all[index + 1];
+        return token.kind === "quantity" && next?.kind === "word"
+          ? [`${token.value} ${stem(next.text)}`]
+          : [];
+      }),
+    ),
+  );
+  const tokens = tokenize(said);
+  const words: string[] = [];
+  const quantities: Slot[] = [];
+  for (let at = 0; at < tokens.length; at += 1) {
+    const token = tokens[at];
+    const next = tokens[at + 1];
+    if (!token) continue;
+    if (token.kind === "word") {
+      words.push(token.text);
+      quantities.push(null);
+    } else if (next?.kind === "word" && inNames.has(`${token.value} ${stem(next.text)}`)) {
+      if (words.at(-1) === "de") {
+        words.pop();
+        quantities.pop();
+      }
+      at += 1;
+    } else {
+      words.push("#");
+      quantities.push(token);
+    }
+  }
+  return { words, quantities };
+}
+
+const stem = (word: string): string => nameTokens(word)[0] ?? word;
+
+// ---------- Verbos ----------
+
+const STEMS =
+  "corr|muev|mov|desplaz|desplac|tir|empuj|arrim|acerc|acerqu|alej|separ|despeg|despegu|peg|pegu|" +
+  "junt|met|coloc|coloqu|dej|llev|sub|baj|gir|rot|volte|borr|elimin|quit|sac|saqu|suprim|bot|demol|" +
+  "demuel|derrib|tumb|cambi|reemplaz|reemplac|sustitu|agrand|achic|achiqu|ensanch|angost|alarg|" +
+  "alargu|acort|aument|reduc|reduzc|estir|encog|encoj|cort|redond|redonde|repart|distribu|aline|" +
+  "centr|marc|marqu";
+const VERB = new RegExp(
+  `^(?:(?:${STEMS})(?:a|e|as|es|an|en|ar|er|ir)|pon|pong(?:a|as|an)|poner|haz|hag(?:a|as|an)|hacer|` +
+    "dar?|trae|traig(?:a|as|an)|traer)((?:me|te|se|nos)?(?:l[aeo]s?)?)$",
+);
+const INFINITIVE = /[aei]r(?:me|te|se|nos)?(?:l[aeo]s?)?$/;
+
+const isVerb = (word: string): boolean => VERB.test(word);
+const hasClitic = (word: string): boolean => /l[ao]s?$/.test(VERB.exec(word)?.[1] ?? "");
+/** "Súbele 10 a la campana". */
+const hasIndirect = (word: string): boolean => /les?$/.test(VERB.exec(word)?.[1] ?? "");
+
+const NOT = new Set(["no", "sin", "ni", "tampoco", "nunca", "jamas"]);
+/** Lo que puede ir entre el "no" y el verbo: "no me la vaya a borrar". */
+const BETWEEN = new Set(
+  (
+    "me te se nos la lo las los le les quiero quise hay que vaya vayas a tiene tienes tienen debe " +
+    "debes hace falta necesito deje dejes puede puedes quisiera ir"
+  ).split(" "),
+);
+const STAYS = /\bdej[ae][a-z]* (?:.* )?(?:igual|quiet[ao]|tranquil[ao]|como esta|donde esta|asi)\b/;
+
+/** ¿Pide no hacer lo que nombra? "No, córrela" no: ahí el "no" contesta otra cosa. */
+function isRefused(words: readonly string[]): boolean {
+  if (STAYS.test(words.join(" "))) return true;
+  const at = words.findIndex(isVerb);
+  if (at < 0) return false;
+  const verb = words[at] as string;
+  let back = at - 1;
+  while (back >= 0 && BETWEEN.has(words[back] as string)) back -= 1;
+  const found = words[back];
+  // "Córrela" con el pronombre al final solo se usa para pedir, nunca para prohibir.
+  const orders = VERB.exec(verb)?.[1] !== "" && !INFINITIVE.test(verb);
+  if (found !== undefined && NOT.has(found)) return !orders;
+  return words[back] === "de" && /^(?:vez|lugar)$/.test(words[back - 1] ?? "");
+}
+
+// ---------- Partes ----------
+
+const JOINTS = new Set([",", ";", ".", "y", "e", "pero", "despues", "luego", "ademas", "sino"]);
+const SIDE_OR_SIZE =
+  /\b(?:derech[ao]|izquierd[ao]|arriba|abajo|anch[oa]|fondo|alt[oa]|largo|espesor|antepecho)\b/;
+
+/** Dónde empieza y termina cada orden de la frase. */
+function split(words: readonly string[]): Array<[number, number]> {
+  const cuts = [0];
+  const last = (): number => cuts.at(-1) as number;
+  const jointBefore = (at: number, from: number): number => {
+    let joint = at - 1;
+    while (joint > from && !JOINTS.has(words[joint] as string)) joint -= 1;
+    return joint > from ? joint : -1;
+  };
+  let verb = -1;
+  for (let at = 0; at < words.length; at += 1) {
+    if (isVerb(words[at] as string)) {
+      if (verb >= last()) {
+        let start = jointBefore(at, verb);
+        if (start < 0) {
+          start = at;
+          while (start - 1 > verb && startsVerb(words[start - 1] as string)) start -= 1;
+        }
+        cuts.push(start);
+      }
+      verb = at;
+    } else if (JOINTS.has(words[at] as string)) {
+      // "50 a la derecha y 30 hacia arriba": dos medidas completas, dos órdenes.
+      const [left, right] = [words.slice(last(), at), wordsUntilJoint(words, at + 1)];
+      if ([left, right].every((side) => side.includes("#") && SIDE_OR_SIZE.test(side.join(" ")))) {
+        cuts.push(at);
+        verb = -1;
+      }
+    }
+  }
+  return cuts.map((from, index) => [from, cuts[index + 1] ?? words.length]);
+}
+const startsVerb = (word: string): boolean => NOT.has(word) || BETWEEN.has(word);
+function wordsUntilJoint(words: readonly string[], from: number): string[] {
+  const end = words.findIndex((word, index) => index >= from && JOINTS.has(word));
+  return words.slice(from, end < 0 ? undefined : end);
+}
+
+function readClause(
+  words: readonly string[],
+  slots: readonly Slot[],
+  pieces: readonly Piece[],
+): Clause {
+  const { mentions, unknownObject, nouns } = readMentions(words, pieces);
+  const sides = readSides(words, nouns);
+  const measures = slots.flatMap((quantity, at) => (quantity ? [{ at, value: quantity }] : []));
+  return {
+    words: [...words],
+    text: words.join(" "),
+    quantities: corrected(measures, words),
+    sides: new Set(corrected(sides, words)),
+    mentions,
+    unknownObject,
+  };
+}
+
+/** "50, no, 60" y "a la izquierda, perdón, a la derecha": vale lo que dijo al final. */
+function corrected<T>(
+  found: ReadonlyArray<{ at: number; value: T }>,
+  words: readonly string[],
+): T[] {
+  let kept = [...found];
+  words.forEach((word, at) => {
+    const [before, after] = [words[at - 1], words[at + 1]];
+    if (word === "no" && before === "," && after === "#") {
+      // "60, no 50": lo negado es lo que sigue.
+      kept = kept.filter((item) => item.at !== at + 1);
+      return;
+    }
+    const marks =
+      /^(?:perdon|digo|corrijo|mejor)$/.test(word) ||
+      (word === "no" && (before === "," || after === ","));
+    if (marks && kept.some((item) => item.at > at)) kept = kept.filter((item) => item.at > at);
+  });
+  return kept.map((item) => item.value);
+}
+
+// ---------- Lados ----------
+
+const SIDE: Readonly<Record<string, Direction>> = {
+  derecha: "right",
+  derecho: "right",
+  izquierda: "left",
+  izquierdo: "left",
+  arriba: "up",
+  abajo: "down",
+};
+export const sideOf = (word: string | undefined): Direction | null =>
+  word !== undefined && Object.hasOwn(SIDE, word) ? (SIDE[word] as Direction) : null;
+
+function readSides(
+  words: readonly string[],
+  nouns: ReadonlySet<number>,
+): Array<{ at: number; value: Direction }> {
+  const found: Array<{ at: number; value: Direction }> = [];
+  words.forEach((word, at) => {
+    const verb = /^(sub|baj)[ae]/.exec(word);
+    if (verb && isVerb(word)) found.push({ at, value: verb[1] === "sub" ? "up" : "down" });
+    const side = sideOf(word);
+    if (!side) return;
+    const [before, second] = [words[at - 1], words[at - 2]];
+    // "La puerta de la derecha", "la puerta derecha", "la de arriba": dice cuál, no hacia dónde.
+    if (before === "de" || nouns.has(at - 1)) return;
+    if (before === "la" && !/^(?:a|hacia|para|pa|mas|por)$/.test(second ?? "")) return;
+    if (before === "lado" && second !== "al" && second !== "el") return;
+    // "A la derecha del muro" es un lugar.
+    const after = words[at + 1];
+    if (
+      (after === "de" || after === "del") &&
+      !/^(?:la|todo|plano|pantalla)$/.test(words[at + 2] ?? "")
+    ) {
+      return;
+    }
+    if (after === "de" && words[at + 2] === "la" && words[at + 3] !== "pantalla") return;
+    found.push({ at, value: side });
+  });
+  return found;
+}
+
+// ---------- Piezas ----------
+
+const ARTICLES = new Set(
+  (
+    "la el las los un una unos unas ese esa esos esas este esta estos estas mi mis otra otro otras " +
+    "otros todas todos ambas ambos misma mismo nueva nuevo dos tres"
+  ).split(" "),
+);
+const PLURAL = new Set(
+  "las los esas esos estas estos todas todos ambas ambos otras otros dos".split(" "),
+);
+const LINKS = new Set(
+  "a al con contra de del hasta hacia sobre bajo entre desde en para pa por donde junto".split(" "),
+);
+/** "El ancho DE la puerta": se actúa sobre la puerta. */
+const PARTS = new Set(
+  (
+    "ancho fondo alto altura largo espesor grosor profundidad antepecho dintel borde canto cielo " +
+    "tamano medida mitad doble"
+  ).split(" "),
+);
+const FILLERS = new Set("y ya ahora oye bueno despues luego tambien , .".split(" "));
+/** Nombres de tipo: si no hay ninguna, no se busca la palabra dentro de otro nombre. */
+const KINDS = new Set(
+  ["puerta", "ventana", "paso", "muro", "cenefa", "pilar", "viga", "ducto", "zocalo", "nota"].map(
+    stem,
+  ),
+);
+const VAGUE = new Set(
+  "cosa pieza equipo mueble artefacto dibujo elemento objeto recinto".split(" ").map(stem),
+);
+
+function readMentions(
+  words: readonly string[],
+  pieces: readonly Piece[],
+): { mentions: Mention[]; unknownObject: boolean; nouns: Set<number> } {
+  const mentions: Mention[] = [];
+  const nouns = new Set<number>();
+  const indirect = words.some(hasIndirect);
+  let unknownObject = false;
+  for (let at = 0; at < words.length; at += 1) {
+    const word = words[at] as string;
+    if (word === "#" || sideOf(word) || isVerb(word) || PARTS.has(word) || ARTICLES.has(word))
+      continue;
+    const token = nameTokens(word)[0];
+    if (token === undefined) continue;
+    let candidates = namedBy(token, pieces);
+    let from = at - 1;
+    while (from >= 0 && ARTICLES.has(words[from] as string)) from -= 1;
+    if (candidates.length === 0 && !KINDS.has(token)) {
+      const bare = isVerb(words[from] ?? "") && !hasClitic(words[from] as string);
+      if (bare && from < at - 1 && !VAGUE.has(token)) unknownObject = true;
+      continue;
+    }
+    nouns.add(at);
+    // El resto del nombre ("horno convector", "mesón de obra") deja solo a las que lo llevan.
+    let end = at;
+    for (;;) {
+      let next = end + 1;
+      while (/^(?:de|del|la|el|con)$/.test(words[next] ?? "")) next += 1;
+      const more =
+        words[next] && !sideOf(words[next]) ? nameTokens(words[next] as string)[0] : undefined;
+      const narrowed = candidates.filter(
+        (piece) => more && nameTokens(piece.name).slice(1).includes(more),
+      );
+      if (narrowed.length === 0) break;
+      candidates = narrowed;
+      end = next;
+      nouns.add(end);
+    }
+    const articles = words.slice(from + 1, at);
+    mentions.push({
+      candidates,
+      role: roleOf(words, from, indirect),
+      plural: articles.some((article) => PLURAL.has(article)),
+      other: articles.some((article) => /^otr/.test(article)),
+      side: sideAfter(words, end),
+      state: stateAround(articles, words[end + 1]),
+    });
+    at = end;
+  }
+  return { mentions, unknownObject, nouns };
+}
+
+function namedBy(token: string, pieces: readonly Piece[]): Piece[] {
+  const heads = pieces.filter((piece) => nameTokens(piece.name)[0] === token);
+  return heads.length > 0 || KINDS.has(token)
+    ? heads
+    : pieces.filter((piece) => nameTokens(piece.name).includes(token));
+}
+
+function roleOf(words: readonly string[], link: number, indirect: boolean): Mention["role"] {
+  const word = words[link];
+  if (word === undefined || !LINKS.has(word)) return "object";
+  if (word === "de" || word === "del")
+    return PARTS.has(words[link - 1] ?? "") ? "object" : "reference";
+  if (word !== "a" && word !== "al") return "reference";
+  // "Súbele 10 a la campana" y "a la campana súbela": es sobre la campana.
+  if (indirect) return "object";
+  const first = words.slice(0, link).every((item) => FILLERS.has(item));
+  return first && words.slice(link).some(hasClitic) ? "object" : "reference";
+}
+
+function sideAfter(words: readonly string[], end: number): Direction | null {
+  const [one, two, three] = [words[end + 1], words[end + 2], words[end + 3]];
+  if (one === "de" && two === "la") return sideOf(three);
+  if (one === "de") return sideOf(two);
+  if (one === "del") return two === "fondo" ? "up" : two === "lado" ? sideOf(three) : null;
+  return sideOf(one);
+}
+
+function stateAround(articles: readonly string[], after: string | undefined): Mention["state"] {
+  if ([...articles, after].some((word) => /^nuev[ao]s?$/.test(word ?? ""))) return "new";
+  return /^existentes?$/.test(after ?? "") ? "existing" : null;
+}

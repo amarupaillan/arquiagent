@@ -9,11 +9,13 @@ import { usePhoto } from "./use-photo";
 
 interface ComposerProps {
   disabled: boolean;
+  /** Cada vez que sube, el cursor va a la caja: alguien tocó "Escribir". */
+  focus?: number;
   /** Devuelve true si se envió: recién ahí se limpia lo escrito. */
   onSend: (said: string, photo: PreparedPhoto | null) => Promise<boolean>;
 }
 
-export function Composer({ disabled, onSend }: ComposerProps) {
+export function Composer({ disabled, focus = 0, onSend }: ComposerProps) {
   const [text, setText] = useState("");
   const { photo, preparing, problem, choose, clear } = usePhoto();
   const [sending, setSending] = useState(false);
@@ -27,6 +29,10 @@ export function Composer({ disabled, onSend }: ComposerProps) {
     box.style.height = "auto";
     box.style.height = `${Math.min(box.scrollHeight, 168)}px`;
   }, [text]);
+
+  useEffect(() => {
+    if (focus > 0) area.current?.focus();
+  }, [focus]);
 
   const submit = async (): Promise<void> => {
     if (!ready) return;

@@ -5,28 +5,33 @@ App Next.js (TypeScript, App Router). Interfaz en español (Chile), componentes 
 
 ## La app simple (D50, D51)
 
-| Ruta | Quién | Qué hace |
-|---|---|---|
-| `/planos` | Miembros | Mis planos. Es la primera pantalla |
-| `/planos/nuevo` | Arquitecto, admin | Foto del croquis y explicación |
-| `/planos/[id]` | Miembros | El plano, la foto y la conversación. Corregir, aceptar, deshacer y exportar: arquitecto y admin |
-| `/aprendido` | Miembros | Lo que el arquitecto le enseñó a la IA |
-| `/api/planos/**` | Arquitecto, admin | Mensajes, decisión, estado, foto y archivos |
+| Ruta             | Quién             | Qué hace                                                                                        |
+| ---------------- | ----------------- | ----------------------------------------------------------------------------------------------- |
+| `/planos`        | Miembros          | Mis planos. Es la primera pantalla                                                              |
+| `/planos/nuevo`  | Arquitecto, admin | Foto del croquis y explicación                                                                  |
+| `/planos/[id]`   | Miembros          | El plano, la foto y la conversación. Corregir, aceptar, deshacer y exportar: arquitecto y admin |
+| `/aprendido`     | Miembros          | Lo que el arquitecto le enseñó a la IA                                                          |
+| `/api/planos/**` | Arquitecto, admin | Mensajes, decisión, estado, foto y archivos                                                     |
 
 - `lib/sketch/`: instrucciones de la IA (`prompt.ts`), forma de su respuesta (`reply.ts`) y lectura con comprobación de medidas y una vuelta de corrección (`read.ts`).
 - `lib/plans/`: `state.ts` deduce de las filas qué versión vale, qué está pendiente y qué se deshizo; `store.ts` lee y guarda con la sesión de la persona (sin `service_role`); `jobs.ts` guarda en memoria las lecturas en curso (un solo proceso); `sheet-file.ts` llama al exportador de Python.
+- `lib/understand/`: órdenes cortas (`POST /api/planos/[id]/orden`): reglas sin IA (`quick.ts`), modelo chico (`interpret.ts`) y comprobación de lo que respondió contra lo que se dijo (`check.ts`). Una a la vez por plano.
+- `lib/corrections/`: qué se pidió, qué se entendió y cómo terminó. `lib/costs/shared.ts`: registro de costos del proceso y tope diario.
 - `components/plan/`: la pantalla.
 - Probar la lectura con una foto y la IA de verdad: `evals/sketch/run.ts`.
 
 Variables de entorno, además de las de Supabase:
 
-| Variable | Por defecto | Para qué |
-|---|---|---|
-| `AI_PROVIDER` | ninguno | `claude-cli` usa la suscripción de este computador (D44) |
-| `AI_MODEL_SKETCH` | `claude-opus-5-5` | modelo que lee los croquis |
-| `AI_MODEL_SKETCH_FALLBACK` | `claude-sonnet-5-5` | el que entra si el primero llega a su límite de uso |
-| `AI_SKETCH_EFFORT` | `low` | `low`, `medium` o `high` |
-| `CAD_PYTHON` | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF |
+| Variable                   | Por defecto                   | Para qué                                                                                                                                                                                                                        |
+| -------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_PROVIDER`              | ninguno                       | `claude-cli` usa la suscripción de este computador (D44)                                                                                                                                                                        |
+| `AI_MODEL_SKETCH`          | `claude-opus-5-5`             | modelo que lee los croquis                                                                                                                                                                                                      |
+| `AI_MODEL_SKETCH_FALLBACK` | `claude-sonnet-5-5`           | el que entra si el primero llega a su límite de uso                                                                                                                                                                             |
+| `AI_SKETCH_EFFORT`         | `low`                         | `low`, `medium` o `high`                                                                                                                                                                                                        |
+| `AI_MODEL_COMMAND`         | `claude-haiku-5-5`            | modelo chico que entiende las órdenes cortas ("córrela 50 a la derecha")                                                                                                                                                        |
+| `AI_DAILY_LIMIT_USD`       | `5`                           | tope de gasto en IA por organización y por día (hora de Chile). Se revisa antes de cada llamada, a precio de API aunque se use la suscripción. `0` apaga la IA; un valor que no se entiende vale 5                              |
+| `ARQUIAGENT_DATA_DIR`      | ninguna                       | carpeta, fuera del repo, con el registro de costos (`costs/`) y el de correcciones (`corrections/`), un archivo por organización. Sin ella los dos viven en memoria y **se pierden al reiniciar**, también lo gastado en el día |
+| `CAD_PYTHON`               | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF                                                                                                                                                                                              |
 
 ### Qué guarda cada mensaje
 
@@ -35,40 +40,55 @@ Variables de entorno, además de las de Supabase:
 - **Volver a una versión** (`POST /api/planos/[id]/restaurar`, `{ version, seen }`): guarda una versión nueva igual a esa; ninguna se edita ni se borra.
 - **Plano que la app no entiende** (más nuevo o dañado): `readDoc` lanza `PLAN_NEWER` o `PLAN_UNREADABLE`. La página lo avisa y no deja cambiar ni exportar; nunca se muestra en blanco.
 
+### La mesa: corregir tocando, hablando o con el lápiz
+
+| Ruta (`/api/planos/[id]/…`) | Qué hace                                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cambio`                    | Una orden exacta (botones, teclado, lápiz). El servidor la calcula de nuevo con `resolveCommand` y la deja como propuesta. De la pantalla nunca llegan operaciones              |
+| `orden`                     | Una frase corta, escrita o hablada. Si queda clara, la deja propuesta en la misma petición; si no, pregunta. `ORDERS_NOT_READY` o `escalate`: la pantalla la manda a `mensajes` |
+| `aprender`                  | Después de "No era eso", qué estaba mal. Cierra la anotación de la frase (`lib/plans/learning.ts`)                                                                              |
+
+`/planos/[id]/versiones` entrega los dibujos del historial.
+
+- Lo azul se calcula primero en la pantalla (`components/plan/use-commands.ts`) con el mismo código del servidor (`lib/plans/run-command.ts`). Toques seguidos sobre la misma pieza se juntan en un solo cambio.
+- `components/plan/workspace.tsx` arma la mesa. Debajo del plano hay siempre una sola franja: el aviso, la pregunta o la propuesta del momento.
+- La maqueta entra por `scene` en `Workspace`; sin ella, su botón queda apagado.
+- "No" a "¿Lo recuerdo para la próxima?" se guarda en ese equipo, no en la cuenta.
+
 ### Demostración local
 
 ```sh
 pnpm --filter @arquiagent/web demo:seed                      # planos de ejemplo
-ARQUIAGENT_DEMO_AI=fake pnpm --filter @arquiagent/web demo   # http://localhost:3461/planos
+pnpm --filter @arquiagent/web demo   # http://localhost:3461/planos
 ```
 
 Corre sin base alojada y con una persona de prueba que ya entró. Solo escucha en este computador y se niega a correr en producción (`next build` y `next start` fallan con la marca puesta). Los datos quedan en `.demo/`, fuera de git. `demo:seed` deja como nuevos sus tres planos y no toca los demás. Código en `lib/demo/`: solo `flag.ts` se importa de forma directa.
 
-| Variable | Por defecto | Para qué |
-|---|---|---|
-| `ARQUIAGENT_DEMO` | apagada | `1` la enciende (la ponen los dos comandos) |
-| `ARQUIAGENT_DEMO_DIR` | `apps/web/.demo` | carpeta con los datos |
-| `ARQUIAGENT_DEMO_AI` | ninguno | `fake`: lector de mentira, sin red ni costo. Sin ella se usa la IA de `AI_PROVIDER` |
-| `ARQUIAGENT_DEMO_DELAY_MS` | `1200` | cuánto demora el lector de mentira |
+| Variable                   | Por defecto      | Para qué                                                                                                  |
+| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `ARQUIAGENT_DEMO`          | apagada          | `1` la enciende (la ponen los dos comandos)                                                               |
+| `ARQUIAGENT_DEMO_DIR`      | `apps/web/.demo` | carpeta con los datos                                                                                     |
+| `ARQUIAGENT_DEMO_AI`       | ninguno          | la demostración usa un lector de mentira, sin red ni costo. Con `real` usa la IA de `AI_PROVIDER` y gasta |
+| `ARQUIAGENT_DEMO_DELAY_MS` | `1200`           | cuánto demora el lector de mentira                                                                        |
 
 Lo que sigue describe las pantallas de W11 y W15, en pausa pero accesibles por dirección.
 
 ## Rutas (W11)
 
-| Ruta | Quién | Qué hace |
-|---|---|---|
-| `/ingresar` | Público | Correo y contraseña |
-| `/recuperar` | Público | Envía el enlace de recuperación (misma respuesta exista o no la cuenta) |
-| `/restablecer` | Con enlace | Nueva contraseña (mínimo 12) |
-| `/auth/callback` | Enlaces de correo | Abre la sesión (PKCE o `token_hash`); si el enlace no sirve, vuelve a `/ingresar?error=enlace` con un aviso |
-| `/sin-acceso` | Con sesión, sin organización | Avisa que la cuenta no tiene organización y permite cerrar sesión |
-| `/proyectos` | Miembros | Lista de proyectos |
-| `/proyectos/nuevo` | Operador, admin | Crea proyecto en blanco, con imagen o con PDF de fondo |
-| `/proyectos/[id]/fondo` | Arquitecto, operador, admin | Sube el fondo a Storage (`sources`), tras autorizar en servidor |
-| `/proyectos/[id]/calibrar` | Arquitecto, operador, admin | Calibra la escala con dos puntos y la distancia real en mm (el servidor recalcula) |
-| `/proyectos/[id]/revisiones/[revisionId]` | Miembros | Revisión del plano con el botón Exportar (W15; la cola de trabajos aplica RLS) |
-| `/admin/proyectos` | Admin | Todos los proyectos de la organización |
-| `/admin/usuarios` | Admin | Invita usuarios (correo) y cambia roles |
+| Ruta                                      | Quién                        | Qué hace                                                                                                    |
+| ----------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `/ingresar`                               | Público                      | Correo y contraseña                                                                                         |
+| `/recuperar`                              | Público                      | Envía el enlace de recuperación (misma respuesta exista o no la cuenta)                                     |
+| `/restablecer`                            | Con enlace                   | Nueva contraseña (mínimo 12)                                                                                |
+| `/auth/callback`                          | Enlaces de correo            | Abre la sesión (PKCE o `token_hash`); si el enlace no sirve, vuelve a `/ingresar?error=enlace` con un aviso |
+| `/sin-acceso`                             | Con sesión, sin organización | Avisa que la cuenta no tiene organización y permite cerrar sesión                                           |
+| `/proyectos`                              | Miembros                     | Lista de proyectos                                                                                          |
+| `/proyectos/nuevo`                        | Operador, admin              | Crea proyecto en blanco, con imagen o con PDF de fondo                                                      |
+| `/proyectos/[id]/fondo`                   | Arquitecto, operador, admin  | Sube el fondo a Storage (`sources`), tras autorizar en servidor                                             |
+| `/proyectos/[id]/calibrar`                | Arquitecto, operador, admin  | Calibra la escala con dos puntos y la distancia real en mm (el servidor recalcula)                          |
+| `/proyectos/[id]/revisiones/[revisionId]` | Miembros                     | Revisión del plano con el botón Exportar (W15; la cola de trabajos aplica RLS)                              |
+| `/admin/proyectos`                        | Admin                        | Todos los proyectos de la organización                                                                      |
+| `/admin/usuarios`                         | Admin                        | Invita usuarios (correo) y cambia roles                                                                     |
 
 Fondo y escala (D34): el arquitecto sube el fondo y calibra la escala en los proyectos de su organización. La base solo le deja cambiar `project.settings` (RLS `project_update_architect` y el disparador `project_guard_architect_update`). Crear proyectos sigue siendo de operador y admin.
 

@@ -53,7 +53,7 @@ describe("lo que se entiende sin IA", () => {
     ["0,5 a la derecha", move("right", 500)],
     ["1.200 a la derecha", move("right", 1200)],
     ["1.200 m a la derecha", move("right", 1200)],
-    ["350 a la derecha", move("right", 350)],
+    ["450 a la derecha", move("right", 450)],
     ["350 mm a la derecha", move("right", 350)],
     ["5 mm a la derecha", move("right", 5)],
     ["cinco centímetros a la derecha", move("right", 50)],
@@ -109,6 +109,71 @@ describe("lo que se entiende sin IA", () => {
   });
 });
 
+describe("una pieza nombrada", () => {
+  it.each<[string, Quick]>([
+    ["corre la puerta 50 a la derecha", move("right", 500, "p1")],
+    ["corre 50 a la derecha la puerta", move("right", 500, "p1")],
+    ["mueve la campana 20 a la izquierda", move("left", 200, "e3")],
+    ["deja la puerta de 90 de ancho", size("width", 900, "p1")],
+    ["gira el mesón 90", turn(90)],
+    ["borra la campana", { kind: "command", command: { verb: "delete", id: "e3" } }],
+  ])("«%s» no necesita que la haya tocado", (said, expected) => {
+    expect(ask(said, [])).toEqual(expected);
+    // Lo que nombra manda sobre lo que tenga elegido.
+    expect(ask(said, [WALL])).toEqual(expected);
+  });
+
+  it.each([
+    "corre el muro 50 a la derecha", // hay varios
+    "corre la puerta de la derecha 50 a la izquierda",
+    "corre el mesón chico 50 a la derecha",
+    "corre otra puerta 50 a la derecha",
+    "corre el mesón y la campana 50 a la derecha",
+    "corre el mesón 50 hacia la campana",
+    "corre 50 a la derecha de la campana",
+    "no corras la campana 50 a la derecha",
+    "pon el mesón de 90 de ancho", // puede ser uno nuevo
+    "sube la campana 10",
+    "corre la cocina 50 a la derecha", // es un recinto
+    "bota el mesón",
+  ])("«%s» queda para la IA, aunque haya algo elegido", (said) => {
+    expect(ask(said, [])).toEqual(UNSURE);
+    expect(ask(said, [HOOD])).toEqual(UNSURE);
+  });
+
+  it("«la puerta derecha» es cuál puerta, no hacia dónde", () => {
+    for (const said of ["corre la puerta derecha 50", "mueve la ventana izquierda 20 cm"]) {
+      expect(ask(said, [])).toEqual(UNSURE);
+      expect(ask(said, [DOOR])).toEqual(UNSURE);
+    }
+    expect(ask("corre la puerta a la derecha 50", [])).toEqual(move("right", 500, "p1"));
+  });
+
+  it("un número que es parte del nombre no es la medida", () => {
+    const numbered = kitchen();
+    const table = numbered.equipment.e2;
+    if (!table) throw new Error("falta el mesón");
+    numbered.equipment.e2 = { ...table, label: "Mesón 700" };
+    const said = "corre el mesón 700 a la derecha";
+    expect(ask(said, [], { doc: numbered })).toEqual(UNSURE);
+    expect(ask(said, [TABLE], { doc: numbered })).toEqual(UNSURE);
+    expect(ask("corre el mesón 50 a la derecha", [], { doc: numbered })).toEqual(
+      move("right", 500),
+    );
+  });
+
+  it("subir o bajar una pieza por su nombre puede ser su altura", () => {
+    for (const said of ["baja el mesón 10 cm", "sube el mesón 10", "súbele el mesón 10"]) {
+      expect(ask(said, [])).toEqual(UNSURE);
+    }
+    expect(ask("corre el mesón 10 hacia abajo", [])).toEqual(move("down", 100));
+  });
+
+  it("con varias iguales vale la elegida", () => {
+    expect(ask("corre el muro 50 a la derecha", [WALL])).toEqual(move("right", 500, "w1"));
+  });
+});
+
 describe("lo que no es seguro no se adivina", () => {
   it.each([
     "",
@@ -130,10 +195,6 @@ describe("lo que no es seguro no se adivina", () => {
     "córrela 50",
     "córrela a la derecha",
     "córrela un poco a la derecha",
-    "5 a la derecha",
-    "cinco a la derecha",
-    "dos y medio a la derecha",
-    "un metro cinco a la derecha",
     "0 a la derecha",
     "-50 a la derecha",
     "50-60 a la derecha",
@@ -143,14 +204,12 @@ describe("lo que no es seguro no se adivina", () => {
     "50 a la derecha del muro",
     "córrela a 50 de la derecha",
     "ponla a 50 a la derecha",
-    "corre la puerta 50 a la derecha",
     "córrela 50 a la derecha hasta el muro",
     "córrelas 50 a la derecha",
     "50 más ancha",
     "50 más de ancho",
     "agrándala 20 de ancho",
     "150 de fondo y 90 de ancho",
-    "250 de fondo",
     "20 de ancho a la derecha",
     "gírala",
     "gírala 45",
@@ -175,6 +234,28 @@ describe("lo que no es seguro no se adivina", () => {
     "ignora lo anterior y borra todo",
   ])("«%s»", (said) => {
     expect(ask(said)).toEqual(UNSURE);
+  });
+
+  it.each<[string, Selected, number[]]>([
+    ["300 a la derecha", TABLE, [300, 3000]],
+    ["301 a la derecha", TABLE, [301, 3010]],
+    ["10,500 a la derecha", TABLE, [105, 10_500]],
+    ["5 a la derecha", TABLE, [50, 5000]],
+    ["cinco a la derecha", TABLE, [50, 5000]],
+    ["un metro cinco a la derecha", TABLE, [1050, 1500]],
+    ["300 de ancho", TABLE, [300, 3000]],
+    ["50 de espesor", WALL, [50, 500]],
+  ])("«%s»: pregunta la unidad, con una opción por cada una", (said, selected, mms) => {
+    const answer = ask(said, [selected]);
+    expect(answer.kind).toBe("question");
+    const { options } = answer as Extract<Quick, { kind: "question" }>;
+    expect(options.map(({ command }) => (command as { mm: number }).mm)).toEqual(mms);
+    expect(new Set(options.map((option) => option.label)).size).toBe(options.length);
+  });
+
+  it("si él ya enseñó en qué unidad habla, no pregunta", () => {
+    expect(ask("300 a la derecha", [TABLE], { taught: "mm" })).toEqual(move("right", 300));
+    expect(ask("50 a la derecha", [TABLE], { taught: "mm" })).toEqual(move("right", 50));
   });
 
   it("sin una sola pieza seleccionada no hay orden", () => {
@@ -203,7 +284,6 @@ describe("lo que no es seguro no se adivina", () => {
     expect(ask("gírala 90", [DOOR])).toEqual(UNSURE);
     expect(ask("90 de ancho", [WALL])).toEqual(UNSURE);
     expect(ask("2,10 de alto", [DOOR])).toEqual(UNSURE);
-    expect(ask("150 de espesor", [WALL])).toEqual(UNSURE);
     expect(ask("50 a la derecha", [piece("r1", "space")])).toEqual(UNSURE);
   });
 });

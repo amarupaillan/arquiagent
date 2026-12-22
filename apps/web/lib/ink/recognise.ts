@@ -107,6 +107,18 @@ const clean = (p: Pt): { x: number; y: number } => ({
   y: Math.round(p.y * 10) / 10 + 0,
 });
 
+/**
+ * Una flecha casi horizontal o casi vertical se dibujó para correr derecho. Un desvío de más de 4°, o
+ * que se nota en la pantalla, es a propósito.
+ */
+const STRAIGHT = Math.tan((4 * Math.PI) / 180);
+const STRAIGHT_PX = 14;
+const straightened = ({ x, y }: Pt): Pt => {
+  const small = (off: number, along: number): boolean =>
+    Math.abs(off) <= Math.min(STRAIGHT_PX, Math.abs(along) * STRAIGHT);
+  return { x: small(x, y) ? 0 : x, y: small(y, x) ? 0 : y };
+};
+
 export const placeCommand = (place: Place, label: string): Command => ({
   verb: "raw",
   ops: [
@@ -621,8 +633,9 @@ function destination(context: Context, piece: InkTarget, from: Pt, to: Pt): Goal
       ],
     };
   }
-  const at = scale(add(piece.center, sub(to, from)), 1 / px);
-  const point = snap({ kind: "point", at: { x: cm(at.x) + 0, y: cm(at.y) + 0 } }, []);
+  const by = scale(straightened(sub(to, from)), 1 / px);
+  const at = add(scale(piece.center, 1 / px), { x: cm(by.x), y: cm(by.y) });
+  const point = snap({ kind: "point", at: clean(at) }, []);
   const close = walls.find(
     ({ wall, off, before }) =>
       off <= WALL_ASK_PX && lineAngle(way, wall.u) > 45 && before - off > 24,

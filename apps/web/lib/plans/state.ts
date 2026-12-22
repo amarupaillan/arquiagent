@@ -1,4 +1,5 @@
 import { apply, canonicalJson, type Doc } from "@arquiagent/plan-core";
+import { Command, View } from "@arquiagent/plan-contract";
 import { z } from "zod";
 
 import { MeasurementSchema, QuestionSchema } from "../sketch/reply";
@@ -49,12 +50,24 @@ const CheckSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unchecked") }),
 ]);
 
+/** Órdenes que dieron origen a una propuesta, si no la escribió la IA. */
+const OrderSchema = z.object({
+  commands: z.array(Command).min(1),
+  view: View,
+  /** `button`: los toques siguientes sobre la misma pieza se suman a esta propuesta. */
+  source: z.enum(["button", "phrase"]),
+});
+export type Order = z.infer<typeof OrderSchema>;
+
 export const DetailsSchema = z.object({
   measurements: z.array(MeasurementSchema.extend({ check: CheckSchema })).catch([]),
   assumptions: z.array(z.string()).catch([]),
   questions: z.array(QuestionSchema).catch([]),
   warnings: z.array(z.string()).catch([]),
   lessons: z.array(z.string()).catch([]),
+  order: OrderSchema.optional().catch(undefined),
+  /** Anotación de la frase que la originó (ver `learning.ts`). */
+  correction_id: z.uuid().optional().catch(undefined),
 });
 export type ReplyDetails = z.infer<typeof DetailsSchema>;
 
@@ -133,10 +146,22 @@ export function withProposal(doc: Doc, proposal: ProposalRow): Doc | null {
   return applied.ok ? applied.value : null;
 }
 
+const CHANGING = [
+  "walls",
+  "openings",
+  "spaces",
+  "ceilings",
+  "soffits",
+  "equipment",
+  "elements",
+  "dimensions",
+  "notes",
+] as const;
+
 /** Ids de lo que cambió o es nuevo entre dos versiones: en la pantalla van en azul. */
 export function changedIds(before: Doc, after: Doc): string[] {
   const ids: string[] = [];
-  for (const key of ["walls", "openings", "soffits", "equipment", "dimensions", "notes"] as const) {
+  for (const key of CHANGING) {
     const old: Record<string, unknown> = before[key];
     for (const [id, entity] of Object.entries(after[key])) {
       if (!Object.hasOwn(old, id) || canonicalJson(old[id]) !== canonicalJson(entity)) ids.push(id);
@@ -160,6 +185,19 @@ export function undoTarget(revisions: readonly RevisionLink[]): string | null {
     else trail.push(revision.id);
   }
   return trail.at(-2) ?? null;
+}
+
+/** true: es la primera versión, o una copia suya. Solo esas pueden estar en blanco. */
+export function startsBlank(revisions: readonly RevisionLink[], id: string): boolean {
+  const byId = new Map(revisions.map((revision) => [revision.id, revision]));
+  const seen = new Set<string>();
+  let cursor = byId.get(id);
+  while (cursor && !seen.has(cursor.id)) {
+    if (cursor.seq === 1) return true;
+    seen.add(cursor.id);
+    cursor = byId.get(copiedFrom(cursor) ?? "");
+  }
+  return false;
 }
 
 /** Versiones de las que está hecho el plano vigente. Lo que se deshizo queda fuera. */
@@ -289,6 +327,8 @@ export interface PlanVersion {
   at?: string;
   /** Lo que pidió el arquitecto. Si es una copia, lo de la versión copiada. */
   said: string;
+  /** Lo que se hizo, en palabras de la app. Vacío si no se sabe. */
+  did: string;
   /** `start`: la primera, en blanco. `undo`: copia de una anterior (`copyOf`). */
   kind: "change" | "undo" | "start";
   copyOf: string | null;
@@ -305,7 +345,7 @@ export function toVersions(
 ): PlanVersion[] {
   const kept = standing(revisions);
   const current = latest(revisions);
-  const said = new Map<string, string>();
+  const said = new Map<string, Told>();
   const versions: PlanVersion[] = [];
   for (const revision of [...revisions].sort((a, b) => a.seq - b.seq)) {
     const copyOf = copiedFrom(revision);
@@ -313,13 +353,13 @@ export function toVersions(
       revision.id,
       copyOf === null
         ? askedFor(revision.id, intents, proposals, revisions)
-        : (said.get(copyOf) ?? ""),
+        : (said.get(copyOf) ?? UNTOLD),
     );
     versions.unshift({
       id: revision.id,
       seq: revision.seq,
       ...(revision.created_at === undefined ? {} : { at: revision.created_at }),
-      said: said.get(revision.id) ?? "",
+      ...(said.get(revision.id) ?? UNTOLD),
       kind: copyOf !== null ? "undo" : revision.parent_id === null ? "start" : "change",
       copyOf,
       standing: kept.has(revision.id),
@@ -329,23 +369,32 @@ export function toVersions(
   return versions;
 }
 
-/** El mensaje que dio origen a una versión: el primero, si después hubo preguntas y respuestas. */
+type Told = Pick<PlanVersion, "said" | "did">;
+const UNTOLD: Told = { said: "", did: "" };
+
+/**
+ * El mensaje que dio origen a una versión (el primero, si después hubo preguntas y respuestas) y lo
+ * que se hizo al final.
+ */
 function askedFor(
   revisionId: string,
   intents: readonly IntentRow[],
   proposals: readonly ProposalRow[],
   revisions: readonly RevisionLink[],
-): string {
+): Told {
   const accepted = proposals.findLast(
     (row) =>
       row.status !== "rejected" && proposedChanges(row) && resultOf(row, revisions) === revisionId,
   );
-  if (!accepted) return "";
+  if (!accepted) return UNTOLD;
   let first = accepted;
   for (const row of proposals.slice(0, proposals.indexOf(accepted)).reverse()) {
     if (row.revision_id !== accepted.revision_id) break;
     if (row.status === "rejected" || !proposedChanges(row)) break;
     first = row;
   }
-  return intents.find((intent) => intent.id === first.intent_id)?.transcript ?? "";
+  return {
+    said: intents.find((intent) => intent.id === first.intent_id)?.transcript ?? "",
+    did: accepted.reading ?? "",
+  };
 }

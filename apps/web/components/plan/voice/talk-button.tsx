@@ -100,59 +100,71 @@ export function TalkButton({
   const listening = state.phase === "listening";
   const understanding = state.phase === "understanding";
   return (
-    <div className="space-y-2">
-      {state.phase === "review" ? (
-        <Review text={state.text} onSend={(text) => talk.send(text)} onDrop={() => talk.reset()} />
-      ) : (
-        <button
-          ref={button}
-          type="button"
-          // Mientras escucha nunca se desactiva: hay que poder terminar.
-          disabled={disabled && canStart(state)}
-          aria-disabled={understanding}
-          aria-pressed={listening}
-          aria-describedby={helpId}
-          onPointerDown={(event) => {
-            if (event.button !== 0 || !event.isPrimary) return;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            talk.press();
-          }}
-          onPointerUp={(event) => {
-            pointerAt.current = event.timeStamp;
-            talk.release();
-          }}
-          onPointerCancel={() => talk.release()}
-          onClick={(event) => {
-            // Sin dedo es Enter o un lector de pantalla.
-            if (event.timeStamp - pointerAt.current > CLICK_AFTER_POINTER_MS) talk.toggle();
-          }}
-          onContextMenu={(event) => event.preventDefault()}
-          className={`flex min-h-16 w-full touch-none items-center justify-center gap-3 rounded-2xl border-2 px-5 text-xl font-semibold select-none [-webkit-touch-callout:none] disabled:opacity-45 aria-disabled:opacity-45 ${
-            listening
-              ? "border-ink bg-ink text-white"
-              : "border-ink bg-sheet text-ink hover:bg-paper-deep"
-          }`}
-        >
-          {listening ? <Level value={state.level} /> : <MicrophoneIcon />}
-          {listening ? "Escuchando" : understanding ? "Entendiendo…" : "Hablar"}
-        </button>
+    <div className="relative">
+      {state.phase === "ready" ? null : (
+        <div className="bg-sheet border-line-strong shadow-lift absolute bottom-[calc(100%+1.25rem)] left-1/2 z-30 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 space-y-2 rounded-2xl border p-3">
+          {state.phase === "review" ? (
+            <Review
+              text={state.text}
+              onSend={(text) => talk.send(text)}
+              onDrop={() => talk.reset()}
+            />
+          ) : null}
+          {(listening || understanding) && state.interim ? (
+            <p className="bg-paper-deep rounded-xl px-4 py-3 text-lg">{state.interim}</p>
+          ) : null}
+          {helpText(state) ? (
+            <p aria-hidden="true" className="px-1 text-lg">
+              {helpText(state)}
+            </p>
+          ) : null}
+          {state.phase === "failed" ? (
+            <div role="alert" className="bg-doubt-soft text-ink rounded-xl px-4 py-3 text-lg">
+              <p className="font-semibold">{REASON_TEXT[state.reason].what}</p>
+              <p>{REASON_TEXT[state.reason].todo}</p>
+              <Button type="button" variant="outline" className="mt-3" onClick={() => talk.reset()}>
+                Cerrar
+              </Button>
+            </div>
+          ) : null}
+        </div>
       )}
-
-      {listening || understanding ? (
-        state.interim ? (
-          <p className="bg-paper-deep rounded-xl px-4 py-3 text-lg">{state.interim}</p>
-        ) : null
-      ) : null}
-
-      <p id={helpId} role="status" className="text-ink-soft text-base">
+      <button
+        ref={button}
+        type="button"
+        // Mientras escucha nunca se desactiva: hay que poder terminar.
+        disabled={(disabled && canStart(state)) || state.phase === "review"}
+        aria-disabled={understanding}
+        aria-pressed={listening}
+        aria-describedby={helpId}
+        onPointerDown={(event) => {
+          if (event.button !== 0 || !event.isPrimary) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          talk.press();
+        }}
+        onPointerUp={(event) => {
+          pointerAt.current = event.timeStamp;
+          talk.release();
+        }}
+        onPointerCancel={() => talk.release()}
+        onClick={(event) => {
+          // Sin dedo es Enter o un lector de pantalla.
+          if (event.timeStamp - pointerAt.current > CLICK_AFTER_POINTER_MS) talk.toggle();
+        }}
+        onContextMenu={(event) => event.preventDefault()}
+        title="Mantenga apretado mientras habla, o toque una vez para empezar"
+        className={`flex min-h-16 min-w-36 touch-none items-center justify-center gap-3 rounded-full border-2 px-5 text-xl font-semibold whitespace-nowrap select-none sm:min-w-48 [-webkit-touch-callout:none] disabled:opacity-45 aria-disabled:opacity-45 ${
+          listening
+            ? "border-redline bg-redline text-white"
+            : "border-ink bg-ink hover:bg-ink/88 text-white"
+        }`}
+      >
+        {listening ? <Level value={state.level} /> : <MicrophoneIcon />}
+        {listening ? "Escuchando" : understanding ? "Entendiendo…" : "Hablar"}
+      </button>
+      <p id={helpId} role="status" className="sr-only">
         {helpText(state)}
       </p>
-      {state.phase === "failed" ? (
-        <div role="alert" className="bg-doubt-soft text-ink rounded-xl px-4 py-3 text-base">
-          <p className="font-semibold">{REASON_TEXT[state.reason].what}</p>
-          <p>{REASON_TEXT[state.reason].todo}</p>
-        </div>
-      ) : null}
     </div>
   );
 }

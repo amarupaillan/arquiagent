@@ -1,8 +1,9 @@
-import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Correction } from "@arquiagent/plan-contract";
 
+import { appendJsonLine, orgFileName, readJsonLines, rewriteJsonLines } from "../jsonl.ts";
 import { rankSimilar, type SimilarQuery } from "./similar.ts";
 
 export type Settlement = Pick<Correction, "outcome"> & Partial<Pick<Correction, "wrong" | "final">>;
@@ -17,34 +18,90 @@ export interface CorrectionStore {
   settle(orgId: string, id: string, end: Settlement): Promise<boolean>;
   list(orgId: string): Promise<Correction[]>;
   similar(query: SimilarQuery): Promise<Correction[]>;
+  /** Borra lo de un plano. Hay que llamarla cuando se borre el plano. Devuelve cuántas eran. */
+  forgetProject(orgId: string, projectId: string): Promise<number>;
 }
+
+/** Un año: alcanza para que un proyecto enseñe al siguiente, y no se guardan frases para siempre. */
+export const RETENTION_DAYS = 365;
+/** Por organización. Una corrección pesa cerca de 1 kB: son varios miles. Al llegar, sale lo antiguo. */
+export const MAX_FILE_BYTES = 5_000_000;
+const MAX_IN_MEMORY = 2000;
+/** Una sola anotación con un plano entero adentro no enseña nada y llenaría el registro. */
+export const MAX_RECORD_BYTES = 100_000;
+/** Al recortar se deja aire, para no reescribir el archivo con cada frase. */
+const TRIM_TO = 0.75;
+
+const byteSize = (correction: Correction): number =>
+  Buffer.byteLength(JSON.stringify(correction)) + 2;
 
 interface Shelf {
   read(orgId: string): Promise<Map<string, Correction>>;
   write(correction: Correction): Promise<void>;
+  /** Deja solo estas. */
+  replace(orgId: string, left: readonly Correction[]): Promise<void>;
+  /** ¿Hay que botar lo más antiguo? */
+  isFull(orgId: string, count: number): Promise<boolean>;
+  trim(all: readonly Correction[]): Correction[];
 }
 
 function storeOn(shelf: Shelf, now: () => Date): CorrectionStore {
+  // Todo pasa de a uno: si no, cerrar una corrección mientras se olvida su plano la haría volver.
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
+    const done = queue.then(run);
+    queue = done.catch(() => undefined);
+    return done;
+  };
+  /** Lo vigente. Lo que venció se borra de verdad, no solo se esconde. */
+  const current = async (orgId: string): Promise<Map<string, Correction>> => {
+    const all = await shelf.read(orgId);
+    const oldest = now().getTime() - RETENTION_DAYS * 86_400_000;
+    const left = [...all].filter(([, item]) => Date.parse(item.at) >= oldest);
+    if (left.length === all.size) return all;
+    await shelf.replace(
+      orgId,
+      left.map(([, item]) => item),
+    );
+    return new Map(left);
+  };
+  const save = async (correction: Correction): Promise<void> => {
+    if (byteSize(correction) > MAX_RECORD_BYTES) {
+      throw new Error("Esa corrección es demasiado grande para guardarla.");
+    }
+    await shelf.write(correction);
+    const { org_id: orgId } = correction;
+    const all = await current(orgId);
+    if (await shelf.isFull(orgId, all.size)) {
+      await shelf.replace(orgId, shelf.trim([...all.values()]));
+    }
+  };
   return {
-    async add(correction) {
-      const valid = Correction.parse(correction);
-      if ((await shelf.read(valid.org_id)).has(valid.id)) {
-        throw new Error("Esa corrección ya está anotada.");
-      }
-      await shelf.write(valid);
-    },
-    async settle(orgId, id, end) {
-      const found = (await shelf.read(orgId)).get(id);
-      if (!found) return false;
-      await shelf.write(Correction.parse({ ...found, ...end }));
-      return true;
-    },
-    async list(orgId) {
-      return [...(await shelf.read(orgId)).values()];
-    },
-    async similar(query) {
-      return rankSimilar([...(await shelf.read(query.org)).values()], query, now());
-    },
+    add: (correction) =>
+      inTurn(async () => {
+        const valid = Correction.parse(correction);
+        if ((await current(valid.org_id)).has(valid.id)) {
+          throw new Error("Esa corrección ya está anotada.");
+        }
+        await save(valid);
+      }),
+    settle: (orgId, id, end) =>
+      inTurn(async () => {
+        const found = (await current(orgId)).get(id);
+        if (!found) return false;
+        await save(Correction.parse({ ...found, ...end }));
+        return true;
+      }),
+    list: (orgId) => inTurn(async () => [...(await current(orgId)).values()]),
+    similar: (query) =>
+      inTurn(async () => rankSimilar([...(await current(query.org)).values()], query, now())),
+    forgetProject: (orgId, projectId) =>
+      inTurn(async () => {
+        const all = [...(await current(orgId)).values()];
+        const left = all.filter((item) => item.project_id !== projectId);
+        if (left.length < all.length) await shelf.replace(orgId, left);
+        return all.length - left.length;
+      }),
   };
 }
 
@@ -61,12 +118,18 @@ export function createMemoryCorrections(now: () => Date = () => new Date()): Cor
         shelf.set(correction.id, structuredClone(correction));
         byOrg.set(correction.org_id, shelf);
       },
+      async replace(orgId, left) {
+        byOrg.set(orgId, new Map(left.map((item) => [item.id, structuredClone(item)])));
+      },
+      isFull: async (_orgId, count) => count > MAX_IN_MEMORY,
+      trim: (all) =>
+        newestFirst(all)
+          .slice(0, MAX_IN_MEMORY * TRIM_TO)
+          .reverse(),
     },
     now,
   );
 }
-
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * En archivos, para el computador de la oficina: `<dir>/corrections/<org>.jsonl`, un archivo por
@@ -76,28 +139,17 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export function createFileCorrections(
   dir: string,
   now: () => Date = () => new Date(),
+  { maxBytes = MAX_FILE_BYTES }: { maxBytes?: number } = {},
 ): CorrectionStore {
-  const folder = join(dir, "corrections");
-  const fileOf = (orgId: string): string => {
-    // El nombre del archivo sale de este id: si no es un UUID, no se toca el disco.
-    if (!UUID.test(orgId)) throw new Error("Organización inválida.");
-    return join(folder, `${orgId.toLowerCase()}.jsonl`);
-  };
-  let queue: Promise<void> = Promise.resolve();
+  const fileOf = (orgId: string): string => join(dir, "corrections", orgFileName(orgId));
   return storeOn(
     {
       async read(orgId) {
-        const file = fileOf(orgId);
-        await queue;
-        const text = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
-          if (error.code === "ENOENT") return "";
-          throw error;
-        });
+        const { values, broken } = await readJsonLines(fileOf(orgId));
         const found = new Map<string, Correction>();
-        let unreadable = 0;
-        for (const line of text.split("\n")) {
-          if (line === "") continue;
-          const correction = readLine(line);
+        let unreadable = broken;
+        for (const value of values) {
+          const correction = Correction.safeParse(value).data;
           // Aunque el archivo traiga una línea de otra organización, no sale de aquí.
           if (correction && correction.org_id.toLowerCase() === orgId.toLowerCase()) {
             found.set(correction.id, correction);
@@ -110,28 +162,22 @@ export function createFileCorrections(
         }
         return found;
       },
-      write(correction) {
-        const file = fileOf(correction.org_id);
-        const done = queue.then(async () => {
-          await mkdir(folder, { recursive: true, mode: 0o700 });
-          await appendFile(file, `${JSON.stringify(correction)}\n`, { mode: 0o600 });
-        });
-        queue = done.catch(() => undefined);
-        return done;
+      write: (correction) => appendJsonLine(fileOf(correction.org_id), correction),
+      replace: (orgId, left) => rewriteJsonLines(fileOf(orgId), left),
+      isFull: async (orgId) => (await stat(fileOf(orgId))).size > maxBytes,
+      trim(all) {
+        let bytes = 0;
+        return newestFirst(all)
+          .filter((item) => (bytes += byteSize(item)) <= maxBytes * TRIM_TO)
+          .reverse();
       },
     },
     now,
   );
 }
 
-function readLine(line: string): Correction | null {
-  try {
-    const parsed = Correction.safeParse(JSON.parse(line));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
+const newestFirst = (all: readonly Correction[]): Correction[] =>
+  all.toReversed().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
 // En el build de producción las rutas pueden cargar copias distintas del módulo.
 const KEY = Symbol.for("arquiagent.corrections");
