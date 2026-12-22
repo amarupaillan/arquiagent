@@ -33,6 +33,7 @@ export class Fingers {
   private grip: number | undefined;
   /** Its hold was taken away: it does nothing until it is lifted. */
   private idle: number | undefined;
+  private resting = false;
 
   /** Which finger, pencil or mouse holds a piece. */
   get held(): number | undefined {
@@ -41,6 +42,7 @@ export class Fingers {
 
   /** `holds`: it landed on a piece that can be carried. */
   start(touch: Touch, holds = false): void {
+    if (this.resting) return;
     if (touch.type === "pen") {
       // The hand usually lands before the pencil.
       for (const [id, other] of this.down) if (other.type === "touch") this.down.delete(id);
@@ -52,6 +54,18 @@ export class Fingers {
     this.press = alone ? { at: touch, moved: false } : undefined;
     this.grip = alone && holds ? touch.id : undefined;
     this.idle = undefined;
+  }
+
+  /**
+   * While something placed on top of the view is being used, the rest of the hand does nothing here.
+   * What was already on the glass has to be lifted first.
+   */
+  rest(on: boolean): void {
+    this.resting = on;
+    if (!on) return;
+    this.down.clear();
+    this.press = undefined;
+    this.grip = undefined;
   }
 
   /** Lets go of what is held, without lifting the finger. */

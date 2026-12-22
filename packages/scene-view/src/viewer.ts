@@ -80,6 +80,8 @@ export interface Viewer {
     from: { x: number; y: number },
     to: { x: number; y: number },
   ): { x: number; y: number } | null;
+  /** While a control on top of the model is being used, the hand on the glass does not turn it. */
+  rest(on: boolean): void;
   /** Lets go of the piece in the hand. `true`: there was one. */
   dropCarry(): boolean;
   picture(): string;
@@ -645,6 +647,10 @@ export function createViewer(options: ViewerOptions): Viewer {
       const grip = gripAt(at, rayAt(from.x, from.y, seen));
       const [a, b] = [from, to].map((p) => slideOf(grip, rayAt(p.x, p.y, seen)));
       return a && b ? { x: b.x - a.x, y: b.y - a.y } : null;
+    },
+    rest: (on) => {
+      fingers.rest(on);
+      if (on) letGo("cancel");
     },
     dropCarry: () => {
       const had = carried !== undefined;

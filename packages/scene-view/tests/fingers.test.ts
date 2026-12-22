@@ -107,4 +107,17 @@ describe("fingers", () => {
     expect(f.move(at(1, 200))).toBeUndefined();
     expect(f.end(at(1, 200))).toBe(false);
   });
+
+  it("while a control on top is used, the hand on the glass does nothing", () => {
+    const f = new Fingers();
+    f.start(at(1, 100));
+    f.rest(true);
+    expect(f.move(at(1, 200))).toBeUndefined();
+    f.start(at(2, 100));
+    expect(f.move(at(2, 200))).toBeUndefined();
+    f.rest(false);
+    expect(f.move(at(2, 300))).toBeUndefined();
+    f.start(at(3, 100));
+    expect(f.move(at(3, 200))).toMatchObject({ kind: "turn" });
+  });
 });
