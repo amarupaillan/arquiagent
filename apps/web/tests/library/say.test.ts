@@ -98,6 +98,30 @@ describe("hablarle a la librería", () => {
     expect(placed(say("pon un horno al lado de la cocina")).position.x).not.toBe(2500);
   });
 
+  it("junto a una pieza de costado pregunta si más arriba o más abajo", () => {
+    const doc = room();
+    const stove = doc.equipment.stove!;
+    doc.equipment.stove = {
+      ...stove,
+      position: { x: 450, y: 2000 },
+      rotation: 270,
+      attach: { to: { kind: "wall", wall_id: "w" }, gap: 0 },
+    };
+    const answer = say("pon un horno a la derecha de la cocina", { doc });
+    if (answer?.kind !== "question") throw new Error(JSON.stringify(answer));
+    expect(answer.options.map((option) => option.label).sort()).toEqual([
+      "Más abajo",
+      "Más arriba",
+    ]);
+  });
+
+  it("no confunde un horno con otro", () => {
+    const doc = room();
+    doc.equipment.stove = { ...doc.equipment.stove!, label: "Horno de convección" };
+    expect(say("pon una freidora al lado del horno combi", { doc })).toBeNull();
+    expect(say("pon una freidora al lado del horno", { doc })?.kind).toBe("commands");
+  });
+
   it("una campana va encima de la cocina; un horno de piso, no", () => {
     const { position } = placed(say("agrega una campana sobre la cocina"));
     expect(position.x).toBe(2500);

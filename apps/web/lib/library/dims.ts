@@ -74,6 +74,10 @@ const alike = (a: number, b: number): boolean => Math.abs(a - b) <= 5;
 const same = (a: Dims, b: Dims): boolean =>
   (["w", "d", "h"] as const).every((side) => alike(a[side], b[side]));
 
+const TWO_SIZES = new RegExp(
+  String.raw`(?<!\p{L})(?:${LABELS.w}|${LABELS.d}|${LABELS.h})(?!\p{L})[\s:*|]{1,12}\d{2,4} ?\(\d{2,4}\) ?mm`,
+  "iu",
+);
 const UNCLEAR: ReadDims = { dims: null, source: null, unclear: true };
 
 /**
@@ -111,7 +115,8 @@ export function readDims(raw: string): ReadDims {
   }
 
   const [first] = found;
-  if (!first) return { dims: null, source: null, unclear: false };
+  // "Depth 555 (621) mm": con y sin manilla, o abierta y cerrada. No se sabe cuál vale.
+  if (!first) return TWO_SIZES.test(text) ? UNCLEAR : { dims: null, source: null, unclear: false };
   const other =
     found.some((item) => !same(item.dims, first.dims)) ||
     labelled.some(
@@ -181,12 +186,19 @@ function unitOf(title: string): "mm" | "cm" | "metric" | null {
   return /^(?:metric|métric[ao])(?!.*\()/i.test(title) ? "metric" : null;
 }
 
+/** La raya bajo el encabezado de una tabla. */
+const RULE = /^\s*\|[\s:|-]*-[\s:|-]*$/;
+
 /** Tablas con la unidad en el título de la columna y no en cada número. */
 function metricTables(text: string): Array<{ dims: Dims; source: string; at: number }> | "unclear" {
   const out: Array<{ dims: Dims; source: string; at: number }> = [];
   let table: string[][] = [];
   let before = "";
-  for (const line of [...text.split("\n"), ""]) {
+  for (const line of text
+    .split("\n")
+    // Dos tablas seguidas quedan pegadas: cada encabezado empieza una nueva.
+    .flatMap((item, i, all) => (RULE.test(all[i + 1] ?? "") ? ["", item] : [item]))
+    .concat("")) {
     if (line.trim().startsWith("|")) {
       table.push(
         line

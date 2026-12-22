@@ -104,19 +104,25 @@ const web = (over: Partial<Web> = {}): Web => ({
 
 describe("qué se busca", () => {
   it("dice en inglés lo que se pide en español, y un código va solo", () => {
+    const words = (query: string) => wantedOf(query).tries.map((item) => item.words);
+    expect(words("abatidores")).toEqual(["blast chiller", "abatidores"]);
     expect(wantedOf("abatidores")).toMatchObject({
-      words: ["blast chiller", "abatidores"],
       kind: { category: "abatidor", family: "equipment" },
     });
-    expect(wantedOf("Hornos combi").words[0]).toBe("combi oven");
-    expect(wantedOf("mesón refrigerado").words[0]).toBe("undercounter refrigerator");
-    expect(wantedOf("horno unox xevc-0711-gplm").words).toEqual(["XEVC-0711-GPLM"]);
-    expect(wantedOf("cortadora de fiambre")).toMatchObject({ words: ["cortadora de fiambre"] });
+    expect(words("Hornos combi")[0]).toBe("combi oven");
+    expect(words("mesón refrigerado")[0]).toBe("undercounter refrigerator");
+    expect(words("horno unox xevc-0711-gplm")[0]).toBe("XEVC-0711-GPLM");
+    expect(words("cortadora de fiambre")).toEqual(["cortadora de fiambre"]);
+    for (const query of ["horno combi 380V", "horno combi de 20L", "horno combi GN1/1"]) {
+      expect(words(query)[0]).toBe("combi oven");
+    }
   });
 
   it("deja las fichas, una por equipo y no una por idioma", () => {
     const paths = (site: string, query: string) =>
-      pagesOf(site, REAL[site] ?? [], wantedOf(query).must, 12).map((item) => item.url.pathname);
+      pagesOf(site, REAL[site] ?? [], wantedOf(query).tries.at(-1)!.must, 12).map(
+        (item) => item.url.pathname,
+      );
     expect(paths("unox.com", "horno combi")).toEqual([
       "/en_gb/ovens/cheftop-mindmaps-plus-xevc-0711-gplm-ms",
     ]);
@@ -143,11 +149,48 @@ describe("buscar en los proveedores", () => {
       ["Rational", "nothing"],
       ["Unox", "nothing"],
     ]);
-    // Sin nada en inglés, prueba con las palabras de la persona.
+    // El sitio contestó y no era eso: no se paga otra consulta.
     expect(pages.mock.calls.filter(([site]) => site === "unox.com")).toEqual([
       ["unox.com", "blast chiller"],
-      ["unox.com", "abatidores"],
     ]);
+    // Uno chileno se busca primero en español.
+    pages.mockClear();
+    await findAtSuppliers("abatidores", [{ site: "marca.cl", name: "Marca" }], web({ pages }));
+    expect(pages.mock.calls.map(([, words]) => words)).toEqual(["abatidores", "blast chiller"]);
+  });
+
+  it("un artículo que nombra el equipo no es un producto", async () => {
+    const pages = async () => [
+      {
+        url: "https://www.unox.com/sv_se/den-mest-vagnen-i-v%C3%A4rlden",
+        title: "Vagn",
+        about: "blast chiller",
+      },
+    ];
+    const read = async () => ({ ...PAGE, markdown: "Den mest kompakta vagnen" });
+    const found = await findAtSuppliers("abatidor", [UNOX], web({ pages, read }));
+    expect(found.candidates).toEqual([]);
+    expect(found.suppliers[0]?.state).toBe("nothing");
+  });
+
+  it("Firecrawl: si pide esperar, espera y sigue", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const busy = () => Response.json({ retry_after_seconds: 11 }, { status: 429 });
+    const wait = vi.fn(async () => undefined);
+    const send = vi.fn<() => Promise<Response>>(async () => busy());
+    const client = () =>
+      firecrawl(
+        "o",
+        { FIRECRAWL_API_KEY: "clave" },
+        { fetch: send as unknown as typeof fetch, costs: createSharedCosts(), wait },
+      )!;
+    send.mockResolvedValueOnce(busy()).mockResolvedValueOnce(Response.json({ links: [] }));
+    expect(await client().pages("unox.com", "x")).toEqual([]);
+    expect((wait.mock.calls as unknown as number[][])[0]?.[0]).toBeGreaterThanOrEqual(11_000);
+    // No espera para siempre.
+    send.mockClear();
+    await expect(client().pages("unox.com", "x")).rejects.toMatchObject({ reason: "failed" });
+    expect(send).toHaveBeenCalledTimes(4);
   });
 
   it("lee las primeras y deja las demás por abrir", async () => {
@@ -162,10 +205,10 @@ describe("buscar en los proveedores", () => {
     );
     expect(candidates).toHaveLength(12);
     expect(candidates.map((item) => item.state)).toEqual([
-      ...Array(3).fill("read"),
-      ...Array(9).fill("found"),
+      ...Array(2).fill("read"),
+      ...Array(10).fill("found"),
     ]);
-    expect(candidates[0]).toMatchObject({ category: "horno combi", site: "unox.com" });
+    expect(candidates[0]).toMatchObject({ category: "horno combi", brand: "Unox" });
   });
 
   it("si uno falla, los demás siguen, y sin saldo lo dice", async () => {
@@ -226,6 +269,22 @@ describe("páginas de Rational", () => {
     ).toMatchObject({ title: "iCombi Classic 6-1/1", dims: { w: 850, d: 842, h: 754 } });
   });
 
+  it("el título de una tabla no es el nombre del producto", () => {
+    for (const head of ["Dimensions", "Value", "Imperial"]) {
+      const { title } = read("XEVC-0711 | Unox", table(head, ["750 mm", "783 mm", "843 mm"]));
+      expect(title).toBe("XEVC-0711");
+    }
+  });
+
+  it("con dos medidas en una no elige", () => {
+    // Página en inglés para India, tal como viene.
+    const page = read(
+      "iCombi Pro - Comparison of all models | RATIONAL",
+      table("iCombi Pro XS 6-2/3", ["655 mm", "555 (621) mm", "567 (594) mm"]),
+    );
+    expect(page).toMatchObject({ title: "iCombi Pro XS 6-2/3", dims: null, dimsUnclear: true });
+  });
+
   it("una medida entre paréntesis con su fracción", () => {
     expect(
       readDims('Width 29-1/2" (749 mm) Depth 30.5 in (775 mm) Height 33 3/16" (843 mm)').dims,
@@ -240,10 +299,30 @@ describe("páginas de Rational", () => {
   });
 });
 
+describe("páginas de True", () => {
+  it("lee la segunda tabla y el Revit que viene con ícono", () => {
+    const icon = "![Revit File](https://www.truemfg.com/wp-content/themes/a/icon.svg)";
+    const markdown = [
+      `[Spec Sheet ${icon}](https://www.truemfg.com/s/TUC-27F-HC.pdf) [Revit File ${icon}](https://www.truemfg.com/r/QF_TRUE_TUC-27F-HC_cat.rfa)`,
+      "| Specifications |  |\n| --- | --- |\n| Model | TUC-27F-HC |\n| Weight (KG) | 87 |",
+      "| Dimensions | Imperial | Metric |\n| --- | --- | --- |\n| Width | 27–5/8 | 702 |\n| Depth | 30–1/8 | 766 |\n| Height | 29–3/4 | 756 |\n| CORD LENGTH | 10 | 3.05 |",
+      "| Electrical |  |\n| --- | --- |\n| Amps | 2.3 |",
+      '- 30" (762 mm) deep,–1/2" (13 mm) thick, white cutting board.\n- ADA compliant models with 34" (864 mm) work surface height.',
+    ].join("\n\n");
+    const url = new URL("https://www.truemfg.com/product/tuc-27f-hc/");
+    const page = { title: "TUC-27F-HC | True", markdown, image: null, url: null };
+    expect(readPage(url, page, "")).toMatchObject({
+      dims: { w: 702, d: 766, h: 756 },
+      model: "TUC-27F-HC",
+      file: { format: "rfa" },
+    });
+  });
+});
+
 describe("lo que se le dice", () => {
   const ask = (said: string) => {
     const { companies, wanted, only } = readAsk(said, []);
-    return { companies, wanted, only: only.map((item) => item.name) };
+    return { companies, wanted, only };
   };
   it.each([
     ["Las empresas son True, Rational y Unox", ["True", "Rational", "Unox"], [], []],
@@ -257,6 +336,15 @@ describe("lo que se le dice", () => {
     ["agrega www.hoshizaki.com", ["www.hoshizaki.com"], [], []],
     ["busca abatidores", [], ["abatidores"], []],
     ["búscame un horno combi en Unox y Rational", [], ["horno combi"], ["Unox", "Rational"]],
+    ["Busca abatidores. Las empresas son True y Unox", ["True", "Unox"], ["abatidores"], []],
+    ["Las empresas son True y Unox, busca abatidores", ["True", "Unox"], ["abatidores"], []],
+    ["True y Unox son las empresas", ["True", "Unox"], [], []],
+    ["Necesito agregar la empresa Fagor", ["Fagor"], [], []],
+    ["busca un mesón de 1,5 metros", [], ["mesón de 1,5 metros"], []],
+    ["busca hornos en Zanussi", [], ["hornos"], ["Zanussi"]],
+    ["busca hornos de la marca Rational", [], ["hornos"], ["Rational"]],
+    ["horno marca Unox", [], ["horno"], ["Unox"]],
+    ["horno de 10 bandejas en unox", [], ["horno de 10 bandejas"], ["unox"]],
     ["horno para pizzas", [], ["horno para pizzas"], []],
     [
       "busca abatidores, hornos combi y freidoras",
@@ -267,6 +355,12 @@ describe("lo que se le dice", () => {
     ["busca mesas de acero en la bodega", [], ["mesas de acero en la bodega"], []],
   ])("%s", (said, companies, wanted, only) => {
     expect(ask(said)).toEqual({ companies, wanted, only });
+  });
+
+  it("sacar una empresa no la agrega", () => {
+    for (const said of ["Quita la empresa Unox", "saca a True de la lista", "ya no usamos Unox"]) {
+      expect(readAsk(said, [])).toMatchObject({ removing: true, companies: [], wanted: [] });
+    }
   });
 
   it("reconoce una dirección y rechaza lo que no se abre", () => {
@@ -359,6 +453,58 @@ describe("la lista de empresas", () => {
     const only = await tellFinder(db, member, "busca hornos combi en Unox", outside);
     expect(only.added).toEqual([]);
     expect(only.searches[0]?.suppliers.map((item) => item.name)).toEqual(["Unox"]);
+  });
+
+  it("una guardada no se vuelve a preguntar, y una nueva se pregunta antes de buscar", async () => {
+    await addSupplier(db, member, { site: "zanussi.com", name: "Zanussi" });
+    const search = vi.fn(async () => []);
+    const asked = { ...outside, web: web({ search }) };
+    const told = await tellFinder(db, member, "Las empresas son Zanussi y True", asked);
+    expect(told).toMatchObject({ added: [TRUE], unsure: [] });
+    expect(search).not.toHaveBeenCalled();
+    const next = await tellFinder(db, member, "busca hornos en Fagor", asked);
+    expect(next.searches).toEqual([]);
+    expect(next.unsure.map((item) => item.name)).toEqual(["Fagor"]);
+  });
+
+  it("con la lista llena avisa cuál no cupo y busca igual", async () => {
+    for (let i = 1; i < MAX_SUPPLIERS; i++) {
+      await addSupplier(db, member, { site: `e${i}.com`, name: `E${i}` });
+    }
+    const told = await tellFinder(
+      db,
+      member,
+      "Las empresas son True y Unox. Busca abatidores",
+      outside,
+    );
+    expect(told).toMatchObject({ added: [TRUE], full: [UNOX] });
+    expect(told.searches).toHaveLength(1);
+  });
+
+  it("con el tope usado al abrir, la opción queda por abrir y se dice", async () => {
+    const read = async () => {
+      throw new WebError("limit");
+    };
+    const found = await findAtSuppliers("horno combi", [UNOX], web({ read }));
+    expect(found.internet).toBe("limit");
+    expect(found.candidates.map((item) => item.state)).toEqual(["found"]);
+  });
+
+  it("un nombre solo también se busca, en sus empresas o en todo internet", async () => {
+    const search = vi.fn(async () => []);
+    const pages = vi.fn(web().pages);
+    const both = { ...outside, web: web({ search, pages }) };
+    // En todo internet no hace falta tener empresas.
+    const wide = await tellFinder(db, member, "horno combi", both, "internet");
+    expect(wide.searches).toMatchObject([{ query: "horno combi", suppliers: [] }]);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(pages).not.toHaveBeenCalled();
+    // Lo que dice la frase manda sobre el selector.
+    const named = await tellFinder(db, member, "horno combi en Unox", both, "internet");
+    expect(named.searches[0]?.suppliers.map((item) => item.name)).toEqual(["Unox"]);
+    const narrow = await tellFinder(db, member, "horno combi", both);
+    expect(narrow.searches[0]?.suppliers).toHaveLength(1);
+    expect(search).toHaveBeenCalledTimes(1);
   });
 
   it("sin empresas pide que las diga", async () => {

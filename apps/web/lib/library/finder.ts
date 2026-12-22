@@ -3,7 +3,7 @@ import { type Kind, kindOf } from "./kinds.ts";
 import { readPage, titleOf } from "./page.ts";
 import type { Seen } from "./identify.ts";
 import { isNever, publicUrl, siteOf } from "./sites.ts";
-import { pagesOf, type Supplier, wantedOf } from "./suppliers.ts";
+import { brandOfSite, inSpanish, pagesOf, type Supplier, wantedOf } from "./suppliers.ts";
 import type { Candidate } from "./types.ts";
 
 export interface FinderDeps {
@@ -71,7 +71,7 @@ export async function findProducts(query: string, deps: FinderDeps): Promise<Fou
 const MAX_OPTIONS = 40;
 const MAX_EACH = 12;
 /** Páginas que se abren por proveedor, según cuántos son. Las demás se abren si las piden. */
-const readEach = (suppliers: number): number => (suppliers <= 4 ? 3 : 1);
+const readEach = (suppliers: number): number => (suppliers <= 4 ? 2 : 1);
 
 /** Busca lo pedido en el sitio de cada proveedor, y dice cuáles no lo tienen. */
 export async function findAtSuppliers(
@@ -82,40 +82,57 @@ export async function findAtSuppliers(
   if (!web) {
     return { candidates: [], internet: "not_connected", polyhaven: "ok", suppliers: [] };
   }
-  const { words, must, kind } = wantedOf(query);
+  const { tries, kind } = wantedOf(query);
+  let limited = false;
+  const open = async (item: Candidate): Promise<Candidate> => {
+    const { candidate, limit } = await tryCandidate(item, web);
+    limited ||= limit;
+    return candidate;
+  };
   const each = Math.min(MAX_EACH, Math.max(1, Math.floor(MAX_OPTIONS / suppliers.length)));
   const results = await Promise.all(
-    suppliers.map(async (supplier) => {
-      try {
-        let pages: ReturnType<typeof pagesOf> = [];
-        for (const word of words) {
-          pages = pagesOf(supplier.site, await web.pages(supplier.site, word), must, each);
-          if (pages.length > 0) break;
+    suppliers.map(
+      async (supplier): Promise<{ supplier: SupplierResult; candidates: Candidate[] }> => {
+        try {
+          let pages: ReturnType<typeof pagesOf> = [];
+          for (const { words, must } of inSpanish(supplier.site) ? [...tries].reverse() : tries) {
+            const all = await web.pages(supplier.site, words);
+            pages = pagesOf(supplier.site, all, must, each);
+            // Un código que no está se busca por su tipo. Un sitio que contestó otra cosa no lo tiene.
+            if (pages.length > 0 || (all.length > 0 && !/\d/.test(words))) break;
+          }
+          const first = readEach(suppliers.length);
+          const opened = await Promise.all(
+            pages.map(async ({ url, title, product }, i) => {
+              const item: Candidate = { ...blocked(url, title, kind), state: "found" };
+              return { product, item: i < first ? await open(item) : item };
+            }),
+          );
+          // Un artículo o una portada solo sirve si trae las medidas de un equipo.
+          const candidates = opened.flatMap(({ product, item }) =>
+            product || item.dims !== null ? [item] : [],
+          );
+          const missed = opened.some(({ item }, i) => i < first && item.state !== "read");
+          const state =
+            candidates.length > 0 ? "ok" : missed ? (limited ? "limit" : "failed") : "nothing";
+          return { supplier: { ...supplier, state, found: candidates.length }, candidates };
+        } catch (error) {
+          if (!(error instanceof WebError)) throw error;
+          return { supplier: { ...supplier, state: error.reason, found: 0 }, candidates: [] };
         }
-        const candidates = await Promise.all(
-          pages.map(({ url, title }, i) => {
-            const item: Candidate = { ...blocked(url, title, kind), state: "found" };
-            return i < readEach(suppliers.length) ? tryCandidate(item, web) : item;
-          }),
-        );
-        const state = candidates.length > 0 ? ("ok" as const) : ("nothing" as const);
-        return { supplier: { ...supplier, state, found: candidates.length }, candidates };
-      } catch (error) {
-        if (!(error instanceof WebError)) throw error;
-        return { supplier: { ...supplier, state: error.reason, found: 0 }, candidates: [] };
-      }
-    }),
+      },
+    ),
   );
   const states = results.map((item) => item.supplier.state);
   return {
     candidates: results.flatMap((item) => item.candidates).sort((a, b) => rank(a) - rank(b)),
-    // Con uno que contestó ya hay respuesta; el detalle va en cada proveedor.
+    // El tope se dice aunque haya opciones: faltó buscar o abrir algo.
     internet:
-      states.some((state) => state === "ok" || state === "nothing") || states.length === 0
-        ? "ok"
-        : states.includes("limit")
-          ? "limit"
-          : "failed",
+      limited || states.includes("limit")
+        ? "limit"
+        : states.length > 0 && states.every((state) => state === "failed")
+          ? "failed"
+          : "ok",
     polyhaven: "ok",
     suppliers: results.map((item) => item.supplier),
   };
@@ -149,10 +166,19 @@ async function onTheWeb(
     })
     .slice(0, MAX_WEB);
   const readable = options.filter((item) => item.state === "found").slice(0, MAX_READ);
+  let limited = false;
   const candidates = await Promise.all(
-    options.map((item) => (readable.includes(item) ? tryCandidate(item, web) : item)),
+    options.map(async (item) => {
+      if (!readable.includes(item)) return item;
+      const { candidate, limit } = await tryCandidate(item, web);
+      limited ||= limit;
+      return candidate;
+    }),
   );
-  return { candidates: candidates.sort((a, b) => rank(a) - rank(b)), internet: "ok" };
+  return {
+    candidates: candidates.sort((a, b) => rank(a) - rank(b)),
+    internet: limited ? "limit" : "ok",
+  };
 }
 
 /** Un resultado que todavía no se abre: solo se sabe su dirección y su título. */
@@ -182,11 +208,18 @@ function blocked(url: URL, title: string, kind: Kind): Candidate {
 }
 
 /** Si una página falla, las demás opciones siguen sirviendo. */
-const tryCandidate = (item: Candidate, web: Web): Promise<Candidate> =>
-  readCandidate(item, web).catch((error: unknown) => {
-    if (error instanceof WebError) return { ...item, state: "failed" };
-    throw error;
-  });
+const tryCandidate = (
+  item: Candidate,
+  web: Web,
+): Promise<{ candidate: Candidate; limit: boolean }> =>
+  readCandidate(item, web).then(
+    (candidate) => ({ candidate, limit: false }),
+    (error: unknown) => {
+      if (!(error instanceof WebError)) throw error;
+      // Con el tope usado la página no falló: se puede abrir mañana.
+      return { candidate: item, limit: true };
+    },
+  );
 
 /**
  * Abre la página de una opción y completa lo que dice. Quien llama ya revisó que el sitio se permite.
@@ -199,7 +232,8 @@ export async function readCandidate(item: Candidate, web: Web): Promise<Candidat
     // Terminó en otro sitio, que nadie permitió.
     if (page.url !== null && (!end || siteOf(end) !== item.site)) throw new WebError("failed");
     const read = readPage(new URL(item.url), page, item.title);
-    return { ...item, ...read, attribution: read.brand ?? item.site, state: "read" };
+    const brand = read.brand ?? brandOfSite(item.site);
+    return { ...item, ...read, brand, attribution: brand ?? item.site, state: "read" };
   } catch (error) {
     if (!(error instanceof WebError) || error.reason === "limit") throw error;
     return { ...item, state: "failed" };
