@@ -18,6 +18,7 @@ import { saysUndo } from "../../lib/understand/quick";
 import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
 import { Button } from "../ui/button";
+import { askedPiece } from "./about";
 import { Maqueta, type MaquetaHandle } from "./maqueta";
 import { readWarnings, type Warned } from "./warnings";
 
@@ -59,8 +60,10 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
   const [warnings, setWarnings] = useState<Warned[]>([]);
   const [warningsOpen, setWarningsOpen] = useState(false);
   const [finished, setFinished] = useState<Finished | null>(null);
+  /** Lo que se toca es lo que se ve: con una propuesta, también lo azul. */
+  const shown = proposal ?? plan;
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
-  const surface = hit !== null && describePiece(plan, hit.entity_id) === null;
+  const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
   const touched = hit !== null && (surface || hit.entity_id === selected) ? hit : null;
 
   const keep = (next: SceneDoc): void => {
@@ -87,10 +90,11 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
     return true;
   };
   const read = (said: string): SceneAnswer | undefined => {
-    const picked = pickedAt(plan, touched ?? undefined);
-    const faces = wallSpaces(plan);
-    const space = picked?.spaces[0] ?? spacesOf(plan)[0]?.id;
+    const picked = pickedAt(shown, touched ?? undefined);
+    const faces = wallSpaces(shown);
+    const space = picked?.spaces[0] ?? spacesOf(shown)[0]?.id;
     return finishTalk(said, {
+      plan: shown,
       scene,
       ...(picked ? { picked } : {}),
       ...(space ? { space } : {}),
@@ -112,7 +116,13 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
         return false;
       }
       if (answer.kind === "ops") change(answer.ops, answer.said);
-      else setNote({ text: answer.text, options: [...answer.options] });
+      else {
+        const about = askedPiece(shown, answer);
+        setNote({
+          text: about === null ? answer.text : `${about}: ${answer.text}`,
+          options: [...answer.options],
+        });
+      }
       return true;
     },
   }));
@@ -131,7 +141,7 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
           setNote(null);
           setWarningsOpen(false);
           setHit(found ?? null);
-          if (id === null || describePiece(plan, id) === null) onPick(null);
+          if (id === null || describePiece(shown, id) === null) onPick(null);
           else onPick(id, model.current?.boxOf(id));
         }}
       />
@@ -157,7 +167,7 @@ export function DeskScene({ place, three }: { place: ScenePlace; three: string }
         <ul className="bg-sheet border-line-strong shadow-lift absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl border p-2">
           {warnings.map((warning) => {
             const id =
-              warning.id !== null && describePiece(plan, warning.id) !== null ? warning.id : null;
+              warning.id !== null && describePiece(shown, warning.id) !== null ? warning.id : null;
             return (
               <li key={`${warning.id ?? ""} ${warning.text}`} className="p-2 text-lg">
                 <p>{warning.text}</p>
