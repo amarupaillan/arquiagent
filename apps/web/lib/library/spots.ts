@@ -103,13 +103,14 @@ export function locate(scene: Scene, wish: Wish, place: Place, near?: string): S
         return put("Encima", piece.position, more);
       }
       const sides = besides(piece, product, view);
-      const asked = sides.filter(({ to }) =>
-        place.side === null ? to === "left" || to === "right" : to === place.side,
-      );
+      // Sin decir a cuál lado sirve cualquiera: se ve en azul y se corre si no era ese.
+      const asked = sides.filter(({ to }) => place.side === null || to === place.side);
       if (asked.length > 0) return asked.flatMap(({ at }) => put("Al lado", at, more));
+      const [far, near] =
+        view.kind === "scene" ? ["Hacia el fondo", "Hacia acá"] : ["Más arriba", "Más abajo"];
       // Contra un muro del costado, sus lados quedan arriba y abajo en la pantalla.
       return sides.flatMap(({ at, to }) =>
-        put(to === "up" ? "Más arriba" : "Más abajo", at, more).map((spot) => ({
+        put(to === "up" ? far : near, at, more).map((spot) => ({
           ...spot,
           ask: true,
         })),
