@@ -22,7 +22,7 @@ export const REFERENCE_KINDS = [
 export const ReferenceKind = z.enum(REFERENCE_KINDS);
 export type ReferenceKind = z.infer<typeof ReferenceKind>;
 
-const Id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i);
+const Id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
 
 /** Two points of the scan whose real distance somebody knows. */
 export const ScaleReference = z

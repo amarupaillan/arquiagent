@@ -13,7 +13,7 @@ import { ReferenceKind } from "./scale.ts";
  */
 const mm = z.number().finite().min(0).max(100_000);
 const coord = z.number().finite().min(-200_000).max(200_000);
-const Id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i);
+const Id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 export const Estimate = z.strictObject({

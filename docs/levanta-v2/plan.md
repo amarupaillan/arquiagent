@@ -29,7 +29,7 @@ flowchart TD
   F["Motor de escala: pondera, detecta contradicciones<br/><b>Código, sin IA</b> · USD 0"]
   F -->|"«Estoy usando el horno como referencia»"| U
   F -->|"geometría en mm + 8 a 12 fotos clave"| G
-  G["Reconoce equipos, vanos e instalaciones<br/>y arma el modelo limpio<br/><b>Opus 5.6</b> · USD 0,40 a 0,60"]
+  G["Reconoce equipos, vanos e instalaciones<br/>y arma el modelo limpio<br/><b>Opus 5.6</b> · USD 0,10 a 0,30"]
   G <-->|"piezas ⇄ informe y vista previa"| H["Construye y revisa los sólidos<br/><b>Sculta</b>, proceso aparte · USD 0"]
   H --> R["La persona revisa y confirma<br/>«¿Qué datos tienes para referenciarme?»"]
   R -->|"un dato mejor: se multiplica, sin IA"| F
@@ -52,11 +52,11 @@ flowchart TD
 | COLMAP, código, Sculta | en el Mac | 0 |
 | MapAnything, apagado de fábrica | no corre; encendido, unos USD 0,05 | 0 |
 | Placas | 3 fotos con Haiku, y a veces con Sonnet | 0,01 a 0,02 |
-| Opus 5.6 | unos 31.000 tokens de entrada, hasta 3 vueltas, 10.000 a 20.000 de salida, a USD 4 y 20 el millón | 0,40 a 0,60 |
-| **Total a precio de API** | | **0,41 a 0,62** |
+| Opus 5.6 | **medido con la cocina inventada:** 5 fotos, 1 vuelta, 12.179 tokens de entrada y 1.224 de salida = USD 0,07. Con 8 a 12 fotos y alguna corrección, estimado | 0,10 a 0,30 |
+| **Total a precio de API** | | **0,11 a 0,32** |
 | **Total hoy**, con la suscripción del dueño (D44) | Opus, Haiku y Sonnet no se cobran aparte; gastan del límite de uso | **0** |
 
-Son estimaciones: los tokens de Opus son un supuesto hasta el primer escaneo. Precios de `versions.lock.md` y D45. El plan anterior decía USD 0,25 porque Opus no armaba el modelo; ahora casi todo el costo es ese paso.
+Falta medirlo con una cocina real. Precios de `versions.lock.md` y D45. Casi todo el costo es el paso de Opus.
 
 **Cómo se gasta poco:**
 

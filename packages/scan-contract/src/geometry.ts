@@ -9,7 +9,7 @@ import { z } from "zod";
  * Lengths are in "scan units": the shape is right, the size is not. Nothing here is a millimetre.
  * `scale-engine` finds the one number (mm per scan unit) that turns this into a real room.
  */
-const Id = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/i);
+const Id = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/);
 const coord = z.number().finite().min(-1e4).max(1e4);
 const length = z.number().finite().positive().max(1e4);
 /** One standard deviation, in scan units. */
