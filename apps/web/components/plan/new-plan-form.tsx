@@ -2,26 +2,43 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
+import {
+  type CadKind,
+  fileKind,
+  HEAD_BYTES,
+  IMPORT_MAX_BYTES,
+  isCad,
+  refusal,
+  TOO_BIG,
+} from "../../lib/imports/file-kind";
+import { DWF_FAILED, howToExport } from "../../lib/imports/formats";
 import { Button } from "../ui/button";
 import { CameraIcon } from "./icons";
-import { PHOTO_ACCEPT } from "./photo";
+import { FormatTable } from "./import/format-table";
+import { ImportScreen } from "./import/import-screen";
 import { ask, messageForm } from "./request";
 import { usePhoto } from "./use-photo";
 
 export function NewPlanForm() {
   const router = useRouter();
-  const { photo, preparing, problem: photoProblem, choose } = usePhoto();
+  const { photo, preparing, problem: photoProblem, choose, clear } = usePhoto();
+  /** Plano de CAD elegido: tiene su propia pantalla. */
+  const [cad, setCad] = useState<{ file: File; kind: CadKind } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [said, setSaid] = useState("");
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const [converting, setConverting] = useState(false);
+  /** Vale el último archivo que se eligió. */
+  const turn = useRef(0);
   const [busy, setBusy] = useState(false);
   // Si el primer intento creó el plano pero no pudo mandar el croquis, el siguiente sigue en ese.
   const [plan, setPlan] = useState<string | null>(null);
   const saidId = useId();
   const nameId = useId();
-  const ready = !preparing && (photo !== null || said.trim() !== "");
+  const ready = !preparing && !converting && (photo !== null || said.trim() !== "");
 
   const submit = async (): Promise<void> => {
     setProblem(null);
@@ -38,6 +55,69 @@ export function NewPlanForm() {
     }
     router.push(`/planos/${reply.data.id}`);
   };
+
+  const pick = async (file: File | undefined): Promise<void> => {
+    if (!file) return;
+    turn.current += 1;
+    const mine = turn.current;
+    setConverting(false);
+    setProblem(null);
+    setNotice(null);
+    const head = await file
+      .slice(0, HEAD_BYTES)
+      .arrayBuffer()
+      .catch(() => null);
+    if (mine !== turn.current) return;
+    if (head === null) return setProblem("No pude abrir ese archivo. Pruebe con otro.");
+    const bytes = new Uint8Array(head);
+    const kind = fileKind(bytes, file.name);
+    if (kind === "dwf") return await pickDwf(file, mine);
+    const cadName = /\.(?:pdf|dxf|dwg|dwf|dwfx|svg)$/i.test(file.name);
+    const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
+    if (isCad(kind) || cadName || file.size === 0 || howToExport(text, file.name) !== null) {
+      const why = refusal(kind, file.size, bytes, file.name);
+      if (why !== null) return setProblem(why);
+      if (isCad(kind)) {
+        clear();
+        setCad({ file, kind });
+      }
+      return;
+    }
+    await choose(file);
+  };
+
+  const pickDwf = async (file: File, mine: number): Promise<void> => {
+    if (file.size > IMPORT_MAX_BYTES) return setProblem(TOO_BIG);
+    setConverting(true);
+    // El conversor se baja al usarlo: sin red también puede fallar eso.
+    const pdf = await import("../../lib/imports/dwf")
+      .then(({ dwfToPdf }) => dwfToPdf(file))
+      .catch(() => null);
+    if (mine !== turn.current) return;
+    setConverting(false);
+    if (pdf === null) return setProblem(DWF_FAILED);
+    clear();
+    setCad({ file: pdf, kind: "pdf" });
+  };
+
+  if (cad) {
+    return (
+      <ImportScreen
+        file={cad.file}
+        kind={cad.kind}
+        name={name}
+        onName={setName}
+        onOther={() => setCad(null)}
+        onPhoto={(page, scanned) => {
+          setCad(null);
+          setNotice(
+            `${scanned ? "Este archivo es una imagen escaneada: lo voy a leer" : "Voy a leer este archivo"} como una foto. Revise bien las medidas.`,
+          );
+          void choose(cad.file, page);
+        }}
+      />
+    );
+  }
 
   return (
     <form
@@ -60,7 +140,7 @@ export function NewPlanForm() {
               className="object-contain p-3 pb-16"
             />
             <span className="bg-sheet border-input shadow-card absolute bottom-4 flex min-h-12 items-center rounded-lg border px-5 font-medium">
-              {preparing ? "Preparando la foto…" : "Cambiar la foto"}
+              {preparing ? "Preparando la foto…" : "Elegir otro archivo"}
             </span>
           </>
         ) : (
@@ -69,22 +149,28 @@ export function NewPlanForm() {
               <CameraIcon />
             </span>
             <span className="text-lg font-semibold">
-              {preparing ? "Preparando la foto…" : "Foto del croquis"}
+              {converting
+                ? "Convirtiendo el DWF…"
+                : preparing
+                  ? "Preparando la foto…"
+                  : "Foto del croquis o plano de su CAD"}
             </span>
             <span className="text-ink-soft max-w-80">
-              Saque una foto derecha y con buena luz, o elija una imagen o PDF del iPad.
+              Saque una foto derecha y con buena luz. Si tiene el plano hecho en un CAD, elija el
+              PDF, DWG o DXF: entra con sus medidas.
             </span>
           </>
         )}
         <input
           type="file"
-          accept={PHOTO_ACCEPT}
+          // Sin `accept`: Safari no conoce los .dxf y con cualquier lista puede dejarlos en gris. Qué es
+          // cada archivo se ve por su contenido (`fileKind`).
           className="sr-only"
-          aria-label="Foto del croquis"
+          aria-label="Foto del croquis o plano de su CAD"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            void choose(file);
+            void pick(file);
           }}
         />
       </label>
@@ -124,16 +210,18 @@ export function NewPlanForm() {
             className="border-input bg-sheet placeholder:text-ink-soft/80 focus-visible:outline-ring min-h-11 w-full rounded-lg border px-3 text-base focus-visible:outline-3 focus-visible:outline-offset-1"
           />
         </div>
+        {notice ? <p className="bg-doubt-soft text-doubt rounded-lg p-3">{notice}</p> : null}
         {(problem ?? photoProblem) ? (
           <p role="alert" className="bg-redline-soft text-redline rounded-lg p-3">
             {problem ?? photoProblem}
           </p>
         ) : null}
+        <FormatTable />
         <div className="mt-auto space-y-2">
           <Button type="submit" size="lg" disabled={!ready || busy} className="w-full">
             {busy ? "Enviando…" : "Pasar a plano"}
           </Button>
-          {!ready && !busy ? (
+          {!ready && !busy && !converting ? (
             <p className="text-ink-soft text-center">
               Falta la foto del croquis o contarme qué es.
             </p>

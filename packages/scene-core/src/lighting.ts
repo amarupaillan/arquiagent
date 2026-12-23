@@ -6,8 +6,8 @@ import type { Solid, Vec2 } from "./types.ts";
 
 /**
  * Light for a picture of the plan: daylight through what is open to the outside, and panels in the
- * ceilings. It is decoration: the plan has no lamps, and nobody has said where north is. In glTF
- * axes and metres, like the patches.
+ * ceilings where nobody has put a lamp (see `lamps.ts`). Nobody has said where north is either. In
+ * glTF axes and metres, like the patches.
  */
 type Rgb = readonly [number, number, number];
 type Xyz = readonly [number, number, number];
@@ -21,6 +21,7 @@ export interface LightRect {
 
 /** Shines only towards `u` x `v`. */
 export interface CeilingPanel extends LightRect {
+  readonly space: string;
   readonly radiance: Rgb;
 }
 
@@ -135,6 +136,7 @@ export function ceilingPanels(
       const { size, at } = spots.find((s) => s.at.length > 0) ?? { size: 0, at: [] };
       const side = size / 1000;
       return at.map((p): CeilingPanel => ({
+        space: space.id,
         center: metres({ ...p, z: hung(p, size / 2) as number }),
         u: [side, 0, 0],
         v: [0, 0, side],
@@ -145,7 +147,7 @@ export function ceilingPanels(
 }
 
 /** Underside of the ceiling that is seen from under a point: the lowest one there. */
-function seenFrom(ceilings: readonly Solid[], p: Vec2): number | undefined {
+export function seenFrom(ceilings: readonly Solid[], p: Vec2): number | undefined {
   const heights = ceilings.flatMap(({ shape }) =>
     shape.kind === "prism" && insidePolygon(p, shape.footprint)
       ? [shape.bottom === undefined ? shape.z0 : heightAt(shape.bottom, p)]

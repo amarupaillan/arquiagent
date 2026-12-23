@@ -23,8 +23,9 @@ test("el arquitecto pasa un croquis a plano, lo corrige y deshace", async ({ pag
 
   // 1. La foto y lo que es.
   await page.getByRole("link", { name: "Nuevo plano" }).click();
-  // Un PDF demora en abrirse: el botón espera, para que el croquis nunca viaje sin su foto.
-  await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/plan.pdf");
+  // La foto demora en prepararse: el botón espera, para que el croquis nunca viaje sin ella. Un PDF de
+  // CAD tiene su propia pantalla (components/plan/import/).
+  await page.getByLabel("Foto del croquis").setInputFiles("e2e/fixtures/background.png");
   await page.getByLabel("Cuénteme qué es").fill("es la cocina, las medidas son por dentro");
   await page.getByLabel("Nombre del plano").fill(name);
   await page.getByRole("button", { name: "Pasar a plano" }).click();

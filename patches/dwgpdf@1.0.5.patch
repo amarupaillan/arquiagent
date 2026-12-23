@@ -1,0 +1,13 @@
+diff --git a/package.json b/package.json
+index 3ae9f95fe1e3c32a5749c9c936ec9b58ba15fb75..8d5d7dd6a54f5ac5b6478a084308b15bf6595e7a 100644
+--- a/package.json
++++ b/package.json
+@@ -8,7 +8,7 @@
+     "url": "https://github.com/ducflair/dwgpdf"
+   },
+   "type": "module",
+-  "sideEffects": false,
++  "sideEffects": true,
+   "files": [
+     "pkg",
+     "README.md",

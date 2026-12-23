@@ -40,8 +40,12 @@ export function Tags({ tags, label }: { tags: readonly TagText[]; label?: string
   if (tags.length === 0) return null;
   return (
     <ul aria-label={label} className="flex flex-wrap gap-1.5">
-      {tags.map(({ tone, text }) => (
-        <li key={text} className={`rounded-[5px] px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>
+      {tags.map(({ tone, text, locked }) => (
+        <li
+          key={text}
+          className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}
+        >
+          {locked ? <MenuIcon name="lock" className="size-3" /> : null}
           {text}
         </li>
       ))}

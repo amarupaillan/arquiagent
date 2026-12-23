@@ -1,4 +1,5 @@
 import type { Command, Direction, PlanDoc, Target, View } from "@arquiagent/plan-contract";
+import { changeComponent, classifyEquipment, editWords } from "@arquiagent/plan-core";
 
 import { onScreen, type Piece, piecesOf } from "./pieces.ts";
 import { wallOn } from "./which.ts";
@@ -54,6 +55,8 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
       }
       return `${on ? "Ponerle" : "Sacarle"} ${on ? PART[part].some : PART[part].the} ${to(it)}`;
     }
+    case "set_component":
+      return `${capital(bare(name(command.id)))}: ${insideWords(command, doc)}`;
     case "replace":
       return `Cambiar ${name(command.id)} por ${short(command.label)}`;
     case "set_ceiling": {
@@ -82,6 +85,33 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
     case "raw":
       return "Hacer varios cambios";
   }
+}
+
+const MAX_CHANGE = 160;
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+const bare = (name: string): string => name.replace(/^(?:el|la|los|las) /, "");
+
+/** Lo que cambia por dentro, una cosa tras otra. */
+function insideWords(command: Extract<Command, { verb: "set_component" }>, doc: PlanDoc): string {
+  const { id, changes, material, size } = command;
+  const piece = doc.equipment[id];
+  const after = changeComponent(
+    (piece ?? doc.openings[id] ?? doc.walls[id])?.component,
+    changes,
+    material,
+  );
+  const sizes = (["width", "depth", "height"] as const).flatMap((key) => {
+    const mm = size?.[key];
+    return mm === undefined ? [] : [`${humanMm(mm)} de ${DIMENSION[key]}`];
+  });
+  if (size?.base_z !== undefined) sizes.push(`a ${humanMm(size.base_z)} del piso`);
+  const lines = [
+    ...editWords(changes, material, after, piece && classifyEquipment(piece)),
+    ...sizes,
+    ...(command.missing?.length ? [`sin ${command.missing.join(", ")}`] : []),
+  ].map((line) => line.charAt(0).toLowerCase() + line.slice(1));
+  const text = lines.join("; ") || "cambiar sus detalles";
+  return text.length > MAX_CHANGE ? `${text.slice(0, MAX_CHANGE).trimEnd()}…` : text;
 }
 
 export const TOWARD = {

@@ -183,14 +183,16 @@ describe("la demostración", () => {
 });
 
 describe("datos de ejemplo", () => {
-  it("dos cocinas guardadas y una conversación con pregunta y propuesta", async () => {
+  it("cuatro cocinas de ejemplo, una con dos propuestas, y una conversación con pregunta", async () => {
     seedDemo(demoStore());
     seedDemo(demoStore());
     const cards = await listPlans(demoClient());
     expect(cards.map((card) => [card.name, card.pending]).sort()).toEqual([
+      ["PRUEBA Casino con isla", false],
       ["PRUEBA Cocina con una pregunta", true],
       ["PRUEBA Cocina en L", false],
       ["PRUEBA Cocina simple", false],
+      ["PRUEBA Dos propuestas para comparar", false],
     ]);
     for (const card of cards) expect(Object.keys(card.doc!.walls).length).toBeGreaterThan(3);
     const plan = (await loadPlan(demoClient(), SEEDED.question, member.orgId))!;
@@ -214,7 +216,7 @@ describe("datos de ejemplo", () => {
       }
     });
     const cards = await listPlans(demoClient());
-    expect(cards).toHaveLength(3);
+    expect(cards).toHaveLength(Object.keys(SEEDED).length);
     expect(cards.find((card) => card.id === SEEDED.simple)).toMatchObject({
       doc: null,
       pending: false,

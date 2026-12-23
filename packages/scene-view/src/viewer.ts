@@ -1,11 +1,15 @@
 import type { Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import {
   type FaceName,
+  GLOW,
+  insidePolygon,
+  lampColour,
   type Patch,
   patchContext,
   type Phase,
   planSolids,
   type SceneDoc,
+  sceneOf,
   type Solid,
   solidPatches,
   type SolidWarning,
@@ -17,11 +21,21 @@ import { floorAt, type Grip, gripAt, slideOf } from "./carry.ts";
 import { Fingers, type Touch } from "./fingers.ts";
 import { INK } from "./ink.ts";
 import { outlineOnly } from "./shells.ts";
+import {
+  type Candidate,
+  type Enclosed,
+  goneAround,
+  hullOf,
+  insideShare,
+  mostlyOn,
+  placesIn,
+  type Spot,
+} from "./lasso.ts";
 import { watchLoss } from "./loss.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
 import { type Look, rayAt, type ScreenBox, screenBox, screenPoint } from "./screen.ts";
 import { MaterialShelf } from "./shelf.ts";
-import { type Models, placedCopy, type Standing, Stock } from "./stock.ts";
+import { type Models, Paints, placedCopy, type Standing, Stock } from "./stock.ts";
 import type { Object3, Three } from "./three.ts";
 
 /** A piece on its way with the hand. `by`: how much it has moved in the plan, millimetres. */
@@ -38,6 +52,18 @@ export interface ViewerOptions {
   readonly mayCarry?: (hit: Hit, pointer: string) => boolean;
   /** The hand is taking a piece somewhere. Who listens decides where it can go, and draws it. */
   readonly onCarry?: (carry: Carry) => void;
+  /** Whether this pointer draws, besides the pencil, which always does: then it turns nothing. */
+  readonly mayDraw?: (pointer: string) => boolean;
+  /**
+   * What the pencil is drawing over the model, in CSS pixels of the container. Empty: it was lifted.
+   * Not while a piece goes in the hand.
+   */
+  readonly onInk?: (path: readonly Spot[]) => void;
+  /**
+   * The pencil finished a stroke that was not a tap. `held`: it was taking a piece with it. `true`:
+   * it was a mark, so the piece goes back to its place.
+   */
+  readonly onStroke?: (path: readonly Spot[], held: boolean) => boolean;
   /** The view was drawn again: what is placed on top of it may have moved. */
   readonly onView?: () => void;
   /**
@@ -51,20 +77,56 @@ export interface ViewerOptions {
   readonly seeThrough?: boolean;
 }
 
+export interface Stance {
+  readonly pose: Pose;
+  readonly fov: number;
+  /** The space where the person stands. */
+  readonly space: string | undefined;
+}
+
 export interface Viewer {
   /** Draws a plan with its finishes. Only the pieces that changed are made again. */
   show(plan: PlanDoc, scene: SceneDoc, options?: { phase?: Phase }): readonly SolidWarning[];
-  /** Draws the change on top, in blue, without touching the plan. `undefined` takes it away. */
-  propose(plan: PlanDoc | undefined): readonly string[];
+  /**
+   * Draws the change on top without touching the plan: in blue what has another shape, and with its
+   * new finish and a blue outline what only changes its finish. `undefined` takes it away. Without
+   * `scene`, the finishes are the ones that are shown.
+   */
+  propose(plan: PlanDoc | undefined, scene?: SceneDoc): readonly string[];
   /**
    * The 3D files of the products of the library that are in the plan. A piece shows its file as soon
    * as it arrives; before that, or without one, its drawn shape.
    */
   useModels(models: Models): void;
-  select(entity: string | undefined): void;
+  select(entity: string | readonly string[] | undefined): void;
+  /** What a loop on the screen goes around: only what can be seen. */
+  enclosed(loop: readonly Spot[]): Enclosed;
+  /**
+   * Tints pieces and draws their edges, each in its own colour (0xrrggbb), until it is called again.
+   * It stays when another plan is shown: what is not there is not drawn.
+   */
+  highlight(colours: ReadonlyMap<string, number>): void;
+  /**
+   * Draws pieces of another plan faintly over this one, each in its colour: how they were before.
+   * `undefined` takes them away. `boxOf` finds them when this plan does not have them.
+   */
+  echo(plan: PlanDoc | undefined, colours?: ReadonlyMap<string, number>): void;
+  /**
+   * Looks from the same place as another viewer. Does nothing when it already does, so two viewers
+   * can follow each other from `onView`.
+   */
+  follow(other: Pick<Viewer, "stance">): void;
+  /** From where it looks, to hand over to another viewer. `undefined` before the first plan. */
+  readonly stance: Stance | undefined;
   home(): void;
   /** Stands inside a space; without one, in the biggest. */
   enter(space?: string): void;
+  /**
+   * Shows or hides the ceilings, from where the person is looking now. Going out hides them and going
+   * in shows them: that is what is wanted almost always.
+   */
+  showCeiling(on: boolean): void;
+  readonly ceilingShown: boolean;
   lookFrom(camera: { position: Vec; target: Vec; fov_deg: number }): void;
   /** Whether the person is standing in the model or looking at it from outside. */
   readonly inside: boolean;
@@ -138,7 +200,7 @@ export function createViewer(options: ViewerOptions): Viewer {
   world.environment = studioLight(THREE, renderer);
   world.environmentIntensity = 0.62;
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 300);
-  const sun = new THREE.DirectionalLight(0xfff6ea, 1.7);
+  const sun = new THREE.DirectionalLight(0xfffaf2, 1.35);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
@@ -147,7 +209,9 @@ export function createViewer(options: ViewerOptions): Viewer {
   const model = new THREE.Group();
   const ghost = new THREE.Group();
   const marks = new THREE.Group();
-  world.add(sun, sun.target, lamps, model, ghost, marks);
+  const tints = new THREE.Group();
+  const past = new THREE.Group();
+  world.add(sun, sun.target, lamps, model, ghost, marks, tints, past);
 
   const pieces = new Map<string, Piece>();
   const materials = new MaterialShelf(THREE, renderer, options.textureSize ?? 512);
@@ -157,14 +221,20 @@ export function createViewer(options: ViewerOptions): Viewer {
   let pose: Pose | undefined;
   /** The last whole view given. While the person does not move it, it follows the size of the screen. */
   let whole: Pose | undefined;
-  let selected: string | undefined;
+  /** It was told from where to look before having a plan: the first one does not change that. */
+  let led = false;
+  let selected: readonly string[] = [];
+  let tinted: ReadonlyMap<string, number> = new Map();
+  let echoes: Piece[] = [];
   let proposed = new Set<string>();
   /** What is drawn for the proposal: in blue what would be there, in red what would go. */
   let ghosts: Piece[] = [];
+  /** The ones that only change of finish: they step aside like the piece they stand for. */
+  let dressed: Piece[] = [];
   /** Pieces shown with their own file of the library. The drawn ones stay under, only to be touched. */
   let stands = new Map<string, Stand>();
   let ghostStands = new Map<string, Stand>();
-  let proposal: PlanDoc | undefined;
+  let proposal: { readonly plan: PlanDoc; readonly scene: SceneDoc } | undefined;
   const stock = new Stock(() => restand());
   let frame = 0;
   const stats = { entities: 0, triangles: 0, lastShowMs: 0 };
@@ -212,18 +282,19 @@ export function createViewer(options: ViewerOptions): Viewer {
   });
 
   /** From outside, the ceilings and the walls in front would hide everything: they step aside. */
+  let ceiling = false;
   let hidden = "";
   const openUp = (eye: Vec): void => {
     const outside = pose?.mode === "around";
-    let now = outside ? "out" : "in";
+    let now = `${outside ? "out" : "in"} ${ceiling}`;
     for (const { solid, mesh, edges } of pieces.values()) {
-      const hide = outside && inTheWay(solid, eye);
+      const hide = solid.entity_type === "ceiling" ? !ceiling : outside && inTheWay(solid, eye);
       const gone = proposed.has(solid.id);
       const own = stands.has(solid.entity);
       mesh.visible = !hide && !gone && !own;
       if (!mesh.visible) now += `,${solid.id}`;
       // From outside the ceiling lets the sun in: shadows show how things stand on the floor.
-      if (solid.entity_type === "ceiling") mesh.castShadow = !outside;
+      if (solid.entity_type === "ceiling") mesh.castShadow = !outside && ceiling;
       edges.visible = (!hide && !own) || solid.entity_type === "wall";
       edges.material = lineOf(solid, hide || gone);
     }
@@ -231,13 +302,26 @@ export function createViewer(options: ViewerOptions): Viewer {
       shape.visible = !isProposed(entity);
       if (!shape.visible) now += `,${entity}`;
     }
+    for (const { solid, mesh, edges } of dressed) {
+      const hide = outside && inTheWay(solid, eye);
+      const own = ghostStands.has(solid.entity);
+      mesh.visible = !hide && !own;
+      if (!mesh.visible) now += `,+${solid.id}`;
+      edges.visible = mesh.visible || (!own && solid.entity_type === "wall");
+      edges.material = hide ? lines.faint : lines.proposal;
+    }
+    // A piece that steps aside takes its colour with it; its edges stay.
+    for (const mark of tints.children) {
+      const own = pieces.get(mark.name);
+      if (own !== undefined) mark.visible = own.mesh.visible || stands.has(own.solid.entity);
+    }
+    for (const { solid, mesh } of echoes) mesh.visible = !(outside && inTheWay(solid, eye));
     // A wall that steps aside stops making shadow.
     if (now !== hidden) renderer.shadowMap.needsUpdate = true;
     hidden = now;
   };
   const fronts = new Map<string, { at: Vec; out: Vec }>();
   const inTheWay = (solid: Solid, eye: Vec): boolean => {
-    if (solid.entity_type === "ceiling") return true;
     const wall =
       solid.entity_type === "opening" ? shown?.plan.openings[solid.entity]?.wall_id : solid.entity;
     const front = wall === undefined ? undefined : fronts.get(wall);
@@ -278,7 +362,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       position.set(patch.position, at * 3);
       normal.set(patch.normal, at * 3);
       uv.set(patch.uv, at * 2);
-      const material = paint ?? materials.get(patch.material, stateOf(solid));
+      const material = paint ?? glowOf(solid) ?? materials.get(patch.material, stateOf(solid));
       let index = used.indexOf(material);
       if (index < 0) index = used.push(material) - 1;
       geometry.addGroup(at, count, index);
@@ -295,6 +379,23 @@ export function createViewer(options: ViewerOptions): Viewer {
     mesh.name = solid.id;
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), lines.normal);
     return { solid, key: "", mesh, edges, ranges };
+  };
+  /** The side of a lamp that shines, with its colour. */
+  const glows = new Map<number, Object3>();
+  const glowOf = (solid: Solid): Object3 | undefined => {
+    if (solid.entity_type !== "light" || !solid.id.endsWith(GLOW)) return undefined;
+    const light = shown?.plan.lights?.[solid.entity];
+    if (light === undefined || light.off) return undefined;
+    const known = glows.get(light.kelvin);
+    if (known !== undefined) return known;
+    const [r, g, b] = lampColour(light.kelvin);
+    const top = Math.max(r, g, b);
+    const made = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(r / top, g / top, b / top),
+      toneMapped: false,
+    });
+    glows.set(light.kelvin, made);
+    return made;
   };
   const stateOf = (solid: Solid): "normal" | "removed" =>
     solid.state === "demolish" && shown?.phase === "works" ? "removed" : "normal";
@@ -321,10 +422,14 @@ export function createViewer(options: ViewerOptions): Viewer {
       pieces.delete(id);
     }
     const outlines = JSON.stringify(spaces.map((s) => s.inside));
+    const zones = JSON.stringify(plan.zones ?? {});
     for (const solid of solids) {
       // Surfaces of a space depend on its outline: that is where the tiles start.
-      const around = ["wall", "floor", "ceiling"].includes(solid.entity_type) ? outlines : "";
-      const key = [solid.hash, solid.state, solid.look, phase, looks, around].join("|");
+      const around = ["wall", "floor", "ceiling"].includes(solid.entity_type)
+        ? outlines + (solid.entity_type === "floor" ? zones : "")
+        : "";
+      const { hash, state, look, material = "" } = solid;
+      const key = [hash, state, look, material, phase, looks, around].join("|");
       const old = pieces.get(solid.id);
       if (old?.key === key) continue;
       if (old !== undefined) drop(old);
@@ -333,16 +438,18 @@ export function createViewer(options: ViewerOptions): Viewer {
       model.add(piece.mesh, piece.edges);
     }
     clearStands(stands);
-    stands = standUp(ready(plan, solids), model);
+    stands = standUp(ready(plan, solids), model, scene);
     findFronts(plan);
     stats.entities = new Set(solids.map((s) => s.entity)).size;
     stats.triangles = [...pieces.values()].reduce((n, p) => n + (p.ranges.at(-1)?.until ?? 0), 0);
     stats.lastShowMs = performance.now() - started;
     if (standing !== undefined) standing = spaces.find((s) => s.id === standing?.id);
     // With nothing drawn before, the person was looking at nowhere.
-    if (empty || pose === undefined) home();
+    if (pose === undefined || (empty && !led)) home();
     else light();
-    select(selected !== undefined && entityPieces(selected).length > 0 ? selected : undefined);
+    led = false;
+    tint();
+    select(selected.filter((id) => entityPieces(id).length > 0));
     redraw();
     return warnings;
   };
@@ -394,7 +501,8 @@ export function createViewer(options: ViewerOptions): Viewer {
     renderer.shadowMap.needsUpdate = true;
     for (const space of spaces.slice(0, 4)) {
       const c = middleOf(space.inside);
-      const lamp = new THREE.PointLight(0xfff1de, 4.5, 0, 1.6);
+      const { colour, power } = lightOf(space);
+      const lamp = new THREE.PointLight(colour, 2.6 * power, 0, 1.6);
       lamp.position.set(c.x, (space.floor_z + space.height * 0.62) / 1000, c.z);
       // Only the lamp of the space the person is in: each one costs six shadow maps.
       lamp.castShadow = pose?.mode === "inside" && standing?.id === space.id;
@@ -403,6 +511,19 @@ export function createViewer(options: ViewerOptions): Viewer {
       lamp.shadow.radius = 4;
       lamps.add(lamp);
     }
+  };
+
+  /** One light for the whole space, with the colour of its lamps. Off, it can still be seen. */
+  const lightOf = ({ inside }: SpaceInfo): { colour: Object3; power: number } => {
+    const own = Object.values(shown?.plan.lights ?? {}).filter((l) =>
+      insidePolygon(l.position, inside),
+    );
+    const lit = own.filter((l) => !l.off);
+    const colour = new THREE.Color(0xfff6ea);
+    if (lit.length > 0) {
+      colour.setRGB(...lampColour(lit.reduce((sum, l) => sum + l.kelvin, 0) / lit.length));
+    }
+    return { colour, power: own.length > 0 && lit.length === 0 ? 0.25 : 1 };
   };
 
   // --- Proposal and selection ---
@@ -428,10 +549,20 @@ export function createViewer(options: ViewerOptions): Viewer {
         ({ entity }) => shown?.phase !== "works" || plan.equipment[entity]?.state !== "demolish",
       );
   /** Puts the files in their place, over the drawn pieces. */
-  const standUp = (found: readonly Standing[], where: Object3, paint?: Object3) =>
+  const paints = new Paints((material) => materials.get(material, "normal"));
+  /** `paint` is for what changes of place. Without it, each file has its own look or its finish. */
+  const standUp = (
+    found: readonly Standing[],
+    where: Object3,
+    scene: SceneDoc,
+    paint?: (entity: string) => Object3 | undefined,
+  ) =>
     new Map(
       found.map((standing): [string, Stand] => {
-        const shape = placedCopy(standing, paint);
+        const changed = paint?.(standing.entity);
+        const shape = changed
+          ? placedCopy(standing, changed)
+          : placedCopy(standing, paints.of(scene, standing.entity), true);
         where.add(shape);
         return [standing.entity, { shape, outline: outlineFor(standing) }];
       }),
@@ -464,10 +595,11 @@ export function createViewer(options: ViewerOptions): Viewer {
     if (shown === undefined) return;
     clearStands(stands);
     const solids = [...pieces.values()].map((piece) => piece.solid);
-    stands = standUp(ready(shown.plan, solids), model);
+    stands = standUp(ready(shown.plan, solids), model, shown.scene);
     renderer.shadowMap.needsUpdate = true;
+    tint();
     if (proposal === undefined) select(selected);
-    else propose(proposal);
+    else propose(proposal.plan, proposal.scene);
   };
 
   const clearProposal = (): void => {
@@ -475,16 +607,17 @@ export function createViewer(options: ViewerOptions): Viewer {
     proposal = undefined;
     for (const piece of ghosts) drop(piece);
     ghosts = [];
+    dressed = [];
     proposed = new Set();
   };
 
-  const propose: Viewer["propose"] = (plan) => {
+  const propose: Viewer["propose"] = (plan, scene = shown?.scene) => {
     clearProposal();
-    if (plan === undefined || shown === undefined) {
+    if (plan === undefined || shown === undefined || scene === undefined) {
       select(selected);
       return [];
     }
-    proposal = plan;
+    proposal = { plan, scene };
     const { solids } = planSolids(plan, { phase: shown.phase });
     const context = patchContext(plan, shown.phase);
     const after = new Map(solids.map((s) => [s.id, s]));
@@ -504,23 +637,36 @@ export function createViewer(options: ViewerOptions): Viewer {
       ghost.add(gone.mesh, gone.edges);
       ghosts.push(gone);
     }
+    /** What changes of place or of shape, and not only of finish. */
+    const moved = new Set<string>();
+    const finishes = (of: SceneDoc, { zones }: PlanDoc): string =>
+      JSON.stringify([of.materials, zones ?? {}]);
+    const sameFinishes = finishes(scene, plan) === finishes(shown.scene, shown.plan);
     for (const solid of solids) {
-      const old = pieces.get(solid.id)?.solid;
-      if (same(old, solid)) continue;
-      if (outlineOnly(solid, before)) continue;
+      const old = pieces.get(solid.id);
+      const still = same(old?.solid, solid) || outlineOnly(solid, before);
+      if (still && (sameFinishes || old === undefined)) continue;
+      const patches = solidPatches(solid, scene, context);
+      if (still) {
+        if (looksOf(patches) === looksOf(old?.ranges.map((r) => r.patch) ?? [])) continue;
+        proposed.add(solid.id);
+      } else moved.add(solid.entity);
       entities.add(solid.entity);
-      const made = build(solid, solidPatches(solid, shown.scene, context), ghostPaint);
+      const made = build(solid, patches, still ? undefined : ghostPaint);
       made.edges.material = lines.proposal;
       ghost.add(made.mesh, made.edges);
       ghosts.push(made);
+      if (still) dressed.push(made);
     }
     const placed = ready(plan, solids).filter(({ entity }) => entities.has(entity));
-    ghostStands = standUp(placed, ghost, ghostPaint);
+    ghostStands = standUp(placed, ghost, scene, (entity) =>
+      moved.has(entity) ? ghostPaint : undefined,
+    );
     const staying = new Set(solids.map((solid) => solid.entity));
     const leaving = ready(shown.plan, [...before.values()]).filter(
       ({ entity }) => entities.has(entity) && !staying.has(entity),
     );
-    for (const [entity, stand] of standUp(leaving, ghost, removedPaint)) {
+    for (const [entity, stand] of standUp(leaving, ghost, scene, () => removedPaint)) {
       ghostStands.set(entity, stand);
     }
     for (const { solid, mesh, edges } of ghosts) {
@@ -529,6 +675,17 @@ export function createViewer(options: ViewerOptions): Viewer {
     select(selected);
     return [...entities];
   };
+
+  /** What a piece looks like: which finish each part has, and how it is laid. */
+  const looksOf = (patches: readonly Patch[]): string =>
+    patches
+      .map(({ face, material, position, uv }) => [
+        face,
+        material.key,
+        position.length,
+        ...uv.slice(0, 6).map((n) => Math.round(n * 1e3)),
+      ])
+      .join("|");
 
   /** As they are seen now: where the proposal puts them, when it moves them. */
   const entityPieces = (entity: string): Piece[] =>
@@ -547,18 +704,88 @@ export function createViewer(options: ViewerOptions): Viewer {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  const select = (entity: string | undefined): void => {
-    selected = entity;
+  const clearTints = (): void => {
+    for (const mark of tints.children) mark.material.dispose();
+    tints.clear();
+  };
+  /** Over the drawn shape or, when the piece shows its own file, only the box around it. */
+  const tint = (): void => {
+    clearTints();
+    for (const [entity, colour] of tinted) {
+      const line = (shape: Object3): void => {
+        const material = new THREE.LineBasicMaterial({ color: colour, depthTest: false });
+        const edges = new THREE.LineSegments(shape, material);
+        edges.renderOrder = 1;
+        tints.add(edges);
+      };
+      const stand = stands.get(entity);
+      for (const { solid, mesh, edges } of pieces.values()) {
+        if (solid.entity !== entity) continue;
+        const skin = new THREE.MeshBasicMaterial({
+          color: colour,
+          transparent: true,
+          opacity: 0.4,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        const over = new THREE.Mesh(mesh.geometry, skin);
+        over.name = solid.id;
+        tints.add(over);
+        if (stand === undefined) line(edges.geometry);
+      }
+      if (stand !== undefined) line(stand.outline);
+    }
+  };
+  const clearEcho = (): void => {
+    for (const piece of echoes) {
+      for (const paint of piece.mesh.material) paint.dispose();
+      piece.edges.material.dispose();
+      drop(piece);
+    }
+    echoes = [];
+  };
+  const echo: Viewer["echo"] = (plan, colours = new Map()) => {
+    clearEcho();
+    if (plan !== undefined && shown !== undefined) {
+      const { phase } = shown;
+      const scene = sceneOf(plan);
+      const context = patchContext(plan, phase);
+      for (const solid of planSolids(plan, { phase }).solids) {
+        const colour = colours.get(solid.entity);
+        if (colour === undefined) continue;
+        const skin = new THREE.MeshBasicMaterial({
+          color: colour,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+        });
+        const piece = build(solid, solidPatches(solid, scene, context), skin);
+        piece.edges.material = new THREE.LineBasicMaterial({
+          color: colour,
+          transparent: true,
+          opacity: 0.6,
+        });
+        past.add(piece.mesh, piece.edges);
+        echoes.push(piece);
+      }
+    }
+    redraw();
+  };
+  const select: Viewer["select"] = (entities) => {
+    selected = entities === undefined ? [] : typeof entities === "string" ? [entities] : entities;
     marks.clear();
-    const own =
-      entity === undefined
-        ? undefined
-        : (ghostStands.get(entity) ?? (isProposed(entity) ? undefined : stands.get(entity)));
+    selected.forEach(mark);
+    redraw();
+  };
+  const mark = (entity: string): void => {
+    const own = ghostStands.get(entity) ?? (isProposed(entity) ? undefined : stands.get(entity));
     if (own !== undefined) {
       const outline = new THREE.LineSegments(own.outline, lines.selected);
       outline.renderOrder = 2;
       marks.add(outline);
-    } else if (entity !== undefined) {
+    } else {
       for (const { mesh, edges } of entityPieces(entity)) {
         const over = new THREE.Mesh(mesh.geometry, glow);
         const outline = new THREE.LineSegments(edges.geometry, lines.selected);
@@ -566,7 +793,6 @@ export function createViewer(options: ViewerOptions): Viewer {
         marks.add(over, outline);
       }
     }
-    redraw();
   };
 
   // --- Camera ---
@@ -576,6 +802,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     homePose(box(), FOV, container.clientWidth / container.clientHeight || 1);
   const home = (): void => {
     standing = undefined;
+    ceiling = false;
     pose = whole = wholeView();
     camera.fov = FOV;
     camera.updateProjectionMatrix();
@@ -589,6 +816,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     const space = spaces.find((s) => s.id === id) ?? biggest;
     if (space === undefined) return;
     standing = space;
+    ceiling = true;
     pose = insidePose(outlineOf(space), space.floor_z / 1000, space.height / 1000);
     camera.fov = 62;
     camera.updateProjectionMatrix();
@@ -596,6 +824,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     redraw();
   };
   const lookFrom: Viewer["lookFrom"] = ({ position, target, fov_deg }) => {
+    ceiling = true;
     const [dx, dy, dz] = [target.x - position.x, target.y - position.y, target.z - position.z];
     pose = {
       mode: "inside",
@@ -637,10 +866,28 @@ export function createViewer(options: ViewerOptions): Viewer {
     carried = undefined;
     if (was?.moved) options.onCarry?.({ kind, entity: was.entity });
   };
+  /** The stroke on its way. */
+  let stroke: { by: number; path: Spot[] } | undefined;
+  /** What was being drawn is not a stroke any more. */
+  const dropStroke = (): void => {
+    if (stroke !== undefined) options.onInk?.([]);
+    stroke = undefined;
+  };
+  /** More than a tap that trembled. */
+  const isLong = (path: readonly Spot[]): boolean =>
+    path.some((p) => Math.hypot(p.x - (path[0] as Spot).x, p.y - (path[0] as Spot).y) > 8);
   const down = (event: PointerEvent): void => {
     canvas.setPointerCapture(event.pointerId);
     const { x, y } = spotOf(event);
     const touch = touchOf(event);
+    const pen = touch.type === "pen";
+    const draws = options.mayDraw?.(touch.type) === true && !touch.slide;
+    if (options.onStroke && (pen || draws)) {
+      dropStroke();
+      stroke = { by: event.pointerId, path: [{ x, y }] };
+      // The mouse that draws does not turn the view. The pencil never does.
+      if (!pen) return;
+    }
     // The pencil takes over what the hand that rests on the glass had taken.
     const open = fingers.held === undefined || touch.type === "pen";
     const free = options.mayCarry && open && !touch.slide;
@@ -655,6 +902,10 @@ export function createViewer(options: ViewerOptions): Viewer {
     carried = { entity: hit.entity_id, by: event.pointerId, grip, moved: false };
   };
   const move = (event: PointerEvent): void => {
+    if (stroke?.by === event.pointerId) {
+      stroke.path.push(spotOf(event));
+      if (carried === undefined && isLong(stroke.path)) options.onInk?.(stroke.path);
+    }
     const gesture = fingers.move(touchOf(event));
     if (gesture === undefined || pose === undefined) return;
     if (gesture.kind === "carry") {
@@ -677,8 +928,14 @@ export function createViewer(options: ViewerOptions): Viewer {
   const up = (event: PointerEvent): void => {
     const cancelled = event.type === "pointercancel";
     const holding = fingers.held === event.pointerId;
-    const tapped = fingers.end(touchOf(event), cancelled);
-    if (holding) letGo(cancelled ? "cancel" : "drop");
+    const drawn = stroke?.by === event.pointerId ? stroke.path : undefined;
+    if (drawn) dropStroke();
+    const ended = fingers.end(touchOf(event), cancelled);
+    const long = drawn !== undefined && isLong(drawn);
+    const marked = long && !cancelled && options.onStroke?.(drawn, holding) === true;
+    if (holding) letGo(cancelled || marked ? "cancel" : "drop");
+    // The mouse that draws is not one of the fingers: its tap is told apart here.
+    const tapped = ended || (drawn !== undefined && !long && !cancelled);
     if (!tapped) return;
     const { x, y } = spotOf(event);
     options.onPick?.(pickAt(x, y));
@@ -725,16 +982,100 @@ export function createViewer(options: ViewerOptions): Viewer {
     return hitOf(piece.solid, patch, found.point as Vec);
   };
 
+  const enclosed: Viewer["enclosed"] = (loop) => {
+    const seen = new Map<string, number>();
+    const places = placesIn(loop);
+    const hits = places.map((p) => pickAt(p.x, p.y));
+    for (const hit of hits) {
+      if (hit) seen.set(hit.entity_id, (seen.get(hit.entity_id) ?? 0) + 1);
+    }
+    const from = look();
+    const all = [...seen].map(([id, times]): Candidate => {
+      const shapes = entityPieces(id);
+      const spots = shapes.flatMap(({ mesh }) => {
+        const { array } = mesh.geometry.getAttribute("position") as { array: Float32Array };
+        return Array.from({ length: array.length / 3 }, (_, i) =>
+          screenPoint(
+            {
+              x: array[i * 3] as number,
+              y: array[i * 3 + 1] as number,
+              z: array[i * 3 + 2] as number,
+            },
+            from,
+          ),
+        );
+      });
+      // Part of it is behind the person: it cannot have been gone around.
+      const whole = spots.length > 0 && spots.every((spot) => spot !== null);
+      return {
+        id,
+        type: shapes[0]?.solid.entity_type ?? "opening",
+        inside: whole ? insideShare(hullOf(spots as Spot[]), loop) : 0,
+        seen: times,
+      };
+    });
+    const ids = goneAround(all);
+    if (ids.length > 1) return { ids };
+    const one = ids[0] ?? mostlyOn(all, places.length)?.id;
+    // The place nearest to the middle where it is seen.
+    const middle = {
+      x: places.reduce((sum, p) => sum + p.x, 0) / places.length,
+      y: places.reduce((sum, p) => sum + p.y, 0) / places.length,
+    };
+    const away = (i: number): number => {
+      const p = places[i] as Spot;
+      return Math.hypot(p.x - middle.x, p.y - middle.y);
+    };
+    const nearest = hits
+      .map((hit, i) => ({ hit, i }))
+      .filter(({ hit }) => hit !== undefined && hit.entity_id === one)
+      .toSorted((a, b) => away(a.i) - away(b.i))[0]?.hit;
+    if (one === undefined || nearest === undefined) return { ids: [] };
+    // All of it was gone around: it is not about the part that happens to be in the middle.
+    const { entity_id, point } = nearest;
+    return { ids: [one], hit: ids.length > 0 ? { entity_id, point } : nearest };
+  };
+
   return {
     show,
+    enclosed,
     useModels: (models) => {
       if (stock.use(models)) restand();
     },
     propose,
     select,
+    highlight: (colours) => {
+      tinted = colours;
+      tint();
+      redraw();
+    },
+    echo,
+    follow: ({ stance }) => {
+      if (stance === undefined || stance.pose === pose) return;
+      pose = stance.pose;
+      whole = undefined;
+      led = pieces.size === 0;
+      if (standing?.id !== stance.space) {
+        standing = spaces.find((space) => space.id === stance.space);
+        if (shown !== undefined) light();
+      }
+      camera.fov = stance.fov;
+      camera.updateProjectionMatrix();
+      redraw();
+    },
+    get stance() {
+      return pose === undefined ? undefined : { pose, fov: camera.fov, space: standing?.id };
+    },
     home,
     enter,
     lookFrom,
+    showCeiling: (on) => {
+      ceiling = on;
+      redraw();
+    },
+    get ceilingShown() {
+      return ceiling;
+    },
     get inside() {
       return pose?.mode === "inside";
     },
@@ -748,7 +1089,9 @@ export function createViewer(options: ViewerOptions): Viewer {
     pickAt,
     boxOf: (entity) => {
       const around = new THREE.Box3();
-      for (const { mesh } of entityPieces(entity)) around.expandByObject(mesh);
+      const here = entityPieces(entity);
+      const seen = here.length > 0 ? here : echoes.filter(({ solid }) => solid.entity === entity);
+      for (const { mesh } of seen) around.expandByObject(mesh);
       if (around.isEmpty() || pose === undefined) return null;
       const { clientWidth: width, clientHeight: height } = container;
       return screenBox(around, { ...eyeOf(pose), fov_deg: camera.fov, width, height });
@@ -782,11 +1125,21 @@ export function createViewer(options: ViewerOptions): Viewer {
       resize.disconnect();
       unwatch();
       clearProposal();
+      clearTints();
+      clearEcho();
       clearStands(stands);
       stock.dispose();
       for (const piece of pieces.values()) drop(piece);
       pieces.clear();
-      for (const made of [glow, ghostPaint, removedPaint, ...Object.values(lines)]) made.dispose();
+      for (const made of [
+        ...glows.values(),
+        glow,
+        ghostPaint,
+        removedPaint,
+        ...Object.values(lines),
+      ])
+        made.dispose();
+      paints.dispose();
       materials.dispose();
       renderer.dispose();
       canvas.remove();
@@ -860,7 +1213,7 @@ function studioLight(THREE: Three, renderer: Object3): Object3 {
     room.add(plane);
   };
   room.add(new THREE.Mesh(new THREE.BoxGeometry(20, 10, 20), wall(0xe4e2dd, 1.25)));
-  add(14, 14, 0xffffff, 2.6, (m) => {
+  add(14, 14, 0xffffff, 1, (m) => {
     m.position.y = 4.9;
     m.rotation.x = Math.PI / 2;
   });

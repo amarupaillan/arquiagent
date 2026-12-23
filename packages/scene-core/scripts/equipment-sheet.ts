@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { classifyEquipment, defaultSize, equipmentSolids } from "../src/equipment.ts";
-import type { Solid } from "../src/types.ts";
+import type { SimpleShape, Solid } from "../src/types.ts";
 
 const SCULTA =
   process.env["SCULTA_BIN"] ??
@@ -57,6 +57,85 @@ const PIECES: readonly (readonly [string, number, number, Partial<Equipment>?])[
   ["refrigerador 1 puerta", 700, 800, { rotation: -30 }],
   ["cocina 10 quemadores", 2000, 900],
   ["freidora", 200, 400, { height: 350 }],
+  // Changed part by part.
+  [
+    "estantería",
+    1400,
+    600,
+    {
+      component: {
+        parts: {
+          shelf: { count: 4 },
+          shelf_1: { surface: { kind: "grid" } },
+          shelf_3: { surface: { kind: "perforated", pitch: 60 } },
+          shelf_4: { surface: { kind: "hooks" } },
+        },
+      },
+    },
+  ],
+  [
+    "mesón de trabajo",
+    1600,
+    700,
+    {
+      component: {
+        parts: {
+          splashback: { count: 1, size: { h: 300 } },
+          shelf: { count: 2 },
+          shelf_2: { surface: { kind: "bars", pitch: 50 } },
+          divider: {
+            shape: {
+              kind: "tube",
+              x: { at: "start", gap: 100, size: 20 },
+              y: { at: "start", gap: 60, size: 20 },
+              z: { at: "after", size: 400 },
+              repeat: { along: "x", count: 4 },
+            },
+          },
+        },
+      },
+    },
+  ],
+  [
+    "refrigerador 2 puertas",
+    1400,
+    800,
+    {
+      component: {
+        parts: {
+          door_1: { surface: { kind: "grid", pitch: 60, bar: 8 } },
+          window: {
+            shape: {
+              kind: "box",
+              x: { at: "end", gap: 150, size: 400 },
+              y: { at: "end", size: 20 },
+              z: { at: "start", gap: 700, size: 700 },
+            },
+          },
+        },
+      },
+    },
+  ],
+  [
+    "campana mural",
+    1500,
+    1000,
+    { component: { parts: { filter: { count: 4, surface: { kind: "bars", pitch: 40 } } } } },
+  ],
+  ["lavafondos 1 taza", 1400, 700, { component: { parts: { bowl: { count: 2 } } } }],
+  [
+    "estantería",
+    1400,
+    600,
+    {
+      component: {
+        parts: {
+          shelf: { count: 3, surface: { kind: "rails", bar: 4 } },
+          shelf_1: { surface: { kind: "frame" } },
+        },
+      },
+    },
+  ],
 ];
 
 const COLORS: Readonly<Record<string, string>> = {
@@ -73,7 +152,10 @@ const COLORS: Readonly<Record<string, string>> = {
 const num = (value: number): string => (Math.abs(value) < 1e-6 ? "0" : value.toFixed(4));
 
 /** One solid as Sculta text. Sculta's axes are (x, -y, z). */
-function toSculta({ shape }: Solid): string {
+const toSculta = ({ shape }: Solid): string =>
+  shape.kind === "group" ? `union([${shape.shapes.map(simple).join(", ")}])` : simple(shape);
+
+function simple(shape: SimpleShape): string {
   if (shape.kind === "prism") {
     const points = shape.footprint.map((p) => `(${num(p.x)},${num(-p.y)})`).join(", ");
     return `extrude2d([${points}], ${num(shape.z0)}, ${num(shape.z1)})`;

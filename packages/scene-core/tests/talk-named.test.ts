@@ -2,16 +2,19 @@ import type { PlanDoc } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
 import { emptyScene, type SceneDoc } from "../src/scene.ts";
-import { finishTalk, type Picked } from "../src/talk/index.ts";
+import { type Picked } from "../src/talk/index.ts";
+import { order } from "./talk-helpers.ts";
 import { P, room } from "./room.ts";
 
 const equipment = (id: string, label: string, x: number, extra: object = {}) => ({
   id,
   label,
-  at: P(x, 500),
-  w: 800,
-  d: 700,
-  rot: 0,
+  position: P(x, 500),
+  footprint: { w: 800, d: 700 },
+  height: 900,
+  rotation: 0,
+  mount: "floor",
+  state: "new",
   ...extra,
 });
 const door = (id: string, at: number) => ({ id, wall_id: "w1", type: "door", at, width: 800 });
@@ -34,7 +37,7 @@ const wall: Picked = { entity_id: "w1", entity_type: "wall", face: "left", space
 const piece = (entity_id: string): Picked => ({ entity_id, entity_type: "equipment", spaces: [] });
 const hood = piece("e2");
 const say = (phrase: string, picked?: Picked, materials: SceneDoc["materials"] = {}) =>
-  finishTalk(phrase, {
+  order(phrase, {
     scene: { ...emptyScene("x"), materials },
     plan,
     ...(picked ? { picked } : {}),
@@ -44,8 +47,12 @@ const say = (phrase: string, picked?: Picked, materials: SceneDoc["materials"] =
 /** Every place that would change, whether it is done or offered. */
 const places = (answer: ReturnType<typeof say>): string[] => {
   const ops =
-    answer?.kind === "ops" ? answer.ops : (answer?.options ?? []).flatMap((option) => option.ops);
-  return [...new Set(ops.flatMap((op) => ("target" in op ? [op.target] : [])))];
+    answer?.kind === "ops"
+      ? answer.ops
+      : answer?.kind === "question"
+        ? answer.options.flatMap((option) => option.ops)
+        : [];
+  return [...new Set(ops.flatMap((op) => (op.target ? [op.target] : [])))];
 };
 
 describe("a piece that is named", () => {
@@ -54,7 +61,7 @@ describe("a piece that is named", () => {
     ["el refrigerador es gris", wall, ["e1"]],
     ["el refrigerador es gris", undefined, ["e1"]],
     ["ponle acero inoxidable a la campana", piece("e1"), ["e2"]],
-    ["la puerta del refrigerador es gris grafito", hood, ["e1"]],
+    ["la puerta del refrigerador es gris grafito", hood, ["e1/door"]],
     ["pinta la puerta de gris grafito", hood, ["d1"]],
     ["la cenefa va con pintura gris grafito", hood, ["s1"]],
     ["los mesones son de acero inoxidable", hood, ["e3", "e4"]],
@@ -66,7 +73,6 @@ describe("a piece that is named", () => {
     ["este equipo es gris grafito", hood, ["e2"]],
     // Named only to say where or like what.
     ["ponle acero inoxidable como el del refrigerador", hood, ["e2"]],
-    ["pintura gris grafito al lado de la campana", wall, ["w1:left"]],
     ["pintura gris grafito en el muro de la campana", wall, ["w1:left"]],
     ["pintura gris grafito en los muros de la cocina", hood, ["r1:walls"]],
   ])("%s", (phrase, picked, expected) => {

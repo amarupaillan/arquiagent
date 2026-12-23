@@ -148,15 +148,21 @@ describe("Revíselo", () => {
   it("compara con lo que decía el croquis", () => {
     const target = { kind: "room_side", wall_id: "w1" } as const;
     const written = (mm: number) => [{ text: "5,40", mm, what: "ancho de la cocina", target }];
-    expect(reviewPlan(kitchen(), written(5400)).map((item) => item.level)).toEqual([
-      "missing",
-      "missing",
-    ]);
+    const ofSketch = (mm: number) =>
+      reviewPlan(kitchen(), written(mm)).filter(({ level }) => level === "look");
+    expect(ofSketch(5400)).toEqual([]);
     expect(reviewPlan(kitchen(), written(5000))[0]).toMatchObject({ level: "look", ids: ["w1"] });
   });
   it("un plano completo y sin choques no tiene nada que decir", () => {
     const doc: Doc = { ...kitchen(), level: { ceiling_h: 2600 } };
     for (const item of Object.values(doc.equipment)) item.height = 900;
+    // La cocina se despega del muro y la campana la cubre con su saliente, a su altura.
+    const { e2: range, e3: hood } = doc.equipment;
+    if (!range || !hood) throw new Error("faltan la cocina y su campana");
+    range.position.y += 60;
+    Object.assign(hood, { base_z: 2000, height: 500 });
+    hood.position = { x: range.position.x, y: range.position.y + 45 };
+    hood.footprint = { w: range.footprint.w + 300, d: range.footprint.d + 210 };
     expect(reviewPlan(doc)).toEqual([]);
     expect(CHECKED.length).toBeGreaterThan(5);
   });

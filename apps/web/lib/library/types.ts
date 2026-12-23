@@ -1,3 +1,4 @@
+import type { Component, EquipmentBuild } from "@arquiagent/ops-schema";
 import type { ModelBounds } from "@arquiagent/scene-core";
 
 export const FAMILIES = ["equipment", "furniture", "lighting", "decoration"] as const;
@@ -11,10 +12,19 @@ export interface Dims {
   h: number;
 }
 
+/**
+ * De dónde salió un producto, y por eso si se puede cambiar. `certified`: del sitio de un fabricante,
+ * con su marca; bloqueado. `file`: un archivo 3D sin marca. `own`: lo hizo una persona. `ai`: lo generó
+ * la IA. `base`: pieza genérica de muestra. Ver docs/partes/libreria-etiquetas.md.
+ */
+export const TAGS = ["certified", "file", "own", "ai", "base"] as const;
+export type ProductTag = (typeof TAGS)[number];
+
 /** Un producto de la librería, como lo ve la pantalla. */
 export interface Product {
   /** Id de la base, o `base:<tipo>` si es una pieza genérica. */
   id: string;
+  tag: ProductTag;
   name: string;
   brand: string | null;
   model: string | null;
@@ -35,6 +45,10 @@ export interface Product {
   confirmed: boolean;
   /** Pieza de muestra con medidas supuestas: no es un producto de verdad. */
   generic: boolean;
+  /** Partes de un componente propio que se apartan de lo normal. */
+  component?: Component | undefined;
+  /** Patas, repisa y respaldo de un componente propio. */
+  build?: EquipmentBuild | undefined;
 }
 
 export interface ProductModel {

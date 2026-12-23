@@ -5,12 +5,16 @@ import {
   Equipment,
   Fact,
   FactKey,
+  Finish,
+  FloorZone,
   Id,
   LIMITS,
+  Luminaire,
   Note,
   Opening,
   Soffit,
   Space,
+  TargetKey,
   Underlay,
   Wall,
 } from "@arquiagent/ops-schema";
@@ -60,6 +64,12 @@ export const PlanDoc = z.strictObject({
   notes: collection(Note),
   underlays: collection(Underlay),
   facts: z.record(FactKey, Fact),
+  /** Terminaciones elegidas. Falta si no hay ninguna: un plano sin ellas lo abre cualquier versión. */
+  finishes: z.record(TargetKey, Finish).optional(),
+  /** Zonas del piso con otra terminación. */
+  zones: collection(FloorZone).optional(),
+  /** Luces puestas por la persona. Falta si no hay ninguna: un plano sin ellas lo abre cualquier versión. */
+  lights: collection(Luminaire).optional(),
   /** Último número usado por prefijo, para no reutilizar ids. */
   seq: z.record(z.string(), z.number().int().nonnegative()).optional(),
 });

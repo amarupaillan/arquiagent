@@ -24,3 +24,7 @@ function stable(value: unknown): string {
   }
   return JSON.stringify(value) ?? "";
 }
+
+/** Fingerprint of a solid: another material is another solid, even with the same shape. */
+export const withMaterial = (hash: string, material: string | undefined): string =>
+  material === undefined ? hash : `${hash}-${material}`;

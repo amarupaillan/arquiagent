@@ -173,7 +173,15 @@ export class PhotosFull extends Error {}
 export function photoStore(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): PhotoStore | null {
+  const root = dataRoot(env);
+  return root === null ? null : createPhotoStore(root);
+}
+
+/** La carpeta de este servidor para lo que no va en la base. null: no tiene. */
+export function dataRoot(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
   const root =
     env.ARQUIAGENT_DEMO === "1" ? env.ARQUIAGENT_DEMO_DIR || ".demo" : env.ARQUIAGENT_DATA_DIR;
-  return root ? createPhotoStore(resolve(root)) : null;
+  return root ? resolve(root) : null;
 }

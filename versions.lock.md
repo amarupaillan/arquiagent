@@ -92,6 +92,7 @@ Fecha de consulta: 2026-12-09. Versiones exactas en `apps/web/package.json` (`--
 | clsx | 2.1.1 | Utilidad `cn` |
 | tailwind-merge | 3.7.3 | Utilidad `cn` |
 | pdfjs-dist | 6.5.438 | Render de la primera página de un PDF de fondo en el navegador |
+| dwgpdf | 1.0.5 | DWF → PDF en el navegador (WebAssembly, MIT). Con parche `patches/dwgpdf@1.0.5.patch`: el paquete dice no tener efectos laterales y Next se saltaba su inicio |
 | tailwindcss | 4.3.5 | Estilos (dev) |
 | @tailwindcss/postcss | 4.3.5 | Plugin de PostCSS (dev) |
 | @playwright/test | 1.65.2 (publicado 2026-12-01) | Pruebas E2E (dev). Misma versión en `apps/web/package.json` y `pnpm-lock.yaml` |
@@ -192,6 +193,16 @@ Fecha de consulta: 2026-12-22. Fijadas en `packages/scene-view/package.json`, `a
 | three-gpu-pathtracer | 0.0.31 | MIT | La foto. Está antes de la 1.0: puede cambiar entre versiones |
 | oidn-webgpu | 0.7.1 | MIT | Limpia el grano de la foto |
 
+El render realista va aparte, en `services/render-worker/pyproject.toml` y su `uv.lock`. Fecha de consulta: 2026-12-23.
+
+| Dependencia | Versión exacta | Licencia | Para qué |
+|---|---|---|---|
+| bpy (Blender) | 5.3.1 | GPL-3.0 | Calcula la foto. Corre como proceso aparte |
+| modal | 1.7.0 | Apache-2.0 | Publicar en Modal |
+| fastapi | 0.168.1 | MIT | La puerta web en Modal |
+| starlette | 1.10.0 | BSD-3-Clause | La usa fastapi. Fijada: la 0.50.0 tiene fallas de seguridad publicadas |
+| httpx | 0.28.1 | BSD-3-Clause | Solo para probar la puerta |
+
 El cielo, las texturas y los pesos del limpiador están en `apps/web/public/estudio/`, con fuente y licencia en `LICENCIAS.md`.
 
 ## Spike S4 (W04): Sculta y visor three.js
@@ -219,10 +230,13 @@ Fecha de consulta: 2026-12-11 (PyPI). Versiones exactas, sin `^` ni `~`. Licenci
 |---|---|---|---|---|
 | pdfplumber | 0.11.11 | `services/cad-worker/pyproject.toml` | MIT | Líneas, rectángulos, curvas y palabras de PDF vectorial (D30). Publicada 2026-11-21 |
 | pypdfium2 | 5.15.2 | `services/cad-worker/pyproject.toml` | BSD-3-Clause o Apache-2.0 (más las licencias permisivas de las bibliotecas que trae PDFium) | Rasterizar escaneos a 150 dpi (D30). Publicada 2026-11-09. Sin `py.typed`: override de mypy acotado a `pypdfium2` |
+| ezdwg | 0.24.0 | `services/cad-worker/pyproject.toml` | MIT | Lee DWG y lo pasa a DXF (D59). Paquete nuevo y chico: fijado y dentro del subproceso acotado. Sin `py.typed` |
+| svgelements | 1.9.6 | `services/cad-worker/pyproject.toml` | MIT | Trazos de SVG y DWFx (D59). Sin `py.typed` |
+| pi-heif | 1.4.0 | `services/cad-worker/pyproject.toml` | BSD-3-Clause (trae libheif y libde265, LGPL-3.0, enlazadas dinámicamente) | Solo leer HEIC. No `pillow-heif`: su rueda trae x265, que es GPL |
 | shapely | 2.2.0 | `services/cad-worker/pyproject.toml` | BSD-3-Clause | Polígonos de recintos. Publicada 2026-10-07. Sin stubs: `ignore_missing_imports` acotado a `shapely` |
 | pdfminer-six | 20260107 | transitiva de pdfplumber (`uv.lock`) | MIT | Analizador de PDF que usa pdfplumber. Posterior al arreglo de CVE-2025-64512 (20251107) |
-| pillow | 13.0.0 | transitiva de pdfplumber (`uv.lock`) | MIT-CMU | Imágenes de pdfplumber y PNG de pypdfium2 |
-| cryptography | 51.0.1 | transitiva de pdfminer-six (`uv.lock`) | Apache-2.0 o BSD-3-Clause | Descifrado de PDF cifrados. Publicada 2026-12-04 |
+| pillow | 13.0.0 | `services/cad-worker/pyproject.toml` (y transitiva de pdfplumber) | MIT-CMU | Imágenes de pdfplumber y PNG de pypdfium2 |
+| cryptography | 51.0.1 (48.0.1 en Mac con Intel) | transitiva de pdfminer-six (`uv.lock`) | Apache-2.0 o BSD-3-Clause | Descifrado de PDF cifrados. Publicada 2026-12-04. La 51 no trae rueda para Mac con Intel: ahí se fija la última que la trae (`override-dependencies` en `pyproject.toml`) |
 | cffi | 2.1.1 | transitiva de cryptography (`uv.lock`) | MIT-0 | |
 | pycparser | 3.12 | transitiva de cffi (`uv.lock`) | BSD-3-Clause | |
 | charset-normalizer | 3.5.3 | transitiva de pdfminer-six (`uv.lock`) | MIT | Detección de codificación |

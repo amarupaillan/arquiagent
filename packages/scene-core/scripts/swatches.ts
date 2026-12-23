@@ -1,21 +1,48 @@
 /**
- * Contact sheet of the finishes, to look at them: node scripts/swatches.ts <out.png> [text]
- * Each swatch is 1200 mm of the finish and, beside it, 200 mm up close, under a plain studio
- * light. With a text, only the keys that contain it. Prints the order, row by row.
+ * Contact sheet of the finishes, to look at them: node scripts/swatches.ts <out.png> [what...]
+ * Each swatch is 2400 mm of the finish and, beside it, 300 mm up close, under a plain studio light.
+ * Without more, every material. Each `what` is a text, for the ids that contain it, or a finish with
+ * what was chosen of it: "porcelanato,color=#c3c5c4,tile=200x200,joint=2,laying=herringbone".
+ * Prints the order, row by row.
  */
 import { writeFileSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";
-import { MATERIALS } from "../src/materials.ts";
+import { finishMaterial, MATERIALS } from "../src/materials.ts";
 import { drawPattern } from "../src/patterns.ts";
-import type { Material } from "../src/scene.ts";
+import { Finish, type Material } from "../src/scene.ts";
 
-const [out, filter = ""] = process.argv.slice(2);
-if (!out) throw new Error("Usage: node scripts/swatches.ts <out.png> [text]");
+const [out, ...wanted] = process.argv.slice(2);
+if (!out) throw new Error("Usage: node scripts/swatches.ts <out.png> [what...]");
+
+/** "id,color=#rrggbb,tile=200x200,joint=2,joint_color=#rrggbb,laying=brick" */
+function chosen(text: string): Material[] {
+  const [id = "", ...rest] = text.split(",");
+  if (rest.length === 0 && !Object.hasOwn(MATERIALS, id)) {
+    return Object.values(MATERIALS).filter((m) => m.key.includes(id));
+  }
+  const said = new Map(rest.map((part) => part.split("=") as [string, string]));
+  const [w, h] = (said.get("tile") ?? "").split("x").map(Number);
+  const joint = {
+    ...(said.has("joint") ? { mm: Number(said.get("joint")) } : {}),
+    ...(said.has("joint_color") ? { color: said.get("joint_color") } : {}),
+  };
+  const material = finishMaterial(
+    Finish.parse({
+      material: id,
+      ...(said.has("color") ? { color: said.get("color") } : {}),
+      ...(w && h ? { tile: { w, h } } : {}),
+      ...(Object.keys(joint).length > 0 ? { joint } : {}),
+      ...(said.has("laying") ? { laying: said.get("laying") } : {}),
+    }),
+  );
+  if (!material) throw new Error(`There is no material "${id}"`);
+  return [material];
+}
 
 const SIDE = 250;
 const GAP = 14;
 const COLUMNS = 3;
-const list = Object.values(MATERIALS).filter((m) => m.key.includes(filter));
+const list = wanted.length > 0 ? wanted.flatMap(chosen) : Object.values(MATERIALS);
 const rows = Math.ceil(list.length / COLUMNS);
 const cellW = SIDE * 2 + 4 + GAP;
 const width = COLUMNS * cellW + GAP;
@@ -34,7 +61,8 @@ function reflected(ry: number, rough: number): number {
 
 function paint(m: Material, x0: number, y0: number, mmPerPx: number): void {
   const tile = m.texture?.tile_mm ?? { w: 1000, h: 1000 };
-  const img = drawPattern(m, Math.max(tile.w, tile.h) / mmPerPx);
+  // What the viewer gets, and not more. Far away it is averaged, as the graphics card does.
+  const img = drawPattern(m, Math.min(1024, Math.max(tile.w, tile.h) / mmPerPx));
   for (let y = 0; y < SIDE; y += 1) {
     for (let x = 0; x < SIDE; x += 1) {
       const at = (v: number, size: number, n: number) =>
@@ -46,12 +74,15 @@ function paint(m: Material, x0: number, y0: number, mmPerPx: number): void {
       const nz = read(img.normal, 2, 255) / 127.5 - 1;
       const rough = read(img.roughness, 1, m.roughness * 255) / 255;
       const light = 0.12 + 0.88 * Math.max(0, (-0.35 * nx + 0.45 * ny + 0.82 * nz) / 0.82);
-      const mirror = reflected(2 * ny * nz + 0.5 - y / SIDE, rough);
+      const mirror = reflected(2 * ny * nz + 0.5 - y / SIDE + 0.3 * nx, rough);
+      const coat = (m.clearcoat ?? 0) * reflected(0.5 - y / SIDE, m.clearcoat_roughness ?? 0);
       // Glass is shown over a black and white board.
       const board = (Math.floor(x / 25) + Math.floor(y / 25)) % 2 ? 0.7 : 0.1;
       for (let k = 0; k < 3; k += 1) {
         const c = linear(read(img.color, k, 255) / 255);
-        const lit = m.metalness * c * mirror + (1 - m.metalness) * (c * light + 0.012 * mirror);
+        const metal = read(img.roughness, 2, m.metalness * 255) / 255;
+        const lit =
+          metal * c * mirror + (1 - metal) * (c * light + 0.02 * mirror) + 0.03 * (coat - 0.35);
         const a = m.opacity ?? 1;
         sheet[((y0 + y) * width + x0 + x) * 3 + k] = srgb(lit * a + board * (1 - a));
       }
@@ -62,9 +93,11 @@ function paint(m: Material, x0: number, y0: number, mmPerPx: number): void {
 list.forEach((m, i) => {
   const x0 = GAP + (i % COLUMNS) * cellW;
   const y0 = GAP + Math.floor(i / COLUMNS) * (SIDE + GAP);
-  paint(m, x0, y0, 1200 / SIDE);
-  paint(m, x0 + SIDE + 4, y0, 200 / SIDE);
-  process.stdout.write(`${Math.floor(i / COLUMNS) + 1}.${(i % COLUMNS) + 1} ${m.key}\n`);
+  paint(m, x0, y0, 2400 / SIDE);
+  paint(m, x0 + SIDE + 4, y0, 300 / SIDE);
+  process.stdout.write(
+    `${Math.floor(i / COLUMNS) + 1}.${(i % COLUMNS) + 1} ${m.key} · ${m.name}\n`,
+  );
 });
 
 function chunk(type: string, data: Buffer): Buffer {

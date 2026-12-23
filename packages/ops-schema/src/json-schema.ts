@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import * as component from "./component.ts";
 import * as entities from "./entities.ts";
 import * as ops from "./ops.ts";
 import { Op } from "./ops.ts";
@@ -25,6 +26,11 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["RefWallEnd", primitives.RefWallEnd],
   ["RefOpeningEdge", primitives.RefOpeningEdge],
   ["RefEquipment", primitives.RefEquipment],
+  ["Surface", component.Surface],
+  ["AxisSpan", component.AxisSpan],
+  ["PartShape", component.PartShape],
+  ["PartSpec", component.PartSpec],
+  ["Component", component.Component],
   ["Wall", entities.Wall],
   ["Opening", entities.Opening],
   ["Soffit", entities.Soffit],
@@ -37,6 +43,9 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["Ceiling", entities.Ceiling],
   ["Element", entities.Element],
   ["Fact", entities.Fact],
+  ["Finish", entities.Finish],
+  ["FloorZone", entities.FloorZone],
+  ["Luminaire", entities.Luminaire],
   ["Room", entities.Room],
   ["Underlay", entities.Underlay],
   ["WallPatch", ops.WallPatch],
@@ -79,6 +88,14 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["ElementSetOp", ops.ElementSetOp],
   ["ElementDeleteOp", ops.ElementDeleteOp],
   ["FactSetOp", ops.FactSetOp],
+  ["FinishSetOp", ops.FinishSetOp],
+  ["FinishClearOp", ops.FinishClearOp],
+  ["ZoneAddOp", ops.ZoneAddOp],
+  ["ZoneDeleteOp", ops.ZoneDeleteOp],
+  ["LuminairePatch", ops.LuminairePatch],
+  ["LightAddOp", ops.LightAddOp],
+  ["LightSetOp", ops.LightSetOp],
+  ["LightDeleteOp", ops.LightDeleteOp],
 ];
 
 const registry = z.registry<{ id: string }>();

@@ -4,7 +4,9 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
 const nextConfig = {
   // Si se corta la red al pedir el plano de nuevo, Next espera y reintenta. Sin esto carga la dirección
   // entera, y en vez del plano queda la página de error del navegador.
-  experimental: { useOffline: true },
+  // Next copia el cuerpo de cada pedido para `proxy.ts` y corta lo que pase de 10 MB sin avisar: un
+  // plano de CAD puede pesar 50 (IMPORT_MAX_BYTES en lib/imports/file-kind.ts), más la foto y el resto.
+  experimental: { useOffline: true, proxyClientMaxBodySize: "64mb" },
   // Los paquetes del monorepo son TypeScript fuente (exports en src/index.ts).
   transpilePackages: [
     "@arquiagent/ai-adapter",
