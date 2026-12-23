@@ -4,7 +4,7 @@ Fecha: 2026-12-23. Rama para **tomar lo que sirva**, no para unir entera sin mir
 
 ## Qué contiene
 
-Sale de `integracion-nocturna` (30eb275). Su commit es la unión de `maqueta-edicion-libre` (49fa26a) con los cambios de abajo hechos encima. `claude/nifty-sagan-v4eh6o` ya unió edición libre por su cuenta, así que esa parte está repetida: los choques comunes pueden estar resueltos de otra forma.
+Sale de `integracion-nocturna` (30eb275). El commit 19db66e trae el contenido de `maqueta-edicion-libre` (49fa26a) con los cambios de abajo hechos encima. **Aunque su título dice "Merge", es un commit de un solo padre:** git no registra esa rama como unida. Conviene copiar los cambios por archivo, no unir la rama. `claude/nifty-sagan-v4eh6o` ya unió edición libre por su cuenta, así que esa parte está repetida: los choques comunes pueden estar resueltos de otra forma.
 
 ## Qué cambia
 
