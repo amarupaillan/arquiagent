@@ -27,6 +27,7 @@ export {
   standingOf,
   standsOnFloor,
 } from "./levels/floor.ts";
+export { nameOf } from "./names.ts";
 export { type LevelPart, partHeight, partsOf } from "./levels/shape.ts";
 export { invert } from "./invert.ts";
 export type { UndoToken } from "./undo.ts";
@@ -64,7 +65,7 @@ export {
   type DrawingOptions,
 } from "./drawing.ts";
 export type { DrawingLabel } from "./labels.ts";
-export { type LabelScene, type LabelSizes, placeLabels, textWidth } from "./labels.ts";
+export { type LabelScene, type LabelSizes, placeLabels, symbolsOf, textWidth } from "./labels.ts";
 export { planSheet, type Sheet } from "./sheet.ts";
 export { resolveRef } from "./refs.ts";
 export { pieceCenter, resolveCommand } from "./resolve/index.ts";

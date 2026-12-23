@@ -58,8 +58,9 @@ const footOf = (plan: PlanDoc, id: string): number =>
 describe("floors at different heights", () => {
   it("leaves a plan without levels exactly as it was", () => {
     const plain = planSolids(room(oven(2000)));
-    const { floor_levels: _none, ...same } = withLevel(RAISED, oven(2000));
-    expect(planSolids(same as PlanDoc)).toEqual(plain);
+    const same = withLevel(RAISED, oven(2000));
+    delete same.floor_levels;
+    expect(planSolids(same)).toEqual(plain);
   });
 
   it("raises its part, and the rest of the floor stays", () => {

@@ -1,5 +1,7 @@
 import type { Command, Direction, PlanDoc, Target, View } from "@arquiagent/plan-contract";
 
+import { interiorRooms, pointInPolygon, SERVICES } from "@arquiagent/plan-core";
+
 import { onScreen, type Piece, piecesOf } from "./pieces.ts";
 import { wallOn } from "./which.ts";
 
@@ -79,9 +81,70 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
       const thick = thickness === undefined ? "" : `, de ${humanMm(thickness)} de espesor`;
       return `Agregar un muro${where}${way}${size}${start}${thick}`;
     }
+    case "add_service": {
+      const { service, equipment_id, at, channel } = command;
+      const thing = channel
+        ? "una canaleta"
+        : service === "drain"
+          ? "un desagüe"
+          : `un punto de ${SERVICES[service].name}`;
+      const whom = equipment_id === undefined ? "" : ` para ${name(equipment_id)}`;
+      return `Poner ${thing}${whom}${at ? " donde tocó" : ""}`;
+    }
+    case "link_service":
+      return command.on
+        ? `Conectar ${name(command.id)} ${to(name(command.equipment_id))}`
+        : `Desconectar ${name(command.id)} ${of(name(command.equipment_id))}`;
+    case "set_need": {
+      const what = `${SERVICES[command.service].name}${command.value ? `, ${short(command.value)}` : ""}`;
+      return `Anotar que ${name(command.id)} ${command.needed ? "" : "no "}necesita ${what}`;
+    }
+    case "set_floor":
+      return floorLabel(command, doc, name);
     case "raw":
       return "Hacer varios cambios";
   }
+}
+
+function floorLabel(
+  { at, to: change }: Extract<Command, { verb: "set_floor" }>,
+  doc: PlanDoc,
+  name: Name,
+): string {
+  const room = at.kind === "room" ? roomName(doc, at.at) : "";
+  const where =
+    at.kind === "level"
+      ? name(at.id)
+      : at.side === undefined
+        ? `todo el piso${room}`
+        : at.depth === undefined
+          ? `la mitad ${SIDE[at.side]}${room}`
+          : `una franja de ${humanMm(at.depth)} en el lado ${SIDE[at.side]}${room}`;
+  const place = at.kind === "level" ? `en vez de ${where}` : `en ${where}`;
+  if (change.kind === "fall") {
+    const how = change.percent === undefined ? "" : ` de ${number(change.percent)} %`;
+    return `Darle caída${how} hacia la canaleta a ${where}`.replace("a el ", "al ");
+  }
+  const rise = `${change.mm > 0 ? "sube" : "baja"} ${humanMm(Math.abs(change.mm))}`;
+  switch (change.kind) {
+    case "flat":
+      return change.mm === 0
+        ? `Dejar parejo ${where}`
+        : `${change.mm > 0 ? "Subir" : "Bajar"} ${humanMm(Math.abs(change.mm))} ${where}`;
+    case "ramp":
+      return `Poner una rampa que ${rise}, ${place}`;
+    case "steps":
+      return `Poner ${change.count === 1 ? "una grada" : change.count ? `${change.count} gradas` : "gradas"}: ${rise}, ${place}`;
+  }
+}
+
+/** " de Cocina": el recinto donde cae el punto, si tiene nombre y hay más de uno. */
+function roomName(doc: PlanDoc, at: { x: number; y: number }): string {
+  const spaces = Object.values(doc.spaces);
+  if (spaces.length < 2) return "";
+  const room = interiorRooms(doc).find((item) => pointInPolygon(at, item.polygon));
+  const space = room && spaces.find((item) => pointInPolygon(item.anchor, room.polygon));
+  return space ? ` de ${short(space.name)}` : "";
 }
 
 export const TOWARD = {

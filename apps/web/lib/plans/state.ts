@@ -158,18 +158,20 @@ const CHANGING = [
   "elements",
   "dimensions",
   "notes",
+  "services",
+  "floor_levels",
 ] as const;
 
 /** De esas piezas, las que están en el plano. */
 export const standingIds = (doc: Doc, ids: readonly string[]): string[] =>
-  ids.filter((id) => CHANGING.some((key) => Object.hasOwn(doc[key], id)));
+  ids.filter((id) => CHANGING.some((key) => Object.hasOwn(doc[key] ?? {}, id)));
 
 /** Ids de lo que cambió o es nuevo entre dos versiones: en la pantalla van en azul. */
 export function changedIds(before: Doc, after: Doc): string[] {
   const ids: string[] = [];
   for (const key of CHANGING) {
-    const old: Record<string, unknown> = before[key];
-    for (const [id, entity] of Object.entries(after[key])) {
+    const old: Record<string, unknown> = before[key] ?? {};
+    for (const [id, entity] of Object.entries(after[key] ?? {})) {
       if (!Object.hasOwn(old, id) || canonicalJson(old[id]) !== canonicalJson(entity)) ids.push(id);
     }
   }

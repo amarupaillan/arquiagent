@@ -17,7 +17,7 @@ import {
 } from "./icons";
 import { Keypad } from "./keypad";
 import { type MeasureUnit, readMeasure } from "./measure-input";
-import { type Measure, type PieceInfo, type PieceState, STATE_NAMES } from "./pieces";
+import { isFloor, type Measure, type PieceInfo, type PieceState, STATE_NAMES } from "./pieces";
 
 export type Tool = "move" | "measure" | "turn" | "replace";
 type Direction = Extract<Command, { verb: "move_by" }>["direction"];
@@ -35,8 +35,16 @@ export function toolsFor(info: PieceInfo): Tool[] {
     case "wall":
     case "opening":
       return ["move", "measure"];
+    case "service":
+      return [
+        "move",
+        ...(info.measures.length > 0 ? (["measure"] as const) : []),
+        ...(info.measures.length > 1 ? (["turn"] as const) : []),
+      ];
     case "space":
       return ["measure"];
+    case "level":
+      return info.measures.length > 0 ? ["measure"] : [];
   }
 }
 
@@ -82,13 +90,15 @@ export function ActionStrip({
             <MoveIcon />
           </StripButton>
         ) : null}
-        <StripButton
-          label={info.kind === "space" ? "Alto del cielo" : "Medida"}
-          disabled={disabled}
-          onPress={() => onTool("measure")}
-        >
-          <MeasureIcon />
-        </StripButton>
+        {tools.includes("measure") ? (
+          <StripButton
+            label={info.kind === "space" ? "Alto del cielo" : "Medida"}
+            disabled={disabled}
+            onPress={() => onTool("measure")}
+          >
+            <MeasureIcon />
+          </StripButton>
+        ) : null}
         {tools.includes("turn") ? (
           <StripButton label="Girar" disabled={disabled} onPress={() => onTool("turn")}>
             <TurnIcon />
@@ -105,7 +115,7 @@ export function ActionStrip({
           </StripButton>
         )}
       </div>
-      {info.kind === "space" ? null : (
+      {isFloor(info.kind) ? null : (
         <div
           role="group"
           aria-label="Qué pasa con esta pieza en la obra"

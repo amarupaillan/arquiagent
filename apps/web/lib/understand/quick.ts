@@ -325,9 +325,11 @@ const COLLECTION = {
   ceiling: "ceilings",
   space: "spaces",
   note: "notes",
+  service: "services",
+  level: "floor_levels",
 } as const;
 
 /** La pieza existe y es del tipo que dice la pantalla. */
 export function existsIn(doc: PlanDoc, piece: Pick<Selected, "id" | "type">): boolean {
-  return Object.hasOwn(doc[COLLECTION[piece.type]], piece.id);
+  return Object.hasOwn(doc[COLLECTION[piece.type]] ?? {}, piece.id);
 }

@@ -55,7 +55,8 @@ export function asksWall(said: string): boolean {
   );
 }
 
-function textOf(said: string): { text: string; quantities: Quantity[] } {
+/** La frase en minúsculas y sin tildes, con cada medida cambiada por "#0", "#1"… */
+export function textOf(said: string): { text: string; quantities: Quantity[] } {
   const quantities: Quantity[] = [];
   const words: string[] = [];
   for (const token of tokenize(said)) {

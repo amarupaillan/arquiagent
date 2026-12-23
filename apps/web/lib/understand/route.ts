@@ -12,6 +12,8 @@ import {
 } from "./interpret.ts";
 import { labelOf } from "./labels.ts";
 import { newWall } from "./new-wall.ts";
+import { readLevels } from "./levels.ts";
+import { readServices } from "./services.ts";
 import { readParts } from "./parts.ts";
 import { type LengthUnit, tokenize } from "./quantities.ts";
 import { quickCommand, type QuickContext } from "./quick.ts";
@@ -65,6 +67,19 @@ export async function understand(
 ): Promise<Understood> {
   const bare = tokenize(input.said).some((token) => token.kind === "quantity" && !token.unit);
   const taught = bare ? await deps.taught() : null;
+  /** Lo que tocó en la maqueta viene con la vista. */
+  const hit = input.hit ?? (input.view.kind === "scene" ? input.view.hit : undefined);
+  // Antes que lo demás: "ese sector está 15 más arriba" habla del piso, no de correr lo elegido.
+  const works =
+    input.asked || input.awaiting
+      ? null
+      : (readServices({ ...input, hit, taught }) ?? readLevels({ ...input, hit, taught }));
+  if (works?.kind === "clear") {
+    return { ...carryOut(works.commands, "quick", input, deps), spent: null };
+  }
+  if (works?.kind === "ask") {
+    return { ...asks(works.text, works.commands, input, deps.resolve), spent: null };
+  }
   const quick = quickCommand(input.said, { ...input, taught });
   if (quick.kind === "control") {
     return { level: "quick", kind: "control", action: quick.action, spent: null };
@@ -76,8 +91,6 @@ export async function understand(
     const options = possible(quick.options, input, deps.resolve);
     return { level: "quick", ...quick, options, commands: [], spent: null };
   }
-  /** Lo que tocó en la maqueta viene con la vista. */
-  const hit = input.hit ?? (input.view.kind === "scene" ? input.view.hit : undefined);
   const parts = input.asked ? null : readParts(input);
   if (parts?.kind === "clear") {
     return { ...carryOut(parts.commands, "quick", input, deps), spent: null };

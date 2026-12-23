@@ -21,6 +21,8 @@ interface SheetProps {
   onReview: (() => void) | null;
   /** Lo del lápiz: va en la barra, fuera del dibujo. */
   tools?: ReactNode;
+  /** Qué instalaciones se ven. */
+  layers?: ReactNode;
   /** Avisos sobre el plano: qué versión se está mirando, qué hay que tocar. */
   banner: ReactNode;
   /** Lo que hay por decidir o contestar, debajo del plano. */
@@ -86,6 +88,7 @@ export function Sheet(props: SheetProps) {
               </Button>
             ) : null}
             {showPlan && before ? <BeforeButton {...before} /> : null}
+            {showPlan ? props.layers : null}
             {showPlan ? props.tools : null}
             {showPlan ? (
               <div className="ml-auto">

@@ -19,6 +19,10 @@ class FakeNode {
   get tagName(): string {
     return this.nodeName;
   }
+  /** Las de una lista desplegable. */
+  get options(): FakeNode[] {
+    return this.childNodes.filter((node) => node.tagName === "OPTION");
+  }
   get firstChild(): FakeNode | null {
     return this.childNodes[0] ?? null;
   }

@@ -993,3 +993,22 @@ function splits(words: readonly string[], count: number): string[][] {
   }
   return found;
 }
+
+/** Lo que ocupan los puntos de instalaciones y las alturas del piso: los nombres los esquivan. */
+export const symbolsOf = ({
+  services = [],
+  levels = [],
+}: {
+  services?: ReadonlyArray<{ center: Point; radius: number }>;
+  levels?: ReadonlyArray<{ text: { box: Point[] } }>;
+}): { polygon: Point[] }[] => [
+  ...services.map(({ center, radius: r }) => ({
+    polygon: [
+      { x: center.x - r, y: center.y - r },
+      { x: center.x + r, y: center.y - r },
+      { x: center.x + r, y: center.y + r },
+      { x: center.x - r, y: center.y + r },
+    ],
+  })),
+  ...levels.map(({ text }) => ({ polygon: text.box })),
+];

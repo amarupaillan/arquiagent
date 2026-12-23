@@ -1,4 +1,5 @@
 import type { Direction, PlanDoc, View } from "@arquiagent/plan-contract";
+import { nameOf, servicePlace } from "@arquiagent/plan-core";
 
 import { plain } from "./quantities.ts";
 import type { PieceType } from "./types.ts";
@@ -101,8 +102,32 @@ export function piecesOf(doc: PlanDoc): Piece[] {
   for (const note of Object.values(doc.notes)) {
     pieces.push({ id: note.id, type: "note", name: "nota", at: note.position });
   }
+  for (const point of Object.values(doc.services ?? {})) {
+    const place = servicePlace(doc, point);
+    if (!place) continue;
+    const at = place.to ? mean([place.at, place.to]) : place.at;
+    pieces.push({
+      id: point.id,
+      type: "service",
+      name: bare(doc, point.id),
+      at,
+      state: point.state,
+    });
+  }
+  for (const level of Object.values(doc.floor_levels ?? {})) {
+    pieces.push({
+      id: level.id,
+      type: "level",
+      name: bare(doc, level.id),
+      at: mean(level.polygon),
+    });
+  }
   return pieces;
 }
+
+/** El nombre sin su artículo: "punto de gas", "rampa". */
+const bare = (doc: PlanDoc, id: string): string =>
+  nameOf(doc, id).replace(/^(?:el|la|los|las) /, "");
 
 /** Punto del muro más cercano a otro punto: un muro largo está "al lado", no en su centro. */
 export function nearestPoint(doc: PlanDoc, piece: Piece, from: Point): Point {

@@ -36,6 +36,8 @@ interface Props {
   mover?: Mover | null | undefined;
   /** Lo que ocuparía en el piso algo que ahí no cabe, mm. Se marca en rojo. */
   misfit?: readonly { x: number; y: number }[] | null | undefined;
+  /** Lo que no se ve, por su nombre en la maqueta: las capas apagadas. */
+  hidden?: readonly string[] | undefined;
   /** Lo que la maqueta tuvo que suponer o no pudo dibujar, en palabras, cada vez que se dibuja. */
   onWarnings?: ((warnings: readonly SolidWarning[]) => void) | undefined;
   ref?: Ref<MaquetaHandle>;
@@ -54,6 +56,7 @@ export function Maqueta({
   proposal,
   mover = null,
   misfit,
+  hidden,
   onWarnings,
   ref,
 }: Props) {
@@ -133,6 +136,9 @@ export function Maqueta({
   useEffect(() => {
     if (models) viewer?.useModels(models);
   }, [viewer, models]);
+  useEffect(() => {
+    viewer?.hideLooks(hidden ?? []);
+  }, [viewer, hidden]);
   // Después de `show`, que borra la propuesta anterior.
   useEffect(() => {
     viewer?.propose(proposal ?? undefined);

@@ -2,6 +2,7 @@ import {
   checkMeasure,
   type Doc,
   looseEnds,
+  missingServices,
   type MeasureTarget,
   planDrawing,
   validate,
@@ -46,6 +47,7 @@ export const CHECKED = [
   "que las cotas digan lo que mide el plano",
   "que las medidas que leí del croquis sigan calzando",
   "que estén las alturas del cielo y de los equipos",
+  "que a los equipos les lleguen sus instalaciones, si ya puso alguna",
 ] as const;
 
 /** Repasa el plano con cálculo, sin IA. `written`: las medidas que se leyeron del croquis. */
@@ -98,6 +100,21 @@ export function reviewPlan(doc: Doc, written: readonly Written[] = []): Finding[
       ids: flat.map((item) => item.id),
     });
   }
+  for (const lack of missingServices(doc)) {
+    findings.push({
+      level: "missing",
+      text: `${lack.message}${lack.assumed ? " Es lo que suele llevar: si no lo necesita, dígamelo." : ""}`,
+      ids: [lack.equipment_id],
+    });
+  }
+  for (const point of Object.values(doc.services ?? {})) {
+    if (point.equipment_ids.length > 0 || point.state === "demolish") continue;
+    findings.push({
+      level: "look",
+      text: `${capital(the(point.id))} no sirve a ningún equipo.`,
+      ids: [point.id],
+    });
+  }
   const order: FindingLevel[] = ["fix", "look", "missing"];
   return findings.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
 }
@@ -132,6 +149,8 @@ function fromWarning(warning: ValidationWarning, doc: Doc): Finding[] {
       return fix(`${capital(first)} pasa del cielo.`);
     case "OPENING_HEIGHTS":
       return fix(`${capital(first)} termina más abajo de donde empieza.`);
+    case "EQUIPMENT_ACROSS_LEVELS":
+      return [{ level: "look", text: `${capital(first)} queda parte arriba y parte abajo.`, ids }];
     case "SOFFIT_TOO_DEEP":
       return fix(`${capital(first)} baja más que el alto del cielo.`);
     case "AISLE_TOO_NARROW": {
@@ -158,7 +177,7 @@ const weight = (doc: Doc, id: string): number =>
 const capital = (text: string | undefined): string =>
   text ? text.charAt(0).toUpperCase() + text.slice(1) : "Algo";
 
-const FEMININE_KINDS = new Set(["Puerta", "Ventana", "Cenefa", "Viga"]);
+const FEMININE_KINDS = new Set(["Puerta", "Ventana", "Cenefa", "Viga", "Canaleta", "Rampa"]);
 
 /** "el muro", "la puerta", "«refrigerador 2 puertas»": el nombre que escribió la persona va tal cual. */
 function named(doc: Doc, id: string): string {

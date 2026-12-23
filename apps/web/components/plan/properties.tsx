@@ -6,11 +6,14 @@ import { type ReactNode, useMemo, useState } from "react";
 
 import { distanceText } from "./format";
 import { CloseIcon, MoveIcon, SwapIcon, TrashIcon, TurnBackIcon, TurnIcon } from "./icons";
+import { FloorActions, NeedList, ServedList } from "./layers/properties";
 import { readField } from "./measure-input";
 import { atGap, gapLabel } from "./move/hand";
 import { type Tool, toolsFor, turnTo } from "./piece-tools";
 import {
   describePiece,
+  isFloor,
+  measureCommand,
   type PieceInfo,
   type PieceKind,
   piecesOf,
@@ -88,26 +91,37 @@ function PieceSheet({
       </div>
       {/* En el iPad vertical el panel es ancho y bajo: las secciones van de a dos. */}
       <div className="sm:max-lg:grid sm:max-lg:grid-cols-2 sm:max-lg:gap-x-5">
-        <Section title={info.kind === "space" ? "Cielo" : "Medidas"}>
-          <div className="grid grid-cols-2 gap-1.5">
-            {info.measures.map((measure) => (
-              <NumberField
-                key={measure.name}
-                label={measure.label}
-                mm={measure.mm}
-                assumed={measure.assumed}
-                disabled={disabled}
-                onChange={(mm) =>
-                  onCommand(
-                    measure.name === "ceiling"
-                      ? { verb: "set_ceiling", space_id: id, h: mm }
-                      : { verb: "resize", id, dimension: measure.name, mm },
-                  )
-                }
-              />
-            ))}
-          </div>
-        </Section>
+        {info.measures.length > 0 ? (
+          <Section title={info.kind === "space" ? "Alturas" : "Medidas"}>
+            <div className="grid grid-cols-2 gap-1.5">
+              {info.measures.map((measure) => (
+                <NumberField
+                  key={measure.name}
+                  label={measure.label}
+                  mm={measure.mm}
+                  assumed={measure.assumed}
+                  disabled={disabled}
+                  onChange={(mm) => onCommand(measureCommand(doc, id, measure.name, mm))}
+                />
+              ))}
+            </div>
+          </Section>
+        ) : null}
+        {info.kind === "equipment" ? (
+          <Section title="Instalaciones">
+            <NeedList doc={doc} id={id} disabled={disabled} onCommand={onCommand} />
+          </Section>
+        ) : null}
+        {info.kind === "service" ? (
+          <Section title="Sirve a">
+            <ServedList doc={doc} id={id} disabled={disabled} onCommand={onCommand} />
+          </Section>
+        ) : null}
+        {isFloor(info.kind) ? (
+          <Section title="Piso">
+            <FloorActions doc={doc} id={id} disabled={disabled} onCommand={onCommand} />
+          </Section>
+        ) : null}
         {gaps.length > 0 ? (
           <Section title="Distancia a lo más cercano">
             <div className="grid grid-cols-2 gap-1.5">
@@ -163,7 +177,7 @@ function PieceSheet({
             </div>
           </Section>
         ) : null}
-        {info.kind === "space" ? null : (
+        {isFloor(info.kind) ? null : (
           <Section title="En la obra">
             <div role="group" aria-label="Qué pasa con esta pieza en la obra" className="seg">
               {STATES.map((state) => (
@@ -351,6 +365,8 @@ const GROUPS: ReadonlyArray<[string, readonly PieceKind[]]> = [
   ["Equipos", ["equipment"]],
   ["Puertas y ventanas", ["opening"]],
   ["Pilares, ductos y cenefas", ["element", "soffit"]],
+  ["Instalaciones", ["service"]],
+  ["Desniveles", ["level"]],
   ["Muros", ["wall"]],
   ["Recintos", ["space"]],
 ];

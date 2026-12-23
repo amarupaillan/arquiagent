@@ -1,10 +1,18 @@
 import type { Command } from "@arquiagent/plan-contract";
-import { clearLengthsOf, type Doc, type Drawing } from "@arquiagent/plan-core";
+import {
+  clearLengthsOf,
+  type Doc,
+  type Drawing,
+  type DrawingService,
+  levelText,
+  nameOf,
+} from "@arquiagent/plan-core";
 
 import { metres, squareMetres } from "./format";
 import { areaOf, boxOf, inside, type Point } from "./geometry";
 
-export type PieceKind = "equipment" | "element" | "opening" | "soffit" | "wall" | "space";
+export type PieceKind =
+  "equipment" | "element" | "opening" | "soffit" | "wall" | "space" | "service" | "level";
 
 /** Una pieza del plano que se puede elegir, con la figura que ocupa. */
 export interface Piece {
@@ -17,13 +25,26 @@ export interface Piece {
   overhead: boolean;
 }
 
+/** Está en el piso: se elige solo donde no hay nada encima, y ahí también hay un "acá". */
+export const isFloor = (kind: PieceKind | undefined): boolean =>
+  kind === "space" || kind === "level";
+
+/** Lo que se toca de un punto: su círculo y, si es una canaleta, su contorno. */
+const serviceShapes = ({ center, radius, run }: DrawingService): Point[][] => [
+  circle(center, radius),
+  ...(run ? [run] : []),
+];
+
 export type PieceState = "existing" | "new" | "demolish";
 export type MeasureName = Extract<Command, { verb: "resize" }>["dimension"];
 
 /** Una medida que se puede cambiar. */
 export interface Measure {
-  /** `ceiling`: la altura del cielo de un recinto, que se cambia con su propia orden. */
-  name: MeasureName | "ceiling";
+  /**
+   * `ceiling`: la altura del cielo de un recinto. `rise`: cuánto sube o baja un piso, sin signo. Las
+   * dos se cambian con su propia orden (`measureCommand`).
+   */
+  name: MeasureName | "ceiling" | "rise";
   label: string;
   /** null: nadie la ha dado todavía. */
   mm: number | null;
@@ -73,6 +94,11 @@ export function piecesOf(doc: Doc, drawing: Drawing): Piece[] {
     ...drawing.openings.map((item) => piece(item.id, "opening", [item.gap])),
     ...drawing.soffits.map((item) => piece(item.id, "soffit", [item.polygon], true)),
     ...drawing.walls.map((item) => piece(item.id, "wall", [item.polygon])),
+    ...(drawing.services ?? []).map((item) => piece(item.id, "service", serviceShapes(item))),
+    ...(drawing.levels ?? [])
+      // Un recinto entero a otra altura ya se elige como recinto.
+      .filter((item) => !Object.hasOwn(doc.spaces, item.id))
+      .map((item) => piece(item.id, "level", [item.polygon])),
     ...Object.values(doc.spaces).flatMap((space) => {
       const room = drawing.rooms.find((item) => inside(space.anchor, item.polygon));
       return room ? [piece(space.id, "space", [room.polygon])] : [];
@@ -259,10 +285,87 @@ export function describePiece(doc: Doc, id: string): PieceInfo | null {
       name: capital(space.name),
       size: height === undefined ? "Recinto" : `cielo a ${metres(height)} m`,
       state: null,
-      measures: [measure("ceiling", "Alto del cielo", height, "ceiling_h")],
+      measures: [
+        measure("ceiling", "Alto del cielo", height, "ceiling_h"),
+        ...(space.floor_z ? [measure(...riseOf(space.floor_z), "floor_z")] : []),
+      ],
+    });
+  }
+  const service = own(doc.services ?? {}, id);
+  if (service) {
+    const { host, run } = service;
+    const where = { wall: "en el muro", floor: "en el piso", ceiling: "en el cielo" }[host.on];
+    const wide =
+      host.on !== "wall" && run ? Math.hypot(run.to.x - host.at.x, run.to.y - host.at.y) : 0;
+    return info({
+      kind: "service",
+      name: capital(nameOf(doc, id).replace(/^(?:el|la|los|las) /, "")),
+      size: run ? by(wide, run.width) : where,
+      state: service.state ?? null,
+      measures: run
+        ? [measure("length", "Largo", wide, "run"), measure("width", "Ancho", run.width, "run")]
+        : host.on === "wall"
+          ? [measure("height", "Altura del piso", host.z, "host.z")]
+          : [],
+    });
+  }
+  const level = own(doc.floor_levels ?? {}, id);
+  if (level) {
+    const { shape } = level;
+    return info({
+      kind: "level",
+      name: capital(nameOf(doc, id).replace(/^(?:el|la|los|las) /, "")),
+      size: levelText({ shape }),
+      state: null,
+      measures:
+        shape.kind === "fall"
+          ? []
+          : [
+              measure(
+                ...riseOf(shape.kind === "flat" ? shape.z : shape.to_z - shape.from_z),
+                "shape",
+              ),
+            ],
     });
   }
   return null;
+}
+
+const riseOf = (mm: number): ["rise", string, number] => [
+  "rise",
+  mm < 0 ? "Cuánto baja" : "Cuánto sube",
+  Math.abs(mm),
+];
+
+/** La orden que cambia una medida de una pieza. */
+export function measureCommand(doc: Doc, id: string, name: Measure["name"], mm: number): Command {
+  if (name === "ceiling") return { verb: "set_ceiling", space_id: id, h: mm };
+  if (name !== "rise") return { verb: "resize", id, dimension: name, mm };
+  const space = own(doc.spaces, id);
+  if (space) return floorCommand(doc, id, (space.floor_z ?? 0) < 0 ? -mm : mm);
+  const shape = own(doc.floor_levels ?? {}, id)?.shape;
+  const now =
+    !shape || shape.kind === "fall"
+      ? 0
+      : shape.kind === "flat"
+        ? shape.z
+        : shape.to_z - shape.from_z;
+  return floorCommand(doc, id, now < 0 ? -mm : mm);
+}
+
+/** Deja un recinto o un desnivel `mm` más arriba (o abajo, negativo), con la forma que ya tiene. */
+export function floorCommand(doc: Doc, id: string, mm: number): Command {
+  const space = own(doc.spaces, id);
+  const at = space
+    ? ({ kind: "room", at: { x: space.anchor.x, y: space.anchor.y } } as const)
+    : ({ kind: "level", id } as const);
+  const shape = own(doc.floor_levels ?? {}, id)?.shape;
+  if (shape?.kind === "ramp" && mm !== 0)
+    return { verb: "set_floor", at, to: { kind: "ramp", mm } };
+  if (shape?.kind === "steps" && mm !== 0) {
+    return { verb: "set_floor", at, to: { kind: "steps", mm, count: shape.count } };
+  }
+  return { verb: "set_floor", at, to: { kind: "flat", mm } };
 }
 
 /** Largo libre del muro, por dentro. Sin recinto cerrado, el del eje. */

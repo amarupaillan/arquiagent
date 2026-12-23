@@ -16,7 +16,7 @@ import {
   type Tool,
   TurnPad,
 } from "./piece-tools";
-import { describePiece } from "./pieces";
+import { describePiece, measureCommand } from "./pieces";
 import { shapeFor } from "./placement";
 import type { Placing } from "./plan-canvas";
 
@@ -109,12 +109,7 @@ export function PieceCards(props: PieceCardsProps) {
           disabled={disabled}
           onChange={(index, mm) => {
             const measure = info.measures[index];
-            if (!measure) return;
-            onCommand(
-              measure.name === "ceiling"
-                ? { verb: "set_ceiling", space_id: id, h: mm }
-                : { verb: "resize", id, dimension: measure.name, mm },
-            );
+            if (measure) onCommand(measureCommand(doc, id, measure.name, mm));
           }}
           onClose={back}
         />

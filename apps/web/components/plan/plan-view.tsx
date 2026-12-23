@@ -1,6 +1,7 @@
 import type { Drawing } from "@arquiagent/plan-core";
 
 import { metres, squareMetres } from "./format";
+import { FloorLevels, ServicePoints } from "./layers/drawing";
 import { labelBox, layoutTexts, type PlacedLabel } from "./label-layout";
 
 /** Figuras de una versión anterior que la propuesta elimina. */
@@ -8,6 +9,8 @@ export interface Ghosts {
   walls: Drawing["walls"];
   openings: Drawing["openings"];
   equipment: Drawing["equipment"];
+  services?: Drawing["services"];
+  levels?: Drawing["levels"];
 }
 
 interface PlanViewProps {
@@ -105,6 +108,8 @@ export function PlanView({
       {drawing.rooms.map((room, index) => (
         <polygon key={index} points={points(room.polygon)} fill="var(--sheet)" />
       ))}
+
+      <FloorLevels drawing={drawing} colour={colour} thin={thin} small={small} minText={text} />
 
       {drawing.soffits.map((soffit) => (
         <polygon
@@ -212,6 +217,8 @@ export function PlanView({
           ))}
         </g>
       ))}
+
+      <ServicePoints drawing={drawing} changed={isNew} thin={thin} small={small} />
 
       {ghosts ? <GhostShapes ghosts={ghosts} width={medium} text={base} /> : null}
 
@@ -452,6 +459,8 @@ function GhostShapes({ ghosts, width, text }: { ghosts: Ghosts; width: number; t
     ...ghosts.walls.map((item) => item.polygon),
     ...ghosts.openings.map((item) => item.gap),
     ...ghosts.equipment.map((item) => item.polygon),
+    ...(ghosts.levels ?? []).map((item) => item.polygon),
+    ...(ghosts.services ?? []).flatMap(({ run }) => (run ? [run] : [])),
   ];
   return (
     <g
@@ -462,6 +471,9 @@ function GhostShapes({ ghosts, width, text }: { ghosts: Ghosts; width: number; t
     >
       {shapes.map((shape, index) => (
         <polygon key={index} points={points(shape)} />
+      ))}
+      {ghosts.services?.map(({ id, center, radius }) => (
+        <circle key={id} cx={round(center.x)} cy={round(center.y)} r={radius} />
       ))}
     </g>
   );

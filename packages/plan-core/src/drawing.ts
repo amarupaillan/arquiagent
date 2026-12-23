@@ -28,6 +28,7 @@ import {
   placeLabels,
   placeNote,
   textBounds,
+  symbolsOf,
 } from "./labels.ts";
 import { type DrawingLevel, drawLevels } from "./levels/draw.ts";
 import { resolveRef } from "./refs.ts";
@@ -138,12 +139,6 @@ export function labelDrawing(draft: Draft, options: DrawingOptions = {}): Drawin
     })),
   };
 }
-
-/** Lo que ocupan en el papel los puntos de instalaciones y las alturas del piso. */
-export const symbolsOf = (draft: Pick<Drawing, "services" | "levels">): { polygon: Point[] }[] => [
-  ...(draft.services ?? []).map(({ center, radius }) => ({ polygon: squareAt(center, radius) })),
-  ...(draft.levels ?? []).map(({ text }) => ({ polygon: text.box })),
-];
 
 const squareAt = ({ x, y }: Point, r: number): Point[] => [
   { x: x - r, y: y - r },

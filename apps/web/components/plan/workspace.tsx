@@ -1,5 +1,6 @@
 "use client";
 
+import type { ServiceKind } from "@arquiagent/ops-schema";
 import type { Command, View } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
 import { useRouter } from "next/navigation";
@@ -48,7 +49,7 @@ import type { PreparedPhoto } from "./photo";
 import { Properties } from "./properties";
 import { PieceCards, type TouchedDim } from "./piece-cards";
 import type { SnapKind, Tool } from "./piece-tools";
-import { describePiece } from "./pieces";
+import { describePiece, isFloor } from "./pieces";
 import { middleOut } from "./place/middle";
 import { PlaceLayer } from "./place/place-layer";
 import { usePlacing } from "./place/use-placing";
@@ -61,6 +62,8 @@ import { reviewPlan } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
 import { type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
+import { hiddenNow, layersOf, looksOf, withoutLayers } from "./layers/state";
+import { LayerToggle } from "./layers/toggle";
 import { atGap, gapLabel } from "./move/hand";
 import { AROUND_PX } from "./move/layout";
 import { useMover } from "./move/use-mover";
@@ -183,6 +186,8 @@ export function Workspace(props: WorkspaceProps) {
   /** La lista de equipos, al lado del plano. */
   const [shelf, setShelf] = useState(false);
   const inScene = space !== "plano";
+  /** Instalaciones apagadas. Es solo de la vista: al volver a abrir el plano se ven todas. */
+  const [hidden, setHidden] = useState<ReadonlySet<ServiceKind>>(new Set());
   const [asides, setAsides] = useState<readonly Aside[]>([]);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
   const [photoAsked, setPhotoAsked] = useState<string | null>(null);
@@ -276,7 +281,17 @@ export function Workspace(props: WorkspaceProps) {
     if (wanted) setTab("conversacion");
   }
   const comparing = before && past !== null && looking === null;
-  const canvas: CanvasPlan | null = looking !== null ? old : comparing ? past : now;
+  const layers = useMemo(() => layersOf(shown.doc), [shown.doc]);
+  const off = useMemo(
+    () => hiddenNow(hidden, [shown.base, shown.doc], change.changed),
+    [hidden, shown.base, shown.doc, change.changed],
+  );
+  const hiddenLooks = useMemo(() => looksOf(off), [off]);
+  const whole: CanvasPlan | null = looking !== null ? old : comparing ? past : now;
+  const canvas = useMemo<CanvasPlan | null>(
+    () => whole && { doc: whole.doc, drawing: withoutLayers(whole.drawing, off) },
+    [whole, off],
+  );
   const plain = looking !== null || comparing;
   const bounds = useMemo(
     () =>
@@ -388,8 +403,10 @@ export function Workspace(props: WorkspaceProps) {
     // La pregunta sigue a la vista, pero ya no se habla de esa pieza.
     if (id === null) setDoubt((now) => now && { ...now, ids: [] });
     // Un recinto es el piso: ahí también hay un "acá". Una pieza ya dice de qué se habla.
-    const floor = id === null || describePiece(shown.doc, id)?.kind === "space";
-    setTouched(at && floor ? { id: id ?? FLOOR_ID, at } : null);
+    const floor = id === null || isFloor(describePiece(shown.doc, id)?.kind);
+    // Un desnivel no es un recinto: ahí se tocó el piso.
+    const room = id !== null && Object.hasOwn(shown.doc.spaces, id) ? id : FLOOR_ID;
+    setTouched(at && floor ? { id: room, at } : null);
     setDim(null);
     setFinding(null);
   };
@@ -1091,6 +1108,7 @@ export function Workspace(props: WorkspaceProps) {
                     }
                   : null
               }
+              layers={<LayerToggle layers={layers} hidden={hidden} onChange={setHidden} />}
               tools={
                 strokes > 0 && !plain ? (
                   <EraseStrokeButton count={strokes} onErase={() => ink.current?.undo()} />
@@ -1122,11 +1140,15 @@ export function Workspace(props: WorkspaceProps) {
                           proposal: placing.ghost?.doc ?? (pending ? shown.doc : null),
                           misfit: placing.ghost?.doc === null ? placing.ghost.outline : null,
                           selected: chosen,
+                          hidden: hiddenLooks,
                           mover: placing.product
                             ? { ...mover, hold: null, can: () => false }
                             : mover,
                           onPick,
                           handle: scene,
+                          layers: (
+                            <LayerToggle layers={layers} hidden={hidden} onChange={setHidden} />
+                          ),
                         })
                       }
                     </ScenePane>

@@ -1,5 +1,5 @@
 import type { Command } from "@arquiagent/plan-contract";
-import type { Doc } from "@arquiagent/plan-core";
+import { type Doc, SERVICES } from "@arquiagent/plan-core";
 
 import { metres } from "./format";
 import { describePiece, STATE_NAMES } from "./pieces";
@@ -46,6 +46,14 @@ export function saidFor(command: Command, doc: Doc): string {
       return `Cielo a ${metres(command.h)} m`;
     case "add_wall":
       return "Agregar un muro";
+    case "add_service":
+      return `Poner ${SERVICES[command.service].name}${command.equipment_id ? `: ${name(command.equipment_id)}` : ""}`;
+    case "link_service":
+      return `${command.on ? "Conectar" : "Desconectar"}: ${name(command.id)} y ${name(command.equipment_id)}`;
+    case "set_need":
+      return `${name(command.id)}: ${command.needed ? "" : "no "}necesita ${SERVICES[command.service].name}`;
+    case "set_floor":
+      return "Cambiar la altura del piso";
     case "raw":
       return drawn(command.ops[0]);
     default:

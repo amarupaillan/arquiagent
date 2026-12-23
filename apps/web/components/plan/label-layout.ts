@@ -5,6 +5,7 @@ import {
   type DrawingLabel,
   placeDims,
   placeLabels,
+  symbolsOf,
   textWidth,
 } from "@arquiagent/plan-core/labels";
 
@@ -82,7 +83,11 @@ function place(drawing: Drawing, minSize: number): PlanTexts {
   const placed =
     minSize > 0
       ? placeLabels(
-          { ...drawing, dims: drawing.dims.map((dim, index) => ({ ...dim, text: dims[index] })) },
+          {
+            ...drawing,
+            symbols: symbolsOf(drawing),
+            dims: drawing.dims.map((dim, index) => ({ ...dim, text: dims[index] })),
+          },
           {
             label: Math.max(drawing.text_mm * 0.9, minSize),
             min: minSize,

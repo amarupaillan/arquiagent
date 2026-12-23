@@ -6,7 +6,7 @@ import { type KeyboardEvent, useRef, useState } from "react";
 import { distanceText } from "./format";
 import type { Point } from "./geometry";
 import { outset } from "./matrix";
-import type { Piece, PieceInfo } from "./pieces";
+import { isFloor, type Piece, type PieceInfo } from "./pieces";
 import { viewBoxOf } from "./plan-view";
 import type { Trace } from "./traces";
 
@@ -82,7 +82,7 @@ export function SelectionLayer(props: SelectionLayerProps) {
           const piece = pieces.find((item) => item.id === id);
           return (piece?.shapes ?? []).map((shape, index) => {
             // Un recinto se marca por dentro; lo demás, por fuera, para no tapar su dibujo.
-            const inner = piece?.kind === "space";
+            const inner = isFloor(piece?.kind);
             const ring = text(outset(shape, px(inner ? -4 : 2.5)));
             return (
               <g key={`${id}-${index}`} fill="none" strokeLinejoin="round">

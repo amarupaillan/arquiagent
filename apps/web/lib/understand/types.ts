@@ -3,7 +3,16 @@ import type { Op } from "@arquiagent/ops-schema";
 
 /** Tipos de pieza que se pueden tocar en el plano. */
 export type PieceType =
-  "wall" | "opening" | "soffit" | "equipment" | "element" | "ceiling" | "space" | "note";
+  | "wall"
+  | "opening"
+  | "soffit"
+  | "equipment"
+  | "element"
+  | "ceiling"
+  | "space"
+  | "note"
+  | "service"
+  | "level";
 
 export interface Selected {
   id: string;

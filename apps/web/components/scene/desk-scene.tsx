@@ -155,6 +155,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             proposal={proposal}
             mover={place.mover}
             misfit={place.misfit}
+            hidden={place.hidden}
             onWarnings={(found) => setWarnings(readWarnings(found))}
             onSelect={(id, found) => {
               setNote(null);
@@ -184,6 +185,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             <Button type="button" onClick={place.onRender}>
               Renderizar
             </Button>
+            {place.layers}
             {warnings.length > 0 ? (
               <Button
                 type="button"

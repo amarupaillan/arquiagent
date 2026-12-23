@@ -1,5 +1,5 @@
 import { boxOf, distanceTo, type Point } from "./geometry";
-import type { Piece } from "./pieces";
+import { isFloor, type Piece } from "./pieces";
 
 /** Alrededor de lo delgado (muros, vanos, un pilar) el toque vale a esta distancia, px. */
 export const THIN_REACH_PX = 24;
@@ -13,14 +13,14 @@ const SAME_SPOT_PX = 18;
 /**
  * Piezas bajo un toque, de la que más probablemente quiso tocar a la que menos: primero las que tienen
  * el toque adentro, después las que quedaron cerca; entre ellas, la de más arriba y más chica. Un
- * recinto va siempre al final.
+ * recinto o un desnivel va siempre al final.
  */
 export function hitsAt(pieces: readonly Piece[], at: Point, pxPerMm: number): string[] {
   const found: Array<{ id: string; tier: number; distance: number; rank: number }> = [];
   for (const piece of pieces) {
     if (piece.shapes.length === 0) continue;
     const distance = Math.min(...piece.shapes.map((shape) => distanceTo(at, shape))) * pxPerMm;
-    if (piece.kind === "space") {
+    if (isFloor(piece.kind)) {
       if (distance === 0) found.push({ id: piece.id, tier: 2, distance: 0, rank: piece.area });
       continue;
     }
@@ -59,7 +59,7 @@ export function selectAt(
 ): string | null {
   const all = hitsAt(pieces, at, pxPerMm);
   // El recinto está debajo de todo: solo se elige donde no hay nada más.
-  const isRoom = (id: string): boolean => pieces.find((piece) => piece.id === id)?.kind === "space";
+  const isRoom = (id: string): boolean => isFloor(pieces.find((piece) => piece.id === id)?.kind);
   const inside = all.filter((id) => !isRoom(id));
   const hits = inside.length > 0 ? inside : all;
   const first = hits[0] ?? null;

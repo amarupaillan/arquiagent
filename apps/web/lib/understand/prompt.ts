@@ -107,6 +107,8 @@ const TYPE = {
   ceiling: "cielo",
   space: "recinto",
   note: "nota",
+  service: "punto de instalación",
+  level: "desnivel",
 } as const;
 
 /** De lo que menos cambia a lo que más cambia. Lleva las piezas cercanas, nunca el plano completo. */

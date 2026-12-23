@@ -53,22 +53,33 @@ interface Problem {
   ask?: { text: string; commands: Command[] };
 }
 
-const MOVABLE: readonly PieceType[] = ["wall", "opening", "equipment", "soffit", "element"];
+const MOVABLE: readonly PieceType[] = [
+  "wall",
+  "opening",
+  "equipment",
+  "soffit",
+  "element",
+  "service",
+];
 const ALLOWED: Readonly<Record<Exclude<Command["verb"], "raw">, readonly PieceType[]>> = {
   move_by: MOVABLE,
   move_to: MOVABLE,
   snap_to: MOVABLE,
   set_edge: ["soffit"],
   align: MOVABLE,
-  rotate: ["equipment", "element", "soffit"],
+  rotate: ["equipment", "element", "soffit", "service"],
   resize: MOVABLE,
   distribute: ["opening", "equipment", "element"],
-  delete: [...MOVABLE, "ceiling", "space", "note"],
+  delete: [...MOVABLE, "ceiling", "space", "note", "level"],
   set_state: [...MOVABLE, "ceiling"],
   set_part: ["equipment"],
   replace: ["equipment"],
   set_ceiling: ["space"],
   add_wall: [],
+  add_service: [],
+  link_service: ["service"],
+  set_need: ["equipment"],
+  set_floor: ["level"],
 };
 
 export const LIMIT: Partial<Record<PieceType, Partial<Record<Dimension, Range>>>> = {
@@ -101,6 +112,12 @@ export const LIMIT: Partial<Record<PieceType, Partial<Record<Dimension, Range>>>
     height: LIMITS.heightMm,
     length: { min: 1, max: 100_000 },
   },
+  service: {
+    width: LIMITS.channelWidthMm,
+    height: LIMITS.serviceHeightMm,
+    length: { min: 1, max: 100_000 },
+  },
+  level: {},
 };
 export const MAX_OPTIONS = 4;
 
@@ -239,7 +256,10 @@ export function actedOn(command: Command): string[] {
   switch (command.verb) {
     case "raw":
     case "add_wall":
+    case "add_service":
       return [];
+    case "set_floor":
+      return command.at.kind === "level" ? [command.at.id] : [];
     case "distribute":
       return command.ids;
     case "set_ceiling":
@@ -253,6 +273,12 @@ export function actedOn(command: Command): string[] {
 export function idsOf(command: Command): string[] {
   const ids = [...actedOn(command)];
   if (command.verb === "align") ids.push(command.with_id);
+  if ((command.verb === "add_service" || command.verb === "link_service") && command.equipment_id) {
+    ids.push(command.equipment_id);
+  }
+  if (command.verb === "set_floor" && command.to.kind === "fall" && command.to.service_id) {
+    ids.push(command.to.service_id);
+  }
   if (command.verb === "distribute" && command.along) ids.push(command.along);
   if (command.verb === "add_wall") {
     const { at } = command;
@@ -1117,6 +1143,14 @@ export function currentSize(doc: PlanDoc, id: string, dimension: Dimension): num
     if (dimension === "thickness") return wall.thickness;
     if (dimension === "length") return Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
     return dimension === "height" ? (wall.height ?? null) : null;
+  }
+  const point = doc.services?.[id];
+  if (point) {
+    const { host, run } = point;
+    if (dimension === "height") return host.on === "wall" ? (host.z ?? null) : null;
+    if (run === undefined || host.on === "wall") return null;
+    if (dimension === "width") return run.width;
+    return dimension === "length" ? Math.hypot(run.to.x - host.at.x, run.to.y - host.at.y) : null;
   }
   const soffit = doc.soffits[id];
   return soffit && (dimension === "drop" || dimension === "height") ? soffit.drop : null;

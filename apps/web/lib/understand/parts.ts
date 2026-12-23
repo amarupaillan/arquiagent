@@ -172,7 +172,11 @@ function choose(wishes: readonly Wish[], input: PartsInput): Parts | null {
   return { kind: "ask", text: "¿Cuál de ellas?", commands: only };
 }
 
-function targetsOf(about: string, { doc, view, selected }: PartsInput): Piece[] {
+/** Los equipos de los que habla "a la freidora", "a este" o nada: lo elegido. */
+export function targetsOf(
+  about: string,
+  { doc, view, selected }: Pick<PartsInput, "doc" | "view" | "selected">,
+): Piece[] {
   const equipment = (list: readonly Piece[]): Piece[] =>
     list.filter((piece) => piece.type === "equipment");
   if (/^(?:(?:a |de )?est[ea]|(?:a |de )?es[ea]|que tiene|al equipo|a la pieza)?$/.test(about)) {

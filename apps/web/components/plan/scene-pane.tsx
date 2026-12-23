@@ -42,11 +42,15 @@ export interface ScenePlace {
   /** Donde se quiere poner un equipo y no cabe: lo que ocuparía en el piso, mm. */
   misfit: readonly Point[] | null;
   selected: string | null;
+  /** Capas de instalaciones apagadas, por su nombre en la maqueta. */
+  hidden: readonly string[];
   /** Para tomar las piezas con la mano. */
   mover: Mover;
   /** `seen`: dónde se ve la pieza dentro de la maqueta, en píxeles. Sin él, manda el dedo. */
   onPick: PickInScene;
   handle: RefObject<SceneHandle | null>;
+  /** El interruptor de las instalaciones, para ponerlo con los demás botones. */
+  layers: ReactNode;
 }
 
 export type PickInScene = (id: string | null, seen?: ScreenRect | null) => void;
