@@ -1,7 +1,8 @@
 """The scene in Blender, and its photo with Cycles.
 
-Follows the light as it really goes: from the lamps and the sky, bouncing on every surface. The only
-curve is AgX without any look: no colour filters on top (no LUTs), so the finishes keep their colour.
+Follows the light as it really goes: from the lamps and the sky, bouncing on every surface. The
+only curve is AgX without any look: no colour filters on top (no LUTs), so the finishes keep their
+colour.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ SKY = 7.0
 # The lens moves down inside the camera, not the camera: straight walls, less ceiling.
 SHIFT = 0.07
 # Where the average of an interior photo should be, as it is seen. As in the live view.
-MIDDLE = 0.62
+MIDDLE = 0.57
 # Real edges are never sharp: this is what catches the light on them.
 BEVEL_M = 0.0015
 # From the axes of the plan in 3D (y up) to the ones of Blender (z up).
@@ -97,7 +98,7 @@ def peak_mb() -> float:
     return peak / (1024 * 1024 if sys.platform == "darwin" else 1024)
 
 
-# --- Shapes ----------------------------------------------------------------------------------------
+# --- Shapes -----------------------------------------------------------------------------
 
 
 def add_model(path: Path, matrix: list[float] | None = None) -> None:
@@ -105,7 +106,7 @@ def add_model(path: Path, matrix: list[float] | None = None) -> None:
     bpy.ops.import_scene.gltf(filepath=str(path))
     if matrix is None:
         return
-    # Column by column, in the axes of glTF. The importer already turned the file to the ones of Blender.
+    # Column by column, in the axes of glTF. The importer already turned the file to Blender's.
     placed = Matrix([matrix[row::4] for row in range(4)])
     world = TO_BLENDER @ placed @ TO_BLENDER.inverted()
     bpy.context.view_layer.update()
@@ -116,7 +117,7 @@ def add_model(path: Path, matrix: list[float] | None = None) -> None:
             bpy.data.objects.remove(made)
 
 
-# --- Surfaces --------------------------------------------------------------------------------------
+# --- Surfaces ---------------------------------------------------------------------------
 
 
 def dress(materials: dict[str, Any], folder: Path) -> None:
@@ -239,7 +240,7 @@ def glow(tree: Any, surface: dict[str, Any], _: Path) -> Any:
     return mix.outputs["Shader"]
 
 
-# --- Light -----------------------------------------------------------------------------------------
+# --- Light ------------------------------------------------------------------------------
 
 
 def add_rect(name: str, rect: dict[str, Any], down: Vector) -> Any:
@@ -297,7 +298,7 @@ def add_day(portals: list[dict[str, Any]], sky: Path | None) -> None:
         made.data.cycles.is_portal = True
 
 
-# --- Camera ----------------------------------------------------------------------------------------
+# --- Camera -----------------------------------------------------------------------------
 
 
 def add_camera(settings: dict[str, Any]) -> None:
@@ -318,7 +319,7 @@ def add_camera(settings: dict[str, Any]) -> None:
     bpy.context.scene.camera = made
 
 
-# --- Cycles ----------------------------------------------------------------------------------------
+# --- Cycles -----------------------------------------------------------------------------
 
 
 def set_up(scene: Any, settings: dict[str, Any], device: str) -> str:
@@ -354,7 +355,7 @@ def set_up(scene: Any, settings: dict[str, Any], device: str) -> str:
 
 
 def choose_device(scene: Any, wanted: str) -> str:
-    """The fastest card there is. OptiX and CUDA are the ones of the cloud, Metal the one of a Mac."""
+    """The fastest card there is: OptiX and CUDA in the cloud, Metal in a Mac."""
     if wanted != "cpu":
         prefs = bpy.context.preferences.addons["cycles"].preferences
         for kind in ("OPTIX", "CUDA", "METAL"):
@@ -377,7 +378,7 @@ def choose_device(scene: Any, wanted: str) -> str:
     return "CPU"
 
 
-# --- Exposure --------------------------------------------------------------------------------------
+# --- Exposure ---------------------------------------------------------------------------
 
 
 def brightness(pixels: np.ndarray) -> float:

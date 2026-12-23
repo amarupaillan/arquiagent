@@ -52,7 +52,7 @@ def read_bundle(block: bytes) -> Bundle:
     files: dict[str, bytes] = {}
     at = 4 + length
     for name, size in entries:
-        if not NAME.match(name) or ".." in name or name in files:
+        if not NAME.fullmatch(name) or ".." in name or name in files:
             raise BadBundle("bad file name")
         if size < 0 or at + size > len(block):
             raise BadBundle("cut short")

@@ -13,11 +13,19 @@ export const PhotoFacts = z.object({
   samples: z.number().int().min(0).max(100_000),
   /** En metros, con y hacia arriba. `lens` es de una cámara de 35 mm. */
   camera: z.object({ position: Spot, target: Spot, lens: z.number().min(8).max(200) }),
+  /** Solo en los renders realistas: dónde se calculó, cuánto demoró y cuánto costó, aproximado. */
+  render: z
+    .object({
+      engine: z.enum(["modal", "local"]),
+      seconds: z.number().min(0),
+      usd: z.number().min(0),
+    })
+    .optional(),
 });
 export type PhotoFacts = z.infer<typeof PhotoFacts>;
 
-/** Lo que manda la pantalla. El número de versión lo pone el servidor. */
-export const PhotoSent = PhotoFacts.omit({ version: true });
+/** Lo que manda la pantalla. El número de versión y de dónde salió los pone el servidor. */
+export const PhotoSent = PhotoFacts.omit({ version: true, render: true });
 export type PhotoSent = z.infer<typeof PhotoSent>;
 
 export interface SavedPhoto extends PhotoFacts {
