@@ -1,11 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { MATERIALS } from "../../src/materials.ts";
+import { materialOf } from "../../src/materials.ts";
 import type { Vec2, Vec3 } from "../../src/types.ts";
 import { faceUvs, orientationOf, perimeterAnchor, uvFor } from "../../src/uv.ts";
 import { boxMesh, quad } from "./helpers.ts";
 
-const tile = MATERIALS.ceramica_blanca_30x60!;
+const tile = materialOf("ceramica_blanca_30x60")!;
 const { w, h } = tile.texture!.tile_mm;
 /** uv back in millimetres on the face. */
 const mm = (p: Vec3, n: Vec3, rotation?: number, anchor?: number): [number, number] => {

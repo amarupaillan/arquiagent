@@ -138,6 +138,31 @@ describe("a circle", () => {
     });
   });
 
+  it("two loops in a row select both things", () => {
+    const reading = read([
+      line(p(1700, -50), p(3300, -50), p(3300, 800), p(1700, 800), p(1700, -50)),
+      line(p(3900, 850), p(5000, 850), p(5000, 1950), p(3900, 1950), p(3900, 850)),
+    ]);
+    expect(reading).toMatchObject({ kind: "select" });
+    expect(reading.kind === "select" && [...reading.ids].sort()).toEqual(["e1", "e2", "e3"]);
+  });
+
+  it("a loop that bends inwards leaves out what it goes past", () => {
+    // Baja por la izquierda y pasa por abajo: el lavaplatos queda en el rincón que no encierra.
+    const reading = read([
+      line(
+        p(300, 1000),
+        p(3700, 1000),
+        p(3700, 200),
+        p(4950, 200),
+        p(4950, 2200),
+        p(300, 2200),
+        p(300, 1000),
+      ),
+    ]);
+    expect(reading.kind === "select" && [...reading.ids].sort()).toEqual(["e2", "e3"]);
+  });
+
   it("selects several", () => {
     const reading = read([line(...arc(p(4550, 1400), 750, 750, 0, 360))]);
     expect(reading).toMatchObject({ kind: "select" });

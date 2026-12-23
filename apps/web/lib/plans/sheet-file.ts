@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 
 import { type Doc, planSheet } from "@arquiagent/plan-core";
+import type { Page } from "@arquiagent/scene-core/drawings";
 
 export const SHEET_TYPES = {
   pdf: "application/pdf",
@@ -27,15 +28,22 @@ export function sheetPayload(format: SheetFormat, data: SheetData): string {
     format,
     doc: data.doc,
     sheet: planSheet(data.doc),
-    title: {
-      company: data.company,
-      name: data.name,
-      version: data.version,
-      date: chileanDate(data.createdAt),
-      status: "Borrador",
-    },
+    title: titleOf(data),
   });
 }
+
+/** Entrada de `cad_worker.views_sheet`: elevaciones, cortes y fabricación. */
+export function viewsPayload(format: SheetFormat, data: SheetData, pages: readonly Page[]): string {
+  return JSON.stringify({ format, pages, title: titleOf(data) });
+}
+
+const titleOf = (data: SheetData) => ({
+  company: data.company,
+  name: data.name,
+  version: data.version,
+  date: chileanDate(data.createdAt),
+  status: "Borrador",
+});
 
 /** 11-12-2026, según el reloj de Chile y no el del servidor. */
 export function chileanDate(date: Date): string {
@@ -48,7 +56,12 @@ export function chileanDate(date: Date): string {
 }
 
 /** `Cocina Ñuñoa` v3 → `cocina-nunoa-v3.pdf`: sirve en cualquier computador. */
-export function sheetFileName(name: string, version: number, format: SheetFormat): string {
+export function sheetFileName(name: string, version: number, format: SheetFormat | "xlsx"): string {
+  return `${plainName(name)}-v${version}.${format}`;
+}
+
+/** Un nombre sin tildes ni símbolos, para un archivo. */
+export function plainName(name: string): string {
   const plain = name
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -56,7 +69,25 @@ export function sheetFileName(name: string, version: number, format: SheetFormat
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 60);
-  return `${plain || "plano"}-v${version}.${format}`;
+  return plain || "plano";
+}
+
+/** El PDF se abre en el navegador; el DXF se baja. */
+export function sheetResponse(
+  file: Uint8Array<ArrayBuffer>,
+  format: SheetFormat,
+  name: string,
+): Response {
+  const disposition = format === "pdf" ? "inline" : "attachment";
+  return new Response(file, {
+    headers: {
+      "Content-Type": SHEET_TYPES[format],
+      "Content-Length": String(file.byteLength),
+      "Content-Disposition": `${disposition}; filename="${name}"`,
+      "Cache-Control": "private, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 /**
@@ -66,10 +97,11 @@ export function sheetFileName(name: string, version: number, format: SheetFormat
 export function renderSheet(
   payload: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  exporter: "plan_sheet" | "compare_sheet" | "views_sheet" | "quote_sheet" = "plan_sheet",
 ): Promise<Uint8Array<ArrayBuffer>> {
   const python = env.CAD_PYTHON || resolve(process.cwd(), "../../.venv/bin/python");
   return new Promise((done, fail) => {
-    const child = spawn(python, ["-I", "-m", "cad_worker.plan_sheet"], {
+    const child = spawn(python, ["-I", "-m", `cad_worker.${exporter}`], {
       env: { PATH: env.PATH, HOME: env.HOME, MPLBACKEND: "Agg", NODE_ENV: "production" },
       stdio: ["pipe", "pipe", "pipe"],
       timeout: TIMEOUT_MS,

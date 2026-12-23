@@ -33,8 +33,8 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
 
   const entries: SnapshotEntry[] = [];
   for (const collection of SNAPSHOT_RECORDS) {
-    const beforeRecord = full[collection] as Record<string, unknown>;
-    const afterRecord = after[collection] as Record<string, unknown>;
+    const beforeRecord = (full[collection] ?? {}) as Record<string, unknown>;
+    const afterRecord = (after[collection] ?? {}) as Record<string, unknown>;
     const ids = [...new Set([...Object.keys(beforeRecord), ...Object.keys(afterRecord)])].sort();
     for (const id of ids) {
       const previous = Object.hasOwn(beforeRecord, id) ? beforeRecord[id] : undefined;
@@ -65,7 +65,7 @@ export function invert(before: Doc, ops: readonly Op[], options?: ApplyOptions):
       seqChanged,
       topKeys: Object.keys(before),
       keyOrder: Object.fromEntries(
-        SNAPSHOT_RECORDS.map((collection) => [collection, Object.keys(full[collection])]),
+        SNAPSHOT_RECORDS.map((collection) => [collection, Object.keys(full[collection] ?? {})]),
       ) as Record<SnapshotRecord, string[]>,
     }),
   };

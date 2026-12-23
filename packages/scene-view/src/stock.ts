@@ -1,9 +1,12 @@
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import {
+  finishMaterial,
   type LibraryModel,
+  type Material,
   type ModelBounds,
   type PlacedModel,
   placeModels,
+  type SceneDoc,
   type Solid,
 } from "@arquiagent/scene-core";
 
@@ -94,16 +97,55 @@ async function openGlb(url: string): Promise<Object3> {
   return (await new GLTFLoader().loadAsync(url)).scene;
 }
 
+/**
+ * The finish chosen for a whole piece, to paint its file with it. A file has no parts nor sizes we
+ * know of, so it takes the colour and the shine, and none of the drawing.
+ */
+export class Paints {
+  private readonly made = new Map<string, Object3>();
+  private readonly get: (material: Material) => Object3;
+
+  constructor(get: (material: Material) => Object3) {
+    this.get = get;
+  }
+
+  of(scene: Pick<SceneDoc, "materials">, entity: string): Object3 | undefined {
+    const finish = Object.hasOwn(scene.materials, entity) ? scene.materials[entity] : undefined;
+    const material = finish && finishMaterial(finish);
+    if (!material) return undefined;
+    const known = this.made.get(material.key);
+    if (known) return known;
+    const paint = this.get(material).clone();
+    for (const map of MAPS) if (paint[map]) paint[map] = null;
+    paint.color.setRGB(...material.color, "srgb");
+    paint.roughness = material.roughness;
+    paint.metalness = material.metalness;
+    this.made.set(material.key, paint);
+    return paint;
+  }
+
+  dispose(): void {
+    for (const paint of this.made.values()) paint.dispose();
+    this.made.clear();
+  }
+}
+const MAPS = ["map", "normalMap", "bumpMap", "roughnessMap", "metalnessMap", "aoMap"] as const;
+
 /** A copy in its place. It shares shapes and finishes with the file: only the stock frees them. */
-export function placedCopy({ file, matrix, entity }: Standing, paint?: Object3): Object3 {
+export function placedCopy(
+  { file, matrix, entity }: Standing,
+  paint?: Object3,
+  solid = false,
+): Object3 {
   const copy = file.clone(true);
   copy.traverse((part: Object3) => {
     // A file can bring its own lamps and cameras: the light of the room is ours.
     if (part.isLight) part.visible = false;
     if (!part.isMesh) return;
-    part.castShadow = paint === undefined;
+    part.castShadow = paint === undefined || solid;
     part.receiveShadow = true;
-    if (paint !== undefined) part.material = paint;
+    // The glass of a door stays glass, as it does in what we draw.
+    if (paint !== undefined && !(solid && isGlass(part.material))) part.material = paint;
   });
   copy.name = entity;
   copy.matrixAutoUpdate = false;
@@ -113,6 +155,9 @@ export function placedCopy({ file, matrix, entity }: Standing, paint?: Object3):
   copy.updateMatrixWorld(true);
   return copy;
 }
+
+const isGlass = (material: Object3): boolean =>
+  [material].flat().some((one: Object3) => one.transparent || (one.transmission ?? 0) > 0);
 
 function discard(file: Object3): void {
   file.traverse((part: Object3) => {

@@ -36,6 +36,11 @@ const SIZES: Readonly<Record<EquipmentKind, DefaultSize>> = {
   bain_marie: floor(900),
   tray_trolley: floor(1700),
   bin: floor(700),
+  blast_chiller: floor(1600),
+  water_softener: floor(1100),
+  water_filter: wall(500, 1000),
+  wire_wall_shelf: wall(400, 1500),
+  wire_shelving: floor(1800),
   unknown: floor(900),
 };
 

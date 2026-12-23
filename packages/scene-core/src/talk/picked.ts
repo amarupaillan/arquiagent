@@ -1,5 +1,6 @@
 import type { Hit, PlanDoc } from "@arquiagent/plan-contract";
 
+import { zoneAt } from "../plan-scene.ts";
 import { planSolids, spacesAt, spacesOf } from "../solids.ts";
 import type { Phase, Solid } from "../types.ts";
 import type { Picked } from "./finish.ts";
@@ -39,5 +40,12 @@ export function pickedAt(
   };
   const { entity_type } = solid;
   const seen = spaces[entity_type === "wall" || entity_type === "floor" ? entity_type : "other"]();
-  return { entity_id, entity_type, ...(face ? { face } : {}), spaces: seen };
+  const zone = entity_type === "floor" ? zoneAt(plan, hit.point)?.id : undefined;
+  return {
+    entity_id,
+    entity_type,
+    ...(face ? { face } : {}),
+    spaces: seen,
+    ...(zone === undefined ? {} : { zone }),
+  };
 }

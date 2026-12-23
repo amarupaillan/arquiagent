@@ -1,5 +1,6 @@
 import type { Op } from "@arquiagent/ops-schema";
 
+import { clearFinishes } from "../finishes.ts";
 import { dimensionsReferencing } from "../refs.ts";
 import { human, nameOf } from "../names.ts";
 import { own } from "./body.ts";
@@ -48,8 +49,17 @@ export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const { id, label, catalog_id } = command;
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
   if (own(doc.equipment, id)) {
-    const patch = { label, catalog_id: catalog_id ?? null, category: null, build: null };
-    return { ops: [{ op: "equipment.set", id, patch }], said };
+    const patch = {
+      label,
+      catalog_id: catalog_id ?? null,
+      category: null,
+      build: null,
+      component: null,
+      library_id: null,
+    };
+    // Un producto de la librería viene con sus materiales: los que se le pusieron eran de la anterior.
+    const cleared = catalog_id === undefined ? [] : clearFinishes(doc, id);
+    return { ops: [...cleared, { op: "equipment.set", id, patch }], said };
   }
   if (own(doc.elements, id) && catalog_id === undefined) {
     return { ops: [{ op: "element.set", id, patch: { label } }], said };

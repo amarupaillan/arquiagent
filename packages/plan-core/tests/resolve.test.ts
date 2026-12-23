@@ -474,6 +474,21 @@ describe("delete, set_state y las demás", () => {
     expect(flat.doc.ceilings.c1?.shape).toEqual({ kind: "flat", h: 2500 });
   });
 
+  it("a product of the library comes with its own materials", () => {
+    const worn: Doc = {
+      ...simple(),
+      finishes: {
+        e1: { material: "cobre" },
+        "e1/top": { material: "laton" },
+        "*:floor": { material: "gres" },
+      },
+    };
+    const { doc } = run(worn, { verb: "replace", id: "e1", label: "Horno", catalog_id: "p1" });
+    expect(doc.finishes).toEqual({ "*:floor": { material: "gres" } });
+    const drawn = run(worn, { verb: "replace", id: "e1", label: "Horno" });
+    expect(drawn.doc.finishes).toEqual(worn.finishes);
+  });
+
   it("cambia un equipo por otro en el mismo lugar, sin heredar su ficha ni su categoría", () => {
     const { doc } = run(simple(), { verb: "replace", id: "e1", label: "lavafondos" });
     expect(doc.equipment.e1).toMatchObject({ label: "lavafondos", position: pt(2500, 350) });

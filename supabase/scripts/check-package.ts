@@ -8,15 +8,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
-import { buildPackage, PACKAGE_DIR, PACKAGES } from "./build-package.ts";
+import { buildPackage, buildStage, PACKAGE_DIR, PACKAGES, STAGES } from "./build-package.ts";
 import { SUPABASE_DIR } from "./local-db.ts";
 
 const MIGRATIONS = join(SUPABASE_DIR, "migrations");
 const files = (await readdir(MIGRATIONS)).filter((n) => n.endsWith(".sql")).sort();
-const texts = await Promise.all(
-  PACKAGES.flatMap((p) => [p.apply, p.undo]).map((n) => readFile(join(PACKAGE_DIR, n), "utf8")),
-);
-const [applySql, undoSql, trashSql, untrashSql] = texts as [string, string, string, string];
+const text = (name: string): Promise<string> => readFile(join(PACKAGE_DIR, name), "utf8");
+const [applySql, undoSql, trashSql, untrashSql, quoteSql, unquoteSql, tagsSql, untagsSql] =
+  await Promise.all([
+    text("aplicar.sql"),
+    text("deshacer.sql"),
+    text("papelera-aplicar.sql"),
+    text("papelera-deshacer.sql"),
+    text("cotizacion-aplicar.sql"),
+    text("cotizacion-deshacer.sql"),
+    text("etiquetas-aplicar.sql"),
+    text("etiquetas-deshacer.sql"),
+  ]);
+const [stageSql, unstageSql] = await Promise.all([
+  text("etapa-0-aplicar.sql"),
+  text("etapa-0-deshacer.sql"),
+]);
 const LAST_APPLIED = PACKAGES[0]!.after;
 
 const probe = createServer().listen(0, "127.0.0.1");
@@ -69,7 +81,7 @@ const CATALOG = `
   union all select 'pol '||schemaname||'.'||tablename||' '||policyname||' '||roles::text||' '||cmd||' '||coalesce(qual,'')||' '||coalesce(with_check,'') from pg_policies
   union all select 'fun '||oid::regprocedure||' '||md5(pg_get_functiondef(oid))||' '||coalesce(proacl::text,'') from pg_proc where pronamespace::regnamespace::text in ${OURS}
   union all select 'trg '||tgrelid::regclass||' '||pg_get_triggerdef(oid) from pg_trigger where not tgisinternal
-  union all select 'bkt '||id||' '||public||' '||coalesce(file_size_limit::text,'-')||' '||coalesce(allowed_mime_types::text,'-') from storage.buckets
+  union all select 'bkt '||id||' '||public||' '||coalesce(file_size_limit::text,'-')||' '||coalesce((select string_agg(x, ',' order by x) from unnest(allowed_mime_types) x),'-') from storage.buckets
   union all select 'nsp '||nspname||' '||coalesce(nspacl::text,'') from pg_namespace where nspname in ${OURS}
   union all select 'mig '||version||' '||name from supabase_migrations.schema_migrations
   order by 1`;
@@ -171,6 +183,137 @@ async function trash(db: string, early: string): Promise<void> {
   await Promise.all([c.end(), busy.end()]);
 }
 
+/** Uno de marca ya confirmado, y uno sin fuente. */
+async function products(c: pg.Client): Promise<void> {
+  await c.query(`insert into public.catalog_item (org_id, category, brand, source_key, source_url)
+    select id, 'horno', 'Unox', 'web:https://www.unox.com/x', 'https://www.unox.com/x' from public.org limit 1`);
+  await c.query(
+    "insert into public.catalog_item (org_id, category) select id, 'otro' from public.org limit 1",
+  );
+  await c.query("alter table public.catalog_item disable trigger user");
+  await c.query(`update public.catalog_item set status = 'confirmed', confirmed_by = (select id from auth.users limit 1)
+    where brand = 'Unox'`);
+  await c.query("alter table public.catalog_item enable trigger user");
+}
+
+/** La cotización, encima de la papelera. */
+async function quote(db: string): Promise<void> {
+  const c = await open(db);
+  const tooSoon = await run(c, quoteSql);
+  check("cotización: antes de la papelera se niega", tooSoon.includes("falta aplicar"), tooSoon);
+  await run(c, trashSql);
+  const before = await catalog(c);
+  const applied = await run(c, quoteSql);
+  check("cotización: se aplica entera", applied === "", applied);
+  const again = await run(c, quoteSql);
+  check("cotización: pegarla dos veces no hace nada", again.includes("ya está aplicada"), again);
+  const undone = await run(c, unquoteSql);
+  check("cotización: se deshace", undone === "", undone);
+  const back = diff(before, await catalog(c));
+  check("  queda exactamente como antes", back === "", back);
+  await c.end();
+}
+
+/** Los tres cambios de la etapa 0 en un solo archivo. */
+async function stage(db: string, partial: string): Promise<void> {
+  const c = await open(db);
+  const tooSoon = await run(c, stageSql);
+  check(
+    "etapa 0: sin la papelera se niega y dice qué falta",
+    tooSoon.includes("papelera-aplicar.sql"),
+    tooSoon,
+  );
+  await run(c, trashSql);
+  await products(c);
+  const [before, rows] = [await catalog(c), await data(c)];
+  const early = await run(c, unstageSql);
+  check("etapa 0: deshacerla sin aplicarla se niega", early.includes("no está aplicada"), early);
+  const applied = await run(c, stageSql);
+  check("etapa 0: se aplica entera", applied === "", applied);
+  const after = await catalog(c);
+  const lost = before.filter((x) => !after.includes(x));
+  check(
+    "  de lo que ya existía solo cambia la lista de tipos de archivo",
+    lost.length === 1 && lost[0]!.startsWith("bkt sources"),
+    lost.join(" ; "),
+  );
+  check("  los planos, personas y archivos quedan iguales", (await data(c)) === rows);
+  const again = await run(c, stageSql);
+  check("etapa 0: se puede pegar dos veces", again === "", again);
+  check(
+    "  y la base sigue igual",
+    diff(after, await catalog(c)) === "" && (await data(c)) === rows,
+  );
+
+  // Con una parte ya aplicada por su paquete suelto, llega a lo mismo.
+  const p = await open(partial);
+  await run(p, trashSql);
+  await run(p, quoteSql);
+  const rest = await run(p, stageSql);
+  check("etapa 0: con la cotización ya aplicada pone lo que falta", rest === "", rest);
+  const same = diff(after, await catalog(p));
+  check("  y queda la misma base", same === "", same);
+  await p.query(
+    "insert into supabase_migrations.schema_migrations (version, name) values ('20991231000000', 'x')",
+  );
+  const newer = await run(p, stageSql);
+  check("etapa 0: en una base más nueva se niega", newer.includes("no conoce"), newer);
+  await p.end();
+
+  await c.query(`insert into public.catalog_item (org_id, category, name, source_key, dims_mm, component)
+    select id, 'repisa', 'Repisa', 'own:1', '{"w":1,"d":1,"h":1}', '{"parts":{}}' from public.org limit 1`);
+  const loses = await run(c, unstageSql);
+  check("etapa 0: deshacer se niega si se pierden partes", loses.includes("se perderían"), loses);
+  await c.query("delete from public.catalog_item where source_key = 'own:1'");
+  const undone = await run(c, unstageSql);
+  check("etapa 0: se deshace", undone === "", undone);
+  const back = diff(before, await catalog(c));
+  check("  queda exactamente como antes", back === "" && (await data(c)) === rows, back);
+  const reapplied = await run(c, stageSql);
+  check("  y se puede aplicar de nuevo", reapplied === "", reapplied);
+  await c.end();
+}
+
+/** Las etiquetas de la librería, encima de la papelera y la cotización ya aplicadas. */
+async function tags(db: string): Promise<void> {
+  const c = await open(db);
+  const tooSoon = await run(c, tagsSql);
+  check("etiquetas: antes de la cotización se niega", tooSoon.includes("falta aplicar"), tooSoon);
+  await run(c, trashSql);
+  await run(c, quoteSql);
+  await products(c);
+  const [before, rows] = [await catalog(c), await data(c)];
+  const applied = await run(c, tagsSql);
+  check(
+    "etiquetas: se aplican enteras, también con productos confirmados",
+    applied === "",
+    applied,
+  );
+  const after = await catalog(c);
+  check(
+    "  lo que ya existía no cambia",
+    before.every((x) => after.includes(x)),
+  );
+  check("  los planos, personas y archivos quedan iguales", (await data(c)) === rows);
+  const { rows: found } = await c.query<{ category: string; tag: string }>(
+    "select category, tag from public.catalog_item where category in ('horno', 'otro') order by 1",
+  );
+  const seen = found.map(({ category, tag }) => `${category}:${tag}`).join();
+  check("  cada producto recibe la suya", seen === "horno:certified,otro:file", seen);
+  const again = await run(c, tagsSql);
+  check("etiquetas: pegarlas dos veces no hace nada", again.includes("ya están aplicadas"), again);
+  await c.query(`insert into public.catalog_item (org_id, category, name, source_key, dims_mm, component)
+    select id, 'repisa', 'Repisa', 'own:1', '{"w":1,"d":1,"h":1}', '{"parts":{}}' from public.org limit 1`);
+  const loses = await run(c, untagsSql);
+  check("etiquetas: deshacer se niega si se pierden partes", loses.includes("se perderían"), loses);
+  await c.query("delete from public.catalog_item where source_key = 'own:1'");
+  const undone = await run(c, untagsSql);
+  check("etiquetas: se deshacen", undone === "", undone);
+  const back = diff(before, await catalog(c));
+  check("  queda exactamente como antes", back === "", back);
+  await c.end();
+}
+
 async function interrupted(db: string): Promise<void> {
   const [c, busy] = [await open(db), await open(db)];
   const before = await catalog(c);
@@ -219,6 +362,7 @@ async function cli(byCli: string, byPackage: string): Promise<void> {
   const p = await open(byPackage);
   await run(p, applySql);
   await run(p, trashSql);
+  await run(p, stageSql);
   const expected = await catalog(p);
   await p.end();
   const [pushed, dry] = await Promise.all([push(byCli), push(byPackage, "--dry-run")]);
@@ -244,7 +388,16 @@ try {
       `${p.apply} está al día con las migraciones`,
       (await readFile(join(PACKAGE_DIR, p.apply), "utf8")) === (await buildPackage(p)),
     );
-  const rest = files.filter((f) => f.slice(0, 14) > PACKAGES.at(-1)!.until);
+  for (const s of STAGES)
+    check(
+      `${s.apply} está al día con las migraciones`,
+      (await text(s.apply)) === (await buildStage(s)),
+    );
+  const last = [...PACKAGES, ...STAGES]
+    .map((p) => p.until)
+    .sort()
+    .at(-1)!;
+  const rest = files.filter((f) => f.slice(0, 14) > last);
   check("ninguna migración queda fuera de los paquetes", rest.length === 0, rest.join(", "));
   await server.initialise();
   await server.start();
@@ -300,12 +453,17 @@ try {
   await packaged.query(applySql);
   await packaged.end();
   await root2.query("create database e template packaged owner postgres");
+  for (const n of ["f", "g", "h", "i"])
+    await root2.query(`create database ${n} template packaged owner postgres`);
   await root2.end();
 
   await Promise.all([
     applyAndUndo("a"),
     interrupted("b"),
     trash("e", "early"),
+    tags("f"),
+    quote("g"),
+    stage("h", "i"),
     process.argv.includes("--cli") ? cli("c", "d") : undefined,
   ]);
 } finally {

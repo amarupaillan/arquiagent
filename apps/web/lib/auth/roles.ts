@@ -21,3 +21,6 @@ export const CAN_TRASH: readonly Role[] = ["architect", "operator", "admin"];
 
 /** Borrar para siempre (D34, RLS `project_delete_admin` y `project_delete_operator`). */
 export const CAN_DELETE_PROJECTS: readonly Role[] = ["operator", "admin"];
+
+/** Poner precios y bajar la cotización (RLS `quote_line_*`). */
+export const CAN_QUOTE: readonly Role[] = ["architect", "operator", "admin"];

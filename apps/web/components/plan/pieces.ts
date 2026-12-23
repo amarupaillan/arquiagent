@@ -257,9 +257,18 @@ export function describePiece(doc: Doc, id: string): PieceInfo | null {
     return info({
       kind: "space",
       name: capital(space.name),
-      size: height === undefined ? "Recinto" : `cielo a ${metres(height)} m`,
+      size:
+        height === undefined
+          ? ceiling
+            ? "cielo inclinado"
+            : "Recinto"
+          : `cielo a ${metres(height)} m`,
       state: null,
-      measures: [measure("ceiling", "Alto del cielo", height, "ceiling_h")],
+      // Uno inclinado no tiene una sola altura: sus dos puntas van en Propiedades.
+      measures:
+        ceiling && flat === undefined
+          ? []
+          : [measure("ceiling", "Alto del cielo", height, "ceiling_h")],
     });
   }
   return null;

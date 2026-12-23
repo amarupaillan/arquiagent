@@ -1,4 +1,4 @@
-import { Id, Pt } from "@arquiagent/ops-schema";
+import { Finish, Id, Pt, TargetKey } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
 /**
@@ -7,12 +7,14 @@ import { z } from "zod";
  *   "w3:left"      one face of a wall (looking from a to b)
  *   "sp1:walls"    every wall face that looks into a space
  *   "sp1:floor"    its floor;  "sp1:ceiling" its ceiling
- *   "e2"           a whole piece;  "e2/door" one of its parts
+ *   "*:floor"      the same for every space
+ *   "e2"           a whole piece;  "e2/door" one of its parts; "e2/shelf" every shelf of it
  */
 const mm = z.number().finite().min(-1_000_000).max(1_000_000);
 const Pt3 = z.strictObject({ x: Pt.shape.x, y: Pt.shape.y, z: mm });
 
-export const TargetKey = z.string().max(200).regex(/\S/);
+// They are kept in the plan, so their shape is in the contract of the plan.
+export { Finish, TargetKey };
 
 /** Piece and slot of a target. The id of a piece may have colons of its own ("room:w1-w2-w3"). */
 export function targetParts(target: string): { piece: string; slot?: string } {
@@ -20,15 +22,6 @@ export function targetParts(target: string): { piece: string; slot?: string } {
     /^(.+):(left|right|top|bottom|start|end|reveal|side|walls|floor|ceiling)$/s.exec(target) ?? [];
   return piece === undefined || slot === undefined ? { piece: target } : { piece, slot };
 }
-
-export const Finish = z.strictObject({
-  /** Key of the material catalogue. */
-  material: Id,
-  /** Rotation of the pattern on the face, degrees. */
-  rotation: z.number().finite().min(-360).max(360).optional(),
-  /** Only up to this height over the floor (tiles up to 2.10 m). Above it, the default look. */
-  up_to_z: mm.optional(),
-});
 
 export const Camera = z.strictObject({
   id: Id,
@@ -80,8 +73,6 @@ export const SceneOp = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("prop.delete"), id: Id }),
 ]);
 
-export type TargetKey = z.infer<typeof TargetKey>;
-export type Finish = z.infer<typeof Finish>;
 export type Camera = z.infer<typeof Camera>;
 export type Light = z.infer<typeof Light>;
 export type Prop = z.infer<typeof Prop>;
@@ -113,6 +104,15 @@ export interface Material {
   readonly metalness: number;
   readonly roughness: number;
   readonly opacity?: number;
+  /** Layer of lacquer or resin on top, 0..1, and how rough that layer is. */
+  readonly clearcoat?: number;
+  readonly clearcoat_roughness?: number;
+  /** Brushed metal, 0..1: the scratches go along u, and the shine spreads across them. */
+  readonly anisotropy?: number;
+  /** Light that goes through it, 0..1, for what is neither clear glass nor opaque. */
+  readonly transmission?: number;
+  /** Of what is not a metal. 1.5 when it is not said. */
+  readonly ior?: number;
   readonly texture?: {
     /** Real size of one repeat. */
     readonly tile_mm: { readonly w: number; readonly h: number };

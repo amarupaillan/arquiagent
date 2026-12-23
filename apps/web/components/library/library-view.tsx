@@ -4,10 +4,20 @@ import Link from "next/link";
 import { useDeferredValue, useId, useState } from "react";
 
 import { matches } from "../../lib/library/kinds";
-import { FAMILIES, type Product } from "../../lib/library/types";
+import { FAMILIES, type Product, TAGS } from "../../lib/library/types";
 import { MenuIcon } from "../menu/icons";
 import { buttonLook, FIELD, Tags } from "./parts";
-import { dimsText, FAMILY_NAMES, inFilter, type LibraryFilter, makerOf, tagsOf } from "./say";
+import {
+  dimsText,
+  FAMILY_NAMES,
+  inFilter,
+  type LibraryFilter,
+  makerOf,
+  ORIGIN_NAMES,
+  type OriginFilter,
+  originTag,
+  tagsOf,
+} from "./say";
 import { ProductThumb } from "./thumb";
 
 const FILTERS: ReadonlyArray<[LibraryFilter, string]> = [
@@ -26,10 +36,15 @@ export const searchPath = (text: string): string =>
 export function LibraryView({ products, canDraw }: { products: Product[]; canDraw: boolean }) {
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
+  const [origin, setOrigin] = useState<OriginFilter>("all");
   const wanted = useDeferredValue(text);
   const fieldId = useId();
-  const shown = products.filter((item) => inFilter(item, filter) && matches(item, wanted));
-  const narrowed = wanted.trim() !== "" || filter !== "all";
+  const originId = useId();
+  const shown = products.filter(
+    (item) =>
+      inFilter(item, filter) && (origin === "all" || item.tag === origin) && matches(item, wanted),
+  );
+  const narrowed = wanted.trim() !== "" || filter !== "all" || origin !== "all";
 
   return (
     <div className="space-y-3.5">
@@ -69,6 +84,22 @@ export function LibraryView({ products, canDraw }: { products: Product[]; canDra
             </button>
           ))}
         </div>
+        <label htmlFor={originId} className="sr-only">
+          De dónde salió
+        </label>
+        <select
+          id={originId}
+          value={origin}
+          onChange={(event) => setOrigin(TAGS.find((tag) => tag === event.target.value) ?? "all")}
+          className={`${FIELD} sm:w-56`}
+        >
+          <option value="all">De cualquier origen</option>
+          {TAGS.map((tag) => (
+            <option key={tag} value={tag}>
+              {ORIGIN_NAMES[tag]}
+            </option>
+          ))}
+        </select>
       </div>
       <p className={narrowed ? "text-ink-soft" : "sr-only"} aria-live="polite">
         {narrowed ? `${shown.length} de ${products.length}` : ""}
@@ -107,6 +138,7 @@ export function LibraryView({ products, canDraw }: { products: Product[]; canDra
                 onClick={() => {
                   setText("");
                   setFilter("all");
+                  setOrigin("all");
                 }}
               >
                 Ver todo
@@ -134,7 +166,7 @@ export function ProductCard({ product }: { product: Product }) {
         </span>
       </span>
       <span className="px-0.5 pb-0.5">
-        <Tags tags={tagsOf(product)} />
+        <Tags tags={[originTag(product), ...tagsOf(product)]} />
       </span>
     </Link>
   );

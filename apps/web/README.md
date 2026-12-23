@@ -8,7 +8,7 @@ App Next.js (TypeScript, App Router). Interfaz en español (Chile), componentes 
 | Ruta             | Quién             | Qué hace                                                                                        |
 | ---------------- | ----------------- | ----------------------------------------------------------------------------------------------- |
 | `/planos`        | Miembros          | Mis planos. Es la primera pantalla                                                              |
-| `/planos/nuevo`  | Arquitecto, admin | Foto del croquis y explicación                                                                  |
+| `/planos/nuevo`  | Arquitecto, admin | Foto del croquis y explicación, o un PDF o DXF de CAD con vista previa                          |
 | `/planos/[id]`   | Miembros          | El plano, la foto y la conversación. Corregir, aceptar, deshacer y exportar: arquitecto y admin |
 | `/aprendido`     | Miembros          | Lo que el arquitecto le enseñó a la IA                                                          |
 | `/api/planos/**` | Arquitecto, admin | Mensajes, decisión, estado, foto y archivos                                                     |
@@ -33,6 +33,12 @@ Variables de entorno, además de las de Supabase:
 | `AI_MODEL_COMMAND`         | `claude-haiku-5-5`            | modelo chico que entiende las órdenes cortas ("córrela 50 a la derecha")                                                                                                                                                                |
 | `AI_DAILY_LIMIT_USD`       | `5`                           | tope de gasto en IA por organización y por día (hora de Chile). Se revisa antes de cada llamada, a precio de API aunque se use la suscripción. `0` apaga la IA; un valor que no se entiende vale 5                                      |
 | `ARQUIAGENT_DATA_DIR`      | ninguna                       | carpeta, fuera del repo, con el registro de costos (`costs/`) y el de correcciones (`corrections/`), un archivo por organización, y las fotos del render (`fotos/`), cada una con su plano y su maqueta. Sin ella las fotos solo se descargan. Sin ella los dos viven en memoria y **se pierden al reiniciar**, también lo gastado en el día         |
+| `RENDER_ENGINE` | ninguno | dónde se calcula el render realista: `modal` o `local` (este computador). Sin ella no se puede mandar. Necesita `ARQUIAGENT_DATA_DIR` |
+| `MODAL_RENDER_URL` | ninguna | dirección `https://….modal.run` que entrega Modal al publicar (`services/render-worker/README.md`) |
+| `MODAL_KEY`, `MODAL_SECRET` | ninguna | llave de esa puerta. Solo la usa el servidor |
+| `RENDER_MONTHLY_CAP_USD` | `10` | tope del mes en renders, para toda la app. `0` no deja mandar a Modal |
+| `RENDER_LOCAL_DEVICE` | `cpu` | con `local`: `gpu` usa la tarjeta gráfica. No se ha visto terminar en un Mac |
+| `RENDER_WORKER_DIR` | la del repo | con `local`: carpeta de `services/render-worker` |
 | `CAD_PYTHON`               | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF                                                                                                                                                                                                      |
 
 ### Qué guarda cada mensaje
@@ -41,6 +47,20 @@ Variables de entorno, además de las de Supabase:
 - **Respuesta a una pregunta** (el formulario lleva `answers`: el id de la propuesta que preguntó): no acepta nada. La lectura nueva se guarda sobre la misma versión con las operaciones pendientes más las suyas, y la anterior queda `superseded`. "Deshacer" descarta todo y "Está bien" lo acepta todo.
 - **Volver a una versión** (`POST /api/planos/[id]/restaurar`, `{ version, seen }`): guarda una versión nueva igual a esa; ninguna se edita ni se borra.
 - **Plano que la app no entiende** (más nuevo o dañado): `readDoc` lanza `PLAN_NEWER` o `PLAN_UNREADABLE`. La página lo avisa y no deja cambiar ni exportar; nunca se muestra en blanco.
+
+### Plano de CAD (PDF o DXF)
+
+| Ruta (`/api/planos/importar…`) | Qué hace                                                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/leer`                        | Lee el archivo con la página, la zona y la escala pedidas. No guarda nada                                                                        |
+| (sin más)                      | Lo vuelve a leer en el servidor, aplica las correcciones y lo deja como propuesta pendiente sobre una hoja en blanco. El original va a `sources` |
+| `/nombres`                     | Le pide a la IA nombres para los equipos dudosos. Solo van los textos de cada equipo, su tamaño y su recinto                                     |
+
+- `lib/imports/`: `file-kind.ts` reconoce el archivo por su contenido, `contract.ts` es el contrato con el lector (`services/cad-worker/src/cad_worker/plan_import/CONTRATO.md`), `read-file.ts` lo corre en un proceso aparte y borra siempre el archivo temporal, `changes.ts` aplica las correcciones (el mismo código en la pantalla y en el servidor).
+- Del navegador nunca llegan operaciones: solo el pedido y las correcciones. Con la escala en duda no se crea nada hasta que la persona la confirma o indica una medida.
+- Leer puede pasar de un minuto y Safari corta antes: `slow.ts` empieza a contestar con espacios. Un error tardío llega con 200 y `x-slow`; lo entiende `components/plan/request.ts`.
+- El recuadro no lleva `accept`: Safari no conoce `.dxf` y con una lista puede dejarlo en gris.
+- `proxyClientMaxBodySize` (`next.config.mjs`) tiene que ser mayor que `IMPORT_MAX_BYTES`: si no, Next corta el archivo sin avisar.
 
 ### La mesa: corregir tocando, hablando o con el lápiz
 

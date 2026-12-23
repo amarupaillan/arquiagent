@@ -48,7 +48,12 @@ export function squareDoc(side = 3000): Doc {
   ]);
 }
 
-export const FIXTURE_NAMES = ["cocina-simple", "cocina-en-l", "comedor-boveda"] as const;
+export const FIXTURE_NAMES = [
+  "cocina-simple",
+  "cocina-en-l",
+  "comedor-boveda",
+  "casino-isla",
+] as const;
 
 /** Plano de ejemplo del contrato. Cada llamada devuelve una copia nueva. */
 export function fixture(name: (typeof FIXTURE_NAMES)[number]): Doc {

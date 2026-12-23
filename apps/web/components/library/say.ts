@@ -1,5 +1,7 @@
+import { classifyEquipment, componentWords } from "@arquiagent/plan-core";
+
 import { plain } from "../../lib/library/kinds";
-import type { Candidate, Dims, Family, Product } from "../../lib/library/types";
+import type { Candidate, Dims, Family, Product, ProductTag } from "../../lib/library/types";
 import type { SearchResult } from "../../lib/library/store";
 import type { Unsure } from "../../lib/library/supplier-store";
 
@@ -25,19 +27,73 @@ const cm = (mm: number): string => String(Math.round(mm) / 10).replace(".", ",")
 export const dimsText = (dims: Dims | null): string =>
   dims ? `${cm(dims.w)} × ${cm(dims.d)} × ${cm(dims.h)} cm` : "Sin medidas";
 
-/** Marca y modelo, o que es una pieza genérica. */
+/** Marca y modelo, o quién la hizo. */
 export const makerOf = ({
   generic,
+  tag,
   brand,
   model,
   source,
-}: Pick<Product, "generic" | "brand" | "model" | "source">): string =>
-  generic ? "Genérica" : [brand, model].filter(Boolean).join(" ") || (source?.site ?? "Sin marca");
+}: Pick<Product, "generic" | "tag" | "brand" | "model" | "source">): string =>
+  generic
+    ? "Genérica"
+    : tag === "own"
+      ? "Hecho aquí"
+      : tag === "ai"
+        ? "Hecho por la IA"
+        : [brand, model].filter(Boolean).join(" ") || (source?.site ?? "Sin marca");
 
 export type Tone = "plain" | "good" | "doubt" | "bad" | "blue";
 export interface TagText {
   tone: Tone;
   text: string;
+  /** No se modifica: va con un candado. */
+  locked?: true;
+}
+
+/** Para filtrar por de dónde salió. */
+export const ORIGIN_NAMES: Record<ProductTag, string> = {
+  certified: "De marca",
+  own: "Propios",
+  ai: "Generados por la IA",
+  file: "Modelos 3D",
+  base: "Genéricos",
+};
+
+/** De dónde salió un producto, y por eso si se puede cambiar. */
+export function originTag({ tag, brand }: Pick<Product, "tag" | "brand">): TagText {
+  switch (tag) {
+    case "certified":
+      return {
+        tone: "good",
+        text: ["Certificado", brand].filter(Boolean).join(" "),
+        locked: true,
+      };
+    case "own":
+      return { tone: "blue", text: "Propio" };
+    case "ai":
+      return { tone: "blue", text: "Generado por la IA" };
+    case "file":
+      return { tone: "plain", text: "Modelo 3D" };
+    case "base":
+      return { tone: "plain", text: "Genérico" };
+  }
+}
+
+/** Las partes de un componente propio que se apartan de lo normal, en palabras. */
+export function partsOf({
+  name,
+  category,
+  build,
+  component,
+}: Pick<Product, "name" | "category" | "build" | "component">): string[] {
+  return [
+    ...(build?.stand === "wall" ? ["Sin patas, en voladizo desde el muro"] : []),
+    ...(build?.stand === "base" ? ["Sin patas, cerrado hasta el piso"] : []),
+    ...(build?.shelf === false ? ["Sin repisa abajo"] : []),
+    ...(build?.splashback ? ["Con respaldo"] : []),
+    ...componentWords(component, classifyEquipment({ label: name, category })),
+  ];
 }
 
 /** En qué está un producto. Lo supuesto siempre se dice (regla 2 de CONTEXT). */
@@ -154,6 +210,7 @@ export function missingText(missing: ReadonlyArray<"photo" | "model">): string |
 }
 
 export type LibraryFilter = Family | "all" | "unconfirmed";
+export type OriginFilter = ProductTag | "all";
 
 /** Cuenta lo guardado y lo genérico, para el título. */
 export function countText(products: ReadonlyArray<Pick<Product, "generic">>): string {
