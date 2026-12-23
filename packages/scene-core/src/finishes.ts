@@ -7,6 +7,8 @@ export interface FinishContext {
   readonly spacesOf?: (solid: Solid, face: FaceName) => readonly string[];
   /** Opening that owns this reveal (`SolidMesh.groups[].cut`). */
   readonly cut?: string | undefined;
+  /** It looks out of the building: a finish for the walls of every space does not reach it. */
+  readonly outside?: boolean;
 }
 
 export interface ResolvedFinish {
@@ -54,7 +56,7 @@ export function resolveFinish(
   const slot = spaceSlot(solid, face);
   if (slot) {
     for (const space of ctx.spacesOf?.(solid, face) ?? []) targets.push(`${space}:${slot}`);
-    targets.push(`*:${slot}`);
+    if (!ctx.outside) targets.push(`*:${slot}`);
   }
   for (const target of targets) {
     const finish = Object.hasOwn(scene.materials, target) ? scene.materials[target] : undefined;

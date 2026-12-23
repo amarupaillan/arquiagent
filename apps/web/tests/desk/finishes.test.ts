@@ -301,6 +301,16 @@ describe("equipos de marca", () => {
     expect(finishes()).toEqual({ [copy.id]: { material: "cobre" } });
   });
 
+  it("uno propio con archivo 3D cambia entero, y si se pide una parte lo pregunta", async () => {
+    products = [{ ...product(), brand: null }];
+    const { say } = await open(branded());
+    await say("la cubierta del mesón de cobre");
+    expect(place.proposal).toBeNull();
+    expect(last().answer).toContain("de una sola pieza");
+    await say("Ok");
+    expect(finishes()).toEqual({ e2: { material: "cobre" } });
+  });
+
   it("el piso y los muros de ese recinto se cambian igual", async () => {
     products = [product()];
     const { say } = await open(branded());

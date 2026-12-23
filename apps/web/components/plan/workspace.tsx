@@ -36,7 +36,7 @@ import {
   type RenderAsk,
   sceneHelp,
 } from "../../lib/understand/render-talk";
-import { lockedIn, lockedText, ownCopy } from "../../lib/library/locked";
+import { lockedIn, lockedText, ownCopy, wholeOnly } from "../../lib/library/locked";
 import { placedText, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { LibraryPanel } from "../library/library-panel";
@@ -581,7 +581,13 @@ export function Workspace(props: WorkspaceProps) {
   /** Propone terminaciones. Un equipo de marca no se toca: se ofrece cambiarlo o copiarlo. */
   const proposeFinish = (said: string, ops: readonly Op[]): boolean => {
     const doc = shown.doc as unknown as PlanDoc;
-    const brand = lockedIn(doc, ops, scene.current?.products() ?? []);
+    const products = scene.current?.products() ?? [];
+    const brand = lockedIn(doc, ops, products);
+    const whole = brand ? null : wholeOnly(doc, ops, products);
+    if (whole) {
+      const text = `El 3D de «${whole.label}» viene de una sola pieza: no puedo cambiar solo esa parte. ¿Se lo pongo entero?`;
+      return wonder(said, text, finishOptions([{ label: "A la pieza entera", ops: whole.ops }]));
+    }
     if (!brand) return run({ verb: "raw", ops: [...ops] }, said);
     const copy = `e-${crypto.randomUUID().slice(0, 8)}`;
     return wonder(said, lockedText(brand), [

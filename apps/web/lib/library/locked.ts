@@ -56,6 +56,30 @@ export const lockedText = ({ label, brand }: LockedPiece): string =>
   `«${label}» es un equipo de marca (${brand}) y viene bloqueado: no le puedo cambiar el material. Puedo cambiarlo por otro modelo o hacer una copia propia, dibujada con sus medidas.`;
 
 /**
+ * Piezas que se ven con su propio archivo 3D y a las que se les quiere cambiar solo una parte. El
+ * archivo viene de una pieza: no se sabe cuál es la cubierta.
+ */
+export function wholeOnly(
+  plan: Pick<PlanDoc, "equipment">,
+  ops: readonly Op[],
+  products: readonly Product[],
+): { label: string; ops: Op[] } | null {
+  let label: string | null = null;
+  const whole = ops.map((op): Op => {
+    const id = equipmentOf(op);
+    const piece = id === null ? undefined : plan.equipment[id];
+    if (op.op !== "finish.set" || !piece || op.target === piece.id) return op;
+    const product = products.find((item) => item.id === piece.catalog_id);
+    if (!product?.model3d?.ready) return op;
+    label = piece.label;
+    return { ...op, target: piece.id };
+  });
+  if (label === null) return null;
+  const once = new Map(whole.map((op) => [JSON.stringify(op), op]));
+  return { label, ops: [...once.values()] };
+}
+
+/**
  * Cambia la pieza de marca por una copia propia: la misma medida y el mismo lugar, dibujada por la app
  * y sin el archivo del fabricante. Los cambios que se pedían quedan en la copia.
  */

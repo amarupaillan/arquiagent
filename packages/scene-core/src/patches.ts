@@ -63,6 +63,19 @@ export function spacesSeenBy(ctx: PatchContext, solid: Solid, face: FaceName): r
     .map((s) => s.id);
 }
 
+/** A face of a wall that no space sees. Without any closed space there is no inside to speak of. */
+function looksOut(
+  ctx: PatchContext,
+  solid: Solid,
+  face: FaceName,
+  seen: readonly string[],
+): boolean {
+  if (solid.entity_type !== "wall" || ctx.spaces.size === 0 || seen.length > 0) return false;
+  if (face === "left" || face === "right") return true;
+  // The end of a wall between two rooms belongs to neither, but it is inside.
+  return ["left", "right"].every((side) => !ctx.walls.get(`${solid.id}:${side}`)?.length);
+}
+
 export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): Patch[] {
   const mesh = meshSolid(solid);
   const orientation = orientationOf(mesh);
@@ -78,7 +91,11 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
     const found =
       zone && own
         ? { material: own, finish: zone.finish, assumed: false }
-        : resolveFinish(scene, solid, group.face, { spacesOf: () => seen, cut: group.cut });
+        : resolveFinish(scene, solid, group.face, {
+            spacesOf: () => seen,
+            cut: group.cut,
+            outside: looksOut(ctx, solid, group.face, seen),
+          });
     const floor = (seen[0] === undefined ? undefined : ctx.spaces.get(seen[0])?.floor_z) ?? 0;
     const base = {
       solid,

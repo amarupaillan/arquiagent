@@ -2,7 +2,7 @@ import { planSolids } from "@arquiagent/scene-core";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 
-import { placedCopy, Stock } from "../src/stock.ts";
+import { Paints, placedCopy, Stock } from "../src/stock.ts";
 import { chairPlan } from "./fixture.ts";
 
 const bounds = { min: [-0.25, 0, -0.25], max: [0.25, 1, 0.25] } as const;
@@ -101,5 +101,31 @@ describe("the 3D files of the library", () => {
     expect(box.min.y).toBeCloseTo(0, 5);
     // The file keeps its own finish for the next piece.
     expect((file.children[0] as THREE.Mesh).material).not.toBe(paint);
+  });
+});
+
+describe("the finish of a whole piece with a file of its own", () => {
+  const paints = new Paints(() => new THREE.MeshStandardMaterial({ map: new THREE.Texture() }));
+  const scene = { materials: { c1: { material: "cobre" }, "c2/top": { material: "cobre" } } };
+
+  it("is its colour and its shine, without the drawing", () => {
+    const copper = paints.of(scene, "c1");
+    expect(copper.map).toBeNull();
+    expect(copper.metalness).toBeGreaterThan(0.8);
+    expect(paints.of(scene, "c1")).toBe(copper);
+    expect(paints.of(scene, "c2")).toBeUndefined();
+  });
+
+  it("paints the body and leaves the glass, and does not touch the file", () => {
+    const file = chair();
+    const glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 });
+    file.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), glass));
+    const own = (file.children[0] as THREE.Mesh).material;
+    const copper = paints.of(scene, "c1");
+    const matrix = new THREE.Matrix4().toArray();
+    const copy = placedCopy({ entity: "c1", url: "/x", bounds, file, matrix }, copper, true);
+    const used = copy.children.map((mesh: THREE.Mesh) => mesh.material);
+    expect(used).toEqual([copper, glass]);
+    expect((file.children[0] as THREE.Mesh).material).toBe(own);
   });
 });

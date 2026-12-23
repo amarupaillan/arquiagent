@@ -146,3 +146,20 @@ describe("areas of floor", () => {
     expect(area(floor.filter((p) => !p.assumed))).toBeLessThanOrEqual(1);
   });
 });
+
+describe("the walls of every space", () => {
+  it("are the faces that a space sees, and not the outside of the building", () => {
+    const doc = room({ finishes: { "*:walls": { material: "ceramica" } } });
+    const context = patchContext(doc);
+    const faces = planSolids(doc)
+      .solids.filter((solid) => solid.entity_type === "wall")
+      .flatMap((solid) => solidPatches(solid, sceneOf(doc), context))
+      .filter(({ face }) => face === "left" || face === "right");
+    const tiled = faces.filter(({ material }) => material.key.startsWith("ceramica"));
+    expect(tiled.length).toBeGreaterThan(0);
+    for (const { solid, face } of faces) {
+      const inside = (context.walls.get(`${solid.id}:${face}`) ?? []).length > 0;
+      expect(tiled.some((patch) => patch.solid === solid && patch.face === face)).toBe(inside);
+    }
+  });
+});
