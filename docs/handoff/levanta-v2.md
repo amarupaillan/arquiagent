@@ -46,6 +46,8 @@ También: las fotos llevan solo la marca de que están derechas, y la app explic
 
 **Para prenderlo, en orden:** aplicar la migración; exponer el esquema `levanta` en Supabase; `PHOTOS_APPROVED = true` y las variables de la app; instalar COLMAP y correr el worker; si se aprueba la IA, `SCAN_AI=claude-cli`.
 
+**Lo que sigue, solo diseñado:** reconocer equipos y cruzar con el plano real, en [`equipos-y-cruce.md`](../levanta-v2/equipos-y-cruce.md).
+
 **Lo que falta conectar** está en la sección 10 del [plan](../levanta-v2/plan.md): hoja carta, GLB a tamaño real y confirmar equipos.
 
 ## Decisiones abiertas de Amaru
