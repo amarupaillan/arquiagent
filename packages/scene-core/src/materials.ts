@@ -913,8 +913,31 @@ export const DEFAULT_LOOKS: Readonly<Record<string, string>> = {
   rubber: "goma-negra",
   burner: "fierro-fundido",
   white_appliance: "esmalte-blanco",
+  lamp: "aluminio-blanco",
+  lamp_dark: "aluminio-negro",
+  // The ones who draw it make it shine.
+  lamp_glow: "esmalte-blanco",
   unknown: "sin-definir",
 };
+
+/**
+ * What a tap is made of until somebody chooses. It is not in the catalogue: it is not something that is
+ * put on a wall or a counter.
+ */
+export const CHROME: Material = {
+  key: "cromo",
+  name: "Cromado brillante",
+  group: "metal",
+  color: [0.85, 0.855, 0.86],
+  metalness: 1,
+  roughness: 0.1,
+  licence: "own",
+};
+const TAP = /\/(faucet|tap)_/;
+
+/** What a piece looks like until somebody chooses. */
+export const usualMaterial = (solid: { readonly id: string; readonly look: string }): Material =>
+  TAP.test(solid.id) ? CHROME : lookMaterial(solid.look);
 
 // ---------------------------------------------------------------------------------------------
 // From a finish to its material.

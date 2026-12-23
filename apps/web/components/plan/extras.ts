@@ -52,7 +52,20 @@ export function planExtras(
       if (isAssumed(doc, edit.id, field)) assumedDims.add(index);
     });
   }
-  return { elements, rooms, assumed, assumedDims };
+  return { elements, rooms, lights: lightMarks(doc, drawing), assumed, assumedDims };
+}
+
+/** Las luces del plano, numeradas dentro de cada recinto igual que en Propiedades. */
+function lightMarks(doc: Doc, drawing: Drawing): PlanExtras["lights"] {
+  const counts = new Map<number, number>();
+  return Object.values(doc.lights ?? {})
+    .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
+    .map(({ id, position, off }) => {
+      const room = drawing.rooms.findIndex((item) => inside(position, item.polygon));
+      const number = (counts.get(room) ?? 0) + 1;
+      counts.set(room, number);
+      return { id, at: position, number, off: off === true };
+    });
 }
 
 const around = (p: Point, width: number, height: number): Box => ({

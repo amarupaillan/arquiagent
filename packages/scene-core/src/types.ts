@@ -16,7 +16,7 @@ export interface Vec3 extends Vec2 {
 export type State = "existing" | "new" | "demolish";
 
 export type EntityType =
-  "wall" | "opening" | "floor" | "ceiling" | "soffit" | "equipment" | "element";
+  "wall" | "opening" | "floor" | "ceiling" | "soffit" | "equipment" | "element" | "light";
 
 /** Named face of a solid. A finish is put on a face, never on "the mesh". */
 export type FaceName = "left" | "right" | "top" | "bottom" | "start" | "end" | "reveal" | "side";

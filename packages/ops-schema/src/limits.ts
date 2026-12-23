@@ -48,4 +48,8 @@ export const LIMITS = {
   tileSideMm: { min: 10, max: 3600 },
   jointMm: { min: 0, max: 30 },
   floorZoneVertices: { min: 3, max: 8 },
+  /** Lado de una luminaria, y lo que da: de un foco a un campanazo de bodega. */
+  luminaireSideMm: { min: 30, max: 5000 },
+  lumens: { min: 50, max: 50_000 },
+  kelvin: { min: 1800, max: 10_000 },
 } as const;

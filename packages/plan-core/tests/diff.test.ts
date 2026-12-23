@@ -20,6 +20,7 @@ describe("diffDocs", () => {
       level: [],
       facts: [],
       finishes: [],
+      lights: [],
     });
   });
 
@@ -40,6 +41,7 @@ describe("diffDocs", () => {
       level: ["ceiling_h"],
       facts: expect.arrayContaining(["v1.width"]) as unknown,
       finishes: [],
+      lights: [],
     });
   });
 });

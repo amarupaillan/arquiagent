@@ -1,4 +1,4 @@
-import { finishMaterial, lookMaterial } from "./materials.ts";
+import { finishMaterial, usualMaterial } from "./materials.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
 import type { FaceName, Solid, SolidMesh, Vec3 } from "./types.ts";
 
@@ -13,10 +13,12 @@ export interface FinishContext {
 
 export interface ResolvedFinish {
   readonly material: Material;
-  /** The choice of the person. With `up_to_z`, above it goes `lookMaterial(solid.look)`. */
+  /** The choice of the person. With `up_to_z`, above it goes `usualMaterial(solid)`. */
   readonly finish?: Finish;
   /** Nobody chose this: it is only the default look. */
   readonly assumed: boolean;
+  /** What the person put it on: the key of `scene.materials` that won. */
+  readonly target?: string;
 }
 
 /** What keeps its own look when a whole piece takes a finish: a copper sink has no copper glass. */
@@ -61,9 +63,9 @@ export function resolveFinish(
   for (const target of targets) {
     const finish = Object.hasOwn(scene.materials, target) ? scene.materials[target] : undefined;
     const material = finish && finishMaterial(finish);
-    if (material) return { material, finish, assumed: false };
+    if (material) return { material, finish, assumed: false, target };
   }
-  return { material: lookMaterial(solid.look), assumed: true };
+  return { material: usualMaterial(solid), assumed: true };
 }
 
 function spaceSlot(solid: Solid, face: FaceName): "walls" | "floor" | "ceiling" | undefined {

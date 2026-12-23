@@ -1,7 +1,10 @@
 export * from "./colours.ts";
+export * from "./described.ts";
 export * from "./equipment.ts";
 export * from "./finishes.ts";
-export * from "./lighting.ts";
+export * from "./lamps.ts";
+export { ceilingPanels, outsideHoles, sunThrough } from "./lighting.ts";
+export type { CeilingPanel, Hole, LightRect, SunLight } from "./lighting.ts";
 export * from "./materials.ts";
 export * from "./patches.ts";
 export * from "./patterns.ts";

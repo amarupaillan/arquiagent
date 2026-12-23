@@ -22,6 +22,8 @@ export interface DocDiff {
   facts: string[];
   /** Destinos cuya terminación cambió, y zonas del piso. */
   finishes: string[];
+  /** Ids de las luces que se pusieron, se sacaron o cambiaron. */
+  lights: string[];
 }
 
 /**
@@ -40,6 +42,7 @@ export function diffDocs(before: Doc, after: Doc): DocDiff {
       ...changedKeys(from.finishes ?? {}, to.finishes ?? {}),
       ...changedKeys(from.zones ?? {}, to.zones ?? {}),
     ],
+    lights: changedKeys(from.lights ?? {}, to.lights ?? {}),
   };
   for (const collection of ENTITY_COLLECTIONS) {
     const [old, now] = [from[collection], to[collection]] as [Entities, Entities];

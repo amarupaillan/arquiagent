@@ -545,6 +545,64 @@ class ZoneDeleteOp(BaseModel):
     id: Id
 
 
+class Size1(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    w: Annotated[float, Field(ge=30.0, le=5000.0)]
+    d: Annotated[float, Field(ge=30.0, le=5000.0)]
+
+
+class LightAddOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Id | None = None
+    kind: Literal["panel", "downlight", "linear", "pendant"]
+    position: Pt
+    z: Annotated[float | None, Field(ge=-5000.0, le=15000.0)] = None
+    rotation: Annotated[float | None, Field(ge=-360.0, le=360.0)] = None
+    size: Size1 | None = None
+    kelvin: Annotated[float, Field(ge=1800.0, le=10000.0)]
+    lumens: Annotated[float | None, Field(ge=50.0, le=50000.0)] = None
+    off: bool | None = None
+    op: Literal["light.add"]
+
+
+class Z(BaseZ):
+    pass
+
+
+class Rotation(RootModel[float]):
+    root: Annotated[float, Field(ge=-360.0, le=360.0)]
+
+
+class Lumens(RootModel[float]):
+    root: Annotated[float, Field(ge=50.0, le=50000.0)]
+
+
+class LuminairePatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["panel", "downlight", "linear", "pendant"] | None = None
+    position: Pt | None = None
+    z: Z | None = None
+    rotation: Rotation | None = None
+    size: Size1 | None = None
+    kelvin: Annotated[float | None, Field(ge=1800.0, le=10000.0)] = None
+    lumens: Lumens | None = None
+    off: bool | None = None
+
+
+class LightDeleteOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["light.delete"]
+    id: Id
+
+
 class WallAddOp(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -748,6 +806,15 @@ class FinishSetOp(BaseModel):
     finish: Finish
 
 
+class LightSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["light.set"]
+    id: Id
+    patch: LuminairePatch
+
+
 class Ref(RootModel[RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment]):
     root: RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment
 
@@ -802,6 +869,9 @@ class Op(
         | FinishClearOp
         | ZoneAddOp
         | ZoneDeleteOp
+        | LightAddOp
+        | LightSetOp
+        | LightDeleteOp
     ]
 ):
     root: Annotated[
@@ -840,6 +910,9 @@ class Op(
         | FinishSetOp
         | FinishClearOp
         | ZoneAddOp
-        | ZoneDeleteOp,
+        | ZoneDeleteOp
+        | LightAddOp
+        | LightSetOp
+        | LightDeleteOp,
         Field(title="Op"),
     ]

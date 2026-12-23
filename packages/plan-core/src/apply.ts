@@ -6,6 +6,7 @@ import { DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
 import { cloneDoc, completeDoc, type Doc, hasId, removeEntity, takeId } from "./doc.ts";
 import { dimensionAdd, dimensionDelete, dimensionSet } from "./dimensions.ts";
 import { fail, ok, PlanFailure, type PlanError, type PlanNotice, type Result } from "./errors.ts";
+import { lightAdd, lightDelete, lightSet } from "./lights.ts";
 import { capital, nameOf } from "./names.ts";
 import { finishClear, finishSet, zoneAdd, zoneDelete } from "./finishes.ts";
 import {
@@ -217,6 +218,12 @@ function applyOne(ctx: Ctx, op: Op): void {
       return zoneAdd(ctx, op);
     case "zone.delete":
       return zoneDelete(ctx, op.id);
+    case "light.add":
+      return lightAdd(ctx, op);
+    case "light.set":
+      return lightSet(ctx, op.id, op.patch);
+    case "light.delete":
+      return lightDelete(ctx, op.id);
     case "dim.add":
       return dimensionAdd(ctx, op);
     case "dim.set":

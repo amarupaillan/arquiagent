@@ -33,6 +33,12 @@ Variables de entorno, además de las de Supabase:
 | `AI_MODEL_COMMAND`         | `claude-haiku-5-5`            | modelo chico que entiende las órdenes cortas ("córrela 50 a la derecha")                                                                                                                                                                |
 | `AI_DAILY_LIMIT_USD`       | `5`                           | tope de gasto en IA por organización y por día (hora de Chile). Se revisa antes de cada llamada, a precio de API aunque se use la suscripción. `0` apaga la IA; un valor que no se entiende vale 5                                      |
 | `ARQUIAGENT_DATA_DIR`      | ninguna                       | carpeta, fuera del repo, con el registro de costos (`costs/`) y el de correcciones (`corrections/`), un archivo por organización, y las fotos del render (`fotos/`), cada una con su plano y su maqueta. Sin ella las fotos solo se descargan. Sin ella los dos viven en memoria y **se pierden al reiniciar**, también lo gastado en el día         |
+| `RENDER_ENGINE` | ninguno | dónde se calcula el render realista: `modal` o `local` (este computador). Sin ella no se puede mandar. Necesita `ARQUIAGENT_DATA_DIR` |
+| `MODAL_RENDER_URL` | ninguna | dirección `https://….modal.run` que entrega Modal al publicar (`services/render-worker/README.md`) |
+| `MODAL_KEY`, `MODAL_SECRET` | ninguna | llave de esa puerta. Solo la usa el servidor |
+| `RENDER_MONTHLY_CAP_USD` | `10` | tope del mes en renders, para toda la app. `0` no deja mandar a Modal |
+| `RENDER_LOCAL_DEVICE` | `cpu` | con `local`: `gpu` usa la tarjeta gráfica. No se ha visto terminar en un Mac |
+| `RENDER_WORKER_DIR` | la del repo | con `local`: carpeta de `services/render-worker` |
 | `CAD_PYTHON`               | `.venv/bin/python` de la raíz | Python que exporta el DXF y el PDF                                                                                                                                                                                                      |
 
 ### Qué guarda cada mensaje

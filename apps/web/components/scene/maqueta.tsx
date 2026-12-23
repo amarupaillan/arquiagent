@@ -16,6 +16,7 @@ export interface MaquetaHandle {
   view: () => View | null;
   home: () => void;
   enter: (spaceId?: string) => void;
+  showCeiling: (on: boolean) => void;
   /** Dónde se ve una pieza, en píxeles de la maqueta, o null si queda fuera de la vista. */
   boxOf: (id: string) => ScreenBox | null;
   /** El punto del piso que se ve ahí, en mm del plano. null: fuera de la maqueta o sobre el horizonte. */
@@ -39,6 +40,8 @@ interface Props {
   misfit?: readonly { x: number; y: number }[] | null | undefined;
   /** Lo que la maqueta tuvo que suponer o no pudo dibujar, en palabras, cada vez que se dibuja. */
   onWarnings?: ((warnings: readonly SolidWarning[]) => void) | undefined;
+  /** Se muestra o se esconde el techo, también solo al entrar y al salir. */
+  onCeiling?: ((shown: boolean) => void) | undefined;
   ref?: Ref<MaquetaHandle>;
 }
 
@@ -60,6 +63,7 @@ export function Maqueta({
   mover = null,
   misfit,
   onWarnings,
+  onCeiling,
   ref,
 }: Props) {
   const frame = useRef<HTMLDivElement>(null);
@@ -69,6 +73,7 @@ export function Maqueta({
   const [attempt, setAttempt] = useState(0);
   const select = useRef(onSelect);
   const warn = useRef(onWarnings);
+  const roof = useRef(onCeiling);
   /** Cada vez que la vista cambia, lo que va encima se vuelve a ubicar. */
   const [, setDrawn] = useState(0);
   const show = useCallback(
@@ -84,6 +89,7 @@ export function Maqueta({
   useEffect(() => {
     select.current = onSelect;
     warn.current = onWarnings;
+    roof.current = onCeiling;
     hand.current = { mover, carry };
   });
 
@@ -114,6 +120,7 @@ export function Maqueta({
             }
           },
           onView: () => {
+            if (made) roof.current?.(made.ceilingShown);
             if (hand.current.mover?.hold || hand.current.carry.holding()) setDrawn((n) => n + 1);
           },
         });
@@ -152,6 +159,7 @@ export function Maqueta({
       view: () => viewer?.view() ?? null,
       home: () => viewer?.home(),
       enter: (spaceId) => viewer?.enter(spaceId),
+      showCeiling: (on) => viewer?.showCeiling(on),
       boxOf: (id) => viewer?.boxOf(id) ?? null,
       pointAt: (x, y) => {
         const box = frame.current?.getBoundingClientRect();

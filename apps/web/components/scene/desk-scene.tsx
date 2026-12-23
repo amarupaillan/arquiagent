@@ -1,12 +1,14 @@
 "use client";
 
-import type { Hit } from "@arquiagent/plan-contract";
-import { sceneOf } from "@arquiagent/scene-core";
+import type { Hit, PlanDoc } from "@arquiagent/plan-contract";
+import { insidePolygon, sceneOf, spacesOf } from "@arquiagent/scene-core";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
 import { lockedIn } from "../../lib/library/locked";
 import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
+import { RenderStatus } from "../renders/render-status";
+import { useRenders } from "../renders/use-renders";
 import { Button } from "../ui/button";
 import { forgetSaved, savedFinishes } from "./finishes";
 import { Maqueta, type MaquetaHandle } from "./maqueta";
@@ -39,6 +41,9 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   useEffect(() => {
     if (brought) forgetSaved(planId);
   }, [brought, planId]);
+  const renders = useRenders(planId);
+  const [ceiling, setCeiling] = useState(false);
+  const offering = older.length > 0 && proposal === null && place.onBring !== undefined;
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
   // El render no muestra lo que se tocó antes en la maqueta.
@@ -64,6 +69,8 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           plan={shown}
           scene={scene}
           library={library}
+          renders={renders}
+          onFix={place.onFix}
           revision={proposal === null ? place.revision : null}
           photoAsked={place.photoAsked}
           onPhotoAnswer={place.onPhotoAnswer}
@@ -79,14 +86,18 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             mover={place.mover}
             misfit={place.misfit}
             onWarnings={(found) => setWarnings(readWarnings(found))}
+            onCeiling={setCeiling}
             onSelect={(id, found) => {
               setWarningsOpen(false);
               setHit(found ?? null);
-              if (id === null || describePiece(shown, id) === null) onPick(null);
+              // Una luz se cambia en su recinto.
+              const lit = id === null ? null : spaceOfLight(shown, id);
+              if (lit !== null) onPick(lit);
+              else if (id === null || describePiece(shown, id) === null) onPick(null);
               else onPick(id, model.current?.boxOf(id));
             }}
           />
-          <div className="absolute top-3 left-3 flex gap-2">
+          <div className="absolute top-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
             <Button
               type="button"
               variant="ghost"
@@ -103,6 +114,15 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             >
               Entrar
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="glass"
+              aria-pressed={ceiling}
+              onClick={() => model.current?.showCeiling(!ceiling)}
+            >
+              {ceiling ? "Ocultar techo" : "Mostrar techo"}
+            </Button>
             <Button type="button" onClick={place.onRender}>
               Renderizar
             </Button>
@@ -117,6 +137,9 @@ export function DeskScene({ place }: { place: ScenePlace }) {
                 {warnings.length === 1 ? "1 aviso" : `${warnings.length} avisos`}
               </Button>
             ) : null}
+          </div>
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center *:pointer-events-auto">
+            {offering ? null : <RenderStatus planId={planId} renders={renders} />}
           </div>
           {warningsOpen && warnings.length > 0 ? (
             <ul className="glass bg-white/94! absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-2">
@@ -148,7 +171,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           ) : null}
         </>
       )}
-      {older.length > 0 && proposal === null && place.onBring ? (
+      {offering ? (
         <div
           role="status"
           className="glass bg-white/94! absolute inset-x-3 bottom-3 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
@@ -168,4 +191,12 @@ export function DeskScene({ place }: { place: ScenePlace }) {
       ) : null}
     </div>
   );
+}
+
+/** El recinto donde está esa luz del plano, si se puede elegir. null: no es una luz, o no se puede. */
+function spaceOfLight(plan: PlanDoc, id: string): string | null {
+  const light = Object.hasOwn(plan.lights ?? {}, id) ? plan.lights?.[id] : undefined;
+  if (!light) return null;
+  const space = spacesOf(plan).find((item) => insidePolygon(light.position, item.inside));
+  return space && Object.hasOwn(plan.spaces, space.id) ? space.id : null;
 }

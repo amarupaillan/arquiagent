@@ -58,7 +58,7 @@ describe("catalogue", () => {
     expect(Object.keys(DEFAULT_LOOKS).sort()).toEqual(
       (
         "wall floor ceiling soffit steel steel_dark glass door window_frame column duct counter " +
-        "rubber burner white_appliance unknown"
+        "rubber burner white_appliance lamp lamp_dark lamp_glow unknown"
       )
         .split(" ")
         .sort(),

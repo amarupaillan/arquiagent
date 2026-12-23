@@ -2,7 +2,7 @@ import type { FloorZone } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 
 import { resolveFinish, splitAtHeight, splitMesh } from "./finishes.ts";
-import { finishMaterial, lookMaterial } from "./materials.ts";
+import { finishMaterial, usualMaterial } from "./materials.ts";
 import { meshSolid } from "./mesh.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
 import { zonesOf } from "./plan-scene.ts";
@@ -23,6 +23,8 @@ export interface Patch {
   readonly material: Material;
   /** Nobody chose this finish. */
   readonly assumed: boolean;
+  /** What the finish was put on. Missing: nobody put one. */
+  readonly target?: string;
   readonly position: Float32Array;
   readonly normal: Float32Array;
   readonly uv: Float32Array;
@@ -90,7 +92,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
     const own = zone && finishMaterial(zone.finish);
     const found =
       zone && own
-        ? { material: own, finish: zone.finish, assumed: false }
+        ? { material: own, finish: zone.finish, assumed: false, target: zone.id }
         : resolveFinish(scene, solid, group.face, {
             spacesOf: () => seen,
             cut: group.cut,
@@ -102,6 +104,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
       face: group.face,
       ...(group.cut === undefined ? {} : { cut: group.cut }),
     };
+    const target = found.target === undefined ? {} : { target: found.target };
     const make = (
       part: SolidMesh,
       material: Material,
@@ -121,6 +124,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
           ...base,
           material,
           assumed,
+          ...(assumed ? {} : target),
           ...corners(part, own.start, own.count),
           uv: uv.slice(own.start * 2, (own.start + own.count) * 2),
         },
@@ -133,7 +137,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
     const { below, above } = splitAtHeight(only, floor + top);
     return [
       ...make(below, found.material, found.finish, found.assumed),
-      ...make(above, lookMaterial(solid.look), undefined, true),
+      ...make(above, usualMaterial(solid), undefined, true),
     ];
   });
 }

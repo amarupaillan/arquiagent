@@ -36,6 +36,8 @@ export interface ScenePlace {
   onRender: () => void;
   /** Propone terminaciones que estaban guardadas solo en este equipo. false: ahora no se puede. */
   onBring?: ((ops: Op[]) => boolean) | undefined;
+  /** Volver a la maqueta a corregir algo de lo que se iba a renderizar. null: el plano entero. */
+  onFix: (id: string | null) => void;
   /** El plano guardado. */
   plan: Doc;
   /** El plano como quedaría, si hay una propuesta por aceptar. */

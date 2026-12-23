@@ -3,6 +3,7 @@
 import type { Op } from "@arquiagent/ops-schema";
 import type { Command, PlanDoc, View } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
+import { type FinishOp, planOps } from "@arquiagent/scene-core";
 import { useRouter } from "next/navigation";
 import {
   type ReactNode,
@@ -620,6 +621,12 @@ export function Workspace(props: WorkspaceProps) {
     options: ReadonlyArray<{ label: string; ops: readonly Op[] }>,
   ): Doubt["options"] =>
     options.map(({ label, ops }) => ({ label, command: { verb: "raw", ops: [...ops] } }));
+
+  /** Las que se eligen en Propiedades. Son un cambio del plano como cualquier otro. */
+  const putFinishes = (ops: readonly FinishOp[], said: string): void => {
+    const real = planOps(shown.doc as unknown as PlanDoc, ops);
+    if (real.length > 0) proposeFinish(said, real);
+  };
 
   /** Una respuesta corta a lo que se acaba de decir. null: no lo es. */
   const followFinish = (said: string): boolean | Promise<boolean> | null => {
@@ -1315,6 +1322,11 @@ export function Workspace(props: WorkspaceProps) {
                               ? (ops) =>
                                   run({ verb: "raw", ops }, "Terminaciones que tenía este equipo")
                               : undefined,
+                          onFix: (id) => {
+                            if (!go("maqueta")) return;
+                            if (id !== null) setPicked([id]);
+                            openPanel("propiedades");
+                          },
                           plan: shown.base,
                           proposal: placing.ghost?.doc ?? (pending ? shown.doc : null),
                           misfit: placing.ghost?.doc === null ? placing.ghost.outline : null,
@@ -1493,6 +1505,8 @@ export function Workspace(props: WorkspaceProps) {
           >
             {tab === "conversacion" ? null : tab === "propiedades" ? (
               <Properties
+                planId={plan.id}
+                onFinish={putFinishes}
                 doc={shown.doc}
                 drawing={now?.drawing ?? null}
                 selected={chosen}

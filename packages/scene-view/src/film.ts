@@ -100,11 +100,14 @@ const FIND = /* glsl */ `
   const float REACH = 0.5;
   void main() {
     if (texture2D(depth, at).r >= 1.0) { gl_FragColor = vec4(1.0); return; }
-    vec3 p = placeOf(at);
     vec2 px = 1.0 / vec2(textureSize(depth, 0));
+    // This picture is half as big: its points fall right between two of the depth, and which one is
+    // read changes from one to the next. In the middle of one of them, a flat ceiling has no stripes.
+    vec2 here = (floor(at / px + 0.25) + 0.5) * px;
+    vec3 p = placeOf(here);
     // The side of the point with the smaller step: across an edge the other one belongs to something else.
-    vec3 r = placeOf(at + vec2(px.x, 0.0)) - p, l = p - placeOf(at - vec2(px.x, 0.0));
-    vec3 u = placeOf(at + vec2(0.0, px.y)) - p, d = p - placeOf(at - vec2(0.0, px.y));
+    vec3 r = placeOf(here + vec2(px.x, 0.0)) - p, l = p - placeOf(here - vec2(px.x, 0.0));
+    vec3 u = placeOf(here + vec2(0.0, px.y)) - p, d = p - placeOf(here - vec2(0.0, px.y));
     vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
     vec3 side = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
     vec3 other = cross(n, side);

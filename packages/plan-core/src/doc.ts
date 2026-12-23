@@ -3,7 +3,7 @@ import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
 import { dropFinishesOf } from "./finishes.ts";
 
 /** Prefijos cerrados de los ids automáticos. */
-export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n", "r", "c", "k", "z"] as const;
+export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n", "r", "c", "k", "z", "l"] as const;
 export type CounterPrefix = (typeof COUNTER_PREFIXES)[number];
 
 /**
@@ -99,6 +99,8 @@ export function entitiesOf(doc: Doc): Omit<Doc, "seq" | "version"> {
     // Un plano sin terminaciones es igual a uno que nunca las tuvo.
     ...(filled(rest.finishes) ? { finishes: rest.finishes } : {}),
     ...(filled(rest.zones) ? { zones: rest.zones } : {}),
+    // Un plano sin luces es igual a uno que nunca las tuvo.
+    ...(Object.keys(rest.lights ?? {}).length > 0 ? { lights: rest.lights } : {}),
   };
 }
 

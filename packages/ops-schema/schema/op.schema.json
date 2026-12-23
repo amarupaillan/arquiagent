@@ -108,6 +108,15 @@
     },
     {
       "$ref": "#/$defs/ZoneDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/LightAddOp"
+    },
+    {
+      "$ref": "#/$defs/LightSetOp"
+    },
+    {
+      "$ref": "#/$defs/LightDeleteOp"
     }
   ],
   "$defs": {
@@ -2003,6 +2012,180 @@
         "op": {
           "type": "string",
           "const": "zone.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "LightAddOp": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["panel", "downlight", "linear", "pendant"]
+        },
+        "position": {
+          "$ref": "#/$defs/Pt"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -5000,
+          "maximum": 15000
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "size": {
+          "type": "object",
+          "properties": {
+            "w": {
+              "type": "number",
+              "minimum": 30,
+              "maximum": 5000
+            },
+            "d": {
+              "type": "number",
+              "minimum": 30,
+              "maximum": 5000
+            }
+          },
+          "required": ["w", "d"],
+          "additionalProperties": false
+        },
+        "kelvin": {
+          "type": "number",
+          "minimum": 1800,
+          "maximum": 10000
+        },
+        "lumens": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 50000
+        },
+        "off": {
+          "type": "boolean"
+        },
+        "op": {
+          "type": "string",
+          "const": "light.add"
+        }
+      },
+      "required": ["kind", "position", "kelvin", "op"],
+      "additionalProperties": false
+    },
+    "LightSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "light.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/LuminairePatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "LuminairePatch": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["panel", "downlight", "linear", "pendant"]
+        },
+        "position": {
+          "$ref": "#/$defs/Pt"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -5000,
+              "maximum": 15000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rotation": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -360,
+              "maximum": 360
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "w": {
+                  "type": "number",
+                  "minimum": 30,
+                  "maximum": 5000
+                },
+                "d": {
+                  "type": "number",
+                  "minimum": 30,
+                  "maximum": 5000
+                }
+              },
+              "required": ["w", "d"],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kelvin": {
+          "type": "number",
+          "minimum": 1800,
+          "maximum": 10000
+        },
+        "lumens": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 50,
+              "maximum": 50000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "off": {
+          "type": ["boolean", "null"]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "LightDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "light.delete"
         },
         "id": {
           "$ref": "#/$defs/Id"

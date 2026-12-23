@@ -1,6 +1,9 @@
 import type { Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import {
   type FaceName,
+  GLOW,
+  insidePolygon,
+  lampColour,
   type Patch,
   patchContext,
   type Phase,
@@ -69,6 +72,12 @@ export interface Viewer {
   home(): void;
   /** Stands inside a space; without one, in the biggest. */
   enter(space?: string): void;
+  /**
+   * Shows or hides the ceilings, from where the person is looking now. Going out hides them and going
+   * in shows them: that is what is wanted almost always.
+   */
+  showCeiling(on: boolean): void;
+  readonly ceilingShown: boolean;
   lookFrom(camera: { position: Vec; target: Vec; fov_deg: number }): void;
   /** Whether the person is standing in the model or looking at it from outside. */
   readonly inside: boolean;
@@ -218,18 +227,19 @@ export function createViewer(options: ViewerOptions): Viewer {
   });
 
   /** From outside, the ceilings and the walls in front would hide everything: they step aside. */
+  let ceiling = false;
   let hidden = "";
   const openUp = (eye: Vec): void => {
     const outside = pose?.mode === "around";
-    let now = outside ? "out" : "in";
+    let now = `${outside ? "out" : "in"} ${ceiling}`;
     for (const { solid, mesh, edges } of pieces.values()) {
-      const hide = outside && inTheWay(solid, eye);
+      const hide = solid.entity_type === "ceiling" ? !ceiling : outside && inTheWay(solid, eye);
       const gone = proposed.has(solid.id);
       const own = stands.has(solid.entity);
       mesh.visible = !hide && !gone && !own;
       if (!mesh.visible) now += `,${solid.id}`;
       // From outside the ceiling lets the sun in: shadows show how things stand on the floor.
-      if (solid.entity_type === "ceiling") mesh.castShadow = !outside;
+      if (solid.entity_type === "ceiling") mesh.castShadow = !outside && ceiling;
       edges.visible = (!hide && !own) || solid.entity_type === "wall";
       edges.material = lineOf(solid, hide || gone);
     }
@@ -251,7 +261,6 @@ export function createViewer(options: ViewerOptions): Viewer {
   };
   const fronts = new Map<string, { at: Vec; out: Vec }>();
   const inTheWay = (solid: Solid, eye: Vec): boolean => {
-    if (solid.entity_type === "ceiling") return true;
     const wall =
       solid.entity_type === "opening" ? shown?.plan.openings[solid.entity]?.wall_id : solid.entity;
     const front = wall === undefined ? undefined : fronts.get(wall);
@@ -292,7 +301,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       position.set(patch.position, at * 3);
       normal.set(patch.normal, at * 3);
       uv.set(patch.uv, at * 2);
-      const material = paint ?? materials.get(patch.material, stateOf(solid));
+      const material = paint ?? glowOf(solid) ?? materials.get(patch.material, stateOf(solid));
       let index = used.indexOf(material);
       if (index < 0) index = used.push(material) - 1;
       geometry.addGroup(at, count, index);
@@ -309,6 +318,23 @@ export function createViewer(options: ViewerOptions): Viewer {
     mesh.name = solid.id;
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), lines.normal);
     return { solid, key: "", mesh, edges, ranges };
+  };
+  /** The side of a lamp that shines, with its colour. */
+  const glows = new Map<number, Object3>();
+  const glowOf = (solid: Solid): Object3 | undefined => {
+    if (solid.entity_type !== "light" || !solid.id.endsWith(GLOW)) return undefined;
+    const light = shown?.plan.lights?.[solid.entity];
+    if (light === undefined || light.off) return undefined;
+    const known = glows.get(light.kelvin);
+    if (known !== undefined) return known;
+    const [r, g, b] = lampColour(light.kelvin);
+    const top = Math.max(r, g, b);
+    const made = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(r / top, g / top, b / top),
+      toneMapped: false,
+    });
+    glows.set(light.kelvin, made);
+    return made;
   };
   const stateOf = (solid: Solid): "normal" | "removed" =>
     solid.state === "demolish" && shown?.phase === "works" ? "removed" : "normal";
@@ -411,7 +437,8 @@ export function createViewer(options: ViewerOptions): Viewer {
     renderer.shadowMap.needsUpdate = true;
     for (const space of spaces.slice(0, 4)) {
       const c = middleOf(space.inside);
-      const lamp = new THREE.PointLight(0xfff6ea, 2.6, 0, 1.6);
+      const { colour, power } = lightOf(space);
+      const lamp = new THREE.PointLight(colour, 2.6 * power, 0, 1.6);
       lamp.position.set(c.x, (space.floor_z + space.height * 0.62) / 1000, c.z);
       // Only the lamp of the space the person is in: each one costs six shadow maps.
       lamp.castShadow = pose?.mode === "inside" && standing?.id === space.id;
@@ -420,6 +447,19 @@ export function createViewer(options: ViewerOptions): Viewer {
       lamp.shadow.radius = 4;
       lamps.add(lamp);
     }
+  };
+
+  /** One light for the whole space, with the colour of its lamps. Off, it can still be seen. */
+  const lightOf = ({ inside }: SpaceInfo): { colour: Object3; power: number } => {
+    const own = Object.values(shown?.plan.lights ?? {}).filter((l) =>
+      insidePolygon(l.position, inside),
+    );
+    const lit = own.filter((l) => !l.off);
+    const colour = new THREE.Color(0xfff6ea);
+    if (lit.length > 0) {
+      colour.setRGB(...lampColour(lit.reduce((sum, l) => sum + l.kelvin, 0) / lit.length));
+    }
+    return { colour, power: own.length > 0 && lit.length === 0 ? 0.25 : 1 };
   };
 
   // --- Proposal and selection ---
@@ -628,6 +668,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     homePose(box(), FOV, container.clientWidth / container.clientHeight || 1);
   const home = (): void => {
     standing = undefined;
+    ceiling = false;
     pose = whole = wholeView();
     camera.fov = FOV;
     camera.updateProjectionMatrix();
@@ -641,6 +682,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     const space = spaces.find((s) => s.id === id) ?? biggest;
     if (space === undefined) return;
     standing = space;
+    ceiling = true;
     pose = insidePose(outlineOf(space), space.floor_z / 1000, space.height / 1000);
     camera.fov = 62;
     camera.updateProjectionMatrix();
@@ -648,6 +690,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     redraw();
   };
   const lookFrom: Viewer["lookFrom"] = ({ position, target, fov_deg }) => {
+    ceiling = true;
     const [dx, dy, dz] = [target.x - position.x, target.y - position.y, target.z - position.z];
     pose = {
       mode: "inside",
@@ -787,6 +830,13 @@ export function createViewer(options: ViewerOptions): Viewer {
     home,
     enter,
     lookFrom,
+    showCeiling: (on) => {
+      ceiling = on;
+      redraw();
+    },
+    get ceilingShown() {
+      return ceiling;
+    },
     get inside() {
       return pose?.mode === "inside";
     },
@@ -838,7 +888,14 @@ export function createViewer(options: ViewerOptions): Viewer {
       stock.dispose();
       for (const piece of pieces.values()) drop(piece);
       pieces.clear();
-      for (const made of [glow, ghostPaint, removedPaint, ...Object.values(lines)]) made.dispose();
+      for (const made of [
+        ...glows.values(),
+        glow,
+        ghostPaint,
+        removedPaint,
+        ...Object.values(lines),
+      ])
+        made.dispose();
       paints.dispose();
       materials.dispose();
       renderer.dispose();

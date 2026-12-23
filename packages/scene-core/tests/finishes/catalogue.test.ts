@@ -150,7 +150,8 @@ describe("finishMaterial", () => {
         const material = finishMaterial(f)!;
         expect(material).toEqual(finishMaterial(now));
         expect(finishName(f)).toBe(finishName(now));
-        expect(finishName(f)).toBe(material.name);
+        // Turning it changes how it is said, and not what the catalogue calls it.
+        if (Math.abs((now.rotation ?? 0) % 90) !== 45) expect(finishName(f)).toBe(material.name);
         for (const c of material.color) expect(c >= 0 && c <= 1).toBe(true);
         expect(finishName(f)).not.toMatch(/undefined|NaN| {2}/);
         const can = admits(f.material);

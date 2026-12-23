@@ -192,6 +192,16 @@ Fecha de consulta: 2026-12-22. Fijadas en `packages/scene-view/package.json`, `a
 | three-gpu-pathtracer | 0.0.31 | MIT | La foto. Está antes de la 1.0: puede cambiar entre versiones |
 | oidn-webgpu | 0.7.1 | MIT | Limpia el grano de la foto |
 
+El render realista va aparte, en `services/render-worker/pyproject.toml` y su `uv.lock`. Fecha de consulta: 2026-12-23.
+
+| Dependencia | Versión exacta | Licencia | Para qué |
+|---|---|---|---|
+| bpy (Blender) | 5.3.1 | GPL-3.0 | Calcula la foto. Corre como proceso aparte |
+| modal | 1.7.0 | Apache-2.0 | Publicar en Modal |
+| fastapi | 0.168.1 | MIT | La puerta web en Modal |
+| starlette | 1.10.0 | BSD-3-Clause | La usa fastapi. Fijada: la 0.50.0 tiene fallas de seguridad publicadas |
+| httpx | 0.28.1 | BSD-3-Clause | Solo para probar la puerta |
+
 El cielo, las texturas y los pesos del limpiador están en `apps/web/public/estudio/`, con fuente y licencia en `LICENCIAS.md`.
 
 ## Spike S4 (W04): Sculta y visor three.js

@@ -29,13 +29,13 @@ describe("JSON Schema exportado", () => {
     const schema = buildOpJsonSchema() as { oneOf: unknown[]; title: string };
     expect(schema.title).toBe("Op");
     expect(schema.oneOf).toHaveLength(OP_NAMES.length);
-    expect(OP_NAMES).toHaveLength(36);
+    expect(OP_NAMES).toHaveLength(39);
   });
 
   it("declara que ningún parche puede estar vacío (minProperties)", () => {
     const schema = buildOpJsonSchema() as { $defs: Record<string, { minProperties?: number }> };
     const patches = Object.keys(schema.$defs).filter((name) => name.endsWith("Patch"));
-    expect(patches).toHaveLength(8);
+    expect(patches).toHaveLength(9);
     for (const name of patches) expect(schema.$defs[name]?.minProperties).toBe(1);
   });
 

@@ -35,6 +35,11 @@ export function PhotoTile({ planId, planName, photo, version, now }: Props) {
         <p className="text-ink-soft text-[0.8125rem]">
           Versión {photo.version} · {when(photo.at, now)}
         </p>
+        {photo.render ? (
+          <p className="pt-1">
+            <Chip>Realista</Chip>
+          </p>
+        ) : null}
         {photo.version < version ? (
           <p className="mt-auto pt-2">
             <Chip tone="doubt">El plano cambió después</Chip>

@@ -39,6 +39,7 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["Fact", entities.Fact],
   ["Finish", entities.Finish],
   ["FloorZone", entities.FloorZone],
+  ["Luminaire", entities.Luminaire],
   ["Room", entities.Room],
   ["Underlay", entities.Underlay],
   ["WallPatch", ops.WallPatch],
@@ -85,6 +86,10 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["FinishClearOp", ops.FinishClearOp],
   ["ZoneAddOp", ops.ZoneAddOp],
   ["ZoneDeleteOp", ops.ZoneDeleteOp],
+  ["LuminairePatch", ops.LuminairePatch],
+  ["LightAddOp", ops.LightAddOp],
+  ["LightSetOp", ops.LightSetOp],
+  ["LightDeleteOp", ops.LightDeleteOp],
 ];
 
 const registry = z.registry<{ id: string }>();
