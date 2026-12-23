@@ -9,6 +9,7 @@ import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from psycopg import ProgrammingError
 from psycopg.conninfo import make_conninfo
 
 from model_worker.dense import Command, Dense, Modal
@@ -83,7 +84,11 @@ def _dense(env: _Env, caps: Caps) -> tuple[Dense | None, str]:
     if where == "none":
         return None, "sin paso denso: es lo normal"
     if where == "command":
-        argv = shlex.split(env.need("SCAN_DENSE_COMMAND"))
+        command = env.need("SCAN_DENSE_COMMAND")
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            raise ConfigError("SCAN_DENSE_COMMAND tiene una comilla sin cerrar.") from None
         program = shutil.which(argv[0])
         if program is None:
             raise ConfigError(f"SCAN_DENSE_COMMAND: no se encontró {argv[0]}.")
@@ -96,6 +101,18 @@ def _dense(env: _Env, caps: Caps) -> tuple[Dense | None, str]:
         )
     modal = Modal(minutes, usd)
     return modal, f"Modal, hasta {modal.seconds} s y {usd:g} USD por escaneo"
+
+
+def _stay_alive(url: str) -> str:
+    """A scan leaves its connection quiet for many minutes: without this the network may drop it
+    and the result would have nowhere to go."""
+    try:
+        return make_conninfo(
+            url, keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=5
+        )
+    except ProgrammingError:
+        # The error of the library repeats pieces of the address, and the password is in it.
+        raise ConfigError("DATABASE_URL no se entiende. Hay que copiarla de nuevo.") from None
 
 
 @dataclass(frozen=True)
@@ -113,15 +130,7 @@ class WorkerSettings:
     def from_env(cls, source: Mapping[str, str] | None = None) -> WorkerSettings:
         env = _Env(os.environ if source is None else source)
         return cls(
-            # A scan leaves its connection quiet for many minutes: without this the network may
-            # drop it and the result would have nowhere to go.
-            database_url=make_conninfo(
-                env.need("DATABASE_URL"),
-                keepalives=1,
-                keepalives_idle=30,
-                keepalives_interval=10,
-                keepalives_count=5,
-            ),
+            database_url=_stay_alive(env.need("DATABASE_URL")),
             storage_url=env.need("SCAN_STORAGE_URL"),
             storage_key=env.need("SCAN_STORAGE_KEY"),
         )

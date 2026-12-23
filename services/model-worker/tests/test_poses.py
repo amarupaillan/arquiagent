@@ -161,6 +161,15 @@ def test_each_way_of_failing_has_its_code(tmp_path: Path) -> None:
     assert "4.0.0" in other.message
 
 
+def test_the_last_words_of_colmap_without_the_names_of_the_client(tmp_path: Path) -> None:
+    body = f"raise RuntimeError('Check failed: {tmp_path}/casa-perez.jpg and foto_001.jpg at 12')"
+    message = failure(tmp_path, body=body).message
+    assert "RuntimeError: Check failed:" in message and "at 12" in message
+    assert "perez" not in message and "foto_001" not in message and tmp_path.name not in message
+    assert failure(tmp_path / "b", body="raise SystemExit(1)").message.endswith("nada.")
+    assert len(failure(tmp_path / "c", body="raise ValueError('y ' * 9000)").message) < 300
+
+
 @pytest.mark.parametrize("python", [python_without_pycolmap(), "/nowhere/python"])
 def test_without_pycolmap_it_says_so(tmp_path: Path, python: str) -> None:
     colmap = Colmap(python, CAPS)
@@ -169,7 +178,7 @@ def test_without_pycolmap_it_says_so(tmp_path: Path, python: str) -> None:
     with pytest.raises(ScanError) as caught:
         colmap.locate(photos_of(SCENE, tmp_path / "photos"), tmp_path / "work")
     assert caught.value.code == "COLMAP_MISSING"
-    assert "doctor" in caught.value.message
+    assert "uv run python -m model_worker doctor" in caught.value.message
     assert caught.value.retryable
 
 

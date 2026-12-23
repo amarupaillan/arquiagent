@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import http.client
 import json
+import time
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import quote, urlsplit
@@ -15,6 +18,8 @@ from model_worker.errors import ScanError
 from model_worker.photos import MAX_FILE_BYTES, MAX_PHOTOS, MAX_TOTAL_BYTES, check_count, check_name
 
 BUCKET = "levanta"
+WAITS = (2, 10, 30, 60)
+"""Seconds between one try and the next."""
 _LIST_BYTES = 4 * 1024 * 1024
 
 
@@ -33,14 +38,24 @@ def too_big(name: str) -> ScanError:
     return ScanError("PHOTO_TOO_BIG", f"{name} pesa demasiado.")
 
 
+def _patiently[T](ask: Callable[[], T]) -> T:
+    """The queue gives a job back at once: without waiting here, a short cut would use up all its
+    attempts."""
+    for wait in WAITS:
+        try:
+            return ask()
+        except StorageError:
+            time.sleep(wait)
+    return ask()
+
+
 def download_photos(
     store: PhotoStore, org: str, survey: str, scan: str, count: int, folder: Path
 ) -> None:
     """The photos of one scan. How many and their names are checked before asking for any."""
     prefix = f"{scan}-"
-    names = [
-        n for n in store.names(f"{org}/{survey}", prefix, MAX_PHOTOS + 1) if n.startswith(prefix)
-    ]
+    listed = _patiently(lambda: store.names(f"{org}/{survey}", prefix, MAX_PHOTOS + 1))
+    names = [n for n in listed if n.startswith(prefix)]
     for name in names:
         check_name(name)
     if len(names) < count:
@@ -50,7 +65,8 @@ def download_photos(
     check_count(count)
     total = 0
     for name in names:
-        total += store.fetch(f"{org}/{survey}/{name}", folder / name, MAX_FILE_BYTES)
+        get = partial(store.fetch, f"{org}/{survey}/{name}", folder / name, MAX_FILE_BYTES)
+        total += _patiently(get)
         if total > MAX_TOTAL_BYTES:
             raise ScanError("PHOTOS_TOO_BIG", "Las fotos juntas pesan demasiado.")
 
@@ -117,7 +133,7 @@ class SupabaseStorage:
         try:
             with (
                 self._open("GET", f"{self._bucket}/{quote(path)}") as response,
-                to.open("xb") as out,
+                to.open("wb") as out,
             ):
                 expected = response.length
                 while chunk := response.read(64 * 1024):

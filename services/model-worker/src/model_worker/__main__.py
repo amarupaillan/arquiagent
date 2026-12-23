@@ -1,12 +1,15 @@
-"""python -m model_worker doctor                          what is there and what is missing
-python -m model_worker reconstruct <photos> <out.json>   one folder of photos, by hand
-python -m model_worker once | serve                      one job of the queue, or all of them"""
+"""What `uv run python -m model_worker` does with each word:
+
+doctor                          what is there and what is missing
+reconstruct <photos> <out.json>   one folder of photos, by hand
+once | serve                    one job of the queue, or all of them"""
 
 from __future__ import annotations
 
 import importlib.util
 import logging
 import shutil
+import signal
 import sys
 import tempfile
 import time
@@ -22,10 +25,13 @@ from model_worker.jobs import JOB_TYPE, ReconstructScan
 from model_worker.photos import check_photos
 from model_worker.poses import INSTALL, PYCOLMAP, Colmap
 from model_worker.storage import SupabaseStorage
+from model_worker.workspace import clean_leftovers, workspace
 
 log = logging.getLogger(__name__)
 
-USAGE = "uso: python -m model_worker doctor | reconstruct <fotos> <salida.json> | once | serve"
+USAGE = (
+    "uso: uv run python -m model_worker doctor | reconstruct <fotos> <salida.json> | once | serve"
+)
 
 
 def doctor(settings: Settings) -> int:
@@ -33,8 +39,8 @@ def doctor(settings: Settings) -> int:
     ready = True
     poses = settings.poses
     if isinstance(poses, Colmap):
-        with tempfile.TemporaryDirectory(prefix="scan-") as folder:
-            version = poses.version(Path(folder))
+        with workspace() as folder:
+            version = poses.version(folder)
         ready = version == PYCOLMAP
         if ready:
             print(f"OK     pycolmap {version} en {poses.python}")
@@ -101,10 +107,19 @@ def work(settings: Settings, worker: WorkerSettings, *, forever: bool) -> int:
         time.sleep(worker.poll_seconds)
 
 
+def _stop(number: int, frame: object) -> None:
+    raise SystemExit(128 + number)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    # Asked to stop, it leaves as from any other error: the program it runs is killed and the photos
+    # are deleted on the way out.
+    signal.signal(signal.SIGTERM, _stop)
     try:
+        if args and args[0] != "doctor" and (left := clean_leftovers()):
+            log.info("deleted %d folders of a worker that was killed", left)
         match args:
             case ["doctor"]:
                 return doctor(Settings.from_env())

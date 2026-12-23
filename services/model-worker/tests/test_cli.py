@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import traceback
 from pathlib import Path
 
 import pytest
@@ -139,6 +140,27 @@ def test_a_command_is_split_without_a_shell() -> None:
 def test_settings_that_make_no_sense(env: dict[str, str]) -> None:
     with pytest.raises(ConfigError):
         Settings.from_env(env)
+
+
+def test_a_loose_quote_is_explained() -> None:
+    env = {"SCAN_DENSE": "command", "SCAN_DENSE_COMMAND": "/bin/echo 'a b"}
+    with pytest.raises(ConfigError, match="comilla"):
+        Settings.from_env(env)
+
+
+@pytest.mark.parametrize("url", ["SECRET PW", "postgresql://u:SECRET%PW@h/d", "x=SECRET"])
+def test_a_bad_address_does_not_show_the_password(
+    url: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env = {"DATABASE_URL": url, "SCAN_STORAGE_URL": "u", "SCAN_STORAGE_KEY": "k"}
+    with pytest.raises(ConfigError, match="DATABASE_URL") as caught:
+        WorkerSettings.from_env(env)
+    assert "SECRET" not in "".join(traceback.format_exception(caught.value))
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert main(["serve"]) == 2
+    said = capsys.readouterr()
+    assert "SECRET" not in said.out + said.err
 
 
 def test_the_connection_of_the_queue_stays_alive() -> None:

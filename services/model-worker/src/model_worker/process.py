@@ -167,10 +167,10 @@ def run(argv: list[str], folder: Path, caps: Caps) -> str:
     try:
         reason = _watch(process, caps, over)
     finally:
-        if process.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+        # Also when it ended well: what it started and left behind goes with it.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
         reader.join(5)
         if not reader.is_alive():
             process.stdout.close()

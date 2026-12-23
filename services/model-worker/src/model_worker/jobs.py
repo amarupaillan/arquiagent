@@ -8,10 +8,8 @@ else goes back to the queue, and when there are no attempts left the database cl
 from __future__ import annotations
 
 import json
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +22,7 @@ from model_worker.errors import ScanError
 from model_worker.photos import check_photos
 from model_worker.pipeline import Pipeline
 from model_worker.storage import PhotoStore, download_photos
+from model_worker.workspace import workspace
 
 JOB_TYPE = "scan.reconstruct"
 MAX_GEOMETRY_BYTES = 2_000_000
@@ -74,8 +73,7 @@ class ReconstructScan:
         return {"scan_id": str(scan), "engine": engine, "warnings": warnings}
 
     def _reconstruct(self, row: dict[str, Any], scan: str) -> tuple[dict[str, Any], str]:
-        with tempfile.TemporaryDirectory(prefix="scan-photos-") as name:
-            folder = Path(name)
+        with workspace() as folder:
             download_photos(
                 self.store,
                 str(row["org_id"]),

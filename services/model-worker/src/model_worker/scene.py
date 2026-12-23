@@ -3,7 +3,8 @@ photo saw which point. Any origin, any turn, any size."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -25,6 +26,8 @@ class View:
     focal_px: float
     rotation: Floats
     position: Floats
+    orientation: int | None = None
+    """EXIF orientation of the file, when it says it."""
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,9 @@ class Scene:
     engine: tuple[str, str]
     up: Floats | None = None
     """Only when the phone measured gravity."""
+
+    def with_orientations(self, turns: Mapping[str, int | None]) -> Scene:
+        return replace(self, views=[replace(v, orientation=turns.get(v.file)) for v in self.views])
 
     def with_points(self, points: Floats, seen_by: Ints, engine: str) -> Scene:
         """The same photos with more points, each one seen by one view."""

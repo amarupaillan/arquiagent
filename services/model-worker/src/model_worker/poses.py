@@ -4,6 +4,7 @@ the phone already measured them."""
 from __future__ import annotations
 
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -119,7 +120,7 @@ def _explain(error: ProgramError) -> ScanError:
         # Whoever looks after the worker fixes this, not whoever took the photos.
         return ScanError(
             "COLMAP_MISSING",
-            "Falta pycolmap. Corre `python -m model_worker doctor` para ver cómo instalarlo.",
+            "Falta pycolmap. Para ver cómo instalarlo: `uv run python -m model_worker doctor`",
             retryable=True,
         )
     if error.reason == "exit" and error.status == WRONG_VERSION:
@@ -128,10 +129,24 @@ def _explain(error: ProgramError) -> ScanError:
             f"Hace falta pycolmap {PYCOLMAP} y está la {error.tail.strip()[:40]}.",
             retryable=True,
         )
-    code, message = _FAILURES.get(
-        error.reason, ("COLMAP_FAILED", "COLMAP no pudo terminar con estas fotos.")
+    if error.reason in _FAILURES:
+        return ScanError(*_FAILURES[error.reason])
+    return ScanError(
+        "COLMAP_FAILED",
+        f"COLMAP no pudo terminar con estas fotos. Lo último que dijo: {_last(error)}",
     )
-    return ScanError(code, message)
+
+
+def _last(error: ProgramError) -> str:
+    """The last line it wrote, without folders nor names of photos: this ends up in the database
+    and in the logs."""
+    lines = [line.strip() for line in error.tail.splitlines() if line.strip()]
+    if not lines:
+        return "nada."
+    clean = re.sub(
+        r"\S*/.*?(?=[\s'\",;:)]|$)|\S+\.(?:jpe?g|png)\b", "…", lines[-1], flags=re.IGNORECASE
+    )
+    return "".join(c for c in clean if c.isprintable())[:200]
 
 
 # ── The phone's own positions ────────────────────────────────

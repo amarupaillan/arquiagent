@@ -12,6 +12,15 @@ def jpeg(width: int = 1600, height: int = 1200, before: bytes = b"") -> bytes:
     return b"\xff\xd8" + before + frame + b"\xff\xd9"
 
 
+def exif(orientation: int, order: str = ">") -> bytes:
+    """The piece of a JPEG where a phone says how the photo was held."""
+    mark = b"MM\0*" if order == ">" else b"II*\0"
+    other = struct.pack(order + "HHII", 0x010F, 2, 4, 0)
+    turn = struct.pack(order + "HHIHH", 0x0112, 3, 1, orientation, 0)
+    tiff = mark + struct.pack(order + "IH", 8, 2) + other + turn + bytes(4)
+    return b"\xff\xe1" + struct.pack(">H", len(tiff) + 8) + b"Exif\0\0" + tiff
+
+
 def png(width: int, height: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height) + bytes(9)
 

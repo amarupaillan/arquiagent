@@ -9,6 +9,7 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from model_worker.errors import ScanError
 
@@ -37,9 +38,21 @@ class PhotoFile:
     path: Path
     width_px: int
     height_px: int
+    orientation: int | None = None
+    """How the pixels have to be turned to stand up, as EXIF says it: 1, 3, 6 or 8."""
+
+
+def _heic(name: str) -> ScanError:
+    return ScanError(
+        "HEIC_PHOTO",
+        f"{name[:80]} es una foto HEIC, el formato del iPhone. Hay que pasarla a JPEG: "
+        "sips -s format jpeg *.HEIC --out <carpeta nueva>",
+    )
 
 
 def check_name(name: str) -> None:
+    if name.lower().endswith((".heic", ".heif")):
+        raise _heic(name)
     if not NAME.fullmatch(name):
         raise ScanError("BAD_PHOTO_NAME", f"El nombre {name[:80]!r} no es el de una foto.")
 
@@ -70,6 +83,36 @@ def _jpeg_size(data: bytes) -> tuple[int, int] | None:
     return None
 
 
+def exif_orientation(data: bytes) -> int | None:
+    """The EXIF orientation of a JPEG, 1 to 8. None when it does not say."""
+    if not data.startswith(b"\xff\xd8\xff"):
+        return None
+    at = 2
+    while at + 4 <= len(data) and data[at] == 0xFF:
+        marker, length = data[at + 1], int.from_bytes(data[at + 2 : at + 4], "big")
+        if marker == 0xE1 and data[at + 4 : at + 10] == b"Exif\0\0":
+            return _orientation(data[at + 10 : at + 2 + length])
+        if not 0xE0 <= marker <= 0xEF or length < 2:
+            return None  # the notes of the camera go first
+        at += 2 + length
+    return None
+
+
+def _orientation(tiff: bytes) -> int | None:
+    order: Literal["little", "big"] = "little" if tiff[:2] == b"II" else "big"
+
+    def number(at: int, size: int) -> int:
+        return int.from_bytes(tiff[at : at + size], order)
+
+    first = number(4, 4)
+    for entry in range(min(number(first, 2), 200)):
+        at = first + 2 + 12 * entry
+        if number(at, 2) == 0x0112:
+            value = number(at + 8, 2)
+            return value if 1 <= value <= 8 else None
+    return None
+
+
 def image_size(data: bytes) -> tuple[int, int] | None:
     """Width and height from the first bytes of a JPEG or a PNG. None if it is neither."""
     if data.startswith(b"\xff\xd8\xff"):
@@ -87,14 +130,22 @@ def check_photo(path: Path) -> PhotoFile:
     if info.st_size > MAX_FILE_BYTES:
         raise ScanError("PHOTO_TOO_BIG", f"{path.name} pesa más de {MAX_FILE_BYTES // MIB} MB.")
     with path.open("rb") as file:
-        size = image_size(file.read(_HEADER_BYTES))
+        data = file.read(_HEADER_BYTES)
+    size, orientation = image_size(data), exif_orientation(data)
+    if data[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1"):
+        raise _heic(path.name)
     if size is None:
         raise ScanError("NOT_AN_IMAGE", f"{path.name} no es una foto JPEG o PNG.")
     if min(size) < MIN_SIDE_PX:
         raise ScanError("PHOTO_TOO_SMALL", f"{path.name} mide menos de {MIN_SIDE_PX} píxeles.")
     if max(size) > MAX_SIDE_PX or size[0] * size[1] > MAX_PIXELS:
         raise ScanError("PHOTO_TOO_BIG", f"{path.name} tiene demasiados píxeles.")
-    return PhotoFile(path.name, path, *size)
+    if orientation in (2, 4, 5, 7):
+        raise ScanError(
+            "MIRRORED_PHOTO",
+            f"{path.name} está guardada como en un espejo. La pieza saldría al revés.",
+        )
+    return PhotoFile(path.name, path, *size, orientation)
 
 
 def check_photos(folder: Path) -> list[PhotoFile]:

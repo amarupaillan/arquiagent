@@ -58,7 +58,10 @@ def test_time_runs_out_and_everything_it_started_dies(tmp_path: Path) -> None:
     error = failure(python(code), tmp_path, Caps(seconds=2, memory_bytes=300 * MIB))
     assert error.reason == "time"
     assert time.monotonic() - start < 10
-    pid = int((tmp_path / "pid").read_text())
+    gone(int((tmp_path / "pid").read_text()))
+
+
+def gone(pid: int) -> None:
     for _ in range(50):
         try:
             os.kill(pid, 0)
@@ -66,6 +69,18 @@ def test_time_runs_out_and_everything_it_started_dies(tmp_path: Path) -> None:
             return
         time.sleep(0.1)
     pytest.fail("the grandchild is still alive")
+
+
+def test_what_a_program_that_ended_well_left_behind_dies(tmp_path: Path) -> None:
+    code = (
+        "import subprocess, sys\n"
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "print(p.pid)"
+    )
+    start = time.monotonic()
+    pid = int(run(python(code), tmp_path, CAPS))
+    assert time.monotonic() - start < 4
+    gone(pid)
 
 
 @pytest.mark.parametrize("where", ["itself", "a child"])

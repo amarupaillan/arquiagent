@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 import pytest
 from compare import longest_wall, match
-from files import fill, jpeg, program
+from files import exif, fill, jpeg, program
 from model_worker.contract import ScanGeometry
 from model_worker.dense import MODAL_USD_PER_SECOND, Command, DenseError, Modal, add_surfaces
 from model_worker.errors import ScanError
@@ -24,8 +24,9 @@ from model_worker.pipeline import Pipeline
 from model_worker.poses import Colmap
 from model_worker.process import MIB, Caps
 from model_worker.scene import Scene, rotation_matrix
+from model_worker.workspace import ROOT
 from models import fake_python
-from rooms import L_KITCHEN, RECT, photograph, replace
+from rooms import L_KITCHEN, RECT, held, photograph, replace
 
 CAPS = Caps(seconds=20, memory_bytes=600 * MIB)
 BLANK = photograph(replace(RECT, blank_walls=(1,)))
@@ -103,6 +104,17 @@ def test_photos_to_geometry_with_colmap_and_nothing_else(tmp_path: Path) -> None
     assert again == geometry
 
 
+def test_photos_on_their_head_come_out_standing(tmp_path: Path) -> None:
+    scene = held(photograph(L_KITCHEN), 3)
+    python = fake_python(tmp_path / "fake", [scene])
+    view = scene.views[0]
+    data = jpeg(view.width_px, view.height_px, before=exif(3))
+    photos = check_photos(fill(tmp_path / "photos", [v.file for v in scene.views], data))
+    geometry = Pipeline(Colmap(str(python), CAPS)).reconstruct(photos)
+    assert match(geometry, L_KITCHEN).errors.max() < 0.01 * longest_wall(L_KITCHEN)
+    assert codes(geometry) == set()
+
+
 def test_its_folder_is_deleted_whether_it_works_or_not(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -116,7 +128,7 @@ def test_its_folder_is_deleted_whether_it_works_or_not(
         Pipeline(empty).reconstruct(photos)
     assert caught.value.code == "FEW_POINTS"
     assert good.works and empty.works
-    assert list((tmp_path / "tmp").iterdir()) == []
+    assert list((tmp_path / "tmp" / ROOT).iterdir()) == []
 
 
 def test_photos_left_out_are_said(tmp_path: Path) -> None:

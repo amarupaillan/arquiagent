@@ -84,6 +84,55 @@ def test_it_stops_when_all_together_are_too_heavy(
     assert len(store.fetched) == 3
 
 
+@dataclass
+class Shaky(Folder):
+    """Fails this many times before each good answer."""
+
+    cuts: int = 1
+    left: int = 0
+
+    def _cut(self) -> None:
+        self.left = self.cuts if self.left == 0 else self.left - 1
+        if self.left:
+            raise StorageError("no answer")
+
+    def names(self, folder: str, prefix: str, most: int) -> list[str]:
+        self._cut()
+        return super().names(folder, prefix, most)
+
+    def fetch(self, path: str, to: Path, limit: int) -> int:
+        to.write_bytes(b"half")
+        self._cut()
+        return super().fetch(path, to, limit)
+
+
+def test_a_short_cut_is_waited_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    waited: list[float] = []
+    monkeypatch.setattr("time.sleep", waited.append)
+    get(Shaky(dict.fromkeys(names(6), b"x"), cuts=2), 6, tmp_path)
+    assert waited == [2, 10] * 7
+    assert {p.read_bytes() for p in tmp_path.iterdir()} == {b"x"}
+
+
+def test_a_long_cut_goes_back_to_the_queue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    waited: list[float] = []
+    monkeypatch.setattr("time.sleep", waited.append)
+    with pytest.raises(StorageError):
+        get(Shaky(dict.fromkeys(names(6), b"x"), cuts=99), 6, tmp_path)
+    assert waited == [2, 10, 30, 60]
+
+
+def test_a_photo_that_is_wrong_is_not_asked_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def never(_: float) -> None:
+        raise AssertionError("it waited")
+
+    monkeypatch.setattr("time.sleep", never)
+    with pytest.raises(ScanError):
+        get(Folder(dict.fromkeys(names(6), b"x")), 7, tmp_path)
+
+
 # ── Supabase ─────────────────────────────────────────────────
 
 

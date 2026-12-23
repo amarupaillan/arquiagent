@@ -16,7 +16,7 @@ import pytest
 from cad_worker.consumer import Consumer, HandlerContext, NonRetryableError, no_checkpoint
 from cad_worker.queue import ClaimedJob
 from files import jpeg
-from model_worker import jobs
+from model_worker import jobs, storage
 from model_worker.errors import ScanError
 from model_worker.jobs import JOB_TYPE, LostTurn, ReconstructScan
 from model_worker.photos import PhotoFile
@@ -146,7 +146,8 @@ def test_bad_photos_end_the_scan_before_opening_them(files: dict[str, bytes], co
     assert poses.times == 0
 
 
-def test_what_may_work_later_is_left_to_the_queue() -> None:
+def test_what_may_work_later_is_left_to_the_queue(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(storage, "WAITS", (0,))
     database = Database()
     with pytest.raises(StorageError):
         run(database, Store(photos_of(SCAN), down=True))
