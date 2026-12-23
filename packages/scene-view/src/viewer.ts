@@ -324,7 +324,8 @@ export function createViewer(options: ViewerOptions): Viewer {
     for (const solid of solids) {
       // Surfaces of a space depend on its outline: that is where the tiles start.
       const around = ["wall", "floor", "ceiling"].includes(solid.entity_type) ? outlines : "";
-      const key = [solid.hash, solid.state, solid.look, phase, looks, around].join("|");
+      const { hash, state, look, material = "" } = solid;
+      const key = [hash, state, look, material, phase, looks, around].join("|");
       const old = pieces.get(solid.id);
       if (old?.key === key) continue;
       if (old !== undefined) drop(old);

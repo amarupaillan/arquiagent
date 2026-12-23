@@ -11,13 +11,13 @@ export interface FinishContext {
 
 export interface ResolvedFinish {
   readonly material: Material;
-  /** The choice of the person. With `up_to_z`, above it goes `lookMaterial(solid.look)`. */
+  /** The choice of the person. With `up_to_z`, above it goes `baseMaterial(solid)`. */
   readonly finish?: Finish;
   /** Nobody chose this: it is only the default look. */
   readonly assumed: boolean;
 }
 
-/** Exact face > part > whole piece > space > default look. */
+/** Exact face > part > whole piece > space > material of the part in the plan > default look. */
 export function resolveFinish(
   scene: SceneDoc,
   solid: Solid,
@@ -38,8 +38,12 @@ export function resolveFinish(
     const material = finish && materialOf(finish.material);
     if (material) return { material, finish, assumed: false };
   }
-  return { material: lookMaterial(solid.look), assumed: true };
+  return { material: baseMaterial(solid), assumed: materialOf(solid.material ?? "") === undefined };
 }
+
+/** What a solid is made of under its finishes. A material that nobody knows yet is its usual look. */
+export const baseMaterial = (solid: Solid): Material =>
+  materialOf(solid.material ?? "") ?? lookMaterial(solid.look);
 
 function spaceSlot(solid: Solid, face: FaceName): "walls" | "floor" | "ceiling" | undefined {
   if (solid.entity_type === "wall" && face !== "top" && face !== "bottom") return "walls";

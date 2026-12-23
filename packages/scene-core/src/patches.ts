@@ -1,7 +1,6 @@
 import type { PlanDoc } from "@arquiagent/plan-contract";
 
-import { resolveFinish, splitAtHeight, splitMesh } from "./finishes.ts";
-import { lookMaterial } from "./materials.ts";
+import { baseMaterial, resolveFinish, splitAtHeight, splitMesh } from "./finishes.ts";
 import { meshSolid } from "./mesh.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
 import { type SpaceInfo, spacesOf, type Stretch, wallSpaces, wallStretches } from "./solids.ts";
@@ -106,7 +105,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
     const { below, above } = splitAtHeight(only, floor + top);
     return [
       ...make(below, found.material, found.finish, found.assumed),
-      ...make(above, lookMaterial(solid.look), undefined, true),
+      ...make(above, baseMaterial(solid), undefined, true),
     ];
   });
 }

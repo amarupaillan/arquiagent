@@ -1,5 +1,5 @@
-import type { Equipment } from "@arquiagent/ops-schema";
-import type { Shape, Vec2, Vec3 } from "../types.ts";
+import type { Component, Equipment } from "@arquiagent/ops-schema";
+import type { Shape, SimpleShape, Vec2, Vec3 } from "../types.ts";
 
 /** Looks used by equipment: keys of the default looks. */
 export type Look =
@@ -15,10 +15,18 @@ export type Look =
 export type Range = readonly [number, number];
 
 export interface Part {
+  /** Name of the solid. Never repeated in a piece. */
   readonly name: string;
-  readonly look: Look;
+  /** Part of the piece it belongs to, `group` or `group_n`: what a person changes. */
+  readonly part: string;
+  /** Part that carries this one: it moves, grows and goes away with it. */
+  readonly on?: string;
+  readonly look: string;
   readonly shape: Shape;
 }
+
+/** Up to the first number: `handle_1_post_1` belongs to `handle_1`. */
+export const partOf = (name: string): string => /^.*?_\d+(?=_|$)/.exec(name)?.[0] ?? name;
 
 /**
  * Drawing board of one piece, in its own frame: x from -W to W, y from -D (back) to D (front), z
@@ -36,6 +44,14 @@ export interface Kit {
   readonly W: number;
   readonly D: number;
   readonly parts: readonly Part[];
+  /** Groups whose number the generator has asked for: nobody else has to deal them out. */
+  readonly counted: ReadonlySet<string>;
+  /** How many of a group there are: what the person asked for, or the usual number. */
+  count(group: string, usual: number): number;
+  /** Everything drawn inside belongs to one part, whatever its name says. */
+  within(part: string, draw: () => void): void;
+  /** Parts drawn inside go where `host` goes. */
+  carriedBy(host: string, draw: () => void): void;
   box(name: string, look: Look, x: Range, y: Range, z: Range): void;
   /** Cylinder or cone along one axis, `at` on the other two (in x, y, z order). */
   tube(
@@ -64,6 +80,7 @@ export const modules = (length: number, module: number, min: number, max: number
 
 /** Splits a range in `n` equal cells with `gap` between them (not at the ends). */
 export function cells([a, b]: Range, n: number, gap = 0): Range[] {
+  if (n < 1) return [];
   const g = n > 1 ? Math.min(gap, (0.3 * (b - a)) / n) : 0;
   const size = (b - a - g * (n - 1)) / n;
   return Array.from({ length: n }, (_, i): Range => {
@@ -86,8 +103,16 @@ export function createKit(
   size: { readonly w: number; readonly d: number; readonly h: number },
   mount: Kit["mount"],
   build: Kit["build"] = {},
+  component?: Component,
 ): Kit {
   const parts: Part[] = [];
+  const counted = new Set<string>();
+  let owner: string | undefined;
+  let host: string | undefined;
+  const add = (name: string, look: Look, shape: Shape): void => {
+    const on = host === undefined ? {} : { on: host };
+    parts.push({ name, part: owner ?? partOf(name), ...on, look, shape });
+  };
   return {
     label,
     mount,
@@ -96,6 +121,23 @@ export function createKit(
     W: size.w / 2,
     D: size.d / 2,
     parts,
+    counted,
+    count(group, usual) {
+      counted.add(group);
+      return askedCount(component, group) ?? usual;
+    },
+    within(part, draw) {
+      const before = owner;
+      owner = part;
+      draw();
+      owner = before;
+    },
+    carriedBy(part, draw) {
+      const before = host;
+      host = part;
+      draw();
+      host = before;
+    },
     box(name, look, x, y, z) {
       const footprint = [
         { x: x[0], y: y[0] },
@@ -103,16 +145,12 @@ export function createKit(
         { x: x[1], y: y[1] },
         { x: x[0], y: y[1] },
       ];
-      parts.push({
-        name,
-        look,
-        shape: {
-          kind: "prism",
-          footprint,
-          edge_faces: footprint.map(() => "side" as const),
-          z0: z[0],
-          z1: z[1],
-        },
+      add(name, look, {
+        kind: "prism",
+        footprint,
+        edge_faces: footprint.map(() => "side" as const),
+        z0: z[0],
+        z1: z[1],
       });
     },
     tube(name, look, axis, [p, q], along, r0, r1 = r0) {
@@ -122,34 +160,59 @@ export function createKit(
           : axis === "y"
             ? { x: p, y: t, z: q }
             : { x: p, y: q, z: t };
-      parts.push({
-        name,
-        look,
-        shape: { kind: "tube", from: end(along[0]), to: end(along[1]), r0, r1 },
-      });
+      add(name, look, { kind: "tube", from: end(along[0]), to: end(along[1]), r0, r1 });
     },
     wedge(name, look, x, section) {
-      parts.push({
-        name,
-        look,
-        shape: {
-          kind: "extrusion",
-          section: section.map(([s, z]) => ({ s, z })),
-          from: { x: x[0], y: 0, z: 0 },
-          to: { x: x[1], y: 0, z: 0 },
-        },
+      add(name, look, {
+        kind: "extrusion",
+        section: section.map(([s, z]) => ({ s, z })),
+        from: { x: x[0], y: 0, z: 0 },
+        to: { x: x[1], y: 0, z: 0 },
       });
     },
   };
 }
 
+/** How many of a group were asked for. A part with its own shape is an added one: see `added.ts`. */
+export function askedCount(component: Component | undefined, group: string): number | undefined {
+  if (component === undefined || !Object.hasOwn(component.parts, group)) return undefined;
+  const spec = component.parts[group];
+  return spec?.shape === undefined ? spec?.count : undefined;
+}
+
+/**
+ * Lower edges of `n` levels between `low` and `high`, with the same clear height over each of them.
+ */
+export const levels = ([low, high]: Range, n: number): number[] =>
+  Array.from({ length: n }, (_, i) => low + (i * (high - low)) / n);
+
 /** From the frame of the piece to the plan: positive rotation is clockwise seen from above. */
-export function place(shape: Shape, position: Vec2, rotationDeg: number, base: number): Shape {
+export function place(
+  whole: Shape,
+  position: Vec2,
+  rotationDeg: number,
+  base: number,
+): Shape {
   // Exact at right angles, where most pieces are: no 6e-17 left over in the coordinates.
   const turn = ((rotationDeg % 360) + 360) % 360;
   const angle = (turn * Math.PI) / 180;
   const cos = turn % 180 === 90 ? 0 : Math.cos(angle);
   const sin = turn % 180 === 0 ? 0 : Math.sin(angle);
+  return placeAlong(whole, position, { x: cos, y: sin }, base);
+}
+
+/** The same with the direction in the plan of the width of the piece. */
+export function placeAlong(whole: Shape, position: Vec2, dir: Vec2, base: number): Shape {
+  if (whole.kind !== "group") return placeOne(whole, position, dir, base);
+  return { ...whole, shapes: whole.shapes.map((s) => placeOne(s, position, dir, base)) };
+}
+
+function placeOne(
+  shape: SimpleShape,
+  position: Vec2,
+  { x: cos, y: sin }: Vec2,
+  base: number,
+): SimpleShape {
   const at = (p: Vec2): Vec2 => ({
     x: position.x + p.x * cos - p.y * sin,
     y: position.y + p.x * sin + p.y * cos,

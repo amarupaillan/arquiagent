@@ -98,6 +98,7 @@ const numbers = (value: unknown): number[] =>
       : [];
 
 function sizes(shape: Shape): number[] {
+  if (shape.kind === "group") return shape.shapes.flatMap(sizes);
   if (shape.kind === "prism") {
     const area = shape.footprint.reduce((sum, p, i) => {
       const q = shape.footprint[(i + 1) % shape.footprint.length]!;

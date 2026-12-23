@@ -1,5 +1,6 @@
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { boundsOf } from "../component/shape.ts";
 import type { Shape, Solid, SolidWarning, Vec2 } from "../types.ts";
 import { EngineError, ScriptRejected, UnsupportedSolid, show } from "./errors.ts";
 import { labelGlb, parseGlb, readParts } from "./glb.ts";
@@ -198,6 +199,10 @@ function simpler(shape: Shape): Shape[] {
     ];
     return flat(box, z0, z1);
   };
+  if (shape.kind === "group") {
+    const { x, y, z } = boundsOf([shape]);
+    return [around([{ x: x[0], y: y[0] }, { x: x[1], y: y[1] }], z[0], z[1])];
+  }
   if (shape.kind === "prism") {
     const under = Math.min(...(shape.bottom?.points.map((p) => p.h) ?? [shape.z0]));
     const z0 = Math.max(under, shape.z0);

@@ -1,5 +1,5 @@
-import { bracket, hasShelf, legs, splashback, tableBays } from "./fronts.ts";
-import { cap, cells, clamp, inset, modules, part, type Kit, type Range } from "./kit.ts";
+import { bracket, legs, lowerShelves, splashback, tableBays, tier } from "./fronts.ts";
+import { cap, cells, clamp, inset, mid, modules, part, type Kit, type Range } from "./kit.ts";
 
 export function counter(k: Kit): void {
   const { W, D, h } = k;
@@ -20,24 +20,23 @@ export function counter(k: Kit): void {
   k.box("apron_front", "steel", side, [D - 2 * t, D - t], [apron, top]);
   k.box("apron_back", "steel", side, [-D + t, -D + 2 * t], [apron, top]);
   splashback(k);
-  if (!hasShelf(k)) return;
-  const z = 0.22 * h;
-  bays.forEach((x, i) =>
-    k.box(`shelf_${i + 1}`, "steel", x, part([-D, D], 0.04, 0.96), [z, z + cap(30, 0.04, h)]),
-  );
+  lowerShelves(k, bays, part([-D, D], 0.04, 0.96), 0.22 * h, apron);
 }
 
 export function wallShelf(k: Kit): void {
   const { W, D, h } = k;
-  const tiers = modules(h, 350, 1, 5);
+  const tiers = k.count("shelf", modules(h, 350, 1, 5));
   const t = cap(25, 0.1, h / tiers);
   const rail = cap(15, 0.05, k.d);
   const n = clamp(Math.ceil(k.w / 1000) + 1, 2, 4);
   const thick = cap(20, 0.05, k.w);
   const lip = cap(12, 0.05, k.d);
-  cells([0, h], tiers).forEach((tier, i) => {
+  const draw = (tier: Range, i: number): void => {
     const under = tier[1] - 1.8 * t;
     k.box(`shelf_${i + 1}`, "steel", [-W, W], [-D, D - lip], [under, under + t]);
+    k.carriedBy(`shelf_${i + 1}`, () => holders(tier, i, under));
+  };
+  const holders = (tier: Range, i: number, under: number): void => {
     k.box(`lip_${i + 1}`, "steel", [-W, W], [D - lip, D], [under, tier[1]]);
     k.box(`rail_${i + 1}`, "steel_dark", [-W, W], [-D, -D + rail], [tier[0], under]);
     // Triangular brackets under the board.
@@ -54,30 +53,39 @@ export function wallShelf(k: Kit): void {
         ],
       );
     }
-  });
+  };
+  cells([0, h], tiers).forEach(draw);
   if (tiers === 1) k.box("back_lip", "steel", [-W, W], [-D, -D + rail], [h - 0.8 * t, h]);
 }
 
 export function shelving(k: Kit): void {
   const { W, D, h } = k;
-  const levels = modules(h, 420, 3, 5);
-  const bays = clamp(Math.ceil(k.w / 1700), 1, 3);
+  const levels = k.count("shelf", modules(h, 420, 3, 5));
+  const usual = clamp(Math.ceil(k.w / 1700), 1, 3);
+  // Posts come in pairs, back and front, at the ends of every bay.
+  const posts = k.count("post", 2 * usual + 2);
+  const bays = Math.max(1, Math.ceil(posts / 2) - 1);
   const post = cap(35, 0.05, Math.min(k.w, k.d));
   const gap = (k.w - post) / bays;
   let n = 0;
   for (let i = 0; i <= bays; i++) {
     const x: Range = [-W + i * gap, -W + i * gap + post];
-    k.box(`post_${++n}`, "steel_dark", x, [-D, -D + post], [0, h]);
-    k.box(`post_${++n}`, "steel_dark", x, [D - post, D], [0, h]);
-  }
-  const t = cap(35, 0.12, h / levels);
-  let board = 0;
-  for (let level = 0; level < levels; level++) {
-    const z = 0.08 * h + (level * (0.89 * h - t)) / (levels - 1);
-    for (let i = 0; i < bays; i++) {
-      const x: Range = [-W + i * gap + post, -W + (i + 1) * gap];
-      k.box(`shelf_${++board}`, "steel", x, [-D, D], [z, z + t]);
+    for (const y of [
+      [-D, -D + post],
+      [D - post, D],
+    ] as const) {
+      if (n < posts) k.box(`post_${++n}`, "steel_dark", x, y, [0, h]);
     }
+  }
+  const t = cap(35, 0.12, h / Math.max(1, levels));
+  const across = Array.from({ length: bays }, (_, i): Range => [
+    -W + i * gap + post,
+    -W + (i + 1) * gap,
+  ]);
+  for (let level = 0; level < levels; level++) {
+    const share = levels === 1 ? 0.5 : level / (levels - 1);
+    const z = 0.08 * h + share * (0.89 * h - t);
+    tier(k, level + 1, across, [-D, D], [z, z + t]);
   }
 }
 
@@ -98,7 +106,7 @@ export function trayTrolley(k: Kit): void {
   const x: Range = [-W + post, W - post];
   k.box("base", "steel", x, [-D, D], [z0, z0 + 0.02 * h]);
   k.box("top", "steel", x, [-D, D], [0.98 * h, h]);
-  const levels = modules(h, 140, 4, 14);
+  const levels = k.count("tray", modules(h, 140, 4, 14));
   cells([z0 + 0.05 * h, 0.96 * h], levels).forEach((z, i) =>
     // Every third tray is darker, so that it does not read as a solid block.
     k.box(
@@ -129,7 +137,9 @@ export function mixer(k: Kit): void {
   const y = neck + (D - neck) / 2;
   const bottom = base + 0.12 * h;
   const rim = 0.5 * h;
-  k.tube("bowl_foot", "steel_dark", "z", [0, y], [base, bottom], 0.45 * r);
+  k.within("bowl_1", () =>
+    k.tube("bowl_foot", "steel_dark", "z", [0, y], [base, bottom], 0.45 * r),
+  );
   k.tube("bowl_1", "steel", "z", [0, y], [bottom, rim], 0.65 * r, r);
   k.tube("dough", "counter", "z", [0, y], [rim, rim + 0.012 * h], 0.9 * r);
   k.tube("hook", "steel_dark", "z", [0, y], [rim + 0.012 * h, 0.67 * h], 0.1 * r);
