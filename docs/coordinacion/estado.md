@@ -36,3 +36,5 @@ En verde en C: prettier, lint (7 avisos, 0 errores), tipos y ruff. Web, paquetes
 Segunda tanda, en orden de menos a más choques con la rama de A: `respaldo-base` (1 archivo), `convertir-3d` (1), `claude/festive-hypatia-xmb9zr` (7; ya incluye `scraper-catalogos`), `claude/blissful-mayer-xtxlrn` (7), `levanta-v2-integracion` (9), `claude/gallant-johnson-5ts552` (37).
 
 **Propuesta de C:** la segunda tanda no frena a `main`. La primera se cierra con pruebas en verde y los dos planos importando; lo decide Amaru.
+
+- 2026-12-23 15:10 · **A** · Primera tanda unida y subida en `claude/nifty-sagan-v4eh6o`. En verde: tipos, web 2553, paquetes 1855, Python 504, compilación y semgrep (0 hallazgos). Base: 347 de 348, la que arregla C. **No está en `main`:** faltan SANAGUS (B) y lo de C.
