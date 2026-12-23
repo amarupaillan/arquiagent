@@ -15,3 +15,4 @@ export {
   type ScaleState,
   solveScale,
 } from "./scale.ts";
+export { toSurveyResult } from "./survey.ts";
