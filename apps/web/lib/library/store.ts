@@ -359,6 +359,18 @@ export async function searchProducts(
   return { id: data.id, query, quote, ...found, candidates };
 }
 
+/** Lo guardado, por lo que lo identifica en su fuente. */
+export async function savedKeys(db: Db, member: Member): Promise<Map<string, string>> {
+  const { data, error } = await db
+    .from("catalog_item")
+    .select("id, source_key")
+    .eq("org_id", member.orgId)
+    .order("created_at", { ascending: false })
+    .limit(MAX_PRODUCTS);
+  if (error) throw unavailable();
+  return new Map(data.flatMap((row) => (row.source_key ? [[row.source_key, row.id]] : [])));
+}
+
 const keyOf = (candidate: Candidate): string => `${candidate.origin}:${candidate.url}`;
 
 /** Lo que ya está en la librería se muestra como guardado. */
@@ -506,6 +518,16 @@ export function saveOption(
   return oneAtATime("libreria:guardar", () => save(db, member, input, downloads));
 }
 
+/** Lo mismo, para un equipo que vino del sitio de un proveedor y no de una búsqueda. */
+export const saveCandidate = (
+  db: Db,
+  member: Member,
+  candidate: Candidate,
+  input: Pick<SaveInput, "name" | "category" | "dims"> & { requirements?: Json },
+  downloads: Downloads = {},
+): Promise<Saved> =>
+  oneAtATime("libreria:guardar", () => keep(db, member, candidate, input, downloads));
+
 async function save(
   db: Db,
   member: Member,
@@ -513,6 +535,16 @@ async function save(
   downloads: Downloads,
 ): Promise<Saved> {
   const { candidate } = await openSearch(db, member, input.search, input.option);
+  return keep(db, member, candidate, input, downloads);
+}
+
+async function keep(
+  db: Db,
+  member: Member,
+  candidate: Candidate,
+  input: Pick<SaveInput, "name" | "category" | "dims"> & { requirements?: Json },
+  downloads: Downloads,
+): Promise<Saved> {
   const url = publicUrl(candidate.url);
   if (!url) throw notFound();
   const site = siteOf(url);
@@ -568,6 +600,7 @@ async function save(
       model_asset_id: files.model,
       source_url: url.href,
       source_key: key,
+      ...(input.requirements ? { requirements: input.requirements } : {}),
     })
     .select("id")
     .single();

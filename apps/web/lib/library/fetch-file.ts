@@ -41,7 +41,7 @@ export const isPublicIp = (address: string): boolean =>
  * Resuelve el nombre y se niega si apunta a una red privada. Es la misma resolución que usa la
  * conexión, así que el nombre no puede cambiar de dirección entre la revisión y la descarga.
  */
-const publicLookup: LookupFunction = (hostname, options, callback) => {
+export const publicLookup: LookupFunction = (hostname, options, callback) => {
   lookup(hostname, { ...options, all: true }, (error, addresses) => {
     if (error) return callback(error, "", 0);
     const [first] = addresses;

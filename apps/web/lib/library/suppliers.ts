@@ -191,6 +191,16 @@ const LOCALE = /^[a-z]{2}(?:[-_][a-z]{2})?$/i;
 const PRODUCT = /^(?:products?|productos?|prodotti|produkte?)$/i;
 const MODELS = /^(?:models|modelos|tamanos)$/i;
 
+/** true: parece la ficha de un equipo. false: puede llevar a una. null: ahí no hay fichas. */
+export function isProductPath(url: URL): boolean | null {
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (LOCALE.test(parts[0] ?? "")) parts.shift();
+  if (parts.some((part) => ELSEWHERE.test(part))) return null;
+  const bare = (parts.at(-1) ?? "").replace(/%[\da-f]{2}/gi, "");
+  const code = /\d/.test(bare) && /[a-z]/i.test(bare);
+  return code || parts.slice(0, -1).some((part) => PRODUCT.test(part));
+}
+
 interface Page {
   url: URL;
   title: string;

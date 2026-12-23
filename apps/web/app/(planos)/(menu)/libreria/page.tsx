@@ -18,9 +18,14 @@ export default async function LibraryPage() {
     <>
       <PageHead title="Librería" text={countText(products)}>
         {canDraw ? (
-          <LinkButton href="/libreria/buscar" icon="search">
-            Buscar un equipo
-          </LinkButton>
+          <>
+            <LinkButton href="/libreria/proveedores" outline>
+              Proveedores
+            </LinkButton>
+            <LinkButton href="/libreria/buscar" icon="search">
+              Buscar un equipo
+            </LinkButton>
+          </>
         ) : null}
       </PageHead>
       <LibraryView products={products} canDraw={canDraw} />

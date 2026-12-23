@@ -5,6 +5,8 @@ const nextConfig = {
   // Si se corta la red al pedir el plano de nuevo, Next espera y reintenta. Sin esto carga la dirección
   // entera, y en vez del plano queda la página de error del navegador.
   experimental: { useOffline: true },
+  // Busca sus propios archivos al partir: empaquetado no los encuentra.
+  serverExternalPackages: ["playwright-core"],
   // Los paquetes del monorepo son TypeScript fuente (exports en src/index.ts).
   transpilePackages: [
     "@arquiagent/ai-adapter",
