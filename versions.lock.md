@@ -248,3 +248,31 @@ Fecha de consulta: 2026-12-22 (PyPI, GitHub y Hugging Face). `uv.lock` no suma n
 | MapAnything (código) | v1.1.3, commit `9d1db2dd728bd8a10e74b15d2eb646e1bf933791` | `services/model-worker/deploy/modal_dense.py` | Apache-2.0 | **No instalada.** Al armar la imagen baja de torch.hub el código de DINOv2, sin fijar |
 | `facebook/map-anything-apache` (pesos) | revisión `00f9c245bbcb60522d1ed7f9e9d88462c6e3f38a` | `services/model-worker/deploy/modal_dense.py` | Apache-2.0, según su tarjeta | **No descargados.** 4,9 GB, sha256 `fa06c0fdccefc5048e072c85935d5789b1e36b307f3859033c17f9dcb9fd5201`. El modelo `facebook/map-anything`, sin `-apache`, no permite uso comercial |
 | torch y torchvision | 2.15.0 y 0.29.2 | `services/model-worker/deploy/modal_dense.py` | BSD-3-Clause y otras permisivas; BSD | **No instaladas.** Solo dentro de la imagen de Modal. Publicadas 2026-10-28 |
+
+## Levanta v2, app (`apps/levanta/package.json`)
+
+Expo SDK 58, solo módulos que trae Expo Go. Todas con más de 7 días de publicadas al 2026-12-22. `expo install --check` pide `expo` 58.1.5, publicada ese mismo día: se queda en 58.1.3 hasta que cumpla los 7.
+
+| Paquete | Versión | Licencia | Para qué |
+|---|---|---|---|
+| expo | 58.1.3 | MIT | Base de la app |
+| expo-camera | 58.0.15 | MIT | Sacar las fotos |
+| expo-image-manipulator | 58.0.16 | MIT | Achicar y enderezar cada foto |
+| expo-file-system | 58.0.18 | MIT | Guardar las fotos en el teléfono |
+| expo-sensors | 58.0.5 | MIT | Hacia dónde mira el teléfono |
+| expo-speech | 58.0.4 | MIT | Voz del teléfono |
+| expo-haptics | 58.0.8 | MIT | Toque al guardar una foto |
+| expo-keep-awake | 58.0.4 | MIT | Pantalla prendida mientras se camina |
+| expo-network | 58.0.6 | MIT | Saber si hay señal |
+| expo-secure-store | 58.0.4 | MIT | Sesión en el almacén seguro |
+| expo-crypto | 58.0.9 | MIT | Identificadores al azar |
+| expo-font | 58.0.12 | MIT | Cargar la letra |
+| expo-status-bar | 58.0.6 | MIT | Barra de arriba en claro |
+| @expo-google-fonts/jost | 0.4.2 | MIT (código) y OFL-1.1 (letra) | Jost |
+| jpeg-js | 0.4.4 | BSD-3-Clause | Leer los píxeles de la copia chica para juzgar la foto |
+| react, react-dom | 19.3.0 | MIT | La que pide SDK 58; `apps/web` sigue en 19.3.1 |
+| react-native | 0.88.2 | MIT | |
+| react-native-safe-area-context | 5.11.1 | MIT | Márgenes del teléfono |
+| react-native-svg | 15.16.0 | MIT | El 3D a lápiz, la vuelta y los íconos |
+| react-native-web | 0.21.4 | MIT | Mirar las pantallas en un navegador |
+| @supabase/supabase-js | 2.120.0 | MIT | Sesión y subida (apagada) |
