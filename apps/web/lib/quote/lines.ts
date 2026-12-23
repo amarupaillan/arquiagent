@@ -1,5 +1,12 @@
 import { type Element, type Equipment, LIMITS } from "@arquiagent/ops-schema";
 import { classifyEquipment, type Doc, type EquipmentKind, plain } from "@arquiagent/plan-core";
+import {
+  equipmentSolids,
+  finishName,
+  resolveFinish,
+  sceneOf,
+  shortHash,
+} from "@arquiagent/scene-core";
 
 import { metres } from "../../components/plan/format";
 import { IVA } from "./money";
@@ -38,7 +45,8 @@ export interface Item {
   id: string;
   /**
    * Qué es, para juntar iguales y recordar su precio: el producto o el nombre, con sus medidas. No
-   * lleva la posición, así moverla no cambia nada; y al cambiar de medida deja de tener el precio.
+   * lleva la posición, así moverla no cambia nada; y al cambiar de medida o de material deja de tener
+   * el precio.
    */
   key: string;
   name: string;
@@ -67,16 +75,48 @@ const ELEMENTS = { counter: "Mesón de obra", duct: "Ducto", plinth: "Zócalo" }
 
 /** Lo que se compra o se fabrica en un plano. Pilares y vigas son obra, no van en la lista. */
 export function itemsOf(doc: Doc): Item[] {
+  const scene = sceneOf(doc);
   return [
-    ...Object.values(doc.equipment).map((piece) => equipmentItem(doc, piece)),
+    ...Object.values(doc.equipment).map((piece) =>
+      // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
+      equipmentItem(
+        doc,
+        piece,
+        piece.catalog_id === undefined ? chosenMaterials(scene, piece) : [],
+      ),
+    ),
     ...Object.values(doc.elements).flatMap(elementItem),
   ];
+}
+
+/** Lo que cabe en `quote_line.line_key`. Con muchos materiales, el final va resumido. */
+const KEY_LENGTH = 400;
+const keyOf = (parts: ReadonlyArray<string | number>): string => {
+  const key = parts.join("|");
+  return key.length <= KEY_LENGTH ? key : `${key.slice(0, KEY_LENGTH - 17)}|${shortHash(key)}`;
+};
+
+const FACES = ["top", "left", "right", "start", "end", "side", "bottom"] as const;
+
+/**
+ * Los materiales elegidos que se ven en la pieza, con el nombre de Propiedades. Se pueden elegir como
+ * terminación o parte por parte: manda el que se ve en la maqueta. Lo que nadie eligió no aparece.
+ */
+function chosenMaterials(scene: ReturnType<typeof sceneOf>, piece: Equipment): string[] {
+  const names = equipmentSolids(piece).solids.flatMap((solid) =>
+    FACES.flatMap((face) => {
+      const { finish, material, assumed } = resolveFinish(scene, solid, face);
+      if (assumed) return [];
+      return [finish === undefined ? material.name : finishName(finish)];
+    }),
+  );
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, "es"));
 }
 
 const staysOf = (state: Equipment["state"]): Item["stays"] =>
   state === "existing" || state === "demolish" ? state : null;
 
-function equipmentItem(doc: Doc, piece: Equipment): Item {
+function equipmentItem(doc: Doc, piece: Equipment, materials: readonly string[]): Item {
   const { id, label, footprint, height, build } = piece;
   const catalogId = piece.catalog_id ?? null;
   const size = [footprint.w, footprint.d, ...(height === undefined ? [] : [height])];
@@ -85,17 +125,18 @@ function equipmentItem(doc: Doc, piece: Equipment): Item {
     build?.stand === "base" ? "cerrado hasta el piso" : null,
     build?.shelf === undefined ? null : build.shelf ? "con repisa" : "sin repisa",
     build?.splashback === undefined ? null : build.splashback ? "con respaldo" : "sin respaldo",
+    materials.length > 0 ? `en ${materials.join(" y ")}` : null,
   ].filter((part) => part !== null);
   const assumed = (["footprint", "height"] as const).some(
     (field) => doc.facts[`${id}.${field}`]?.sure === "assumed",
   );
   return {
     id,
-    key: [
+    key: keyOf([
       ...(catalogId ? ["producto", catalogId] : ["pieza", plain(label)]),
       ...size,
       ...parts,
-    ].join("|"),
+    ]),
     name: sentence(label),
     detail: [sizeText(size), ...parts].join(" · "),
     catalogId,
