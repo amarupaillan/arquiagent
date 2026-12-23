@@ -7,7 +7,7 @@ Convierte la geometría de un escaneo (muros, vanos y bultos sin nombre) en un m
 - **El código mide.** Todas las medidas salen del escaneo. La respuesta de la IA no tiene dónde escribir milímetros de un muro o de un equipo.
 - **Opus nombra.** Mira hasta 12 fotos clave y dice, por id, qué es cada vano y cada bulto, qué bultos se juntan o se parten y en qué lugar de una foto se ve cada instalación. El código lleva ese lugar de la foto al muro o al piso.
 - **Sculta construye**, como programa aparte (es GPL-3.0: no se importa ni se enlaza). El código revisa cada pieza que vuelve.
-- **Si algo falla**, se le muestra el informe y la vista previa a Opus para que corrija solo eso, hasta 3 vueltas en total. Lo que no se arregla queda como volumen simple, con un aviso. Un muro nunca se pierde.
+- **Si algo falla**, se le muestra el informe y la vista previa a Opus para que corrija solo eso, hasta 3 vueltas en total. Lo que no se arregla queda como volumen simple, con un aviso. Un muro nunca se pierde. Si la IA se corta a mitad de camino, se avisa y la próxima vez sigue desde ahí, con las vueltas y los tokens que le quedaban.
 
 Los únicos números que pone la IA a ojo son los cortes de un bulto (error anotado: 10 % del bulto) y el lugar de una instalación (error anotado: 150 mm). Nada sale confirmado: eso lo hace una persona.
 
@@ -40,13 +40,16 @@ Deja `model.glb` y `preview.png` en `outDir` y devuelve `vanos`, `equipos` e `in
 | Fotos                              | 12, de hasta 3,5 MB cada una y 20 MB en total, JPEG o PNG      |
 | Holgura al juntar bultos           | 100 mm (`JOIN_SLACK_MM`)                                       |
 | Manillas y llaves de una plantilla | hasta 60 mm por delante del bulto (`TEMPLATE_SLACK_MM`)        |
+| Todas las piezas especiales juntas | un tercio del tiempo del armado: 20 s                          |
+| Piezas                             | 200 después de partir bultos                                   |
+| Avisos                             | 30; si hay más, el último dice cuántos                         |
 | Pieza especial                     | 1.500 letras, 40 formas y pasos, 4 niveles, 15 s, 20 mm afuera |
 
 La **pieza especial** es una expresión corta que Opus escribe cuando ninguna plantilla sirve. Se trata como texto de un desconocido: `src/special.ts` la lee con una gramática propia de lista cerrada y vuelve a escribirla desde cero, así que el texto original nunca llega a Sculta.
 
 El tope de tokens se revisa antes de cada llamada con una estimación. `claude-cli` no permite limitar la respuesta, por lo que la última llamada puede pasarse un poco.
 
-Cuando el escaneo no vio el espesor de un muro se dibuja de 100 mm hacia afuera, y sin cielo los muros se dibujan de 2.400 mm con un aviso. Son supuestos solo del dibujo.
+Cuando el escaneo no vio el espesor de un muro se dibuja de 100 mm hacia afuera, o menos si la pieza sigue al otro lado. Sin cielo, los muros se dibujan de 2.400 mm, o más si hay un vano más alto, con un aviso. Son supuestos solo del dibujo.
 
 ## Dos cosas que hay que saber de las herramientas
 
@@ -84,7 +87,9 @@ Hubo antes un intento que la CLI rechazó por el borrador del esquema: 0 tokens,
 
 **No acertó**
 
-- El lavafondos se dibuja con las tazas que la plantilla pone según el ancho. En las fotos hay una sola, a la derecha. Opus lo escribió en el nombre, pero el nombre no decide la forma. El tamaño del mueble sí es el correcto.
+- El lavafondos salió con más tazas que la única de la foto, porque la plantilla las ponía según el ancho. Después de esta corrida se agregó `tazas` a la respuesta (de 1 a 4). No se ha vuelto a probar con el modelo real.
+
+En esta corrida, además, el texto que decía en qué parte de cada foto cae cada bulto iba mal calculado. Ya está corregido, también sin otra corrida real.
 
 **Lo que esto no prueba**
 

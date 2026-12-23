@@ -8,6 +8,7 @@ import {
 import { Answer } from "./answer.ts";
 import { build, type Engine } from "./build.ts";
 import { correctionPrompt, firstPrompt, SCHEMA, SYSTEM } from "./prompt.ts";
+import type { Remembered } from "./cache.ts";
 import { boxOf, type Fault, merge, resolve } from "./resolve.ts";
 import type { Room, RoomPhoto } from "./room.ts";
 
@@ -28,9 +29,12 @@ export interface AiUse {
   readonly outputTokens: number;
 }
 
+/** An answer, and how far it got. */
+export type State = Omit<Remembered, "mm_per_unit">;
+
 export interface Understood {
   /** null: the AI never gave an answer that could be read. */
-  readonly answer: Answer | null;
+  readonly state: State | null;
   readonly use: AiUse;
   /** Why it stopped before being done: code of the error, or TOKEN_LIMIT. */
   readonly stopped: string | null;
@@ -41,8 +45,10 @@ export interface AskOptions {
   readonly meta: Omit<CallMeta, "purpose">;
   readonly engine: Engine;
   readonly maxTokens?: number;
+  /** Where it was cut the last time. */
+  readonly from: State | null;
   /** Called with each answer as soon as it is in, so that it is never paid twice. */
-  readonly keep: (answer: Answer) => Promise<void>;
+  readonly keep: (state: State) => Promise<void>;
 }
 
 /** Asks, builds, looks at what came out and asks again only about what failed. */
@@ -53,11 +59,34 @@ export async function understand(
 ): Promise<Understood> {
   const limit = options.maxTokens ?? MAX_TOKENS_PER_SCAN;
   const use = { calls: 0, inputTokens: 0, outputTokens: 0 };
-  let answer: Answer | null = null;
+  const spent = () => (options.from?.tokens ?? 0) + use.inputTokens + use.outputTokens;
+  const known = new Set(room.boxes.map((box) => box.id));
+  let answer: Answer | null = options.from?.answer ?? null;
+  let rounds = options.from?.rounds ?? 0;
   let faults: readonly Fault[] = [];
   let preview: Uint8Array | null = null;
 
-  for (let round = 1; round <= MAX_ROUNDS; round++) {
+  const save = async (done: boolean): Promise<State | null> => {
+    if (!answer) return null;
+    const state = { answer, done, rounds, tokens: spent() };
+    await options.keep(state);
+    return state;
+  };
+  const stop = async (stopped: string): Promise<Understood> => ({
+    state: await save(rounds >= MAX_ROUNDS),
+    use,
+    stopped,
+  });
+  const check = async (said: Answer): Promise<void> => {
+    const resolved = resolve(said, room);
+    const more = rounds < MAX_ROUNDS;
+    const built = await build(room, resolved, { ...options.engine, preview: more });
+    preview = built.preview;
+    faults = [...resolved.faults, ...buildFaults(resolved.equipment, built.simplified)];
+  };
+
+  if (answer) await check(answer);
+  while (rounds < MAX_ROUNDS && !(answer && faults.length === 0)) {
     const looked = answer ? shotsFor(shots, faults) : shots;
     const photos = looked.map((s) => s.photo);
     const prompt = answer
@@ -68,9 +97,7 @@ export async function understand(
       images.push({ mediaType: "image/png", base64: Buffer.from(preview).toString("base64") });
     }
     const next = estimate(prompt, photos, images.length - photos.length);
-    if (use.inputTokens + use.outputTokens + next > limit) {
-      return { answer, use, stopped: "TOKEN_LIMIT" };
-    }
+    if (spent() + next > limit) return stop("TOKEN_LIMIT");
 
     let said: unknown;
     try {
@@ -93,23 +120,21 @@ export async function understand(
       // An answer whose cost was not written down is not used (ai-adapter's rule).
       if (!(error instanceof AiError) || error instanceof CostLedgerError) throw error;
       if (error.code !== "NOT_CONFIGURED") count(use, error.usage);
-      if (error.code !== "BAD_OUTPUT") return { answer, use, stopped: error.code };
+      if (error.code !== "BAD_OUTPUT") return stop(error.code);
     }
+    rounds += 1;
     const read = Answer.safeParse(said);
     if (!read.success) {
-      if (round === MAX_ROUNDS) return { answer, use, stopped: "BAD_OUTPUT" };
+      if (rounds >= MAX_ROUNDS) return stop("BAD_OUTPUT");
+      await save(false);
       continue;
     }
 
-    answer = answer ? merge(answer, read.data, faults) : read.data;
-    await options.keep(answer);
-    const resolved = resolve(answer, room);
-    const built = await build(room, resolved, { ...options.engine, preview: round < MAX_ROUNDS });
-    preview = built.preview;
-    faults = [...resolved.faults, ...buildFaults(resolved.equipment, built.simplified)];
-    if (faults.length === 0) break;
+    answer = answer ? merge(answer, read.data, faults, known) : read.data;
+    await save(false);
+    await check(answer);
   }
-  return { answer, use, stopped: null };
+  return { state: await save(true), use, stopped: null };
 }
 
 /** Pieces that the engine could not make, said as faults of their boxes. */

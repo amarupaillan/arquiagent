@@ -23,6 +23,9 @@ export const SPECIAL_SLACK_MM = 20;
 const SPECIAL_FILL = 0.5;
 /** Its script is short: if it takes longer than this, something is wrong with it. */
 const SPECIAL_TIMEOUT_MS = 15_000;
+/** All the special pieces of a room together get this share of the time of the whole room. */
+const SPECIAL_SHARE = 1 / 3;
+const TIMEOUT_MS = 60_000;
 const SPECIAL_TRIANGLES = 50_000;
 /** First line of every script. */
 const UNITS = 'units("mm")\n';
@@ -60,6 +63,7 @@ export async function build(
 ): Promise<Build> {
   const k = engine.k ?? 1;
   const simplified = new Map<string, string>();
+  const deadline = Date.now() + (engine.timeoutMs ?? TIMEOUT_MS) * SPECIAL_SHARE;
   const groups: Group[] = shellSolids(room).map((solid) => ({
     id: solid.id,
     solids: [solid],
@@ -72,7 +76,7 @@ export async function build(
       const { center, angle } = piece.box;
       const place = `rot${list([0, 0, angle])} | move${list([center.x, center.y, center.z])}`;
       const special = `${writeSpecial(piece.special, k)} | ${place}`;
-      const reason = await tryAlone(special, piece, SPECIAL_SLACK_MM * k, engine);
+      const reason = await tryAlone(special, piece, SPECIAL_SLACK_MM * k, engine, deadline);
       group.solids = plain;
       if (reason === null) group.special = special;
       else {
@@ -116,6 +120,8 @@ export async function build(
         for (const group of groups) if (!(await works(group, engine))) wrong.push(group);
       }
       wrong = wrong.filter((g, i) => wrong.indexOf(g) === i);
+      // It ran out of time, or broke, as a whole. The special pieces are what can weigh too much.
+      if (wrong.length === 0) wrong = groups.filter((g) => g.special !== undefined);
       if (wrong.length === 0) throw error;
       for (const group of wrong) simplify(group, error.message);
     }
@@ -207,11 +213,14 @@ async function tryAlone(
   { box }: Equipment,
   slack: number,
   engine: Engine,
+  deadline: number,
 ): Promise<string | null> {
+  const left = deadline - Date.now();
+  if (left <= 0) return "se acabó el tiempo para las piezas especiales";
   try {
     const { out } = await runSculta(`${UNITS}s0 = ${special}\n`, {
       ...limits(engine),
-      timeoutMs: Math.min(engine.timeoutMs ?? SPECIAL_TIMEOUT_MS, SPECIAL_TIMEOUT_MS),
+      timeoutMs: Math.min(left, SPECIAL_TIMEOUT_MS),
       out: "piece.glb",
     });
     const [part, ...more] = readParts(out);

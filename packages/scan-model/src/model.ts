@@ -13,14 +13,19 @@ import { build, checkShell, type Engine } from "./build.ts";
 import { type AnswerCache, cacheKey, Remembered } from "./cache.ts";
 import { resolve } from "./resolve.ts";
 import { toRoom } from "./room.ts";
-import { WALL_HEIGHT_MM } from "./solids.ts";
+import { wallHeight } from "./solids.ts";
 import { type Scale, type SurveyPart, toSurvey } from "./survey.ts";
+import { shorten } from "./text.ts";
 import { type AiUse, buildFaults, MODEL, type Shot, understand } from "./understand.ts";
 
 export const MAX_PHOTOS = 12;
 /** Limits of one request, with room to spare: 5 MB per image, 32 MB in all, in base64. */
 const MAX_PHOTO_BYTES = 3_500_000;
 const MAX_PHOTOS_BYTES = 20_000_000;
+
+/** `SurveyResultV2` takes 50 of 500 letters, and other parts add theirs. */
+const MAX_AVISOS = 30;
+const MAX_AVISO = 300;
 
 export interface ScanInput {
   /** As it was scanned, without multiplying it: the scale goes apart. */
@@ -97,22 +102,29 @@ export async function modelFromScan(input: ScanInput, options: ScanOptions): Pro
   const { remembered, ai } = await waiting;
 
   async function remember(): Promise<Memory> {
-    const none = { calls: 0, inputTokens: 0, outputTokens: 0, stopped: null };
     const kept = Remembered.safeParse(await options.cache.get(key));
-    if (kept.success) return { remembered: kept.data, ai: { ...none, cached: true } };
+    const from = kept.success ? kept.data : null;
+    if (from?.done) {
+      const none = { calls: 0, inputTokens: 0, outputTokens: 0, stopped: null };
+      return { remembered: from, ai: { ...none, cached: true } };
+    }
+    // What was cut goes on at the scale it had: a special piece is written in its millimetres.
+    const mm_per_unit = from?.mm_per_unit ?? scale.mm_per_unit;
+    const told = toRoom(geometry, mm_per_unit);
     // A room that cannot be built is not worth asking about.
-    await checkShell(room, engine);
+    await checkShell(told, engine);
     const shots = looked.map(({ photo, bytes }): Shot => ({
-      photo,
+      photo: told.photos.find((p) => p.id === photo.id) ?? photo,
       image: imageOf(photo.id, bytes),
     }));
-    const { answer, use, stopped } = await understand(room, shots, {
+    const { state, use, stopped } = await understand(told, shots, {
       ...options,
       engine,
-      keep: (answer) => options.cache.set(key, { answer, mm_per_unit: scale.mm_per_unit }),
+      from: from && { answer: from.answer, done: false, rounds: from.rounds, tokens: from.tokens },
+      keep: (state) => options.cache.set(key, { ...state, mm_per_unit }),
     });
     return {
-      remembered: answer && { answer, mm_per_unit: scale.mm_per_unit },
+      remembered: state && { ...state, mm_per_unit },
       ai: { ...use, cached: false, stopped },
     };
   }
@@ -122,16 +134,27 @@ export async function modelFromScan(input: ScanInput, options: ScanOptions): Pro
   const built = await build(room, resolved, { ...engine, preview: true, k });
 
   if (room.ceiling === null) {
-    avisos.push(`No se vio el cielo: los muros se dibujaron de ${WALL_HEIGHT_MM} mm, supuestos.`);
+    avisos.push(
+      `No se vio el cielo: los muros se dibujaron de ${Math.round(wallHeight(room))} mm, supuestos.`,
+    );
   }
   if (!remembered) {
     avisos.push("La IA no respondió: los bultos quedaron como volúmenes simples, sin nombre.");
-  } else {
-    const faults = [...resolved.faults, ...buildFaults(resolved.equipment, built.simplified)];
-    avisos.push(...faults.map((f) => f.message));
+  } else if (!remembered.done) {
+    const why =
+      ai.stopped === "TOKEN_LIMIT"
+        ? "llegó al tope de tokens de este escaneo"
+        : "al armarlo de nuevo sigue desde ahí";
+    avisos.push(
+      `La IA se cortó antes de terminar de corregir: ${why}. Lo que falta quedó como volumen simple.`,
+    );
   }
   for (const id of built.simplified.keys()) {
     if (id.startsWith("muro/")) avisos.push(`El muro ${id.slice(5)} quedó sin sus vanos en el 3D.`);
+  }
+  if (remembered) {
+    const faults = [...resolved.faults, ...buildFaults(resolved.equipment, built.simplified)];
+    avisos.push(...faults.map((f) => f.message));
   }
 
   await mkdir(input.outDir, { recursive: true });
@@ -146,9 +169,19 @@ export async function modelFromScan(input: ScanInput, options: ScanOptions): Pro
     ...toSurvey(room, resolved, scale),
     glbPath,
     previewPath,
-    avisos,
+    avisos: summed(avisos),
     ai: { ...ai, usd_api: price ? estimateUsd(price, ai) : 0 },
   };
+}
+
+/** The first ones, which are about the whole room, and how many more there are. */
+function summed(avisos: readonly string[]): string[] {
+  const short = avisos.map((text) =>
+    text.length > MAX_AVISO ? `${shorten(text, MAX_AVISO)}…` : text,
+  );
+  if (short.length <= MAX_AVISOS) return short;
+  const shown = short.slice(0, MAX_AVISOS - 1);
+  return [...shown, `Hay ${short.length - shown.length} avisos más sobre bultos o instalaciones.`];
 }
 
 async function save(path: string, bytes: Uint8Array): Promise<void> {

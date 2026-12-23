@@ -231,6 +231,8 @@ describe("installations (AC-C3)", () => {
   });
 });
 
+const KNOWN = new Set(["b1", "b2", "b3", "b4"]);
+
 describe("corrections (AC-C6)", () => {
   it("change only what was wrong", () => {
     const bad: Answer = {
@@ -244,7 +246,7 @@ describe("corrections (AC-C6)", () => {
       equipos: [equipo(["b1"], "refrigerador", "cambiado"), equipo(["b4"], "campana", "buena")],
       instalaciones: [],
     };
-    const merged = merge(bad, after, faults);
+    const merged = merge(bad, after, faults, KNOWN);
     expect(merged).toEqual({
       ...GOOD,
       equipos: [...GOOD.equipos.slice(0, 3), equipo(["b4"], "campana", "buena")],
@@ -256,7 +258,7 @@ describe("corrections (AC-C6)", () => {
     const good = GOOD.instalaciones[0]!;
     const bad: Answer = { ...GOOD, instalaciones: [{ ...good, en: "m9" }, good] };
     const { faults } = resolve(bad, room());
-    expect(merge(bad, EMPTY_ANSWER, faults).instalaciones).toEqual([good]);
+    expect(merge(bad, EMPTY_ANSWER, faults, KNOWN).instalaciones).toEqual([good]);
   });
 });
 

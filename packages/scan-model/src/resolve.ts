@@ -1,10 +1,14 @@
 import type { Vec3 } from "@arquiagent/scene-core";
 import type { Answer, Template } from "./answer.ts";
+import { covers } from "./cover.ts";
 import { cornersOf, fromLocal, hitFloor, hitWall, rayOf, toLocal } from "./room.ts";
 import type { Room, RoomBox } from "./room.ts";
+import { shorten } from "./text.ts";
 import { parseSpecial, type Special, SpecialRejected } from "./special.ts";
 
-/** How far a piece made of several boxes may go outside all of them, mm. */
+/** Most equipment that `SurveyResultV2` takes. */
+const MAX_PIECES = 200;
+/** How far a piece made of several boxes may go outside them, towards each side of a box, mm. */
 export const JOIN_SLACK_MM = 100;
 /** Boxes turned more than this from each other are not one thing, degrees. */
 const JOIN_TURN = 5;
@@ -24,6 +28,8 @@ export interface Equipment {
   readonly plantilla: Template;
   readonly box: RoomBox;
   readonly special: Special | null;
+  /** Bowls of a sink. null: as many as fit its width. */
+  readonly tazas: number | null;
 }
 
 export interface Installation {
@@ -58,7 +64,8 @@ export interface Resolved {
 export const UNNAMED = "volumen sin identificar";
 
 /** Text of the model shown in one line and short. */
-const show = (text: string): string => `«${text.replace(/[^\p{L}\p{N} /_-]/gu, "").slice(0, 50)}»`;
+const show = (text: string): string =>
+  `«${shorten(text.normalize("NFC").replace(/[^\p{L}\p{N} /_-]/gu, ""), 50)}»`;
 
 /** `b2/1` is a piece of `b2`. Ids of the scan never have a slash. */
 export const boxOf = (ref: string): string => ref.split("/")[0] ?? ref;
@@ -122,6 +129,13 @@ function split(answer: Answer, room: Room, faults: Fault[]): Map<string, RoomBox
       });
       continue;
     }
+    if (pieces.size + cortes.length > MAX_PIECES) {
+      faults.push({
+        about: [bulto],
+        message: `El bulto ${bulto} no se partió: quedarían más de ${MAX_PIECES} piezas.`,
+      });
+      continue;
+    }
     pieces.delete(bulto);
     done.add(bulto);
     for (const [i, to] of marks.slice(1).entries()) {
@@ -163,7 +177,7 @@ function equipment(
 ): Equipment[] {
   const used = new Set<string>();
   const found: Omit<Equipment, "id">[] = [];
-  for (const { bultos, plantilla, nombre, especial } of answer.equipos) {
+  for (const { bultos, plantilla, nombre, especial, tazas = null } of answer.equipos) {
     const label = show(nombre);
     const missing = bultos.filter((id) => !pieces.has(id));
     const about = bultos.map(boxOf);
@@ -199,7 +213,7 @@ function equipment(
         faults.push({ about, message: `La pieza especial de ${label}: ${error.message}.` });
       }
     }
-    found.push({ bultos, nombre: nameOf(nombre), plantilla: template, box, special });
+    found.push({ bultos, nombre: nameOf(nombre), plantilla: template, box, special, tazas });
   }
   for (const [id, box] of pieces) {
     if (used.has(id)) continue;
@@ -207,7 +221,14 @@ function equipment(
     if (!faults.some((f) => f.about.includes(boxOf(id)))) {
       faults.push({ about: [boxOf(id)], message: `Falta decir qué es el bulto ${id}.` });
     }
-    found.push({ bultos: [id], nombre: UNNAMED, plantilla: "generico", box, special: null });
+    found.push({
+      bultos: [id],
+      nombre: UNNAMED,
+      plantilla: "generico",
+      box,
+      special: null,
+      tazas: null,
+    });
   }
   return found.map((piece, i) => ({ ...piece, id: `e${i + 1}` }));
 }
@@ -215,15 +236,17 @@ function equipment(
 /** A name is shown to people: letters, numbers and little else, so that it cannot be a link. */
 function nameOf(text: string): string {
   const clean = text
+    .normalize("NFC")
     .replace(/[^\p{L}\p{N} ,()'-]/gu, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 60)
     .trim();
-  return clean === "" ? UNNAMED : clean;
+  return shorten(clean, 60).trim() || UNNAMED;
 }
 
 type Range = readonly [number, number];
+
+/** From the lowest to the highest value. */
+const spread = (values: readonly number[]): Range => [Math.min(...values), Math.max(...values)];
 
 /**
  * The box around several, in the frame of the first. null when it takes in space that belongs to
@@ -232,24 +255,24 @@ type Range = readonly [number, number];
 function join(boxes: readonly RoomBox[], slack: number): RoomBox | null {
   const [first] = boxes;
   if (!first || boxes.length === 1) return first ?? null;
-  const straight = boxes.every(({ angle }) => {
-    const off = (((angle - first.angle) % 90) + 90) % 90;
-    return Math.min(off, 90 - off) <= JOIN_TURN;
-  });
+  const quarters = boxes.map(({ angle }) => Math.round((angle - first.angle) / 90));
+  const straight = boxes.every(
+    ({ angle }, i) => Math.abs(angle - first.angle - (quarters[i] ?? 0) * 90) <= JOIN_TURN,
+  );
   if (!straight) return null;
-  const ranges = boxes.map((box) => {
-    const corners = cornersOf(box).map((p) => toLocal(first, p));
-    return (["x", "y", "z"] as const).map((axis): Range => {
-      const values = corners.map((p) => p[axis]);
-      return [Math.min(...values), Math.max(...values)];
-    });
-  });
-  const whole = [0, 1, 2].map((axis): Range => [
-    Math.min(...ranges.map((r) => r[axis]?.[0] ?? 0)),
-    Math.max(...ranges.map((r) => r[axis]?.[1] ?? 0)),
-  ]);
-  if (!covered(whole, ranges, slack)) return null;
-  const [x, y, z] = whole as [Range, Range, Range];
+  const around = (list: readonly RoomBox[]) => {
+    const corners = list.flatMap(cornersOf).map((p) => toLocal(first, p));
+    const [x, y, z] = (["x", "y", "z"] as const).map((axis) => spread(corners.map((p) => p[axis])));
+    return [x, y, z] as [Range, Range, Range];
+  };
+  const [x, y, z] = around(boxes);
+  if (!covered([x, y, z], boxes, first, slack)) return null;
+  // The same boxes put straight: what they take up less than now was added by turning them.
+  const square = around(
+    boxes.map((box, i) => ({ ...box, angle: first.angle + (quarters[i] ?? 0) * 90 })),
+  );
+  const added = (now: Range, before: Range) =>
+    Math.max(0, now[1] - now[0] - (before[1] - before[0]));
   const most = (side: keyof RoomBox["error"]) => Math.max(...boxes.map((b) => b.error[side]));
   return {
     id: first.id,
@@ -259,35 +282,51 @@ function join(boxes: readonly RoomBox[], slack: number): RoomBox | null {
     height: z[1] - z[0],
     angle: first.angle,
     error: {
-      width: most("width"),
-      depth: most("depth"),
+      width: Math.hypot(most("width"), added(x, square[0])),
+      depth: Math.hypot(most("depth"), added(y, square[1])),
       height: most("height"),
       base: most("base"),
     },
   };
 }
 
-/** Every bit of `whole` is in some of the parts, each one grown by `slack`. */
-function covered(whole: readonly Range[], parts: readonly Range[][], slack: number): boolean {
-  const grown = parts.map((part) => part.map(([a, b]): Range => [a - slack, b + slack]));
-  const middles = whole.map(([from, to], axis) => {
-    const marks = grown.flatMap((part) => part[axis] ?? []).filter((m) => m > from && m < to);
-    const edges = [from, ...marks.sort((a, b) => a - b), to];
-    return edges.slice(1).map((edge, i) => (edge + (edges[i] ?? edge)) / 2);
+/** Every bit of `whole` is in one of the boxes as they were scanned, each one grown by `slack`. */
+function covered(
+  [x, y, z]: readonly [Range, Range, Range],
+  boxes: readonly RoomBox[],
+  frame: RoomBox,
+  slack: number,
+): boolean {
+  const grown = boxes.map((box) => {
+    const big = { ...box, width: box.width + 2 * slack, depth: box.depth + 2 * slack };
+    const from = box.center.z - frame.center.z;
+    return {
+      z: [from - slack, from + box.height + slack] as const,
+      base: cornersOf(big)
+        .slice(0, 4)
+        .map((p) => toLocal(frame, p)),
+    };
   });
-  const [xs = [], ys = [], zs = []] = middles;
-  return xs.every((x) =>
-    ys.every((y) =>
-      zs.every((z) =>
-        grown.some((part) =>
-          [x, y, z].every((value, axis) => {
-            const [a, b] = part[axis] ?? [0, 0];
-            return a <= value && value <= b;
-          }),
-        ),
-      ),
-    ),
-  );
+  const base = [
+    { x: x[0], y: y[0] },
+    { x: x[1], y: y[0] },
+    { x: x[1], y: y[1] },
+    { x: x[0], y: y[1] },
+  ];
+  // Between one of these heights and the next, the same boxes are there.
+  const heights = [...z, ...grown.flatMap((g) => g.z)]
+    .filter((h) => h >= z[0] && h <= z[1])
+    .sort((a, b) => a - b);
+  return heights.slice(1).every((to, i) => {
+    const from = heights[i] ?? to;
+    if (to - from < 0.01) return true;
+    const middle = (from + to) / 2;
+    const there = grown.filter((g) => g.z[0] <= middle && middle <= g.z[1]);
+    return covers(
+      there.map((g) => g.base),
+      base,
+    );
+  });
 }
 
 function installations(answer: Answer, room: Room): { marks: Installation[]; faults: Fault[] } {
@@ -339,22 +378,59 @@ function installations(answer: Answer, room: Room): { marks: Installation[]; fau
 
 /**
  * Puts a correction over the answer before it. Only what was wrong changes: what had been accepted
- * stays, even when the correction says something else about it.
+ * stays, even when the correction says something else about it, and what was wrong and the
+ * correction does not mention stays as it was, with its name. `known`: the boxes of the scan.
  */
-export function merge(before: Answer, after: Answer, faults: readonly Fault[]): Answer {
+export function merge(
+  before: Answer,
+  after: Answer,
+  faults: readonly Fault[],
+  known: ReadonlySet<string>,
+): Answer {
   const wrong = new Set(faults.flatMap((f) => f.about));
-  const open = (refs: readonly string[]) => refs.every((ref) => wrong.has(boxOf(ref)));
-  const kept = before.equipos.filter((e) => !e.bultos.some((ref) => wrong.has(boxOf(ref))));
+  const equipos = after.equipos.filter((e) => e.bultos.every((ref) => wrong.has(boxOf(ref))));
+  const said = new Set(equipos.flatMap((e) => e.bultos));
+  const cuts = after.partir.filter((p) => wrong.has(p.bulto));
+  // Cut in another way, or not cut any more: the names of its old pieces mean nothing now.
+  const recut = new Set(
+    before.partir
+      .filter((old) => {
+        const again = cuts.filter((p) => p.bulto === old.bulto);
+        const same = again.some((p) => JSON.stringify(p) === JSON.stringify(old));
+        return wrong.has(old.bulto) && !same && (again.length > 0 || said.has(old.bulto));
+      })
+      .map((p) => p.bulto),
+  );
+  const replaced = (ref: string) =>
+    said.has(ref) ||
+    recut.has(boxOf(ref)) ||
+    said.has(boxOf(ref)) ||
+    [...said].some((other) => boxOf(other) === ref);
+  const kept = before.equipos.flatMap((piece) => {
+    if (!piece.bultos.some((ref) => wrong.has(boxOf(ref)))) return [piece];
+    const bultos = piece.bultos.filter(
+      (ref, i) => known.has(boxOf(ref)) && !replaced(ref) && piece.bultos.indexOf(ref) === i,
+    );
+    if (bultos.length === 0) return [];
+    if (bultos.length === piece.bultos.length) return [piece];
+    // Its shape was thought for all of them.
+    const { plantilla, nombre } = piece;
+    return [{ bultos, plantilla, nombre }];
+  });
+  const again = new Set(cuts.map((p) => p.bulto));
   return {
     vanos: [
       ...before.vanos.filter((v) => !wrong.has(v.id)),
       ...after.vanos.filter((v) => wrong.has(v.id)),
     ],
     partir: [
-      ...before.partir.filter((p) => !wrong.has(p.bulto)),
-      ...after.partir.filter((p) => wrong.has(p.bulto)),
+      ...before.partir.filter(
+        ({ bulto }) =>
+          !wrong.has(bulto) || (known.has(bulto) && !recut.has(bulto) && !again.has(bulto)),
+      ),
+      ...cuts,
     ],
-    equipos: [...kept, ...after.equipos.filter((e) => open(e.bultos))],
+    equipos: [...kept, ...equipos],
     instalaciones: [
       ...before.instalaciones.filter((_, i) => !wrong.has(`instalaciones/${i}`)),
       ...(faults.some((f) => f.about.some((a) => a.startsWith("instalaciones/")))

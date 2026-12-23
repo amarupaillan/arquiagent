@@ -4,10 +4,18 @@ import { join } from "node:path";
 import type { ScanGeometry } from "@arquiagent/scan-contract";
 import { z } from "zod";
 import { Answer } from "./answer.ts";
-import { PROMPT_VERSION } from "./prompt.ts";
+import { PROMPT_VERSION, SCHEMA, SYSTEM } from "./prompt.ts";
 
 /** What the AI said about a scan, and the scale that it was told. */
-export const Remembered = z.strictObject({ answer: Answer, mm_per_unit: z.number().positive() });
+export const Remembered = z.strictObject({
+  answer: Answer,
+  mm_per_unit: z.number().positive(),
+  /** false: it was cut before it finished correcting. The next time it goes on from here. */
+  done: z.boolean(),
+  /** What was already used of the limits of this scan. */
+  rounds: z.number().int().min(1),
+  tokens: z.number().int().min(0),
+});
 export type Remembered = z.infer<typeof Remembered>;
 
 /** Where answers are kept. What comes back is checked again before it is used. */
@@ -30,6 +38,8 @@ export function cacheKey(
   return sha256(
     JSON.stringify([
       PROMPT_VERSION,
+      SYSTEM,
+      SCHEMA,
       model,
       { corners, walls, ceiling, openings, boxes, shots },
       images,

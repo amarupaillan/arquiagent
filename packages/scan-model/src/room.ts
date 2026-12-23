@@ -154,7 +154,7 @@ export interface WallHit {
 }
 
 /** First wall that a ray meets from inside the room. */
-export function hitWall(room: Room, from: Vec3, ray: Vec3): WallHit | null {
+export function hitWall(room: Room, from: Vec3, ray: Vec3, slack = EDGE_SLACK): WallHit | null {
   let best: (WallHit & { t: number }) | null = null;
   for (const [index, { a, b, length }] of room.walls.entries()) {
     const d = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
@@ -165,15 +165,19 @@ export function hitWall(room: Room, from: Vec3, ray: Vec3): WallHit | null {
     if (!(t > 0) || (best && t >= best.t)) continue;
     const point = { x: from.x + ray.x * t, y: from.y + ray.y * t, z: from.z + ray.z * t };
     const along = (point.x - a.x) * d.x + (point.y - a.y) * d.y;
-    if (along < -EDGE_SLACK || along > length + EDGE_SLACK) continue;
+    if (along < -slack || along > length + slack) continue;
     best = { wall: index, along: Math.min(length, Math.max(0, along)), point, t };
   }
   return best && { wall: best.wall, along: best.along, point: best.point };
 }
 
+/** null too when a wall is in between. */
 export function hitFloor(room: Room, from: Vec3, ray: Vec3): Vec3 | null {
   if (ray.z > -1e-9) return null;
   const t = -from.z / ray.z;
   const point = { x: from.x + ray.x * t, y: from.y + ray.y * t, z: 0 };
-  return t > 0 && insidePolygon(point, room.corners) ? point : null;
+  if (!(t > 0) || !insidePolygon(point, room.corners)) return null;
+  // Still over the floor when it meets a wall: it never got there.
+  const wall = hitWall(room, from, ray, 0);
+  return wall && wall.point.z > 1 ? null : point;
 }

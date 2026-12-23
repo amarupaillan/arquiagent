@@ -207,7 +207,10 @@ describe.skipIf(NO_SCULTA)("spending little (AC-C7)", () => {
     const model = await go(one, {}, { maxTokens: 60_000 });
     expect(one.calls).toHaveLength(1);
     expect(model.ai.stopped).toBe("TOKEN_LIMIT");
-    expect(model.avisos).toHaveLength(1);
+    expect(model.avisos).toEqual([
+      expect.stringMatching(/tope de tokens/),
+      expect.stringMatching(/rara/),
+    ]);
   });
 
   it("does not pay for a room that cannot be built or photos that cannot be sent", async () => {

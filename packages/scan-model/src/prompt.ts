@@ -5,7 +5,7 @@ import { cornersOf, project, type Room, type RoomPhoto } from "./room.ts";
 import { SPECIAL_LIMITS } from "./special.ts";
 
 /** Part of the cache key: changing what is asked asks again. */
-export const PROMPT_VERSION = 1;
+export const PROMPT_VERSION = 2;
 /** Draft 7: the CLI of Claude refuses the one that Zod writes by default, before asking anything. */
 export const SCHEMA = z.toJSONSchema(Answer, { target: "draft-7" }) as Record<string, unknown>;
 
@@ -18,7 +18,7 @@ Ejes: x a la derecha, y hacia arriba en la planta, z desde el piso. El frente de
 Responde con:
 - vanos: cada vano, con su id, si es puerta, ventana o paso (un hueco sin hoja), y de qué lado está la bisagra mirando desde dentro de la pieza. Si no se ve, "izquierda".
 - partir: solo si un bulto es en realidad varias cosas. "ancho" corta de izquierda a derecha visto desde su frente; "alto", de abajo hacia arriba. Los cortes son partes del total, de 0 a 1. Los pedazos se llaman <bulto>/1, <bulto>/2, y se usan en equipos en vez del bulto.
-- equipos: cada bulto o pedazo, una sola vez. Si dos bultos pegados son una misma cosa, van juntos en "bultos". "nombre" en español de Chile, corto y con lo que se ve ("cocina 4 quemadores"). No escribas marca ni modelo si no los lees en la foto. "plantilla" es con qué se dibuja: meson, lavafondos, repisa, campana, horno, cocina, refrigerador, o generico para todo lo demás (un pilar, una caja, algo que no reconoces). No adivines: si no se distingue, generico y un nombre honesto.
+- equipos: cada bulto o pedazo, una sola vez. Si dos bultos pegados son una misma cosa, van juntos en "bultos". "nombre" en español de Chile, corto y con lo que se ve ("cocina 4 quemadores"). No escribas marca ni modelo si no los lees en la foto. "plantilla" es con qué se dibuja: meson, lavafondos, repisa, campana, horno, cocina, refrigerador, o generico para todo lo demás (un pilar, una caja, algo que no reconoces). No adivines: si no se distingue, generico y un nombre honesto. "tazas" va solo con lavafondos: cuántas tazas se ven, de 1 a 4; si no se ven, no lo pongas.
 - instalaciones: solo las que se ven en una foto. "en" es el id del muro, o "piso". "u" y "v" son el lugar en esa foto, desde la izquierda y desde arriba, de 0 a 1. No pongas instalaciones que supones.
 
 "especial" es para algo cuya forma importa y ninguna plantilla sirve. Casi nunca hace falta. Es una expresión en milímetros, con el origen en el centro de la planta del bulto, z = 0 en su cara de abajo y el frente hacia -y. Tiene que caber en el bulto y llenarlo. Solo existe esto:

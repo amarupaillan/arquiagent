@@ -10,10 +10,15 @@ import type { Equipment, Installation } from "./resolve.ts";
 import type { Room, RoomBox, RoomWall } from "./room.ts";
 import { cornersOf } from "./room.ts";
 
-/** Nobody saw how thick the wall is. It grows outwards, so the room does not change. */
+/**
+ * Nobody saw how thick the wall is. It grows outwards, so the room does not change, and it stops
+ * where the room is again on the other side.
+ */
 const WALL_THICKNESS_MM = 100;
 /** Nobody saw the ceiling. Only to draw the walls: it is said in the warnings. */
-export const WALL_HEIGHT_MM = 2400;
+const WALL_HEIGHT_MM = 2400;
+/** Wall left over the highest opening. */
+const LINTEL_MM = 100;
 const SLAB_MM = 100;
 const MARK_MM = 120;
 const MARK_DEEP_MM = 30;
@@ -53,11 +58,52 @@ const solid = (
   hash: shortHash(shape),
 });
 
+export const wallHeight = ({ ceiling, openings }: Room): number =>
+  ceiling ?? Math.max(WALL_HEIGHT_MM, ...openings.map((o) => o.bottom + o.height + LINTEL_MM));
+
+/** A wall that already has a thickness, seen or assumed. */
+type Drawn = RoomWall & { readonly thickness: number };
+
+function assumeThickness(walls: readonly RoomWall[]): Drawn[] {
+  return walls.map((wall, i) => ({
+    ...wall,
+    thickness: wall.thickness ?? Math.max(1, Math.min(WALL_THICKNESS_MM, behind(walls, i))),
+  }));
+}
+
+/** How far behind a wall the face of another one is. Its two neighbours touch it: they do not count. */
+function behind(walls: readonly RoomWall[], i: number): number {
+  const wall = walls[i] as RoomWall;
+  const d = direction(wall);
+  const next = (i + 1) % walls.length;
+  const before = (i + walls.length - 1) % walls.length;
+  let nearest = Infinity;
+  for (const [j, { a, b }] of walls.entries()) {
+    if (j === i || j === next || j === before) continue;
+    const [p, q] = [a, b].map(({ x, y }) => {
+      const [dx, dy] = [x - wall.a.x, y - wall.a.y];
+      return { along: dx * d.x + dy * d.y, out: dy * d.x - dx * d.y };
+    }) as [{ along: number; out: number }, { along: number; out: number }];
+    // Only the part of it that is right behind this wall.
+    const from = Math.max(1, Math.min(p.along, q.along));
+    const to = Math.min(wall.length - 1, Math.max(p.along, q.along));
+    if (from > to) continue;
+    const run = q.along - p.along;
+    const outs =
+      Math.abs(run) < 1e-6
+        ? [p.out, q.out]
+        : [from, to].map((s) => p.out + ((q.out - p.out) * (s - p.along)) / run);
+    for (const out of outs) if (out > 0.5) nearest = Math.min(nearest, out);
+  }
+  return nearest;
+}
+
 /** Walls with their openings cut, floor and ceiling. All of it comes from the scan. */
 export function shellSolids(room: Room): Solid[] {
-  const height = room.ceiling ?? WALL_HEIGHT_MM;
-  const walls = room.walls.map((wall, i) => {
-    const thickness = wall.thickness ?? WALL_THICKNESS_MM;
+  const height = wallHeight(room);
+  const drawn = assumeThickness(room.walls);
+  const walls = drawn.map((wall, i) => {
+    const { thickness } = wall;
     const cuts = room.openings
       .filter((o) => o.wall === wall.id)
       .map((o) => ({
@@ -67,12 +113,12 @@ export function shellSolids(room: Room): Solid[] {
         z0: o.bottom,
         z1: o.bottom + o.height,
       }));
-    const shape = prism(outline(room.walls, i), 0, height, {
+    const shape = prism(outline(drawn, i), 0, height, {
       edge_faces: ["left", "end", "right", "start"],
       axis: { a: flip(wall.a), b: flip(wall.b), thickness },
       cuts,
     });
-    const assumed = wall.thickness === null || room.ceiling === null;
+    const assumed = room.walls[i]?.thickness === null || room.ceiling === null;
     return solid(`muro/${wall.id}`, "wall", "wall", shape, assumed);
   });
   const floor = solid("piso", "floor", "floor", prism(room.corners, -SLAB_MM, 0));
@@ -82,8 +128,8 @@ export function shellSolids(room: Room): Solid[] {
 }
 
 /** Inner face as scanned, outer one moved out by the thickness, and the corners where they meet. */
-function outline(walls: readonly RoomWall[], i: number): Vec2[] {
-  const at = (k: number) => walls[(k + walls.length) % walls.length] as RoomWall;
+function outline(walls: readonly Drawn[], i: number): Vec2[] {
+  const at = (k: number) => walls[(k + walls.length) % walls.length] as Drawn;
   const wall = at(i);
   const start = outerCorner(at(i - 1), wall, wall.a);
   const end = outerCorner(wall, at(i + 1), wall.b);
@@ -102,23 +148,20 @@ const direction = ({ a, b, length }: RoomWall): Vec2 => ({
 });
 
 /** Corners go clockwise with y up, so the outside is on the left. */
-function outward(wall: RoomWall, p: Vec2): Vec2 {
-  const [d, t] = [direction(wall), wall.thickness ?? WALL_THICKNESS_MM];
+function outward(wall: Drawn, p: Vec2): Vec2 {
+  const [d, t] = [direction(wall), wall.thickness];
   return { x: p.x - d.y * t, y: p.y + d.x * t };
 }
 
 /** null when the walls are in line or the corner would end in a needle. */
-function outerCorner(before: RoomWall, after: RoomWall, corner: Vec2): Vec2 | null {
+function outerCorner(before: Drawn, after: Drawn, corner: Vec2): Vec2 | null {
   const [d, e] = [direction(before), direction(after)];
   const cross = d.x * e.y - d.y * e.x;
   if (Math.abs(cross) < 0.1) return null;
   const [p, q] = [outward(before, corner), outward(after, corner)];
   const t = ((q.x - p.x) * e.y - (q.y - p.y) * e.x) / cross;
   const meet = { x: p.x + d.x * t, y: p.y + d.y * t };
-  const thickest = Math.max(
-    before.thickness ?? WALL_THICKNESS_MM,
-    after.thickness ?? WALL_THICKNESS_MM,
-  );
+  const thickest = Math.max(before.thickness, after.thickness);
   return Math.hypot(meet.x - corner.x, meet.y - corner.y) > 3 * thickest ? null : meet;
 }
 
@@ -137,10 +180,13 @@ const DRAWN_AS: Readonly<Record<Template, { label: string; mount: "floor" | "wal
   generico: { label: "volumen", mount: "floor" },
 };
 
-export function drawTemplate({ id, plantilla, box }: Equipment): Solid[] {
+export function drawTemplate({ id, plantilla, box, tazas }: Equipment): Solid[] {
+  const drawn = DRAWN_AS[plantilla];
+  const bowls = plantilla === "lavafondos" && tazas !== null ? ` ${tazas} tazas` : "";
   return equipmentSolids({
     id: `equipo/${id}`,
-    ...DRAWN_AS[plantilla],
+    mount: drawn.mount,
+    label: drawn.label + bowls,
     footprint: { w: box.width, d: box.depth },
     height: box.height,
     base_z: box.center.z,

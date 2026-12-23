@@ -58,6 +58,8 @@ export const Answer = z.strictObject({
         bultos: z.array(Ref).min(1).max(6),
         plantilla: z.enum(TEMPLATES),
         nombre: z.string().min(1).max(80),
+        /** Bowls of a sink. */
+        tazas: z.literal([1, 2, 3, 4]).optional(),
         /** Only when no template fits. See special.ts. */
         especial: z.string().max(4000).optional(),
       }),
