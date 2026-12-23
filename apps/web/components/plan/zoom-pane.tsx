@@ -5,12 +5,12 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { MinusIcon, PlusIcon } from "./icons";
 
 const MAX_ZOOM = 6;
-const clamp = (value: number): number => Math.min(MAX_ZOOM, Math.max(1, value));
 
 export interface Zoom {
   /** Se pone como `ref` del marco: el gesto y la medida se conectan cuando el marco aparece. */
   frame: (node: HTMLDivElement | null) => void;
   zoom: number;
+  max: number;
   /** Tamaño visible del marco, en px: sirve para que la letra del plano nunca quede chica. */
   size: { width: number; height: number };
   /** Cuánto se ha recorrido el marco, px. */
@@ -28,7 +28,11 @@ export interface Zoom {
  * Estado del zoom de un marco. Los botones viven fuera del dibujo (en la barra de la lámina), así
  * nunca tapan una cota; aquí queda el gesto de dos dedos y Ctrl con la rueda.
  */
-export function useZoom(): Zoom {
+export function useZoom(
+  max = MAX_ZOOM,
+  /** La rueda sola también agranda, para dibujos donde lo normal es acercarse. */
+  plainWheel = false,
+): Zoom {
   const frame = useRef<HTMLDivElement | null>(null);
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const attach = useCallback((node: HTMLDivElement | null) => {
@@ -41,36 +45,42 @@ export function useZoom(): Zoom {
   const [scroll, setScroll] = useState({ left: 0, top: 0 });
   const current = useRef(1);
 
-  const zoomTo = useCallback((next: number, at?: { x: number; y: number }) => {
-    const box = frame.current;
-    if (!box) return;
-    const rect = box.getBoundingClientRect();
-    const x = at ? at.x - rect.left : box.clientWidth / 2;
-    const y = at ? at.y - rect.top : box.clientHeight / 2;
-    // Lo que está bajo los dedos se queda bajo los dedos.
-    focus.current = {
-      x,
-      y,
-      rx: (box.scrollLeft + x) / box.scrollWidth,
-      ry: (box.scrollTop + y) / box.scrollHeight,
-    };
-    current.current = clamp(next);
-    setZoom(current.current);
-  }, []);
+  const zoomTo = useCallback(
+    (next: number, at?: { x: number; y: number }) => {
+      const box = frame.current;
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      const x = at ? at.x - rect.left : box.clientWidth / 2;
+      const y = at ? at.y - rect.top : box.clientHeight / 2;
+      // Lo que está bajo los dedos se queda bajo los dedos.
+      focus.current = {
+        x,
+        y,
+        rx: (box.scrollLeft + x) / box.scrollWidth,
+        ry: (box.scrollTop + y) / box.scrollHeight,
+      };
+      current.current = Math.min(max, Math.max(1, next));
+      setZoom(current.current);
+    },
+    [max],
+  );
 
-  const center = useCallback((next: number, rx: number, ry: number) => {
-    const box = frame.current;
-    if (!box) return;
-    const [x, y] = [box.clientWidth / 2, box.clientHeight / 2];
-    const before = current.current;
-    current.current = clamp(next);
-    focus.current = { x, y, rx, ry };
-    setZoom(current.current);
-    // Con el mismo zoom no se vuelve a dibujar: se recorre aquí mismo.
-    if (before === current.current) {
-      box.scrollTo(rx * box.scrollWidth - x, ry * box.scrollHeight - y);
-    }
-  }, []);
+  const center = useCallback(
+    (next: number, rx: number, ry: number) => {
+      const box = frame.current;
+      if (!box) return;
+      const [x, y] = [box.clientWidth / 2, box.clientHeight / 2];
+      const before = current.current;
+      current.current = Math.min(max, Math.max(1, next));
+      focus.current = { x, y, rx, ry };
+      setZoom(current.current);
+      // Con el mismo zoom no se vuelve a dibujar: se recorre aquí mismo.
+      if (before === current.current) {
+        box.scrollTo(rx * box.scrollWidth - x, ry * box.scrollHeight - y);
+      }
+    },
+    [max],
+  );
 
   useLayoutEffect(() => {
     const box = frame.current;
@@ -110,9 +120,9 @@ export function useZoom(): Zoom {
       zoomTo(pinch.zoom * (now.distance / pinch.distance), now);
     };
     const wheel = (event: WheelEvent): void => {
-      if (!event.ctrlKey) return;
+      if (!event.ctrlKey && !plainWheel) return;
       event.preventDefault();
-      zoomTo(current.current * Math.exp(-event.deltaY / 200), {
+      zoomTo(current.current * Math.exp(-event.deltaY / (event.ctrlKey ? 200 : 500)), {
         x: event.clientX,
         y: event.clientY,
       });
@@ -127,13 +137,14 @@ export function useZoom(): Zoom {
       box.removeEventListener("touchmove", move);
       box.removeEventListener("wheel", wheel);
     };
-  }, [element, zoomTo]);
+  }, [element, zoomTo, plainWheel]);
 
   const pan = useCallback((dx: number, dy: number) => frame.current?.scrollBy(dx, dy), []);
 
   return {
     frame: attach,
     zoom,
+    max,
     size,
     scroll,
     pan,
@@ -191,7 +202,7 @@ export function ZoomControls({ label, zoom }: { label: string; zoom: Zoom }) {
       <span className="text-ink-soft min-w-10 text-center text-sm tabular-nums">
         {Math.round(zoom.zoom * 100)}%
       </span>
-      <ZoomButton label={`Agrandar ${name}`} disabled={zoom.zoom >= MAX_ZOOM} onPress={zoom.zoomIn}>
+      <ZoomButton label={`Agrandar ${name}`} disabled={zoom.zoom >= zoom.max} onPress={zoom.zoomIn}>
         <PlusIcon />
       </ZoomButton>
     </div>

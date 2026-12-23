@@ -193,7 +193,7 @@ export async function versionDocs(
   });
 }
 
-async function insertRevision(
+export async function insertRevision(
   db: Db,
   member: Member,
   planId: string,
@@ -513,7 +513,7 @@ export function retryLast(db: Db, member: Member, planId: string): Promise<void>
 export const pendingOf = (plan: PlanSnapshot): ProposalRow | null =>
   plan.proposals.find((row) => row.id === plan.pendingId) ?? null;
 
-async function savePhoto(
+export async function savePhoto(
   db: Db,
   member: Member,
   planId: string,
