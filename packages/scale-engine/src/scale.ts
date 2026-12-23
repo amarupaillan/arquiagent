@@ -6,9 +6,16 @@ import {
   MAX_REL_ERROR,
   MAX_SIGMAS,
   readReferences,
+  sameEnds,
   weigh,
   type Weighed,
 } from "./references.ts";
+
+/**
+ * How much better the rest has to get along without one than without the other to blame it. It is
+ * a difference of squared deviations, so this is the same bar of `MAX_SIGMAS` as a contradiction.
+ */
+const SURE_MARGIN = MAX_SIGMAS ** 2;
 
 /** The most that `SurveyResultV2.escala.referencias` takes. */
 const MAX_REFERENCES = 50;
@@ -43,6 +50,8 @@ export interface Conflict {
   allowed: number;
   /** The one of the two worth measuring again. */
   measure_again: string;
+  /** false: nothing tells which one is wrong, `measure_again` is only the less certain. Ask for either. */
+  sure: boolean;
 }
 
 export interface CeilingCheck {
@@ -71,7 +80,11 @@ function compare(a: Estimate, b: Estimate): { difference: number; allowed: numbe
   };
 }
 
-/** Average weighted by the inverse of the variance. */
+/** One per pair of points, the most certain. `all` goes from the most to the least certain. */
+const independent = (all: readonly Weighed[]): Weighed[] =>
+  all.filter((one, i) => !all.slice(0, i).some((before) => sameEnds(before, one)));
+
+/** Average weighted by the inverse of the variance. They have to be independent. */
 function average(all: readonly Weighed[]): Estimate {
   const weight = (one: Weighed) => one.rel_error ** -2;
   const total = all.reduce((sum, one) => sum + weight(one), 0);
@@ -81,13 +94,11 @@ function average(all: readonly Weighed[]): Estimate {
   };
 }
 
-/** How badly the others get along without this one. Two or more are needed to disagree. */
-function tensionWithout(one: Weighed, all: readonly Weighed[]): number {
-  const rest = all.filter((other) => other !== one);
-  if (rest.length < 2) return 0;
-  const { mm_per_unit } = average(rest);
-  return rest.reduce(
-    (sum, other) => sum + ((other.mm_per_unit / mm_per_unit - 1) / other.rel_error) ** 2,
+/** How badly these get along. */
+function tension(all: readonly Weighed[]): number {
+  const { mm_per_unit } = average(all);
+  return all.reduce(
+    (sum, one) => sum + ((one.mm_per_unit / mm_per_unit - 1) / one.rel_error) ** 2,
     0,
   );
 }
@@ -98,14 +109,20 @@ function findConflicts(all: readonly Weighed[]): Conflict[] {
     .flatMap((a, i) => all.slice(i + 1).map((b) => ({ a, b, ...compare(a, b) })))
     .filter(({ difference, allowed }) => difference > allowed)
     .sort((x, y) => y.difference / y.allowed - x.difference / x.allowed)
-    .map(({ a, b, difference, allowed }) => ({
-      ids: [a.reference.id, b.reference.id],
-      mm_per_unit: [a.mm_per_unit, b.mm_per_unit],
-      difference,
-      allowed,
-      // The one the rest disagrees with. If the rest does not say, the least certain: `b`.
-      measure_again: (tensionWithout(a, all) < tensionWithout(b, all) ? a : b).reference.id,
-    }));
+    .map(({ a, b, difference, allowed }) => {
+      // Only other pairs of points can say which one is wrong.
+      const others = independent(all.filter((one) => !sameEnds(one, a) && !sameEnds(one, b)));
+      const [withA, withB] = [tension([a, ...others]), tension([b, ...others])];
+      return {
+        ids: [a.reference.id, b.reference.id],
+        mm_per_unit: [a.mm_per_unit, b.mm_per_unit],
+        difference,
+        allowed,
+        // The one the others disagree with. If they do not say, the least certain: `b`.
+        measure_again: (withB < withA ? a : b).reference.id,
+        sure: Math.abs(withA - withB) >= SURE_MARGIN,
+      };
+    });
 }
 
 /**
@@ -135,7 +152,11 @@ export function solveScale(
   const conflicts = findConflicts(used);
   if (conflicts.length > 0) return { status: "conflict", scale: previous, conflicts };
 
-  const scale = { ...average(used), provisional, references: used.map((one) => one.reference) };
+  const scale = {
+    ...average(independent(used)),
+    provisional,
+    references: used.map((one) => one.reference),
+  };
   const ceiling = active
     .filter(({ kind }) => kind === "ceiling")
     .map((reference): CeilingCheck => {
