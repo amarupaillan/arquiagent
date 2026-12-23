@@ -57,6 +57,14 @@ Hubo una revisión independiente y otra de seguridad. Lo que encontraron está c
 4. Más fotos: vidrio de cerca y un 3D real de la librería.
 5. La tarjeta gráfica del Mac (Metal): pasó más de 3 minutos compilando y no se ha visto terminar.
 
+## Para la sesión que conecte Modal
+
+- Otra sesión avisó (2026-12-23) que el dueño agregó `MODAL_TOKEN_ID` y `MODAL_TOKEN_SECRET` al entorno Default de la nube, y que la cuenta tiene USD 1 de crédito. La sesión que escribió esto partió antes y no las ve. Nunca se imprimen ni se copian.
+- Publicar o mandar un render gasta: se le pregunta antes al dueño.
+- Con la tarjeta de hoy (L40S), un pedido puede costar hasta unos USD 0,55. Para gastar menos en la prueba, poner una más barata en `GPU` y bajar `MOST_SECONDS` y `RENDER_SECONDS` en `modal_app.py`, y cambiar a la vez el precio y los segundos de `apps/web/lib/renders/engine.ts`. Con `RENDER_MONTHLY_CAP_USD=1` la app respeta el crédito.
+- Esas dos variables sirven para publicar. La app necesita además `MODAL_RENDER_URL` y la llave de la puerta (`MODAL_KEY`, `MODAL_SECRET`), que son otras.
+- Comprobar que la red del entorno deja salir a Modal (`api.modal.com` y la dirección `.modal.run`).
+
 ## Al unir con `maqueta-materiales-pisos`
 
 Esa rama guarda las terminaciones en el plano (`plan.finishes`, `plan.zones`) y las lee con `sceneOf(plan)`. Va a chocar en `workspace.tsx`, `desk-scene.tsx`, `finishes.ts` y `materials.ts`.
