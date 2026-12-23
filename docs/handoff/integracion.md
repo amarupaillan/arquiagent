@@ -1,6 +1,6 @@
 # Traspaso: integración
 
-Rama `claude/nifty-sagan-v4eh6o`, desde `integracion-nocturna` (`d2783c5`). **No está en `main`:** falta que el plano SANAGUS importe completo.
+Rama `claude/nifty-sagan-v4eh6o`, desde `integracion-nocturna` (`d2783c5`). Va a `main` por PR.
 
 ## Unido
 
@@ -16,23 +16,23 @@ arreglos-main, materiales y pisos, render realista, lápiz, comparar versiones, 
 
 ## Migraciones escritas y sin aplicar
 
-En este orden: `20261222160000_quote_line`, `20261222170000_library_tags`, `20261223120000_sources_dwfx_svg`. Papelera va antes si todavía falta (`supabase/README.md`).
+Las tres van juntas en `supabase/paquete/etapa-0-aplicar.sql`, que se puede pegar dos veces; se deshacen con `etapa-0-deshacer.sql`. Son `20261222160000_quote_line`, `20261222170000_library_tags`, `20261223120000_sources_dwfx_svg`. Papelera va antes si todavía falta (`supabase/README.md`).
 
 ## Los dos planos reales
 
-Leídos con el lector de esta rama y armados con `proposedFrom`, el código de la app. No se subieron por la pantalla.
+Leídos con el lector de esta rama. No se subieron por la pantalla.
 
-| Plano | Escala | Resultado |
+| Plano, a hoja completa | Escala | Resultado |
 |---|---|---|
-| FVDM, zona de cocina `[840,500,1412,1560]` | 1:75, 10 de 11 cotas | 21 muros, 27 vanos, 6 pilares, 122 equipos. Calza a la vista; las puertas batientes salen como paso y casi ningún equipo trae nombre |
-| FVDM, hoja completa | No la encuentra | Pide la escala |
-| SANAGUS, hoja completa | 1:75, 52 de 82 cotas | 35 muros, 39 vanos, 50 equipos. **Solo el ala izquierda:** faltan cocina caliente, autoservicio y sala de lavado |
+| FVDM | 1:75, 12 de 15 cotas | 93 muros, 30 puertas, 19 ventanas, 18 pilares, 248 equipos |
+| SANAGUS | 1:75, 52 de 60 cotas | 138 muros, 28 puertas, 37 ventanas, 18 pilares, 206 equipos |
+
+Se dibujó lo leído encima de cada hoja y calza. Lo que el lector todavía no toma está en `docs/handoff/importador-planos-reales.md`.
 
 Los PDF son de clientes y no están en esta rama, sino en `claude/focused-gates-4lw8ev`.
 
 ## Falta
 
-- Que SANAGUS importe completo (sesión B).
 - El sí del dueño a D60: el render realista usa Blender. Está apagado: sin `RENDER_ENGINE` no manda nada.
-- Los recorridos de Playwright: necesitan Supabase local con Docker.
+- Los recorridos de Playwright se corren en GitHub: en la nube no hay Docker.
 - Probar en el iPad y con la IA real.

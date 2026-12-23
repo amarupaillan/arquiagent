@@ -1,0 +1,5 @@
+# Se revisa al vencer. La revisión de GitHub vuelve a fallar sola si nadie la saca antes.
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-23
+reason = "Pillow 13.0.0, sin version corregida al 2026-12-23. Solo se activa al dividir con PIL.ImageMath, que nuestro codigo no usa."
