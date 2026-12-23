@@ -1,6 +1,6 @@
 # Traspaso: recorrido completo, de importar a cotizar
 
-Rama `recorrido-completo`, desde `claude/nifty-sagan-v4eh6o` (1e08b94). Sin PR y sin merge. No cambia la app: agrega pruebas y dos guías.
+Rama `recorrido-completo`, desde `claude/nifty-sagan-v4eh6o` (9f8155e). Sin PR y sin merge. No cambia la app: agrega pruebas y dos guías.
 
 ## Hecho
 
@@ -23,4 +23,4 @@ Rama `recorrido-completo`, desde `claude/nifty-sagan-v4eh6o` (1e08b94). Sin PR y
 
 ## Últimos resultados (2026-12-23)
 
-Sobre 1e08b94 los 18 pasan. En una corrida falló el tramo 1 porque la pregunta sale dos veces; se ajustó la prueba y se repitió ese tramo.
+Sobre 9f8155e los 18 pasan, en 57 segundos.
