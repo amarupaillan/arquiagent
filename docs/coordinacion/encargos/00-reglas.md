@@ -21,3 +21,7 @@ Valen para todos los chats desde el 2026-12-23, 16:30 (Chile). Las pidió Amaru 
 14. **La batería completa la corre GitHub.** En el chat, solo las pruebas de lo que se toca. Sin subagentes y con salidas cortas.
 15. **Un solo mensaje al coordinador**, al terminar o si algo frena. No se contestan los avisos.
 16. **No despertar a un chat detenido** para algo que puede hacer otro.
+
+## Formatos (pedido de Amaru, 2026-12-23, 18:23)
+
+17. **La app se adapta a la oficina, no al revés.** Tiene que abrir los archivos como los usa Techline, sobre todo **DWG**, en planos y en equipos 3D. No se le pide a nadie que exporte a otro formato. El original se guarda intacto.
