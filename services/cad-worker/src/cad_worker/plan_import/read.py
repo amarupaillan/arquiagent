@@ -13,7 +13,8 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 from cad_worker.plan_import import pdf_source
-from cad_worker.plan_import.model import Drawing, Line, Point, Refused
+from cad_worker.plan_import.arcs import fit
+from cad_worker.plan_import.model import Arc, Drawing, Line, Point, Refused
 from cad_worker.plan_import.names import block_kind, layer_kind
 from cad_worker.plan_import.pieces import Found, find_pieces
 from cad_worker.plan_import.scale import (
@@ -372,6 +373,54 @@ def _whole_squares(drawing: Drawing) -> Drawing:
     return replace(drawing, shapes=[s for i, s in enumerate(shapes) if i not in gone])
 
 
+DASH_MM = 150.0  # la raya más larga del arco segmentado de una puerta
+
+
+def _whole_leaves(drawing: Drawing) -> Drawing:
+    """El giro de una puerta con línea segmentada llega como rayitas sueltas: vuelven a ser un arco.
+    Solo en capas de puertas; en otra parte, unas rayas en curva pueden ser cualquier cosa."""
+    arcs: list[Arc] = []
+    run: list[Point] = []
+    turn = 0.0
+
+    def close() -> None:
+        nonlocal turn
+        if len(run) >= 10:  # cinco rayas
+            found = fit([p for i, p in enumerate(run) if i == 0 or math.dist(p, run[i - 1]) > 0.5])
+            if isinstance(found, Arc) and found.sweep_deg >= 30:
+                arcs.append(replace(found, layer=last.layer, block=last.block))
+        run.clear()
+        turn = 0.0
+
+    last = Line((0.0, 0.0), (0.0, 0.0))
+    for ln in drawing.lines:
+        # Una raya de pocos milímetros viene redondeada y apunta a cualquier lado.
+        if not 10.0 <= ln.length <= DASH_MM or layer_kind(ln.layer) != "door":
+            continue
+        if run:
+            bend = _bend(last, ln)
+            follows = (
+                math.dist(last.b, ln.a) <= DASH_MM
+                and ln.block == last.block
+                and abs(bend) <= 25.0
+                and (bend * turn >= 0 or abs(bend) <= 5.0)
+            )
+            if follows:
+                turn += bend
+            else:
+                close()
+        run.extend((ln.a, ln.b))
+        last = ln
+    close()
+    return replace(drawing, arcs=[*drawing.arcs, *arcs]) if arcs else drawing
+
+
+def _bend(p: Line, q: Line) -> float:
+    """Cuánto dobla `q` respecto de `p`, en grados."""
+    ux, uy, vx, vy = p.b[0] - p.a[0], p.b[1] - p.a[1], q.b[0] - q.a[0], q.b[1] - q.a[1]
+    return math.degrees(math.atan2(ux * vy - uy * vx, ux * vx + uy * vy))
+
+
 def _is_column(points: tuple[Point, ...]) -> bool:
     if len(points) != 4:
         return False
@@ -477,7 +526,7 @@ def _nested(framed: list[Line], x0: float, y0: float, x1: float, y1: float) -> b
 
 def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
     k = scale.mm_per_unit
-    drawing = _whole_squares(_in_mm(raw, k))
+    drawing = _whole_leaves(_whole_squares(_in_mm(raw, k)))
     faces, inner, solid = _faces(drawing, find_dims(raw), scale.unit, k)
     if out["kind"] in SHEETS or raw.unit_mm is None:
         faces = _without_frame(faces, drawing)
@@ -503,8 +552,8 @@ SAME_PLAN_MM = 2500.0  # un pasillo o un pilar separa muros de un mismo dibujo; 
 
 def _main(groups: list[list[Wall]], notes: list[str], layered: bool) -> list[Wall]:
     """La planta principal: el grupo más grande y los que están al lado o adentro de lo que ya se
-    tomó. Los muros de una planta grande casi nunca se tocan todos. `layered`: el archivo dice cuáles
-    son los muros; si no, uno solo puede ser el subrayado de un título."""
+    tomó. Los muros de una planta grande casi nunca se tocan todos. `layered`: el archivo dice
+    cuáles son los muros; si no, uno solo puede ser el subrayado de un título."""
     main = list(groups[0])
     taken = _body(main)
     waiting = [(g, _body(g)) for g in groups[1:]]

@@ -328,18 +328,21 @@ def _confirmed(dims: Sequence[DimText], ratio: int) -> tuple[str, list[DimText]]
     mismo sobre el papel, mida lo que mida la cota. Sin descontarlo, la escala sale corrida."""
     scale = ratio * PT_MM
     best: tuple[str, list[DimText]] | None = None
+    longest = 0.0
     for unit in ("m", "cm", "mm"):
         sized = [
             (d, [s.length - d.mm[unit] / scale for s in d.spans[:4]]) for d in dims if unit in d.mm
         ]
         for at in sorted({round(e, 1) for _, es in sized for e in es if abs(e) <= OFFSET_PT}):
             hits = [d for d, es in sized if any(abs(e - at) <= OFFSET_TOL_PT for e in es)]
-            if len(hits) < 5 or (best is not None and len(hits) <= len(best[1])):
+            if len(hits) < 5:
                 continue
             # Con cotas de un solo largo, un sobrante y otra escala se ven iguales.
             values = [d.mm[unit] for d in hits]
-            if max(values) >= 1.5 * min(values):
-                best = unit, hits
+            # "100" a 1:75 en milímetros mide lo mismo que a 1:750 en centímetros: gana lo que más
+            # mide sobre el papel, que es el dibujo principal, y no lo que más se repite.
+            if max(values) >= 1.5 * min(values) and sum(values) > longest:
+                best, longest = (unit, hits), sum(values)
     return best
 
 

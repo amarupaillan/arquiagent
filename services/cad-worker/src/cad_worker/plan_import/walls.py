@@ -612,10 +612,22 @@ def _loose_doors(wall: Wall, arcs: Sequence[Arc]) -> None:
         wall.openings.append(_door(max(lo, wall.lo), min(hi, wall.hi), inside))
 
 
+def _is_placed(wall: Wall, leaf: _Leaf) -> bool:
+    lo, hi = sorted_pair(leaf.hinge, leaf.closed)
+    return any(
+        o.kind == "door" and min(o.hi, hi) - max(o.lo, lo) >= 0.6 * (hi - lo) for o in wall.openings
+    )
+
+
 def _doors_at_corners(walls: list[Wall], arcs: Sequence[Arc]) -> list[Wall]:
     """Puerta pegada a la esquina: el muro termina donde ella empieza y se alarga hasta el otro."""
+    # Abierta, la hoja también queda en línea con el muro de al lado: esa puerta ya tiene el suyo.
+    placed = {
+        id(leaf.arc) for wall in walls for leaf in _leaves(wall, arcs) if _is_placed(wall, leaf)
+    }
+    free = [arc for arc in arcs if id(arc) not in placed]
     for wall in walls:
-        for leaf in _leaves(wall, arcs):
+        for leaf in _leaves(wall, free):
             lo, hi = sorted_pair(leaf.hinge, leaf.closed)
             if any(o.lo < hi - 20 and o.hi > lo + 20 for o in wall.openings):
                 continue
