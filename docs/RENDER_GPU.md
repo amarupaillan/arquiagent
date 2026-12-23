@@ -1,5 +1,52 @@
 # Sistema de render en GPU en la nube
 
+> **Lo que rige hoy (2026-12-23).** El render realista va de a uno, cuando la persona lo confirma, y usa Modal (D45). No hay lotes, ni Runpod, ni `render_batch`. Lo que está más abajo desde "Diseño anterior" es el plan de lotes, en pausa (D50).
+
+## Cómo funciona hoy
+
+1. En el modo Render, **Render realista** abre una lista: piezas con sus materiales, techo, luces, cámara, tamaño y costo máximo. Cada línea lleva a corregirse. No se ha mandado nada.
+2. **Confirmar y mandar** envía la versión del plano, las terminaciones, la cámara y el tamaño. El plano sale de la base, no de la pantalla.
+3. El servidor (`apps/web/lib/renders`) aparta del tope lo más que puede costar, arma la escena (`packages/scene-render/src/bundle.ts`) y la manda.
+4. `services/render-worker` la calcula con Blender Cycles.
+5. La foto queda en la pantalla Renders con su plano, su versión y su maqueta. Mientras tanto se puede seguir trabajando o cerrar el iPad.
+
+El paquete lleva formas (GLB), texturas, luces, cámara y materiales. No lleva el nombre del plano ni el del cliente, ni el texto de las piezas. En Modal el resultado queda guardado hasta 7 días.
+
+## Por qué Blender Cycles
+
+- Sigue la luz de forma física: rebotes, reflejos del acero, vidrio y luz del día por la ventana.
+- Usa la curva AgX, sin LUTs ni estilo encima, y nada lo dibuja una IA: lo que sale es lo que hay en el plano.
+- Abre los 3D de la librería y no cobra licencia.
+- El mismo programa corre en Modal y en el computador, así que se prueba entero sin gastar.
+
+Se descartó antes en el Mac por lento, no por calidad. En la nube eso cambia.
+
+## Costo y tiempo
+
+| Dónde | Tamaño | Tiempo | Costo | Estado |
+|---|---|---|---|---|
+| MacBook M2, solo procesador | 1280 × 1042, 160 rayos | 6 min 9 s | nada | **Medido** desde la app, de punta a punta |
+| MacBook M2, solo procesador | 640 × 520, 96 rayos | 37 s | nada | **Medido** |
+| Modal, L40S | cualquiera | sin medir | USD 0,00064 por segundo | **Calculado** con los precios publicados el 2026-12-22 |
+
+En Modal, un minuto y medio de cálculo más la partida costaría cerca de USD 0,10. Es una estimación: nunca se ha corrido ahí. Lo más que se aparta por render es USD 0,56 (860 segundos).
+
+## Control del gasto
+
+- **Tope mensual** de la app: USD 10, o lo que diga `RENDER_MONTHLY_CAP_USD`. Es uno para toda la app. Queda en `costs/renders.jsonl`.
+- **Tope de la cuenta en Modal** (*workspace budget*): el que corta de verdad. Se pone antes de publicar.
+- Antes de mandar se aparta lo más caro posible; al terminar se cambia por un costo aproximado, calculado con los segundos. No es la factura de Modal.
+- El mismo pedido no se paga dos veces, ni si se pierde la respuesta y se vuelve a mandar.
+- Si se cancela, cuenta el tiempo desde que se mandó. Si no se sabe qué pasó, cuenta lo más caro.
+- Nunca pasa solo de Modal al computador ni al revés.
+- El tope vive en el proceso de la app: supone una sola app andando.
+
+Cómo se conecta: `services/render-worker/README.md`.
+
+---
+
+# Diseño anterior: lotes (en pausa)
+
 ## Objetivo
 
 Renderizar la maqueta aprobada con Blender Cycles en GPU arrendada, pagando solo el tiempo de cómputo real, agrupando trabajos en lotes y sin exponer los planos de clientes.
@@ -16,7 +63,7 @@ Renderizar la maqueta aprobada con Blender Cycles en GPU arrendada, pagando solo
 
 Fuentes: [Runpod pricing](https://www.runpod.io/gpu-prices), [Vast.ai vs Runpod vs Modal](https://vast.ai/article/gpu-cloud-comparison-vast-ai-vs-runpod-vs-modal), [tech-insider serverless GPU 2026](https://tech-insider.org/gpu-cloud-providers-serverless-gpu-pricing-modal-runpod-nebius-2026/), [Super Renders Farm: Blender cloud render farm](https://superrendersfarm.com/article/blender-cloud-render-farm), [iRender: pricing explained](https://irendering.net/cloud-render-farm-pricing/).
 
-**Decisión:** Runpod Serverless con *Secure Cloud* y GPU RTX 4090 (o L40S si la escena no cabe en 24 GB).
+**Decisión de entonces, reemplazada por D45:** Runpod Serverless con *Secure Cloud* y GPU RTX 4090 (o L40S si la escena no cabe en 24 GB).
 
 ## Estimación de costo
 

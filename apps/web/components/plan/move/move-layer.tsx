@@ -4,6 +4,7 @@ import { type PointerEvent, useEffect, useRef } from "react";
 
 import type { Box, Point } from "../geometry";
 import { ArrowIcon, TurnIcon } from "../icons";
+import { lassoOf } from "../../../lib/ink/lasso";
 import { along, gapText, turned } from "./hand";
 import { HANDLE_PX, layoutOf, type Project } from "./layout";
 import { track, watchPen } from "./track";
@@ -24,6 +25,11 @@ interface MoveLayerProps {
   body?: readonly (readonly Point[])[] | undefined;
   /** Un toque sobre la pieza, sin correrla. */
   onTap?: ((at: Point) => void) | undefined;
+  /**
+   * El lápiz partió de aquí y dio una vuelta completa: no arrastró la pieza, rodeó algo. En px de la
+   * capa. La pieza vuelve a su lugar.
+   */
+  onLasso?: ((loop: readonly Point[]) => void) | undefined;
   /** Lo que va quedando, dibujado encima. */
   shapes?: readonly (readonly Point[])[] | undefined;
   /** Se está usando una manilla: lo de abajo no se mueve con el resto de la mano. */
@@ -71,16 +77,24 @@ export function MoveLayer(props: MoveLayerProps) {
     const place = (x: number, y: number): Point => ({ x: x - box.left, y: y - box.top });
     const from = place(event.clientX, event.clientY);
     let taken = false;
+    const { onLasso } = props;
+    const path = [from];
     props.onUse?.(true);
     track(event.nativeEvent, {
       onStart: () => {
         taken = carry.take(hold.id);
       },
       onMove: (at) => {
-        if (taken) follow(from, place(at.x, at.y));
+        const to = place(at.x, at.y);
+        path.push(to);
+        if (taken) follow(from, to);
       },
       onDrop: () => {
-        if (taken) carry.drop();
+        const loop = onLasso && event.pointerType === "pen" ? lassoOf(path, true) : null;
+        if (loop) {
+          if (taken) carry.cancel();
+          onLasso?.(loop);
+        } else if (taken) carry.drop();
       },
       onCancel: () => {
         if (taken) carry.cancel();

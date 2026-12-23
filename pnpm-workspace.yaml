@@ -6,10 +6,13 @@ packages:
 
 allowBuilds:
   "@embedded-postgres/darwin-arm64": true
+  "@embedded-postgres/darwin-x64": true
   "@embedded-postgres/linux-x64": true
 
 # Supply-chain hardening (docs/SECURITY.md §8)
 blockExoticSubdeps: true
+patchedDependencies:
+  dwgpdf@1.0.5: patches/dwgpdf@1.0.5.patch
 trustPolicy: no-downgrade
 # Known, reviewed exceptions: older versions published without provenance after
 # newer ones had it. Pinned versions only; revisit when upgrading.

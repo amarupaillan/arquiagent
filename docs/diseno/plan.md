@@ -1,10 +1,14 @@
 # Plan de rediseño: que la use cualquiera
 
-Fecha: 2026-12-23. Sale de la [auditoría](auditoria.md). Se construye cuando la integración esté unida, en la rama de diseño, y nada entra a `main` sin el sí de Amaru.
+Actualizado: 2026-12-23, segunda versión. Sale de la [auditoría](auditoria.md) y de la meta de Amaru (`docs/coordinacion/plan-maestro.md`, sección 1, en la rama `coordinacion`).
+
+**Ninguna pantalla cambia todavía.** Se parte cuando el coordinador avise que la segunda tanda está en `main` (etapa 9 del plan maestro).
+
+**Qué cambió desde la primera versión:** el centro ahora es elegir una pieza y ver sus partes a la derecha. Antes el plan dejaba las partes plegadas y el panel cerrado: era al revés. Y los pasos quedaron ordenados por gravedad.
 
 ## La idea en una línea
 
-**Una pantalla, una pregunta, un botón principal.** Lo demás existe, pero aparece cuando hace falta.
+**Se toca una pieza y a la derecha está todo lo de esa pieza.** Se cambia a mano, hablando o escribiendo, en ese mismo lugar. Lo que no es de la pieza ni del paso siguiente aparece solo cuando hace falta.
 
 ## Principios
 
@@ -16,6 +20,8 @@ Fecha: 2026-12-23. Sale de la [auditoría](auditoria.md). Se construye cuando la
 6. **Se puede tocar sin miedo.** Deshacer siempre está en el mismo lugar.
 7. **Letra de 14 px como mínimo** y 16 px en lo que se lee o se escribe. Botones de 48 px.
 8. **Ninguna función nueva trae su propio botón a la mesa.** Entra en uno de los lugares de abajo.
+9. **Cada dato de la pieza vive en un solo lugar.** El material de la cubierta se cambia en "Cubierta" y en ninguna otra parte.
+10. **Que no se vea hecha con IA.** Es lo que dice Amaru hoy. Fuera los fondos de colores con grano, los vidrios y las tarjetas que flotan. Fondo de papel liso, un solo color de acción, y el plano como lo más fuerte de la pantalla. En el dibujo sigue: azul propuesta, negro aceptado, rojo se borra.
 
 ## Nombres
 
@@ -92,7 +98,8 @@ Después, una sola caja para explicar. El nombre se propone solo ("Cocina 5 × 4
 |     Deshacer    [      Hablar      ]    Escribir    Más
 ```
 
-- El panel del lado parte cerrado. Se abre al tocar una pieza o al escribir.
+- En el iPad el panel derecho está siempre en su lugar. Sin nada elegido muestra la lista de piezas del plano, para llegar a una sin apuntarle con el dedo. Con una pieza elegida, muestra esa pieza.
+- La conversación queda debajo de la pieza, en el mismo panel: ya no hay que cambiar de pestaña para pedir algo.
 - "Más": lápiz, equipos, buscar problemas, versiones anteriores, pegar a los muros.
 - En el iPad, lápiz y equipos pueden quedar a la vista en la barra izquierda de la rama `claude/blissful-mayer-xtxlrn`. No se hace otra barra.
 
@@ -105,17 +112,49 @@ La barra se convierte en la pregunta. Es el único lugar donde se responde:
 |     [ No, corregir ]   [ Ver cómo estaba ]   [ Sí, dejarlo ]
 ```
 
-### Una pieza tocada
+### Una pieza elegida: el centro de la app
+
+Un mesón propio:
 
 ```
-Lavaplatos                              x
-[ Mover ]  [ Cambiar ]  [ Borrar ]
-¿Qué le hacemos?  (hablar o escribir)
-> Medidas y distancias
-> Partes y materiales
+Mesón                      1,40 × 0,70 m    x
+[ Mover ]   [ Cambiar por otro ]   [ Borrar ]
+
+Partes
+  Cubierta     acero inoxidable           >
+  Repisas      2, lisas                   >
+  Patas        4, tubo cuadrado           >
+  + Agregar una parte
+
+Medidas        140 × 70 × 90 cm           >
+Dónde está     a 1,80 m del muro          >
+
+¿Qué le hacemos?   [ hablar ]  [ escribir ]
 ```
 
-Los números y las partes de `maqueta-edicion-libre` quedan completos, pero plegados.
+Al tocar "Repisas" el panel entra a esa parte, y en el dibujo se destaca solo eso:
+
+```
+< Mesón     Repisas
+Cuántas        [ - ]  2  [ + ]
+Material       acero inoxidable           >
+Tipo           [ Lisa ] [ Rejilla ] [ Ganchos ]
+```
+
+| Pieza | Qué se ve primero |
+|---|---|
+| **Componente propio** | Sus partes, todas editables, y "Agregar una parte" |
+| **Muro** | Puertas y ventanas, agua y desagüe, electricidad, gas, ventilación, y el material de cada cara |
+| **Puerta o ventana** | Tipo, hacia dónde abre, ancho y material |
+| **Equipo de marca** | Foto, modelo, ficha y "Ver otros modelos". Sin botones de editar, y una línea que dice por qué |
+
+Reglas del panel:
+
+- **Mover, Cambiar y Borrar van arriba.** Hoy están al final, después de todo lo demás.
+- **Una sola lista de partes.** Hoy hay dos, "Materiales" y "Partes", con las mismas partes y el material en ambas.
+- **El material se elige con muestras de color**, primero 4 o 5 que tienen sentido para esa parte y después "Ver todos". Hoy una taza de lavaplatos ofrece más de 40, incluidos vidrio y piso flotante.
+- **"Supuesto" se dice una vez arriba** ("4 datos son supuestos") y se marca en cada dato solo al entrar a él. Nunca se esconde.
+- **Lo elegido, el panel y lo que se habla son lo mismo.** Si está en "Repisas" y dice "una más", es una repisa más.
 
 ### Fotos
 
@@ -138,27 +177,32 @@ Si hay algo sin responder, lo dice arriba y pregunta: **¿Va con el mesón o sin
 
 | Parte | Dueño | Qué hace diseño |
 |---|---|---|
-| Lo de adentro de la maqueta: cámara, manillas, crear objetos | Sesión de maqueta | Solo el marco: pasos, barra y nombres |
-| Motor de fotos en Modal, costo y calidad | Sesión de Modal (`claude/focused-gates-4lw8ev`) | La pantalla que lo pide y muestra el resultado |
-| Barra izquierda, capas y lista de piezas | `claude/blissful-mayer-xtxlrn` | Decide qué queda a la vista; no la rehace |
-| Importar CAD, normas, láminas, cotización, comparar | Su rama, ya en la integración | Les cambia el lugar y el nombre, no el cálculo |
+| Contenido de la ficha: qué partes tiene cada pieza, crear partes (`component-sheet.tsx`) | Componentes (etapa 3) | El orden, los nombres y cómo se entra a una parte. Se acuerda antes de que esa sesión parta |
+| Barra izquierda, capas, lista de piezas y asistente | Asistente (`claude/blissful-mayer-xtxlrn`) | Decide qué queda a la vista; no los rehace |
+| Agua, gas, electricidad y ventilación | Instalaciones (`claude/gallant-johnson-5ts552`) | Su lugar en la ficha del muro |
+| Lo de adentro de la maqueta | Maqueta (etapa 6) | Solo el marco: pasos, barra y el mismo panel de pieza |
+| Motor de fotos, costo y calidad | Render (`claude/focused-gates-4lw8ev`) | La pantalla que lo pide y muestra el resultado |
 
-## Orden de construcción
+## Orden de construcción, por gravedad
 
-Cada paso es un cambio chico, con capturas de antes y después, y se prueba solo.
+Cada paso es un cambio chico con su propio PR, capturas de antes y después, y la prueba del principiante.
 
-| Paso | Qué | Arregla |
-|---|---|---|
-| 1 | Fallas concretas: tocar la puerta, direcciones imposibles, avisos encimados, pregunta que queda viva, números sobre los nombres | 2, 10, 19, 20 y parte del 1 |
-| 2 | La propuesta se responde en un solo lugar | 11, 12 |
-| 3 | "Entregar", y la pregunta antes de sacar un archivo | 1, 5, 16, 17, 18 |
-| 4 | Los 4 pasos y la barra corta | 3, 9 |
-| 5 | Nombres nuevos en toda la app | 4, 8 |
-| 6 | Planos y menú de 3 secciones | 6, 21, 23 |
-| 7 | Nuevo plano | 22 |
-| 8 | Panel de la pieza | 13 |
-| 9 | Fotos, con la sesión de Modal | 14, 15 |
-| 10 | Teléfono y tamaño de letra | 7, 24 |
+| Paso | Gravedad | Qué | Problemas |
+|---|---|---|---|
+| 1 | **4** | Sacar un archivo nunca acepta un cambio en silencio, y la pregunta del chat se cierra cuando ya se respondió | 1 |
+| 2 | **3** | Tocar la hoja o el arco elige la puerta. No se ofrecen direcciones imposibles | 2, 10 |
+| 3 | **3** | El panel de la pieza, como está arriba | 13 |
+| 4 | **3** | "Entregar": un solo lugar para terminar | 5, y 16, 17, 18 |
+| 5 | **3** | Los 4 pasos, la barra corta y la propuesta que se responde en un solo lugar. Aquí cambia también el aspecto de la mesa | 3, y 9, 11, 12, 19, 20 |
+| 6 | **3** | Un nombre por cosa, en toda la app | 4, y 8 |
+| 7 | **3** | Menú de 3 secciones y Planos | 6, y 21, 23 |
+| 8 | **3** | Teléfono: el plano ocupa la pantalla y las medidas no se tapan | 7 |
+| 9 | 2 | Fotos, con la sesión de Render | 14, 15 |
+| 10 | 1 | Nuevo plano | 22 |
+
+La letra más grande (24) y el aspecto (25) no esperan al final: cada pantalla que se toca sale ya con ellos.
+
+**Los pasos 1 y 2 son fallas, no rediseño.** Casi no mueven pantallas: si el coordinador quiere adelantarlos, son los que más conviene.
 
 ## La prueba del principiante
 
@@ -168,17 +212,18 @@ Se repite después de cada paso, en iPad acostado, iPad parado y teléfono. Regl
 |---|---|---|
 | 1 | Hacer un plano contando cómo es la cocina | Llega sin volver atrás |
 | 2 | Correr la puerta tocándola | Elige la puerta al primer toque |
-| 3 | Agregar una freidora | La encuentra en 2 toques |
-| 4 | Decir que no a una propuesta | Un toque, y el plano queda como estaba |
-| 5 | Equivocarse y arreglarlo | Encuentra Deshacer sin buscar |
-| 6 | Ver la cocina en 3D y sacar una foto | Sin elegir lente ni calidad |
-| 7 | Mandar el plano por correo o WhatsApp | Desde la mesa, en 3 toques |
-| 8 | Volver mañana y seguir | Ve qué quedó pendiente |
+| 3 | Agregarle una repisa a un mesón y cambiarle el material | Lo logra tocando, y otra vez hablando |
+| 4 | Agregar una freidora | La encuentra en 2 toques |
+| 5 | Decir que no a una propuesta | Un toque, y el plano queda como estaba |
+| 6 | Equivocarse y arreglarlo | Encuentra Deshacer sin buscar |
+| 7 | Ver la cocina en 3D y sacar una foto | Sin elegir lente ni calidad |
+| 8 | Mandar el plano por correo o WhatsApp | Desde la mesa, en 3 toques |
+| 9 | Volver mañana y seguir | Ve qué quedó pendiente |
 
-Las tareas quedan como pruebas automáticas con la IA de mentira. Eso revisa los toques; si se entiende de verdad lo dice una persona, idealmente el papá.
+Las tareas quedan como pruebas automáticas con la IA de mentira. Eso revisa los toques. **El rediseño termina cuando el papá hace un plano completo sin que nadie le explique.**
 
 ## Lo que necesita el sí de Amaru
 
-**Cambiar una parte de D53.** Hoy sacar un archivo acepta sola la propuesta. Recomiendo que pregunte "¿Va con el cambio o sin él?". Seguir corrigiendo quedaría igual que hoy. Sin respuesta, el paso 3 se construye con la regla actual y un aviso visible.
+**Cambiar una parte de D53.** Hoy sacar un archivo acepta sola la propuesta. Recomiendo que pregunte "¿Va con el cambio o sin él?". Seguir corrigiendo quedaría igual que hoy. Sin respuesta, el paso 1 se construye con la regla actual y un aviso visible.
 
 Todo lo demás es cambio de pantalla, sin migraciones ni servicios nuevos.

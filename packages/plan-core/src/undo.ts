@@ -2,7 +2,13 @@ import { canonicalJson, cloneDoc, type Doc, ENTITY_COLLECTIONS } from "./doc.ts"
 import { ok, type Result } from "./errors.ts";
 
 /** Registros que un token restaura clave por clave (`seq` y `level` aparte). */
-export const SNAPSHOT_RECORDS = [...ENTITY_COLLECTIONS, "facts"] as const;
+export const SNAPSHOT_RECORDS = [
+  ...ENTITY_COLLECTIONS,
+  "facts",
+  "finishes",
+  "zones",
+  "lights",
+] as const;
 export type SnapshotRecord = (typeof SNAPSHOT_RECORDS)[number];
 
 /** Estado previo de una entidad afectada. `value` ausente = la entidad no existía antes. */
@@ -85,7 +91,7 @@ export function restoreUndo(doc: Doc, token: UndoToken): Result<Doc> {
   const work = cloneDoc(doc);
   const bag = work as unknown as Record<SnapshotRecord | "seq", unknown>;
   for (const entry of payload.entries) {
-    const record = bag[entry.collection] as Record<string, unknown>;
+    const record = (bag[entry.collection] ??= {}) as Record<string, unknown>;
     if (entry.value === undefined) {
       delete record[entry.id];
     } else {

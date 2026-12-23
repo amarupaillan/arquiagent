@@ -178,7 +178,8 @@ function scribbleOf(
   return filled >= 0.15 ? { passes } : null;
 }
 
-function loopOf(path: readonly Pt[], hull: readonly Pt[], size: number): Loop | null {
+/** Vuelta cerrada, o casi. null: no lo es. */
+export function loopOf(path: readonly Pt[], hull: readonly Pt[], size: number): Loop | null {
   if (size < 18 || path.length < 8) return null;
   const turn = Math.abs(turning(path, Math.max(8, size / 10)));
   if (turn > 540) return { polygon: [...hull] };

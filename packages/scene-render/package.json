@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./bundle": "./src/bundle.ts",
     "./demo": "./src/demo.ts",
     "./plan": "./src/plan.ts"
   },
@@ -12,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "photo": "node src/cli.ts"
+    "photo": "node src/cli.ts",
+    "bundle": "node src/bundle-cli.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

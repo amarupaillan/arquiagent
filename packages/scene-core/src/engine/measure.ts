@@ -63,9 +63,11 @@ class Tally {
 
 export function measure({ shape }: Solid): Measure {
   const tally = new Tally();
-  if (shape.kind === "prism") prism(shape, tally);
-  else if (shape.kind === "extrusion") extrusion(shape, tally);
-  else tube(shape, tally);
+  for (const one of shape.kind === "group" ? shape.shapes : [shape]) {
+    if (one.kind === "prism") prism(one, tally);
+    else if (one.kind === "extrusion") extrusion(one, tally);
+    else tube(one, tally);
+  }
   return tally.result();
 }
 

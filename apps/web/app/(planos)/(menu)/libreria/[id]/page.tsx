@@ -41,7 +41,9 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         plans={recent.filter((plan) => factsOf(plan).drawing !== null).map(link)}
         usedIn={recent
           .filter(({ doc }) =>
-            Object.values(doc?.equipment ?? {}).some((piece) => piece.catalog_id === product.id),
+            Object.values(doc?.equipment ?? {}).some(
+              (piece) => piece.catalog_id === product.id || piece.library_id === product.id,
+            ),
           )
           .map(link)}
       />

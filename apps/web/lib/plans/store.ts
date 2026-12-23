@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import type { Op } from "@arquiagent/ops-schema";
 import { readPlan } from "@arquiagent/plan-contract";
 import { type Doc, docsEqual, emptyDoc } from "@arquiagent/plan-core";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -10,6 +11,10 @@ import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
 import { demoMode } from "../demo/flag";
 import { publicSupabaseEnv } from "../env";
+import { matchLibrary } from "../library/match";
+import { keepComponents } from "../library/own";
+import { listProducts } from "../library/store";
+import type { Product } from "../library/types";
 import { updatedExactlyOne } from "../projects/updates";
 import type { Exchange } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
@@ -23,6 +28,7 @@ import {
   changedIds,
   type IntentRow,
   pendingProposal,
+  readDetails,
   type PlanMessage,
   type PlanVersion,
   type ProposalRow,
@@ -193,7 +199,7 @@ export async function versionDocs(
   });
 }
 
-async function insertRevision(
+export async function insertRevision(
   db: Db,
   member: Member,
   planId: string,
@@ -266,10 +272,10 @@ export function decide(
 }
 
 /**
- * Versión que sale en el PDF o el DXF. Exportar da por buena la propuesta que está en pantalla: el
- * archivo es siempre de una versión guardada, y se puede volver a pedir.
+ * Da por buena la propuesta que está en pantalla (D53) y dice qué versión quedó vigente. Se puede pedir
+ * dos veces: la segunda no crea otra. Exportar parte de aquí: el archivo es siempre de una versión guardada.
  */
-export function versionToExport(
+export function keepProposal(
   db: Db,
   member: Member,
   planId: string,
@@ -280,6 +286,8 @@ export function versionToExport(
     return acceptPending(db, member, plan);
   });
 }
+
+export { keepProposal as versionToExport };
 
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
 export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
@@ -309,6 +317,13 @@ export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot):
     console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: pending.id }));
   }
   await learnAccepted(member.orgId, plan, pending, revisionId);
+  await keepComponents(db, member, {
+    before: plan.base,
+    after: plan.doc,
+    ops: readOps(pending.ops) ?? [],
+    // Una orden (botón o frase) la dio la persona; lo demás lo leyó la IA de un croquis o un mensaje.
+    tag: readDetails(pending.details).order ? "own" : "ai",
+  });
   return revisionId;
 }
 
@@ -511,7 +526,7 @@ export function retryLast(db: Db, member: Member, planId: string): Promise<void>
 export const pendingOf = (plan: PlanSnapshot): ProposalRow | null =>
   plan.proposals.find((row) => row.id === plan.pendingId) ?? null;
 
-async function savePhoto(
+export async function savePhoto(
   db: Db,
   member: Member,
   planId: string,
@@ -623,15 +638,16 @@ function startReading(
         ...(config.check ? { check: config.check } : {}),
       },
     );
+    const matched = matchLibrary(plan.doc, result.ops, await productsFor(db, member, result.ops));
     const { error } = await db.from("proposal").insert({
       org_id: member.orgId,
       project_id: plan.id,
       revision_id: intent.revision_id,
       intent_id: intent.id,
       source: SKETCH_SOURCE,
-      ops: (changesPlan(saved, result) ? [...earlier, ...result.ops] : []) as unknown as Json,
+      ops: (changesPlan(saved, result) ? [...earlier, ...matched.ops] : []) as unknown as Json,
       question: (result.questions[0] ?? null) as unknown as Json,
-      reading: result.understood,
+      reading: [result.understood, matched.said].filter(Boolean).join(" "),
       details: {
         measurements: result.measurements,
         assumptions: result.assumptions,
@@ -648,6 +664,15 @@ function startReading(
       throw new SketchError("AI_UNAVAILABLE", "No pude guardar la respuesta. Vuelva a intentarlo.");
     }
     if (pending) await supersede(db, member, pending.id);
+  });
+}
+
+/** La librería, si hay piezas nuevas que buscar en ella. Si no contesta, la lectura sigue sin ella. */
+async function productsFor(db: Db, member: Member, ops: readonly Op[]): Promise<Product[]> {
+  if (!ops.some((op) => op.op === "equipment.place")) return [];
+  return listProducts(db, member).catch(() => {
+    console.error(JSON.stringify({ event: "library_unavailable" }));
+    return [];
   });
 }
 

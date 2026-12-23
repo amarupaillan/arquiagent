@@ -108,12 +108,12 @@ describe("sacarle las patas", () => {
     expect(said).toBe("Le puse patas al mesón.");
   });
 
-  it("un producto de la librería viene como viene: se ofrece cambiarlo por uno genérico", () => {
+  it("un producto de marca no se modifica: se ofrece una copia propia", () => {
     const doc = kitchen("Mesón Fagor MP-120", { catalog_id: "fagor-1" });
     const resolved = resolve(doc, { part: "legs", on: false });
     if (resolved.kind !== "question") throw new Error(JSON.stringify(resolved));
     expect(resolved.text).toBe(
-      "El mesón Fagor MP-120 es un producto real y viene así de fábrica. ¿Lo cambio por uno genérico, a la medida?",
+      "«Mesón Fagor MP-120» es un producto de marca y no se modifica. ¿Hago una copia propia con ese cambio? Ya no sería el producto de la marca.",
     );
     expect(resolved.options).toHaveLength(1);
     const done = resolveCommand(doc, resolved.options[0]!.command, PLAN);

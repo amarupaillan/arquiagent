@@ -1,32 +1,31 @@
-# Traspaso: sesión de diseño (`claude/sharp-mayer-2ctw94`)
+# Traspaso: Diseño (`claude/sharp-mayer-2ctw94`)
 
-Actualizado: 2026-12-23. Parte de `main` (`16c03b5`). Solo documentos: no se tocó código. Sin PR ni merge.
+Actualizado: 2026-12-23. Al día con `claude/nifty-sagan-v4eh6o` (`a69a8d0`). Lo propio de esta rama son solo documentos: no cambia ninguna pantalla. Sin PR.
 
 ## Objetivo
 
-Que cualquiera pueda usar la app. Pedido y reglas: [`docs/contexto/reglas-y-contexto-amaru.md`](../../contexto/reglas-y-contexto-amaru.md).
+Que cualquiera pueda usar la app. Pedido original: [`docs/diseno/encargo-original.md`](../../diseno/encargo-original.md). Encargo actual: `docs/coordinacion/encargos/10-diseno.md`, en la rama `coordinacion`.
 
 ## Hecho
 
-- [Auditoría](../../diseno/auditoria.md) como principiante: 24 problemas ordenados, con capturas.
-- [Plan de rediseño](../../diseno/plan.md): principios, nombres, navegación, pantallas, orden y prueba.
+- [Auditoría](../../diseno/auditoria.md): 25 problemas por gravedad, y los graves repetidos en la app integrada.
+- [Plan](../../diseno/plan.md): reordenado por gravedad y revisado contra la meta nueva.
 - [Skills](../../diseno/skills.md) revisadas e instaladas solo en la nube.
 
 ## Falta
 
-1. Esperar el aviso de que `integracion-nocturna` está unida. Al auditar iba en `d2783c5`; faltaban, entre otras, `maqueta-edicion-libre` y `lista-equipos-cotizacion`.
-2. Poner esta rama sobre la integración, repetir la prueba del principiante y partir por el paso 1 del plan.
-3. La respuesta de Amaru sobre D53 (está al final del plan).
+1. Esperar el aviso del coordinador de que la segunda tanda está en `main`. Ahí se pone la rama al día, se repite la prueba y se parte por el paso 1.
+2. La respuesta de Amaru sobre D53 (al final del plan).
 
 ## Para las otras sesiones
 
-- **Maqueta y Modal:** el plan solo toca el marco y los nombres de sus pantallas. Si algo choca, anótenlo en su traspaso.
-- **Barra izquierda (`claude/blissful-mayer-xtxlrn`):** se usa la suya.
-- **Todas:** no sumen botones a la cabecera de la mesa. Van en "Entregar" o en "Más".
+- **Componentes:** la ficha de la pieza está dibujada en el plan. Lo principal: una sola lista de partes, no dos.
+- **Instalaciones:** agua, gas, electricidad y ventilación van en la ficha del muro.
+- **Todas:** no sumen botones a la cabecera de la mesa.
 
 ## Al unir
 
-`docs/contexto/reglas-y-contexto-amaru.md` también existe en `integracion-nocturna`, con otro texto más completo. Si choca, quédese con el de la integración.
+En el choque de `docs/contexto/reglas-y-contexto-amaru.md` se dejó el texto de la integración. El que recibió esta sesión quedó en `docs/diseno/encargo-original.md`.
 
 ## Cómo repetir la auditoría
 

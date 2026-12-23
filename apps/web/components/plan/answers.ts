@@ -1,3 +1,5 @@
+import { ordersNew } from "../../lib/understand/new-order";
+
 interface Asked {
   reply: {
     id: string;
@@ -7,8 +9,8 @@ interface Asked {
 }
 
 /**
- * Propuesta que dejó una pregunta sin cerrar. Lo que se mande después la responde, así que va en
- * `answers` y no da por buena la propuesta. Un mensaje que falló no la cierra. null: no hay ninguna.
+ * Propuesta que dejó una pregunta sin cerrar. Lo que se mande después la responde, salvo que sea un
+ * pedido nuevo (`startsNew`). Un mensaje que falló no la cierra. null: no hay ninguna.
  */
 export function openQuestion(messages: readonly Asked[]): string | null {
   const reply = messages.findLast((message) => message.reply !== null)?.reply;
@@ -35,6 +37,20 @@ export function answersOpen(
     answersOnly(said, questions) !== null ||
     questions.some(({ options }) => options.some((option) => bare(option) === bare(said)))
   );
+}
+
+/**
+ * ¿Es un pedido nuevo, aunque haya una pregunta abierta? Entonces da por buena la propuesta que está en
+ * pantalla (D53); la respuesta a la pregunta, no. Casi todo croquis deja una abierta ("¿hacia dónde abre
+ * la puerta?"), así que no basta con que la haya: decide `ordersNew`. `picked`: hay una pieza elegida.
+ */
+export function startsNew(
+  said: string,
+  messages: Parameters<typeof answersOpen>[1],
+  picked = false,
+): boolean {
+  if (openQuestion(messages) === null) return true;
+  return !answersOpen(said, messages) && ordersNew(said, picked);
 }
 
 /**

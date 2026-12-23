@@ -1,0 +1,335 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+
+import { type Changes, scaleSettled } from "../../../lib/imports/changes";
+import type { CadKind } from "../../../lib/imports/file-kind";
+import { Button } from "../../ui/button";
+import type { Point } from "../geometry";
+import { describePiece } from "../pieces";
+import { ask } from "../request";
+import {
+  blockedBy,
+  checking,
+  naming,
+  previewOf,
+  removing,
+  retyping,
+  withProposedNames,
+} from "./edits";
+import { Notice, Problem, Waiting } from "./notices";
+import { pageImage } from "./page-image";
+import { PageStrip } from "./page-strip";
+import { PieceCard } from "./piece-card";
+import { type Mode, PreviewCanvas } from "./preview-canvas";
+import { ReviewList } from "./review-list";
+import { FIELD, ScaleEditor, ScaleSummary } from "./scale-panel";
+import { formFor, useImport } from "./use-import";
+
+interface ImportScreenProps {
+  file: File;
+  kind: CadKind;
+  name: string;
+  onName: (name: string) => void;
+  /** Elegir otro archivo. */
+  onOther: () => void;
+  /** Seguir por el camino de la foto, con esa página. */
+  onPhoto: (page: number, scanned: boolean) => void;
+}
+
+/** Vista previa de un plano de CAD: se revisa y se corrige antes de crear nada. */
+export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: ImportScreenProps) {
+  const router = useRouter();
+  /** El navegador sabe mostrarlo: se puede leer como una foto. */
+  const looks = kind === "pdf" || kind === "svg";
+  const work = useImport(file);
+  const { shown, changes } = work;
+  const reading = shown?.reading ?? null;
+  const [mode, setMode] = useState<Mode>("look");
+  const [points, setPoints] = useState<Point[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Si el primer intento creó el plano pero no alcanzó a guardar lo leído, el siguiente sigue en ese.
+  const [plan, setPlan] = useState<string | null>(null);
+  const nameId = useId();
+
+  const preview = useMemo(() => (reading ? previewOf(reading, changes) : null), [reading, changes]);
+  const area = shown?.request.area ?? null;
+  const pages = reading?.pages.filter((page) => page.content !== "empty") ?? [];
+  const blocked = blockedBy(reading, changes, preview, work.reading);
+  const piece = preview?.pieces.find((item) => item.id === picked) ?? null;
+  const drawable = reading?.status === "ready" || reading?.status === "needs_scale";
+
+  // Con una sola página no hay nada que elegir: sigue solo por el camino de la foto.
+  const onlyScan = looks && reading?.status === "scanned" && pages.length < 2 ? reading.page : null;
+  const toPhoto = useRef(onPhoto);
+  useEffect(() => {
+    toPhoto.current = onPhoto;
+  });
+  useEffect(() => {
+    if (onlyScan !== null) toPhoto.current(onlyScan, true);
+  }, [onlyScan]);
+
+  const look = (): void => {
+    setMode("look");
+    setPoints([]);
+  };
+  const readAgain: typeof work.read = (request) => {
+    look();
+    setPicked(null);
+    setFailed(null);
+    work.read(request);
+  };
+  const change = (next: Changes): void => {
+    setFailed(null);
+    work.change(next);
+  };
+
+  const create = async (): Promise<void> => {
+    if (!shown) return;
+    setCreating(true);
+    setFailed(null);
+    const form = formFor(file, shown.request);
+    form.set("changes", JSON.stringify(changes));
+    form.set("name", name.trim());
+    if (plan) form.set("plan", plan);
+    const { page, trace } = shown.reading;
+    const photo = await pageImage(file, kind, page, trace, area);
+    if (photo) form.set("photo", photo, "pagina.jpg");
+    const reply = await ask<{ id: string }>("/api/planos/importar", { method: "POST", body: form });
+    if (reply.ok) {
+      router.push(`/planos/${reply.data.id}`);
+      return;
+    }
+    setPlan(reply.data.id ?? plan);
+    setFailed(reply.message);
+    setCreating(false);
+  };
+
+  return (
+    <div className="grid gap-3.5 text-[0.9375rem] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="min-w-40 flex-1 text-base font-semibold break-words">{file.name}</p>
+          <Button type="button" variant="outline" disabled={creating} onClick={onOther}>
+            Elegir otro archivo
+          </Button>
+        </div>
+        {reading && pages.length > 1 ? (
+          <PageStrip
+            file={kind === "pdf" ? file : null}
+            pages={reading.pages}
+            current={reading.page}
+            disabled={work.reading || creating}
+            onPick={(page) => readAgain({ page, area: null, scale: null })}
+          />
+        ) : null}
+
+        <div className="border-line-strong relative h-[62dvh] min-h-80 overflow-hidden rounded-xl border">
+          {reading && preview && drawable ? (
+            <div className={`absolute inset-0 ${work.reading ? "opacity-40" : ""}`}>
+              <PreviewCanvas
+                // Otra página o zona es otro dibujo: parte sin zoom.
+                key={`${reading.page}-${area?.join() ?? ""}`}
+                reading={reading}
+                area={area}
+                preview={preview}
+                mode={work.reading || creating ? "look" : mode}
+                selected={picked}
+                onPick={setPicked}
+                points={points}
+                onPoints={setPoints}
+                onArea={(next) => readAgain({ area: next })}
+              />
+            </div>
+          ) : null}
+          {work.reading ? (
+            <Waiting slow={work.slow} />
+          ) : work.problem ? (
+            <Problem
+              text={work.problem}
+              onRetry={work.retry}
+              onPhoto={looks ? () => onPhoto(reading?.page ?? 0, false) : null}
+            />
+          ) : reading?.status === "scanned" ? (
+            <Notice>
+              <p>Esta página es una imagen escaneada, no un dibujo con medidas.</p>
+              {looks ? (
+                <Button type="button" onClick={() => onPhoto(reading.page, true)}>
+                  Leer la página {reading.page + 1} como foto
+                </Button>
+              ) : (
+                <p>Guárdela como PDF o como JPG y vuelva a subirla.</p>
+              )}
+            </Notice>
+          ) : reading?.status === "empty" ? (
+            <Notice>
+              <p>
+                {area
+                  ? "En esa parte no hay ningún dibujo."
+                  : pages.length > 0
+                    ? "En esta página no hay ningún dibujo. Elija otra."
+                    : "En este archivo no hay ningún dibujo."}
+              </p>
+            </Notice>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {drawable && mode === "area" ? (
+            <>
+              <p className="flex min-h-12 min-w-48 flex-1 items-center font-medium" role="status">
+                Arrastre un rectángulo sobre la parte que quiere leer.
+              </p>
+              <Button type="button" variant="outline" onClick={look}>
+                Cancelar
+              </Button>
+            </>
+          ) : (
+            <>
+              {drawable && mode === "look" ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={work.reading || creating}
+                  onClick={() => setMode("area")}
+                >
+                  Leer solo una parte
+                </Button>
+              ) : null}
+              {area ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={work.reading || creating}
+                  onClick={() => readAgain({ area: null })}
+                >
+                  Volver a la hoja completa
+                </Button>
+              ) : null}
+              {looks && reading?.status === "ready" && reading.pieces.length === 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={work.reading}
+                  onClick={() => onPhoto(reading.page, false)}
+                >
+                  Leerlo como una foto
+                </Button>
+              ) : null}
+              {work.undo ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={work.reading || creating}
+                  onClick={work.undo}
+                >
+                  Deshacer lo último
+                </Button>
+              ) : null}
+            </>
+          )}
+        </div>
+        {mode === "area" && work.undo ? (
+          <p className="text-doubt">Al leer otra parte se pierden sus correcciones.</p>
+        ) : null}
+
+        {piece && mode === "look" && !work.reading && !creating ? (
+          <PieceCard
+            key={`${piece.id}-${piece.name}`}
+            piece={piece}
+            size={(preview && describePiece(preview.doc, piece.id)?.size) ?? null}
+            doubtful={preview?.doubts.some((item) => item.id === piece.id) ?? false}
+            onName={(next) => change(naming(changes, piece.id, next))}
+            onType={(type) => change(retyping(changes, piece.id, type))}
+            onCheck={() => change(checking(changes, piece.id))}
+            onRemove={() => {
+              change(removing(changes, piece.id));
+              setPicked(null);
+            }}
+            onClose={() => setPicked(null)}
+          />
+        ) : null}
+      </div>
+
+      <div className="bg-sheet shadow-card flex min-w-0 flex-col gap-5 self-start rounded-xl p-4">
+        {reading && drawable ? (
+          mode === "measure" ? (
+            <ScaleEditor
+              reading={reading}
+              points={points}
+              hasChanges={work.undo !== null}
+              onScale={(scale) => readAgain({ scale })}
+              onClear={() => setPoints([])}
+              onCancel={look}
+            />
+          ) : (
+            <ScaleSummary
+              reading={reading}
+              settled={scaleSettled(reading.scale, changes)}
+              busy={work.reading || creating}
+              onConfirm={() => change({ ...changes, scale_ok: reading.scale?.mm_per_unit ?? null })}
+              onWrong={() => {
+                setPicked(null);
+                setMode("measure");
+              }}
+            />
+          )
+        ) : null}
+        {reading?.status === "ready" && preview && mode !== "measure" ? (
+          <>
+            <p className="text-ink-soft">
+              En gris, su archivo. En azul, lo que entendí. Toque una pieza para corregirla.
+            </p>
+            <ReviewList
+              // Al leer de nuevo, parte de cero.
+              key={JSON.stringify(shown?.request)}
+              reading={reading}
+              preview={preview}
+              selected={picked}
+              onPick={setPicked}
+              onNames={(names) => work.revise(reading, (now) => withProposedNames(now, names))}
+            />
+          </>
+        ) : null}
+        <div className="space-y-1.5">
+          <label htmlFor={nameId} className="block font-semibold">
+            Nombre del plano, si quiere
+          </label>
+          <input
+            id={nameId}
+            value={name}
+            maxLength={80}
+            autoComplete="off"
+            onChange={(event) => onName(event.target.value)}
+            placeholder={file.name.replace(/\.[a-z0-9]{1,5}$/i, "")}
+            className={FIELD}
+          />
+        </div>
+        {failed ? (
+          <p role="alert" className="bg-redline-soft text-redline rounded-lg p-3">
+            {failed}
+          </p>
+        ) : null}
+        <div className="space-y-2">
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            disabled={blocked !== null || creating}
+            onClick={() => void create()}
+          >
+            {creating ? "Creando el plano…" : "Crear el plano"}
+          </Button>
+          <p className="text-ink-soft text-center" aria-live="polite">
+            {creating
+              ? "Puede demorar un minuto. No cierre esta página."
+              : (blocked ?? "Queda como propuesta: después lo acepta o lo sigue corrigiendo.")}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
