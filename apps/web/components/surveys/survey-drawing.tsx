@@ -1,11 +1,11 @@
 import type { SurveyFacts } from "../../lib/surveys/facts";
-import type { SurveyResult } from "../../lib/surveys/result";
+import type { AnyResult } from "../../lib/surveys/result";
 import { planExtras } from "../plan/extras";
 import { planFrame, PlanView } from "../plan/plan-view";
 
 interface Props {
   facts: SurveyFacts;
-  result: SurveyResult;
+  result: AnyResult;
   name: string;
   small?: boolean;
   className?: string;
@@ -57,7 +57,7 @@ export function SurveyDrawing({ facts, result, name, small = false, className }:
 }
 
 /** El número de cada muro, por dentro: la lista de medidas los nombra así. */
-function wallNumbers({ puntos }: SurveyResult, text: number) {
+function wallNumbers({ puntos }: AnyResult, text: number) {
   return puntos.map(([x, y], index) => {
     const [nx, ny] = puntos[(index + 1) % puntos.length] ?? [x, y];
     const length = Math.hypot(nx - x, ny - y) || 1;

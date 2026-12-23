@@ -47,7 +47,11 @@ export default async function SurveyPage({ params }: Props) {
     ...(result?.escuadra === "supuesta"
       ? ["Nadie midió las diagonales: supuse esquinas rectas."]
       : []),
-    ...(facts ? (facts.plan.ok ? facts.plan.left : [facts.plan.message]) : []),
+    ...(facts
+      ? facts.plan.ok
+        ? [...facts.plan.check, ...facts.plan.left]
+        : [facts.plan.message]
+      : []),
   ];
   const made =
     survey.plans.length > 0 ? (
@@ -105,6 +109,13 @@ export default async function SurveyPage({ params }: Props) {
           </BringButton>
         ) : null}
       </PageHead>
+      {result?.escala?.provisional ? (
+        <p className="bg-doubt-soft text-doubt mb-3.5 rounded-lg p-3">
+          <strong className="font-semibold">Escala provisional.</strong> Nadie ha dado una medida
+          real de esta pieza, así que todos los tamaños pueden estar corridos. Mida un muro con
+          láser o huincha antes de usarlos.
+        </p>
+      ) : null}
       {facts && result ? (
         <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
           <div className="grid min-w-0 gap-3.5">

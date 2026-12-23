@@ -4,7 +4,7 @@ import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
 import { type Db, PlanError } from "../plans/store";
 import { planFromSurvey } from "./convert";
-import { readResult, type SurveyResult } from "./result";
+import { type AnyResult, readResult } from "./result";
 
 export interface Survey {
   id: string;
@@ -17,7 +17,7 @@ export interface Survey {
     id: string;
     seq: number;
     /** null: no llegó, o no se entiende (`sent`). */
-    result: SurveyResult | null;
+    result: AnyResult | null;
     sent: boolean;
   } | null;
   /** Los planos que salieron de esta pieza, del más nuevo al más antiguo. */
@@ -95,8 +95,7 @@ export async function listSurveys(db: Db, orgId: string, only?: string): Promise
           ? {
               id: version.id,
               seq: version.seq,
-              // Una forma más nueva de guardar lo medido no se adivina.
-              result: version.schema_version === 1 ? readResult(version.result) : null,
+              result: readResult(version.result, version.schema_version),
               sent: version.result !== null,
             }
           : null,

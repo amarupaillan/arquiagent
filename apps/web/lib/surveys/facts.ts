@@ -1,8 +1,9 @@
 import { type Drawing, planDrawing } from "@arquiagent/plan-core";
+import type { MeasuredV2 } from "@arquiagent/scan-contract";
 
 import { squareMetres } from "../../components/plan/format";
 import { planFromSurvey, type SurveyPlan } from "./convert";
-import { clockwiseArea, type Measured, type SurveyResult } from "./result";
+import { type AnyResult, clockwiseArea } from "./result";
 import type { Survey } from "./store";
 
 export interface SurveyFacts {
@@ -10,7 +11,7 @@ export interface SurveyFacts {
   drawing: Drawing | null;
   /** Medidas que todavía son aproximadas o que faltan. */
   missing: number;
-  /** Superficie, muros y vanos, en palabras. */
+  /** Superficie, muros, vanos y equipos, en palabras. */
   text: string;
 }
 
@@ -21,9 +22,11 @@ export function surveyFacts(survey: Survey): SurveyFacts | null {
   const { result } = latest;
   const plan = planFromSurvey(result, name, latest.id);
   const openings = result.vanos.length;
+  const equipment = result.equipos?.length ?? 0;
+  const doubtful = result.equipos?.filter(({ confirmado }) => !confirmado).length ?? 0;
   return {
     plan,
-    drawing: plan.ok ? planDrawing(plan.doc) : null,
+    drawing: plan.ok ? askNames(planDrawing(plan.doc), result) : null,
     missing: missingIn(result),
     text: [
       squareMetres(clockwiseArea(result.puntos) / 1_000_000),
@@ -31,12 +34,31 @@ export function surveyFacts(survey: Survey): SurveyFacts | null {
       ...(openings > 0
         ? [openings === 1 ? "1 puerta o ventana" : `${openings} puertas y ventanas`]
         : []),
+      ...(equipment > 0
+        ? [
+            `${equipment === 1 ? "1 equipo" : `${equipment} equipos`}${doubtful > 0 ? `, ${doubtful} sin confirmar` : ""}`,
+          ]
+        : []),
     ].join(" · "),
   };
 }
 
-function missingIn({ muros, altura, vanos }: SurveyResult): number {
-  const all: Array<Measured | null> = [
+/** Un equipo que nadie confirmó se dibuja con su nombre como pregunta: "¿horno?". */
+function askNames(drawing: Drawing, { equipos = [] }: AnyResult): Drawing {
+  const doubtful = new Set(
+    equipos.flatMap(({ confirmado }, index) => (confirmado ? [] : [`e${index + 1}`])),
+  );
+  return {
+    ...drawing,
+    equipment: drawing.equipment.map((item) =>
+      doubtful.has(item.id) ? { ...item, label: `¿${item.label}?` } : item,
+    ),
+  };
+}
+
+function missingIn(result: AnyResult): number {
+  const { muros, altura, espesor, vanos, diagonales, equipos = [], instalaciones = [] } = result;
+  const all: Array<MeasuredV2 | null> = [
     ...muros,
     altura,
     ...vanos.flatMap(({ tipo, desde, ancho, alto, antepecho }) => [
@@ -45,6 +67,10 @@ function missingIn({ muros, altura, vanos }: SurveyResult): number {
       alto,
       ...(tipo === "ventana" ? [antepecho] : []),
     ]),
+    // El espesor y las diagonales no hacen falta, pero si los calculó la cámara están por comprobar.
+    ...[espesor, ...diagonales].filter((item) => item?.estimada),
+    ...equipos.flatMap(({ ancho, fondo, alto, base }) => [ancho, fondo, alto, base]),
+    ...instalaciones.map((item) => item.altura),
   ];
   return all.filter((item) => !item?.con).length;
 }

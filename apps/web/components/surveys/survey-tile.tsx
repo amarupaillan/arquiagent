@@ -39,6 +39,7 @@ export function SurveyTile({ survey, now }: { survey: Survey; now: Date }) {
           {facts ? (
             <Chip tone={facts.missing > 0 ? "doubt" : "plain"}>{missingText(facts.missing)}</Chip>
           ) : null}
+          {result?.escala?.provisional ? <Chip tone="doubt">Escala provisional</Chip> : null}
           {survey.plans.length > 0 ? <Chip>Ya es un plano</Chip> : null}
           <span className="text-ink-soft text-[0.8125rem]">{when(survey.measuredAt, now)}</span>
         </div>

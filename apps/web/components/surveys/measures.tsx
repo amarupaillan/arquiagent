@@ -1,15 +1,28 @@
+import type { MeasuredV2 } from "@arquiagent/scan-contract";
 import type { ReactNode } from "react";
 
-import type { Measured, SurveyResult } from "../../lib/surveys/result";
-import { metres } from "../plan/format";
+import type { AnyResult } from "../../lib/surveys/result";
+import {
+  capital,
+  equipmentName,
+  installationName,
+  measureText,
+  scaleText,
+} from "../../lib/surveys/words";
+import { Chip } from "../menu/chip";
 
 const WITH = { laser: "láser", huincha: "huincha" } as const;
 const NAMES = { puerta: "Puerta", ventana: "Ventana", paso: "Paso" } as const;
 
-/** Todas las medidas de una pieza. Lo que nadie comprobó va con ≈. */
-export function Measures({ result }: { result: SurveyResult }) {
+/** Todas las medidas de una pieza. Lo que nadie comprobó va con ≈, y con su error si se sabe. */
+export function Measures({ result }: { result: AnyResult }) {
   return (
     <div className="pb-2">
+      {result.escala ? (
+        <p className="border-line/70 border-t px-3.5 py-2 break-words">
+          {scaleText(result.escala)}
+        </p>
+      ) : null}
       <Group title="Muros">
         {result.muros.map((wall, index) => (
           <Row key={index} name={`Muro ${index + 1}`} value={wall} />
@@ -34,25 +47,50 @@ export function Measures({ result }: { result: SurveyResult }) {
           ))}
         </Group>
       ) : null}
+      {(result.equipos ?? []).map((item) => (
+        <Group key={item.id} title={capital(equipmentName(item))} doubt={!item.confirmado}>
+          <Row name="Ancho" value={item.ancho} />
+          <Row name="Fondo" value={item.fondo} />
+          <Row name="Alto" value={item.alto} />
+          <Row name="Del piso a su base" value={item.base} />
+        </Group>
+      ))}
+      {(result.instalaciones ?? []).map((item) => (
+        <Group key={item.id} title={installationName(item)} doubt={!item.confirmado}>
+          <Row name="Altura" value={item.altura} />
+        </Group>
+      ))}
     </div>
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({
+  title,
+  doubt = false,
+  children,
+}: {
+  title: string;
+  /** Lo reconoció la IA y nadie ha dicho que sí. */
+  doubt?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section className="border-line/70 border-t px-3.5 py-2">
-      <h3 className="text-ink-soft pb-0.5 text-xs font-medium">{title}</h3>
+      <div className="flex items-center justify-between gap-3 pb-0.5">
+        <h3 className="text-ink-soft min-w-0 text-xs font-medium break-words">{title}</h3>
+        {doubt ? <Chip tone="doubt">Sin confirmar</Chip> : null}
+      </div>
       <dl>{children}</dl>
     </section>
   );
 }
 
-function Row({ name, value }: { name: string; value: Measured | null }) {
+function Row({ name, value }: { name: string; value: MeasuredV2 | null }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-0.5">
       <dt>{name}</dt>
       <dd className={`text-right tabular-nums ${value?.con ? "" : "text-doubt"}`}>
-        {value ? `${value.con ? "" : "≈ "}${metres(value.mm)} m` : "Sin medir"}
+        {measureText(value)}
         {value?.con ? <span className="text-ink-soft"> · {WITH[value.con]}</span> : null}
       </dd>
     </div>
