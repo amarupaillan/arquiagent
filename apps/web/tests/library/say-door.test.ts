@@ -3,7 +3,7 @@ import { apply, emptyDoc, resolveCommand } from "@arquiagent/plan-core";
 import type { Opening } from "@arquiagent/ops-schema";
 import { describe, expect, it } from "vitest";
 
-import type { Said } from "../../lib/library/add";
+import { type Said, wanted } from "../../lib/library/add";
 import { GENERIC } from "../../lib/library/kinds";
 import { sayProduct } from "../../lib/library/say";
 import { sayDoor } from "../../lib/library/say-door";
@@ -56,6 +56,7 @@ describe("pedir una puerta", () => {
     ["pon una puerta batiente en el muro de la derecha", undefined],
     ["agrega una puerta corredera en el muro de la derecha", "sliding"],
     ["ponme una puerta de vaivén contra el muro de la derecha", "swing"],
+    ["pon una puerta de doble acción en el muro de la derecha", "swing"],
     ["pon una cortina de lamas en el muro de la derecha", "strip"],
     ["pon una puerta de cámara de frío en el muro de la derecha", "cold_room"],
     ["necesito una puerta frigorífica en el muro de la derecha", "cold_room"],
@@ -105,6 +106,23 @@ describe("pedir una puerta", () => {
     expect(door.offset).toBeGreaterThanOrEqual(1600);
   });
 
+  it("no atraviesa un tabique aunque al otro lado haya hueco", () => {
+    const split = apply(room([["p1", "n", 500]]), [
+      {
+        op: "wall.add",
+        id: "t",
+        a: { x: 2500, y: 0 },
+        b: { x: 2500, y: 4000 },
+        thickness: 100,
+        kind: "existing",
+      },
+      { op: "opening.add", id: "v1", wall_id: "n", offset: 2900, width: 1900, type: "window" },
+    ]);
+    if (!split.ok) throw new Error(split.error.message);
+    const hit: Hit = { entity_id: "n", point: { x: 3500, y: 0, z: 0 } };
+    expect(say("pon una puerta acá", { hit, doc: split.value })).toMatchObject({ kind: "cannot" });
+  });
+
   it("si no cabe, lo dice y no pone nada", () => {
     expect(say("pon una puerta corredera de 5,50 en el muro de arriba")).toMatchObject({
       kind: "cannot",
@@ -124,7 +142,7 @@ describe("pedir una puerta", () => {
 });
 
 describe("cambiar la puerta que ya está", () => {
-  const doc = room([["p1", "n", 700]]);
+  const doc = room([["p1", "n", 1800]]);
   it.each([
     ["que la puerta sea corredera", "sliding"],
     ["cambia la puerta por una cortina de lamas", "strip"],
@@ -156,6 +174,32 @@ describe("cambiar la puerta que ya está", () => {
     expect(say("cámbiala a corredera", { doc: two })).toBeNull();
   });
 
+  it("la que tocó, y dos en el mismo muro se distinguen", () => {
+    const two = room([
+      ["p1", "n", 700],
+      ["p2", "n", 3000],
+    ]);
+    const answer = say("que la puerta sea corredera", { doc: two });
+    if (answer?.kind !== "question") throw new Error(JSON.stringify(answer));
+    expect(answer.options.map(({ label }) => label)).toEqual([
+      "La puerta batiente de 0,90 m, en el muro de arriba, la 1.ª desde la izquierda",
+      "La puerta batiente de 0,90 m, en el muro de arriba, la 2.ª desde la izquierda",
+    ]);
+    const hit: Hit = { entity_id: "p2", point: { x: 3400, y: 0, z: 0 } };
+    const { doc: after } = run(say("que sea corredera", { doc: two, hit }), two);
+    expect(after.openings.p2?.leaf).toBe("sliding");
+  });
+
+  it("una corredera corre hacia donde hay muro", () => {
+    const corner = room([["p1", "n", 150]]);
+    const { door } = run(say("que la puerta sea corredera", { doc: corner }), corner);
+    expect(door).toMatchObject({ leaf: "sliding", hinge: "end" });
+  });
+
+  it("la cortina es la de lamas, no la puerta", () => {
+    expect(say("cambia la cortina por una corredera", { doc })).toBeNull();
+  });
+
   it("volver a batiente no deja rastro, y si ya lo es, lo dice", () => {
     const { doc: sliding } = run(say("que la puerta sea corredera", { doc }), doc);
     const { doc: back } = run(say("que la puerta sea batiente", { doc: sliding }), sliding);
@@ -178,6 +222,7 @@ describe("pedir los equipos nuevos", () => {
     ["una repisa de rejilla", "Repisa de rejilla"],
     ["una repisa de pie", "Estantería"],
     ["una estantería", "Estantería"],
+    ["un estante", "Estantería"],
     ["una estantería de rejilla", "Estantería de rejilla"],
     ["una repisa de pie de rejilla", "Estantería de rejilla"],
   ])("%s", (what, label) => {
@@ -188,4 +233,16 @@ describe("pedir los equipos nuevos", () => {
     expect(ran.doc.equipment["e-1"]?.label).toBe(label);
     expect(ran.doc.facts["e-1.footprint"]?.sure).toBe("assumed");
   });
+});
+
+it("un filtro a secas no se adivina, y lo guardado manda aunque lo llame de otra manera", () => {
+  expect(sayProduct(input("pon un filtro en el muro de arriba"))).toBeNull();
+  const saved = {
+    ...GENERIC.find((item) => item.id === "base:water_softener")!,
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Ablandador Prueba",
+    brand: "Prueba",
+    generic: false,
+  };
+  expect(wanted("descalcificador", [saved, ...GENERIC], {})).toEqual([{ product: saved }]);
 });

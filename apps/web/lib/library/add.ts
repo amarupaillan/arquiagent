@@ -3,7 +3,7 @@ import type { Command, CommandOption } from "@arquiagent/plan-contract";
 import { classifyEquipment, type EquipmentKind, resolveCommand } from "@arquiagent/plan-core";
 
 import { runCommands } from "../plans/run-command.ts";
-import { canonical, GENERIC, matches, plain } from "./kinds.ts";
+import { canonical, GENERIC, isVague, matches, plain } from "./kinds.ts";
 import { labelOf, whyNot } from "./place.ts";
 import { locate, type Place, type Scene, type Spot, type Wish } from "./spots.ts";
 import type { Dims, Product } from "./types.ts";
@@ -59,8 +59,17 @@ export function wanted(what: string, products: readonly Product[], size: Partial
   // Un producto de verdad mide lo que mide: si pidió otra medida, no es ese.
   const saved = found.filter((product) => !product.generic && sameSize(product, size));
   if (saved.length > 0) return saved.map((product) => ({ product }));
+  if (isVague(what)) return [];
   // "Descalcificador" es el ablandador de siempre.
   const said = canonical(what);
+  if (plain(said) !== plain(what)) {
+    const own = wanted(
+      plain(said),
+      products.filter((product) => !product.generic),
+      size,
+    );
+    if (own.length > 0) return own;
+  }
   const called = products.filter((product) => product.generic && product.name === said);
   const generic = called.length > 0 ? called : found.filter((product) => product.generic);
   // "Mesón" es el mesón, aunque también exista el refrigerado.

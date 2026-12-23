@@ -1,6 +1,6 @@
 import type { Op, Opening } from "@arquiagent/ops-schema";
 import type { Command, CommandOption, PlanDoc } from "@arquiagent/plan-contract";
-import { freeSpan, resolveCommand } from "@arquiagent/plan-core";
+import { freeSpan, hingeEnd, resolveCommand } from "@arquiagent/plan-core";
 
 import { runCommands } from "../plans/run-command.ts";
 import { type Piece, piecesOf, type Point } from "../understand/pieces.ts";
@@ -47,7 +47,7 @@ const STYLES: ReadonlyArray<readonly [Leaf, string]> = [
   ["swing", "(?:una )?(?:puerta )?(?:de |tipo )?(?:vaiven|doble accion)"],
   ["hinged", "(?:una )?(?:puerta )?(?:batiente|abatible|normal|comun|corriente)"],
 ];
-const LEAVES_SAID = /\s+(?:de\s+)?(?:(?:2|dos|doble)\s+hojas?|doble)\b/i;
+const LEAVES_SAID = /\s+(?:de\s+)?(?:(?:2|dos|doble)\s+hojas?|doble(?!\s+acci))\b/i;
 
 const CHANGE =
   /^(?:por favor )?(?:quiero que|que|haz que|haz|cambia|cambie|cambiar|cambiala|cambiarla|deja|deje|dejala|hazla|convierte|conviertela|pon)(?: (?:que )?((?:la|esta|esa) (?:puerta|cortina)(?: de [a-z ]+?)?))?(?: (?:sea|quede|a|por|en|como))? (.+?)(?: por favor)?$/;
@@ -158,7 +158,7 @@ function doorIn(scene: SayInput, wall: Wall, wish: Wish, near?: Point): Command 
   const wanted = (near ? along(near) : (lo + hi) / 2) - width / 2;
   const taken = Object.values(doc.openings).filter((other) => other.wall_id === wall.id);
   // Los huecos que quedan entre los otros vanos.
-  const starts = [lo, ...taken.map((other) => other.offset + other.width)];
+  const starts = [lo, ...taken.map((other) => Math.max(lo, other.offset + other.width))];
   const offset = starts
     .flatMap((from) => {
       const next = Math.min(
@@ -212,36 +212,70 @@ function changeDoor(input: SayInput): Said | null {
   const style = STYLES.find(([, words]) => new RegExp(`^(?:${words})$`).test(wanted))?.[0];
   if (!style) return null;
   const doors = Object.values(input.doc.openings).filter((opening) => opening.type === "door");
-  const chosen = doors.filter((door) => input.selected.includes(door.id));
+  const touched = doors.filter((door) => door.id === input.hit?.entity_id);
+  const picked = doors.filter((door) => input.selected.includes(door.id));
+  const chosen = picked.length > 0 ? picked : touched;
   // Con otra cosa elegida y sin nombrar una puerta, no se sabe si habla de una puerta.
   if (subject === undefined && chosen.length === 0) return null;
   if (subject !== undefined && / de /.test(subject)) return null;
-  const targets = chosen.length > 0 ? chosen : doors;
+  // "La cortina" es la de lamas, y no cualquier puerta.
+  const curtain = subject !== undefined && /cortina/.test(subject);
+  const called = doors.filter((door) => (door.leaf === "strip") === curtain);
+  const targets = chosen.length > 0 ? chosen : called.length > 0 || curtain ? called : doors;
   const [only, ...others] = targets;
   if (!only) return null;
   if (others.length === 0) {
     if ((only.leaf ?? "hinged") === style) {
       return { kind: "cannot", message: `Esa ya es una ${doorName(style)}.` };
     }
-    return { kind: "commands", commands: [toLeaf(only.id, style)] };
+    return { kind: "commands", commands: [toLeaf(input.doc, only, style)] };
   }
   if (targets.length > MAX_OPTIONS) return null;
   return {
     kind: "question",
     text: "¿Cuál puerta?",
-    options: targets.map((door) => ({
-      label: `La ${doorName(door.leaf)} de ${(door.width / 1000).toFixed(2).replace(".", ",")} m, ${whereIs(input, door)}`,
-      command: toLeaf(door.id, style),
+    options: inOrder(input, targets).map(({ door, place }) => ({
+      label: `La ${doorName(door.leaf)} de ${(door.width / 1000).toFixed(2).replace(".", ",")} m, ${place}`,
+      command: toLeaf(input.doc, door, style),
     })),
   };
 }
 
-const toLeaf = (id: string, leaf: Leaf): Command => ({
-  verb: "raw",
-  ops: [{ op: "opening.set", id, patch: { leaf: leaf === "hinged" ? null : leaf } }],
-});
+function toLeaf(doc: PlanDoc, door: Opening, leaf: Leaf): Command {
+  const hinge = leaf === "sliding" ? runsTo(doc, door) : undefined;
+  const patch = { leaf: leaf === "hinged" ? null : leaf, ...(hinge ? { hinge } : {}) };
+  return { verb: "raw", ops: [{ op: "opening.set", id: door.id, patch }] };
+}
 
-function whereIs(scene: SayInput, door: Opening): string {
-  const side = SIDES.find(([name]) => wallAt(scene, name)?.id === door.wall_id);
-  return side ? `en el muro ${side[1]}` : `la ${door.id}`;
+/** Hacia dónde corre, si para donde iba no le queda muro. */
+function runsTo(doc: PlanDoc, door: Opening): "start" | "end" | undefined {
+  const wall = doc.walls[door.wall_id];
+  if (!wall || door.swing === "double") return undefined;
+  const [lo, hi] = freeSpan(doc, wall, door.offset + door.width / 2);
+  const room = { start: door.offset - lo, end: hi - (door.offset + door.width) };
+  const now = hingeEnd(door);
+  const other = now === "start" ? "end" : "start";
+  return room[now] < door.width && room[other] > room[now] ? other : undefined;
+}
+
+/** Cada puerta con su lugar. Dos en el mismo muro se cuentan desde la izquierda o desde arriba. */
+function inOrder(
+  scene: SayInput,
+  doors: readonly Opening[],
+): Array<{ door: Opening; place: string }> {
+  const at = new Map(piecesOf(scene.doc).map((piece) => [piece.id, piece.at]));
+  return doors.map((door) => {
+    const side = SIDES.find(([name]) => wallAt(scene, name)?.id === door.wall_id);
+    const where = side ? `en el muro ${side[1]}` : "en otro muro";
+    const same = doors.filter((other) =>
+      side
+        ? other.wall_id === door.wall_id
+        : !SIDES.some(([n]) => wallAt(scene, n)?.id === other.wall_id),
+    );
+    if (same.length < 2) return { door, place: where };
+    const flat = side?.[0] !== "left" && side?.[0] !== "right";
+    const far = (other: Opening): number => at.get(other.id)?.[flat ? "x" : "y"] ?? 0;
+    const rank = same.filter((other) => far(other) < far(door)).length + 1;
+    return { door, place: `${where}, la ${rank}.ª desde ${flat ? "la izquierda" : "arriba"}` };
+  });
 }

@@ -65,7 +65,10 @@ function drawnText(command: Command): string | null {
     const width = `${metres(op.width)} m${assumed(command.ops, `${op.id}.width`) ? " de ancho supuesto" : ""}`;
     return `Agregué una ${doorName(op.leaf)} de ${width}.`;
   }
-  if (op?.op === "opening.set" && op.patch.leaf !== undefined) {
+  // Con otro cambio más, decir solo este sería contar la mitad.
+  const only = (patch: object): boolean =>
+    Object.keys(patch).every((key) => key === "leaf" || key === "hinge");
+  if (op?.op === "opening.set" && op.patch.leaf !== undefined && only(op.patch)) {
     return `Ahora es una ${doorName(op.patch.leaf ?? undefined)}.`;
   }
   switch (op?.op) {

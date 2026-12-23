@@ -44,13 +44,15 @@ export const plain = (text: string): string =>
     .replace(/[_\-\s]+/g, " ")
     .trim();
 
-/** "Repisa de rejilla", "repisa mural de alambre"; no "repisa sobre la rejilla", que es la del piso. */
-const WIRE =
-  "(?: (?!sobre\\b|junto\\b|al\\b|bajo\\b|la\\b)\\w+){0,3}? (?:rejillas?|alambres?|varillas?|mallas?)\\b";
-const SHELF = "\\b(?:repisas?|estantes?)\\b";
-const RACK = "\\b(?:estanter(?:ia|ias)|racks?)\\b";
+/** Palabras entre medio que siguen hablando de la repisa, y no de lo que tiene abajo o al lado. */
+const GAP =
+  "(?: (?!(?:sobre|encima|arriba|bajo|debajo|junto|al|para|la|el|en|entre|frente)\\b)\\w+){0,3}?";
+/** "Repisa mural de alambre"; no "repisa sobre la rejilla", que es la del piso. */
+const WIRE = `${GAP} (?:rejillas?|alambres?|varillas?|mallas?)\\b`;
 /** De pie, con patas o al piso: es una estantería. */
-const STANDING = `${SHELF}(?: \\w+){0,3}? (?:de pie|con patas|de piso)\\b`;
+const STANDING = `${GAP} (?:de pie|con patas|de piso)\\b`;
+const SHELF = "\\brepisas?\\b";
+const RACK = "\\b(?:estanter(?:ia|ias)|estantes?|racks?)\\b";
 
 /**
  * In Spanish the thing comes first and its details later ("campana sobre cocina", "mesón con
@@ -63,17 +65,20 @@ const RULES: readonly (readonly [RegExp, EquipmentKind])[] = [
     "blast_chiller",
   ],
   [
-    /\b(ablandador(es)?|descalcificador(es)?|suavizador(es)?)\b|\bwater softeners?\b/,
+    /\b(ablandador(es)?|descalcificador(es)?|suavizador(es)?)\b(?! (de )?carnes?\b)|\bwater softeners?\b/,
     "water_softener",
   ],
   [
     /\bfiltros? (de |para )?(el )?agua\b|\bpurificador(es)?( de)? agua\b|\bosmosis\b|\bwater filters?\b/,
     "water_filter",
   ],
-  [new RegExp(`${STANDING}(?=.*\\b(?:rejilla|alambre|varilla|malla))`), "wire_shelving"],
-  [new RegExp(`${RACK}${WIRE}|\\bwire shelving\\b`), "wire_shelving"],
-  [new RegExp(`${SHELF}${WIRE}(?=.* (?:de pie|con patas|de piso)\\b)`), "wire_shelving"],
-  [new RegExp(STANDING), "shelving"],
+  [
+    new RegExp(
+      `${RACK}${WIRE}|${SHELF}(?:${STANDING}${WIRE}|${WIRE}${STANDING})|\\bwire shelving\\b`,
+    ),
+    "wire_shelving",
+  ],
+  [new RegExp(`${SHELF}${STANDING}`), "shelving"],
   [new RegExp(`${SHELF}${WIRE}|\\bwire wall shel(?:f|ves)\\b`), "wire_wall_shelf"],
   [/\bhornos? (de )?microondas?\b|\bmicroondas?\b/, "unknown"],
   [/\bcamaras? (de |frigorific)/, "unknown"],

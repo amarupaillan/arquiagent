@@ -61,8 +61,17 @@ describe("classifyEquipment", () => {
     ["repisa de pie", "shelving"],
     ["repisa de pie de rejilla", "wire_shelving"],
     ["repisa de rejilla de pie", "wire_shelving"],
-    ["estante de alambre", "wire_wall_shelf"],
+    ["estante de alambre", "wire_shelving"],
     ["rack de rejilla", "wire_shelving"],
+    ["repisa con patas", "shelving"],
+    ["Repisa sobre mesón con patas", "wall_shelf"],
+    ["Repisa para horno de piso", "wall_shelf"],
+    ["Repisa sobre freidora de piso", "wall_shelf"],
+    ["Repisa bajo mesón de pie", "wall_shelf"],
+    ["Repisa para rejillas", "wall_shelf"],
+    ["repisa de rejilla sobre mesón con patas", "wire_wall_shelf"],
+    ["ablandador de carne", "unknown"],
+    ["suavizador de carnes", "unknown"],
     ["equipo raro", "unknown"],
   ])("%s is %s", (label, kind) => {
     expect(classifyEquipment(equipment(label))).toBe(kind);

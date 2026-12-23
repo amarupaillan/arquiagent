@@ -177,6 +177,7 @@ const ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
     /^((repisas?|estantes?) de pie|estanter(ia|ias)|racks?) (de )?(rejilla|alambre)$|^(repisas?|estantes?) (de )?(rejilla|alambre) de pie$/,
     "Estantería de rejilla",
   ],
+  [/^estantes?( lisos?)?$/, "Estantería"],
   [
     /^(abatidor de temperatura|celda de abatimiento|congelador rapido|ultracongelador)$/,
     "Abatidor",
@@ -184,6 +185,9 @@ const ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(ablandador|descalcificador|suavizador)( (de|para) agua)?$/, "Ablandador de agua"],
   [/^(filtro (de|para) agua|purificador( de agua)?)$/, "Filtro de agua"],
 ];
+
+/** "Un filtro" puede ser de agua, de campana o de aceite: no se adivina. */
+export const isVague = (text: string): boolean => /^filtros?$/.test(plain(text));
 
 /** El nombre con que está la pieza genérica, si la pidió de otra manera. */
 export const canonical = (text: string): string => {

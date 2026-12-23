@@ -20,6 +20,7 @@ Rama `equipos-nuevos`, desde `main` (`16c03b5`). Sin PR y sin merge. No tiene mi
 - Un botón en Propiedades para cambiar el tipo de puerta. Hoy solo hablando.
 - El lápiz dibuja puertas batientes; el tipo se cambia después.
 - Una corredera no revisa si al abrir topa con un equipo pegado al muro.
+- Al pedir una puerta en un muro con un equipo pegado, puede quedar detrás de él. El plano avisa que está bloqueada, pero no busca otro lugar.
 - Nadie lo ha probado en el iPad, y la lectura de croquis con el dato nuevo no se ha medido con la IA real.
 
 ## Al unir con otras ramas
@@ -33,8 +34,10 @@ Rama `equipos-nuevos`, desde `main` (`16c03b5`). Sin PR y sin merge. No tiene mi
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter @arquiagent/plan-core test     # 455 pasan
-pnpm --filter @arquiagent/scene-core test    # 568 pasan, con SCULTA_BIN
-pnpm --filter @arquiagent/web test           # 2068 pasan; fallan las 5 de fecha que ya fallan en main
+pnpm --filter @arquiagent/scene-core test    # 577 pasan, con SCULTA_BIN
+pnpm --filter @arquiagent/web test           # 2075 pasan; fallan las 5 de fecha que ya fallan en main
 ```
 
 Tipos, lint, prettier y las pruebas de Python del esquema: en verde.
+
+Otra sesión revisó el código y encontró 10 fallas. Se corrigieron con pruebas, salvo la puerta detrás de un equipo, anotada arriba.
