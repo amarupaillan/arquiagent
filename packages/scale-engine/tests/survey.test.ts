@@ -210,8 +210,18 @@ describe("AC-B9 a verified measure", () => {
     expect(walls(tape, laser)[5]).toEqual({ mm: 5000, con: "laser" });
   });
 
+  it("is not part of a wall whose corners are badly placed", () => {
+    const geometry = kitchen();
+    geometry.corners.forEach((corner) => Object.assign(corner, { sigma: 0.04 }));
+    const part = wall6({ a: { x: 3.9, y: 0, z: 0 }, real_mm: 4875 });
+    expect(toSurveyResult(geometry, scaleOf(part)).muros[5]?.con).toBeUndefined();
+    expect(toSurveyResult(geometry, scaleOf(wall6())).muros[5]?.con).toBe("laser");
+  });
+
   it.each([
     ["part of the wall", { a: { x: 3.9, y: 0, z: 0 }, real_mm: 4875 }],
+    ["nearly the whole wall", { a: { x: 3.999, y: 0, z: 0 } }],
+    ["almost level", { a: { x: 4, y: 0, z: 0.001 } }],
     ["something the person already knew", { kind: "known" as const }],
     ["another thing that is as long as the wall", { target: "b2" }],
     ["a measure nobody tied to a wall", { target: undefined }],

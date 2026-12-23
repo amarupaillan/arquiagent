@@ -11,6 +11,9 @@ export const MAX_SIGMAS = 3;
 /** Past this, three standard deviations include a length of zero: it measures nothing. */
 export const MAX_REL_ERROR = 1 / MAX_SIGMAS;
 
+/** In scan units. Closer than this, two points are the same one; the contract uses the same number. */
+export const SAME_POINT = 1e-6;
+
 /** One reference, seen as a scale. */
 export interface Weighed {
   reference: ScaleReference;
@@ -23,6 +26,13 @@ export interface Weighed {
 }
 
 const distance = (a: Point3, b: Point3): number => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+
+/** Between the same two points, from either end: they share the error of marking them. */
+export function sameEnds(one: Weighed, other: Weighed): boolean {
+  const near = (p: Point3, q: Point3) => distance(p, q) <= SAME_POINT;
+  const [{ a, b }, { a: c, b: d }] = [one.reference, other.reference];
+  return (near(a, c) && near(b, d)) || (near(a, d) && near(b, c));
+}
 
 export function weigh(reference: ScaleReference): Weighed {
   const { a, b, real_mm, real_error_mm, scan_error } = reference;
@@ -48,7 +58,7 @@ export function readReferences(references: readonly ScaleReference[]): ScaleRefe
   return references.map((raw) => {
     const read = ScaleReference.safeParse(raw);
     if (!read.success) {
-      const same = raw?.a && raw.b && distance(raw.a, raw.b) <= 1e-6;
+      const same = raw?.a && raw.b && distance(raw.a, raw.b) <= SAME_POINT;
       throw new ScaleError(
         same ? "ZERO_DISTANCE" : "INVALID_REFERENCE",
         read.error.issues.map(({ path, message }) => `${path.join(".")} ${message}`).join("; "),
