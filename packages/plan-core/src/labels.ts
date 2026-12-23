@@ -2,9 +2,9 @@ import {
   add,
   convexContains,
   convexDistance,
-  convexOverlap,
   dist,
   dot,
+  EPS,
   leftNormal,
   type Point,
   scale,
@@ -158,15 +158,20 @@ export function isOverhead(label: string): boolean {
 
 // ---------- Figuras ----------
 
-/** Polígono convexo con su caja, para descartar rápido lo que está lejos. */
-interface Shape {
-  points: readonly Point[];
+interface Box {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
+}
+
+/** Polígono convexo con su caja, para descartar rápido lo que está lejos. */
+interface Shape extends Box {
+  points: readonly Point[];
   /** Es su propia caja: basta con comparar cajas. */
   straight: boolean;
+  /** Hacia dónde mira cada lado, y de dónde a dónde llega la figura en esa dirección. */
+  sides?: Float64Array;
 }
 
 function shapeOf(points: readonly Point[]): Shape {
@@ -186,7 +191,135 @@ function shapeOf(points: readonly Point[]): Shape {
 
 function hits(p: Shape, q: Shape): boolean {
   if (p.x0 >= q.x1 || q.x0 >= p.x1 || p.y0 >= q.y1 || q.y0 >= p.y1) return false;
-  return (p.straight && q.straight) || convexOverlap(p.points, q.points);
+  if (p.straight && q.straight) return true;
+  // Las cajas ya se cruzan: los lados de la inclinada son los que pueden separarlas.
+  return p.straight ? !parted(q, p) && !parted(p, q) : !parted(p, q) && !parted(q, p);
+}
+
+/** Cuatro números por lado de la figura: dirección, mínimo y máximo. */
+function sidesOf(shape: Shape): Float64Array {
+  if (shape.sides) return shape.sides;
+  const { points } = shape;
+  const sides = new Float64Array(points.length * 4);
+  points.forEach((from, index) => {
+    const axis = leftNormal(unit(sub(points[(index + 1) % points.length] as Point, from)));
+    const along = points.map((p) => dot(p, axis));
+    sides.set([axis.x, axis.y, Math.min(...along), Math.max(...along)], index * 4);
+  });
+  shape.sides = sides;
+  return sides;
+}
+
+/**
+ * ¿Algún lado de `p` deja a `q` al otro lado? Es la cuenta de `convexOverlap`, sin crear nada en cada
+ * vuelta: en un plano grande se hace millones de veces.
+ */
+function parted(p: Shape, q: Shape): boolean {
+  const sides = sidesOf(p);
+  for (let i = 0; i < sides.length; i += 4) {
+    const x = sides[i] as number;
+    const y = sides[i + 1] as number;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const point of q.points) {
+      const value = point.x * x + point.y * y;
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    if (Math.min(sides[i + 3] as number, max) - Math.max(sides[i + 2] as number, min) <= EPS) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Cuadros por lado. En un plano chico da lo mismo; en uno grande se mira una fracción. */
+const CELLS = 24;
+
+/** Cuántas figuras se han mirado. Es una cuenta y no un reloj: el mismo plano da siempre lo mismo. */
+interface Effort {
+  spent: number;
+}
+
+interface Entry<T> {
+  item: T;
+  /** En qué búsqueda se vio por última vez: así no sale repetida. */
+  seen: number;
+}
+
+/** Las figuras repartidas en cuadros, para mirar solo lo que hay cerca y no el plano entero. */
+class Nearby<T> {
+  readonly #from: Point;
+  readonly #side: number;
+  readonly #cells = Array.from({ length: CELLS * CELLS }, (): Array<Entry<T>> => []);
+  #search = 0;
+
+  readonly #effort: Effort;
+
+  constructor(area: Shape, effort: Effort) {
+    this.#effort = effort;
+    this.#from = { x: area.x0, y: area.y0 };
+    this.#side = Math.max(1, area.x1 - area.x0, area.y1 - area.y0) / CELLS;
+  }
+
+  static of<T>(
+    area: Shape,
+    effort: Effort,
+    items: readonly T[],
+    shape: (item: T) => Shape,
+  ): Nearby<T> {
+    const nearby = new Nearby<T>(area, effort);
+    for (const item of items) nearby.add(item, [shape(item)]);
+    return nearby;
+  }
+
+  /** Lo que cae fuera del área queda en los cuadros del borde: nunca se pierde. */
+  #cell(value: number, from: number): number {
+    return Math.min(CELLS - 1, Math.max(0, Math.floor((value - from) / this.#side)));
+  }
+
+  #cellsOf(shape: Shape): Array<Array<Entry<T>>> {
+    const found = [];
+    const [x1, y1] = [this.#cell(shape.x1, this.#from.x), this.#cell(shape.y1, this.#from.y)];
+    for (let y = this.#cell(shape.y0, this.#from.y); y <= y1; y += 1) {
+      for (let x = this.#cell(shape.x0, this.#from.x); x <= x1; x += 1) {
+        found.push(this.#cells[y * CELLS + x] as Array<Entry<T>>);
+      }
+    }
+    return found;
+  }
+
+  add(item: T, shapes: readonly Shape[]): void {
+    const entry = { item, seen: 0 };
+    for (const cell of new Set(shapes.flatMap((shape) => this.#cellsOf(shape)))) cell.push(entry);
+  }
+
+  remove(item: T, shapes: readonly Shape[]): void {
+    for (const cell of new Set(shapes.flatMap((shape) => this.#cellsOf(shape)))) {
+      const at = cell.findIndex((entry) => entry.item === item);
+      if (at >= 0) cell.splice(at, 1);
+    }
+  }
+
+  /** Pasa por todo lo que podría tocar esa caja, y algo más. Se detiene si `visit` da true. */
+  some(shape: Shape, visit: (item: T) => boolean): boolean {
+    this.#search += 1;
+    this.#effort.spent += 1;
+    const x0 = this.#cell(shape.x0, this.#from.x);
+    const x1 = this.#cell(shape.x1, this.#from.x);
+    const y1 = this.#cell(shape.y1, this.#from.y);
+    for (let y = this.#cell(shape.y0, this.#from.y); y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) {
+        for (const entry of this.#cells[y * CELLS + x] as Array<Entry<T>>) {
+          if (entry.seen === this.#search) continue;
+          entry.seen = this.#search;
+          this.#effort.spent += 1;
+          if (visit(entry.item)) return true;
+        }
+      }
+    }
+    return false;
+  }
 }
 
 /** ¿Está `inner` completo dentro de `outer`? */
@@ -379,6 +512,12 @@ const OUTSIDE = 6;
 const MAX_LINES = 3;
 const ROUNDS = 3;
 
+/** Lugares de menor a mayor `base`. El lugar completo se arma solo si se llega a mirar. */
+interface Spots {
+  bases: ArrayLike<number>;
+  at: (index: number) => Spot;
+}
+
 /** Uno o dos equipos que comparten nombre: la cocina y su campana. */
 interface Unit {
   members: LabelledItem[];
@@ -398,16 +537,23 @@ interface Spot {
   base: number;
   /** Preferencia más choques con lo que no se mueve. Se calcula solo si el lugar entra en carrera. */
   cost?: number;
+  /** Lo que se sabe que cuesta por lo menos, si se dejó de contar antes de terminar. */
+  least?: number;
 }
 
 interface World {
-  fixed: Shape[];
-  /** Los textos que no se mueven: una línea guía tampoco los cruza. */
-  texts: Shape[];
-  walls: Shape[];
   equipment: Array<{ item: LabelledItem; shape: Shape }>;
   limits: Shape;
+  effort: Effort;
   sizes: LabelSizes;
+  /** Lo que no se mueve, para buscar solo alrededor. */
+  near: {
+    fixed: Nearby<Shape>;
+    /** Los textos: una línea guía tampoco los cruza. */
+    texts: Nearby<Shape>;
+    walls: Nearby<Shape>;
+    equipment: Nearby<World["equipment"][number]>;
+  };
 }
 
 /** Todo lo quieto que no es un equipo. */
@@ -446,12 +592,24 @@ function textShapes(scene: LabelScene, sizes: LabelSizes): Shape[] {
 export function placeLabels(scene: LabelScene, sizes: LabelSizes): DrawingLabel[] {
   const equipment = scene.equipment.map((item) => ({ item, shape: shapeOf(item.polygon) }));
   const fixed = fixedShapes(scene, sizes);
+  const same = (shape: Shape): Shape => shape;
+  const limits = hull([...fixed, ...equipment.map((entry) => entry.shape)]);
+  const effort: Effort = { spent: 0 };
   const world: World = {
-    fixed,
-    texts: textShapes(scene, sizes),
-    walls: scene.walls.map((wall) => shapeOf(wall.polygon)),
     equipment,
-    limits: hull([...fixed, ...equipment.map((entry) => entry.shape)]),
+    near: {
+      fixed: Nearby.of(limits, effort, fixed, same),
+      texts: Nearby.of(limits, effort, textShapes(scene, sizes), same),
+      walls: Nearby.of(
+        limits,
+        effort,
+        scene.walls.map((wall) => shapeOf(wall.polygon)),
+        same,
+      ),
+      equipment: Nearby.of(limits, effort, equipment, (entry) => entry.shape),
+    },
+    limits,
+    effort,
     sizes,
   };
   const units = unitsOf(equipment.filter(({ item }) => item.label.trim() !== ""));
@@ -472,7 +630,7 @@ export function placeLabels(scene: LabelScene, sizes: LabelSizes): DrawingLabel[
   );
 }
 
-const centreOf = (shape: Shape): Point => ({
+const centreOf = (shape: Box): Point => ({
   x: (shape.x0 + shape.x1) / 2,
   y: (shape.y0 + shape.y1) / 2,
 });
@@ -598,9 +756,10 @@ function insideSpots(unit: Unit, world: World): Spot[] {
   const steps = label > min * 1.02 ? [label, (label + min) / 2, min] : [Math.max(label, min)];
   const spots: Spot[] = [];
   const center = middleOf(own.points);
-  const edge = directionOf(own.points);
-  const tilt = readable((Math.atan2(edge.y, edge.x) * 180) / Math.PI);
-  const angles = tilt === 0 || tilt === -90 ? [0, -90] : [0, tilt, readable(tilt + 90)];
+  const rivals = world.equipment
+    .filter(({ item, shape }) => !unit.members.includes(item) && hits(shape, own))
+    .map(({ shape }) => shape.points.map((p) => sub(p, center)));
+  const angles = anglesOf(own);
   for (const lines of layouts(unit)) {
     const text = measure(lines, 1);
     for (const angle of angles) {
@@ -613,9 +772,6 @@ function insideSpots(unit: Unit, world: World): Spot[] {
         const height = (text.height + 0.1) * size;
         if (width > room || height > depth) continue;
         const [dx, dy] = [(room - width) / 2, (depth - height) / 2];
-        const rivals = world.equipment
-          .filter(({ item, shape }) => !unit.members.includes(item) && hits(shape, own))
-          .map(({ shape }) => shape.points.map((p) => sub(p, center)));
         const xs = stops(dx, width, size, rivals, across);
         const ys = stops(dy, height, size, rivals, down);
         for (const x of xs) {
@@ -648,6 +804,32 @@ function insideSpots(unit: Unit, world: World): Spot[] {
   return spots;
 }
 
+/** Al medio de su equipo, aunque se salga: con la letra más chica y el reparto que más se acerca. */
+function onTop(unit: Unit, world: World): Spot {
+  const own = unit.shapes[0] as Shape;
+  const size = world.sizes.min;
+  const at = middleOf(own.points);
+  const options = layouts(unit).flatMap((lines) => {
+    const { width, height } = measure(lines, size);
+    return anglesOf(own).map((angle) => {
+      const room = extent(own.points, turn({ x: 1, y: 0 }, angle));
+      const depth = extent(own.points, turn({ x: 0, y: 1 }, angle));
+      return { lines, angle, width, height, over: Math.max(width / room, height / depth) };
+    });
+  });
+  const best = options.reduce((p, q) => (q.over < p.over - 1e-6 ? q : p));
+  const { lines, angle, width, height } = best;
+  const shape = box(at, width, height, angle);
+  return { lines, size, angle, at, shape, leader: null, leaderShape: null, base: CLASH };
+}
+
+/** Los giros que se prueban adentro: derecho y a lo largo del equipo. */
+function anglesOf(own: Shape): number[] {
+  const edge = directionOf(own.points);
+  const tilt = readable((Math.atan2(edge.y, edge.x) * 180) / Math.PI);
+  return tilt === 0 || tilt === -90 ? [0, -90] : [0, tilt, readable(tilt + 90)];
+}
+
 /** Puntos donde probar a lo largo de un eje: el centro, una grilla y justo al lado de cada estorbo. */
 function stops(
   reach: number,
@@ -674,12 +856,12 @@ function stops(
 
 const RINGS = [0.6, 1.1, 1.8, 2.8, 4, 6, 9];
 
-function outsideSpots(unit: Unit, world: World): Spot[] {
+function outsideSpots(unit: Unit, world: World): Spots {
   const own = unit.shapes[0] as Shape;
   const all = hull(unit.shapes);
   const { label, min } = world.sizes;
   const sizes = label > min * 1.02 ? [label, min] : [Math.max(label, min)];
-  const spots: Spot[] = [];
+  const spots: OutsideSpot[] = [];
   for (const lines of outsideLayouts(unit)) {
     for (const [step, size] of sizes.entries()) {
       const text = measure(lines, size);
@@ -696,13 +878,13 @@ function outsideSpots(unit: Unit, world: World): Spot[] {
             { x: all.x0 - gap - width / 2, y },
             { x: all.x1 + gap + width / 2, y },
           ]) {
-            spots.push(outsideSpot(unit, own, lines, size, text, at, world, step * 0.45));
+            spots.push({ lines, size, text, at, taste: step * 0.45 });
           }
         }
       }
     }
   }
-  return spots;
+  return rankedOutside(unit, own, spots, world);
 }
 
 /** Afuera hay espacio: basta con probar en un renglón o en dos. */
@@ -714,53 +896,91 @@ function outsideLayouts(unit: Unit): string[][][] {
   return extraLines(two) > 0 ? [one, two] : [one];
 }
 
-function outsideSpot(
-  unit: Unit,
-  own: Shape,
-  lines: string[][],
-  size: number,
-  { width, height }: { width: number; height: number },
-  at: Point,
-  world: World,
-  taste: number,
-): Spot {
-  const shape = box(at, width + size * 0.3, height + size * 0.1, 0);
-  const leader = leaderOf(own, unit.members[0]?.overhead === true, shape, size);
-  const { limits } = world;
-  const beyond =
-    Math.max(0, limits.x0 - shape.x0, shape.x1 - limits.x1) +
-    Math.max(0, limits.y0 - shape.y0, shape.y1 - limits.y1);
-  const base =
-    OUTSIDE +
-    taste +
-    extraLines(lines) * 0.5 +
-    dist(leader[0], leader[1]) / size +
-    (beyond > 0 ? 4 + beyond / size : 0);
-  return { lines, size, angle: 0, at, shape, leader, leaderShape: null, base };
+interface OutsideSpot {
+  lines: string[][];
+  size: number;
+  text: { width: number; height: number };
+  at: Point;
+  taste: number;
 }
 
-/** Lo que cuesta un lugar por lo que ya está dibujado ahí. */
-function costOf(unit: Unit, spot: Spot, world: World): number {
+/** Los pone en orden con la pura preferencia. En un plano grande son cientos de miles. */
+function rankedOutside(unit: Unit, own: Shape, spots: readonly OutsideSpot[], world: World): Spots {
+  const overhead = unit.members[0]?.overhead === true;
+  const { limits } = world;
+  const all = Float64Array.from(spots, ({ lines, size, text, at, taste }) => {
+    const [w, h] = [(text.width + size * 0.3) / 2, (text.height + size * 0.1) / 2];
+    const [x0, y0, x1, y1] = [at.x - w, at.y - h, at.x + w, at.y + h];
+    const leader = leaderOf(own, overhead, { x0, y0, x1, y1 }, size);
+    const beyond =
+      Math.max(0, limits.x0 - x0, x1 - limits.x1) + Math.max(0, limits.y0 - y0, y1 - limits.y1);
+    return (
+      OUTSIDE +
+      taste +
+      extraLines(lines) * 0.5 +
+      dist(leader[0], leader[1]) / size +
+      (beyond > 0 ? 4 + beyond / size : 0)
+    );
+  });
+  const order = spots
+    .map((_, index) => index)
+    .sort((p, q) => (all[p] as number) - (all[q] as number));
+  const made: Spot[] = [];
+  return {
+    bases: Float64Array.from(order, (index) => all[index] as number),
+    at: (place) => {
+      const known = made[place];
+      if (known) return known;
+      const index = order[place] as number;
+      const { lines, size, text, at } = spots[index] as OutsideSpot;
+      const shape = box(at, text.width + size * 0.3, text.height + size * 0.1, 0);
+      const leader = leaderOf(own, overhead, shape, size);
+      const base = all[index] as number;
+      const spot = { lines, size, angle: 0, at, shape, leader, leaderShape: null, base };
+      made[place] = spot;
+      return spot;
+    },
+  };
+}
+
+/**
+ * Lo que cuesta un lugar por lo que ya está dibujado ahí. Si los choques ya lo dejan en `limit` o más,
+ * no sigue contando: devuelve lo que lleva, que alcanza para descartarlo.
+ */
+function costOf(unit: Unit, spot: Spot, world: World, limit = Infinity): number {
   if (spot.cost !== undefined) return spot.cost;
-  const { shape, leader, size } = spot;
-  let clashes = staticClashes(unit, shape, world, leader === null);
-  let cost = spot.base;
-  if (leader !== null) {
-    const leaderShape = strip(leader[0], leader[1], size * 0.05);
-    spot.leaderShape = leaderShape;
-    for (const text of world.texts) if (hits(leaderShape, text)) clashes += 1;
-    if (world.walls.some((wall) => hits(leaderShape, wall))) cost += 14;
-    for (const { item, shape: other } of world.equipment) {
-      if (unit.members.includes(item) || !hits(leaderShape, other)) continue;
-      cost += holds(other, unit.shapes[0] as Shape, 1) ? 0 : 2;
+  if (spot.least !== undefined && spot.least >= limit) return spot.least;
+  const { shape, leader, size, base } = spot;
+  // Cuántos choques bastan para descartarlo.
+  const enough = Math.ceil((limit - base) / CLASH);
+  let clashes = staticClashes(unit, shape, world, leader === null, enough);
+  let cost = base;
+  if (leader !== null && clashes < enough) {
+    const leaderShape = (spot.leaderShape ??= strip(leader[0], leader[1], size * 0.05));
+    world.near.texts.some(leaderShape, (text) => {
+      if (hits(leaderShape, text)) clashes += 1;
+      return clashes >= enough;
+    });
+    if (clashes < enough) {
+      if (world.near.walls.some(leaderShape, (wall) => hits(leaderShape, wall))) cost += 14;
+      world.near.equipment.some(leaderShape, ({ item, shape: other }) => {
+        if (!unit.members.includes(item) && hits(leaderShape, other)) {
+          cost += holds(other, unit.shapes[0] as Shape, 1) ? 0 : 2;
+        }
+        return false;
+      });
     }
+  }
+  if (clashes >= enough) {
+    spot.least = base + clashes * CLASH;
+    return spot.least;
   }
   spot.cost = clashes * CLASH + cost + (clashes > 0 ? 0 : crowding(unit, shape, world, size));
   return spot.cost;
 }
 
 /** Del equipo al texto por el camino más corto. Parte un poco adentro, para que se vea de quién es. */
-function leaderOf(own: Shape, overhead: boolean, text: Shape, size: number): [Point, Point] {
+function leaderOf(own: Shape, overhead: boolean, text: Box, size: number): [Point, Point] {
   const goal = centreOf(text);
   const { points } = own;
   let from = points[0] as Point;
@@ -782,21 +1002,35 @@ function leaderOf(own: Shape, overhead: boolean, text: Shape, size: number): [Po
   return [from, to];
 }
 
-/** Cosas quietas que pisa un texto: muros, vanos, cotas, notas y bordes de otros equipos. */
-function staticClashes(unit: Unit, shape: Shape, world: World, inside: boolean): number {
+/**
+ * Cosas quietas que pisa un texto: muros, vanos, cotas, notas y bordes de otros equipos. Al llegar a
+ * `enough` ya no cuenta más.
+ */
+function staticClashes(
+  unit: Unit,
+  shape: Shape,
+  world: World,
+  inside: boolean,
+  enough: number,
+): number {
   let clashes = 0;
-  for (const other of world.fixed) if (hits(shape, other)) clashes += 1;
+  world.near.fixed.some(shape, (other) => {
+    if (hits(shape, other)) clashes += 1;
+    return clashes >= enough;
+  });
+  if (clashes >= enough) return clashes;
   const own = unit.shapes[0] as Shape;
-  for (const { item, shape: other } of world.equipment) {
-    if (!hits(shape, other)) continue;
+  world.near.equipment.some(shape, ({ item, shape: other }) => {
+    if (!hits(shape, other)) return false;
     if (unit.members.includes(item)) {
       if (!inside) clashes += 1;
-      continue;
+    } else {
+      // Entero dentro de otro equipo solo se entiende si ese otro lo sostiene o cuelga encima.
+      const covered = holds(other, shape, 0);
+      if (!covered || !(item.overhead || holds(other, own, 1))) clashes += 1;
     }
-    // Entero dentro de otro equipo solo se entiende si ese otro lo sostiene o cuelga encima.
-    const covered = holds(other, shape, 0);
-    if (!covered || !(item.overhead || holds(other, own, 1))) clashes += 1;
-  }
+    return clashes >= enough;
+  });
   return clashes;
 }
 
@@ -812,15 +1046,16 @@ function crowding(unit: Unit, shape: Shape, world: World, size: number): number 
     { x: shape.x0 - reach, y: shape.y1 + reach },
   ]);
   const own = unit.shapes[0] as Shape;
-  for (const { item, shape: other } of world.equipment) {
-    if (unit.members.includes(item) || !hits(around, other)) continue;
+  world.near.equipment.some(around, ({ item, shape: other }) => {
+    if (unit.members.includes(item) || !hits(around, other)) return false;
     if (hits(shape, other)) {
       if (item.overhead) cost += 1.5;
-      continue;
+      return false;
     }
     // Los vecinos importan si están encima de este equipo o si el nombre va afuera.
     if (hits(other, own) || !hits(shape, own)) near = Math.min(near, gapOf(shape, other));
-  }
+    return false;
+  });
   return cost + (near < reach ? (1 - near / reach) * 0.8 : 0);
 }
 
@@ -834,15 +1069,32 @@ function gapOf(p: Shape, q: Shape): number {
 /** Desde aquí un equipo tiene lugar de sobra y da lo mismo cuánto. */
 const PLENTY = 12;
 
+/**
+ * Cuánto se busca, contado en figuras miradas: cerca de medio segundo. Una cocina normal usa menos de
+ * la décima parte. En un plano de cientos de equipos con la letra grande no hay lugar para todos, y
+ * buscarlo tomaba más de medio minuto: ahí los que faltan quedan sobre su equipo, y al acercar la
+ * vista vuelven a caber.
+ */
+const EFFORT = 1_500_000;
+
 /** Elige un lugar para cada nombre. Los que tienen menos donde ponerse eligen primero. */
 function settle(units: readonly Unit[], world: World): Map<Unit, Spot> {
   const chosen = new Map<Unit, Spot>();
-  const inside = new Map(units.map((unit) => [unit, sorted(insideSpots(unit, world))]));
+  // Los nombres ya puestos, para comparar cada lugar solo con los que tiene cerca.
+  const taken = new Nearby<Spot>(world.limits, world.effort);
+  const drawn = (spot: Spot): Shape[] =>
+    spot.leaderShape === null ? [spot.shape] : [spot.shape, spot.leaderShape];
+  const inside = new Map(
+    units.map((unit) => {
+      const spots = insideSpots(unit, world).sort((p, q) => p.base - q.base);
+      return [unit, spots] as const;
+    }),
+  );
   // Los de afuera se buscan solo si adentro no quedó un buen lugar, y una sola vez.
-  const once = (search: (unit: Unit, world: World) => Spot[]): ((unit: Unit) => Spot[]) => {
-    const known = new Map<Unit, Spot[]>();
+  const once = (search: (unit: Unit, world: World) => Spots): ((unit: Unit) => Spots) => {
+    const known = new Map<Unit, Spots>();
     return (unit) => {
-      const spots = known.get(unit) ?? sorted(search(unit, world));
+      const spots = known.get(unit) ?? search(unit, world);
       known.set(unit, spots);
       return spots;
     };
@@ -861,15 +1113,22 @@ function settle(units: readonly Unit[], world: World): Map<Unit, Spot> {
     .map((unit, index) => ({ unit, index, room: freedom(unit) }))
     .sort((p, q) => (p.room === q.room ? p.index - q.index : p.room - q.room))
     .map(({ unit }) => unit);
+  const tired = (): boolean => world.effort.spent > EFFORT;
   const choose = (unit: Unit): Choice | undefined => {
-    const taken = [...chosen].filter(([other]) => other !== unit).map(([, spot]) => spot);
-    let best = cheapest(unit, inside.get(unit) ?? [], taken, world);
+    const own = chosen.get(unit);
+    if (tired()) {
+      const spots = listed(inside.get(unit) ?? []);
+      return (
+        search(unit, spots, taken, own, world, CLASH) ?? { spot: onTop(unit, world), cost: CLASH }
+      );
+    }
+    let best = cheapest(unit, listed(inside.get(unit) ?? []), taken, own, world);
     if (best === undefined || best.cost > OUTSIDE) {
-      best = cheapest(unit, outsideOf(unit), taken, world, best);
+      best = cheapest(unit, outsideOf(unit), taken, own, world, best);
     }
     // Lo que todavía choca busca en todo el plano, y si hace falta más allá de sus cotas.
     if (best === undefined || best.cost >= CLASH) {
-      best = cheapest(unit, farOf(unit), taken, world, best);
+      best = cheapest(unit, farOf(unit), taken, own, world, best);
     }
     return best;
   };
@@ -877,8 +1136,13 @@ function settle(units: readonly Unit[], world: World): Map<Unit, Spot> {
   for (let round = 0; round <= ROUNDS; round += 1) {
     let changed = false;
     for (const unit of order) {
+      // Las vueltas de mejora se dejan hasta donde alcanzó: todos tienen ya su lugar.
+      if (round > 0 && tired()) return chosen;
       const best = choose(unit);
       if (best === undefined || best.spot === chosen.get(unit)) continue;
+      const before = chosen.get(unit);
+      if (before) taken.remove(before, drawn(before));
+      taken.add(best.spot, drawn(best.spot));
       chosen.set(unit, best.spot);
       changed = true;
     }
@@ -887,49 +1151,90 @@ function settle(units: readonly Unit[], world: World): Map<Unit, Spot> {
   return chosen;
 }
 
-const sorted = (spots: Spot[]): Spot[] => spots.sort((p, q) => p.base - q.base);
+const listed = (spots: readonly Spot[]): Spots => ({
+  bases: spots.map((spot) => spot.base),
+  at: (index) => spots[index] as Spot,
+});
 
 interface Choice {
   spot: Spot;
   cost: number;
 }
 
-/** El mejor lugar dado lo que ya eligieron los demás. `spots` viene de menor a mayor `base`. */
+/**
+ * El mejor lugar dado lo que ya eligieron los demás. `spots` viene de menor a mayor `base`. `own`: el
+ * que tiene puesto ahora, que no se estorba a sí mismo.
+ */
 function cheapest(
   unit: Unit,
-  spots: readonly Spot[],
-  taken: readonly Spot[],
+  spots: Spots,
+  taken: Nearby<Spot>,
+  own: Spot | undefined,
   world: World,
   start?: Choice,
 ): Choice | undefined {
-  let best = start;
-  for (const spot of spots) {
-    if (best !== undefined && spot.base >= best.cost) break;
-    const cost = costOf(unit, spot, world) + costAmong(spot, taken);
-    if (best === undefined || cost < best.cost) best = { spot, cost };
+  // Primero solo los limpios: el primer choque descarta el lugar. Si hay uno, gana seguro, porque un
+  // choque cuesta más que todo lo demás. Contarlos todos hace falta solo si no quedó ninguno.
+  if (start === undefined || start.cost >= CLASH) {
+    const clean = search(unit, spots, taken, own, world, CLASH);
+    if (clean) return clean;
+  }
+  return search(unit, spots, taken, own, world, start?.cost ?? Infinity) ?? start;
+}
+
+/** El primero de los más baratos bajo `most`, si hay. */
+function search(
+  unit: Unit,
+  spots: Spots,
+  taken: Nearby<Spot>,
+  own: Spot | undefined,
+  world: World,
+  most: number,
+): Choice | undefined {
+  let best: Choice | undefined;
+  for (let index = 0; index < spots.bases.length; index += 1) {
+    const limit = best?.cost ?? most;
+    if ((spots.bases[index] as number) >= limit) break;
+    const spot = spots.at(index);
+    // Con lo que ya se sabe que pierde no se sigue: en un plano grande es casi todo el trabajo.
+    const alone = costOf(unit, spot, world, limit);
+    if (alone >= limit) continue;
+    const cost = alone + costAmong(spot, taken, own, limit - alone);
+    if (cost < limit) best = { spot, cost };
   }
   return best;
 }
 
-/** Choques con los nombres y las líneas guía ya puestos. */
-function costAmong(spot: Spot, taken: readonly Spot[]): number {
+/** Choques con los nombres y las líneas guía ya puestos. Al llegar a `limit` ya no cuenta más. */
+function costAmong(
+  { shape, leaderShape }: Spot,
+  taken: Nearby<Spot>,
+  own: Spot | undefined,
+  limit: number,
+): number {
   let cost = 0;
-  for (const other of taken) {
-    if (hits(spot.shape, other.shape)) cost += CLASH;
-    if (other.leaderShape !== null && hits(spot.shape, other.leaderShape)) cost += CLASH;
-    if (spot.leaderShape === null) continue;
-    if (hits(spot.leaderShape, other.shape)) cost += CLASH;
-    if (other.leaderShape !== null && hits(spot.leaderShape, other.leaderShape)) cost += 8;
-  }
+  taken.some(shape, (other) => {
+    if (other === own) return false;
+    if (hits(shape, other.shape)) cost += CLASH;
+    if (other.leaderShape !== null && hits(shape, other.leaderShape)) cost += CLASH;
+    return cost >= limit;
+  });
+  if (leaderShape === null || cost >= limit) return cost;
+  taken.some(leaderShape, (other) => {
+    if (other === own) return false;
+    if (hits(leaderShape, other.shape)) cost += CLASH;
+    if (other.leaderShape !== null && hits(leaderShape, other.leaderShape)) cost += 8;
+    return cost >= limit;
+  });
   return cost;
 }
 
 /** Una grilla sobre todo el plano y un poco más: afuera de las cotas siempre hay lugar. */
-function farSpots(unit: Unit, world: World): Spot[] {
+function farSpots(unit: Unit, world: World): Spots {
   const own = unit.shapes[0] as Shape;
   const size = world.sizes.min;
   const { limits } = world;
-  const spots: Spot[] = [];
+  const spots: OutsideSpot[] = [];
   for (const lines of outsideLayouts(unit)) {
     const text = measure(lines, size);
     const { width, height } = text;
@@ -938,11 +1243,11 @@ function farSpots(unit: Unit, world: World): Spot[] {
     const stepY = Math.max(size, (limits.y1 - limits.y0 + 2 * my) / 32);
     for (let x = limits.x0 - mx; x <= limits.x1 + mx; x += stepX) {
       for (let y = limits.y0 - my; y <= limits.y1 + my; y += stepY) {
-        spots.push(outsideSpot(unit, own, lines, size, text, { x, y }, world, 0.45));
+        spots.push({ lines, size, text, at: { x, y }, taste: 0.45 });
       }
     }
   }
-  return spots;
+  return rankedOutside(unit, own, spots, world);
 }
 
 const middleOf = (points: readonly Point[]): Point =>

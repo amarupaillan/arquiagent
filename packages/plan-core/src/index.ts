@@ -48,6 +48,8 @@ export {
   wrongDimensions,
 } from "./measure.ts";
 export {
+  type Draft,
+  draftDrawing,
   planDrawing,
   type Drawing,
   type DrawingDim,
