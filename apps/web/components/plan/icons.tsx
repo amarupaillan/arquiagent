@@ -170,3 +170,22 @@ export const KeyboardIcon = () => (
     <path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" />
   </Icon>
 );
+/** Capas del dibujo. */
+export const LayersIcon = () => (
+  <Icon>
+    <path d="M12 4l8.5 4.5L12 13 3.5 8.5 12 4Z" />
+    <path d="M3.5 13L12 17.5 20.5 13" />
+  </Icon>
+);
+export const ListIcon = () => (
+  <Icon>
+    <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />
+  </Icon>
+);
+/** Herramientas de la izquierda: recogerlas (`out`: traerlas de vuelta). */
+export const LeftBarIcon = ({ out = false }: { out?: boolean }) => (
+  <Icon>
+    <path d="M4 5.5h16v13H4zM9 5.5v13" />
+    <path d={out ? "M13 9.5l2.5 2.5-2.5 2.5" : "M15.5 9.5L13 12l2.5 2.5"} />
+  </Icon>
+);

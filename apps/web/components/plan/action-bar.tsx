@@ -2,17 +2,13 @@
 
 import type { ReactNode } from "react";
 
-import { CheckIcon, KeyboardIcon, MagnetIcon, ThumbDownIcon, UndoIcon } from "./icons";
+import { CheckIcon, KeyboardIcon, LeftBarIcon, ThumbDownIcon, UndoIcon } from "./icons";
 
 interface ActionBarProps {
-  /** Botón del lápiz. Sin él, su lugar queda vacío. */
-  pencil?: ReactNode;
-  /** Botón de la librería. Sin él, su lugar queda vacío. */
-  library?: ReactNode;
+  /** Trae de vuelta la barra de la izquierda. Sin esto, ya está a la vista. */
+  onTools?: (() => void) | undefined;
   /** Botón de hablar, al medio. Sin él, uno para escribir el cambio. */
   talk?: ReactNode;
-  /** Al arrastrar, la pieza se pega sola. Sin esto, no hay nada que arrastrar. */
-  magnet?: { on: boolean; set: (on: boolean) => void } | undefined;
   pending: boolean;
   canUndo: boolean;
   disabled: boolean;
@@ -23,8 +19,9 @@ interface ActionBarProps {
 }
 
 /**
- * Las herramientas, siempre abajo del dibujo y en el mismo orden. "No era eso" aparece al final, antes
- * de "Está bien", y no corre a las demás. Lo que no cabe en una línea baja a otra.
+ * Hablar y decidir, siempre abajo del dibujo y en el mismo orden. Las herramientas van en la barra de
+ * la izquierda. "No era eso" aparece al final, antes de "Está bien", y no corre a las demás. Lo que no
+ * cabe en una línea baja a otra.
  */
 export function ActionBar(props: ActionBarProps) {
   return (
@@ -34,6 +31,15 @@ export function ActionBar(props: ActionBarProps) {
         aria-label="Acciones"
         className="glass relative z-20 flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-xl p-1.5"
       >
+        {props.onTools ? (
+          <BarButton
+            label="Herramientas"
+            name="Mostrar las herramientas y las capas"
+            onPress={props.onTools}
+          >
+            <LeftBarIcon out />
+          </BarButton>
+        ) : null}
         <BarButton
           label="Deshacer"
           disabled={props.disabled || !props.canUndo}
@@ -41,22 +47,6 @@ export function ActionBar(props: ActionBarProps) {
         >
           <UndoIcon />
         </BarButton>
-        {props.pencil}
-        {props.library}
-        {props.magnet ? (
-          <BarButton
-            label={props.magnet.on ? "Preciso" : "Libre"}
-            title={
-              props.magnet.on
-                ? "Al arrastrar se pega a los muros y gira de a 15 grados"
-                : "Se arrastra sin imán y gira de a 1 grado"
-            }
-            name={props.magnet.on ? "Preciso, con imán" : "Libre, sin imán"}
-            onPress={() => props.magnet?.set(!props.magnet.on)}
-          >
-            <MagnetIcon off={!props.magnet.on} />
-          </BarButton>
-        ) : null}
         <Divider />
         {props.talk ?? (
           <button
@@ -99,15 +89,18 @@ export function BarButton({
   title,
   disabled,
   pressed,
+  expanded,
   onPress,
   children,
 }: {
   label: string;
   /** Cómo se dice completo, si la palabra sola no alcanza. */
   name?: string;
-  title?: string;
+  title?: string | undefined;
   disabled?: boolean;
   pressed?: boolean;
+  /** Abre algo al lado: si está abierto. */
+  expanded?: boolean;
   onPress: () => void;
   children: ReactNode;
 }) {
@@ -116,11 +109,12 @@ export function BarButton({
       type="button"
       disabled={disabled}
       aria-pressed={pressed}
+      aria-expanded={expanded}
       aria-label={name}
       title={title}
       onClick={onPress}
       className={`flex min-h-13 min-w-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-xs sm:min-w-15 sm:px-1.5 font-medium whitespace-nowrap disabled:opacity-40 ${
-        pressed
+        pressed || expanded
           ? "bg-ink text-white"
           : "text-ink-soft enabled:hover:bg-ink/6 enabled:hover:text-ink"
       }`}

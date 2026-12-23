@@ -67,7 +67,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   return (
     <aside
       aria-label="Equipos de la librería"
-      className={`glass z-20 mt-2 ml-2 flex w-64 shrink-0 flex-col rounded-xl max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:w-[min(19rem,85%)] max-sm:bg-white/94! ${
+      className={`glass z-20 mt-2 ml-2 flex w-64 shrink-0 flex-col rounded-xl max-sm:absolute max-sm:inset-y-0 max-sm:left-[var(--rail,0px)] max-sm:w-[min(19rem,78%)] max-sm:bg-white/94! ${
         props.dragging ? "max-sm:opacity-0" : ""
       }`}
     >

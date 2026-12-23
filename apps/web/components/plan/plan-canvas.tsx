@@ -10,6 +10,13 @@ import { planExtras } from "./extras";
 import { type Box, boxOf, type Point } from "./geometry";
 import { selectAt, type Tap } from "./hit";
 import { boxToScreen, matrixOf, toPlan } from "./matrix";
+import {
+  type Hidden,
+  hiddenIds,
+  layeredDrawing,
+  layeredExtras,
+  layeredPieces,
+} from "./left-bar/layers";
 import { MoveLayer } from "./move/move-layer";
 import { useCarry } from "./move/use-carry";
 import type { Mover } from "./move/use-mover";
@@ -54,6 +61,8 @@ interface PlanCanvasProps {
   ghosts: Ghosts | null;
   traces: readonly Trace[];
   selected: string | null;
+  /** Capas que no se dibujan. Lo elegido, lo marcado y lo propuesto se ven igual. */
+  hidden: Hidden;
   marked: readonly string[];
   tone: Tone;
   /** No se puede cambiar: se mira y se agranda, nada más. */
@@ -84,14 +93,22 @@ export interface Placing {
 /** El plano que se toca: elegir una pieza, tocar una cota, agrandar y recorrer. */
 export function PlanCanvas(props: PlanCanvasProps) {
   const { plan, bounds, zoom, handle } = props;
-  const drawing = useMemo(() => ({ ...plan.drawing, bounds }), [plan.drawing, bounds]);
+  const { hidden } = props;
+  const keep = [...props.changed, ...props.marked, ...(props.selected ? [props.selected] : [])];
+  const goneKey = [...hiddenIds(plan.doc, hidden, keep)].join("|");
+  // Por su texto: así el plano no se vuelve a calcular en cada toque.
+  const gone = useMemo(() => new Set(goneKey === "" ? [] : goneKey.split("|")), [goneKey]);
+  const drawing = useMemo(
+    () => ({ ...layeredDrawing(plan.drawing, hidden, gone), bounds }),
+    [plan.drawing, bounds, hidden, gone],
+  );
   const minText = minTextMm(drawing, zoom);
   const frame = useMemo(() => planFrame(drawing, minText), [drawing, minText]);
   const extras = useMemo(
-    () => planExtras(plan.doc, drawing, frame, minText),
-    [plan.doc, drawing, frame, minText],
+    () => layeredExtras(planExtras(plan.doc, drawing, frame, minText), hidden, gone),
+    [plan.doc, drawing, frame, minText, hidden, gone],
   );
-  const pieces = useMemo(() => piecesOf(plan.doc, plan.drawing), [plan]);
+  const pieces = useMemo(() => layeredPieces(piecesOf(plan.doc, plan.drawing), gone), [plan, gone]);
   const matrix = matrixOf(frame.view, zoom);
   const last = useRef<Tap | null>(null);
   const root = useRef<HTMLDivElement>(null);

@@ -4,6 +4,7 @@ import type { Command, View } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
 import { useRouter } from "next/navigation";
 import {
+  type CSSProperties,
   type ReactNode,
   useCallback,
   useEffect,
@@ -35,15 +36,19 @@ import { placedText, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { LibraryPanel } from "../library/library-panel";
 import { Button } from "../ui/button";
-import { ActionBar, BarButton } from "./action-bar";
+import { ActionBar } from "./action-bar";
 import { answersOpen, openQuestion } from "./answers";
 import { type Aside, ChatPanel, type Draft, Progress } from "./chat-panel";
 import { DeskHeader, type Space } from "./desk-header";
 import { ExportButton } from "./export-button";
 import { History } from "./history";
-import { BoxIcon, PenIcon } from "./icons";
 import { EraseStrokeButton } from "./ink/erase-stroke-button";
 import { type InkHandle, InkLayer } from "./ink/ink-layer";
+import { hiddenIds, IN_SCENE, layeredDoc, NONE, toggled } from "./left-bar/layers";
+import { LeftBar } from "./left-bar/left-bar";
+import { LayerList, LeftSection } from "./left-bar/left-section";
+import { PieceList } from "./left-bar/piece-list";
+import { useLeftBar } from "./left-bar/use-left-bar";
 import type { PreparedPhoto } from "./photo";
 import { Properties } from "./properties";
 import { PieceCards, type TouchedDim } from "./piece-cards";
@@ -180,8 +185,13 @@ export function Workspace(props: WorkspaceProps) {
   const [space, setSpace] = useState<Space>("plano");
   const scene = useRef<SceneHandle | null>(null);
   const canvasRef = useRef<CanvasHandle | null>(null);
+  const leftBar = useLeftBar();
+  const { section, setSection } = leftBar;
   /** La lista de equipos, al lado del plano. */
-  const [shelf, setShelf] = useState(false);
+  const shelf = section === "equipos";
+  const setShelf = (on: boolean): void => setSection(on ? "equipos" : null);
+  /** Capas que no quiere ver. No se recuerdan: al volver, el plano está entero. */
+  const [layers, setLayers] = useState(NONE);
   const inScene = space !== "plano";
   const [asides, setAsides] = useState<readonly Aside[]>([]);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
@@ -787,6 +797,11 @@ export function Workspace(props: WorkspaceProps) {
     return true;
   };
 
+  const foldTools = (): void => {
+    if (shelf) placing.stop();
+    leftBar.setOpen(false);
+  };
+
   const canUndo = pending || plan.canUndo || strokes > 0;
   /** Lo último que hizo: si es una marca sin responder, se borra ella y no una versión guardada. */
   const undo = (): void => {
@@ -988,6 +1003,11 @@ export function Workspace(props: WorkspaceProps) {
       </Banner>
     ) : null;
 
+  // Poniendo un equipo, o comparando con lo de antes, se ve todo: lo escondido confundiría.
+  const hidden = placing.product || comparing ? NONE : layers;
+  const inkGone = hiddenIds(shown.doc, hidden, [...change.changed, ...held]);
+  const inkDoc = useLayeredDoc(shown.doc, inkGone);
+
   /** Junto a la pieza, sin tapar las manillas que tiene alrededor. */
   const clear = ({ frame, boxOf }: Placing): Placing => ({
     frame,
@@ -1055,7 +1075,67 @@ export function Workspace(props: WorkspaceProps) {
           teclado abierto, no: ahí importa ver lo que escribe. */}
       <div className="flex min-h-0 flex-1 max-lg:min-h-[34rem] max-lg:flex-col max-lg:has-[:is(textarea,input):focus]:min-h-0">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-fit max-lg:has-[:is(textarea,input):focus]:min-h-0">
-          <div className="relative flex min-h-0 min-w-0 flex-1 max-lg:min-h-fit max-lg:has-[:is(textarea,input):focus]:min-h-0">
+          <div
+            style={{ "--rail": leftBar.open ? "4.25rem" : "0px" } as CSSProperties}
+            className="relative flex min-h-0 min-w-0 flex-1 max-lg:min-h-fit max-lg:has-[:is(textarea,input):focus]:min-h-0"
+          >
+            {now && (leftBar.open || !canDraw) ? (
+              <LeftBar
+                pencil={
+                  canDraw && !inScene
+                    ? { on: drawing, disabled: locked || looking !== null, set: setDrawing }
+                    : null
+                }
+                magnet={
+                  canDraw && looking === null && space !== "render"
+                    ? { on: mover.magnet, set: setMagnet }
+                    : null
+                }
+                library={canDraw && space !== "render" ? { disabled: looking !== null } : null}
+                layers={
+                  space === "render"
+                    ? null
+                    : {
+                        hidden: [...layers].filter((layer) => !inScene || IN_SCENE.has(layer))
+                          .length,
+                      }
+                }
+                section={section}
+                onSection={(next) => {
+                  if (shelf) placing.stop();
+                  setSection(next);
+                }}
+                onFold={canDraw ? () => foldTools() : null}
+              />
+            ) : null}
+            {now && section === "capas" && space !== "render" ? (
+              <LeftSection title="Capas" onClose={() => setSection(null)}>
+                <LayerList
+                  hidden={layers}
+                  scene={inScene}
+                  onToggle={(layer) => setLayers(toggled(layers, layer))}
+                  onAll={() => setLayers(NONE)}
+                />
+              </LeftSection>
+            ) : now && section === "piezas" ? (
+              <LeftSection title="Piezas" onClose={() => setSection(null)}>
+                <PieceList
+                  doc={shown.doc}
+                  drawing={now.drawing}
+                  selected={plain ? [] : held}
+                  // En el render, o mirando otra versión, no se ve qué está elegido: solo se lee.
+                  onPick={
+                    canDraw && !plain && space !== "render"
+                      ? (id) => {
+                          pick(id);
+                          // En el teléfono la lista tapa el plano.
+                          if (window.innerWidth < PHONE_PX) setSection(null);
+                        }
+                      : null
+                  }
+                />
+              </LeftSection>
+            ) : null}
             {shelf && canDraw && now && space !== "render" ? (
               <LibraryPanel
                 planId={plan.id}
@@ -1122,6 +1202,7 @@ export function Workspace(props: WorkspaceProps) {
                           proposal: placing.ghost?.doc ?? (pending ? shown.doc : null),
                           misfit: placing.ghost?.doc === null ? placing.ghost.outline : null,
                           selected: chosen,
+                          hidden,
                           mover: placing.product
                             ? { ...mover, hold: null, can: () => false }
                             : mover,
@@ -1148,6 +1229,7 @@ export function Workspace(props: WorkspaceProps) {
                       ghosts={plain ? null : change.ghosts}
                       traces={plain ? [] : change.traces}
                       selected={plain ? null : chosen}
+                      hidden={hidden}
                       marked={plain ? [] : marked}
                       tone={
                         pointed?.level === "fix"
@@ -1173,7 +1255,8 @@ export function Workspace(props: WorkspaceProps) {
                         canDraw ? (
                           <InkLayer
                             ref={ink}
-                            doc={shown.doc}
+                            // Una cruz no puede borrar algo que no se ve.
+                            doc={inkDoc}
                             view={PLAN_VIEW}
                             mode={drawing ? "draw" : "view"}
                             // Mientras se guarda se puede seguir dibujando: la marca se lee después.
@@ -1208,39 +1291,7 @@ export function Workspace(props: WorkspaceProps) {
                   />
                 ) : undefined
               }
-              pencil={
-                now && !inScene ? (
-                  <BarButton
-                    label="Lápiz"
-                    pressed={drawing}
-                    disabled={locked || looking !== null}
-                    onPress={() => setDrawing(!drawing)}
-                  >
-                    <PenIcon />
-                  </BarButton>
-                ) : undefined
-              }
-              library={
-                now && space !== "render" ? (
-                  <BarButton
-                    label="Equipos"
-                    name="Equipos de la librería"
-                    pressed={shelf}
-                    disabled={looking !== null}
-                    onPress={() => {
-                      if (shelf) placing.stop();
-                      setShelf(!shelf);
-                    }}
-                  >
-                    <BoxIcon />
-                  </BarButton>
-                ) : undefined
-              }
-              magnet={
-                now && looking === null && space !== "render"
-                  ? { on: mover.magnet, set: setMagnet }
-                  : undefined
-              }
+              onTools={now && !leftBar.open ? () => leftBar.setOpen(true) : undefined}
               pending={pending && looking === null}
               canUndo={canUndo && looking === null}
               disabled={locked}
@@ -1296,8 +1347,6 @@ export function Workspace(props: WorkspaceProps) {
                 selected={chosen}
                 gaps={mover.gaps}
                 disabled={locked || looking !== null || comparing}
-                // En el render no se ve qué está elegido: ahí la lista solo se lee.
-                onlyList={space === "render"}
                 onCommand={run}
                 onTool={setTool}
                 onPick={(id) => (id === null ? letGo() : pick(id))}
@@ -1360,6 +1409,12 @@ function useDrawn(doc: Doc | null): CanvasPlan | null {
     const drawing = planDrawing(doc);
     return drawing.walls.length > 0 || drawing.equipment.length > 0 ? { doc, drawing } : null;
   }, [doc]);
+}
+
+/** El plano sin lo escondido. Mientras no cambie qué se esconde, es el mismo objeto. */
+function useLayeredDoc(doc: Doc, gone: ReadonlySet<string>): Doc {
+  const key = [...gone].join("|");
+  return useMemo(() => layeredDoc(doc, new Set(key === "" ? [] : key.split("|"))), [doc, key]);
 }
 
 const union = (a: Drawing["bounds"], b: Drawing["bounds"]): Drawing["bounds"] => ({

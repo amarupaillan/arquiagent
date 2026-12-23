@@ -12,9 +12,10 @@ import {
   spacesOf,
   wallSpaces,
 } from "@arquiagent/scene-core";
-import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
 import { saysUndo } from "../../lib/understand/quick";
+import { hiddenIds, layeredDoc, touchedIds } from "../plan/left-bar/layers";
 import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
 import { Button } from "../ui/button";
@@ -51,6 +52,18 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   /** Lo que se toca es lo que se ve: con una propuesta, también lo azul. */
   const shown = proposal ?? plan;
   const library = useModels(plan, proposal);
+  const goneKey = [
+    ...hiddenIds(plan, place.hidden, [
+      ...(selected === null ? [] : [selected]),
+      ...(proposal ? touchedIds(plan, proposal) : []),
+    ]),
+  ].join("|");
+  const gone = useMemo(() => new Set(goneKey === "" ? [] : goneKey.split("|")), [goneKey]);
+  const seenPlan = useMemo(() => layeredDoc(plan, gone), [plan, gone]);
+  const seenProposal = useMemo(
+    () => (proposal === null ? null : layeredDoc(proposal, gone)),
+    [proposal, gone],
+  );
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
   // El render no muestra lo que se tocó antes en la maqueta.
@@ -148,11 +161,12 @@ export function DeskScene({ place }: { place: ScenePlace }) {
         <>
           <Maqueta
             ref={model}
-            plan={plan}
+            plan={seenPlan}
+            gone={gone}
             scene={scene}
             models={library.models}
             selectedId={selected ?? (surface ? hit.entity_id : null)}
-            proposal={proposal}
+            proposal={seenProposal}
             mover={place.mover}
             misfit={place.misfit}
             onWarnings={(found) => setWarnings(readWarnings(found))}

@@ -6,6 +6,7 @@ import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } fro
 
 import { cardSpot, type ScreenRect } from "./card-spot";
 import type { Point } from "./geometry";
+import type { Hidden } from "./left-bar/layers";
 import type { Mover } from "./move/use-mover";
 import type { Placing } from "./plan-canvas";
 
@@ -42,6 +43,8 @@ export interface ScenePlace {
   /** Donde se quiere poner un equipo y no cabe: lo que ocuparía en el piso, mm. */
   misfit: readonly Point[] | null;
   selected: string | null;
+  /** Capas que no quiere ver. La maqueta las respeta; el render sale completo. */
+  hidden: Hidden;
   /** Para tomar las piezas con la mano. */
   mover: Mover;
   /** `seen`: dónde se ve la pieza dentro de la maqueta, en píxeles. Sin él, manda el dedo. */

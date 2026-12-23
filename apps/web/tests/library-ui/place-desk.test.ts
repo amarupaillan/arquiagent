@@ -24,6 +24,7 @@ import { kitchen } from "../understand/fixture.ts";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
 vi.mock("../../components/plan/desk-header.tsx", () => ({ DeskHeader: stub("header") }));
 vi.mock("../../components/plan/export-button.tsx", () => ({ ExportButton: stub("export") }));
+vi.mock("../../components/plan/left-bar/left-bar.tsx", () => ({ LeftBar: stub("left") }));
 vi.mock("../../components/plan/action-bar.tsx", () => ({
   ActionBar: stub("bar"),
   BarButton: () => null,
@@ -93,7 +94,8 @@ const open = async (more: Partial<ComponentProps<typeof Workspace>> = {}) => {
   }
   await does(() => undefined);
 };
-const shelf = () => does(() => seen.bar!.library.props.onPress());
+const shelf = () =>
+  does(() => seen.left!.onSection(seen.left!.section === "equipos" ? null : "equipos"));
 const banner = (): string => textOf(seen.sheet!.banner);
 afterEach(async () => {
   await close?.();

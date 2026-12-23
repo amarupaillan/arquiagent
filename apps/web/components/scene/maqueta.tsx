@@ -7,6 +7,7 @@ import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState
 
 import { MoveLayer } from "../plan/move/move-layer";
 import { useCarry } from "../plan/move/use-carry";
+import { layeredDoc } from "../plan/left-bar/layers";
 import type { Live, Mover } from "../plan/move/use-mover";
 import { Button } from "../ui/button";
 
@@ -34,6 +35,8 @@ interface Props {
   proposal?: PlanDoc | null | undefined;
   /** Para tomar las piezas con la mano. null: solo se miran. */
   mover?: Mover | null | undefined;
+  /** Piezas escondidas: tampoco aparecen mientras se arrastra otra. */
+  gone?: ReadonlySet<string> | undefined;
   /** Lo que ocuparía en el piso algo que ahí no cabe, mm. Se marca en rojo. */
   misfit?: readonly { x: number; y: number }[] | null | undefined;
   /** Lo que la maqueta tuvo que suponer o no pudo dibujar, en palabras, cada vez que se dibuja. */
@@ -42,6 +45,7 @@ interface Props {
 }
 
 const NO_FINISHES = emptyScene("plan");
+const ALL_SEEN: ReadonlySet<string> = new Set();
 
 /** El plano, levantado. Se crea una vez y después solo recibe cambios. */
 export function Maqueta({
@@ -54,6 +58,7 @@ export function Maqueta({
   proposal,
   mover = null,
   misfit,
+  gone = ALL_SEEN,
   onWarnings,
   ref,
 }: Props) {
@@ -68,11 +73,11 @@ export function Maqueta({
   const [, setDrawn] = useState(0);
   const show = useCallback(
     (live: Live | null): void => {
-      if (live) return void viewer?.propose(live.doc);
+      if (live) return void viewer?.propose(layeredDoc(live.doc, gone));
       viewer?.dropCarry();
       viewer?.propose(proposal ?? undefined);
     },
-    [viewer, proposal],
+    [viewer, proposal, gone],
   );
   const carry = useCarry(mover, show);
   const hand = useRef({ mover, carry });

@@ -2,21 +2,14 @@
 
 import type { Command } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, type Gap } from "@arquiagent/plan-core";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { distanceText } from "./format";
 import { CloseIcon, MoveIcon, SwapIcon, TrashIcon, TurnBackIcon, TurnIcon } from "./icons";
 import { readField } from "./measure-input";
 import { atGap, gapLabel } from "./move/hand";
 import { type Tool, toolsFor, turnTo } from "./piece-tools";
-import {
-  describePiece,
-  type PieceInfo,
-  type PieceKind,
-  piecesOf,
-  type PieceState,
-  STATE_NAMES,
-} from "./pieces";
+import { describePiece, type PieceInfo, type PieceState, STATE_NAMES } from "./pieces";
 import { squareMetres } from "./plan-view";
 
 interface PropertiesProps {
@@ -28,8 +21,6 @@ interface PropertiesProps {
   gaps: readonly Gap[];
   /** Se está guardando, no hay permiso o se mira otra versión. */
   disabled: boolean;
-  /** La lista de piezas se lee, pero no elige. */
-  onlyList: boolean;
   onCommand: (command: Command) => void;
   onTool: (tool: Tool) => void;
   onPick: (id: string | null) => void;
@@ -47,7 +38,7 @@ export function Properties(props: PropertiesProps) {
       <p className="text-ink-soft p-3.5">Cuando el plano esté dibujado, aquí van sus medidas.</p>
     );
   }
-  return <PlanSheet doc={doc} drawing={drawing} onPick={props.onlyList ? null : props.onPick} />;
+  return <PlanSheet doc={doc} drawing={drawing} />;
 }
 
 const STATES: PieceState[] = ["existing", "new", "demolish"];
@@ -347,24 +338,7 @@ function Field({
   );
 }
 
-const GROUPS: ReadonlyArray<[string, readonly PieceKind[]]> = [
-  ["Equipos", ["equipment"]],
-  ["Puertas y ventanas", ["opening"]],
-  ["Pilares, ductos y cenefas", ["element", "soffit"]],
-  ["Muros", ["wall"]],
-  ["Recintos", ["space"]],
-];
-
-function PlanSheet({
-  doc,
-  drawing,
-  onPick,
-}: {
-  doc: Doc;
-  drawing: Drawing;
-  onPick: ((id: string) => void) | null;
-}) {
-  const pieces = useMemo(() => piecesOf(doc, drawing), [doc, drawing]);
+function PlanSheet({ doc, drawing }: { doc: Doc; drawing: Drawing }) {
   const area = drawing.rooms.reduce((sum, room) => sum + room.area_m2, 0);
   const ceiling = doc.level.ceiling_h;
   const facts = [
@@ -382,42 +356,10 @@ function PlanSheet({
           </div>
         ))}
       </dl>
-      <div className="sm:max-lg:columns-2 sm:max-lg:gap-5">
-        {GROUPS.map(([title, kinds]) => {
-          const mine = pieces.filter((piece) => kinds.includes(piece.kind));
-          if (mine.length === 0) return null;
-          return (
-            <section key={title} aria-label={title} className="break-inside-avoid pt-3">
-              <h3 className="text-ink-soft flex justify-between px-1 pb-0.5 text-sm">
-                {title} <span>{mine.length}</span>
-              </h3>
-              <ul>
-                {mine.map((piece) => {
-                  const info = describePiece(doc, piece.id);
-                  return info ? (
-                    <li key={piece.id}>
-                      <button
-                        type="button"
-                        disabled={onPick === null}
-                        onClick={() => onPick?.(piece.id)}
-                        className="enabled:hover:bg-ink/5 flex min-h-10 w-full items-center gap-2 rounded-lg px-1.5 text-left pointer-coarse:min-h-12"
-                      >
-                        <span className="min-w-0 flex-1 truncate font-medium">{info.name}</span>
-                        <span
-                          className={`shrink-0 text-sm ${info.assumed ? "text-doubt" : "text-ink-soft"}`}
-                        >
-                          {info.assumed ? "≈ " : ""}
-                          {info.size}
-                        </span>
-                      </button>
-                    </li>
-                  ) : null;
-                })}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+      <p className="text-ink-soft pt-3 text-base">
+        Toque una pieza en el dibujo para ver sus medidas. La lista completa está a la izquierda, en
+        Piezas.
+      </p>
     </div>
   );
 }
