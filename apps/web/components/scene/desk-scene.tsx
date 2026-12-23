@@ -43,6 +43,8 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   }, [brought, planId]);
   const renders = useRenders(planId);
   const [ceiling, setCeiling] = useState(false);
+  /** Dibujó una vuelta y adentro no había nada. */
+  const [missed, setMissed] = useState(false);
   const offering = older.length > 0 && proposal === null && place.onBring !== undefined;
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
@@ -82,6 +84,15 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             plan={plan}
             models={library.models}
             selectedId={selected ?? (surface ? hit.entity_id : null)}
+            marked={place.marked}
+            drawing={place.drawing}
+            onLasso={({ ids, hit: found }) => {
+              setWarningsOpen(false);
+              const pieces = ids.filter((id) => describePiece(shown, id) !== null);
+              setHit(found ?? null);
+              setMissed(ids.length === 0);
+              if (ids.length > 0) place.onLasso(pieces);
+            }}
             proposal={proposal}
             mover={place.mover}
             misfit={place.misfit}
@@ -89,6 +100,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             onCeiling={setCeiling}
             onSelect={(id, found) => {
               setWarningsOpen(false);
+              setMissed(false);
               setHit(found ?? null);
               // Una luz se cambia en su recinto.
               const lit = id === null ? null : spaceOfLight(shown, id);
@@ -139,7 +151,13 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             ) : null}
           </div>
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center *:pointer-events-auto">
-            {offering ? null : <RenderStatus planId={planId} renders={renders} />}
+            {missed ? (
+              <p role="status" className="glass bg-white/94! rounded-xl px-3.5 py-2.5 text-lg">
+                No quedó nada adentro. Rodee la pieza completa.
+              </p>
+            ) : offering ? null : (
+              <RenderStatus planId={planId} renders={renders} />
+            )}
           </div>
           {warningsOpen && warnings.length > 0 ? (
             <ul className="glass bg-white/94! absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-2">

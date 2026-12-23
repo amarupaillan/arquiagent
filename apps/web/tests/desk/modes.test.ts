@@ -72,6 +72,40 @@ const answers = (): string[] =>
   (seen.chat!.asides as Array<{ answer: string }>).map((item) => item.answer);
 const escalates = () => ({ kind: "escalate", reason: "ai_unavailable" });
 
+describe("rodear en la maqueta", () => {
+  it("lo rodeado queda elegido, citado en el chat, y va con lo que diga", async () => {
+    const calls = server({ ...quiet, orden: escalates });
+    await open("maqueta");
+    await does(() => place.onLasso(["e2", "e3"]));
+    expect(place.marked).toEqual(["e2", "e3"]);
+    expect(mode()).toBe("maqueta");
+    expect(seen.chat!.about).toMatchObject([{ id: "e2" }, { id: "e3" }]);
+    await say("hazlas más bajas");
+    expect(calls.find(({ path }) => path === "orden")?.body.selected).toEqual(["e2", "e3"]);
+  });
+
+  it("«en acero inoxidable» es para todo lo rodeado", async () => {
+    const calls = server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+    });
+    await open("maqueta");
+    await does(() => place.onLasso(["e2", "e3"]));
+    await say("en acero negro");
+    expect(calls.map((call) => call.path)).toEqual(["cambio"]);
+    const steel = { material: "acero-negro" };
+    expect(place.proposal?.finishes).toMatchObject({ e2: steel, e3: steel });
+  });
+
+  it("rodear una sola la elige igual que tocarla", async () => {
+    server(quiet);
+    await open("maqueta");
+    await does(() => place.onLasso(["e2"]));
+    expect(place.selected).toBe("e2");
+    expect(seen.panel!.tab).toBe("propiedades");
+  });
+});
+
 describe("el chat según el modo", () => {
   it("un muro pedido en la maqueta va al servidor con la vista 3D y queda propuesto en el plano", async () => {
     const calls = server({

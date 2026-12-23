@@ -66,6 +66,8 @@ interface PlanCanvasProps {
   onDim: (edit: DimEdit | null, at: Box) => void;
   /** Para tomar lo elegido con la mano. null: solo se mira, o se está dibujando. */
   mover: Mover | null;
+  /** Rodeó algo partiendo de lo elegido o de sus manillas. La vuelta va en mm. */
+  onLasso?: ((loop: readonly Point[], pxPerMm: number) => void) | undefined;
   /** Capa del lápiz. Va sobre el plano y debajo de las tarjetas. */
   overlay?: ((frame: OverlayFrame) => ReactNode) | undefined;
   /** Tarjetas junto a lo elegido. Reciben dónde está la pieza, en px del marco. */
@@ -221,6 +223,12 @@ export function PlanCanvas(props: PlanCanvasProps) {
           body={props.selected === null ? [] : shapesOf(props.selected)}
           shapes={going ? [...going.ids].flatMap((id) => shapesOf(id, going.after)) : []}
           onTap={(at) => tap(toPlan(matrix, at))}
+          onLasso={(loop) =>
+            props.onLasso?.(
+              loop.map((at) => toPlan(matrix, at)),
+              matrix.scale,
+            )
+          }
         />
       ) : null}
       {ghost ? (

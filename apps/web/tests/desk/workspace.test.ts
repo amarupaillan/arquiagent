@@ -110,6 +110,31 @@ describe("la mesa de verdad, sin navegador", () => {
     expect(seen.cards!.strip).toBe("always");
   });
 
+  it("con una pieza elegida, rodear otras partiendo de sus manillas las elige", async () => {
+    server(quiet);
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    // El mesón y la campana, de una vuelta.
+    const loop = [
+      [200, -40],
+      [3500, -40],
+      [3500, 1000],
+      [200, 1000],
+      [200, -20],
+    ].map(([x, y]) => ({ x: x!, y: y! }));
+    const path = loop.flatMap((at, i) => {
+      const from = loop[i - 1] ?? at;
+      return Array.from({ length: 40 }, (_, k) => ({
+        x: from.x + ((at.x - from.x) * k) / 40,
+        y: from.y + ((at.y - from.y) * k) / 40,
+      }));
+    });
+    await does(() => seen.canvas!.onLasso(path, 0.1));
+    const about = (seen.chat!.about as Array<{ id: string }>).map(({ id }) => id);
+    expect(about).toEqual(expect.arrayContaining(["e2", "e3"]));
+    expect(about).not.toContain("v1");
+  });
+
   it("una flecha se ve al tiro y va al servidor con lo que había en pantalla", async () => {
     const calls = server({
       ...quiet,
