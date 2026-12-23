@@ -16,11 +16,11 @@ flowchart TD
     A --> B
   end
   B -->|"60 a 150 JPEG, bucket privado levanta"| C
-  subgraph REC["Reconstrucción · Mac + GPU por segundos"]
+  subgraph REC["Reconstrucción · en el Mac, sin GPU"]
     C["Posición de cada foto y puntos 3D<br/><b>COLMAP</b> · USD 0"]
-    D["Muros lisos y acero<br/><b>MapAnything Apache</b> en Modal L4 · USD 0,04"]
+    D["Respaldo apagado: muros sin cobertura<br/><b>MapAnything Apache</b>, GPU · USD 0,05"]
     E["Piso, muros, esquinas, vanos y bultos<br/><b>Código, sin IA</b> · USD 0"]
-    C --> D --> E
+    C -.-> D -.-> E
     C --> E
   end
   E -->|"geometría JSON, sin tamaño"| F
@@ -40,7 +40,7 @@ flowchart TD
 |---|---|---|
 | Guiar, medir, escalar, comparar, guardar versiones, hablar con frases fijas | Código | Es exacto, inmediato y gratis |
 | Dónde estaba la cámara | COLMAP | Es geometría, no opinión. Licencia BSD |
-| Superficies sin textura | MapAnything, versión Apache 2.0 | La versión principal no permite uso comercial |
+| Muros que quedaron sin cobertura, solo si se enciende | MapAnything, versión Apache 2.0 | La versión principal no permite uso comercial |
 | Leer una placa | Haiku 5.5, y Sonnet 5.6 si Haiku no está seguro | Es leer texto |
 | Entender el espacio y armar el modelo | Opus 5.6 | Es donde una mala lectura cuesta un viaje de vuelta a la obra |
 | Sólidos, cortes, GLB | Sculta | En Rust; una cocina de 11 piezas salió en 84 ms en este Mac |
@@ -50,13 +50,13 @@ flowchart TD
 | Paso | Cuenta | USD |
 |---|---|---:|
 | COLMAP, código, Sculta | en el Mac | 0 |
-| MapAnything | 3 min de L4 a USD 0,74 la hora | 0,04 |
+| MapAnything, apagado de fábrica | no corre; encendido, unos USD 0,05 | 0 |
 | Placas | 3 fotos con Haiku, y a veces con Sonnet | 0,01 a 0,02 |
 | Opus 5.6 | unos 31.000 tokens de entrada, hasta 3 vueltas, 10.000 a 20.000 de salida, a USD 4 y 20 el millón | 0,40 a 0,60 |
-| **Total a precio de API** | | **0,45 a 0,70** |
-| **Total hoy**, con la suscripción del dueño (D44) | Opus, Haiku y Sonnet no se cobran aparte; gastan del límite de uso | **0,04** |
+| **Total a precio de API** | | **0,41 a 0,62** |
+| **Total hoy**, con la suscripción del dueño (D44) | Opus, Haiku y Sonnet no se cobran aparte; gastan del límite de uso | **0** |
 
-Son estimaciones: el tiempo de GPU y los tokens de Opus son supuestos hasta el primer escaneo. Precios de `versions.lock.md` y D45. El plan anterior decía USD 0,25 porque Opus no armaba el modelo; ahora casi todo el costo es ese paso.
+Son estimaciones: los tokens de Opus son un supuesto hasta el primer escaneo. Precios de `versions.lock.md` y D45. El plan anterior decía USD 0,25 porque Opus no armaba el modelo; ahora casi todo el costo es ese paso.
 
 **Cómo se gasta poco:**
 
@@ -65,7 +65,15 @@ Son estimaciones: el tiempo de GPU y los tokens de Opus son supuestos hasta el p
 3. Opus ve las fotos clave (8 a 12), nunca las 150.
 4. Una corrección («eso no es un horno, es un abatidor») manda solo esa pieza.
 5. Máximo 3 vueltas con Sculta. Si no quedó bien, se entrega con cajas simples y se avisa.
-6. La GPU se usa solo si COLMAP dejó muros con poca cobertura.
+6. No se arrienda GPU. El paso con GPU queda escrito y apagado.
+
+**Dónde corre.** Amaru pidió no pagar una GPU cada vez que se use la app. Recomendación: **en su Mac, con COLMAP (`pycolmap`) en el procesador y sin paso denso. USD 0 al mes.** Comparación completa, con fuentes y licencias, en [`donde-corre.md`](donde-corre.md).
+
+- **El teléfono solo no alcanza:** ARKit y ARCore piden salir de Expo Go y se desvían al caminar. Quedan como plan B.
+- **Un VPS o una GPU fija no convienen** con 5 a 40 escaneos al mes: desde EUR 59 y USD 183 al mes.
+- **Modal queda de respaldo:** ese uso cabría en su crédito mensual, pero pide tarjeta y saca las fotos del Mac.
+- **Lo que se paga a cambio:** el Mac tiene que estar encendido, y un escaneo tardaría de 5 a 30 minutos (estimación sin medir).
+- **Muros lisos:** si una esquina queda dudosa, la app pide tocarla en unas fotos y el código la calcula. Solo esas, no todas. Es un paso humano más y lo aprueba Amaru; no está construido.
 
 ## 3. Los formatos
 
@@ -151,7 +159,7 @@ Orden para unir: plan, B, A, C, G, E, D. Después de unir falta conectar D con G
 ## 8. Qué se prueba primero con una pieza real
 
 1. **0A, gratis, sin instalar nada:** Polycam sin LiDAR en el iPhone 14, en una cocina propia, más 10 medidas con láser. Dice pronto si los muros lisos y el acero son un problema serio.
-2. **0B, nuestro proceso:** las mismas 10 medidas, con COLMAP y MapAnything. Necesita el sí de Amaru.
+2. **0B, nuestro proceso:** 100 fotos y las mismas 10 medidas, con COLMAP en el Mac y, de paso, con la herramienta de Apple que ya trae macOS (`PhotogrammetrySession`) como segunda opinión. Necesita el sí de Amaru.
    - **Sigue si** en 2 de 3 piezas salen todas las esquinas, el error mediano es de 3 cm o menos y el peor de 8 cm o menos, con una sola medida larga.
    - **Si falla,** la captura pasa a ARKit y ARCore, que aportan el movimiento del teléfono y dejan fuera los más antiguos.
 3. **Recién entonces** se une todo y se prueba de punta a punta.
@@ -160,8 +168,9 @@ Precisión esperable, sin medir todavía: 2 a 5 cm por muro en una buena toma. S
 
 ## 9. Lo que decide Amaru
 
-1. **COLMAP y Modal:** instalar COLMAP en el Mac y abrir la cuenta de Modal con tarjeta, con tope.
+1. **COLMAP en el Mac:** instalar `pycolmap`, gratis. Modal ya no hace falta para partir.
 2. **Fotos:** guardarlas y mandarlas a la IA. Hoy Levanta promete lo contrario. Propuesta: se borran al aprobar el levantamiento, salvo las que él elija.
 3. **La lista de 20 a 30 equipos.**
+4. **Tocar esquinas dudosas** en las fotos, y esperar a que el Mac esté encendido para ver el resultado.
 
 Más adelante: LiDAR como otra entrada al mismo motor de escala, y voz en vivo, que pide una clave de API pagada.
