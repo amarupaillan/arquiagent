@@ -21,8 +21,11 @@ export interface Secret {
 
 const Box = z.object({ v: z.literal(1), iv: z.string(), tag: z.string(), data: z.string() });
 const Signed = z.object({ at: z.string(), by: z.string() });
-/** `new`: todavía no se prueba. Los demás los escribe el servidor después de ingresar. */
-const AccountState = z.enum(["new", "ok", "rejected", "code", "captcha"]);
+/**
+ * `new`: todavía no se prueba. `tried`: se mandó la clave y no se supo qué pasó. Se anota antes de
+ * mandarla, así un corte no hace que se pruebe dos veces sin que nadie se entere.
+ */
+const AccountState = z.enum(["new", "tried", "ok", "rejected", "code", "captcha"]);
 export type AccountState = z.infer<typeof AccountState>;
 const Entry = z.object({
   /** Dónde se escribe la clave, y en ninguna otra parte. */

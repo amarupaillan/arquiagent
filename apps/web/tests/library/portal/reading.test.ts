@@ -16,6 +16,14 @@ describe("requisitos", () => {
       { type: "exhaust", spec: "200 m³/h", source: "Exhaust air: 200 m³/h" },
     ]);
   });
+  it("una casilla vacía dice que el valor es de otro modelo", () => {
+    expect(readNeeds('| Agua fría | | 3/4" |')[0]?.spec).toBeNull();
+  });
+  it("rótulos distintos para lo mismo también se contradicen", () => {
+    expect(readNeeds("Potencia: 3 kW\nPotencia eléctrica: 9 kW")).toMatchObject([
+      { type: "power", spec: null, source: "Potencia: 3 kW · Potencia eléctrica: 9 kW" },
+    ]);
+  });
   it("si se contradice o hay varias columnas, no elige", () => {
     expect(readNeeds("Potencia: 11 kW\nPotencia: 18 kW")[0]?.spec).toBeNull();
     expect(readNeeds("| Potencia | 11 kW | 18 kW |")[0]?.spec).toBeNull();

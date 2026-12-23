@@ -63,3 +63,9 @@ Formato: `- AAAA-MM-DD · área · qué pasó · regla para la próxima vez`.
 - 2026-12-22 · lectura · Con fotos limpias casi todo sale bien y no se aprende nada; las fallas aparecieron con letra apurada, sombra y foto movida (`make.ts --hard`) · medir siempre con las dos.
 - 2026-12-22 · lectura · Comprobar un número contra el plano no dice si se leyó bien: un 2,80 leído como 2,40 queda "comprobado" · un número solo, sin otra medida que lo cruce, únicamente lo puede confirmar el arquitecto.
 - 2026-12-22 · lectura · Lo que ningún cálculo descubre (un número suelto mal leído, una bisagra en la otra punta) lo descubre otro modelo que copia solo los números y las puertas, sin ver la primera respuesta. Con Opus 5.5 leyendo 36 fotos malas inventadas (24 de ellas nuevas, sin mirarlas antes de medir) hubo 4 errores callados: Sonnet 5.6 los descubrió todos, con 2 falsas alarmas, más 1 en 12 fotos limpias, y agrega USD 0,015 por croquis y nada de espera. Haiku 5.5 descubrió 3, con 15 falsas alarmas en las malas y 2 en las limpias · sirve porque los dos leen por separado; si los dos leen mal lo mismo (pasó con un 1,90 leído 1,80), nadie avisa.
+
+## Un navegador manejado por código (2026-12-23, `scraper-catalogos`)
+
+- **`context.route` de Playwright no ve las redirecciones.** Un `307` se llevaba la clave a otro sitio sin pasar por el filtro. Lo que no debe salir se corta también en el proxy (`lib/library/portal/tunnel.ts`).
+- **"Ya no pide la clave" no es "entró".** Una página que dice "clave incorrecta" también es así. Se comprueba abriendo de nuevo la página de ingreso.
+- **Un intento que puede bloquear una cuenta se anota antes de hacerlo**, no después: si algo se corta al medio, nadie sabría que se hizo.

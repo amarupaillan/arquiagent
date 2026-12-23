@@ -128,15 +128,16 @@ export function createRuns({
     await prepare?.();
     const account = useAccount ? await vault.secret(orgId, site) : null;
     const { catalog } = await vault.view(orgId, site);
-    const before = fresh ? null : await read(orgId, site);
+    const before = await read(orgId, site);
     const from = JSON.stringify([catalog, useAccount]);
+    // Lo de antes se queda como estaba hasta que el sitio abra: si falla el ingreso, no se pierde.
     let run: Stored = {
       state: account ? "signing" : "reading",
       why: null,
       limit,
       before: before?.trail.items.length ?? 0,
       usedAccount: account !== null,
-      from,
+      from: before?.from ?? "",
       at: now().toISOString(),
       trail: before?.trail ?? { ...newTrail(new URL(`https://${site}/`)), lists: [] },
     };
@@ -151,29 +152,39 @@ export function createRuns({
       await update({});
       ready();
       if (useAccount && !account) throw new PortalError("unreadable");
-      session = await open({ site, account, signal });
+      session = await open({
+        site,
+        account,
+        signal,
+        onAttempt: () => vault.note(orgId, site, { state: "tried" }).then(() => undefined),
+      });
       signedIn = account !== null;
       if (account) await vault.note(orgId, site, { state: "ok" });
       const start =
         (catalog ? publicUrl(catalog) : null) ?? session.start ?? new URL(`https://${site}/`);
       const left = run.trail.products.length + run.trail.lists.length;
-      if (before === null || before.from !== from || left === 0) {
-        run.trail = {
-          ...newTrail(start),
-          items: run.trail.items,
-          // Lo que ya se trajo no se abre de nuevo.
-          seen: [...newTrail(start).seen, ...run.trail.items.flatMap(seenOf)],
-        };
-      }
-      await update({ state: "reading" });
-      const allowed = await robotsOf(session, start);
+      const items = fresh ? [] : run.trail.items;
+      const again = fresh || run.from !== from || left === 0;
+      await update({
+        state: "reading",
+        from,
+        before: items.length,
+        trail: again
+          ? {
+              ...newTrail(start),
+              items,
+              // Lo que ya se trajo no se abre de nuevo.
+              seen: [...newTrail(start).seen, ...items.flatMap(seenOf)],
+            }
+          : run.trail,
+      });
       const end = await crawl({
         session,
         site,
         trail: run.trail,
         limit,
         maxPages: pagesFor(limit),
-        allowed,
+        allowed: robotsOf(session),
         pause,
         signal,
         now,
@@ -191,6 +202,8 @@ export function createRuns({
         rejected: "rejected",
         code: "code",
         captcha: "captcha",
+        // No salió del navegador: se puede probar otra vez.
+        exposed: "new",
       };
       const state = states[why];
       if (!signal.aborted && account && !signedIn && state)
@@ -203,6 +216,8 @@ export function createRuns({
 
   return {
     async view(orgId, site) {
+      // Se mira antes y después de leer: puede terminar, o partir, justo mientras se lee.
+      const was = isActive(orgId, site);
       const run = await read(orgId, site);
       if (!run) return { ...NOTHING, site };
       const going = run.state === "signing" || run.state === "reading";
@@ -210,7 +225,7 @@ export function createRuns({
       return {
         site,
         // Si el servidor se apagó a medio camino, quedó detenido y se puede seguir.
-        state: going && !isActive(orgId, site) ? "stopped" : run.state,
+        state: going && !was && !isActive(orgId, site) ? "stopped" : run.state,
         why: run.why as RunWhy,
         limit: run.limit,
         brought: trail.items.length - run.before,
@@ -280,11 +295,15 @@ const seenOf = (item: Brought): string[] => {
   return url ? newTrail(url).seen : [];
 };
 
-/** Cada dirección tiene su propio robots.txt; se respeta el del catálogo y el del sitio principal. */
-async function robotsOf(
-  session: { text(url: URL): Promise<string | null> },
-  start: URL,
-): Promise<(url: URL) => boolean> {
-  const allowed = readRobots(await session.text(new URL("/robots.txt", start)));
-  return (url) => url.hostname !== start.hostname || allowed(url);
+/** Cada dirección tiene su propio robots.txt: se lee antes de abrir ahí la primera página. */
+function robotsOf(session: {
+  text(url: URL): Promise<string | null>;
+}): (url: URL) => Promise<boolean> {
+  const known = new Map<string, (url: URL) => boolean>();
+  return async (url) => {
+    let rules = known.get(url.host);
+    if (!rules)
+      known.set(url.host, (rules = readRobots(await session.text(new URL("/robots.txt", url)))));
+    return rules(url);
+  };
 }

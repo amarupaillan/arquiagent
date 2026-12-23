@@ -11,7 +11,15 @@ import type { Supplier } from "../../lib/library/suppliers";
 import { ask } from "../plan/request";
 import { ActButton, FIELD, Notice, Tags } from "./parts";
 import { dimsText } from "./say";
-import { accountTag, isWorking, LOGIN_PAGES, needText, runText, termsText } from "./supplier-say";
+import {
+  accountTag,
+  isWorking,
+  needsRetry,
+  LOGIN_PAGES,
+  needText,
+  runText,
+  termsText,
+} from "./supplier-say";
 import { SupplierPanel } from "./suppliers";
 import { ProductThumb } from "./thumb";
 
@@ -72,6 +80,14 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
     const timer = setInterval(() => void poll(), POLL_MS);
     return () => clearInterval(timer);
   }, [working]);
+  // Otra persona, u otra pestaña, pudo partir o detener algo mientras esta no se miraba.
+  useEffect(() => {
+    const back = (): void => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
 
   const send = async (what: string, init: RequestInit): Promise<boolean> => {
     setBusy(true);
@@ -80,6 +96,7 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
     setBusy(false);
     if (!reply.ok) {
       setProblem(reply.message);
+      void look();
       return false;
     }
     onChange(reply.data.desk);
@@ -149,7 +166,8 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
         />
       ) : null}
       {text ? (
-        <div role="status" className="space-y-2">
+        // El contador cambia a cada rato: solo se anuncia cómo terminó.
+        <div role={working ? undefined : "status"} className="space-y-2">
           {working ? (
             <progress
               aria-label={`Equipos de ${name}`}
@@ -279,6 +297,7 @@ interface Wanted {
   fresh: boolean;
   catalog: string | null;
   allowed: boolean;
+  retry: boolean;
 }
 
 function BringForm({
@@ -297,11 +316,16 @@ function BringForm({
   const canUse = account.connected && account.state !== "rejected";
   const [useAccount, setUseAccount] = useState(canUse);
   const terms = termsText(site, name);
+  const [retry, setRetry] = useState(false);
+  const doubtful = canUse && useAccount && needsRetry(account);
+  const ready = allowed && (!doubtful || retry);
+  const [sure, setSure] = useState(false);
   const bring = (fresh: boolean): void =>
     void onBring({
       limit,
       fresh,
       allowed,
+      retry,
       useAccount: useAccount && canUse,
       catalog: catalog.trim() || null,
     });
@@ -310,7 +334,7 @@ function BringForm({
       className="border-line space-y-3 rounded-xl border p-3.5"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy && allowed) bring(false);
+        if (!busy && ready) bring(false);
       }}
     >
       <fieldset>
@@ -360,6 +384,17 @@ function BringForm({
           {canUse ? "Entrar con su cuenta" : "Entrar con su cuenta: primero cambie la clave"}
         </label>
       ) : null}
+      {doubtful ? (
+        <label className="flex min-h-11 items-center gap-2.5">
+          <input
+            type="checkbox"
+            checked={retry}
+            onChange={(event) => setRetry(event.target.checked)}
+            className="size-5 shrink-0"
+          />
+          La clave es correcta: probar una vez más
+        </label>
+      ) : null}
       {terms.note ? <Notice tone="doubt">{terms.note}</Notice> : null}
       <label className="flex min-h-11 items-center gap-2.5">
         <input
@@ -371,12 +406,16 @@ function BringForm({
         {terms.check}
       </label>
       <div className="flex flex-wrap gap-2">
-        <ActButton type="submit" look="dark" disabled={busy || !allowed}>
+        <ActButton type="submit" look="dark" disabled={busy || !ready}>
           {busy ? "Partiendo…" : run.more ? "Seguir trayendo" : "Traer equipos"}
         </ActButton>
         {run.items.length > 0 ? (
-          <ActButton look="bare" disabled={busy || !allowed} onClick={() => bring(true)}>
-            Partir de cero
+          <ActButton
+            look="bare"
+            disabled={busy || !ready}
+            onClick={() => (sure ? bring(true) : setSure(true))}
+          >
+            {sure ? "Sí, botar esta lista y partir de cero" : "Partir de cero"}
           </ActButton>
         ) : null}
       </div>

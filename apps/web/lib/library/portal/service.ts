@@ -4,10 +4,11 @@ import type { Member } from "../../auth/session";
 import type { Json } from "../../database.types";
 import { demoMode } from "../../demo/flag";
 import { PlanError } from "../../plans/errors";
+import { oneAtATime } from "../../plans/jobs";
 import type { Db } from "../../plans/store";
 import { publicUrl, siteOf } from "../sites";
 import { type Saved, saveCandidate, savedKeys } from "../store";
-import { listSuppliers } from "../supplier-store";
+import { listSuppliers, removeSupplier } from "../supplier-store";
 import type { Supplier } from "../suppliers";
 import type { Dims } from "../types";
 import { browserSessions } from "./browser";
@@ -45,6 +46,10 @@ function tools(): { accounts: Vault; runs: Runs } {
   return { accounts, runs: shared[KEY] as Runs };
 }
 
+/** Conectar, traer y quitar la misma empresa van de a uno: quitarla no deja nada andando atrás. */
+const inTurn = <T>(member: Member, site: string, act: () => Promise<T>): Promise<T> =>
+  oneAtATime(`proveedor:${member.orgId}:${site}`, act);
+
 /** Solo empresas de la lista de esta organización: su sitio está permitido (D20). */
 async function supplierOf(db: Db, member: Member, site: string): Promise<Supplier> {
   const found = (await listSuppliers(db, member)).find((item) => item.site === site);
@@ -76,6 +81,9 @@ export async function allDesks(db: Db, member: Member): Promise<SupplierDesk[]> 
   return Promise.all(suppliers.map((supplier) => deskFor(db, member, supplier)));
 }
 
+/** Se mandó la clave y no se confirmó que entrara: otra vez, solo si la persona lo pide. */
+const NEEDS_RETRY: ReadonlySet<string> = new Set(["tried", "code", "captcha"]);
+
 const badAddress = (): PlanError =>
   new PlanError(
     400,
@@ -84,6 +92,14 @@ const badAddress = (): PlanError =>
   );
 
 export async function connectAccount(
+  db: Db,
+  member: Member,
+  site: string,
+  input: { user: string; password: string; login: string },
+): Promise<SupplierDesk> {
+  return inTurn(member, site, () => connect(db, member, site, input));
+}
+async function connect(
   db: Db,
   member: Member,
   site: string,
@@ -110,34 +126,53 @@ export async function disconnectAccount(
   member: Member,
   site: string,
 ): Promise<SupplierDesk> {
-  const supplier = await supplierOf(db, member, site);
-  const { accounts, runs } = tools();
-  await runs.stop(member.orgId, site);
-  await accounts.disconnect(member.orgId, site);
-  return deskFor(db, member, supplier);
+  return inTurn(member, site, async () => {
+    const supplier = await supplierOf(db, member, site);
+    const { accounts, runs } = tools();
+    await runs.stop(member.orgId, site);
+    await accounts.disconnect(member.orgId, site);
+    return deskFor(db, member, supplier);
+  });
 }
 
-/** Al sacar una empresa de la lista también se borran su clave y lo que no se guardó. */
-export async function forgetSupplier(member: Member, site: string): Promise<void> {
-  if (!dataDir()) return;
-  const { accounts, runs } = tools();
-  await runs.forget(member.orgId, site);
-  await accounts.disconnect(member.orgId, site);
+/**
+ * Saca una empresa de la lista. Primero se borran su clave y lo que no se guardó: si eso falla, la
+ * empresa sigue ahí para intentarlo de nuevo.
+ */
+export function dropSupplier(db: Db, member: Member, site: string): Promise<void> {
+  return inTurn(member, site, async () => {
+    // Fuera de la oficina no hay cuentas que borrar.
+    if (dataDir() && publicUrl(`https://${site}`)) {
+      const { accounts, runs } = tools();
+      await runs.forget(member.orgId, site);
+      const { connected } = await accounts.view(member.orgId, site);
+      if (connected) await accounts.disconnect(member.orgId, site);
+    }
+    await removeSupplier(db, member, site);
+  });
 }
 
-export async function startRun(
+interface RunInput {
+  limit: RunLimit;
+  useAccount: boolean;
+  fresh: boolean;
+  catalog: string | null;
+  /** La persona dice que las condiciones del sitio lo permiten. */
+  allowed: boolean;
+  /** Sabe que la vez anterior no se supo si la clave servía, y quiere probar de nuevo. */
+  retry: boolean;
+}
+
+export function startRun(
   db: Db,
   member: Member,
   site: string,
-  input: {
-    limit: RunLimit;
-    useAccount: boolean;
-    fresh: boolean;
-    catalog: string | null;
-    /** La persona dice que las condiciones del sitio lo permiten. */
-    allowed: boolean;
-  },
+  input: RunInput,
 ): Promise<SupplierDesk> {
+  return inTurn(member, site, () => begin(db, member, site, input));
+}
+
+async function begin(db: Db, member: Member, site: string, input: RunInput): Promise<SupplierDesk> {
   const supplier = await supplierOf(db, member, site);
   const { accounts, runs } = tools();
   const now = await accounts.view(member.orgId, site);
@@ -154,6 +189,13 @@ export async function startRun(
       409,
       "REJECTED",
       "El portal no aceptó esa clave. Cámbiela antes de probar otra vez, para que no bloquee la cuenta.",
+    );
+  }
+  if (input.useAccount && !input.retry && NEEDS_RETRY.has(now.state)) {
+    throw new PlanError(
+      409,
+      "RETRY",
+      "La vez anterior no quedó claro si entró. Confirme que la clave es correcta para probar otra vez.",
     );
   }
   const reply = await runs.start({

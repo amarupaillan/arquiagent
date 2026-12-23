@@ -17,14 +17,15 @@ De cada equipo trae nombre, marca, modelo, medidas, foto, enlace al 3D, página 
 - Se cifra en el computador donde corre la app (`ARQUIAGENT_DATA_DIR/suppliers/`). La llave está en otra carpeta, `~/.config/arquiagent/accounts.key`. Ninguna entra a git, a la base ni a la nube.
 - Después de guardarla no vuelve a la pantalla, ni en parte. No sale en registros ni en errores.
 - Solo se escribe en la dirección exacta que indicó la persona. Si la página lleva a otra, se detiene.
-- Se prueba una sola vez. Si la rechazan, no insiste hasta que se cambie.
-- Quitar la cuenta o la empresa la borra.
+- **Mientras está escrita, el navegador solo habla con el portal.** Ni un programa de la página ni una redirección pueden mandarla a otro sitio. Si el formulario la pondría en la dirección, no se manda.
+- Se prueba una sola vez, y se anota antes de mandarla. Si la rechazan, hay que cambiarla. Si no quedó claro si entró, hay que confirmar para probar de nuevo.
+- Quitar la cuenta o la empresa la borra. Si no se puede borrar, la empresa sigue en la lista.
 - **Límite:** quien ya está dentro de la sesión de ese Mac puede leer los datos y la llave.
 
 ## Cómo se porta con los sitios
 
 - Antes de traer, la persona confirma que las condiciones del sitio lo permiten. Queda anotado quién y cuándo. Con True avisa que hace falta permiso escrito.
-- Respeta `robots.txt`, abre una página a la vez con pausas de 2 a 4 segundos, y no compra ni manda formularios, salvo el de ingreso.
+- Respeta el `robots.txt` de cada dirección, abre una página a la vez con pausas de 2 a 4 segundos, y no compra ni manda formularios, salvo el de ingreso.
 - No esquiva captchas. Solo un recorrido a la vez en todo el servidor.
 - No gasta: usa un navegador propio y no Firecrawl.
 
@@ -39,6 +40,7 @@ De cada equipo trae nombre, marca, modelo, medidas, foto, enlace al 3D, página 
 - **Instalar el navegador en el Mac**, una vez: `pnpm --filter @arquiagent/web exec playwright-core install chromium-headless-shell`.
 - **El navegador libre que mencionó Amaru.** Puede ser [Obscura](https://github.com/h4ckf0r0day/obscura) (Apache-2.0): falta que confirme el nombre. Hay una entrada para conectarlo, `ARQUIAGENT_BROWSER_CDP`, solo en el mismo computador. **No está probada**, y es un programa nuevo por el que pasaría la clave.
 - **Probar un portal real.** El ingreso reconoce formularios comunes. Si el de Rational es distinto, habrá que ajustarlo con la cuenta en la mano.
+- **Portales que piden ingresar por otra empresa** (Microsoft, Google): se detiene, porque la clave no se escribe en otro sitio.
 - **Código de verificación:** se detiene y avisa. No se puede escribir todavía.
 - **Fotos y archivos 3D que piden sesión:** se bajan sin la cuenta, así que pueden faltar. La pantalla lo dice.
 
@@ -61,5 +63,5 @@ pnpm --filter @arquiagent/web demo:seed && pnpm --filter @arquiagent/web demo
 En `http://127.0.0.1:3461/libreria/proveedores`: "Otra empresa", nombre cualquiera y dirección `example.com`. Conectar con usuario `prueba`, clave `prueba` y página `https://portal.example.com/ingreso`.
 
 ```sh
-pnpm --filter @arquiagent/web test   # sin navegador instalado, 9 pruebas del portal se saltan
+pnpm --filter @arquiagent/web test   # sin navegador instalado, 16 pruebas del portal se saltan
 ```
