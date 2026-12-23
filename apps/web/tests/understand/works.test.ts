@@ -279,6 +279,20 @@ describe("desde la frase hasta el plano", () => {
     });
   });
 
+  it("con una propuesta a la vista se entiende igual", async () => {
+    const answer = await understand(
+      { said: "ponle gas", ...context(["f1"]), awaiting: "proposal" },
+      {
+        resolve: planResolver,
+        apply: planApplier,
+        ai: null,
+        taught: () => Promise.resolve(null),
+        background: () => Promise.resolve({ similar: [], lessons: [], knowledge: [] }),
+      },
+    );
+    expect(answer).toMatchObject({ kind: "ops", commands: [{ verb: "add_service" }] });
+  });
+
   it("dice qué falta en vez de adivinar", async () => {
     expect(await ask("agrega un punto de luz")).toMatchObject({
       kind: "cannot",

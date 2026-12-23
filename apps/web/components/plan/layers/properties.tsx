@@ -86,6 +86,21 @@ export function NeedList({ doc, id, disabled, onCommand }: Props) {
                           </button>
                         ))
                       : null}
+                    {one
+                      ? null
+                      : need.services.map((service) => (
+                          <button
+                            key={`only-${service}`}
+                            type="button"
+                            disabled={disabled}
+                            className={BUTTON}
+                            onClick={() =>
+                              onCommand({ verb: "set_need", id, service, needed: true })
+                            }
+                          >
+                            Necesita {SERVICES[service].name}
+                          </button>
+                        ))}
                     {one ? (
                       <>
                         <button

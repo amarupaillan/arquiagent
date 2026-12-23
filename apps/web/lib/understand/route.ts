@@ -70,10 +70,9 @@ export async function understand(
   /** Lo que tocó en la maqueta viene con la vista. */
   const hit = input.hit ?? (input.view.kind === "scene" ? input.view.hit : undefined);
   // Antes que lo demás: "ese sector está 15 más arriba" habla del piso, no de correr lo elegido.
-  const works =
-    input.asked || input.awaiting
-      ? null
-      : (readServices({ ...input, hit, taught }) ?? readLevels({ ...input, hit, taught }));
+  const works = input.asked
+    ? null
+    : (readServices({ ...input, hit, taught }) ?? readLevels({ ...input, hit, taught }));
   if (works?.kind === "clear") {
     return { ...carryOut(works.commands, "quick", input, deps), spent: null };
   }

@@ -19,7 +19,12 @@ import {
 const id = (n: number): string => `de300000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 /** Planos de ejemplo. El id no cambia: sirve para abrirlos directo en `/planos/<id>`. */
-export const SEEDED = { simple: id(101), corner: id(102), question: id(103) } as const;
+export const SEEDED = {
+  simple: id(101),
+  corner: id(102),
+  question: id(103),
+  installed: id(104),
+} as const;
 
 /** Crea los planos de ejemplo. Si ya estaban, los deja como nuevos; los demás no se tocan. */
 export function seedDemo(store: DemoStore): void {
@@ -31,6 +36,12 @@ export function seedDemo(store: DemoStore): void {
     tables.project = tables.project.filter((row) => !seeded.includes(row.id));
     savedPlan(tables, SEEDED.simple, "PRUEBA Cocina simple", "cocina-simple");
     savedPlan(tables, SEEDED.corner, "PRUEBA Cocina en L", "cocina-en-l");
+    savedPlan(
+      tables,
+      SEEDED.installed,
+      "PRUEBA Cocina con instalaciones y desniveles",
+      "cocina-instalada",
+    );
     openConversation(tables);
   });
 }

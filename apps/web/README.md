@@ -64,7 +64,7 @@ pnpm --filter @arquiagent/web demo:seed                      # planos de ejemplo
 pnpm --filter @arquiagent/web demo   # http://localhost:3461/planos
 ```
 
-Corre sin base alojada y con una persona de prueba que ya entró. Solo escucha en este computador y se niega a correr en producción (`next build` y `next start` fallan con la marca puesta). Los datos quedan en `.demo/`, fuera de git. `demo:seed` deja como nuevos sus tres planos y no toca los demás. Código en `lib/demo/`: solo `flag.ts` se importa de forma directa.
+Corre sin base alojada y con una persona de prueba que ya entró. Solo escucha en este computador y se niega a correr en producción (`next build` y `next start` fallan con la marca puesta). Los datos quedan en `.demo/`, fuera de git. `demo:seed` deja como nuevos sus cuatro planos y no toca los demás. Código en `lib/demo/`: solo `flag.ts` se importa de forma directa.
 
 | Variable                   | Por defecto      | Para qué                                                                                                  |
 | -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------- |

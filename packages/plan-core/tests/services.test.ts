@@ -21,6 +21,7 @@ import {
   validate,
 } from "../src/index.ts";
 import { build, errorOf, fixture, FIXTURE_NAMES, pt } from "./helpers.ts";
+import { installedKitchen } from "./installed-kitchen.ts";
 
 const PLAN: View = { kind: "plan", rotation_deg: 0 };
 const FRONT: View = {
@@ -413,5 +414,27 @@ describe("el dibujo", () => {
       const apart = Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y);
       expect(apart).toBeGreaterThanOrEqual(a.radius + b.radius);
     }
+  });
+});
+
+describe("ids", () => {
+  it("un punto nuevo no toma el id de otra pieza", () => {
+    const kitchen = installedKitchen();
+    kitchen.openings.p7 = {
+      id: "p7",
+      wall_id: "w3",
+      offset: 500,
+      width: 900,
+      type: "pass",
+    } as (typeof kitchen.openings)[string];
+    const done = resolveCommand(
+      kitchen,
+      { verb: "add_service", service: "gas", equipment_id: "e3" },
+      { kind: "plan", rotation_deg: 0 },
+    );
+    expect(done.kind).toBe("ops");
+    const next = done.kind === "ops" ? apply(kitchen, done.ops) : undefined;
+    expect(next?.ok && Object.keys(next.value.services ?? {})).toContain("p8");
+    expect(next?.ok && next.value.services).not.toHaveProperty("p7");
   });
 });

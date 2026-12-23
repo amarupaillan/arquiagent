@@ -150,8 +150,13 @@ export function nextId<T>(doc: Doc, prefix: CounterPrefix, record: Record<string
       max = Math.max(max, Number(digits));
     }
   }
+  // El plano puede traer ids escritos por otro ("p1" era una puerta): dos piezas nunca comparten el suyo.
+  while (isTaken(doc, `${prefix}${max + 1}`)) max += 1;
   return `${prefix}${max + 1}`;
 }
+
+const isTaken = (doc: Doc, id: string): boolean =>
+  ENTITY_COLLECTIONS.some((name) => holdsId(doc, name, id));
 
 /**
  * Un id borrado no se reutiliza, tampoco si venía escrito en el documento y no del contador: si es

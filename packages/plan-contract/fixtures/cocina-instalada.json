@@ -1,0 +1,287 @@
+{
+  "version": 2,
+  "level": {},
+  "walls": {
+    "w1": {
+      "id": "w1",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 7000,
+        "y": 0
+      },
+      "thickness": 150,
+      "kind": "new"
+    },
+    "w2": {
+      "id": "w2",
+      "a": {
+        "x": 7000,
+        "y": 0
+      },
+      "b": {
+        "x": 7000,
+        "y": 5000
+      },
+      "thickness": 150,
+      "kind": "new"
+    },
+    "w3": {
+      "id": "w3",
+      "a": {
+        "x": 7000,
+        "y": 5000
+      },
+      "b": {
+        "x": 0,
+        "y": 5000
+      },
+      "thickness": 150,
+      "kind": "new"
+    },
+    "w4": {
+      "id": "w4",
+      "a": {
+        "x": 0,
+        "y": 5000
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      },
+      "thickness": 150,
+      "kind": "new"
+    }
+  },
+  "openings": {},
+  "spaces": {
+    "s1": {
+      "id": "s1",
+      "name": "Cocina",
+      "use": "kitchen",
+      "anchor": {
+        "x": 2000,
+        "y": 4000
+      }
+    }
+  },
+  "ceilings": {},
+  "soffits": {},
+  "equipment": {
+    "e1": {
+      "id": "e1",
+      "label": "Lavafondos",
+      "footprint": {
+        "w": 1400,
+        "d": 700
+      },
+      "position": {
+        "x": 1000,
+        "y": 425
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900
+    },
+    "e2": {
+      "id": "e2",
+      "label": "Freidora",
+      "footprint": {
+        "w": 800,
+        "d": 800
+      },
+      "position": {
+        "x": 2600,
+        "y": 475
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900
+    },
+    "e3": {
+      "id": "e3",
+      "label": "Horno combi",
+      "footprint": {
+        "w": 900,
+        "d": 900
+      },
+      "position": {
+        "x": 6200,
+        "y": 4300
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900
+    }
+  },
+  "elements": {},
+  "dimensions": {},
+  "notes": {},
+  "underlays": {},
+  "facts": {},
+  "services": {
+    "p1": {
+      "id": "p1",
+      "service": "water_cold",
+      "host": {
+        "on": "wall",
+        "wall_id": "w1",
+        "offset": 800,
+        "side": "left",
+        "z": 600
+      },
+      "equipment_ids": ["e1"]
+    },
+    "p2": {
+      "id": "p2",
+      "service": "water_hot",
+      "host": {
+        "on": "wall",
+        "wall_id": "w1",
+        "offset": 950,
+        "side": "left",
+        "z": 600
+      },
+      "equipment_ids": ["e1"]
+    },
+    "p3": {
+      "id": "p3",
+      "service": "gas",
+      "host": {
+        "on": "wall",
+        "wall_id": "w1",
+        "offset": 3400,
+        "side": "left"
+      },
+      "equipment_ids": ["e2"]
+    },
+    "p4": {
+      "id": "p4",
+      "service": "exhaust",
+      "host": {
+        "on": "ceiling",
+        "at": {
+          "x": 2600,
+          "y": 475
+        }
+      },
+      "equipment_ids": ["e2"]
+    },
+    "p5": {
+      "id": "p5",
+      "service": "power",
+      "host": {
+        "on": "wall",
+        "wall_id": "w2",
+        "offset": 3000,
+        "side": "left",
+        "z": 1200
+      },
+      "equipment_ids": ["e3"],
+      "state": "existing"
+    },
+    "p6": {
+      "id": "p6",
+      "service": "drain",
+      "host": {
+        "on": "floor",
+        "at": {
+          "x": 700,
+          "y": 2000
+        }
+      },
+      "run": {
+        "to": {
+          "x": 3300,
+          "y": 2000
+        },
+        "width": 200
+      },
+      "equipment_ids": ["e1"]
+    }
+  },
+  "floor_levels": {
+    "f1": {
+      "id": "f1",
+      "polygon": [
+        {
+          "x": 75,
+          "y": 1100
+        },
+        {
+          "x": 4000,
+          "y": 1100
+        },
+        {
+          "x": 4000,
+          "y": 2900
+        },
+        {
+          "x": 75,
+          "y": 2900
+        }
+      ],
+      "shape": {
+        "kind": "fall",
+        "z": 0,
+        "percent": 2,
+        "service_id": "p6"
+      }
+    },
+    "f2": {
+      "id": "f2",
+      "polygon": [
+        {
+          "x": 5000,
+          "y": 75
+        },
+        {
+          "x": 6925,
+          "y": 75
+        },
+        {
+          "x": 6925,
+          "y": 4925
+        },
+        {
+          "x": 5000,
+          "y": 4925
+        }
+      ],
+      "shape": {
+        "kind": "flat",
+        "z": 300
+      }
+    },
+    "f3": {
+      "id": "f3",
+      "polygon": [
+        {
+          "x": 4300,
+          "y": 1500
+        },
+        {
+          "x": 5000,
+          "y": 1500
+        },
+        {
+          "x": 5000,
+          "y": 3000
+        },
+        {
+          "x": 4300,
+          "y": 3000
+        }
+      ],
+      "shape": {
+        "kind": "steps",
+        "from_z": 0,
+        "to_z": 300,
+        "dir_deg": 0,
+        "count": 2
+      }
+    }
+  }
+}
