@@ -268,7 +268,7 @@ const splitColumns = (columns: string): string[] =>
 function pick(rows: readonly DemoRow[], { filters, among, empty, sort, max }: Shape): DemoRow[] {
   const found = rows.filter(
     (row) =>
-      filters.every(([column, value]) => row[column] === value) &&
+      filters.every(([column, value]) => valueAt(row, column) === value) &&
       among.every(([column, values]) => values.includes(row[column])) &&
       empty.every(([column, wanted]) => ((row[column] ?? null) === null) === wanted),
   );
@@ -278,6 +278,12 @@ function pick(rows: readonly DemoRow[], { filters, among, empty, sort, max }: Sh
   }
   return found.slice(0, max);
 }
+
+/** Lee también dentro de un campo JSON: `meta->original->>sha256`. */
+const valueAt = (row: DemoRow, column: string): unknown =>
+  column
+    .split(/->>?/)
+    .reduce<unknown>((value, key) => (value as DemoRow | null | undefined)?.[key], row);
 
 const compare = (a: unknown, b: unknown): number =>
   typeof a === "number" && typeof b === "number" ? a - b : String(a) < String(b) ? -1 : 1;

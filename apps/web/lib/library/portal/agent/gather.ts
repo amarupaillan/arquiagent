@@ -153,10 +153,11 @@ async function visit(page: PortalPage, url: URL, reach: Reach): Promise<Snapshot
 const SAID: ReadonlyArray<readonly [RegExp, Format3d]> = [
   [/\bglb\b/, "glb"],
   [/\b(?:step|stp)\b/, "step"],
+  [/\bfbx\b/, "fbx"],
+  [/\b(?:wavefront|obj)\b/, "obj"],
   [/\bdwg\b/, "dwg"],
   [/\b(?:revit|rfa)\b/, "rfa"],
   [/\b(?:sketchup|skp)\b/, "skp"],
-  [/\bfbx\b/, "fbx"],
   [/\bzip\b/, "zip"],
 ];
 
@@ -178,7 +179,7 @@ export function fileOf(link: PageLink, url: URL): Format3d | null {
 
 /** Palabras de un botón, que no son parte del nombre del equipo. */
 const BUTTON =
-  /\b(?:download|descargar?|bajar|herunterladen|file|archivo|glb|step|stp|dwg|dxf|rfa|revit|bim|skp|sketchup|fbx|zip|pdf|cad|[23] ?-?d|kb|mb|preview|ver|view)\b/giu;
+  /\b(?:download|descargar?|bajar|herunterladen|file|archivo|glb|step|stp|dwg|dxf|rfa|revit|bim|skp|sketchup|fbx|obj|zip|pdf|cad|[23] ?-?d|kb|mb|preview|ver|view)\b/giu;
 const nameIn = (text: string): string =>
   text
     .replace(/\d+(?:[.,]\d+)?\s*[KM]B\b/gi, " ")

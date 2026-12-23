@@ -93,6 +93,8 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
     setProblem(reply.message);
   };
 
+  // Lo que se ve en la maqueta puede ser una conversión: se baja lo que publicó el fabricante.
+  const file = product.model3d?.ready ? product.model3d.original : product.model3d;
   const facts: Array<[string, string]> = [
     ["Tipo", product.category],
     ["Familia", FAMILY_NAMES[product.family]],
@@ -123,12 +125,12 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
           />
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <Tags tags={[originTag(product), ...tagsOf(product)]} />
-            {product.model3d && !product.model3d.ready ? (
+            {file ? (
               <a
-                href={product.model3d.url}
+                href={file.url}
                 className="min-h-11 content-center font-medium underline underline-offset-4"
               >
-                Bajar el archivo {product.model3d.format.toUpperCase()}
+                Bajar el archivo {file.format.toUpperCase()}
               </a>
             ) : null}
           </div>

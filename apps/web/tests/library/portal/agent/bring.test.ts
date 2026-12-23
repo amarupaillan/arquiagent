@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -149,6 +150,17 @@ describe("traer de un portal", () => {
     expect(bad).toMatchObject({ added: [], failed: models });
     expect(demoStore().read().catalog_item).toHaveLength(2);
   });
+
+  it("un STEP del portal queda listo para la maqueta, y compartido se guarda una sola vez", async () => {
+    await ready();
+    const at = "../../../../../../packages/model-convert/tests/files/horno.step.gz";
+    const step = new Uint8Array(gunzipSync(readFileSync(join(import.meta.dirname, at))));
+    const { added } = await bring(depsFor(fakeBrowser(), { download: async () => step }));
+    expect(added.map(({ ready: glb }) => glb)).toEqual([true, true]);
+    const assets = demoStore().read().asset;
+    expect(assets).toHaveLength(1);
+    expect(assets[0]?.meta).toMatchObject({ format: "glb", original: { format: "step" } });
+  }, 60_000);
 
   it("con la clave rechazada prueba una vez y no vuelve a entrar hasta que la cambien", async () => {
     await ready("mala");

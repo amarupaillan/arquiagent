@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 import { writeGlb } from "@arquiagent/scene-core/glb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +92,47 @@ describe("librería", () => {
     const names = (await listProducts(db, member, { text: "hornos" })).map((item) => item.name);
     expect(names).toEqual(["Horno combi", "Horno de convección"]);
   });
+
+  // Abre un proceso de verdad por archivo: con el equipo ocupado, 5 s no alcanzan.
+  it.each([
+    ["horno.fbx", "fbx", true],
+    ["horno.obj", "obj", true],
+    ["horno.step.gz", "step", true],
+    ["dañado", "fbx", false],
+  ])(
+    "%s del fabricante se ve en la maqueta, y el original se guarda",
+    async (name, format, ok) => {
+      const at = join(import.meta.dirname, "../../../../packages/model-convert/tests/files", name);
+      const raw = ok ? readFileSync(at) : Buffer.from("Kaydara FBX Binary cortado");
+      const bytes = new Uint8Array(name.endsWith(".gz") ? gunzipSync(raw) : raw);
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const found = await search("silla");
+      const option = found.candidates.findIndex((item) => item.origin === "polyhaven");
+      const { product, missing } = await saveOption(
+        db,
+        member,
+        { search: found.id, option },
+        { download: async () => PNG, downloadHaven: async () => bytes },
+      );
+      // Sin convertir, sigue con la forma genérica: nada se pierde.
+      expect(missing).toEqual([]);
+      expect(product.model3d).toMatchObject({ format: ok ? "glb" : format, ready: ok });
+      const file = await openFile(db, member, product.id, "modelo");
+      const start = Buffer.from(await file.blob.arrayBuffer()).toString("latin1", 0, 4);
+      expect(start).toBe(ok ? "glTF" : "Kayd");
+      const { data } = await db.from("asset").select("meta").eq("kind", "model").single();
+      if (ok) expect(data?.meta).toMatchObject({ original: { format } });
+      if (ok) {
+        const { blob, format: as } = await openFile(db, member, product.id, "original");
+        expect([as, blob.size]).toEqual([format, bytes.byteLength]);
+        expect(product.model3d?.original?.url).toMatch(/\/archivo\/original$/);
+      } else {
+        await expect(openFile(db, member, product.id, "original")).rejects.toThrow();
+      }
+      log.mockRestore();
+    },
+    30_000,
+  );
 
   it("busca, guarda con sus archivos y lo encuentra después", async () => {
     const found = await search("silla");

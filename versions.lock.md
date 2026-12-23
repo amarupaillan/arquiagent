@@ -253,3 +253,12 @@ Política de enfriamiento (D41):
 | Dependencia | Versión exacta | Dónde se fija | Licencia | Nota |
 |---|---|---|---|---|
 | playwright-core | 1.65.2 | `apps/web/package.json` | Apache-2.0 | La misma versión de `@playwright/test`. El navegador se instala aparte (`docs/handoff/scraper-catalogos.md`) |
+
+## Convertidor 3D (`packages/model-convert`)
+
+Fecha de consulta: 2026-12-23 (npm).
+
+| Dependencia | Versión exacta | Dónde se fija | Licencia | Nota |
+|---|---|---|---|---|
+| occt-import-js | 0.0.23 | `packages/model-convert/package.json` | LGPL-2.1 | Lee STEP con OpenCASCADE en WebAssembly. Sin cambios y solo en un proceso aparte |
+| three | 0.188.0 | `packages/model-convert/package.json` | MIT | Lectores de FBX y OBJ. La misma versión del visor |
