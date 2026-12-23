@@ -122,6 +122,25 @@ describe("AC-B5 history", () => {
     ],
     ["an unknown key", (all) => Object.assign(all[0]!, { extra: 1 })],
     ["a bad date", (all) => Object.assign(all[0]!, { created_at: "ayer" })],
+    ["another scale", (all) => Object.assign(all[0]!, { mm_per_unit: 1251 })],
+    ["another error", (all) => Object.assign(all[0]!, { rel_error: 0.001 })],
+    [
+      "a reference that is not in use",
+      (all) => Object.assign((all[0]!.references as object[])[0]!, { status: "rejected" }),
+    ],
+    [
+      "references that contradict each other",
+      (all) => Object.assign((all[1]!.references as object[])[0]!, { real_mm: 3000 }),
+    ],
+    [
+      "a blurry reference",
+      (all) => Object.assign((all[0]!.references as object[])[0]!, { scan_error: 5 }),
+    ],
+    ["the lightest reference first", (all) => (all[1]!.references as unknown[]).reverse()],
+    [
+      "a return that is not what it returns to",
+      (all) => Object.assign(all[2]!, { change: { kind: "restored", from: 1 } }),
+    ],
   ])("refuses a saved history with %s", (_name, damage) => {
     const all = JSON.parse(JSON.stringify(three())) as Record<string, unknown>[];
     damage(all);

@@ -1,7 +1,7 @@
 import type { ScaleReference } from "@arquiagent/scan-contract";
 import { z } from "zod";
 import { check, ScaleError } from "./errors.ts";
-import { coherent, scaleShape, type ScaleState, solveScale } from "./scale.ts";
+import { coherent, type Scale, scaleShape, type ScaleState, solveScale } from "./scale.ts";
 
 const Ids = z.array(z.string());
 
@@ -19,12 +19,40 @@ const VersionSchema = z
   })
   .refine(coherent, "references do not back this scale");
 
+/** Again from its references, in the same order. The margin is only for the arithmetic of each phone. */
+function backed({ mm_per_unit, rel_error, provisional, references }: Scale): boolean {
+  let state: ScaleState;
+  try {
+    state = solveScale(references);
+  } catch {
+    return false;
+  }
+  if (state.status !== "ok") return false;
+  const { scale } = state;
+  const close = (a: number, b: number) => Math.abs(a / b - 1) <= 1e-9;
+  return (
+    close(mm_per_unit, scale.mm_per_unit) &&
+    close(rel_error, scale.rel_error) &&
+    provisional === scale.provisional &&
+    references.every(({ id }, i) => id === scale.references[i]?.id)
+  );
+}
+
 const HistorySchema = z
   .array(VersionSchema)
   .refine((all) => all.every(({ number }, i) => number === i + 1), "numbers with gaps")
   .refine(
     (all) => all.every(({ change, number }) => change.kind !== "restored" || change.from < number),
     "restored from a later version",
+  )
+  .refine((all) => all.every(backed), "a scale that its references do not give")
+  .refine(
+    (all) =>
+      all.every((version) => {
+        const source = version.change.kind === "restored" && all[version.change.from - 1];
+        return !source || fingerprint(pickScale(version)) === fingerprint(pickScale(source));
+      }),
+    "restored something else",
   );
 
 type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
@@ -51,7 +79,7 @@ function append(history: ScaleHistory, version: NewVersion, created_at: string):
 }
 
 /** Both sides come out of the schema, which leaves the keys in one order: same data, same text. */
-const fingerprint = (reference: unknown): string => JSON.stringify(reference);
+const fingerprint = (value: unknown): string => JSON.stringify(value);
 
 /**
  * Works the scale out again with these references: all of them, not only the new one. A different
