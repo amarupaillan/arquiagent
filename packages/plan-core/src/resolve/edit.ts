@@ -3,6 +3,7 @@ import type { Op } from "@arquiagent/ops-schema";
 import { dimensionsReferencing } from "../refs.ts";
 import { human, nameOf } from "../names.ts";
 import { own } from "./body.ts";
+import { listed } from "../services/points.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { stop } from "./stop.ts";
 
@@ -15,7 +16,17 @@ const STATES = {
 export function setState({ doc }: Ask, { id, state }: CommandOf<"set_state">): Draft {
   const said = `Marqué ${nameOf(doc, id)} ${STATES[state]}.`;
   const patch = { state };
-  if (own(doc.walls, id)) return { ops: [{ op: "wall.set", id, patch: { kind: state } }], said };
+  if (own(doc.walls, id)) {
+    const inside = Object.values(doc.services ?? {}).filter(
+      ({ host, state: own }) => host.on === "wall" && host.wall_id === id && own !== "demolish",
+    );
+    const names = listed([...new Set(inside.map((point) => nameOf(doc, point.id)))]);
+    const also =
+      state === "demolish" && inside.length > 0
+        ? ` Ojo: con el muro se ${inside.length === 1 ? "va" : "van"} ${names}. Póngalo en otro lado si todavía hace falta.`
+        : "";
+    return { ops: [{ op: "wall.set", id, patch: { kind: state } }], said: said + also };
+  }
   if (own(doc.openings, id)) return { ops: [{ op: "opening.set", id, patch }], said };
   if (own(doc.soffits, id)) return { ops: [{ op: "soffit.set", id, patch }], said };
   if (own(doc.equipment, id)) return { ops: [{ op: "equipment.set", id, patch }], said };
@@ -44,12 +55,18 @@ export function setEdge({ doc }: Ask, { id, edge, mm }: CommandOf<"set_edge">): 
   };
 }
 
-/** Cambia qué es, no dónde está ni cuánto ocupa. La categoría y las partes eran del equipo anterior. */
+/** Cambia qué es, no dónde está ni cuánto ocupa. La categoría, las partes y lo que necesita eran del equipo anterior. */
 export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const { id, label, catalog_id } = command;
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
   if (own(doc.equipment, id)) {
-    const patch = { label, catalog_id: catalog_id ?? null, category: null, build: null };
+    const patch = {
+      label,
+      catalog_id: catalog_id ?? null,
+      category: null,
+      build: null,
+      needs: null,
+    };
     return { ops: [{ op: "equipment.set", id, patch }], said };
   }
   if (own(doc.elements, id) && catalog_id === undefined) {

@@ -13,7 +13,7 @@ import {
   sub,
 } from "../geometry.ts";
 import { SERVICES } from "./kinds.ts";
-import { runPolygon, servicePlace } from "./place.ts";
+import { runPolygon, servicePlace, serviceState } from "./place.ts";
 
 export interface DrawingService {
   id: string;
@@ -61,7 +61,7 @@ export function drawServices(doc: Doc, textMm: number): DrawingService[] {
         id,
         service: point.service,
         code: SERVICES[point.service].code,
-        state: point.state ?? "new",
+        state: serviceState(doc, point),
         at,
         center,
         radius,

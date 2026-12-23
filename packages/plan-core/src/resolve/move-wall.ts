@@ -193,6 +193,17 @@ export function wallOps(
     if (offset < opening.offset) before.push(op);
     else after.unshift(op);
   }
+  // Un punto de instalación tampoco se corre solo porque su muro crezca o se acorte.
+  for (const id of sortedIds(doc.services ?? {})) {
+    const host = doc.services?.[id]?.host;
+    if (host?.on !== "wall" || host.wall_id !== wall.id) continue;
+    const start = add(add(wall.a, scale(dirOf(wall), host.offset)), shift);
+    const offset = clean(Math.min(length, Math.max(0, dot(sub(start, to.a), dir))));
+    if (Math.abs(offset - host.offset) < EPS) continue;
+    const op: Op = { op: "service.set", id, patch: { host: { ...host, offset } } };
+    if (offset < host.offset) before.push(op);
+    else after.unshift(op);
+  }
   return [...before, { op: "wall.set", id: wall.id, patch }, ...after];
 }
 

@@ -1,6 +1,6 @@
 import type { ServiceKind, ServicePoint } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { runPolygon, SERVICES, servicePlace } from "@arquiagent/plan-core";
+import { runPolygon, SERVICES, servicePlace, serviceState } from "@arquiagent/plan-core";
 
 import { serviceLook } from "../materials.ts";
 import type { FaceName, Shape, Solid, SolidWarning, State, Vec2, Vec3 } from "../types.ts";
@@ -40,7 +40,7 @@ export function serviceSolids(plan: PlanDoc, around: Around): Omit<Solid, "hash"
   );
   const high: string[] = [];
   const solids = points.flatMap((point) => {
-    const state = point.state ?? "new";
+    const state = serviceState(plan, point);
     if (!around.drawn(state)) return [];
     const { shapes, assumed } = marksOf(plan, point, around);
     if (assumed) high.push(point.id);

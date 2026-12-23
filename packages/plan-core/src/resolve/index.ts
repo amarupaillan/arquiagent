@@ -1,7 +1,24 @@
 import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-contract";
 
-import { completeDoc, type Doc, docsEqual, ENTITY_COLLECTIONS, holdsId } from "../doc.ts";
-import { add, dot, leftNormal, scale } from "../geometry.ts";
+import {
+  completeDoc,
+  type Doc,
+  docsEqual,
+  ENTITY_COLLECTIONS,
+  holdsId,
+  sortedIds,
+} from "../doc.ts";
+import {
+  add,
+  dist,
+  dot,
+  leftNormal,
+  type Point,
+  pointSegmentDistance,
+  scale,
+  wallLength,
+} from "../geometry.ts";
+import { interiorRooms } from "../interior.ts";
 import { human, nameOf } from "../names.ts";
 import { addWall } from "./add-wall.ts";
 import { align, distribute, rotate } from "./arrange.ts";
@@ -131,10 +148,9 @@ function finish(context: Ask, command: Command, { ops, said }: Draft): Resolved 
   const across = trial.fresh
     .filter((warning) => warning.code === "EQUIPMENT_ACROSS_LEVELS")
     .flatMap((warning) => warning.ids);
-  const [between, another] = across;
   // `raw` es la respuesta a esta misma pregunta, o viene de quien ya decidió.
-  if (between !== undefined && another === undefined && command.verb !== "raw") {
-    askAcross(doc, trial.after, between, ops);
+  if (across.length > 0 && command.verb !== "raw") {
+    askAcross(doc, trial.after, across, ops);
   }
   const uneven = across.map(
     (id) => `Ojo: ${nameOf(trial.after, id)} queda parte arriba y parte abajo.`,
@@ -147,7 +163,15 @@ function finish(context: Ask, command: Command, { ops, said }: Draft): Resolved 
   return {
     kind: "ops",
     ops,
-    said: [said, ...trial.notices, ...extra, ...loose, ...uneven].join(" "),
+    said: [
+      said,
+      ...trial.notices,
+      ...extra,
+      ...loose,
+      ...uneven,
+      ...pushedPoints(doc, trial.after),
+      ...leftBehind(doc, trial.after),
+    ].join(" "),
   };
 }
 
@@ -211,4 +235,45 @@ function roomToMove(context: Ask, command: CommandOf<"move_by">): number {
     else high = middle;
   }
   return low;
+}
+
+/** Puntos que no pudieron quedar donde estaban, porque su muro ya no llega hasta ahí. */
+function pushedPoints(doc: Doc, after: Doc): string[] {
+  return sortedIds(after.services ?? {}).flatMap((id) => {
+    const [was, now] = [doc.services?.[id], after.services?.[id]];
+    if (was?.host.on !== "wall" || now?.host.on !== "wall") return [];
+    const [before, wall] = [doc.walls[was.host.wall_id], after.walls[now.host.wall_id]];
+    if (!before || !wall || was.host.wall_id !== now.host.wall_id) return [];
+    const atEnd = now.host.offset < 1 || now.host.offset > wallLength(wall) - 1;
+    const already = was.host.offset < 1 || was.host.offset > wallLength(before) - 1;
+    return atEnd && !already
+      ? [`Ojo: ${nameOf(after, id)} quedó en la punta de su muro, que ahora es más corto.`]
+      : [];
+  });
+}
+
+/** Un desnivel que llegaba hasta un muro que se corrió no lo sigue: queda una franja sin él. */
+function leftBehind(doc: Doc, after: Doc): string[] {
+  const levels = doc.floor_levels ?? {};
+  if (
+    Object.keys(levels).length === 0 ||
+    Object.values(doc.walls).every((w) => {
+      const now = after.walls[w.id];
+      return now !== undefined && dist(now.a, w.a) < 1 && dist(now.b, w.b) < 1;
+    })
+  ) {
+    return [];
+  }
+  const touching = (plan: Doc, polygon: readonly Point[]): number => {
+    const sides = interiorRooms(plan).flatMap((room) => room.sides);
+    // Una esquina toca dos muros: se cuenta cada uno.
+    return polygon.flatMap((p) => sides.filter(({ a, b }) => pointSegmentDistance(p, a, b) < 2))
+      .length;
+  };
+  return Object.values(levels).some(({ id, polygon }) => {
+    const now = after.floor_levels?.[id];
+    return now !== undefined && touching(after, now.polygon) < touching(doc, polygon);
+  })
+    ? ["Ojo: el desnivel no se corrió con el muro. Revise que llegue hasta donde debe."]
+    : [];
 }

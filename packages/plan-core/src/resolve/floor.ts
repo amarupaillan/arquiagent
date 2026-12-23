@@ -29,7 +29,8 @@ import { interiorRooms, type InteriorRoom } from "../interior.ts";
 import { floorSampler, standingOf } from "../levels/floor.ts";
 import { spanAlong } from "../levels/shape.ts";
 import { levelProblem } from "../levels/zones.ts";
-import { human, nameOf } from "../names.ts";
+import { capital, human, nameOf } from "../names.ts";
+import { listed } from "../services/points.ts";
 import { own } from "./body.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { serviceCenter, servicesOf } from "./services.ts";
@@ -60,6 +61,7 @@ export function setFloor(context: Ask, command: SetFloor): Draft {
   const area = areaOf(context, command.at);
   const { to } = command;
   if (to.kind === "flat") return level(context, area, to.mm);
+  if (to.kind === "shift") return shift(context, area, to.mm);
   const shape = shapeOf(context, command, area, to);
   const problem = levelProblem({ polygon: area.polygon, shape });
   if (problem !== undefined) stop(problem);
@@ -79,21 +81,65 @@ function level({ doc }: Ask, area: Area, mm: number): Draft {
   }
   const how = `${human(mm)} más ${mm > 0 ? "arriba" : "abajo"}`;
   const space = whole && room ? spaceIn(doc, room) : undefined;
+  if (mm === 0 && whole && room && known === undefined) return evenOut(doc, room, space);
   if (space !== undefined && known === undefined) {
     const { name } = doc.spaces[space] as Doc["spaces"][string];
     return {
-      ops: [{ op: "space.set", id: space, patch: { floor_z: mm === 0 ? null : mm } }],
-      said:
-        mm === 0
-          ? `Dejé el piso de ${name} al nivel del resto.`
-          : `Dejé el piso de ${name} ${how}.`,
+      ops: [{ op: "space.set", id: space, patch: { floor_z: mm } }],
+      said: `Dejé el piso de ${name} ${how}.`,
     };
   }
   if (mm === 0) {
     if (known === undefined) return { ops: [], said: "Ese piso ya está parejo." };
     return { ops: [{ op: "floor_level.delete", id: known.id }], said: "Dejé el piso parejo." };
   }
-  return { ops: [put(area, { kind: "flat", z: mm })], said: `Dejé ese piso ${how}.` };
+  const { kind } = known?.shape ?? { kind: "flat" };
+  const lost = kind === "flat" ? "" : ` Ya no tiene ${LOST[kind]}.`;
+  return { ops: [put(area, { kind: "flat", z: mm })], said: `Dejé ese piso ${how}.${lost}` };
+}
+
+const LOST = { ramp: "rampa", steps: "gradas", fall: "caída" } as const;
+
+/** El recinto entero, al nivel del resto y sin desniveles adentro. */
+function evenOut(doc: Doc, room: InteriorRoom, space: string | undefined): Draft {
+  const inside = sortedIds(levelsOf(doc)).filter((id) =>
+    pointInPolygon(centroid((levelsOf(doc)[id] as FloorLevel).polygon), room.polygon),
+  );
+  const raised = space !== undefined && (doc.spaces[space]?.floor_z ?? 0) !== 0;
+  const where = space === undefined ? "ese piso" : `el piso de ${doc.spaces[space]?.name}`;
+  const count = inside.length;
+  if (count === 0 && !raised) return { ops: [], said: "Ese piso ya está parejo." };
+  return {
+    ops: [
+      ...(raised ? [{ op: "space.set", id: space, patch: { floor_z: null } } as const] : []),
+      ...inside.map((id): Op => ({ op: "floor_level.delete", id })),
+    ],
+    said:
+      count === 0
+        ? `Dejé ${where} al nivel del resto.`
+        : `Dejé ${where} parejo: saqué ${count === 1 ? "un desnivel" : `${count} desniveles`}.`,
+  };
+}
+
+/** "Súbelo 5 cm": desde donde está, sin perder la rampa, las gradas o la caída que tenga. */
+function shift(context: Ask, area: Area, mm: number): Draft {
+  const { doc } = context;
+  const { level: known, whole, room } = area;
+  const said = `${mm > 0 ? "Subí" : "Bajé"} ese piso ${human(mm)}.`;
+  const space = whole && room ? spaceIn(doc, room) : undefined;
+  if (known === undefined) {
+    return level(context, area, clean(mm + (space ? (doc.spaces[space]?.floor_z ?? 0) : 0)));
+  }
+  const { shape } = known;
+  if (shape.kind === "flat") {
+    const z = clean(shape.z + mm);
+    return z === 0 ? level(context, area, 0) : { ops: [put(area, { kind: "flat", z })], said };
+  }
+  const next: FloorShape =
+    shape.kind === "fall"
+      ? { ...shape, z: clean(shape.z + mm) }
+      : { ...shape, from_z: clean(shape.from_z + mm), to_z: clean(shape.to_z + mm) };
+  return { ops: [put(area, next)], said };
 }
 
 function saidOf(shape: FloorShape): string {
@@ -180,7 +226,7 @@ function shapeOf(
   context: Ask,
   command: SetFloor,
   area: Area,
-  to: Exclude<FloorChange, { kind: "flat" }>,
+  to: Exclude<FloorChange, { kind: "flat" | "shift" }>,
 ): FloorShape {
   if (to.kind === "fall") return fall(context, command, area, to);
   if (to.mm === 0) stop("Dígame cuánto sube o cuánto baja.");
@@ -297,19 +343,33 @@ const SEARCH_STEP = 10;
 const TRIES = 12;
 
 /** Un equipo no puede quedar mitad arriba y mitad abajo sin que alguien lo decida. */
-export function askAcross(doc: Doc, after: Doc, id: string, ops: Op[]): never {
-  const name = nameOf(after, id);
-  const place = (side: "high" | "low"): Op | undefined => onOneFloor(doc, after, id, ops, side);
+export function askAcross(doc: Doc, after: Doc, ids: readonly string[], ops: Op[]): never {
+  const words = listed(ids.map((id) => nameOf(after, id)));
+  const many = ids.length > 1;
+  const place = (side: "high" | "low"): Op[] | undefined => {
+    const moves: Op[] = [];
+    // Con muchos equipos no se busca lugar para cada uno: demora y casi nunca caben todos.
+    if (ids.length > MOST_MOVED) return undefined;
+    for (const id of ids) {
+      const move = onOneFloor(doc, after, id, [...ops, ...moves], side);
+      if (move === undefined) return undefined;
+      moves.push(move);
+    }
+    return moves;
+  };
   const [high, low] = [place("high"), place("low")];
+  const all = many ? "Todos" : "Todo";
   ask(
-    `${name.charAt(0).toUpperCase()}${name.slice(1)} queda parte arriba y parte abajo. ¿Cómo va?`,
+    `${capital(words)} ${many ? "quedan" : "queda"} parte arriba y parte abajo. ¿Cómo ${many ? "van" : "va"}?`,
     [
-      ...(high ? [option("Todo en la parte alta", { verb: "raw", ops: [...ops, high] })] : []),
-      ...(low ? [option("Todo en la parte baja", { verb: "raw", ops: [...ops, low] })] : []),
+      ...(high ? [option(`${all} en la parte alta`, { verb: "raw", ops: [...ops, ...high] })] : []),
+      ...(low ? [option(`${all} en la parte baja`, { verb: "raw", ops: [...ops, ...low] })] : []),
       option("Así, con patas niveladoras", { verb: "raw", ops }),
     ],
   );
 }
+
+const MOST_MOVED = 3;
 
 /** El lugar más cercano en que queda entero en un solo piso. */
 function onOneFloor(

@@ -11,6 +11,7 @@ Pedido de Amaru: "yo también estoy pensando ventilación o desagüe, no están 
 - **Lo que necesita un equipo (`needs`):** tipo, si lo necesita o no, valor y fuente. Sin fuente queda provisional. Si nadie lo dijo, se supone por el tipo de equipo y se muestra con «≈ Supuesto».
 - **Lo que falta se avisa y no bloquea:** "La freidora no tiene gas ni electricidad", en "Revíselo" y en Propiedades.
 - **Mover** un equipo conserva la conexión. **Borrarlo** deja el punto suelto y lo avisa.
+- **Un muro que se corre** no arrastra los puntos de los muros vecinos. Si se demuele, sus puntos se van con él y se avisa.
 - **No se calculan diámetros ni caudales.**
 
 ## Desniveles
@@ -37,6 +38,8 @@ El botón "Instalaciones" muestra y esconde cada tipo en el plano y la maqueta. 
 - "Ese sector está 15 cm más arriba", "sube el piso 15 cm", "pon una rampa de 1 metro de largo a la izquierda que suba 10 cm".
 
 A la IA que lee las frases no previstas todavía no se le enseñaron estas órdenes: lo que las reglas no entienden pasa al lector grande, que puede devolver las operaciones nuevas pero no tiene instrucciones sobre ellas. No se midió, porque habría que pagar llamadas.
+
+"Sube 5 cm ese sector" cuenta desde donde está y conserva la rampa, las gradas o la caída. "Ese sector está 5 cm más arriba" cuenta desde el resto del recinto.
 
 ## Compatibilidad
 

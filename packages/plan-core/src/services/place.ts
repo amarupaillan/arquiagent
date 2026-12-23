@@ -1,4 +1,4 @@
-import type { ServicePoint } from "@arquiagent/ops-schema";
+import type { ServicePoint, State } from "@arquiagent/ops-schema";
 
 import type { Doc } from "../doc.ts";
 import { add, leftNormal, type Point, scale, sub, unit } from "../geometry.ts";
@@ -24,6 +24,12 @@ export function servicePlace(doc: Doc, point: ServicePoint): ServicePlace | unde
   const normal = scale(leftNormal(dir), host.side === "left" ? 1 : -1);
   const at = add(add(wall.a, scale(dir, host.offset)), scale(normal, wall.thickness / 2));
   return { at, normal };
+}
+
+/** Un punto se va con su muro: si el muro se demuele, el punto también. */
+export function serviceState(doc: Doc, { host, state = "new" }: ServicePoint): State {
+  const wall = host.on === "wall" ? doc.walls[host.wall_id] : undefined;
+  return wall?.kind === "demolish" ? "demolish" : state;
 }
 
 /** Rectángulo de una canaleta, de punta a punta. */

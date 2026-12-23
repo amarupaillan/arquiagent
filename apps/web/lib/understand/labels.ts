@@ -123,10 +123,11 @@ function floorLabel(
   const place = at.kind === "level" ? `en vez de ${where}` : `en ${where}`;
   if (change.kind === "fall") {
     const how = change.percent === undefined ? "" : ` de ${number(change.percent)} %`;
-    return `Darle caída${how} hacia la canaleta a ${where}`.replace("a el ", "al ");
+    return `Darle caída${how} hacia la canaleta a ${where}`.replace(/ a el /, " al ");
   }
   const rise = `${change.mm > 0 ? "sube" : "baja"} ${humanMm(Math.abs(change.mm))}`;
   switch (change.kind) {
+    case "shift":
     case "flat":
       return change.mm === 0
         ? `Dejar parejo ${where}`

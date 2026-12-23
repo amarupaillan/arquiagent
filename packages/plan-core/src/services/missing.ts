@@ -2,6 +2,7 @@ import type { ServiceKind } from "@arquiagent/ops-schema";
 
 import { type Doc, sortedIds } from "../doc.ts";
 import { capital, nameOf } from "../names.ts";
+import { serviceState } from "./place.ts";
 import { type Need, needsOf, SERVICES } from "./kinds.ts";
 
 export interface MissingService {
@@ -18,7 +19,10 @@ export interface MissingService {
 export function servedBy(doc: Doc, equipmentId: string): Set<ServiceKind> {
   return new Set(
     Object.values(doc.services ?? {})
-      .filter((point) => point.state !== "demolish" && point.equipment_ids.includes(equipmentId))
+      .filter(
+        (point) =>
+          serviceState(doc, point) !== "demolish" && point.equipment_ids.includes(equipmentId),
+      )
       .map((point) => point.service),
   );
 }

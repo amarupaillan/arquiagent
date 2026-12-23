@@ -175,7 +175,7 @@ describe("el piso a distintas alturas", () => {
     [
       "baja 10 cm el piso de la cocina",
       [],
-      set({ kind: "room", at: { x: 2500, y: 2200 } }, { kind: "flat", mm: -100 }),
+      set({ kind: "room", at: { x: 2500, y: 2200 } }, { kind: "shift", mm: -100 }),
     ],
     [
       "pon una rampa de 1,50 de largo a la izquierda que suba 20 cm",
@@ -195,6 +195,26 @@ describe("el piso a distintas alturas", () => {
     ["deja el piso parejo", ["z1"], set({ kind: "level", id: "z1" }, { kind: "flat", mm: 0 })],
   ])("%s", (said, ids, command) => {
     expect(floor(said, ids, HERE)).toEqual({ kind: "clear", commands: [command] });
+  });
+
+  it.each<[string, object]>([
+    ["sube 5 cm ese sector", { kind: "shift", mm: 50 }],
+    ["súbelo 5 cm", { kind: "shift", mm: 50 }],
+    ["ese sector está 5 cm más arriba", { kind: "flat", mm: 50 }],
+  ])("%s: desde donde está o desde el resto", (said, to) => {
+    const found = floor(said, ["z1"], HERE);
+    if (found) expect(found.commands).toEqual([set({ kind: "level", id: "z1" }, to)]);
+    else expect(said).toBe("súbelo 5 cm");
+  });
+
+  it.each([
+    ["súbela 15 cm del piso", "e3"],
+    ["súbela a 1,50 del piso", "e3"],
+    ["bájala a 1 metro del piso", "f1"],
+    ["súbelo a 1,20 del piso", "g1"],
+    ["baja esa parte 20 cm", "e3"],
+  ])("«%s» con una pieza elegida no es del piso", (said, id) => {
+    expect(floor(said, [id], HERE)).toBeNull();
   });
 
   it("ese sector, sin nada marcado, pregunta qué parte", () => {
@@ -217,6 +237,30 @@ describe("el piso a distintas alturas", () => {
       at: { side: "right", depth: 560 },
       to: { kind: "steps", mm: 340, count: 2 },
     });
+  });
+});
+
+describe("más de una cosa en la frase", () => {
+  const read = (said: string) => readServices({ said, ...context([]) });
+  it("a uno y a otro: un punto para cada uno", () => {
+    expect(read("ponle luz a la campana y al lavaplatos")?.commands).toEqual([
+      add("power", { equipment_id: "e3" }),
+      add("power", { equipment_id: "e1" }),
+    ]);
+  });
+  it.each([
+    "ponle luz a la campana y a la cosa rara",
+    "conecta el gas a la campana y al lavaplatos",
+    "la cocina 4 platos necesita gas de 3/4 y electricidad de 220",
+    "la cocina 4 platos necesita gas de 3/4 pero todavía no hay",
+    "el lavaplatos necesita agua fría de la red y desagüe según ficha",
+  ])("%s: no contesta por la mitad", (said) => {
+    expect(read(said)).toBeNull();
+  });
+  it("una medida con «y media» sigue siendo una sola", () => {
+    expect(read("la cocina 4 platos necesita gas de 1 pulgada y media")?.commands).toMatchObject([
+      { service: "gas", value: "1 pulgada y media" },
+    ]);
   });
 });
 

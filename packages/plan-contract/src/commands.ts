@@ -58,6 +58,8 @@ export const FloorPlace = z.discriminatedUnion("kind", [
 /** Cómo queda el piso. `mm` es cuánto más arriba (o abajo, negativo) que el resto del recinto. */
 export const FloorChange = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("flat"), mm }),
+  /** Sube o baja desde donde está hoy, y conserva su forma: una rampa sigue siendo rampa. */
+  z.strictObject({ kind: z.literal("shift"), mm }),
   /** Sube `mm` hacia `toward`. Sin dirección: hacia el lado de la franja; si no hay, se pregunta. */
   z.strictObject({ kind: z.literal("ramp"), mm, toward: Direction.optional() }),
   z.strictObject({

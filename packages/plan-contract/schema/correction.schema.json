@@ -514,6 +514,15 @@
                         {
                           "type": "object",
                           "properties": {
+                            "kind": { "type": "string", "const": "shift" },
+                            "mm": { "type": "number", "minimum": -100000, "maximum": 100000 }
+                          },
+                          "required": ["kind", "mm"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
                             "kind": { "type": "string", "const": "ramp" },
                             "mm": { "type": "number", "minimum": -100000, "maximum": 100000 },
                             "toward": { "type": "string", "enum": ["left", "right", "up", "down"] }
@@ -5032,6 +5041,15 @@
                           "type": "object",
                           "properties": {
                             "kind": { "type": "string", "const": "flat" },
+                            "mm": { "type": "number", "minimum": -100000, "maximum": 100000 }
+                          },
+                          "required": ["kind", "mm"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "type": "string", "const": "shift" },
                             "mm": { "type": "number", "minimum": -100000, "maximum": 100000 }
                           },
                           "required": ["kind", "mm"],

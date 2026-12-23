@@ -38,6 +38,8 @@ const BEHIND = 400;
 const SLOT = 150;
 /** Un desagüe supuesto queda bajo el equipo, a esta distancia de su espalda, mm. */
 const DRAIN_IN = 150;
+/** Del canto de una puerta a un punto, mm. */
+const DOOR_GAP = 100;
 const CHANNEL_LENGTH = 1000;
 const CHANNEL_WIDTH = 200;
 
@@ -157,7 +159,10 @@ function hostAt(
     return { on: service === "exhaust" ? "ceiling" : "floor", at: cleanPt(at) };
   }
   // Tocado justo en el muro no se sabe por qué lado sale: vale el del equipo.
-  return onWall(near.wall, at, near.gap <= 0 && equipment ? equipment.position : at);
+  return besideDoor(
+    doc,
+    onWall(near.wall, at, near.gap <= 0 && equipment ? equipment.position : at),
+  );
 }
 
 function onWall(wall: Doc["walls"][string], at: Point, from: Point): ServiceHost {
@@ -165,6 +170,32 @@ function onWall(wall: Doc["walls"][string], at: Point, from: Point): ServiceHost
   const offset = Math.min(wallLength(wall), Math.max(0, dot(sub(at, wall.a), dir)));
   const side = dot(sub(from, wall.a), leftNormal(dir)) >= 0 ? "left" : "right";
   return { on: "wall", wall_id: wall.id, offset: clean(offset), side };
+}
+
+/** Lo que ocupa una puerta o un paso en su muro. Bajo una ventana sí puede ir un punto. */
+function doorAt(
+  doc: Doc,
+  wallId: string,
+  offset: number,
+): { start: number; end: number } | undefined {
+  return Object.values(doc.openings)
+    .filter((opening) => opening.wall_id === wallId && opening.type !== "window")
+    .map((opening) => ({ start: opening.offset, end: opening.offset + opening.width }))
+    .find(({ start, end }) => offset > start && offset < end);
+}
+
+/** Un punto no puede quedar en el aire de una puerta: va al costado más cercano. */
+function besideDoor(doc: Doc, host: ServiceHost): ServiceHost {
+  if (host.on !== "wall") return host;
+  const door = doorAt(doc, host.wall_id, host.offset);
+  if (door === undefined) return host;
+  const length = wallLength(doc.walls[host.wall_id] as Doc["walls"][string]);
+  const [free] = [door.start - DOOR_GAP, door.end + DOOR_GAP]
+    .filter((at) => at >= 0 && at <= length && doorAt(doc, host.wall_id, at) === undefined)
+    .sort((a, b) => Math.abs(a - host.offset) - Math.abs(b - host.offset));
+  return free === undefined
+    ? stop("Ahí hay una puerta: elija otro lugar.")
+    : { ...host, offset: clean(free) };
 }
 
 /** Lugar de siempre junto a un equipo. Es un supuesto y queda marcado así. */
@@ -185,7 +216,7 @@ function hostFor(doc: Doc, service: ServicePoint["service"], equipment: Equipmen
     .map((shift): { host: ServiceHost; at: Point } => {
       const at = addPt(position, addPt(scale(back, Math.max(0, depth)), scale(side, shift)));
       if (wall === undefined) return { host: { on: "floor", at: cleanPt(at) }, at };
-      const host = onWall(wall, at, position);
+      const host = besideDoor(doc, onWall(wall, at, position));
       return { host, at: servicePlace(doc, { host } as ServicePoint)?.at ?? at };
     });
   const free = spots.find(({ at }) => taken.every((other) => dist(other, at) > SLOT * 0.6));
@@ -354,6 +385,7 @@ export function moveServiceBy(
   }
   const offset = clean(host.offset + Math.sign(along) * mm);
   if (offset < 0 || offset > wallLength(wall)) stop("No se puede: se saldría del muro.");
+  if (doorAt(doc, wall.id, offset)) stop("No se puede: quedaría en una puerta.");
   return {
     ops: [
       { op: "service.set", id, patch: { host: { ...host, offset } } },

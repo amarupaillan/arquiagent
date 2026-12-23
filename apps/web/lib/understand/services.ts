@@ -81,6 +81,18 @@ const commandsFor = (lists: ReadonlyArray<readonly Command[]>, text: string): Wo
   return commands.length === 1 ? { kind: "clear", commands } : { kind: "ask", text, commands };
 };
 
+/** "La freidora y al horno", cada uno por su cuenta. */
+const SEVERAL = / y (?=(?:a |de |para )?(?:al|del|la|el|las|los) )/;
+
+/** El nombre de un solo equipo. Si nombra a otro más, no se contesta por la mitad. */
+const oneTarget: typeof targetsOf = (about, input) =>
+  SEVERAL.test(about) ? [] : targetsOf(about, input);
+
+/** Un dato que trae pegada otra parte de la frase: "3/4 y electricidad de 220". */
+const RUNS_ON = new RegExp(
+  `\\b(?:pero|aunque|porque|ademas|tambien)\\b|,| y (?!(?:media|medio|cuarto|un cuarto|tres cuartos)\\b)|\\b${SERVICE}\\b`,
+);
+
 // ---------- Lo que necesita ----------
 
 function needsOf(input: WorksInput): WorksOrder | null {
@@ -96,11 +108,11 @@ function needsOf(input: WorksInput): WorksOrder | null {
   if (!found || low.length !== said.length) return null;
   const [, about = "", no, word = "", value, source] = found;
   const known = servicesIn(word);
-  if (!known) return null;
+  if (!known || (value !== undefined && RUNS_ON.test(value))) return null;
   const [, services, both] = known;
   const original = (part: string | undefined): string | undefined =>
     part === undefined ? undefined : said.slice(low.lastIndexOf(part)).slice(0, part.length);
-  const targets = targetsOf(about, input);
+  const targets = oneTarget(about, input);
   const make = (id: string, service: ServiceKind): Command => {
     const [fact, from] = [original(value), original(source)];
     return {
@@ -141,7 +153,7 @@ function linkOf(input: WorksInput): WorksOrder | null {
     const [first, second] = [body.slice(0, index), body.slice(index + joint.length)];
     const [named, other] = [wordOf(first), wordOf(second)];
     const about = named || first === "" ? second : other ? first : "";
-    return { kinds: named ?? other, targets: about === "" ? [] : targetsOf(about, input) };
+    return { kinds: named ?? other, targets: about === "" ? [] : oneTarget(about, input) };
   });
   const way = ways.find(
     ({ kinds, targets }) => targets.length > 0 && (kinds !== null || chosen !== undefined),
@@ -224,7 +236,7 @@ function addOf(input: WorksInput): WorksOrder | null {
   const picked = selected.some((item) => item.type === "equipment");
   const toIt = /les?$/.test(verb);
   const whom = about !== "" || (picked && !here) || toIt ? targetsOf(about, input) : null;
-  if (whom?.length === 0) return null;
+  if (whom?.length === 0 && !SEVERAL.test(about)) return null;
   const at = whom === null || here ? hit?.point : undefined;
   if (here && !at) return null;
   const make = (service: ServiceKind, id?: string): AddService => ({
@@ -235,6 +247,25 @@ function addOf(input: WorksInput): WorksOrder | null {
     ...(z === undefined ? {} : { z }),
     ...(channel ? { channel } : {}),
   });
+  const each = about.split(SEVERAL).map((part) => part.replace(/^para /, "de "));
+  if (each.length > 1) {
+    // "Conecta" habla de un punto que ya puede estar: no se ponen dos nuevos.
+    if (verb.startsWith("conect")) return null;
+    // "A la freidora y al horno": uno para cada uno, o nada.
+    const found = each.map((part) => targetsOf(part, input));
+    if (
+      channel ||
+      here ||
+      (!both && services.length > 1) ||
+      found.some((list) => list.length !== 1)
+    ) {
+      return null;
+    }
+    const commands = found.flatMap(([piece]) =>
+      piece ? services.map((service) => make(service, piece.id)) : [],
+    );
+    return { kind: "clear", commands };
+  }
   const ids = whom?.map(({ id }) => id) ?? [undefined];
   if (both) {
     return ids.length === 1

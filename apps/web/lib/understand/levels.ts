@@ -21,10 +21,17 @@ const ABOUT = new RegExp(`\\b(?:${FLOOR}|rampa|gradas?|escalon(?:es)?|peldanos?)
 const UP =
   /\b(?:mas (?:arriba|alt[oa])|suba|sube|subir|subel[oa]|levant[a-z]*|elev[a-z]*|alz[a-z]*)\b/;
 const DOWN = /\b(?:mas (?:abajo|baj[oa])|baj(?:a|e|ar|al[oa]|en)|hund[a-z]*)\b/;
+/** "Súbela", "bájalo", "déjalos": habla de algo que ya está dicho o elegido. */
+const CLITIC = /\b(?:sub|baj|levant|alz|elev|dej|pon|hund)[a-z]*l[oa]s?\b/;
+/** Palabras que solo pueden ser del piso; "esa parte" también puede ser de lo elegido. */
+const FLOOR_ONLY =
+  /\b(?:piso|suelo|sector|nivel|desnivel|rampa|gradas?|escalon(?:es)?|peldanos?|canaleta)\b/;
 const EVEN =
   /\b(?:parej[oa]|al (?:mismo )?nivel(?: (?:del|que el) resto)?|sin (?:desnivel|rampa|gradas|caida))\b/;
 const SIDE = "(derech[ao]|izquierd[ao]|(?:de )?arriba|(?:de )?abajo|(?:del )?fondo)";
 const TOWARD = new RegExp(`\\bhacia (?:el |la )?${SIDE}\\b`);
+const MOVES =
+  /\b(?:sub(?:a|e|ir|el[oa])|baj(?:a|e|ar|al[oa]|en)|levant[a-z]*|elev[a-z]*|alz[a-z]*|hund[a-z]*)\b/;
 const REST =
   /\b(?:que|respecto (?:de|a)|con respecto a) ?(?:el|l|lo)? ?(?:resto|demas)(?: del piso)?\b/;
 const HERE = /\b(?:aca|aqui|ahi|alli|est[ae]|es[ae])\b/;
@@ -52,6 +59,11 @@ export function readLevels(input: WorksInput): WorksOrder | null {
   const { text, quantities } = textOf(said.replace(/\bpor ciento\b/gi, "%"));
   const falls = /\b(?:caida|pendiente|cae|caiga)\b/.test(text) && /\bcanaleta\b|%/.test(text);
   if (REFUSES.test(text) || !(ABOUT.test(text) || falls)) return null;
+
+  // "Súbela 15 cm del piso" habla de una altura, y lo elegido no es el piso.
+  const picked = input.selected.some(({ type }) => type !== "level" && type !== "space");
+  if (/#\d+ del? (?:piso|suelo)\b/.test(text)) return null;
+  if (picked && (CLITIC.test(text) || !FLOOR_ONLY.test(text)) && !falls) return null;
 
   let rest = ` ${text.replace(/[.,;!¡]/g, " ").replace(/\s+/g, " ")} `;
   const take = (pattern: RegExp): RegExpExecArray | null => {
@@ -94,6 +106,8 @@ export function readLevels(input: WorksInput): WorksOrder | null {
     take(/\b(?:rampa|gradas?|escalon(?:es)?|peldanos?)\b/);
     const each = take(/ de #(\d+) cada un[oa]\b/)?.[1];
     if (each !== undefined && count === undefined) return null;
+    // "Sube 5" es desde donde está; "está 5 más arriba" y "súbelo a 5", desde el resto del piso.
+    const absolute = /\bmas\b| a #\d/.test(rest) || !MOVES.test(rest);
     const [up, down] = [take(UP), take(DOWN)];
     // Una rampa o una grada sin más, sube; un piso, hay que decirlo.
     if ((up && down) || (!up && !down && !isRamp && !isSteps)) return null;
@@ -110,7 +124,7 @@ export function readLevels(input: WorksInput): WorksOrder | null {
         ? { kind: "ramp", mm, ...way }
         : isSteps
           ? { kind: "steps", mm, ...(count ? { count } : {}), ...way }
-          : { kind: "flat", mm },
+          : { kind: absolute ? "flat" : "shift", mm },
     );
     if (toward && !isRamp && !isSteps) return null;
   }
