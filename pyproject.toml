@@ -32,17 +32,25 @@ python_version = "3.12"
 strict = true
 files = ["services", "packages/ops-schema/python"]
 explicit_package_bases = true
+# Lo que carga Blender, Modal o FastAPI: viven en el entorno propio de render-worker (Python 3.13).
+exclude = ["^services/render-worker/(modal_app|src/render_worker/(scene|door)|tests/test_door)\\.py$"]
 mypy_path = [
     "packages/ops-schema/python",
     "services/cad-worker/src",
     "services/arquiagent-mcp/src",
     "services/model-worker/src",
     "services/raven-bridge/src",
+    "services/render-worker/src",
 ]
 
 # pypdfium2 5.15.2 no trae py.typed; se usa solo en pdf_import/extract.py (rasterizar).
 [[tool.mypy.overrides]]
 module = ["pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true
+
+# Blender y Modal no traen tipos aquí: viven en el entorno propio de render-worker.
+[[tool.mypy.overrides]]
+module = ["bpy", "mathutils"]
 ignore_missing_imports = true
 
 # Shapely 2 no trae stubs en el registro fijado; se usa solo en pdf_import/geometry.py.

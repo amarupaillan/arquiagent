@@ -8,7 +8,8 @@ requires-python = "==3.13.*"
 dependencies = ["bpy==5.3.1"]
 
 [dependency-groups]
-dev = ["pytest==9.2.0"]
+# fastapi: la misma versión de la puerta en `modal_app.py`.
+dev = ["pytest==9.2.0", "fastapi==0.128.0", "httpx==0.28.1"]
 # Solo para publicar en Modal. No hace falta para la foto en este computador.
 modal = ["modal==1.7.0"]
 

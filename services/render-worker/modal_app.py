@@ -4,15 +4,16 @@
 
 The door only opens with a proxy token of the workspace (`Modal-Key` and `Modal-Secret`); without it
 Modal answers 401 before any of this runs, and nothing is charged for a card. Limits of what one
-order can cost: a single card at a time, no retries, and a time after which it is cut.
+order can cost: a single card at a time, no retries, a time after which it is cut, and no more
+processor nor memory than what is asked for.
 """
 
 from __future__ import annotations
 
-import re
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import modal
 
@@ -21,7 +22,9 @@ if modal.is_local():
     sys.path.insert(0, str(HERE / "src"))
 
 GPU = "L40S"
-# The longest a render may take, with the time to start. The app counts with this for its cap.
+# Bringing Blender up, and the longest a render may take after that. The app counts both for its cap
+# (`apps/web/lib/renders/engine.ts`): change them together.
+START_SECONDS = 240
 MOST_SECONDS = 600
 # What is left for the final pass after building the scene, cleaning the grain and saving.
 RENDER_SECONDS = 420
@@ -30,6 +33,8 @@ IDLE_SECONDS = 20
 
 app = modal.App("arquiagent-render")
 steps = modal.Dict.from_name("arquiagent-render-steps", create_if_missing=True)
+# The call each order got: one whose answer was lost on the way is not rendered, nor paid, twice.
+orders = modal.Dict.from_name("arquiagent-render-orders", create_if_missing=True)
 
 base = modal.Image.debian_slim(python_version="3.13")
 blender = (
@@ -40,20 +45,20 @@ blender = (
 )
 door = base.uv_pip_install("fastapi==0.128.0").add_local_python_source("render_worker")
 
-CALL = re.compile(r"^fc-[A-Za-z0-9]{8,64}$")
-
 
 @app.function(
     image=blender,
     gpu=GPU,
-    cpu=4,
-    memory=16384,
+    # What is asked for and the most it can take: without the second, more is used and charged.
+    cpu=(4, 4),
+    memory=(16384, 16384),
+    startup_timeout=START_SECONDS,
     timeout=MOST_SECONDS,
     scaledown_window=IDLE_SECONDS,
     max_containers=1,
     retries=0,
 )
-def render(block: bytes) -> dict:
+def render(block: bytes) -> dict[str, Any]:
     import tempfile
 
     from render_worker.bundle import read_bundle, unpack
@@ -84,63 +89,34 @@ def render(block: bytes) -> dict:
 @app.function(image=door, max_containers=2, scaledown_window=10, timeout=120)
 @modal.concurrent(max_inputs=20)
 @modal.asgi_app(requires_proxy_auth=True)
-def web():
-    from fastapi import FastAPI, HTTPException, Request, Response
+def web() -> Any:
+    from render_worker.door import Gone, Waiting, create_door
 
-    from render_worker.bundle import MOST_BYTES, BadBundle, read_bundle
+    class Modal:
+        gpu = GPU
 
-    api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+        async def spawn(self, block: bytes) -> str:
+            return str((await render.spawn.aio(block)).object_id)
 
-    def call_of(name: str) -> modal.FunctionCall:
-        if not CALL.fullmatch(name):
-            raise HTTPException(404)
-        return modal.FunctionCall.from_id(name)
+        async def result(self, call: str) -> dict[str, Any]:
+            try:
+                return await modal.FunctionCall.from_id(call).get.aio(timeout=0)
+            except TimeoutError:
+                # The one of Python. A render that ran out of time raises another, of Modal's own.
+                raise Waiting from None
+            except (modal.exception.NotFoundError, modal.exception.OutputExpiredError):
+                raise Gone from None
 
-    @api.get("/health")
-    async def health() -> dict:
-        """Whether the address and the token are right. It starts no card."""
-        return {"ok": True, "gpu": GPU}
+        async def started(self, call: str) -> bool:
+            return bool(await steps.get.aio(call))
 
-    @api.post("/renders", status_code=202)
-    async def start(request: Request) -> dict:
-        size = request.headers.get("content-length", "")
-        if not size.isdigit() or int(size) > MOST_BYTES:
-            raise HTTPException(413)
-        block = await request.body()
-        try:
-            # A bad order is turned down here, before a card is started for it.
-            read_bundle(block)
-        except BadBundle as error:
-            raise HTTPException(422, detail=str(error)) from error
-        call = await render.spawn.aio(block)
-        return {"id": call.object_id}
+        async def cancel(self, call: str) -> None:
+            await modal.FunctionCall.from_id(call).cancel.aio(terminate_containers=True)
 
-    @api.get("/renders/{name}")
-    async def see(name: str) -> Response:
-        from fastapi.responses import JSONResponse
+        async def order(self, name: str) -> str | None:
+            return await orders.get.aio(name)
 
-        call = call_of(name)
-        try:
-            done = await call.get.aio(timeout=0)
-        except TimeoutError:
-            running = await steps.get.aio(name)
-            return JSONResponse({"state": "rendering" if running else "queued"}, status_code=202)
-        except modal.exception.NotFoundError:
-            raise HTTPException(404) from None
-        except modal.exception.OutputExpiredError:
-            raise HTTPException(410) from None
-        except Exception:
-            # What went wrong stays in the log of Modal: the app only needs to know that it did.
-            return JSONResponse({"state": "failed"}, status_code=200)
-        return Response(
-            done["image"],
-            media_type="image/jpeg",
-            headers={"X-Render-Seconds": str(done["seconds"]), "X-Render-Device": done["device"]},
-        )
+        async def keep_order(self, name: str, call: str) -> bool:
+            return bool(await orders.put.aio(name, call, skip_if_exists=True))
 
-    @api.delete("/renders/{name}", status_code=204)
-    async def stop(name: str) -> Response:
-        await call_of(name).cancel.aio(terminate_containers=True)
-        return Response(status_code=204)
-
-    return api
+    return create_door(Modal())

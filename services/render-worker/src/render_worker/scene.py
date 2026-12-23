@@ -23,7 +23,7 @@ SKY = 7.0
 # The lens moves down inside the camera, not the camera: straight walls, less ceiling.
 SHIFT = 0.07
 # Where the average of an interior photo should be, as it is seen. As in the live view.
-MIDDLE = 0.57
+MIDDLE = 0.62
 # Real edges are never sharp: this is what catches the light on them.
 BEVEL_M = 0.0015
 # From the axes of the plan in 3D (y up) to the ones of Blender (z up).
@@ -111,10 +111,11 @@ def add_model(path: Path, matrix: list[float] | None = None) -> None:
     world = TO_BLENDER @ placed @ TO_BLENDER.inverted()
     bpy.context.view_layer.update()
     for made in set(bpy.data.objects) - before:
-        if made.parent is None:
-            made.matrix_world = world @ made.matrix_world
-        elif made.type == "LIGHT":
+        if made.type == "LIGHT":
+            # Nobody confirmed the lights of a product.
             bpy.data.objects.remove(made)
+        elif made.parent is None:
+            made.matrix_world = world @ made.matrix_world
 
 
 # --- Surfaces ---------------------------------------------------------------------------

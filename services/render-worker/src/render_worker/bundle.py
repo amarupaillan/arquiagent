@@ -14,12 +14,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from render_worker.pictures import size_of
+
 MOST_BYTES = 200 * 1024 * 1024
 MOST_FILES = 400
 MOST_SIDE = 3840
 MOST_PIXELS = 3840 * 2880
 MOST_SAMPLES = 4096
 MOST_LAMPS = 200
+# What a 3D file may ask for once it is open. A few bytes can say they are a thousand million.
+MOST_VALUES = 40_000_000
+MOST_NODES = 20_000
+MOST_PICTURE_PIXELS = 200_000_000
 NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.~-]{0,119}\.(glb|png|jpg)$")
 
 
@@ -61,6 +67,9 @@ def read_bundle(block: bytes) -> Bundle:
     if at != len(block):
         raise BadBundle("left over bytes")
     check_settings(settings, files)
+    for name, data in files.items():
+        if name.endswith(".glb"):
+            check_model(data)
     return Bundle(settings, files)
 
 
@@ -104,6 +113,53 @@ def check_settings(settings: Any, files: dict[str, bytes]) -> None:
         raise BadBundle("settings not understood") from error
     if not named <= files.keys():
         raise BadBundle("a file is missing")
+
+
+def check_model(data: bytes) -> None:
+    """A 3D file that asks for other files, or for more memory than there is, never reaches Blender.
+
+    The importer opens whatever path a `uri` says, also out of its folder. That is why not a single
+    one is let in.
+    """
+    if len(data) < 20 or data[:4] != b"glTF" or data[16:20] != b"JSON":
+        raise BadBundle("bad 3D file")
+    (length,) = struct.unpack("<I", data[12:16])
+    try:
+        gltf = json.loads(data[20 : 20 + length])
+        if names_a_file(gltf):
+            raise BadBundle("a 3D file asks for another file")
+        accessors = gltf.get("accessors", [])
+        if sum(whole(item["count"]) for item in accessors) > MOST_VALUES:
+            raise BadBundle("3D file too big")
+        if len(gltf.get("nodes", [])) > MOST_NODES:
+            raise BadBundle("3D file too big")
+        pixels = 0
+        body = data[20 + length + 8 :]
+        for image in gltf.get("images", []):
+            view = gltf["bufferViews"][whole(image["bufferView"])]
+            start = whole(view.get("byteOffset", 0))
+            size = size_of(body[start : start + whole(view["byteLength"])])
+            if size is None:
+                raise BadBundle("picture of a 3D file not understood")
+            pixels += size[0] * size[1]
+        if pixels > MOST_PICTURE_PIXELS:
+            raise BadBundle("3D file too big")
+    except BadBundle:
+        raise
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError) as error:
+        raise BadBundle("bad 3D file") from error
+
+
+def names_a_file(value: Any) -> bool:
+    if isinstance(value, dict):
+        return "uri" in value or any(names_a_file(item) for item in value.values())
+    return isinstance(value, list) and any(names_a_file(item) for item in value)
+
+
+def whole(value: Any) -> int:
+    if type(value) is not int or value < 0:
+        raise BadBundle("bad 3D file")
+    return value
 
 
 def rect(value: Any) -> None:
