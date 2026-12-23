@@ -279,7 +279,7 @@ export function createStudio(options: StudioOptions): Studio {
     const things = new Map<string, THREE.Box3>();
     if (shown === undefined) return things;
     const { plan, scene, phase } = shown;
-    const { solids } = planSolids(plan, { phase });
+    const { solids } = planSolids(plan, { phase, services: false });
     const context = patchContext(plan, phase);
     const standing = stock.stand(plan, solids);
     const own = new Set(standing.map(({ entity }) => entity));
@@ -302,7 +302,7 @@ export function createStudio(options: StudioOptions): Studio {
   const show: Studio["show"] = (plan, scene, { phase = "design" } = {}) => {
     const first = shown === undefined;
     shown = { plan, scene, phase };
-    const { solids } = planSolids(plan, { phase });
+    const { solids } = planSolids(plan, { phase, services: false });
     spaces = [...spacesOf(plan, phase)];
     rooms = spaces.map((space, i) => ({
       name: space.name ?? `Recinto ${i + 1}`,

@@ -401,7 +401,7 @@ const ONE_WALL = /\b(muro|pared)\b/;
 
 /** Key of a finish for what was touched. */
 export function targetAt({ entity_id, entity_type, face, spaces }: Picked): string {
-  if (entity_type === "floor") return `${entity_id}:floor`;
+  if (entity_type === "floor") return `${spaces[0] ?? entity_id}:floor`;
   // A ceiling that the plan does not name goes by its space, as the floor does.
   if (entity_type === "ceiling" && spaces.includes(entity_id)) return `${entity_id}:ceiling`;
   return entity_type === "wall" && face !== undefined ? `${entity_id}:${face}` : entity_id;

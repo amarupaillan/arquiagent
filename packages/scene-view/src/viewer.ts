@@ -68,6 +68,8 @@ export interface Viewer {
   lookFrom(camera: { position: Vec; target: Vec; fov_deg: number }): void;
   /** Whether the person is standing in the model or looking at it from outside. */
   readonly inside: boolean;
+  /** Which looks are not seen, by their name in the solids: the layers that are switched off. */
+  hideLooks(looks: readonly string[]): void;
   /** From where the person is looking, as the plan commands need it. */
   view(): Extract<View, { kind: "scene" }>;
   /**
@@ -213,6 +215,7 @@ export function createViewer(options: ViewerOptions): Viewer {
 
   /** From outside, the ceilings and the walls in front would hide everything: they step aside. */
   let hidden = "";
+  let off: ReadonlySet<string> = new Set();
   const openUp = (eye: Vec): void => {
     const outside = pose?.mode === "around";
     let now = outside ? "out" : "in";
@@ -220,11 +223,12 @@ export function createViewer(options: ViewerOptions): Viewer {
       const hide = outside && inTheWay(solid, eye);
       const gone = proposed.has(solid.id);
       const own = stands.has(solid.entity);
-      mesh.visible = !hide && !gone && !own;
+      const layerOff = off.has(solid.look);
+      mesh.visible = !hide && !gone && !own && !layerOff;
       if (!mesh.visible) now += `,${solid.id}`;
       // From outside the ceiling lets the sun in: shadows show how things stand on the floor.
       if (solid.entity_type === "ceiling") mesh.castShadow = !outside;
-      edges.visible = (!hide && !own) || solid.entity_type === "wall";
+      edges.visible = ((!hide && !own) || solid.entity_type === "wall") && !layerOff;
       edges.material = lineOf(solid, hide || gone);
     }
     for (const [entity, { shape }] of stands) {
@@ -735,6 +739,10 @@ export function createViewer(options: ViewerOptions): Viewer {
     home,
     enter,
     lookFrom,
+    hideLooks: (looks) => {
+      off = new Set(looks);
+      redraw();
+    },
     get inside() {
       return pose?.mode === "inside";
     },

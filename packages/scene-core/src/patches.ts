@@ -4,7 +4,14 @@ import { resolveFinish, splitAtHeight, splitMesh } from "./finishes.ts";
 import { lookMaterial } from "./materials.ts";
 import { meshSolid } from "./mesh.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
-import { type SpaceInfo, spacesOf, type Stretch, wallSpaces, wallStretches } from "./solids.ts";
+import {
+  type SpaceInfo,
+  spacesOf,
+  spacesOfFloor,
+  type Stretch,
+  wallSpaces,
+  wallStretches,
+} from "./solids.ts";
 import type { FaceName, Phase, Solid, SolidMesh } from "./types.ts";
 import { type Anchor, faceUvs, orientationOf, perimeterAnchor } from "./uv.ts";
 
@@ -51,7 +58,13 @@ export function spacesSeenBy(ctx: PatchContext, solid: Solid, face: FaceName): r
     const sides = ["left", "right"].flatMap((side) => ctx.walls.get(`${solid.id}:${side}`) ?? []);
     return new Set(sides).size === 1 ? sides : [];
   }
-  if (solid.entity_type === "floor") return [solid.entity];
+  if (solid.entity_type === "floor") {
+    // A raised part of the floor goes with the finish of its space.
+    const [corner] = solid.shape.kind === "prism" ? solid.shape.footprint : [];
+    return ctx.spaces.has(solid.entity) || corner === undefined
+      ? [solid.entity]
+      : spacesOfFloor([...ctx.spaces.values()], solid);
+  }
   if (solid.entity_type !== "ceiling") return [];
   return [...ctx.spaces.values()]
     .filter((s) => s.ceilings.includes(solid.entity) || s.id === solid.entity)

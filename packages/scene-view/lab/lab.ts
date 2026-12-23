@@ -196,6 +196,7 @@ const TYPE = {
   floor: "Piso",
   ceiling: "Cielo",
   soffit: "Cenefa",
+  service: "Instalación",
   equipment: "Equipo",
   element: "Elemento",
 } as const;
@@ -233,6 +234,7 @@ function swatches(solid: Solid): void {
     floor: ["floor", "stone", "wood"] as const,
     ceiling: ["ceiling", "wall"] as const,
     soffit: ["wall", "wood"] as const,
+    service: [] as const,
     opening: ["wood", "metal"] as const,
     equipment: ["metal", "stone", "wood"] as const,
     element: ["wall", "metal", "stone"] as const,

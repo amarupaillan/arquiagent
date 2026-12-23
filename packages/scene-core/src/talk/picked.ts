@@ -1,6 +1,6 @@
 import type { Hit, PlanDoc } from "@arquiagent/plan-contract";
 
-import { planSolids, spacesAt, spacesOf } from "../solids.ts";
+import { planSolids, spacesAt, spacesOf, spacesOfFloor } from "../solids.ts";
 import type { Phase, Solid } from "../types.ts";
 import type { Picked } from "./finish.ts";
 
@@ -31,7 +31,10 @@ export function pickedAt(
   if (solid === undefined) return undefined;
   const spaces = {
     wall: () => spacesAt(plan, { entity_id, ...(face ? { face } : {}), point: hit.point }, phase),
-    floor: () => [entity_id],
+    floor: () => {
+      const all = spacesOf(plan, phase);
+      return all.some((s) => s.id === entity_id) ? [entity_id] : spacesOfFloor(all, solid);
+    },
     other: () =>
       spacesOf(plan, phase)
         .filter((s) => s.ceilings.includes(entity_id) || s.id === entity_id)

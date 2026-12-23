@@ -1,3 +1,6 @@
+import type { ServiceKind } from "@arquiagent/ops-schema";
+import { SERVICE_KINDS, SERVICES } from "@arquiagent/plan-core";
+
 import type { Material } from "./scene.ts";
 
 /**
@@ -217,11 +220,21 @@ const LIST: readonly Material[] = [
   make("sin_definir", "Sin definir", "other", "#bdbab4", 0.8),
 ];
 
+/** Colour of the marks of each service. They are signs, not finishes: nobody can choose them. */
+const MARKS: readonly Material[] = SERVICE_KINDS.map((kind) =>
+  make(`marca_${kind}`, `Marca de ${SERVICES[kind].name}`, "other", SERVICES[kind].color, 0.6),
+);
+
 export const MATERIALS: Readonly<Record<string, Material>> = Object.fromEntries(
-  LIST.map((m) => [m.key, m]),
+  [...LIST, ...MARKS].map((m) => [m.key, m]),
 );
 
 /** What each piece looks like until somebody chooses. Plain on purpose: it promises nothing. */
+/** Look of the marks of a service: the layers of the model are switched by it. */
+export function serviceLook(kind: ServiceKind): string {
+  return `service_${kind}`;
+}
+
 export const DEFAULT_LOOKS: Readonly<Record<string, string>> = {
   wall: "pintura_blanca",
   floor: "hormigon_afinado",
@@ -239,6 +252,7 @@ export const DEFAULT_LOOKS: Readonly<Record<string, string>> = {
   burner: "fierro_fundido",
   white_appliance: "esmalte_blanco",
   unknown: "sin_definir",
+  ...Object.fromEntries(SERVICE_KINDS.map((kind) => [serviceLook(kind), `marca_${kind}`])),
 };
 
 /** Ids come from people and from a model: `constructor` is not a material. */

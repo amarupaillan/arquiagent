@@ -4,7 +4,10 @@ const isShell = (solid: Solid): boolean =>
   solid.entity_type === "ceiling" || solid.entity_type === "floor";
 const heightOf = ({ entity_type, shape }: Solid): string =>
   shape.kind === "prism"
-    ? JSON.stringify([entity_type, shape.z0, shape.z1, shape.bottom ?? null])
+    ? // How deep a floor goes is under the ground: only its top is seen.
+      entity_type === "floor"
+      ? JSON.stringify([entity_type, shape.z1, shape.top ?? null])
+      : JSON.stringify([entity_type, shape.z0, shape.z1, shape.bottom ?? null])
     : "";
 
 const middleOf = (points: readonly Vec2[]): Vec2 => ({

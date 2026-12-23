@@ -38,7 +38,7 @@ const metres = (p: PlanPoint): Xyz => [p.x / 1000, p.z / 1000, p.y / 1000];
  */
 export function planPhoto(plan: PlanDoc, scene: SceneDoc, options: PlanPhotoOptions): RenderScene {
   const { camera, phase = "design", textureSize = 1024 } = options;
-  const { solids } = planSolids(plan, { phase });
+  const { solids } = planSolids(plan, { phase, services: false });
   const context = patchContext(plan, phase);
   const patches = solids.flatMap((solid) => solidPatches(solid, scene, context));
 

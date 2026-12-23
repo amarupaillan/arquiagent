@@ -6,10 +6,13 @@ import {
   type Doc,
   emptyDoc,
   interiorRooms,
+  standingOf,
+  standsOnFloor,
 } from "@arquiagent/plan-core";
 
 import { equipmentSolids } from "./equipment.ts";
 import { shortHash } from "./hash.ts";
+import { type Levels, levelsOf } from "./levels.ts";
 import { meshSolid, meshVolume } from "./mesh.ts";
 import {
   area2,
@@ -31,6 +34,7 @@ import {
   raise,
   sameProfile,
 } from "./profile.ts";
+import { serviceSolids } from "./services/solids.ts";
 import type {
   Cut,
   EntityType,
@@ -74,6 +78,8 @@ export interface PlanSolidsOptions {
   readonly phase?: Phase;
   /** Pieces of each equipment. By default the detailed ones; `equipmentBox` gives plain boxes. */
   readonly equipment?: (equipment: Equipment) => EquipmentParts;
+  /** Marks of the services. A photo goes without them: they are signs, not things. */
+  readonly services?: boolean;
 }
 
 /** Which pieces are there in each view of the plan. */
@@ -169,6 +175,14 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
       .filter((e) => inPhase(e.state ?? "new", phase))
       .flatMap((e) => elementSolids(e, ceilings, warnings)),
     ...byId(plan.equipment).flatMap((e) => equipmentAt(e, phase, options, ceilings, warnings)),
+    ...(options.services === false
+      ? []
+      : serviceSolids(plan, {
+          drawn: (state) => inPhase(state, phase),
+          floorAt: (p) => ceilings.floorAt(p),
+          ceilingAt: (p) => heightAt(ceilings.over(p).profile, p),
+          warn: (warning) => warnings.push(warning),
+        }).map(makeSolid)),
   ];
   lostPieces(plan, warnings);
   if (ceilings.guessed) {
@@ -190,6 +204,7 @@ const KIND: Readonly<Record<EntityType, string>> = {
   soffit: "Una cenefa",
   equipment: "Un equipo",
   element: "Una pieza",
+  service: "Un punto de instalación",
 };
 
 const skipped = (what: string, id: string, why: string): SolidWarning => ({
@@ -380,16 +395,46 @@ class Ceilings {
   private readonly rooms: readonly RoomInfo[];
   private readonly zones: readonly Cover[];
 
+  private readonly levels: Levels | undefined;
+
   constructor(plan: PlanDoc, rooms: readonly RoomInfo[], zones: readonly Cover[]) {
     this.plan = plan;
     this.rooms = rooms;
     this.zones = zones;
+    this.levels = levelsOf(plan);
     if (rooms.some((r) => r.cover.assumed)) this.guessed = true;
   }
 
   /** Heights of openings, equipment and elements are measured from the floor they stand on. */
   floorAt(p: Vec2): number {
-    return this.rooms.find((r) => insidePolygon(p, r.room.polygon))?.floor_z ?? 0;
+    const base = this.rooms.find((r) => insidePolygon(p, r.room.polygon))?.floor_z ?? 0;
+    return this.levels === undefined ? base : base + this.levels.heightAt(p);
+  }
+
+  /** Where an equipment stands: on the highest floor under it. */
+  under(equipment: Equipment): number {
+    const { levels } = this;
+    if (levels === undefined || !standsOnFloor(equipment)) return this.floorAt(equipment.position);
+    return standingOf((p) => ({ z: this.floorAt(p), on: "" }), equipment).z;
+  }
+
+  /**
+   * Lowest floor seen along a part of a wall, on each side that has a room. Without levels it is the
+   * one of the rooms, which is already known: `undefined`.
+   */
+  floorsBeside(wall: Wall, s0: number, s1: number): number | undefined {
+    if (this.levels === undefined) return undefined;
+    const dir = alongWall(wall);
+    const reach = wall.thickness / 2 + 20;
+    const steps = Math.max(2, Math.ceil((s1 - s0) / 100));
+    const seen = [reach, -reach].flatMap((k) =>
+      Array.from({ length: steps + 1 }, (_, i) => {
+        const s = s0 + 5 + ((s1 - s0 - 10) * i) / steps;
+        const p = { x: wall.a.x + dir.x * s - dir.y * k, y: wall.a.y + dir.y * s + dir.x * k };
+        return this.rooms.some((r) => insidePolygon(p, r.room.polygon)) ? [this.floorAt(p)] : [];
+      }).flat(),
+    );
+    return seen.length > 0 ? Math.min(...seen) : undefined;
   }
 
   /** Height outside every space. */
@@ -588,8 +633,33 @@ function floorSolids(
         z1: z,
       },
     });
+  const levels = levelsOf(plan);
   if (rooms.length > 0) {
-    return rooms.map((r) => floor(r.id, cleanPolygon(r.room.polygon), r.floor_z, false));
+    return rooms.flatMap((r) => {
+      const polygon = cleanPolygon(r.room.polygon);
+      const parts = levels?.floorOf(polygon, r.floor_z, walls);
+      if (parts === undefined) return [floor(r.id, polygon, r.floor_z, false)];
+      // All of them go down to the same depth: nothing is seen from under a step.
+      const bottom = Math.min(...parts.map((part) => part.low)) - ASSUMED.slab;
+      return parts.map((part) =>
+        makeSolid({
+          id: `${part.level ?? r.id}/floor`,
+          entity: part.level ?? r.id,
+          entity_type: "floor",
+          state: "existing",
+          look: "floor",
+          assumed: false,
+          shape: {
+            kind: "prism",
+            footprint: part.polygon,
+            edge_faces: part.polygon.map((): FaceName => "side"),
+            z0: bottom,
+            z1: part.high,
+            ...(part.top ? { top: part.top } : {}),
+          },
+        }),
+      );
+    });
   }
   // Nothing is closed yet: a floor under everything, so there is something to stand on.
   const points = [
@@ -643,14 +713,17 @@ function wallSolids(
     const floors = rooms
       .filter((r) => r.room.boundary_wall_ids.includes(wall.id))
       .map((r) => r.floor_z);
-    const z0 = floors.length > 0 ? Math.min(...floors) : 0;
+    const base = floors.length > 0 ? Math.min(...floors) : 0;
+    const length = distance(wall.a, wall.b);
+    // A wall goes down to a floor that is lower, and its height is still counted from the others.
+    const z0 = Math.min(base, ceilings.floorsBeside(wall, 0, length) ?? base);
     const cover =
       wall.height === undefined
         ? ceilings.overWall(wall, outline.footprint)
-        : { profile: flatProfile(z0 + wall.height), assumed: false };
+        : { profile: flatProfile(base + wall.height), assumed: false };
     const range = heightRange(cover.profile, outline.footprint);
     if (wall.height !== undefined) {
-      const { max, open } = ceilings.beside(wall, 0, distance(wall.a, wall.b));
+      const { max, open } = ceilings.beside(wall, 0, length);
       if (open && max > range.max + 100) {
         warnings.push({
           code: "WALL_SHORT",
@@ -662,7 +735,8 @@ function wallSolids(
     const own = openings
       .filter((o) => o.wall_id === wall.id && inPhase(o.state ?? wall.kind, phase))
       .flatMap((o) => {
-        const cut = cutOf(o, wall, outline, cover.profile, ceilings, z0, warnings);
+        const foot = ceilings.floorsBeside(wall, o.offset, o.offset + o.width) ?? base;
+        const cut = cutOf(o, wall, outline, cover.profile, ceilings, foot, warnings);
         return cut === undefined ? [] : [{ opening: o, cut }];
       });
     const solid = makeSolid({
@@ -1168,7 +1242,7 @@ function equipmentAt(
       : equipment;
   const height = placed.height ?? ASSUMED.equipmentH;
   const cover = ceilings.over(placed.position);
-  const floor = ceilings.floorAt(placed.position);
+  const floor = ceilings.under(placed);
   const ceiling = heightAt(cover.profile, placed.position) - floor;
   const known: Equipment =
     placed.base_z === undefined && placed.mount === "ceiling"
@@ -1277,6 +1351,13 @@ export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
     };
   });
   return spaces.sort((a, b) => polygonArea(b.inside) - polygonArea(a.inside));
+}
+
+/** The space a part of its floor is in. */
+export function spacesOfFloor(spaces: readonly SpaceInfo[], floor: Solid): string[] {
+  if (floor.shape.kind !== "prism") return [];
+  const middle = pointInside(floor.shape.footprint);
+  return spaces.filter((s) => insidePolygon(middle, s.inside)).map((s) => s.id);
 }
 
 /** Part of one face of a wall that looks into a space, in lengths along the axis from `a`. */

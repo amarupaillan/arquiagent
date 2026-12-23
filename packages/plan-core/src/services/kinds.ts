@@ -12,14 +12,21 @@ export const SERVICE_KINDS = [
   "exhaust",
 ] as const satisfies readonly ServiceKind[];
 
-/** Nombre, y código corto para el papel: el PDF es en blanco y negro y el color no alcanza. */
-export const SERVICES: Readonly<Record<ServiceKind, { name: string; code: string }>> = {
-  water_cold: { name: "agua fría", code: "AF" },
-  water_hot: { name: "agua caliente", code: "AC" },
-  drain: { name: "desagüe", code: "D" },
-  gas: { name: "gas", code: "G" },
-  power: { name: "electricidad", code: "E" },
-  exhaust: { name: "extracción", code: "X" },
+export interface ServiceInfo {
+  name: string;
+  /** Para el papel: el PDF es en blanco y negro y el color no alcanza. */
+  code: string;
+  /** El mismo en el plano y en la maqueta. */
+  color: string;
+}
+
+export const SERVICES: Readonly<Record<ServiceKind, ServiceInfo>> = {
+  water_cold: { name: "agua fría", code: "AF", color: "#1f6fb2" },
+  water_hot: { name: "agua caliente", code: "AC", color: "#b83227" },
+  drain: { name: "desagüe", code: "D", color: "#7a5230" },
+  gas: { name: "gas", code: "G", color: "#a67c00" },
+  power: { name: "electricidad", code: "E", color: "#c2570c" },
+  exhaust: { name: "extracción", code: "X", color: "#5b6472" },
 };
 
 type Group = readonly ServiceKind[];
