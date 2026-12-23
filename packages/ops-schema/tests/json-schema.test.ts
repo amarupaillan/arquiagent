@@ -29,7 +29,7 @@ describe("JSON Schema exportado", () => {
     const schema = buildOpJsonSchema() as { oneOf: unknown[]; title: string };
     expect(schema.title).toBe("Op");
     expect(schema.oneOf).toHaveLength(OP_NAMES.length);
-    expect(OP_NAMES).toHaveLength(32);
+    expect(OP_NAMES).toHaveLength(36);
   });
 
   it("declara que ningún parche puede estar vacío (minProperties)", () => {

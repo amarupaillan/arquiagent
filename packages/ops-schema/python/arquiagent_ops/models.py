@@ -490,6 +490,61 @@ class Fact(BaseModel):
     ref: Annotated[str | None, Field(max_length=200, min_length=1)] = None
 
 
+class Tile(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    w: Annotated[float, Field(ge=10.0, le=3600.0)]
+    h: Annotated[float, Field(ge=10.0, le=3600.0)]
+
+
+class Joint(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    mm: Annotated[float | None, Field(ge=0.0, le=30.0)] = None
+    color: Annotated[str | None, Field(pattern="^#[0-9a-f]{6}$")] = None
+
+
+class Finish(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    material: Id
+    color: Annotated[str | None, Field(pattern="^#[0-9a-f]{6}$")] = None
+    tile: Tile | None = None
+    joint: Joint | None = None
+    laying: Literal["grid", "brick", "herringbone"] | None = None
+    rotation: Annotated[float | None, Field(ge=-360.0, le=360.0)] = None
+    up_to_z: Annotated[float | None, Field(ge=1.0, le=15000.0)] = None
+
+
+class FinishClearOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["finish.clear"]
+    target: Annotated[str, Field(max_length=200, pattern="\\S")]
+
+
+class ZoneAddOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["zone.add"]
+    id: Id | None = None
+    polygon: Annotated[list[Pt], Field(max_length=8, min_length=3)]
+    finish: Finish
+
+
+class ZoneDeleteOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["zone.delete"]
+    id: Id
+
+
 class WallAddOp(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -684,6 +739,15 @@ class FactSetOp(BaseModel):
     fact: Fact | None
 
 
+class FinishSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["finish.set"]
+    target: Annotated[str, Field(max_length=200, pattern="\\S")]
+    finish: Finish
+
+
 class Ref(RootModel[RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment]):
     root: RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment
 
@@ -734,6 +798,10 @@ class Op(
         | ElementSetOp
         | ElementDeleteOp
         | FactSetOp
+        | FinishSetOp
+        | FinishClearOp
+        | ZoneAddOp
+        | ZoneDeleteOp
     ]
 ):
     root: Annotated[
@@ -768,6 +836,10 @@ class Op(
         | ElementAddOp
         | ElementSetOp
         | ElementDeleteOp
-        | FactSetOp,
+        | FactSetOp
+        | FinishSetOp
+        | FinishClearOp
+        | ZoneAddOp
+        | ZoneDeleteOp,
         Field(title="Op"),
     ]

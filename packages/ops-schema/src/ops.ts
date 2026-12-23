@@ -7,10 +7,13 @@ import {
   Equipment,
   Fact,
   FactKey,
+  Finish,
+  FloorZone,
   Note,
   Opening,
   Soffit,
   Space,
+  TargetKey,
   Wall,
 } from "./entities.ts";
 import { LIMITS } from "./limits.ts";
@@ -334,6 +337,25 @@ export const FactSetOp = z.strictObject({
   fact: Fact.nullable(),
 });
 
+// ---------- Terminaciones ----------
+
+/** Pone una terminación, o cambia la de una zona del piso si `target` es su id. */
+export const FinishSetOp = z.strictObject({
+  op: z.literal("finish.set"),
+  target: TargetKey,
+  finish: Finish,
+});
+/** Vuelve al aspecto de siempre. */
+export const FinishClearOp = z.strictObject({ op: z.literal("finish.clear"), target: TargetKey });
+
+export const ZoneAddOp = z.strictObject({
+  op: z.literal("zone.add"),
+  id: Id.optional(),
+  polygon: FloorZone.shape.polygon,
+  finish: Finish,
+});
+export const ZoneDeleteOp = z.strictObject({ op: z.literal("zone.delete"), id: Id });
+
 /**
  * Unión de operaciones (`Op`). Discriminador `op`. Cada variante es estricta:
  * una clave desconocida es un error.
@@ -375,6 +397,10 @@ export const Op = z.discriminatedUnion("op", [
   ElementSetOp,
   ElementDeleteOp,
   FactSetOp,
+  FinishSetOp,
+  FinishClearOp,
+  ZoneAddOp,
+  ZoneDeleteOp,
 ]);
 
 /** Lista cerrada de nombres de operación, en el orden de la unión. */
@@ -411,6 +437,10 @@ export const OP_NAMES = [
   "element.set",
   "element.delete",
   "fact.set",
+  "finish.set",
+  "finish.clear",
+  "zone.add",
+  "zone.delete",
 ] as const;
 
 export type Op = z.infer<typeof Op>;

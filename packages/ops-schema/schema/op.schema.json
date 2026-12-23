@@ -96,6 +96,18 @@
     },
     {
       "$ref": "#/$defs/FactSetOp"
+    },
+    {
+      "$ref": "#/$defs/FinishSetOp"
+    },
+    {
+      "$ref": "#/$defs/FinishClearOp"
+    },
+    {
+      "$ref": "#/$defs/ZoneAddOp"
+    },
+    {
+      "$ref": "#/$defs/ZoneDeleteOp"
     }
   ],
   "$defs": {
@@ -1863,6 +1875,140 @@
         }
       },
       "required": ["source", "sure"],
+      "additionalProperties": false
+    },
+    "FinishSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "finish.set"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "finish": {
+          "$ref": "#/$defs/Finish"
+        }
+      },
+      "required": ["op", "target", "finish"],
+      "additionalProperties": false
+    },
+    "Finish": {
+      "type": "object",
+      "properties": {
+        "material": {
+          "$ref": "#/$defs/Id"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-f]{6}$"
+        },
+        "tile": {
+          "type": "object",
+          "properties": {
+            "w": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 3600
+            },
+            "h": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 3600
+            }
+          },
+          "required": ["w", "h"],
+          "additionalProperties": false
+        },
+        "joint": {
+          "type": "object",
+          "properties": {
+            "mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 30
+            },
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9a-f]{6}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "laying": {
+          "type": "string",
+          "enum": ["grid", "brick", "herringbone"]
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "up_to_z": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 15000
+        }
+      },
+      "required": ["material"],
+      "additionalProperties": false
+    },
+    "FinishClearOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "finish.clear"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "\\S"
+        }
+      },
+      "required": ["op", "target"],
+      "additionalProperties": false
+    },
+    "ZoneAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "zone.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "polygon": {
+          "minItems": 3,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pt"
+          }
+        },
+        "finish": {
+          "$ref": "#/$defs/Finish"
+        }
+      },
+      "required": ["op", "polygon", "finish"],
+      "additionalProperties": false
+    },
+    "ZoneDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "zone.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
       "additionalProperties": false
     }
   },
