@@ -58,6 +58,7 @@ FONTS = Path(__file__).parent / "fonts"
 PDF_FONTS = {TEXT_STYLE: "BarlowSemiCondensed-Medium.ttf", TITLE_STYLE: "Barlow-SemiBold.ttf"}
 CAP_RATIO = 0.7  # el DXF mide la mayúscula; la pantalla, el cuerpo de la letra
 LINE_RATIO = 1.15
+NOTICE_SPACE = 6.0  # alto que ocupa el aviso de arriba, en mm de papel
 
 SHEET_LAYER = "A-LAMINA"
 VIEW_LAYER = "A-VISTA"
@@ -406,6 +407,12 @@ def _draw_sheet(dxf: Any, payload: dict[str, Any]) -> None:
         (float(bounds["min_x"]) + float(bounds["max_x"])) / 2,
         -(float(bounds["min_y"]) + float(bounds["max_y"])) / 2,
     )
+    notice = str(title.get("notice") or "")
+    if notice:
+        # Si sobra papel, el dibujo baja un poco; si no, el aviso cabe en el margen que ya trae.
+        drawn = (float(bounds["max_y"]) - float(bounds["min_y"])) / scale
+        spare = max(0.0, (float(window["height"]) - drawn) / 2)
+        center = (center[0], center[1] + min(spare, NOTICE_SPACE) * scale)
     layout.add_viewport(
         center=(
             float(window["x"]) + float(window["width"]) / 2,
@@ -421,6 +428,9 @@ def _draw_sheet(dxf: Any, payload: dict[str, Any]) -> None:
     layout.add_lwpolyline(
         [(left, bottom), (right, bottom), (right, top), (left, top)], close=True, dxfattribs=frame
     )
+    if notice:
+        at = (left + 4, top - NOTICE_SPACE + 1)
+        _text(layout, notice, at, size=4.2, align="LEFT", style=TITLE_STYLE, layer=SHEET_LAYER)
     strip = bottom + float(sheet["title_height"])
     layout.add_line((left, strip), (right, strip), dxfattribs=frame)
     _draw_title(layout, sheet, title, left, right, bottom, strip)

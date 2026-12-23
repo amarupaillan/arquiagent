@@ -277,6 +277,55 @@ def test_the_pdf_is_one_page_at_paper_size_and_to_scale() -> None:
         assert any(width == pytest.approx(103, abs=0.1) for width in widths)
 
 
+NOTICE = "Medidas aproximadas, tomadas con cámara: comprobar en obra"
+
+
+def _sheet_texts(dxf: Any) -> list[str]:
+    return [text.dxf.text for text in dxf.layout(plan_sheet.LAYOUT).query("TEXT")]
+
+
+def test_camera_measures_are_announced_on_the_sheet(tmp_path: Path) -> None:
+    payload = ell()
+    payload["title"]["notice"] = NOTICE
+    assert NOTICE in _sheet_texts(_dxf(payload, tmp_path))
+    # El PDF dibuja las letras como figuras: se cuentan las de la franja de arriba.
+    assert _shapes_at_the_top(ell()) == 0
+    assert _shapes_at_the_top(payload) >= len(NOTICE.replace(" ", ""))
+
+
+def _shapes_at_the_top(payload: dict[str, Any]) -> int:
+    with pdfplumber.open(io.BytesIO(plan_sheet.export_sheet({**payload, "format": "pdf"}))) as pdf:
+        page = pdf.pages[0]
+        mm = 72 / 25.4
+        shapes = page.curves + page.rects
+        return sum(1 for s in shapes if s["top"] > 10.5 * mm and s["bottom"] < 16 * mm)
+
+
+def test_the_notice_never_covers_the_plan(tmp_path: Path) -> None:
+    payload = ell()
+    payload["title"]["notice"] = NOTICE
+    # Un plano que llena el alto de la hoja: el aviso queda en el margen que ya trae el dibujo.
+    bounds = payload["sheet"]["drawing"]["bounds"]
+    for height in (5200, 160 * SCALE):
+        bounds["max_y"] = bounds["min_y"] + height
+        dxf = _dxf(payload, tmp_path)
+        layout = dxf.layout(plan_sheet.LAYOUT)
+        (view,) = [view for view in layout.query("VIEWPORT") if view.dxf.id > 1]
+        (text,) = [text for text in layout.query("TEXT") if text.dxf.text == NOTICE]
+        top = view.dxf.center.y + (-bounds["min_y"] - view.dxf.view_center_point.y) / SCALE
+        assert top <= view.dxf.center.y + view.dxf.height / 2 + 1e-6
+        assert text.dxf.insert.y > top - 2.2 * TEXT / SCALE
+        assert text.dxf.insert.y + text.dxf.height < 200
+
+
+def test_without_camera_measures_the_sheet_is_the_same_as_before(tmp_path: Path) -> None:
+    dxf = _dxf(ell(), tmp_path)
+    assert not [text for text in _sheet_texts(dxf) if "cámara" in text]
+    (view,) = [v for v in dxf.layout(plan_sheet.LAYOUT).query("VIEWPORT") if v.dxf.id > 1]
+    bounds = ell()["sheet"]["drawing"]["bounds"]
+    assert view.dxf.view_center_point.y == -(bounds["min_y"] + bounds["max_y"]) / 2
+
+
 def test_a_mirrored_drawing_is_never_delivered() -> None:
     payload = ell()
     for wall in payload["sheet"]["drawing"]["walls"]:
