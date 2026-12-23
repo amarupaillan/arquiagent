@@ -57,6 +57,49 @@ const priced = (doc: Doc, price: number): Map<string, SavedLine> =>
 const quote = (doc: Doc, saved = NOTHING) => quoteOf(itemsOf(doc), catalog, saved);
 
 describe("lista y precios", () => {
+  it("nombra el material elegido en el plano, y un material nuevo pide un precio nuevo", () => {
+    const plain = docWith(piece("e1", "Mesón"), oven("e2"));
+    const dressed = (material: string): Doc => ({
+      ...plain,
+      finishes: { "e1/top": { material }, e2: { material: "cobre" } },
+    });
+    const [counter, bought] = itemsOf(dressed("granito-negro"));
+    expect(counter?.detail).toContain("en Granito negro");
+    // Sin material elegido no se inventa uno, y el producto comprado conserva su precio.
+    expect(itemsOf(plain)[0]?.detail).not.toContain(" en ");
+    expect(bought?.key).toBe(itemsOf(plain)[1]?.key);
+
+    const saved = priced(dressed("granito-negro"), 300_000);
+    expect(quote(dressed("granito-negro"), saved).missing).toBe(0);
+    expect(quote(dressed("roble"), saved).missing).toBe(1);
+    const changes = quoteChanges(
+      itemsOf(dressed("granito-negro")),
+      itemsOf(dressed("roble")),
+      catalog,
+      saved,
+    );
+    expect(changes).toMatchObject([{ id: "e1", kind: "changed", delta: null }]);
+  });
+
+  it("nombra también el material elegido por partes, y manda el que se ve", () => {
+    const component = { parts: { top: { material: "cobre" } } };
+    const byParts = docWith(piece("e1", "Mesón", { component }));
+    expect(itemsOf(byParts)[0]?.detail).toContain("en Cobre");
+    const covered = { ...byParts, finishes: { "e1/top": { material: "granito-negro" } } };
+    expect(itemsOf(covered)[0]?.detail).toContain("en Granito negro");
+    expect(itemsOf(covered)[0]?.detail).not.toContain("Cobre");
+  });
+
+  it("una clave larga cabe en la base y sigue distinguiendo el material", () => {
+    const key = (material: string) =>
+      itemsOf({
+        ...docWith(piece("e1", "Mesón ".repeat(80))),
+        finishes: { e1: { material } },
+      })[0]?.key ?? "";
+    expect(key("cobre").length).toBeLessThanOrEqual(400);
+    expect(key("cobre")).not.toBe(key("roble"));
+  });
+
   it("junta iguales, separa lo que se compra de lo que se fabrica y suma con IVA", () => {
     const doc = docWith(oven("e1"), oven("e2"), piece("e3", "Mesón"));
     const saved = new Map([
