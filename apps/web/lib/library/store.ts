@@ -73,7 +73,7 @@ const FILE = "id, license, license_url, attribution, storage_path, meta";
 const Side = z.number().int().min(1).max(15_000);
 export const DimsInput = z.strictObject({ w: Side, d: Side, h: Side });
 const Triple = z.tuple([z.number(), z.number(), z.number()]);
-const Meta = z.object({
+export const FileMeta = z.object({
   format: z.string(),
   bounds: z.object({ min: Triple, max: Triple }).nullable().catch(null).default(null),
   /** Lo que publica el fabricante, si se convirtió. */
@@ -110,7 +110,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
   const dims = DimsInput.safeParse(item.dims_mm);
   const model = files.get(item.model_asset_id ?? "");
   const photo = files.get(item.photo_asset_id ?? "");
-  const meta = model ? Meta.safeParse(model.meta) : null;
+  const meta = model ? FileMeta.safeParse(model.meta) : null;
   const url = item.source_url === null ? null : publicUrl(item.source_url);
   const credit = model ?? photo;
   const at = `/api/libreria/${item.id}/archivo`;
@@ -291,7 +291,7 @@ export async function openFile(
   if (!item) throw notFound();
   const files = await filesOf(db, member, [item]);
   const file = files.get((which === "foto" ? item.photo_asset_id : item.model_asset_id) ?? "");
-  const meta = file ? Meta.safeParse(file.meta) : null;
+  const meta = file ? FileMeta.safeParse(file.meta) : null;
   if (!file || !meta?.success) throw notFound();
   const { original } = meta.data;
   if (which === "original" && !original) throw notFound();
@@ -931,10 +931,11 @@ async function sameFile(db: Db, member: Member, bytes: Uint8Array): Promise<stri
   return null;
 }
 
-const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+export const sha256 = (bytes: Uint8Array): string =>
+  createHash("sha256").update(bytes).digest("hex");
 
 /** Dónde quedó el archivo. null: no se pudo guardar. */
-async function upload(
+export async function upload(
   db: Db,
   member: Member,
   bytes: Uint8Array,

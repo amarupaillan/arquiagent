@@ -55,7 +55,7 @@ export interface GoalRow extends GoalItem {
 }
 
 /** Los nombres por los que se conoce un modelo, sin espacios ni signos. */
-function codesOf(model: string): Set<string> {
+export function codesOf(model: string): Set<string> {
   // "SkyLine ChillS 101 (727738)": cualquiera de los dos sirve, si el segundo es un código.
   const inside = [...model.matchAll(/\(([^)]*)\)/g)].map(([, code = ""]) => code);
   const codes = inside.filter((code) => /^[A-Z\d-]+$/.test(code) && /\d{3}/.test(code));

@@ -1,0 +1,360 @@
+import "server-only";
+
+import { z } from "zod";
+
+import type { Member } from "../../auth/session";
+import type { Json } from "../../database.types";
+import { PlanError } from "../../plans/errors";
+import { oneAtATime } from "../../plans/jobs";
+import type { Db } from "../../plans/store";
+import { convertFile } from "../convert-file";
+import { readDims } from "../dims";
+import { formatOf, IMAGE_TYPES } from "../fetch-file";
+import { readyBounds } from "../glb";
+import { codesOf } from "../goal";
+import { kindOf, plain } from "../kinds";
+import { NEEDS, readNeeds } from "../portal/needs";
+import { MIN_PERMISSION } from "../portal/written";
+import { ROWS } from "../sheets";
+import { FileMeta, getProduct, MODEL_MAX, PHOTO_MAX, sha256, upload } from "../store";
+import type { Product } from "../types";
+
+/** Un archivo que trae la persona, y para qué equipo es. */
+export const IntakeRequest = z.strictObject({
+  target: z.union([
+    z.strictObject({ product: z.uuid() }),
+    /** Uno de la lista de los más usados, que todavía no está en la librería. */
+    z.strictObject({ sheet: z.string().max(2200) }),
+    z.strictObject({
+      brand: z.string().trim().min(1).max(60),
+      model: z.string().trim().min(1).max(80),
+      name: z.string().trim().max(120),
+    }),
+  ]),
+  /** Quién de la marca dio el permiso y cuándo. */
+  permission: z.string().trim().min(MIN_PERMISSION).max(300),
+  /** Cómo se llamaba, con sus carpetas. */
+  path: z.string().max(500),
+  /** Lo que dice un PDF. */
+  text: z.string().max(200_000).optional(),
+});
+export type IntakeRequest = z.infer<typeof IntakeRequest>;
+
+export interface Kept {
+  product: { id: string; name: string };
+  kind: "model" | "photo" | "datasheet";
+  /** Ese archivo ya estaba en ese equipo. */
+  repeated: boolean;
+  /** Algo que la persona tiene que saber. */
+  note: string | null;
+}
+
+export interface ItemFile {
+  id: string;
+  kind: Kept["kind"];
+  format: string;
+  /** Cómo se llamaba. */
+  file: string;
+}
+
+const Stored = z.object({
+  format: z.string(),
+  file: z.string().default(""),
+  original: z.object({ format: z.string() }).optional().catch(undefined),
+});
+const KINDS: readonly string[] = ["model", "photo", "datasheet"];
+
+/** Todo lo que se trajo a mano para un equipo: fotos, fichas y 3D. */
+export async function filesFor(db: Db, member: Member, item: string): Promise<ItemFile[]> {
+  const { data, error } = await db
+    .from("asset")
+    .select("id, kind, meta")
+    .eq("org_id", member.orgId)
+    .eq("meta->>item", item)
+    .order("created_at", { ascending: true })
+    .limit(200);
+  if (error) throw unavailable();
+  return data.flatMap(({ id, kind, meta }) => {
+    const said = Stored.safeParse(meta);
+    if (!said.success || !KINDS.includes(kind)) return [];
+    const { format, file, original } = said.data;
+    const name = file.split("/").at(-1) ?? "";
+    return [{ id, kind: kind as Kept["kind"], format: original?.format ?? format, file: name }];
+  });
+}
+
+/** El archivo tal como se trajo. */
+export async function openItemFile(
+  db: Db,
+  member: Member,
+  item: string,
+  id: string,
+): Promise<{ blob: Blob; format: string }> {
+  const { data, error } = await db
+    .from("asset")
+    .select("storage_path, meta")
+    .eq("id", id)
+    .eq("org_id", member.orgId)
+    .eq("meta->>item", item)
+    .maybeSingle();
+  const meta = FileMeta.safeParse(data?.meta);
+  if (error) throw unavailable();
+  if (!data || !meta.success) throw new PlanError(404, "NOT_FOUND", "Ese archivo no existe.");
+  const { original, format } = meta.data;
+  const { data: blob } = await db.storage
+    .from("assets")
+    .download(original?.path ?? data.storage_path);
+  if (!blob) throw unavailable();
+  return { blob, format: original?.format ?? format };
+}
+
+interface Deps {
+  convert?: typeof convertFile;
+}
+
+const unavailable = (): PlanError =>
+  new PlanError(503, "UNAVAILABLE", "No pude guardar el archivo. Vuelva a intentarlo.");
+const refused = (message: string): PlanError => new PlanError(422, "FILE", message);
+
+/** Guarda un archivo en su equipo, y crea el equipo si no estaba. Repetirlo no duplica nada. */
+export async function keepFile(
+  db: Db,
+  member: Member,
+  bytes: Uint8Array,
+  { target, permission, path, text }: IntakeRequest,
+  { convert = convertFile }: Deps = {},
+): Promise<Kept> {
+  const { kind, format } = kindOfBytes(bytes, path);
+  const product = await oneAtATime("libreria:guardar", () => productFor(db, member, target));
+  const about = { id: product.id, name: product.name };
+  const hash = sha256(bytes);
+  // Un DWG que no dice ser 3D puede ser el plano: se guarda, y no cuenta como el 3D del equipo.
+  const solid = format !== "dwg" || /3-?d/i.test(path);
+  const before = await alreadyIn(db, member, product.id, hash);
+  if (before) {
+    // Si la vez anterior se cortó antes de anotarlo en el equipo, queda anotado ahora.
+    await link(db, member, product.id, {
+      kind,
+      id: solid ? before.id : null,
+      ready: before.ready,
+    });
+    return { product: about, kind, repeated: true, note: null };
+  }
+
+  const original = await upload(db, member, bytes, format);
+  if (original === null) throw unavailable();
+  const glb = kind === "model" ? await convert(bytes, format, product.dims) : null;
+  const bounds = kind !== "model" ? null : readyBounds(glb ?? (format === "glb" ? bytes : EMPTY));
+  const converted = glb && bounds ? await upload(db, member, glb, "glb") : null;
+  const { data, error } = await db
+    .from("asset")
+    .insert({
+      org_id: member.orgId,
+      kind,
+      name: product.name,
+      license: "manufacturer",
+      attribution: product.brand,
+      storage_path: converted ?? original,
+      sha256: converted && glb ? sha256(glb) : hash,
+      meta: {
+        format: converted ? "glb" : format,
+        ...(kind === "model" ? { bounds } : {}),
+        ...(converted ? { original: { format, path: original, sha256: hash } } : {}),
+        item: product.id,
+        file: path.slice(-200),
+        permission: { said: permission, by: member.userId, at: new Date().toISOString() },
+      } as unknown as Json,
+      provisional: true,
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw unavailable();
+
+  const ready = bounds !== null;
+  await link(db, member, product.id, {
+    kind,
+    id: solid ? data.id : null,
+    ready,
+    facts: text ? factsIn(text, product, path) : null,
+  });
+  return { product: about, kind, repeated: false, note: noteOf(kind, format, ready, product) };
+}
+const EMPTY = new Uint8Array();
+
+/** Manda lo que el archivo trae adentro. El nombre solo se mira donde el contenido no alcanza. */
+function kindOfBytes(bytes: Uint8Array, path: string): { kind: Kept["kind"]; format: string } {
+  if (bytes.byteLength === 0) throw refused("Está vacío.");
+  if (new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF-")) {
+    return { kind: "datasheet", format: "pdf" };
+  }
+  const format = formatOf(bytes);
+  if (format !== null && Object.hasOwn(IMAGE_TYPES, format)) {
+    if (bytes.byteLength > PHOTO_MAX) throw refused("La foto pesa más de 10 MB.");
+    return { kind: "photo", format };
+  }
+  // Un documento de Word antiguo viene en el mismo envoltorio que una familia de Revit.
+  const revit = format !== "rfa" || /\.rfa$/i.test(path);
+  if (format === null || format === "zip" || !revit) {
+    throw refused("No es una foto, un PDF ni un 3D que conozca, o está dañado.");
+  }
+  if (bytes.byteLength > MODEL_MAX) throw refused("Pesa más de 50 MB.");
+  return { kind: "model", format };
+}
+
+function noteOf(
+  kind: Kept["kind"],
+  format: string,
+  ready: boolean,
+  { confirmed }: Product,
+): string | null {
+  if (kind === "model" && !ready) {
+    return /^(?:rfa|dwg|skp)$/.test(format)
+      ? `Guardé el ${format.toUpperCase()}, pero la maqueta no lo abre. Pida ese 3D en STEP, FBX u OBJ.`
+      : `Guardé el ${format.toUpperCase()}, pero no pude pasarlo a la maqueta. Pídalo de nuevo o en otro formato.`;
+  }
+  // Un producto confirmado no se cambia: el archivo queda guardado junto a él.
+  return confirmed && kind !== "photo"
+    ? "Ese equipo ya está confirmado: guardé el archivo sin cambiar el equipo."
+    : null;
+}
+
+async function alreadyIn(
+  db: Db,
+  member: Member,
+  item: string,
+  hash: string,
+): Promise<{ id: string; ready: boolean } | null> {
+  for (const column of ["sha256", "meta->original->>sha256"] as const) {
+    const { data, error } = await db
+      .from("asset")
+      .select("id, meta")
+      .eq("org_id", member.orgId)
+      .eq("meta->>item", item)
+      .eq(column, hash)
+      .limit(1);
+    if (error) throw unavailable();
+    const [file] = data;
+    if (file) {
+      const meta = FileMeta.safeParse(file.meta);
+      return { id: file.id, ready: meta.success && meta.data.bounds !== null };
+    }
+  }
+  return null;
+}
+
+/** El equipo del archivo. Los de la lista entran con su ficha; uno nuevo, solo con marca y modelo. */
+async function productFor(
+  db: Db,
+  member: Member,
+  target: IntakeRequest["target"],
+): Promise<Product> {
+  if ("product" in target) {
+    const product = await getProduct(db, member, target.product);
+    if (product.brand === null) {
+      throw new PlanError(
+        409,
+        "OWN",
+        "Ese producto no tiene marca. Elija otro o agréguelo como nuevo.",
+      );
+    }
+    return product;
+  }
+  const row =
+    "sheet" in target
+      ? ROWS.find((item) => item.row.source_key === target.sheet)?.row
+      : freshRow(target);
+  if (!row) throw new PlanError(404, "NOT_FOUND", "Ese equipo no está en la lista.");
+  const { error } = await db.from("catalog_item").insert({
+    ...row,
+    org_id: member.orgId,
+    requirements: row.requirements as unknown as Json,
+  });
+  if (error && error.code !== "23505") throw unavailable();
+  const { data } = await db
+    .from("catalog_item")
+    .select("id")
+    .eq("org_id", member.orgId)
+    .eq("source_key", row.source_key)
+    .maybeSingle();
+  if (!data) throw unavailable();
+  return getProduct(db, member, data.id);
+}
+
+function freshRow({ brand, model, name }: Extract<IntakeRequest["target"], { brand: string }>) {
+  const label = name || `${brand} ${model}`;
+  const kind = kindOf(label);
+  return {
+    name: label.slice(0, 120),
+    category: kind?.category ?? "equipo",
+    family: kind?.family ?? "equipment",
+    mount: kind?.mount ?? null,
+    brand,
+    model,
+    requirements: [],
+    // La base lo deja "sin certificar": un archivo en la mano no dice de qué página salió.
+    source_key: `hand:${plain(`${brand} ${model}`).replaceAll(" ", "-")}`,
+  };
+}
+
+interface Facts {
+  dims: Product["dims"];
+  dimsSource: string | null;
+  needs: Array<{ type: string; spec: string; source: string }>;
+}
+/** Lo que dice su ficha. Si el PDF no nombra el modelo, no se sabe si habla de él. */
+function factsIn(text: string, { model, name }: Product, path: string): Facts | null {
+  const said = plain(text).replaceAll(" ", "");
+  if (![...codesOf(model ?? name)].some((code) => code !== "" && said.includes(code))) return null;
+  const { dims, source } = readDims(text);
+  const from = path.split("/").at(-1) ?? path;
+  const types: readonly string[] = NEEDS;
+  return {
+    dims,
+    dimsSource: source?.slice(0, 500) ?? null,
+    needs: readNeeds(text).flatMap(({ type, spec, source: quote }) =>
+      spec !== null && types.includes(type) ? [{ type, spec, source: `${from} · ${quote}` }] : [],
+    ),
+  };
+}
+
+/** Anota el archivo en el equipo, si le faltaba. Lo que ya tiene no se reemplaza por algo peor. */
+async function link(
+  db: Db,
+  member: Member,
+  id: string,
+  file: { kind: Kept["kind"]; id: string | null; ready?: boolean; facts?: Facts | null },
+): Promise<void> {
+  await oneAtATime("libreria:guardar", async () => {
+    const now = await getProduct(db, member, id);
+    if (now.confirmed) return;
+    const { data: row, error: unread } = await db
+      .from("catalog_item")
+      .select("datasheet_asset_id")
+      .eq("id", id)
+      .eq("org_id", member.orgId)
+      .maybeSingle();
+    if (unread || !row) throw unavailable();
+    const better = !now.model3d || (file.ready === true && !now.model3d.ready);
+    const change = {
+      ...(file.id && file.kind === "photo" && !now.photo ? { photo_asset_id: file.id } : {}),
+      ...(file.id && file.kind === "model" && better ? { model_asset_id: file.id } : {}),
+      ...(file.id && file.kind === "datasheet" && !row.datasheet_asset_id
+        ? { datasheet_asset_id: file.id }
+        : {}),
+      ...(file.facts?.dims && now.dims === null
+        ? { dims_mm: file.facts.dims as unknown as Json, dims_source: file.facts.dimsSource }
+        : {}),
+      ...(file.facts?.needs.length && !now.facts?.length
+        ? { requirements: file.facts.needs as unknown as Json }
+        : {}),
+    };
+    if (Object.keys(change).length === 0) return;
+    const { error } = await db
+      .from("catalog_item")
+      .update(change)
+      .eq("id", id)
+      .eq("org_id", member.orgId)
+      .eq("status", "draft");
+    if (error) throw unavailable();
+  });
+}
