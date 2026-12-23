@@ -47,6 +47,8 @@ export type Lack =
 export interface GoalRow extends GoalItem {
   /** El producto de la librería, si ya está. */
   product: string | null;
+  /** Se saben sus medidas o sus conexiones. Sin eso está en la librería, pero sin ficha. */
+  hasSheet: boolean;
   hasModel: boolean;
   /** null: tiene su ficha y su 3D. */
   lack: Lack | null;
@@ -85,10 +87,13 @@ function lackOf(item: GoalItem, product: Product | undefined, permitted: Permitt
   // La página de la fuente puede ser de una tienda: quien exige el permiso es la marca.
   const site = knownSupplier(item.brand)?.site ?? (item.source ? siteOf(new URL(item.source)) : "");
   if (needsWritten(site) && !permitted(site)) return "permission";
-  if (!product) return "sheet";
+  if (!product || !hasSheet(product)) return "sheet";
   if (item.model3d === "account") return "account";
   return item.model3d === "yes" ? "model" : "unpublished";
 }
+const hasSheet = ({ dims, facts = [] }: Product): boolean =>
+  dims !== null || facts.some(({ type }) => !["none", "note", "photo"].includes(type));
+
 /** Si hay permiso escrito para traer archivos de un sitio que lo exige. */
 export type Permitted = (site: string) => boolean;
 
@@ -115,6 +120,7 @@ export function goalOf(
     return {
       ...item,
       product: product?.id ?? null,
+      hasSheet: product !== undefined && hasSheet(product),
       hasModel: Boolean(product?.model3d),
       lack: lackOf(item, product, permitted),
     };
@@ -124,7 +130,7 @@ export function goalOf(
   return {
     rows,
     total: rows.length,
-    sheets: rows.filter(({ product }) => product !== null).length,
+    sheets: rows.filter((row) => row.hasSheet).length,
     models: rows.filter(({ hasModel }) => hasModel).length,
     lacks: [...counts].map(([lack, count]) => ({ lack, count })).sort((a, b) => b.count - a.count),
   };

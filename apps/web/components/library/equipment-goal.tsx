@@ -1,13 +1,14 @@
 import Link from "next/link";
 
 import { type Goal, type GoalRow, type Group, GROUPS, type Lack } from "../../lib/library/goal";
+import { AddSheets } from "./add-sheets";
 import { Panel } from "../menu/parts";
-import { productPath } from "./library-view";
+import { productPath } from "./say";
 import { Tags } from "./parts";
 
 const LACKS: Record<Lack, string> = {
   permission: "Falta el permiso escrito de la marca",
-  sheet: "Falta traer la ficha",
+  sheet: "Falta su ficha",
   account: "Pide cuenta para bajar el 3D",
   model: "Publica 3D: falta traerlo",
   format: "Tiene un archivo que la maqueta no dibuja",
@@ -16,7 +17,7 @@ const LACKS: Record<Lack, string> = {
 };
 
 /** Cuántos de los equipos más usados ya están en la librería. */
-export function EquipmentGoal({ goal }: { goal: Goal }) {
+export function EquipmentGoal({ goal, toAdd }: { goal: Goal; toAdd: number }) {
   const { rows, total, sheets, models, lacks } = goal;
   return (
     <Panel title={`Los ${total} equipos más usados`}>
@@ -35,6 +36,7 @@ export function EquipmentGoal({ goal }: { goal: Goal }) {
             </div>
           ))}
         </dl>
+        <AddSheets count={toAdd} />
         <Tags
           label="Por qué faltan"
           tags={lacks.map(({ lack, count }) => ({
@@ -54,7 +56,7 @@ export function EquipmentGoal({ goal }: { goal: Goal }) {
 
 function GroupRows({ group, rows }: { group: Group; rows: readonly GoalRow[] }) {
   if (rows.length === 0) return null;
-  const done = rows.filter(({ product }) => product !== null).length;
+  const done = rows.filter(({ hasSheet }) => hasSheet).length;
   return (
     <details className="border-line border-t">
       <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
@@ -81,7 +83,7 @@ function GroupRows({ group, rows }: { group: Group; rows: readonly GoalRow[] }) 
                 <td className="py-2 pr-3">
                   <Model row={row} />
                 </td>
-                <td className="py-2 pr-3">{row.product ? "Sí" : "No"}</td>
+                <td className="py-2 pr-3">{row.hasSheet ? "Sí" : "No"}</td>
                 <td className="py-2 pr-3">{row.hasModel ? "Sí" : "No"}</td>
                 <td className="py-2">{row.lack ? LACKS[row.lack] : "Nada"}</td>
               </tr>

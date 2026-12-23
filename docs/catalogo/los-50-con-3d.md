@@ -27,15 +27,15 @@ Greenheck es la única marca que dice que entrega STEP, a pedido.
 | 5 | Electrolux Professional SkyLine PremiumS 10GN1/1 (229789) | Revit (.rfa) y DWG (falta ver si es 3D) | Sí, enlace directo | No: uso personal, sin modificar |
 | 7 | Rational iVario Pro 2-S | Revit y "3D CAD" en Metos | Sí, enlace directo | No las encontré: hay que preguntar |
 | 8 | Electrolux Professional 900XP gas 80 L Duomat (391136) | Revit (.rfa) y DWG (falta ver si es 3D) | No comprobado | No: uso personal, sin modificar |
-| 9 | Vulcan K40GLT | Revit y "3D" | Sí, en KCL | No se pudieron leer |
-| 10 | Vulcan Endurance 36S-6B | Revit y "3D" | Sí, en KCL | No se pudieron leer |
+| 9 | Vulcan K40GLT | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
+| 10 | Vulcan Endurance 36S-6B | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
 | 11 | Garland G36-6R | Revit y "3D" | Sí, en KCL | No leído; es del mismo grupo que Frymaster |
-| 14 | Vulcan VCCG36 | Revit y "3D" | Sí, en KCL | No se pudieron leer |
-| 16 | Vulcan VCRB36 | Solo dibujos 2D | Sí, en KCL | No se pudieron leer |
+| 14 | Vulcan VCCG36 | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
+| 16 | Vulcan VCRB36 | Solo dibujos 2D | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
 | 19 | Frymaster MJ40 | No figura con ese código en KCL | — | No: uso personal, sin modificar ni programas automáticos |
-| 20 | Vulcan ER50 | Revit y "3D" | Sí, en KCL | No se pudieron leer |
-| 21 | Vulcan 36IRB | Revit y "3D" | Sí, en KCL | No se pudieron leer |
-| 22 | Vulcan VC4ED | Revit y "3D" | Sí, en KCL | No se pudieron leer |
+| 20 | Vulcan ER50 | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
+| 21 | Vulcan 36IRB | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
+| 22 | Vulcan VC4ED | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
 | 25 | Electrolux Professional 700XP eléctrico top 800 mm (371145) | Revit (.rfa) y DWG (falta ver si es 3D) | Sí, enlace directo | No: uso personal, sin modificar |
 | 26 | Electrolux Professional 700XP 4 zonas (371021) | Revit (.rfa) y DWG (falta ver si es 3D) | No comprobado | No: uso personal, sin modificar |
 | 27 | Electrolux Professional 700XP gas 2 cubas 24,5 L (371442) | Revit (.rfa) y DWG (falta ver si es 3D) | No comprobado | No: uso personal, sin modificar |
@@ -48,13 +48,13 @@ Greenheck es la única marca que dice que entrega STEP, a pedido.
 | 42 | Hoshizaki KM-520MAJ | KCL, sin revisar | Por revisar | No: uso personal, sin modificar |
 | 44 | Scotsman MC0522 Prodigy ELITE | Revit y "3D" | Sí, en KCL | No: uso personal, sin modificar ni programas automáticos |
 | 46 | Coreco MRS-200 | **DWG 3D comprobado**, con sólidos de AutoCAD | Sí, comprobado | No las encontré: hay que preguntar |
-| 54 | Hobart AM16 | Revit y "3D" | Sí, en KCL | No se pudieron leer |
+| 54 | Hobart AM16 | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
 | 55 | Electrolux Professional green&clean 505071 | Revit (.rfa) y DWG (falta ver si es 3D) | No comprobado | No: uso personal, sin modificar |
 | 61 | InSinkErator SS-100 | Revit y "3D" | Sí, en KCL | No: su sitio enlaza las de Whirlpool, uso personal |
-| 65 | Hobart Legacy+ HL600 | Revit y "3D" en variantes como HL600-1; el código HL600 solo tiene 2D | Sí, en KCL | No se pudieron leer |
-| 66 | Hobart HS7 | El código HS7 trae solo ficha y foto; HS7-1 figura con Revit y dibujos, sin abrir | Sí, en KCL | No se pudieron leer |
-| 72 | Hobart 4822 | Revit y "3D" | Sí, en KCL | No se pudieron leer |
-| 73 | Hobart 6614 | Revit y "3D" | Sí, en KCL | No se pudieron leer |
+| 65 | Hobart Legacy+ HL600 | Revit y "3D" en variantes como HL600-1; el código HL600 solo tiene 2D | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
+| 66 | Hobart HS7 | El código HS7 trae solo ficha y foto; HS7-1 figura con Revit y dibujos, sin abrir | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
+| 72 | Hobart 4822 | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
+| 73 | Hobart 6614 | Revit y "3D" | Sí, en KCL | No: según su sitio, rigen las condiciones de ITW; sin permiso escrito no conviene |
 | 78 | Advance Tabco KMS-304 | Revit y "3D" | Sí, en KCL | No deja modificar |
 | 79 | Advance Tabco TKMS-304 | Revit y "3D" | Sí, en KCL | No deja modificar |
 | 86 | Advance Tabco 7-PS-66 | "3D" y 2D, sin Revit | Sí, en KCL | No deja modificar |

@@ -93,6 +93,7 @@ const DEFAULTS = {
     mount: null,
     dims_mm: null,
     dims_source: null,
+    requirements: [],
     price: null,
     model_asset_id: null,
     photo_asset_id: null,

@@ -64,7 +64,7 @@ const notFound = (): PlanError => new PlanError(404, "NOT_FOUND", "Ese producto 
 // ── Productos ──────────────────────────────────────────────────
 
 const ITEM =
-  "id, category, name, brand, model, family, mount, dims_mm, model_asset_id, photo_asset_id, source_url, source_key, status";
+  "id, category, name, brand, model, family, mount, dims_mm, model_asset_id, photo_asset_id, source_url, source_key, status, requirements";
 /** Las columnas de `20261222170000_library_tags.sql`. Sin esa migración la librería se lista igual. */
 const TAGGED = `${ITEM}, tag, component, build`;
 const FILE = "id, license, license_url, attribution, storage_path, meta";
@@ -94,8 +94,10 @@ type Item = Pick<
   | "source_url"
   | "source_key"
   | "status"
+  | "requirements"
 > &
   Partial<Pick<Db1<"catalog_item">, "tag" | "component" | "build">>;
+const Facts = z.array(z.object({ type: z.string(), spec: z.string().min(1) })).catch([]);
 type File = Pick<
   Db1<"asset">,
   "id" | "license" | "license_url" | "attribution" | "storage_path" | "meta"
@@ -138,6 +140,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
     attribution: credit?.attribution ?? null,
     confirmed: item.status === "confirmed",
     generic: false,
+    facts: Facts.parse(item.requirements ?? []),
     ...(component?.success ? { component: component.data } : {}),
     ...(build?.success ? { build: build.data } : {}),
   };

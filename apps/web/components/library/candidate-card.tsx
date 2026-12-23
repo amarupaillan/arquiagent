@@ -5,9 +5,8 @@ import { useState } from "react";
 
 import type { Candidate } from "../../lib/library/types";
 import { ask } from "../plan/request";
-import { productPath } from "./library-view";
 import { ActButton, buttonLook, Notice, Tags } from "./parts";
-import { dimsNote, dimsText, licenseText, priceText, type TagText } from "./say";
+import { dimsNote, dimsText, licenseText, priceText, productPath, type TagText } from "./say";
 import { ProductThumb } from "./thumb";
 
 /** Una opción encontrada. Según lo que falte: permitir el sitio, abrir la página o elegirla. */

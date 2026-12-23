@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { ModelsRun } from "../../lib/library/portal/agent/runs";
 import type { SupplierDesk } from "../../lib/library/portal/service";
 import { MIN_PERMISSION, needsWritten } from "../../lib/library/portal/written";
-import { productPath } from "./library-view";
+import { productPath } from "./say";
 import { ActButton, FIELD, Notice } from "./parts";
 import { isFinding, modelsText, needsRetry, termsText } from "./supplier-say";
 

@@ -5,13 +5,22 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { fixedDims } from "../../lib/library/tags";
-import type { Product } from "../../lib/library/types";
+import type { Product, ProductFact } from "../../lib/library/types";
 import { MenuIcon } from "../menu/icons";
 import { Panel } from "../menu/parts";
 import { ask } from "../plan/request";
 import { readDims, sameDims, type TypedDims, typedOf } from "./dims";
 import { ActButton, DimsFields, FIELD, Notice, Tags } from "./parts";
-import { FAMILY_NAMES, licenseText, MOUNT_NAMES, originTag, partsOf, tagsOf } from "./say";
+import {
+  factLines,
+  FAMILY_NAMES,
+  licenseText,
+  MOUNT_NAMES,
+  originTag,
+  partsOf,
+  photoPage,
+  tagsOf,
+} from "./say";
 import { ProductThumb } from "./thumb";
 
 export interface PlanLink {
@@ -102,6 +111,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
     ],
   ];
   const license = licenseText(product.license);
+  const photo = photoPage(product);
 
   return (
     <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -125,6 +135,19 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
           {!product.photo ? (
             <p className="text-ink-soft mt-2 text-[0.8125rem]">
               {product.generic ? "Dibujo de muestra." : "Sin foto: este es el dibujo de su tipo."}
+              {photo ? (
+                <>
+                  {" "}
+                  <a
+                    href={photo.href}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="font-medium underline underline-offset-4"
+                  >
+                    Ver su foto en {photo.site}
+                  </a>
+                </>
+              ) : null}
             </p>
           ) : null}
         </section>
@@ -164,6 +187,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             </div>
           ) : null}
         </Panel>
+        {product.facts?.length ? <Facts facts={product.facts} /> : null}
         {own ? (
           <Panel title="Partes">
             {parts.length > 0 ? (
@@ -331,6 +355,36 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Lo que hay que llevarle al equipo, y cuánto pesa. */
+function Facts({ facts }: { facts: readonly ProductFact[] }) {
+  const notes = facts.filter(({ type }) => type === "note");
+  return (
+    <Panel title="Conexiones, consumo y peso">
+      <dl>
+        {factLines(facts).map(([label, value]) => (
+          <div
+            key={label}
+            className="border-line/70 grid grid-cols-[8rem_minmax(0,1fr)] gap-3 border-t px-3.5 py-2.5"
+          >
+            <dt className="text-ink-soft">{label}</dt>
+            <dd className={`break-words ${value === "Sin dato" ? "text-ink-soft" : ""}`}>
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {notes.map(({ spec }) => (
+        <p
+          key={spec}
+          className="text-ink-soft border-line/70 border-t px-3.5 py-3 text-[0.8125rem]"
+        >
+          {spec}
+        </p>
+      ))}
+    </Panel>
   );
 }
 

@@ -7,9 +7,8 @@ import type { Saved } from "../../lib/library/store";
 import type { Candidate, Product } from "../../lib/library/types";
 import { ask } from "../plan/request";
 import { readDims, sameDims, type TypedDims, typedOf } from "./dims";
-import { productPath } from "./library-view";
 import { ActButton, buttonLook, DimsFields, FIELD, Notice } from "./parts";
-import { missingText } from "./say";
+import { missingText, productPath } from "./say";
 
 /** Un archivo 3D pesa hasta 50 MB y se guardan de a uno. */
 const SAVE_PATIENCE_MS = 240_000;

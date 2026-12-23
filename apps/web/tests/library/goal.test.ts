@@ -27,7 +27,7 @@ const product = (over: Partial<Product>): Product => ({
   model: "T-49-HC",
   family: "equipment",
   category: "refrigerador",
-  dims: null,
+  dims: { w: 1375, d: 750, h: 1991 },
   mount: null,
   photo: null,
   model3d: null,
@@ -90,6 +90,10 @@ it("dice por qué falta cada uno", () => {
   expect(lack({}, [], false)).toBe("permission");
   expect(lack({ source: null })).toBe("unconfirmed");
   expect(lack({}, [product({})])).toBe("model");
+  // Está en la librería, pero no se sabe nada de él.
+  expect(lack({}, [product({ dims: null })])).toBe("sheet");
+  const facts = [{ type: "power", spec: "0,5 kW" }];
+  expect(lack({}, [product({ dims: null, facts })])).toBe("model");
   expect(lack({ model3d: "account" }, [product({})])).toBe("account");
   expect(lack({ model3d: "unseen" }, [product({})])).toBe("unpublished");
   expect(lack({}, [product({ model3d: glb(false) })])).toBe("format");

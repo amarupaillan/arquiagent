@@ -8,6 +8,7 @@ import { CAN_DRAW } from "../../../../../lib/auth/roles";
 import { requireMember } from "../../../../../lib/auth/session";
 import { allDesks, type SupplierDesk } from "../../../../../lib/library/portal/service";
 import { type Goal, goalOf } from "../../../../../lib/library/goal";
+import { pendingOf } from "../../../../../lib/library/sheets";
 import { listProducts } from "../../../../../lib/library/store";
 import { suggestedFor } from "../../../../../lib/library/supplier-store";
 import { PlanError } from "../../../../../lib/plans/errors";
@@ -20,10 +21,13 @@ export default async function SuppliersPage() {
   if (!CAN_DRAW.includes(member.role)) redirect("/libreria");
   let desks: SupplierDesk[] = [];
   let goal: Goal | null = null;
+  let toAdd = 0;
   let problem: string | null = null;
   try {
     const db = await createServerSupabase();
     const products = await listProducts(db, member);
+    const { fresh, lacking } = pendingOf(products);
+    toAdd = fresh.length + lacking.length;
     // Aunque las cuentas no se puedan abrir, el avance se muestra.
     goal = goalOf(products);
     desks = await allDesks(db, member);
@@ -52,7 +56,7 @@ export default async function SuppliersPage() {
       )}
       {goal ? (
         <div className="mt-4">
-          <EquipmentGoal goal={goal} />
+          <EquipmentGoal goal={goal} toAdd={toAdd} />
         </div>
       ) : null}
     </>

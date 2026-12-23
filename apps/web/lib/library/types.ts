@@ -47,10 +47,19 @@ export interface Product {
   confirmed: boolean;
   /** Pieza de muestra con medidas supuestas: no es un producto de verdad. */
   generic: boolean;
+  /** Lo que dice su ficha además de las medidas: conexiones, consumo, peso. */
+  facts?: readonly ProductFact[] | undefined;
   /** Partes de un componente propio que se apartan de lo normal. */
   component?: Component | undefined;
   /** Patas, repisa y respaldo de un componente propio. */
   build?: EquipmentBuild | undefined;
+}
+
+export interface ProductFact {
+  /** `power`, `gas`, `drain`…; `weight`; `none` si `spec` es algo que no lleva; `note`, un aviso;
+   * `photo`, la página donde se ve. */
+  type: string;
+  spec: string;
 }
 
 export interface ProductModel {

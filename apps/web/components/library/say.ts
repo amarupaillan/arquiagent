@@ -3,11 +3,21 @@ import { classifyEquipment, componentWords } from "@arquiagent/plan-core";
 import { plain } from "../../lib/library/kinds";
 import type { Estimate, FoundPrice } from "../../lib/library/price";
 import type { Quote } from "../../lib/library/quote";
-import type { Candidate, Dims, Family, Product, ProductTag } from "../../lib/library/types";
+import type {
+  Candidate,
+  Dims,
+  Family,
+  Product,
+  ProductFact,
+  ProductTag,
+} from "../../lib/library/types";
 import type { SearchResult } from "../../lib/library/store";
 import type { Unsure } from "../../lib/library/supplier-store";
 
 /** Palabras de la librería: qué se dice en cada caso, aparte del dibujo para poder probarlo. */
+
+/** Aquí y no en un componente: también la usan las páginas del servidor. */
+export const productPath = (id: string): string => `/libreria/${encodeURIComponent(id)}`;
 
 export const FAMILY_NAMES: Record<Family, string> = {
   equipment: "Equipos",
@@ -63,7 +73,11 @@ export const ORIGIN_NAMES: Record<ProductTag, string> = {
 };
 
 /** De dónde salió un producto, y por eso si se puede cambiar. */
-export function originTag({ tag, brand }: Pick<Product, "tag" | "brand">): TagText {
+export function originTag({
+  tag,
+  brand,
+  model3d,
+}: Pick<Product, "tag" | "brand"> & Partial<Pick<Product, "model3d">>): TagText {
   switch (tag) {
     case "certified":
       return {
@@ -76,7 +90,7 @@ export function originTag({ tag, brand }: Pick<Product, "tag" | "brand">): TagTe
     case "ai":
       return { tone: "blue", text: "Generado por la IA" };
     case "file":
-      return { tone: "plain", text: "Modelo 3D" };
+      return { tone: "plain", text: model3d === null ? "Sin certificar" : "Modelo 3D" };
     case "base":
       return { tone: "plain", text: "Genérico" };
   }
@@ -113,6 +127,23 @@ export function tagsOf(
   if (product.model3d?.ready) tags.push({ tone: "blue", text: "Con 3D" });
   return tags;
 }
+
+const FACT_NAMES: ReadonlyArray<readonly [string, string]> = [
+  ["power", "Electricidad"],
+  ["gas", "Gas"],
+  ["water_cold", "Agua fría"],
+  ["water_hot", "Agua caliente"],
+  ["drain", "Desagüe"],
+  ["exhaust", "Extracción"],
+  ["weight", "Peso"],
+];
+/** Conexiones, consumo y peso. Lo que la ficha no dice va como "Sin dato". */
+export const factLines = (facts: readonly ProductFact[]): Array<[string, string]> =>
+  FACT_NAMES.map(([type, name]) => {
+    const said = facts.filter((fact) => fact.type === type).map(({ spec }) => spec);
+    const without = facts.some((fact) => fact.type === "none" && fact.spec === type);
+    return [name, said.join(" · ") || (without ? "No lleva" : "Sin dato")];
+  });
 
 /** Con qué permiso se usa la foto o el 3D. */
 export function licenseText(license: string | null): string | null {
@@ -281,3 +312,11 @@ export const inFilter = (product: Product, filter: LibraryFilter): boolean =>
   (filter === "unconfirmed" ? !product.generic && !product.confirmed : product.family === filter);
 
 export const sameText = (a: string, b: string): boolean => plain(a) === plain(b);
+
+/** La página donde se ve su foto, cuando no se guardó. Solo se enlaza si es una página segura. */
+export function photoPage({ facts }: Product): { href: string; site: string } | null {
+  const said = facts?.find(({ type }) => type === "photo")?.spec ?? "";
+  if (!URL.canParse(said)) return null;
+  const { protocol, href, hostname } = new URL(said);
+  return protocol === "https:" ? { href, site: hostname.replace(/^www\./, "") } : null;
+}
