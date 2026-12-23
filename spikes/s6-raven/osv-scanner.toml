@@ -21,3 +21,8 @@ reason = "No fixed orjson release; transitive via raven; spike parses only its o
 id = "PYSEC-2026-4406"
 ignoreUntil = 2027-01-09T00:00:00Z
 reason = "No fixed orjson release; transitive via raven; spike parses only its own JSON"
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-23
+reason = "Pillow 13.0.0, sin version corregida al 2026-12-23. Solo se activa al dividir con PIL.ImageMath, que nuestro codigo no usa."

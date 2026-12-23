@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import cache
 
 
 def plain(text: str) -> str:
@@ -13,7 +14,8 @@ def plain(text: str) -> str:
 
 
 _LAYERS = {
-    "wall": r"\bmuros?\b|\bwalls?\b|\btabiques?\b|\bmur\b|\balbanil|\bpared",
+    "wall": r"\bmuros?\b|\bwalls?\b|\btabiques?\b|\bmur\b|\balbanil|\bpared"
+    r"|\bse construyen?\b|\ba construir\b",  # así marca la oficina los tabiques nuevos
     "door": r"\bpuertas?\b|\bdoors?\b|\bptas?\b",
     "window": r"\bventanas?\b|\bwindows?\b|\bglaz|\bvidrios?\b|\bvent\b",
     "dim": r"\bcotas?\b|\bdims?\b|\bacotad|\banno dims",
@@ -25,6 +27,7 @@ _LAYERS = {
 _LAYER_RULES = [(kind, re.compile(rule)) for kind, rule in _LAYERS.items()]
 
 
+@cache  # un plano trae unas decenas de capas y cientos de miles de líneas
 def layer_kind(layer: str) -> str:
     # "planta piso 1|A-WALL": lo de antes es el nombre del archivo referido, no de la capa.
     name = plain(layer.rsplit("|", 1)[-1])
