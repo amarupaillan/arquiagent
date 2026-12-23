@@ -141,9 +141,10 @@ Cada una tiene su encargo en [`partes/`](partes/). Todas salen de `levanta-v2-pl
 | **C** Geometría a Sculta | `levanta-v2-sculta` | `packages/scan-model` | desde la cocina en L sale un GLB cerrado con cada muro a 1 mm; Opus de verdad la arma una vez y se anota cuánto gastó |
 | **D** Captura en Expo | `levanta-v2-captura`, desde B | `apps/levanta` | abre en Expo Go, saca fotos solo, avisa las malas y conversa la escala; subir fotos viene apagado |
 | **E** Reconstrucción | `levanta-v2-reconstruccion` | `services/model-worker` | con nubes de puntos inventadas recupera la pieza; dice qué falta instalar en vez de caerse |
-| **F** Base de datos | `levanta-v2-base-de-datos` | `supabase` | migración escrita y probada en local, sin aplicar; otra organización no ve ni toca nada |
+| **F** Dónde corre sin GPU por uso | `levanta-v2-plan` | [`donde-corre.md`](donde-corre.md) | hay una sola ruta recomendada, con fuentes |
+| **G** Base de datos | `levanta-v2-base-de-datos` | `supabase` | migración escrita y probada en local, sin aplicar; otra organización no ve ni toca nada |
 
-Orden para unir: plan, B, A, C, F, E, D. Después de unir falta conectar D con F y E de punta a punta, con fotos de verdad.
+Orden para unir: plan, B, A, C, G, E, D. Después de unir falta conectar D con G y E de punta a punta, con fotos de verdad.
 
 **Cómo se construye.** Un agente Opus 5.6 escribe cada parte con sus pruebas. Otro, que no la escribió, la revisa sin poder editar; las partes que tocan permisos, archivos, subprocesos o la IA pasan además por uno de seguridad. El diseño de D lo hace un agente distinto del que la programa.
 
