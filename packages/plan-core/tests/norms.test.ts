@@ -130,6 +130,9 @@ describe("el casino con isla", () => {
       ["between_machines", ["e1", "e7"]],
     ]);
   });
+  it("el paso más angosto es entre dos máquinas: también lo dice la norma", () => {
+    expect(only(casino, "aisle")).toMatchObject([{ ids: ["e1", "e11"], machines: true }]);
+  });
   it("no cambia el plano y siempre dice lo mismo", () => {
     const before = JSON.stringify(casino);
     expect(reviewNorms(casino)).toEqual(reviewNorms(casino));
@@ -138,7 +141,8 @@ describe("el casino con isla", () => {
 });
 
 describe("campanas", () => {
-  const cover = (doc: Doc) => only(doc, "hood_cover", "hood_overhang", "hood_missing");
+  const cover = (doc: Doc) =>
+    only(doc, "hood_cover", "hood_short", "hood_overhang", "hood_missing");
 
   it("dos campanas unidas cubren como una", () => {
     const doc = build([
@@ -156,6 +160,40 @@ describe("campanas", () => {
     ]);
     expect(cover(doc).some(({ rule }) => rule === "hood_cover")).toBe(true);
   });
+  it("traslapadas o de distinto fondo también cubren como una", () => {
+    const range = place("e1", "cocina 6 platos", [900, 1000], [1200, 800]);
+    const over = (second: [number, number], depth: number) =>
+      cover(
+        build([range, hood("h1", [500, 1000], [1000, 1200]), hood("h2", second, [1000, depth])]),
+      );
+    expect(over([1300, 1000], 1200)).toEqual([]);
+    // La segunda es menos honda: falta saliente adelante y atrás, no "60 cm por la derecha".
+    expect(over([1500, 1000], 1000).map(({ rule, mm, side }) => [rule, mm, side])).toEqual([
+      ["hood_overhang", 100, "top"],
+      ["hood_overhang", 100, "bottom"],
+    ]);
+    expect(over([1500, 1000], 700)).toMatchObject([
+      { rule: "hood_short", mm: 50, side: "top", ids: ["h1", "e1"] },
+      { rule: "hood_short", mm: 50, side: "bottom", ids: ["h1", "e1"] },
+    ]);
+  });
+  it.each([
+    ["cocina", 0, "hood_cover"],
+    ["cocina", 90, "hood_short"],
+    ["cocina inducción", 0, "hood_short"],
+    ["horno combi", 0, "hood_short"],
+  ] as const)(
+    "es norma solo en el ancho de lo que es a gas: %s a %i grados",
+    (label, turn, rule) => {
+      const doc = build([
+        place("e1", label, [0, 0], [800, 800], { rotation: turn }),
+        hood("h1", [400, 0], [1200, 1200]),
+      ]);
+      expect(only(doc, "hood_cover", "hood_short")).toMatchObject([
+        { rule, mm: 200, side: "left" },
+      ]);
+    },
+  );
   it("contra un muro puede llegar a ras", () => {
     const ops = [
       place("e1", "cocina", [1000, 450], [800, 800]),
@@ -246,6 +284,21 @@ describe("distancias", () => {
   it("una encimera de inducción no tiene llama", () => {
     expect(only(two("freidora", "encimera inducción", 100), "fryer_flame")).toEqual([]);
   });
+  it("el encendido eléctrico no la hace eléctrica", () => {
+    for (const label of ["cocina 6 platos encendido eléctrico", "cocina a gas chispa eléctrica"]) {
+      expect(only(two("freidora", label, 100), "fryer_flame")).toHaveLength(1);
+    }
+  });
+  it("un muro corto entre los dos no los separa", () => {
+    const doc = (half: number) =>
+      build([
+        place("e1", "cocina", [0, 0], [800, 1200]),
+        place("e2", "refrigerador", [1000, 0], [800, 1200]),
+        wall("w1", [500, -half], [500, half]),
+      ]);
+    expect(only(doc(100), "hot_cold")).toHaveLength(1);
+    expect(only(doc(700), "hot_cold")).toEqual([]);
+  });
   it("gas: junta los que están pegados al muro", () => {
     const doc = build([
       wall("w1", [-1000, 0], [6000, 0]),
@@ -301,6 +354,36 @@ describe("pasillos y frentes", () => {
       hood("h1", [0, 700], [2000, 400]),
     ]);
     expect(only(doc, "aisle")).toMatchObject([{ ids: ["a1", "b1"], mm: 850 }]);
+  });
+  it("un pilar en medio no esconde el pasillo: es lo más angosto", () => {
+    const doc = build([
+      place("a1", "mesón", [0, 0], [2000, 700]),
+      place("b1", "mesón", [0, 1500], [2000, 700]),
+      {
+        op: "element.add",
+        id: "p1",
+        type: "column",
+        path: [pt(0, 750)],
+        section: { kind: "rect", w: 300, d: 300 },
+        base_z: 0,
+      },
+    ]);
+    expect(only(doc, "aisle")).toMatchObject([{ mm: 250 }]);
+    expect(only(doc, "aisle")[0]?.ids).toContain("p1");
+  });
+  it("un lavavajillas bajo el mesón también es una máquina", () => {
+    const doc = build([
+      place("a1", "mesón", [0, 0], [2000, 700]),
+      place("a2", "lavavajillas", [0, 0], [600, 600]),
+      place("b1", "batidora", [0, 1650], [800, 700]),
+    ]);
+    expect(only(doc, "between_machines")).toMatchObject([{ ids: ["a2", "b1"], mm: 1000 }]);
+    const together = build([
+      place("a1", "mesón", [0, 0], [3000, 700]),
+      place("a2", "lavavajillas", [-1000, 0], [600, 600]),
+      place("a3", "refrigerador", [1000, 0], [600, 600]),
+    ]);
+    expect(only(together, "between_machines")).toEqual([]);
   });
   it("entre máquinas: un solo aviso, y solo si se enfrentan", () => {
     const doc = build([

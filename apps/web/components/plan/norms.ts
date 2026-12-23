@@ -32,7 +32,12 @@ export function normFindings(
     if (!rule) return [];
     const { ids, at } = issue;
     const text = textOf(issue, ids.map(the), distanceText(rule.value_mm));
-    return [{ level: "norm" as const, text: capital(text), ids, at, source: rule.source }];
+    const between = rules.between_machines;
+    const more =
+      issue.machines && between
+        ? ` Son dos máquinas: si pasa gente entre ellas, la norma pide ${distanceText(between.value_mm)}.`
+        : "";
+    return [{ level: "norm" as const, text: capital(text) + more, ids, at, source: rule.source }];
   });
 }
 
@@ -41,7 +46,7 @@ function textOf(issue: NormIssue, names: string[], min: string): string {
   const mm = distanceText(issue.mm ?? 0);
   const side = issue.side ? SIDES[issue.side] : "un lado";
   // En las campanas, la primera es la campana y las demás, lo que tiene debajo.
-  const below = [...new Set(names.slice(1))].filter((name) => name !== first);
+  const below = [...new Set(names.slice(1))];
   switch (issue.rule) {
     case "aisle":
       return `el pasillo entre ${first} y ${second} es de ${mm}. Lo mínimo son ${min}.`;
@@ -57,6 +62,7 @@ function textOf(issue: NormIssue, names: string[], min: string): string {
     case "gas_wall":
       return `${listed(names)}: a menos de ${min} del muro. Si es a gas y el muro se puede quemar, sepárelo.`;
     case "hood_cover":
+    case "hood_short":
       return `${first} no cubre completo ${listed(below)}: quedan ${mm} afuera por ${side}.`;
     case "hood_overhang":
       return `${first} sobresale ${mm} de ${listed(below)} por ${side}. Se recomiendan ${min}.`;

@@ -57,7 +57,7 @@ import { squareMetres } from "./format";
 import { ask, messageForm } from "./request";
 import type { Point } from "./geometry";
 import { quotesOf, SPOT } from "./quote";
-import { isMarked, reviewPlan } from "./review";
+import { type Finding, isMarked, reviewPlan, sameFinding } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
 import { type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
@@ -172,7 +172,7 @@ export function Workspace(props: WorkspaceProps) {
   /** Propuesta que acaba de sacar con "No era eso": falta que diga qué estaba mal. */
   const [asking, setAsking] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
-  const [finding, setFinding] = useState<number | null>(null);
+  const [finding, setFinding] = useState<Finding | null>(null);
   const [tab, setTab] = useState<Tab>("conversacion");
   const [panel, setPanel] = useState<PanelState>("auto");
   const [writing, setWriting] = useState(0);
@@ -293,7 +293,10 @@ export function Workspace(props: WorkspaceProps) {
   // Se revisa solo, con cada cambio: son cuentas de pocos milisegundos y sin IA.
   const findings = useMemo(() => reviewPlan(shown.doc, written), [shown.doc, written]);
   const found = now ? findings.filter(isMarked).length : 0;
-  const pointed = finding === null ? null : (findings[finding] ?? null);
+  // Si el plano cambió, se sigue al mismo aviso; si ya no está, se suelta.
+  const at = finding === null ? -1 : findings.findIndex((item) => sameFinding(item, finding));
+  const pointed = findings[at] ?? null;
+  const pointedAt = pointed ? at : null;
   // Lo que ya no está en el plano se suelta solo.
   const held = picked.filter((id) => describePiece(shown.doc, id) !== null);
   const spot = space === "plano" && looking === null ? touched : null;
@@ -1156,11 +1159,11 @@ export function Workspace(props: WorkspaceProps) {
                         : {
                             findings: {
                               list: findings,
-                              picked: finding,
+                              picked: pointedAt,
                               onPick: (index: number) => {
                                 setReviewing(true);
                                 openPanel("revision");
-                                setFinding(index);
+                                setFinding(findings[index] ?? null);
                               },
                             },
                           })}
@@ -1328,12 +1331,17 @@ export function Workspace(props: WorkspaceProps) {
             ) : (
               <ReviewPanel
                 findings={findings}
-                picked={finding}
+                picked={pointedAt}
                 onPick={(index) => {
+                  // Todo lo que esconde los números se suelta: tocar la lista siempre lleva al problema.
+                  if (ink.current?.finish()) return;
                   setSpace("plano");
                   letGo();
+                  placing.stop();
+                  setDrawing(false);
+                  setBefore(false);
                   setLooking(null);
-                  setFinding(index === finding ? null : index);
+                  setFinding(index === pointedAt ? null : (findings[index] ?? null));
                 }}
               />
             )}

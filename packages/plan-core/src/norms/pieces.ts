@@ -37,6 +37,8 @@ export interface Obstacle {
   id: string;
   shape: Point[];
   wall: boolean;
+  /** Un pilar u otro elemento de la obra. */
+  pillar?: boolean;
 }
 
 /** El plano como lo mira el revisor. Lo que se va a demoler no cuenta. */
@@ -77,7 +79,7 @@ export function floorOf(doc: Doc): Floor {
     );
   const standing = standingElements(doc).flatMap((id): Obstacle[] => {
     const body = bodyOf(doc, id);
-    return body ? [{ id, shape: body.outline, wall: false }] : [];
+    return body ? [{ id, shape: body.outline, wall: false, pillar: true }] : [];
   });
   const obstacles = [
     ...pieces
@@ -90,13 +92,23 @@ export function floorOf(doc: Doc): Floor {
 }
 
 /** Lo eléctrico no lleva llama ni gas. Sin decirlo, se supone a gas: es lo que más cuida. */
-export const isElectric = (piece: Piece): boolean =>
-  /\b(electric[oa]s?|induccion|vitroceramic[oa]s?)\b/.test(plain(piece.item.label));
+export function isElectric(piece: Piece): boolean {
+  const label = plain(piece.item.label);
+  if (/\bgas\b/.test(label)) return false;
+  // "Cocina 6 platos encendido eléctrico" es a gas: lo eléctrico es la chispa.
+  const heat = label.replace(
+    /\b(encendido|encendedor|ignicion|chispero|chispa|termostato|control|panel)( \w+)? electric[oa]s?\b/g,
+    "",
+  );
+  return /\b(electric[oa]s?|induccion|vitroceramic[oa]s?)\b/.test(heat);
+}
 
 export interface Gap {
   mm: number;
   from: Point;
   to: Point;
+  /** Lo que las dos figuras comparten de frente, a lo largo del paso. 0: punta con punta. */
+  span: number;
 }
 
 const TIE_MM = 1e-3;
@@ -107,7 +119,7 @@ export function gapBetween(a: readonly Point[], b: readonly Point[]): Gap {
   // Entre dos caras paralelas hay muchos puntos a la misma distancia: vale el medio de todos. Quedarse
   // con una esquina pondría el paso al ras de la pieza de al lado.
   let best = Infinity;
-  let ties: Array<Omit<Gap, "mm">> = [];
+  let ties: Array<Pick<Gap, "from" | "to">> = [];
   const look = (points: readonly Point[], edges: readonly Point[], flip: boolean): void => {
     for (const point of points) {
       edges.forEach((start, i) => {
@@ -130,7 +142,10 @@ export function gapBetween(a: readonly Point[], b: readonly Point[]): Gap {
       y: (Math.min(...ys) + Math.max(...ys)) / 2,
     };
   };
-  return { mm, from: middleOf(ties.map((t) => t.from)), to: middleOf(ties.map((t) => t.to)) };
+  const from = middleOf(ties.map((t) => t.from));
+  const to = middleOf(ties.map((t) => t.to));
+  const span = 2 * Math.max(0, ...ties.map((t) => dist(t.from, from)));
+  return { mm, from, to, span };
 }
 
 function nearestOn(p: Point, a: Point, b: Point): Point {
@@ -146,16 +161,34 @@ export const middle = ({ from, to }: Gap): Point => ({
   y: (from.y + to.y) / 2,
 });
 
-/** ¿Hay algo entre los dos? Un muro separa el calor y corta el paso. */
+/** Franjas en que se mira el frente que comparten, y lo que tiene que quedar abierto de corrido. */
+const LANES = 24;
+const OPEN_MM = 200;
+
+/**
+ * ¿Se ven de frente? Un muro entre los dos separa el calor y corta el paso; un pilar en medio de un
+ * pasillo largo, no: basta con que quede un tramo abierto.
+ */
 export function isOpen(
   gap: Gap,
   between: readonly Obstacle[],
   except: readonly string[] = [],
 ): boolean {
   if (gap.mm < 2) return true;
-  const side = scale(leftNormal(unit(sub(gap.to, gap.from))), 1);
-  const path = [add(gap.from, side), add(gap.to, side), sub(gap.to, side), sub(gap.from, side)];
-  return !between.some(({ id, shape }) => !except.includes(id) && convexOverlap(path, shape));
+  const along = leftNormal(unit(sub(gap.to, gap.from)));
+  const others = between.filter(({ id }) => !except.includes(id));
+  const lanes = gap.span < OPEN_MM ? 1 : LANES;
+  const lane = gap.span / lanes;
+  const half = scale(along, lanes === 1 ? 1 : lane / 2);
+  let open = 0;
+  for (let i = 0; i < lanes; i += 1) {
+    const shift = scale(along, lanes === 1 ? 0 : (i + 0.5) * lane - gap.span / 2);
+    const [from, to] = [add(gap.from, shift), add(gap.to, shift)];
+    const path = [add(from, half), add(to, half), sub(to, half), sub(from, half)];
+    open = others.some(({ shape }) => convexOverlap(path, shape)) ? 0 : open + 1;
+    if (open === lanes || open * lane >= OPEN_MM) return true;
+  }
+  return false;
 }
 
 /** Lado del dibujo. El eje y va hacia abajo. */

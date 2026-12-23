@@ -8,20 +8,30 @@ Un revisor con reglas fijas, sin IA, que mira el plano y avisa sin bloquear: pas
 
 ## Hecho
 
-- **Reglas:** `packages/plan-core/rules/cocina.json`, 14 reglas. Cada una tiene su valor en milímetros, si está encendida, y su fuente (`norm` o `reference`). Una regla mal escrita no se usa; la prueba `norms.test.ts` dice cuál es y por qué.
+- **Reglas:** `packages/plan-core/rules/cocina.json`, 15 reglas. Cada una tiene su valor en milímetros, si está encendida, y su fuente (`norm` o `reference`). Una regla mal escrita no se usa; la prueba `norms.test.ts` dice cuál es y por qué.
 - **Cálculo:** `packages/plan-core/src/norms/` (`reviewNorms`).
 - **Pantalla:** los avisos se suman a "Revíselo", en el grupo "Normas y referencias", cada uno con su fuente. El botón muestra cuántos hay sin tener que tocarlo. En el plano hay un número por aviso, el mismo de la lista; tocar la lista o el número lleva al problema.
 - **Caso de prueba:** `packages/plan-contract/fixtures/casino-isla.json`, el plano original del casino. Avisa que la campana de la isla deja 30 cm de la primera cocina afuera por la izquierda, y que por la derecha sobresale solo 10 cm.
 - Ese plano también está en la demostración, como "PRUEBA Casino con isla".
 
-- **Mirado en un navegador** (Chromium, demostración): el botón muestra 8 avisos en el casino; tocar el de la campana acerca el plano a los 30 cm que quedan afuera. Se corrigió que dos avisos sobre la misma pieza se taparan.
-
 ## Falta
 
-- `apps/web/tests/costs-shared.test.ts`: 5 pruebas fallan igual en `main`. Comparan con una fecha fija (2026-12-22) y desde el día siguiente ya no calzan. Se arregla aparte.
-- Releer los dos decretos. Desde Claude Code Cloud no se abre Ley Chile. Un resumen de terceros habla de 76 cm sobre los quemadores, rebajable a 60 con campana metálica, y de 10 cm a muros combustibles, rebajable a 5: hay que confirmarlo en el texto (77.5.2, 77.5.3 y 77.5.5) antes de confiar en `hood_near` y `gas_wall`.
+- `apps/web/tests/costs-shared.test.ts`: fallan 5 pruebas. Pasaban antes de la medianoche del 22 de diciembre y la prueba usa esa fecha fija. Ni la prueba ni `lib/costs` cambiaron en esta rama. Hay que corregirla aparte.
+- Probar a mano "Ver antes" y un equipo de la librería en la mano mientras se toca la lista: el código los suelta, pero no se vio en el navegador. Tampoco se probó en un iPad real; el lápiz se simuló.
+- Un paso en diagonal entre dos esquinas se avisa como pasillo aunque detrás haya un rincón sin salida.
 - Que el arquitecto confirme los valores de referencia.
 - El plano no guarda si un equipo es a gas o eléctrico: se supone a gas, salvo que el nombre diga eléctrico, inducción o vitrocerámica. Tampoco guarda cilindros, medidores ni de qué es el muro.
+
+## Revisión independiente
+
+Encontró 12 cosas; 11 están corregidas y la del paso en diagonal quedó anotada arriba. Lo principal:
+
+- Los números van dentro del contenedor del lápiz: un trazo o un zoom que parte sobre un número funciona igual, y un toque de lápiz lo abre.
+- `hood_cover` es norma solo para el ancho de lo que es a gas. El fondo, los hornos y lo eléctrico pasaron a `hood_short`, que es referencia.
+- Un pasillo angosto entre dos máquinas nombra también los 1,50 m del Decreto 594.
+- Un pilar en medio ya no esconde el pasillo, y las campanas traslapadas o de distinto fondo cuentan como una.
+
+Se probó en el navegador con el casino: números, lista, lista con el lápiz puesto, trazo y toque de lápiz sobre un número, y zoom.
 
 ## Decisiones
 

@@ -33,6 +33,10 @@ export interface Finding {
   source?: RuleSource;
 }
 
+/** El mismo aviso, aunque el plano haya cambiado y ahora vaya en otro lugar de la lista. */
+export const sameFinding = (a: Finding, b: Finding): boolean =>
+  a.level === b.level && a.text === b.text && a.ids.join() === b.ids.join();
+
 /** Va con un número sobre el plano. Lo que falta por anotar no está en ningún lugar. */
 export const isMarked = ({ level, ids }: Finding): boolean => level !== "missing" && ids.length > 0;
 

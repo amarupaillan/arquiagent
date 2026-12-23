@@ -14,4 +14,6 @@ export interface NormIssue {
   side?: Side;
   /** El frente quedó pegado a un muro: seguramente está girado al revés. */
   backwards?: boolean;
+  /** Además son dos máquinas, y no llegan a lo que pide `between_machines`. */
+  machines?: boolean;
 }

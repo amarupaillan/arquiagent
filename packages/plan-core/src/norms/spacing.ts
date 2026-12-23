@@ -1,4 +1,4 @@
-import { convexOverlap, EPS, type Point, rotateVec, sub } from "../geometry.ts";
+import { convexContains, convexOverlap, EPS, type Point, rotateVec, sub } from "../geometry.ts";
 import { compareText } from "../shared.ts";
 import type { NormIssue } from "./issue.ts";
 import {
@@ -18,6 +18,8 @@ import type { Rule, RuleId, Rules } from "./rules.ts";
 
 /** Más angosto que esto no es un pasillo: por ahí no se pasa, y lo avisa `validate`. */
 export const PASSABLE_MM = 500;
+/** Más juntos que esto, un pilar y un equipo están puestos juntos a propósito. */
+const TOGETHER_MM = 150;
 /** Dos máquinas se enfrentan si comparten al menos este ancho. */
 const FACING_MM = 200;
 /** Lo que se perdona en una medida: menos de lo que se nota en obra. */
@@ -27,7 +29,7 @@ const AGAINST_WALL_MM = 100;
 /** Lo que se descuenta a cada lado del frente: rozar un costado no estorba. */
 const FRONT_GRAZE_MM = 50;
 
-interface Pair {
+export interface Pair {
   a: Obstacle;
   b: Obstacle;
   gap: Gap;
@@ -35,7 +37,7 @@ interface Pair {
 
 /** Pasillos angostos, uno por pasillo: en una fila de equipos se dice solo lo más angosto. */
 export function aisles(floor: Floor, rule: Rule): NormIssue[] {
-  const pairs = passages(floor.obstacles, floor.obstacles, PASSABLE_MM, rule.value_mm);
+  const pairs = passages(floor.obstacles, floor.obstacles, passable, rule.value_mm);
   return groupBySide(pairs).map((group) => {
     const [first] = group;
     const { a, b, gap } = first as Pair;
@@ -43,14 +45,25 @@ export function aisles(floor: Floor, rule: Rule): NormIssue[] {
   });
 }
 
-/** Un solo aviso para todo el plano: son muchos pasos y la norma es la misma. */
-export function betweenMachines(floor: Floor, rule: Rule, from: number): NormIssue[] {
+/** `validate` no compara equipos con pilares: ahí se avisa también lo que no deja pasar. */
+const passable = (a: Obstacle, b: Obstacle): number =>
+  (a.pillar && !b.wall && !b.pillar) || (b.pillar && !a.wall && !a.pillar)
+    ? TOGETHER_MM
+    : PASSABLE_MM;
+
+/** Máquinas con menos paso entre ellas que el de la norma, de la más angosta a la más ancha. */
+export function machinePairs(floor: Floor, rule: Rule): Pair[] {
+  // Un lavavajillas bajo un mesón también es una máquina: se mide desde él y no desde el mesón.
   const machines = floor.pieces
     .filter(({ kind }) => rule.kinds.has(kind))
-    .flatMap(({ id }) => floor.obstacles.filter((item) => item.id === id));
-  const pairs = passages(machines, floor.obstacles, from, rule.value_mm).filter(({ a, b }) =>
-    faces(a.shape, b.shape),
-  );
+    .map(({ id, shape }): Obstacle => ({ id, shape, wall: false }));
+  return passages(machines, floor.obstacles, () => PASSABLE_MM, rule.value_mm);
+}
+
+/** Un solo aviso para todo el plano: son muchos pasos y la norma es la misma. */
+export function betweenMachines(all: readonly Pair[]): NormIssue[] {
+  // En diagonal, de punta a punta, solo importa si además no cabe un pasillo.
+  const pairs = all.filter(({ a, b }) => faces(a.shape, b.shape));
   const [first] = pairs;
   if (first === undefined) return [];
   const { a, b, gap } = first;
@@ -61,7 +74,7 @@ export function betweenMachines(floor: Floor, rule: Rule, from: number): NormIss
 function passages(
   items: readonly Obstacle[],
   between: readonly Obstacle[],
-  from: number,
+  from: (a: Obstacle, b: Obstacle) => number,
   to: number,
 ): Pair[] {
   const pairs: Pair[] = [];
@@ -69,8 +82,16 @@ function passages(
     for (const b of items.slice(i + 1)) {
       if (a.wall && b.wall) continue;
       const gap = gapBetween(a.shape, b.shape);
-      if (gap.mm < from || gap.mm >= to - SLACK_MM) continue;
-      if (isOpen(gap, between, [a.id, b.id])) pairs.push({ a, b, gap });
+      if (gap.mm < from(a, b) || gap.mm >= to - SLACK_MM) continue;
+      // El mesón que lleva adentro a uno de los dos no está entre ellos.
+      const inside = ({ shape }: Obstacle, item: Obstacle): boolean =>
+        convexContains(shape, item.shape);
+      const hosts = between.filter((it) => inside(it, a) || inside(it, b));
+      // Bajo un mismo mesón, uno al lado del otro: por ahí no pasa nadie.
+      if (hosts.some((it) => inside(it, a) && inside(it, b))) continue;
+      if (isOpen(gap, between, [a.id, b.id, ...hosts.map(({ id }) => id)])) {
+        pairs.push({ a, b, gap });
+      }
     }
   });
   return pairs.sort((x, y) => x.gap.mm - y.gap.mm || compareText(x.a.id + x.b.id, y.a.id + y.b.id));

@@ -9,7 +9,7 @@ import {
   betweenMachines,
   fronts,
   gasToWall,
-  PASSABLE_MM,
+  machinePairs,
   SLACK_MM,
   withoutRepeated,
 } from "./spacing.ts";
@@ -21,6 +21,9 @@ import {
 export function reviewNorms(source: Doc, rules: Rules = KITCHEN_RULES): NormIssue[] {
   const floor = floorOf(completeDoc(source));
   const { aisle, between_machines, hot_wet, hot_cold, fryer_flame, gas_wall } = rules;
+  // Lo más angosto que un pasillo se avisa como pasillo, y ahí mismo se nombra la norma.
+  const narrow = aisle ? aisle.value_mm - SLACK_MM : 0;
+  const machines = between_machines ? machinePairs(floor, between_machines) : [];
   const issues = [
     ...hoodIssues(floor, rules),
     ...(aisle ? aisles(floor, aisle) : []),
@@ -30,12 +33,15 @@ export function reviewNorms(source: Doc, rules: Rules = KITCHEN_RULES): NormIssu
     ...(hot_wet ? apart(floor, hot_wet, "hot_wet") : []),
     ...(hot_cold ? apart(floor, hot_cold, "hot_cold") : []),
     ...(gas_wall ? gasToWall(floor, gas_wall) : []),
-    // Lo más angosto que el pasillo mínimo ya se avisó.
-    ...(between_machines
-      ? betweenMachines(floor, between_machines, aisle ? aisle.value_mm - SLACK_MM : PASSABLE_MM)
-      : []),
+    ...betweenMachines(machines.filter(({ gap }) => gap.mm >= narrow)),
   ];
-  return withoutRepeated(issues, rules);
+  const tight = machines.filter(({ gap }) => gap.mm < narrow);
+  return withoutRepeated(issues, rules).map((issue) =>
+    (issue.rule === "aisle" || issue.rule === "oven_front" || issue.rule === "fridge_front") &&
+    tight.some(({ a, b }) => issue.ids.includes(a.id) && issue.ids.includes(b.id))
+      ? { ...issue, machines: true }
+      : issue,
+  );
 }
 
 /** Campanas sin su altura: sobre ellas no se puede revisar cuánto cuelgan. */

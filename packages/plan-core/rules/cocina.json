@@ -93,7 +93,18 @@
     },
     "hood_cover": {
       "enabled": true,
-      "title": "La campana cubre todo el equipo de cocción",
+      "title": "La campana cubre el ancho de los artefactos de cocina a gas",
+      "kinds": ["range", "fryer", "griddle", "grill", "salamander"],
+      "source": {
+        "kind": "norm",
+        "text": "Decreto 66 de 2007 (gas), numeral 77.5.3: a lo menos el ancho del artefacto de cocina a gas.",
+        "url": "https://www.leychile.cl/leychile/navegar?i=263058&f=2026-09-09&p=8925813",
+        "read_on": "2026-12-22"
+      }
+    },
+    "hood_short": {
+      "enabled": true,
+      "title": "La campana cubre también el fondo, los hornos y lo eléctrico",
       "kinds": [
         "range",
         "fryer",
@@ -104,10 +115,8 @@
         "convection_oven"
       ],
       "source": {
-        "kind": "norm",
-        "text": "Decreto 66 de 2007 (gas), numeral 77.5.3: a lo menos el ancho del artefacto de cocina a gas. En los hornos, y en el fondo, es una referencia, a confirmar por el arquitecto.",
-        "url": "https://www.leychile.cl/leychile/navegar?i=263058&f=2026-09-09&p=8925813",
-        "read_on": "2026-12-22"
+        "kind": "reference",
+        "text": "Práctica del oficio, a confirmar por el arquitecto."
       }
     },
     "hood_overhang": {
