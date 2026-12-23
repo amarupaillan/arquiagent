@@ -14,8 +14,9 @@ import type { Doc } from "./doc.ts";
 import { completeDoc } from "./doc.ts";
 import { dist, type Point, pointInPolygon } from "./geometry.ts";
 import { interiorRooms } from "./interior.ts";
-import { plain } from "./kinds.ts";
+import { classifyEquipment, type EquipmentKind, plain } from "./kinds.ts";
 import { capital, human, nameOf } from "./names.ts";
+import { componentWords } from "./part-names.ts";
 
 export type ChangeKind = "added" | "removed" | "moved" | "changed";
 
@@ -50,6 +51,7 @@ const INTERNAL: ReadonlySet<string> = new Set([
   "stroke_ids",
   "anchor",
   "use",
+  "library_id",
 ]);
 
 interface Pair {
@@ -543,8 +545,36 @@ function equipment(told: Told, old: Equipment, now: Equipment): void {
     } else told.say("ahora es de otro modelo", "ahora son de otro modelo");
   }
   if (told.on("build")) build(told, old.build ?? {}, now.build ?? {});
+  inside(told, old, now, classifyEquipment(now));
   if (told.on("mount")) told.say("se monta de otra forma", "se montan de otra forma");
   state(told, now.state);
+}
+
+/** Cómo está armada, sin los materiales: de esos habla la comparación de terminaciones. */
+export function partsWords(
+  { component }: Pick<Equipment, "component">,
+  kind?: EquipmentKind,
+): string[] {
+  if (component === undefined) return [];
+  const parts = Object.entries(component.parts).map(([id, spec]) => [
+    id,
+    Object.fromEntries(Object.entries(spec).filter(([key]) => key !== "material")),
+  ]);
+  return componentWords({ parts: Object.fromEntries(parts) }, kind);
+}
+
+function inside(
+  told: Told,
+  old: Pick<Equipment, "component">,
+  now: Pick<Equipment, "component">,
+  kind?: EquipmentKind,
+): void {
+  if (!told.on("component")) return;
+  const [had, has] = [partsWords(old, kind), partsWords(now, kind)];
+  const fresh = has.filter((words) => !had.includes(words));
+  const gone = had.filter((words) => !has.includes(words));
+  if (fresh.length > 0) told.say(`cambió por partes (${fresh.join("; ")})`);
+  else if (gone.length > 0) told.say(`ya no tiene un cambio en sus partes (${gone.join("; ")})`);
 }
 
 function build(
@@ -592,6 +622,7 @@ function wall(
     told.say(`ahora tiene ${human(now.thickness)} de espesor${was(old.thickness)}`);
   }
   heights(told, old, now);
+  inside(told, old, now);
   if (told.on("kind")) {
     told.say(
       { existing: "queda como existente", new: "queda como nuevo", demolish: "queda por demoler" }[

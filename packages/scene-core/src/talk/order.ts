@@ -10,7 +10,7 @@ import {
   normalFinish,
   rankMaterials,
 } from "../materials.ts";
-import { movedTargets } from "../plan-scene.ts";
+import { movedTargets, partFinishes } from "../plan-scene.ts";
 import { type Finish, type SceneDoc, targetParts } from "../scene.ts";
 import { planSolids } from "../solids.ts";
 import {
@@ -634,7 +634,7 @@ const sorted = (finish: Finish | undefined): unknown =>
 export function planOps(plan: PlanDoc, ops: readonly FinishOp[]): FinishOp[] {
   const old = new Map<string, string[]>();
   for (const [from, to] of movedTargets(plan)) old.set(to, [...(old.get(to) ?? []), from]);
-  const kept = plan.finishes ?? {};
+  const kept = { ...partFinishes(plan), ...plan.finishes };
   return ops.flatMap((op): FinishOp[] => {
     if (op.op !== "finish.set" && op.op !== "finish.clear") return [op];
     const gone = (old.get(op.target) ?? []).map((target): FinishOp => ({

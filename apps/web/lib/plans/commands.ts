@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
-import { lockedPiece, lockedText, newlyDressed } from "../library/locked";
+import { newlyDressed } from "../library/locked";
 import { listProducts } from "../library/store";
 import { PlanError } from "./errors";
 import { coalesce, continues, type Resolver, runCommands } from "./run-command";
@@ -79,7 +79,7 @@ export function proposeCommand(
       throw new PlanError(422, "CANNOT", ran.said || "Eso ya está así.");
     }
 
-    await refuseBrand(db, member, earlier ? plan.base : plan.doc, ran.doc);
+    refuseBrand(earlier ? plan.base : plan.doc, ran.doc);
     const revisionId = earlier ? plan.current.id : await acceptPending(db, member, plan);
     const intentId =
       (earlier && ownIntentOf(plan, pending?.intent_id ?? null, member)) ??
@@ -121,15 +121,15 @@ export function proposeCommand(
 }
 
 /** El 3D de un fabricante no cambia de material, lo pida quien lo pida. */
-async function refuseBrand(db: Db, member: Member, before: Doc, after: Doc): Promise<void> {
+function refuseBrand(before: Doc, after: Doc): void {
   const dressed = newlyDressed(before as unknown as PlanDoc, after as unknown as PlanDoc);
-  const ids = [...new Set(dressed.flatMap(({ catalog_id }) => catalog_id ?? []))].filter(
-    (id) => z.uuid().safeParse(id).success,
-  );
-  if (ids.length === 0) return;
-  const products = await listProducts(db, member, { ids });
-  const locked = dressed.map((piece) => lockedPiece(piece, products)).find((found) => found);
-  if (locked) throw new PlanError(422, "CANNOT", lockedText(locked));
+  if (dressed) {
+    throw new PlanError(
+      422,
+      "CANNOT",
+      `«${dressed.label}» es un producto de marca y no se modifica. Cámbielo por otro modelo o por una copia propia.`,
+    );
+  }
 }
 
 /** Órdenes de la propuesta pendiente, si esta es otro toque del mismo ajuste. */

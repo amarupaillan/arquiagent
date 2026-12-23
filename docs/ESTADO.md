@@ -22,6 +22,7 @@ Unida en `integracion-final`, con el sí del dueño para publicarla (D58). Trae 
 - **En la rama `pantallas-entregas-papelera`, sin unir:** Entregas, Papelera y el menú con todas las secciones (`docs/partes/papelera-y-entregas.md`). Librería, Levantamientos y Renders vienen en otras dos ramas.
 - **En la rama `maqueta-materiales-pisos`, sin unir:** catálogo de materiales, pisos con cualquier palmeta y junta, zonas del piso y el asistente de la maqueta con memoria (`docs/partes/materiales-y-pisos.md`). Falta probarlo en el iPad.
 - **En la rama `cortes-elevaciones`, sin unir:** Láminas, con la elevación de cada muro, cortes por una línea y planos de fabricación de lo propio, en pantalla, PDF y DXF (`docs/partes/cortes-elevaciones.md`). Las de fabricación salen con «NO FABRICAR TODAVÍA» hasta tener las medidas reales de las piezas.
+- **En la rama `maqueta-edicion-libre`, sin unir:** cambiar cualquier pieza por partes, con el asistente o en Propiedades (`docs/partes/componentes-editables.md`).
 - **Antes de publicar:** respaldo de la base con `infra/backup-db.sh` (R-7).
 - **Dónde corre:** en el Mac del dueño, con `infra/local-app.sh start`, y se abre por la red privada con `tailscale serve`.
 - **Sin probar todavía:** el lápiz y el micrófono en el iPad de verdad, y los recorridos de Playwright con la base local.

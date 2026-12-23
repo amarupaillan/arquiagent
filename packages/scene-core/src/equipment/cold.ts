@@ -14,7 +14,7 @@ import {
 } from "./kit.ts";
 
 const doorCount = (k: Kit, module: number): number =>
-  clamp(countInLabel(k.label, DOOR_WORDS) ?? modules(k.w, module, 1, 6), 1, 8);
+  k.count("door", clamp(countInLabel(k.label, DOOR_WORDS) ?? modules(k.w, module, 1, 6), 1, 8));
 
 function cabinet(k: Kit, o: { cols: number; rows: number; look: Look; glass: boolean }): void {
   const { W, D, h } = k;
@@ -25,7 +25,7 @@ function cabinet(k: Kit, o: { cols: number; rows: number; look: Look; glass: boo
   k.box("body", o.look, [-W, W], [-D, y], [foot, h]);
   // Machine compartment above the doors.
   k.box("grille", "steel_dark", [-W, W], [y, part([y, D], 0, 0.5)[1]], [head, h]);
-  cells(part([head, h], 0.2, 0.8), 2, 20).forEach((z, i) =>
+  cells(part([head, h], 0.2, 0.8), k.count("slat", 2), 20).forEach((z, i) =>
     k.box(`slat_${i + 1}`, o.look, inset([-W, W], 0.05 * k.w), [part([y, D], 0, 0.5)[1], D], z),
   );
   const z: Range = [foot, head - cap(6, 0.01, h)];
@@ -71,9 +71,11 @@ export function freezer(k: Kit): void {
     lid - 0.1 * (h - lid),
     lid,
   ]);
-  cells([-W, W], modules(k.w, 800, 1, 4), 10).forEach((x, i) => {
+  cells([-W, W], k.count("lid", modules(k.w, 800, 1, 4)), 10).forEach((x, i) => {
     k.box(`lid_${i + 1}`, "white_appliance", x, [-D, D], [lid, h]);
-    bar(k, `handle_${i + 1}`, "x", mid([lid, h]), part(x, 0.3, 0.7), D, h - lid);
+    k.carriedBy(`lid_${i + 1}`, () =>
+      bar(k, `handle_${i + 1}`, "x", mid([lid, h]), part(x, 0.3, 0.7), D, h - lid),
+    );
   });
 }
 
@@ -90,7 +92,7 @@ export function refrigeratedCounter(k: Kit): void {
   const split = part([-W, W], 0, clamp(320 / k.w, 0.12, 0.3))[1];
   const face = part([y, D], 0, 0.5)[1];
   k.box("grille", "steel_dark", [-W, split], [y, face], z);
-  cells(part(z, 0.12, 0.88), 5, 30).forEach((slat, i) =>
+  cells(part(z, 0.12, 0.88), k.count("slat", 5), 30).forEach((slat, i) =>
     k.box(`slat_${i + 1}`, "steel", part([-W, split], 0.1, 0.9), [face, D], slat),
   );
   doors(k, {
@@ -135,8 +137,10 @@ export function displayCase(k: Kit): void {
   k.box("top", "steel", [-W, W], [-D, crown], [roof, h]);
   const x = inset([-W, W], t);
   k.box("tray", "counter", x, [-D + 2 * t, part([-D, D], 0, 0.85)[1]], [base, base + 0.02 * h]);
-  [0.38, 0.7].forEach((share, i) => {
-    const z = part([base, roof], share, share + 0.03);
+  const n = k.count("shelf", 2);
+  Array.from({ length: n }, (_, i) => {
+    const share = n === 2 ? [0.38, 0.7][i]! : 0.06 + (0.86 * (i + 0.8)) / (n + 0.6);
+    const z = part([base, roof], share, share + Math.min(0.03, 0.4 / n));
     const front = part([D, crown], 0, share + 0.03)[1] - 3 * t;
     k.box(`shelf_${i + 1}`, "steel", x, [-D + 2 * t, front], z);
   });
@@ -151,19 +155,21 @@ export function iceMachine(k: Kit): void {
   const y = D - cap(60, 0.1, k.d);
   const step = part([-D, D], 0, 0.72)[1];
   k.box("bin", "steel", [-W, W], [-D, D], [foot, neck]);
-  k.box("bin_back", "steel", [-W, W], [-D, step], [neck, waist]);
+  k.within("bin", () => k.box("bin_back", "steel", [-W, W], [-D, step], [neck, waist]));
   // Slanted hatch where the ice is taken out.
   k.wedge("door_1", "rubber", inset([-W, W], 0.04 * k.w), [
     [step, neck],
     [D, neck],
     [step, waist],
   ]);
-  k.box(
-    "handle_1",
-    "steel",
-    part([-W, W], 0.3, 0.7),
-    [D, D + Math.min(28, 0.1 * k.d)],
-    [neck - 0.06 * h, neck - 0.04 * h],
+  k.carriedBy("door_1", () =>
+    k.box(
+      "handle_1",
+      "steel",
+      part([-W, W], 0.3, 0.7),
+      [D, D + Math.min(28, 0.1 * k.d)],
+      [neck - 0.06 * h, neck - 0.04 * h],
+    ),
   );
   const gap = 0.012 * h;
   k.box(
@@ -184,7 +190,7 @@ export function iceMachine(k: Kit): void {
     [headFront, face],
     part(head, 0.15, 0.6),
   );
-  cells(part(head, 0.18, 0.57), 5, 25).forEach((z, i) =>
+  cells(part(head, 0.18, 0.57), k.count("slat", 5), 25).forEach((z, i) =>
     k.box(
       `slat_${i + 1}`,
       "white_appliance",

@@ -101,6 +101,10 @@ const DEFAULTS = {
     status: "draft",
     confirmed_by: null,
     created_by: null,
+    // null: la pone `tagFor`, con la misma regla de la base.
+    tag: null,
+    component: null,
+    build: null,
   },
   source_allowlist: { org_id: null, domain: "", purpose: null, name: null },
   library_search: { org_id: null, query: "", candidates: [], created_by: null },

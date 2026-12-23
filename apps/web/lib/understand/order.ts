@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { toExample } from "../corrections/similar.ts";
 import type { CorrectionStore } from "../corrections/store.ts";
+import type { Drawing } from "./component.ts";
 import type { InterpretDeps } from "./interpret.ts";
 import { onFloor } from "./floor.ts";
 import { loadSkills, pickSkills } from "./knowledge.ts";
@@ -26,6 +27,17 @@ export const OrderBody = z.strictObject({
   seen: z.string().max(100),
   /** Pregunta que está contestando, si es el caso. */
   asked: z.string().max(300).optional(),
+  /** Lo último que se conversó, para entender "no, la segunda". */
+  recent: z
+    .array(
+      z.strictObject({
+        said: z.string().max(500),
+        answer: z.string().max(800),
+        ids: z.array(Id).max(20),
+      }),
+    )
+    .max(6)
+    .default([]),
 });
 export type OrderBody = z.infer<typeof OrderBody>;
 
@@ -35,6 +47,8 @@ export interface OrderContext {
   planId: string;
   revisionId: string | null;
   doc: PlanDoc;
+  /** El plano sin la propuesta pendiente. */
+  base?: PlanDoc | undefined;
   awaiting: QuickContext["awaiting"];
 }
 
@@ -43,6 +57,8 @@ export interface OrderDeps {
   apply: Applier;
   add?: InterpretDeps["add"];
   ai: Pick<InterpretDeps, "ai" | "model"> | null;
+  drawing?: Drawing | undefined;
+  second?: string | undefined;
   corrections: CorrectionStore;
   lessons: () => Promise<string[]>;
   skills?: typeof loadSkills;
@@ -87,6 +103,8 @@ export async function takeOrder(
       view: body.view,
       hit: body.hit,
       asked: body.asked,
+      base: context.base,
+      recent: body.recent,
       awaiting: body.asked ? "question" : context.awaiting,
     },
     {
@@ -94,6 +112,8 @@ export async function takeOrder(
       apply: deps.apply,
       ai: deps.ai,
       add: deps.add,
+      drawing: deps.drawing,
+      second: deps.second,
       taught: async () => taughtUnit(await lessonsOnce()),
       background: async () => {
         const [found, lessons, knowledge] = await Promise.all([

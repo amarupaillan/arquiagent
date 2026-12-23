@@ -223,7 +223,9 @@ describe("terminaciones de un equipo de marca", () => {
   });
   const branded = (brand: string | null): void => {
     const doc = kitchen();
-    doc.equipment.e1 = { ...doc.equipment.e1!, catalog_id: PRODUCT };
+    // Lo propio y lo genérico quedan como `library_id`: se pueden cambiar.
+    const origin = brand === null ? { library_id: PRODUCT } : { catalog_id: PRODUCT };
+    doc.equipment.e1 = { ...doc.equipment.e1!, ...origin };
     base.insert("revision", "ana", {
       project_id: planId,
       kind: "plan",
@@ -239,7 +241,7 @@ describe("terminaciones de un equipo de marca", () => {
     branded("Rational");
     await expect(propose(copper("e1/body"), {}, ana, resolveCommand)).rejects.toMatchObject({
       status: 422,
-      message: expect.stringContaining("equipo de marca (Rational)"),
+      message: expect.stringContaining("es un producto de marca y no se modifica"),
     });
     expect((await plan()).pendingId).toBeNull();
   });
@@ -272,7 +274,7 @@ describe("terminaciones de un equipo de marca", () => {
     for (const command of [placed, swapped]) {
       await expect(propose(command, {}, ana, resolveCommand)).rejects.toMatchObject({
         status: 422,
-        message: expect.stringContaining("equipo de marca (Rational)"),
+        message: expect.stringContaining("es un producto de marca y no se modifica"),
       });
     }
   });

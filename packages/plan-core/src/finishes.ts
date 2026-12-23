@@ -1,7 +1,8 @@
-import type { Finish, Op } from "@arquiagent/ops-schema";
+import type { Component, Finish, Op } from "@arquiagent/ops-schema";
 import { FloorZone as FloorZoneSchema } from "@arquiagent/ops-schema";
 
 import { type Doc, ENTITY_COLLECTIONS, hasId, retireId, takeId } from "./doc.ts";
+import { withoutMaterial } from "./dressed.ts";
 import { fail } from "./errors.ts";
 import { type Ctx, omitUndefined, parseEntity } from "./shared.ts";
 
@@ -30,15 +31,39 @@ export function finishSet({ doc }: Ctx, target: string, finish: Finish): void {
   if (!isDerived(piece) && !inPlan(doc, piece)) {
     throw fail("NOT_FOUND", "La pieza de esa terminación ya no está en el plano.");
   }
+  undress(doc, target);
   doc.finishes = { ...doc.finishes, [target]: structuredClone(finish) };
 }
 
 export function finishClear({ doc }: Ctx, target: string): void {
+  const undressed = undress(doc, target);
   if (!doc.finishes || !Object.hasOwn(doc.finishes, target)) {
+    if (undressed) return;
     throw fail("NOT_FOUND", "Ahí no hay una terminación elegida.");
   }
   drop(doc, "finishes", target);
 }
+
+/** Saca el material que esa pieza o esa parte tenía elegido por partes. true: tenía uno. */
+function undress(doc: Doc, target: string): boolean {
+  if (target.includes(":")) return false;
+  const [id = "", part] = target.split("/");
+  for (const collection of ["equipment", "openings", "walls"] as const) {
+    const piece = Object.hasOwn(doc[collection], id) ? doc[collection][id] : undefined;
+    if (!piece?.component) continue;
+    // De un muro se ve una sola capa: su material es el de la que quede encima.
+    const layers = collection === "walls" && part === undefined ? WALL_LAYERS : [part];
+    const { component } = piece;
+    let next: Component | undefined = component;
+    for (const layer of layers) next = next && withoutMaterial(next, layer);
+    if (JSON.stringify(next) === JSON.stringify(component)) return false;
+    if (next) piece.component = next;
+    else delete piece.component;
+    return true;
+  }
+  return false;
+}
+const WALL_LAYERS = [undefined, "cladding", "paint", "core"] as const;
 
 export function zoneAdd({ doc }: Ctx, op: Extract<Op, { op: "zone.add" }>): void {
   const zones = doc.zones ?? {};

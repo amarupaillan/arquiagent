@@ -428,7 +428,8 @@ export function createViewer(options: ViewerOptions): Viewer {
       const around = ["wall", "floor", "ceiling"].includes(solid.entity_type)
         ? outlines + (solid.entity_type === "floor" ? zones : "")
         : "";
-      const key = [solid.hash, solid.state, solid.look, phase, looks, around].join("|");
+      const { hash, state, look, material = "" } = solid;
+      const key = [hash, state, look, material, phase, looks, around].join("|");
       const old = pieces.get(solid.id);
       if (old?.key === key) continue;
       if (old !== undefined) drop(old);

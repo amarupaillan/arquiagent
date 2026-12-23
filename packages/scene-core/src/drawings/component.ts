@@ -1,6 +1,6 @@
-import type { Equipment } from "@arquiagent/ops-schema";
+import { type Equipment, groupOf } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { classifyEquipment, type EquipmentKind } from "@arquiagent/plan-core";
+import { capital, classifyEquipment, type EquipmentKind, partName } from "@arquiagent/plan-core";
 
 import { equipmentSolids } from "../equipment.ts";
 import { resolveFinish } from "../finishes.ts";
@@ -106,7 +106,10 @@ export function componentOf(plan: PlanDoc, id: string): Component | undefined {
     const name = solid.id.slice(eq.id.length + 1);
     return {
       id: name,
-      name: PARTS[name.replace(/_\d+$/, "")] ?? "Pieza",
+      name:
+        eq.component?.parts[name]?.name ??
+        PARTS[groupOf(name)] ??
+        capital(partName(groupOf(name)).replace(/^(el|la|los|las) /, "")),
       shape: solid.shape,
       material: chosen[i] ?? MATERIALS[solid.look] ?? "Por confirmar",
       confirmed: false,

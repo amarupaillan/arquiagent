@@ -1,5 +1,11 @@
 import { type Element, type Equipment, LIMITS } from "@arquiagent/ops-schema";
-import { classifyEquipment, type Doc, type EquipmentKind, plain } from "@arquiagent/plan-core";
+import {
+  classifyEquipment,
+  type Doc,
+  type EquipmentKind,
+  partsWords,
+  plain,
+} from "@arquiagent/plan-core";
 
 import { finishName, sceneOf } from "@arquiagent/scene-core";
 
@@ -107,6 +113,7 @@ function equipmentItem(doc: Doc, piece: Equipment, materials: readonly string[])
     build?.stand === "base" ? "cerrado hasta el piso" : null,
     build?.shelf === undefined ? null : build.shelf ? "con repisa" : "sin repisa",
     build?.splashback === undefined ? null : build.splashback ? "con respaldo" : "sin respaldo",
+    ...partsWords(piece, classifyEquipment(piece)),
     // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
     catalogId === null && materials.length > 0 ? `en ${materials.join(" y ")}` : null,
   ].filter((part) => part !== null);

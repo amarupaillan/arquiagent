@@ -48,7 +48,14 @@ export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const { id, label, catalog_id } = command;
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
   if (own(doc.equipment, id)) {
-    const patch = { label, catalog_id: catalog_id ?? null, category: null, build: null };
+    const patch = {
+      label,
+      catalog_id: catalog_id ?? null,
+      category: null,
+      build: null,
+      component: null,
+      library_id: null,
+    };
     // Un producto de la librería viene con sus materiales: los que se le pusieron eran de la anterior.
     const worn =
       catalog_id === undefined

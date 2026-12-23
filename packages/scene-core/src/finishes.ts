@@ -1,4 +1,4 @@
-import { finishMaterial, usualMaterial } from "./materials.ts";
+import { finishMaterial, materialOf, usualMaterial } from "./materials.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
 import type { FaceName, Solid, SolidMesh, Vec3 } from "./types.ts";
 
@@ -13,7 +13,7 @@ export interface FinishContext {
 
 export interface ResolvedFinish {
   readonly material: Material;
-  /** The choice of the person. With `up_to_z`, above it goes `usualMaterial(solid)`. */
+  /** The choice of the person. With `up_to_z`, above it goes `baseMaterial(solid)`. */
   readonly finish?: Finish;
   /** Nobody chose this: it is only the default look. */
   readonly assumed: boolean;
@@ -37,8 +37,8 @@ export function partNames(id: string): string[] {
 }
 
 /**
- * Exact face > part > group of parts > whole piece > space > every space > default look. The first
- * one that is chosen wins.
+ * Exact face > part > group of parts > whole piece > material of the part in the plan > space > every
+ * space > default look. The first one that is chosen wins.
  */
 export function resolveFinish(
   scene: Pick<SceneDoc, "materials">,
@@ -55,18 +55,34 @@ export function resolveFinish(
     ...partNames(solid.id),
     ...(keeps ? [] : [solid.entity]),
   ];
+  const chosen = finishAt(scene, targets);
+  if (chosen) return chosen;
+  const own = materialOf(solid.material ?? "");
+  if (own) return { material: own, assumed: false };
   const slot = spaceSlot(solid, face);
+  const around: string[] = [];
   if (slot) {
-    for (const space of ctx.spacesOf?.(solid, face) ?? []) targets.push(`${space}:${slot}`);
-    if (!ctx.outside) targets.push(`*:${slot}`);
+    for (const space of ctx.spacesOf?.(solid, face) ?? []) around.push(`${space}:${slot}`);
+    if (!ctx.outside) around.push(`*:${slot}`);
   }
+  return finishAt(scene, around) ?? { material: baseMaterial(solid), assumed: true };
+}
+
+function finishAt(
+  scene: Pick<SceneDoc, "materials">,
+  targets: readonly string[],
+): ResolvedFinish | undefined {
   for (const target of targets) {
     const finish = Object.hasOwn(scene.materials, target) ? scene.materials[target] : undefined;
     const material = finish && finishMaterial(finish);
     if (material) return { material, finish, assumed: false, target };
   }
-  return { material: usualMaterial(solid), assumed: true };
+  return undefined;
 }
+
+/** What a solid is made of under its finishes. A material that nobody knows yet is its usual look. */
+export const baseMaterial = (solid: Solid): Material =>
+  materialOf(solid.material ?? "") ?? usualMaterial(solid);
 
 function spaceSlot(solid: Solid, face: FaceName): "walls" | "floor" | "ceiling" | undefined {
   if (solid.entity_type === "wall" && face !== "top" && face !== "bottom") return "walls";

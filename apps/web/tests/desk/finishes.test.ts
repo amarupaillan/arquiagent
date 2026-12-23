@@ -316,30 +316,29 @@ describe("equipos de marca", () => {
     await say("el mesón de cobre");
     expect(calls).toEqual([]);
     expect(place.proposal).toBeNull();
-    expect(last().answer).toContain("equipo de marca (Rational)");
-    expect(strip()).toContain("bloqueado");
+    expect(last().answer).toContain("es un producto de marca y no se modifica");
+    expect(strip()).toContain("no se modifica");
     expect(last().options.map(({ label }) => label)).toEqual([
+      "Hacer una copia propia editable",
       "Elegir otro modelo",
-      "Hacer una copia propia",
     ]);
 
-    await does(() => seen.chat!.onChoose(1));
-    const pieces = Object.values(place.proposal!.equipment);
-    expect(pieces.find(({ id }) => id === "e2")).toBeUndefined();
-    const copy = pieces.find(({ label }) => label === "mesón (copia)")!;
+    // La copia queda en su lugar, sin la marca y ya de cobre.
+    await does(() => seen.chat!.onChoose(0));
+    const copy = place.proposal!.equipment.e2!;
     expect(copy.catalog_id).toBeUndefined();
     expect(copy.position).toEqual(kitchen().equipment.e2!.position);
-    expect(finishes()).toEqual({ [copy.id]: { material: "cobre" } });
+    expect(finishes()).toEqual({ e2: { material: "cobre" } });
   });
 
-  it("uno propio con archivo 3D cambia entero, y si se pide una parte lo pregunta", async () => {
-    products = [{ ...product(), brand: null }];
+  it("uno guardado como archivo 3D tampoco cambia: se ofrece la copia, con la parte pedida", async () => {
+    products = [{ ...product(), brand: null, tag: "file" }];
     const { say } = await open(branded());
     await say("la cubierta del mesón de cobre");
     expect(place.proposal).toBeNull();
-    expect(last().answer).toContain("de una sola pieza");
-    await say("Ok");
-    expect(finishes()).toEqual({ e2: { material: "cobre" } });
+    expect(last().answer).toContain("guardado como archivo y no se modifica");
+    await does(() => seen.chat!.onChoose(0));
+    expect(finishes()).toEqual({ "e2/top": { material: "cobre" } });
   });
 
   it("el piso y los muros de ese recinto se cambian igual", async () => {

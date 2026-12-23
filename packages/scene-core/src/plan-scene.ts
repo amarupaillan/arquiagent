@@ -1,6 +1,7 @@
 import type { FloorZone } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 
+import { wallMaterial } from "./component/wall.ts";
 import { insidePolygon } from "./polygon.ts";
 import { emptyScene, type Finish, type SceneDoc, targetParts } from "./scene.ts";
 import { type SpaceInfo, spacesOf } from "./solids.ts";
@@ -19,7 +20,7 @@ export function sceneOf(plan: PlanDoc, id = "plan"): SceneDoc {
 }
 
 function livingFinishes(plan: PlanDoc): Record<string, Finish> {
-  const finishes: Record<string, Finish> = { ...plan.finishes };
+  const finishes: Record<string, Finish> = { ...partFinishes(plan), ...plan.finishes };
   for (const [target, moved] of movedTargets(plan)) {
     const finish = finishes[target];
     // What was chosen for the space as it is now goes first.
@@ -27,6 +28,25 @@ function livingFinishes(plan: PlanDoc): Record<string, Finish> {
     delete finishes[target];
   }
   return finishes;
+}
+
+/** The materials that were chosen part by part (`component`), under the same names as the finishes. */
+export function partFinishes(plan: PlanDoc): Record<string, Finish> {
+  const out: Record<string, Finish> = {};
+  for (const { id, component } of [
+    ...Object.values(plan.equipment),
+    ...Object.values(plan.openings),
+  ]) {
+    if (component?.material !== undefined) out[id] = { material: component.material };
+    for (const [part, { material, hidden }] of Object.entries(component?.parts ?? {})) {
+      if (material !== undefined && !hidden) out[`${id}/${part}`] = { material };
+    }
+  }
+  for (const { id, component } of Object.values(plan.walls)) {
+    const material = wallMaterial(component);
+    if (material !== undefined) out[id] = { material };
+  }
+  return out;
 }
 
 /** Targets of spaces whose id changed, with the target they have now. */

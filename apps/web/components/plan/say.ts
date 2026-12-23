@@ -41,6 +41,8 @@ export function saidFor(command: Command, doc: Doc): string {
       return `${name(command.id)}: ${STATE_NAMES[command.state].toLowerCase()}`;
     case "set_part":
       return `${name(command.id)}: ${command.on ? "poner" : "sacar"} ${PARTS[command.part]}`;
+    case "set_component":
+      return `${name(command.id)}: cambiar cómo está hecha`;
     case "replace":
       return `Cambiar ${name(command.id)} por ${command.label}`;
     case "set_ceiling":

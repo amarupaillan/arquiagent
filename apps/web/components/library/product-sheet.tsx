@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { fixedDims } from "../../lib/library/tags";
 import type { Product } from "../../lib/library/types";
 import { MenuIcon } from "../menu/icons";
 import { Panel } from "../menu/parts";
 import { ask } from "../plan/request";
 import { readDims, sameDims, type TypedDims, typedOf } from "./dims";
 import { ActButton, DimsFields, FIELD, Notice, Tags } from "./parts";
-import { FAMILY_NAMES, licenseText, MOUNT_NAMES, tagsOf } from "./say";
+import { FAMILY_NAMES, licenseText, MOUNT_NAMES, originTag, partsOf, tagsOf } from "./say";
 import { ProductThumb } from "./thumb";
 
 export interface PlanLink {
@@ -40,6 +41,10 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
 
   const path = `/api/libreria/${product.id}`;
   const editable = canDraw && !product.generic && !product.confirmed;
+  const own = product.tag === "own" || product.tag === "ai";
+  const locked = product.tag === "certified";
+  const measurable = editable && !fixedDims(product);
+  const parts = own ? partsOf(product) : [];
   const read = readDims(typed, product.dims);
   const newName = name.trim() !== "" && name.trim() !== product.name ? name.trim() : null;
   const newDims = read.kind === "dims" && !sameDims(read.dims, product.dims) ? read.dims : null;
@@ -88,7 +93,9 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
     [
       "En la maqueta",
       product.model3d === null
-        ? "Forma genérica, con sus medidas"
+        ? own
+          ? "Se dibuja con sus partes y sus medidas"
+          : "Forma genérica, con sus medidas"
         : product.model3d.ready
           ? "Con su modelo 3D"
           : `Forma genérica. Hay un archivo ${product.model3d.format.toUpperCase()} guardado`,
@@ -105,7 +112,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             className="aspect-[4/3] max-h-[26rem] w-full rounded-lg"
           />
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Tags tags={tagsOf(product)} />
+            <Tags tags={[originTag(product), ...tagsOf(product)]} />
             {product.model3d && !product.model3d.ready ? (
               <a
                 href={product.model3d.url}
@@ -157,6 +164,24 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             </div>
           ) : null}
         </Panel>
+        {own ? (
+          <Panel title="Partes">
+            {parts.length > 0 ? (
+              <ul>
+                {parts.map((text) => (
+                  <li
+                    key={text}
+                    className="border-line/70 border-t px-3.5 py-2.5 break-words first-letter:uppercase"
+                  >
+                    {text}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-ink-soft px-3.5 pb-4">Las normales de su tipo.</p>
+            )}
+          </Panel>
+        ) : null}
       </div>
 
       <div className="grid min-w-0 gap-3.5">
@@ -165,6 +190,16 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
           {product.generic ? (
             <Notice>
               Son medidas de muestra, no de un producto de verdad. En el plano puede cambiarlas.
+            </Notice>
+          ) : locked && product.dims !== null ? (
+            <Notice tone={product.confirmed ? "good" : "plain"}>
+              Es un producto de marca: ni sus medidas ni sus partes se modifican.
+              {product.confirmed ? "" : " Compárelas con la ficha del fabricante y confírmelas."}
+            </Notice>
+          ) : own ? (
+            <Notice tone={product.confirmed ? "good" : "plain"}>
+              Para cambiarle las medidas o las partes, póngalo en un plano y cámbielo ahí. Queda en
+              la librería como uno nuevo, y este no cambia.
             </Notice>
           ) : product.confirmed ? (
             <Notice tone="good">
@@ -179,7 +214,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
           ) : (
             <Notice tone="doubt">Por confirmar. Compárelas con la ficha del fabricante.</Notice>
           )}
-          {editable ? (
+          {editable && !locked ? (
             <label className="block">
               <span className="text-ink-soft mb-1 block text-[0.8125rem]">Nombre</span>
               <input
@@ -195,7 +230,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
           <DimsFields
             typed={typed}
             read={read}
-            disabled={!editable || busy}
+            disabled={!measurable || busy}
             onChange={(next) => {
               setTyped(next);
               setDone(null);

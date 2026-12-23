@@ -15,6 +15,8 @@ export {
 } from "./defaults.ts";
 export { type PlanError, type PlanErrorCode, type PlanNotice, type Result } from "./errors.ts";
 export { ceilingHeightAt, shapeHeightAt } from "./ceiling.ts";
+export { partsWords } from "./compare.ts";
+export { dressedComponent } from "./dressed.ts";
 export { finishPiece } from "./finishes.ts";
 export { invert } from "./invert.ts";
 export type { UndoToken } from "./undo.ts";
@@ -58,6 +60,16 @@ export { planSheet, type Sheet } from "./sheet.ts";
 export { capital, nameOf, of as ofName } from "./names.ts";
 export { resolveRef } from "./refs.ts";
 export { pieceCenter, resolveCommand } from "./resolve/index.ts";
+export { changeComponent } from "./resolve/component.ts";
+export {
+  byPart,
+  componentWords,
+  countWords,
+  materialWords,
+  partName,
+  specWords,
+  surfaceWords,
+} from "./part-names.ts";
 export { type Gap, gapsOf } from "./resolve/gaps.ts";
 export { type Hold, holdOf } from "./resolve/hold.ts";
 export {
@@ -81,3 +93,12 @@ export {
   type Rules,
   type RuleSource,
 } from "./norms/rules.ts";
+export { alteredProduct } from "./locked.ts";
+export { editWords } from "./edit-words.ts";
+export {
+  type FormField,
+  type FormNode,
+  type FormPart,
+  pieceForm,
+  type PieceForm,
+} from "./piece-form.ts";

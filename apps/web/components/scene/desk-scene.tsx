@@ -34,7 +34,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   /** Las que este equipo guardó cuando todavía no iban en el plano. */
   const [left, setLeft] = useState(false);
   const saved = useMemo(() => (left ? [] : savedFinishes(planId, plan)), [left, planId, plan]);
-  const older = saved.filter((op) => lockedIn(plan, [op], library.products) === null);
+  const older = saved.filter((op) => lockedIn(plan, [op]) === null);
   const held = saved.length - older.length;
   // Se olvidan recién cuando ya están todas en el plano: si el cambio no se guarda, siguen acá.
   const brought = saved.length === 0;

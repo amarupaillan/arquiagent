@@ -1,6 +1,7 @@
 import { AiError, type ImageInput, type ObjectRequest } from "@arquiagent/ai-adapter";
 import type { Op } from "@arquiagent/ops-schema";
 import {
+  alteredProduct,
   apply,
   canonicalJson,
   checkMeasure,
@@ -230,6 +231,8 @@ function checkReply(base: Doc, output: unknown, model: string): CheckResult {
     return { kind: "invalid", problems: [`${where}${applied.error.message}`] };
   }
   const doc = applied.value;
+  const altered = alteredProduct(base, doc);
+  if (altered !== null) return { kind: "invalid", problems: [altered] };
   const standing = reply.measurements.filter((measurement) => measurement.crossed !== true);
   const measurements = standing.map((measurement) => ({
     ...measurement,

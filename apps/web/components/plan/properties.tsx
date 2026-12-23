@@ -5,6 +5,7 @@ import { type Doc, type Drawing, type Gap } from "@arquiagent/plan-core";
 import type { FinishOp } from "@arquiagent/scene-core";
 import { lazy, Suspense, useMemo } from "react";
 
+import { ComponentSheet } from "./component-sheet";
 import { Field, NumberField, Section } from "./fields";
 import { distanceText } from "./format";
 import { CloseIcon, MoveIcon, SwapIcon, TrashIcon, TurnBackIcon, TurnIcon } from "./icons";
@@ -153,6 +154,13 @@ function PieceSheet({
             </div>
           </Section>
         ) : null}
+        <ComponentSheet
+          doc={doc}
+          id={id}
+          disabled={disabled}
+          onCommand={onCommand}
+          onPick={onPick}
+        />
         {tools.includes("turn") ? (
           <Section title="Giro">
             <div className="grid grid-cols-2 gap-1.5">

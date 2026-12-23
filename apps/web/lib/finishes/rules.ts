@@ -1,6 +1,7 @@
 import type { Hit } from "@arquiagent/plan-contract";
 import { type FinishAnswer, finishOrder, type OrderTalk } from "@arquiagent/scene-core";
 
+import { plain } from "../library/kinds.ts";
 import { type Around, talkOf } from "./talk.ts";
 import { zoneOrder } from "./zones.ts";
 
@@ -9,7 +10,18 @@ export const readByRules = (
   said: string,
   talk: OrderTalk,
   hit?: Hit | undefined,
-): FinishAnswer | undefined => zoneOrder(said, talk, hit?.point) ?? finishOrder(said, talk);
+): FinishAnswer | undefined =>
+  // Las reglas pintan todas las repisas o ninguna: cuál es "la de arriba" lo resuelve la IA.
+  ONE_PART.test(plain(said))
+    ? { kind: "partial", left: [said] }
+    : (zoneOrder(said, talk, hit?.point) ?? finishOrder(said, talk));
+
+/** "La repisa de abajo", "el segundo nivel", "la bandeja 3": una sola de varias iguales. */
+const PART = "(?:repisa|nivel|bandeja|estante|entrepano|taza|cubeta|cajon)";
+const ONE_PART = new RegExp(
+  `\\b(?:primer[ao]?|segund[ao]|tercer[ao]?|cuart[ao]|quint[ao]|ultim[ao])\\s+${PART}\\b|` +
+    `\\b${PART}\\s+(?:\\d|(?:de(?:l| la)?\\s+|mas\\s+)*(?:arriba|abajo|al medio|medio|izquierda|derecha|superior|inferior)\\b)`,
+);
 
 /**
  * Con varias piezas elegidas, "en acero inoxidable" es para todas. Si a una no le calza, no se hace a
