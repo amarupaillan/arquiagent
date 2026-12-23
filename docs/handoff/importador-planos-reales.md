@@ -20,13 +20,35 @@
 - **Pilares** dibujados en la capa de los muros.
 - **Muros dibujados por tramos**, que se tomaban por línea segmentada.
 
+## Puntaje contra lo que se ve en la hoja (encargo 02)
+
+Se anotó a mano, mirando cada PDF, dónde hay muros, vanos y pilares. Los equipos se cuentan por los códigos escritos en la hoja: cada código debe quedar en una pieza a menos de 50 cm.
+
+| | Muros | Vanos | Pilares | Equipos con su código |
+|---|---|---|---|---|
+| FVDM | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9 | 236 de 260 (91 %) |
+| SANAGUS | 74 de 80 (92 %) | 32 de 35 (91 %) | 1 de 1 | 186 de 202 (92 %) |
+
+Antes de los arreglos de vidrios, puertas y pasos: muros 85 % y 79 %, vanos 73 % y 58 %.
+
+- Comando, desde `services/cad-worker`: `uv run python -m tests.plan_import_real_score plano.pdf verdad.json`. Dice por zona qué falta y qué sobra. Los dos `verdad.json` son de planos de clientes: no van a git.
+- La lista cubre las zonas de cocina, no la hoja entera, y la anotó la misma sesión que escribió el lector. Al revisar los fallos contra la hoja se corrigieron tres anotaciones: una ventana tapiada, una puerta anotada dos veces y dos ventanas anotadas como una.
+- "Equipo bien" es que el código está en su pieza. El **tipo** no se sabe: ninguna de las dos hojas trae el listado, y un mismo número no es siempre lo mismo. Sale como "Equipo K23" y se pregunta. Al ponerle nombre a uno, lo toman los que llevan el mismo código.
+- Lo escrito que no se pudo unir a una pieza sale en `questions` (35 en FVDM, 48 en SANAGUS), una vez por texto.
+
+Nuevo en el lector: fachadas y mamparas de vidrio, muro con forro, muros diagonales cortos, puertas entre pilares, de hojas desiguales y correderas, pasos con cortina de aire, y escaleras y ascensores que ya no salen como equipos.
+
+## Traba para usarlo: el dibujo tarda más de medio minuto
+
+`planDrawing` (`packages/plan-core`) tarda 34 s con SANAGUS y unos 70 s con FVDM, en la nube. La pantalla de revisión lo llama en cada corrección. El 99 % se va en `placeLabels` (`labels.ts`, `cheapest` y `hits`), que compara todos los textos con todos. Leer el archivo toma 25 a 31 s; aplicar las piezas, 0,01 s. Pedido hecho en `coordinacion/pedidos.md`.
+
 ## Lo que falta en el lector
 
-- Muros diagonales cortos (cámara de preelaborados y bodega de loza en FVDM) y el muro sur de la cocina caliente de SANAGUS, con sus ventanas.
-- Fachadas de vidrio: SANAGUS no trae su perímetro.
-- Los frentes de los mesones de autoservicio de FVDM salen como muros delgados, y los peldaños de las escaleras de SANAGUS como equipos.
-- Casi todos los equipos quedan como "Equipo", por revisar: el plano trae códigos, pero no su listado.
+- FVDM: la esquina diagonal de "entrega bandejas", con su puerta, y el muro inclinado del lavado de carros.
+- SANAGUS: el muro que baja junto al autoservicio, el tabique del baño oriente y el paso entre la cocina caliente y el autoservicio. Sobran tres muros delgados, que son el contorno de un mueble.
+- Campanas (K200, K250, R200…) y máquinas chicas sobre un mesón: su código sale como pregunta.
 - Dos plantas distintas a menos de 2,5 m una de la otra se leerían juntas: ahí sirve "Leer solo una parte".
 - Los textos recortados del PDF se siguen leyendo.
+- Sin probar: iPad y Supabase reales. La app sí acepta las dos lecturas completas (`Reading` y `proposedFrom`).
 
 Los PDF son de clientes y no van en esta rama. Cada falla tiene su prueba con un dibujo inventado en `tests/test_plan_import_real.py`.

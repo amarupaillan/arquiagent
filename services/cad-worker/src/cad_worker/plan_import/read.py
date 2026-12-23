@@ -14,8 +14,10 @@ from shapely.geometry.base import BaseGeometry
 
 from cad_worker.plan_import import pdf_source
 from cad_worker.plan_import.arcs import fit
+from cad_worker.plan_import.doors import add_doors, add_passes, mark_sliding, opened
+from cad_worker.plan_import.glass import add_glass
 from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Point, Refused
-from cad_worker.plan_import.names import block_kind, layer_kind
+from cad_worker.plan_import.names import block_kind, layer_kind, plain
 from cad_worker.plan_import.pieces import Found, find_pieces
 from cad_worker.plan_import.scale import (
     PT_MM,
@@ -31,7 +33,7 @@ from cad_worker.plan_import.scale import (
     printed_ratios,
     ratio_of,
 )
-from cad_worker.plan_import.walls import SOLID_MM, THICKNESS_MM, Wall, find_walls, plans
+from cad_worker.plan_import.walls import SOLID_MM, THICKNESS_MM, Wall, find_walls, join, plans
 
 VERSION = 1
 SHEETS = ("pdf", "dwfx", "svg")  # hojas de papel; los demás son dibujo a tamaño real
@@ -452,7 +454,7 @@ def _key(a: Point, b: Point) -> tuple[int, int, int, int]:
 
 
 PAINTED_MM = 40_000.0  # contorno de lo pintado desde el que se entiende que son los muros
-NOT_WALL = ("dim", "axis", "hatch", "title", "door", "window")
+NOT_WALL = ("dim", "axis", "hatch", "title", "door", "window", "building")
 
 
 def _faces(
@@ -490,6 +492,15 @@ def _faces(
     painted = _fill_edges(drawing)
     solid = sum(ln.length for ln in painted) >= PAINTED_MM
     return [*faces, *painted], inner, solid
+
+
+def _part_of(line: Line, drawing: Drawing) -> str:
+    """De qué es esta línea según su capa o su bloque: "door", "window"…"""
+    kind = layer_kind(line.layer)
+    if kind not in ("door", "window") and line.block >= 0:
+        block = drawing.blocks[line.block]
+        kind = block_kind(block.name) or layer_kind(block.layer)
+    return kind
 
 
 def _without_frame(lines: list[Line], drawing: Drawing) -> list[Line]:
@@ -532,14 +543,24 @@ def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
     if out["kind"] in SHEETS or raw.unit_mm is None:
         faces = _without_frame(faces, drawing)
     tol = min(8.0, max(2.0, k * 0.17))
-    groups = plans(
-        find_walls(faces, drawing.arcs, tol, inner, SOLID_MM if solid else THICKNESS_MM[1])
-    )
+    layered = any(layer_kind(ln.layer) == "wall" for ln in faces)
+    thickest = SOLID_MM if solid else THICKNESS_MM[1]
+    panes = [ln for ln in inner if _part_of(ln, drawing) == "window"]
+    leaves = [ln for ln in inner if _part_of(ln, drawing) == "door"]
+    swings = opened(drawing.arcs, leaves)
+    found_walls = find_walls(faces, swings, tol, inner, thickest, lined=layered, panes=panes)
+    if layered:
+        found_walls = add_glass(found_walls, [ln for ln in panes if ln.block < 0])
+        found_walls = add_doors(found_walls, swings)
+        curtains = [ln for ln in drawing.lines if "cortina" in plain(ln.layer) and ln.block < 0]
+        found_walls = add_passes(found_walls, curtains)
+        join(found_walls)
+    mark_sliding(found_walls, leaves, swings)
+    groups = plans(found_walls)
     groups = [g for g in groups if len(g) > 1 or g[0].length > 1500]
     if not groups:
         out["notes"].append(UNREADABLE)
         return
-    layered = any(layer_kind(ln.layer) == "wall" for ln in faces)
     walls = _main(groups, out["notes"], layered)
     for wall in walls:
         wall.openings.sort(key=lambda o: o.lo)
@@ -676,6 +697,8 @@ def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
                 op["swing"] = opening.swing
             if opening.hinge:
                 op["hinge"] = opening.hinge
+            if opening.leaf:
+                op["leaf"] = opening.leaf
             ops.append(op)
             say(op["id"], opening.kind, "", opening.sure, opening.why)
     equipment = sorted(

@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from cad_worker.plan_import.codes import split_codes
+from cad_worker.plan_import.doors import add_doors, add_passes, mark_sliding, opened
+from cad_worker.plan_import.glass import add_glass
 from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Shape
 from cad_worker.plan_import.names import layer_kind
 from cad_worker.plan_import.pdf_source import _spaced, read_pdf
@@ -25,7 +27,7 @@ from cad_worker.plan_import.scale import (
     of_main_drawing,
     parse_dim,
 )
-from cad_worker.plan_import.walls import SOLID_MM, Wall, find_walls
+from cad_worker.plan_import.walls import SOLID_MM, Opening, Wall, find_walls
 
 from tests.pdf_fixtures import write_content_pdf
 
@@ -320,3 +322,101 @@ def test_a_tray_rail_is_not_two_thin_walls() -> None:
     rail = [Line((0.0, 95.0 * i), (3000.0, 95.0 * i)) for i in range(4)]
     assert find_walls(rail, [], 4.0) == []
     assert len(find_walls(rail[:2], [], 4.0)) == 1
+
+
+# ---------- Fachadas de vidrio, y puertas y pasos sin un corte claro en el muro ----------
+
+
+def _leaf(hinge: tuple[float, float], shut: tuple[float, float], tip: tuple[float, float]) -> Arc:
+    r = math.dist(hinge, shut)
+    mid = (shut[0] + tip[0] - 2 * hinge[0], shut[1] + tip[1] - 2 * hinge[1])
+    k = r / math.hypot(*mid)
+    return Arc(hinge, r, shut, (hinge[0] + mid[0] * k, hinge[1] + mid[1] * k), tip)
+
+
+def _wall(x0: float, x1: float, y: float = 0.0, thickness: float = 100.0) -> Wall:
+    return Wall((1.0, 0.0), y, thickness, x0, x1)
+
+
+def _strip(x0: float, x1: float, y0: float, y1: float) -> list[Line]:
+    return [Line((x0, y0), (x1, y0)), Line((x0, y1), (x1, y1))]
+
+
+def test_a_glass_front_is_a_wall_with_windows() -> None:
+    pane = [*_strip(0, 8000, 0, 60), Line((0, 30), (8000, 30))]
+    [front] = add_glass([], pane)
+    assert (front.length, [o.kind for o in front.openings]) == (8000.0, ["window", "window"])
+    # La ventana que ya estaba en un muro no se repite, y la que sigue su línea lo alarga.
+    assert len(add_glass([_wall(-100, 8100, 30)], pane)) == 1
+    [longer] = add_glass([_wall(-3000, 0, 30)], pane)
+    assert (longer.lo, longer.hi, len(longer.openings)) == (-3000.0, 8000.0, 2)
+
+
+def test_glass_joins_two_walls_only_when_they_are_the_same_one() -> None:
+    pane = _strip(0, 2000, 0, 60)
+    same = add_glass([_wall(-3000, 0, 30), _wall(2000, 5000, 30)], pane)
+    assert [(w.lo, w.hi) for w in same] == [(-3000.0, 5000.0)]
+    other = add_glass([_wall(-3000, 0, 30), _wall(2000, 5000, 130, 400)], pane)
+    assert sorted(round(w.thickness) for w in other) == [100, 400]
+
+
+def test_two_panes_with_a_wall_between_are_two_windows() -> None:
+    lines = [*_strip(0, 2000, 0, 100), *_strip(5000, 7000, 0, 100)]
+    panes = [Line((2000.0, 50.0), (3400.0, 50.0)), Line((3600.0, 50.0), (5000.0, 50.0))]
+    [wall] = find_walls(lines, [], 4.0, panes, panes=panes)
+    assert sorted((o.kind, o.lo) for o in wall.openings) == [("window", 2000), ("window", 3600)]
+
+
+def test_an_open_leaf_in_line_with_a_wall_is_not_its_door() -> None:
+    """Un ropero: los tabiques llegan hasta la puerta y las hojas abiertas los siguen."""
+    arcs = [_leaf((0, 0), (0, 600), (600, 0)), _leaf((0, 1200), (0, 600), (600, 1200))]
+    leaves = [Line((0.0, 0.0), (600.0, 0.0)), Line((0.0, 1200.0), (600.0, 1200.0))]
+    walls = [_wall(-1000, 0, -50), _wall(-1000, 0, 1250)]
+    swings = opened(arcs, leaves)
+    assert [a.opened for a in swings] == ["end", "end"]
+    *_, front = add_doors(walls, swings)
+    assert [(o.kind, o.swing) for o in front.openings] == [("door", "double")]
+    assert abs(front.u[1]) == 1.0
+    assert not walls[0].openings
+    assert not walls[1].openings
+
+
+def test_a_door_takes_the_place_of_the_pass() -> None:
+    wall = _wall(0, 5000)
+    wall.openings.append(Opening(2000, 3000, "pass", sure=False, why="?"))
+    swings = opened([_leaf((2000, 50), (3000, 50), (2000, 1050))], [Line((2000, 50), (2000, 1050))])
+    [same] = add_doors([wall], swings)
+    assert [(o.kind, o.lo, o.hi, o.sure) for o in same.openings] == [("door", 2000, 3000, True)]
+
+
+def test_an_air_curtain_shows_a_pass() -> None:
+    curtain = _strip(1000, 2200, 60, 210)
+    [wall] = add_passes([_wall(-2000, 1000), _wall(2200, 5000)], curtain)
+    assert [(o.kind, o.lo, o.hi, o.sure) for o in wall.openings] == [("pass", 1000, 2200, False)]
+    assert not add_passes([_wall(-2000, 5000)], curtain)[0].openings
+
+
+def test_a_panel_beside_the_gap_is_a_sliding_door() -> None:
+    def cut() -> Wall:
+        wall = _wall(0, 5000)
+        wall.openings.append(Opening(2000, 3000, "pass"))
+        return wall
+
+    panel = _strip(950, 1980, 70, 120)
+    slid = cut()
+    mark_sliding([slid], panel, [])
+    assert (slid.openings[0].kind, slid.openings[0].leaf) == ("door", "sliding")
+    swinging = cut()  # la hoja abierta de otra puerta
+    mark_sliding([swinging], panel, opened([_leaf((950, 100), (950, 1130), (1980, 100))], panel))
+    assert swinging.openings[0].kind == "pass"
+
+
+def test_a_wall_and_its_lining_share_a_face() -> None:
+    faces = [Line((0.0, y), (6000.0, y)) for y in (0.0, 150.0, 250.0)]
+    found = find_walls(faces, [], 4.0, lined=True)
+    assert sorted(round(w.thickness) for w in found) == [100, 150]
+
+
+def test_a_stair_is_not_equipment() -> None:
+    treads = [ln for i in range(4) for ln in _box(1000 + 300 * i, 1000, 280, 1200, "A-ESCALERA")]
+    assert _equipment(_coded([ZONE], treads)) == {}

@@ -40,6 +40,10 @@ def score(reply: dict[str, Any], truth: dict[str, Any]) -> dict[str, dict[str, A
         for o in reply["ops"]
         if o["op"] == "opening.add"
     ]
+    wide = Counter[str]()  # un muro que es solo la puerta no sobra
+    for o in reply["ops"]:
+        if o["op"] == "opening.add":
+            wide[o["wall_id"]] += round(o["width"])
     columns = [Point(_at(o["path"][0], k)) for o in reply["ops"] if o["op"] == "element.add"]
     clues = {p["id"]: p["clues"] for p in reply["pieces"]}
     equipment = [
@@ -71,7 +75,9 @@ def score(reply: dict[str, Any], truth: dict[str, Any]) -> dict[str, dict[str, A
         extra = [
             f"{i} {_round(ln)}"
             for i, ln in lines.items()
-            if area.contains(ln.centroid) and ln.intersection(around).length < 0.5 * ln.length
+            if area.contains(ln.centroid)
+            and wide[i] < 0.8 * ln.length * k
+            and ln.intersection(around).length < 0.5 * ln.length
         ]
         free = list(openings)
         for kind, x, y in zone["vanos"]:

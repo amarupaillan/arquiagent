@@ -284,7 +284,16 @@ def _crossed(piece: Piece, slanted: _Guides) -> bool:
 
 
 def _useful(layer: str) -> bool:
-    return layer_kind(layer) not in ("dim", "axis", "hatch", "title", "door", "window", "wall")
+    return layer_kind(layer) not in (
+        "dim",
+        "axis",
+        "hatch",
+        "title",
+        "door",
+        "window",
+        "wall",
+        "building",
+    )
 
 
 def _inside(line: Line, plan: Polygon) -> bool:
