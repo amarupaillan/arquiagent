@@ -86,6 +86,8 @@ Dueño: lector de planos (B). Carpetas: `services/cad-worker/**`, `apps/web/lib/
 Dueño: chat nuevo "Componentes". Carpetas: `packages/plan-core/src/resolve/**`, `packages/scene-core/src/component/**`, `apps/web/components/plan/component-sheet.tsx`. Parte después de la etapa 1, porque esas carpetas chocan con instalaciones.
 
 1. Probar en el iPad lo que ya existe: elegir con el lápiz, ficha por tipo de pieza, cambiar partes hablando. Medirlo con la IA de verdad (nunca se midió).
+   - **Primero, una falla (decisión del coordinador, 23 dic):** tocar la hoja o el arco de una puerta elige toda la cocina. Se arregla aquí, sin esperar el rediseño.
+   - **Una sola lista en la ficha.** Hoy salen "Materiales" y "Partes" con las mismas partes (lo vio Diseño).
 2. **Muro:** sumar electricidad, agua, gas y extracción a su ficha, usando los puntos de instalación.
 3. **Crear un componente desde cero.** No existe. Un componente nuevo es un árbol de partes con forma, medidas y material, descrito hablando o armado a mano, y se guarda en la librería como propio.
 4. Agregar partes sin lista cerrada: repisas, patas, hendiduras.
