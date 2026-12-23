@@ -1,10 +1,10 @@
 import { type Doc, planDrawing, readRules } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
-import { framing, markSpots } from "../components/plan/finding-marks";
+import { framing, markSpots, spreadMarks } from "../components/plan/finding-marks";
 import { normFindings } from "../components/plan/norms";
 import { piecesOf } from "../components/plan/pieces";
-import { CHECKED_RULES, isMarked, reviewPlan } from "../components/plan/review";
+import { CHECKED_RULES, isMarked, reviewPlan, sameFinding } from "../components/plan/review";
 import casinoFile from "../../../packages/plan-contract/fixtures/casino-isla.json";
 import { kitchen } from "./stub-resolve";
 
@@ -34,6 +34,27 @@ describe("Revíselo con las normas", () => {
   });
   it("un pasillo angosto se avisa una sola vez", () => {
     expect(found.filter(({ text }) => text.includes("pasillo"))).toHaveLength(1);
+  });
+  it("entre dos máquinas muy juntas nombra también la norma", () => {
+    expect(found.find(({ text }) => text.includes("pasillo"))?.text).toMatch(
+      /Lo mínimo son 90 cm\. Son dos máquinas: .* la norma pide 1,5/,
+    );
+  });
+  it("solo se llama norma a lo que dice el decreto: un horno que asoma es referencia", () => {
+    const doc = structuredClone(casino);
+    const range = doc.equipment.e1;
+    if (range) range.label = "horno combi";
+    const short = reviewPlan(doc).find(({ text }) => text.includes("no cubre"));
+    expect(short?.source?.kind).toBe("reference");
+  });
+  it("sigue al mismo aviso aunque cambie de lugar en la lista", () => {
+    const picked = found.find(({ text }) => text.includes("no cubre"));
+    const doc = structuredClone(casino);
+    if (doc.equipment.e11) doc.equipment.e11.label = "mesón";
+    const after = reviewPlan(doc);
+    const at = after.findIndex((item) => picked && sameFinding(item, picked));
+    expect(after[at]?.text).toBe(picked?.text);
+    expect(at).not.toBe(picked ? found.indexOf(picked) : -1);
   });
   it("pide la altura de una campana que no la tiene", () => {
     const doc = structuredClone(casino);
@@ -67,6 +88,11 @@ describe("las marcas sobre el plano", () => {
     for (const { index, at } of spots) {
       if (found[index]?.at) expect(at).toEqual(found[index]?.at);
     }
+  });
+  it("dos problemas en el mismo punto se ven los dos", () => {
+    const at = { x: 100, y: 100 };
+    const spots = [0, 1, 2].map((index) => ({ index, at, text: "", level: "norm" as const }));
+    expect(spreadMarks(spots).map((spot) => spot.at.x)).toEqual([100, 126, 152]);
   });
   it("lo que falta por anotar no se marca", () => {
     const list = reviewPlan(kitchen());

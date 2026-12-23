@@ -61,43 +61,66 @@ const COLOURS: Record<FindingLevel, string> = {
   missing: "bg-line-strong",
 };
 
-/** Un número sobre cada problema, el mismo de la lista. Tocarlo lo abre ahí. */
+/** Más cerca que esto, un número tapa al otro, px. */
+const APART_PX = 26;
+
+/** Corre hacia el lado los números que caerían uno sobre otro: tienen que verse y tocarse todos. */
+export function spreadMarks(spots: readonly MarkSpot[]): MarkSpot[] {
+  const placed: MarkSpot[] = [];
+  for (const spot of spots) {
+    let { at } = spot;
+    const over = (p: Point): boolean =>
+      placed.some((other) => Math.hypot(other.at.x - p.x, other.at.y - p.y) < APART_PX - 1);
+    while (over(at)) at = { x: at.x + APART_PX, y: at.y };
+    placed.push({ ...spot, at });
+  }
+  return placed;
+}
+
+/**
+ * Un número sobre cada problema, el mismo de la lista. Tocarlo lo abre ahí. Va dentro del contenedor
+ * del lápiz: un trazo o un gesto que parte sobre un número sigue siendo un trazo o un gesto.
+ */
 export function FindingMarks({
   spots,
-  frame,
   picked,
   onPick,
 }: {
-  /** En px del marco. */
+  /** En px del dibujo completo. */
   spots: readonly MarkSpot[];
-  frame: { width: number; height: number };
   picked: number | null;
   onPick: (index: number) => void;
 }) {
-  const seen = spots.filter(
-    ({ at }) => at.x >= 0 && at.y >= 0 && at.x <= frame.width && at.y <= frame.height,
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {spreadMarks(spots).map(({ index, at, text, level }) => (
+        <button
+          key={index}
+          type="button"
+          data-finding={index}
+          aria-label={`Aviso ${index + 1}: ${text}`}
+          title={text}
+          aria-pressed={picked === index}
+          onClick={(event) => {
+            // Lo de abajo no se toca.
+            event.stopPropagation();
+            onPick(index);
+          }}
+          // El círculo es chico para no tapar el dibujo; se toca en un área más grande.
+          className={`pointer-events-auto absolute flex size-9 -translate-1/2 items-center justify-center ${
+            picked === index ? "z-20" : "z-10"
+          }`}
+          style={{ left: at.x, top: at.y }}
+        >
+          <span
+            className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-sm font-semibold text-white tabular-nums ring-2 ring-white ${COLOURS[level]} ${
+              picked === index ? "scale-125" : ""
+            }`}
+          >
+            {index + 1}
+          </span>
+        </button>
+      ))}
+    </div>
   );
-  return seen.map(({ index, at, text, level }) => (
-    <button
-      key={index}
-      type="button"
-      aria-label={`Aviso ${index + 1}: ${text}`}
-      title={text}
-      aria-pressed={picked === index}
-      onClick={() => onPick(index)}
-      // El círculo es chico para no tapar el dibujo; se toca en un área más grande.
-      className={`absolute flex size-9 -translate-1/2 items-center justify-center ${
-        picked === index ? "z-20" : "z-10"
-      }`}
-      style={{ left: at.x, top: at.y }}
-    >
-      <span
-        className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-sm font-semibold text-white tabular-nums ring-2 ring-white ${COLOURS[level]} ${
-          picked === index ? "scale-125" : ""
-        }`}
-      >
-        {index + 1}
-      </span>
-    </button>
-  ));
 }

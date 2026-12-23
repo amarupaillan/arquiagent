@@ -10,6 +10,7 @@ export const RULE_IDS = [
   "fryer_flame",
   "gas_wall",
   "hood_cover",
+  "hood_short",
   "hood_overhang",
   "hood_missing",
   "hood_floor",
@@ -21,7 +22,11 @@ export const RULE_IDS = [
 export type RuleId = (typeof RULE_IDS)[number];
 
 /** Estas dicen si algo está o no está: no llevan medida. */
-const WITHOUT_VALUE: ReadonlySet<RuleId> = new Set<RuleId>(["hood_cover", "hood_missing"]);
+const WITHOUT_VALUE: ReadonlySet<RuleId> = new Set<RuleId>([
+  "hood_cover",
+  "hood_short",
+  "hood_missing",
+]);
 const WITH_KINDS: ReadonlySet<RuleId> = new Set<RuleId>([
   "between_machines",
   "hot_wet",
@@ -29,6 +34,7 @@ const WITH_KINDS: ReadonlySet<RuleId> = new Set<RuleId>([
   "fryer_flame",
   "gas_wall",
   "hood_cover",
+  "hood_short",
   "hood_missing",
   "hood_near",
   "hood_far",

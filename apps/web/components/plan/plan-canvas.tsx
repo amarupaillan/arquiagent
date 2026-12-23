@@ -32,6 +32,8 @@ import { type Zoom, ZoomPane } from "./zoom-pane";
 
 /** Alto mínimo de letra en la pantalla, px. */
 const MIN_TEXT_PX = 14;
+/** Un lápiz que se mueve menos que esto está tocando, px. */
+const PEN_TAP_PX = 6;
 /** Un número se toca a esta distancia, px. */
 const DIM_REACH_PX = 24;
 
@@ -132,6 +134,8 @@ export function PlanCanvas(props: PlanCanvasProps) {
   }, [live, plan.doc]);
 
   const { findings } = props;
+  /** El lápiz siempre dibuja y su "clic" no llega: si solo tocó un número, se abre aquí. */
+  const penOn = useRef<{ index: number; x: number; y: number } | null>(null);
   const spots = useMemo(
     () => (findings ? markSpots(findings.list, pieces) : []),
     [findings, pieces],
@@ -204,6 +208,22 @@ export function PlanCanvas(props: PlanCanvasProps) {
       <ZoomPane label="Plano" attach={zoom.frame} zoom={zoom.zoom} focusable={props.readOnly}>
         <div
           className="absolute inset-0"
+          onPointerDownCapture={(event) => {
+            const mark =
+              event.pointerType === "pen" && event.target instanceof Element
+                ? event.target.closest<HTMLElement>("[data-finding]")
+                : null;
+            penOn.current = mark
+              ? { index: Number(mark.dataset.finding), x: event.clientX, y: event.clientY }
+              : null;
+          }}
+          onPointerUp={(event) => {
+            const from = penOn.current;
+            penOn.current = null;
+            if (!from || event.pointerType !== "pen") return;
+            const moved = Math.hypot(event.clientX - from.x, event.clientY - from.y);
+            if (moved < PEN_TAP_PX) findings?.onPick(from.index);
+          }}
           onClick={(event) => {
             if (props.readOnly || drag.current?.moved) return;
             const box = event.currentTarget.parentElement?.parentElement?.getBoundingClientRect();
@@ -239,6 +259,20 @@ export function PlanCanvas(props: PlanCanvasProps) {
             className: "absolute inset-0 h-full w-full p-3",
             pxPerMm: matrix.scale,
           })}
+          {findings && measured ? (
+            <FindingMarks
+              // El dibujo ya va corrido por el marco: aquí se cuenta desde su esquina.
+              spots={spots.map((spot) => {
+                const at = toScreen(spot.at);
+                return {
+                  ...spot,
+                  at: { x: at.x + zoom.scroll.left, y: at.y + zoom.scroll.top },
+                };
+              })}
+              picked={target}
+              onPick={findings.onPick}
+            />
+          ) : null}
         </div>
       </ZoomPane>
       {zoom.size.width > 0 && props.mover ? (
@@ -259,14 +293,6 @@ export function PlanCanvas(props: PlanCanvasProps) {
         <GhostMark
           shapes={ghostShapes.map((s) => s.map(toScreen))}
           wrong={ghost.problem !== null}
-        />
-      ) : null}
-      {findings && measured ? (
-        <FindingMarks
-          spots={spots.map((spot) => ({ ...spot, at: toScreen(spot.at) }))}
-          frame={zoom.size}
-          picked={target}
-          onPick={findings.onPick}
         />
       ) : null}
       {zoom.size.width > 0 ? props.floating?.({ frame: zoom.size, boxOf: screenBox }) : null}
