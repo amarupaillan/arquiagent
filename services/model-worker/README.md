@@ -75,6 +75,8 @@ Si falla, dice un código y una frase. Los más probables:
 | `FLOOR_NOT_SEEN` | Fotos que muestren el piso |
 | `ROOM_NOT_CLOSED` | Faltó recorrer una parte de la pieza |
 | `TOO_SLOW`, `OUT_OF_MEMORY` | Menos fotos, o subir `SCAN_MAX_MINUTES` o `SCAN_MEMORY_MB` |
+| `HEIC_PHOTO` | Convertir las fotos con el comando del paso 3 |
+| `MIRRORED_PHOTO` | Sacar esa foto: está guardada como en un espejo |
 | `BAD_PHOTO_NAME`, `NOT_AN_IMAGE`, `PHOTO_TOO_BIG` | Sacar o convertir el archivo que nombra |
 
 ## Ajustes
@@ -115,7 +117,8 @@ El paso denso solo corre cuando faltan superficies: un muro o el cielo casi sin 
 `uv run python -m model_worker serve` atiende los trabajos `scan.reconstruct`; `once`, uno solo. Necesita además `DATABASE_URL`, `SCAN_STORAGE_URL` (la dirección del proyecto de Supabase) y `SCAN_STORAGE_KEY` (su clave secreta). Van en el entorno, nunca en git. Si falta `pycolmap`, no parte.
 
 - Las fotos se bajan de `levanta/<org>/<pieza>/<escaneo>-<foto>.jpg`. **`<foto>` tiene que ordenar como se sacaron** (`001`, `002`…): cada foto se compara con las 10 siguientes, y las últimas con las primeras.
-- Un error que las mismas fotos repetirían cierra el escaneo con su código. Uno pasajero vuelve a la cola.
+- Un error que las mismas fotos repetirían cierra el escaneo con su código. Uno pasajero vuelve a la cola. Si se corta la bajada de una foto, antes espera y prueba de nuevo, hasta 102 segundos.
+- Las fotos pasan por una carpeta temporal propia (`arquiagent-model-worker`), que se borra al terminar y también si se detiene el programa con `SIGTERM`. Si lo matan de golpe, la próxima vez que parte borra lo que quedó y detiene lo que seguía corriendo.
 - Probado con PostgreSQL local y la migración de los escaneos. La parte de Storage solo se probó contra una imitación.
 
 ## Modal, si algún día hace falta
@@ -131,7 +134,17 @@ El gasto queda en el registro del programa, no en la base: falta conectarlo al r
 
 ## Lo que hay que saber del resultado
 
-- No inventa: un muro sin puntos, un cielo que no se vio o un contorno que no cierra salen como aviso, y una esquina que no se vio lleva `seen: false`.
+- **Puede equivocarse, y casi siempre lo dice.** Un muro sin puntos, un cielo que no se vio o un contorno que no cierra salen como aviso, y una esquina que no se vio lleva `seen: false`. `ROOM_DOUBTFUL` avisa que al contorno le puede faltar, sobrar o repetirse una parte: hay que compararlo con la pieza.
+- Medido el 2026-12-22 con 224 piezas **inventadas** que no se usaron para ajustar el programa (semillas 1000 a 1006). Equivocada es la que tiene el contorno desviado más de 3 % del muro más largo:
+
+  | | Piezas | Equivocadas sin aviso | Equivocadas con aviso | Buenas con aviso |
+  |---|---|---|---|---|
+  | Sin espejo | 168 | 0 | 9 | 39 de 159 |
+  | Con espejo | 56 | 0 | 4 | 49 de 52 |
+
+  Cero no es nunca: entre las 448 que se usaron para ajustarlo hubo una (una L con ventana y muebles, a la que le faltó un brazo). Con esta cantidad de piezas, la verdad puede llegar a cerca de 2 % sin espejo y 5 % con espejo. Con fotos reales no se ha medido.
+- **Los espejos engañan.** Muestran una segunda pieza detrás del muro. Lo que se ve en ellos se descuenta y sale el aviso, pero el espejo puede figurar como ventana. Si se puede, tápalo con una sábana o un papel antes de sacar las fotos.
+- **Fotos de cabeza.** Se usa la posición que el teléfono anota en la foto (EXIF). Si no la trae, se supone que está derecha y se confirma con la altura del teléfono, los muebles y las puertas; si no se puede confirmar, avisa. Eso pasa a veces en una pieza vacía y de cielo alto. En 96 piezas inventadas con las fotos de cabeza y sin EXIF, ninguna salió sin aviso.
 - Un mueble de piso a cielo se confunde con un muro.
 - `sigma` mide qué tan disperso está lo que se vio. No incluye que las fotos se vayan corriendo a lo largo del recorrido.
 - Las fotos sin EXIF parten con un lente supuesto de 25 mm, el de un teléfono en 1x. COLMAP lo corrige; con otro lente puede costarle más.
@@ -140,6 +153,12 @@ El gasto queda en el registro del programa, no en la base: falta conectarlo al r
 
 ```sh
 uv run pytest -q services/model-worker
+```
+
+La medición de más arriba va aparte, porque toma cerca de un minuto y medio (primera semilla, cuántas, procesos). `--upside-down` pone las fotos de cabeza:
+
+```sh
+uv run python services/model-worker/tests/many_rooms.py 1000 7 6
 ```
 
 Las tres pruebas con base de datos se saltan si no está `ARQUIAGENT_TEST_DATABASE_URL`, que apunta a un PostgreSQL 17 de prueba.
