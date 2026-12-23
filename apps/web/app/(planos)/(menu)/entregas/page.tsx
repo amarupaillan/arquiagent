@@ -133,6 +133,14 @@ function DeliveryTile({
             Hay una propuesta por aceptar: no va en estos archivos.
           </p>
         ) : null}
+        {earlier.length > 0 ? (
+          <Link
+            href={`/planos/${plan.id}/comparar`}
+            className="hover:bg-ink/5 -mx-2 flex min-h-11 items-center rounded-lg px-2 font-medium underline underline-offset-4"
+          >
+            Comparar versiones
+          </Link>
+        ) : null}
         {canDownload ? (
           <div className="mt-auto space-y-2 pt-3">
             <FileRow plan={plan} version={latest} format="pdf" />

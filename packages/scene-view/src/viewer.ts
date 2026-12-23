@@ -51,6 +51,11 @@ export interface ViewerOptions {
   readonly seeThrough?: boolean;
 }
 
+export interface Stance {
+  readonly pose: Pose;
+  readonly fov: number;
+}
+
 export interface Viewer {
   /** Draws a plan with its finishes. Only the pieces that changed are made again. */
   show(plan: PlanDoc, scene: SceneDoc, options?: { phase?: Phase }): readonly SolidWarning[];
@@ -62,6 +67,18 @@ export interface Viewer {
    */
   useModels(models: Models): void;
   select(entity: string | undefined): void;
+  /**
+   * Tints pieces and draws their edges, each in its own colour (0xrrggbb), until it is called again.
+   * It stays when another plan is shown: what is not there is not drawn.
+   */
+  highlight(colours: ReadonlyMap<string, number>): void;
+  /**
+   * Looks from the same place as another viewer. Does nothing when it already does, so two viewers
+   * can follow each other from `onView`.
+   */
+  follow(other: Pick<Viewer, "stance">): void;
+  /** From where it looks, to hand over to another viewer. `undefined` before the first plan. */
+  readonly stance: Stance | undefined;
   home(): void;
   /** Stands inside a space; without one, in the biggest. */
   enter(space?: string): void;
@@ -147,7 +164,8 @@ export function createViewer(options: ViewerOptions): Viewer {
   const model = new THREE.Group();
   const ghost = new THREE.Group();
   const marks = new THREE.Group();
-  world.add(sun, sun.target, lamps, model, ghost, marks);
+  const tints = new THREE.Group();
+  world.add(sun, sun.target, lamps, model, ghost, marks, tints);
 
   const pieces = new Map<string, Piece>();
   const materials = new MaterialShelf(THREE, renderer, options.textureSize ?? 512);
@@ -158,6 +176,7 @@ export function createViewer(options: ViewerOptions): Viewer {
   /** The last whole view given. While the person does not move it, it follows the size of the screen. */
   let whole: Pose | undefined;
   let selected: string | undefined;
+  let tinted: ReadonlyMap<string, number> = new Map();
   let proposed = new Set<string>();
   /** What is drawn for the proposal: in blue what would be there, in red what would go. */
   let ghosts: Piece[] = [];
@@ -230,6 +249,11 @@ export function createViewer(options: ViewerOptions): Viewer {
     for (const [entity, { shape }] of stands) {
       shape.visible = !isProposed(entity);
       if (!shape.visible) now += `,${entity}`;
+    }
+    // A piece that steps aside takes its colour with it; its edges stay.
+    for (const mark of tints.children) {
+      const own = pieces.get(mark.name);
+      if (own !== undefined) mark.visible = own.mesh.visible || stands.has(own.solid.entity);
     }
     // A wall that steps aside stops making shadow.
     if (now !== hidden) renderer.shadowMap.needsUpdate = true;
@@ -342,6 +366,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     // With nothing drawn before, the person was looking at nowhere.
     if (empty || pose === undefined) home();
     else light();
+    tint();
     select(selected !== undefined && entityPieces(selected).length > 0 ? selected : undefined);
     redraw();
     return warnings;
@@ -466,6 +491,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     const solids = [...pieces.values()].map((piece) => piece.solid);
     stands = standUp(ready(shown.plan, solids), model);
     renderer.shadowMap.needsUpdate = true;
+    tint();
     if (proposal === undefined) select(selected);
     else propose(proposal);
   };
@@ -547,6 +573,40 @@ export function createViewer(options: ViewerOptions): Viewer {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
+  const clearTints = (): void => {
+    for (const mark of tints.children) mark.material.dispose();
+    tints.clear();
+  };
+  /** Over the drawn shape or, when the piece shows its own file, only the box around it. */
+  const tint = (): void => {
+    clearTints();
+    for (const [entity, colour] of tinted) {
+      const line = (shape: Object3): void => {
+        const material = new THREE.LineBasicMaterial({ color: colour, depthTest: false });
+        const edges = new THREE.LineSegments(shape, material);
+        edges.renderOrder = 1;
+        tints.add(edges);
+      };
+      const stand = stands.get(entity);
+      for (const { solid, mesh, edges } of pieces.values()) {
+        if (solid.entity !== entity) continue;
+        const skin = new THREE.MeshBasicMaterial({
+          color: colour,
+          transparent: true,
+          opacity: 0.4,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        const over = new THREE.Mesh(mesh.geometry, skin);
+        over.name = solid.id;
+        tints.add(over);
+        if (stand === undefined) line(edges.geometry);
+      }
+      if (stand !== undefined) line(stand.outline);
+    }
+  };
   const select = (entity: string | undefined): void => {
     selected = entity;
     marks.clear();
@@ -732,6 +792,22 @@ export function createViewer(options: ViewerOptions): Viewer {
     },
     propose,
     select,
+    highlight: (colours) => {
+      tinted = colours;
+      tint();
+      redraw();
+    },
+    follow: ({ stance }) => {
+      if (stance === undefined || stance.pose === pose) return;
+      pose = stance.pose;
+      whole = undefined;
+      camera.fov = stance.fov;
+      camera.updateProjectionMatrix();
+      redraw();
+    },
+    get stance() {
+      return pose === undefined ? undefined : { pose, fov: camera.fov };
+    },
     home,
     enter,
     lookFrom,
@@ -782,6 +858,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       resize.disconnect();
       unwatch();
       clearProposal();
+      clearTints();
       clearStands(stands);
       stock.dispose();
       for (const piece of pieces.values()) drop(piece);

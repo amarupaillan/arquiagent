@@ -19,6 +19,7 @@ export { invert } from "./invert.ts";
 export type { UndoToken } from "./undo.ts";
 export { detectRooms, type DetectedRoom, type DetectRoomsOptions } from "./rooms.ts";
 export { render } from "./render.ts";
+export { type ChangeKind, comparePlans, type PlanChange, type PlanComparison } from "./compare.ts";
 export { type DocDiff, diffDocs, type EntityChange, type EntityRef } from "./diff.ts";
 export { pointInPolygon } from "./geometry.ts";
 export {
@@ -53,6 +54,7 @@ export {
 export type { DrawingLabel } from "./labels.ts";
 export { type LabelScene, type LabelSizes, placeLabels, textWidth } from "./labels.ts";
 export { planSheet, type Sheet } from "./sheet.ts";
+export { capital, nameOf, of as ofName } from "./names.ts";
 export { resolveRef } from "./refs.ts";
 export { pieceCenter, resolveCommand } from "./resolve/index.ts";
 export { type Gap, gapsOf } from "./resolve/gaps.ts";

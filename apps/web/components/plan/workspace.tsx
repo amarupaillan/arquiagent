@@ -1112,6 +1112,7 @@ export function Workspace(props: WorkspaceProps) {
                           planId: plan.id,
                           mode: space === "render" ? "render" : "maqueta",
                           revision: plan.versions.find((version) => version.current)?.id ?? null,
+                          settled: !proposed,
                           photoAsked: photoAsked !== null,
                           onPhotoAnswer: (answer) => {
                             if (photoAsked !== null) note(photoAsked, answer);
@@ -1304,6 +1305,7 @@ export function Workspace(props: WorkspaceProps) {
               />
             ) : tab === "historial" ? (
               <History
+                planId={plan.id}
                 versions={plan.versions}
                 docs={docs}
                 looking={looking ?? plan.versions[0]?.id ?? null}

@@ -19,7 +19,7 @@ import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
 import { Button } from "../ui/button";
 import { askedPiece } from "./about";
-import { isLast, keyOf, savedScene, saveScene, type Step, takeBack } from "./finishes";
+import { isLast, keyOf, recordScene, savedScene, saveScene, type Step, takeBack } from "./finishes";
 import { Maqueta, type MaquetaHandle } from "./maqueta";
 import { type RenderHandle, RenderView } from "./render-view";
 import { useModels } from "./use-models";
@@ -65,6 +65,12 @@ export function DeskScene({ place }: { place: ScenePlace }) {
     window.addEventListener("storage", follow);
     return () => window.removeEventListener("storage", follow);
   }, [planId]);
+
+  // Con una propuesta encima, lo que se elija es de la versión que viene.
+  const { revision, settled } = place;
+  useEffect(() => {
+    if (settled && revision !== null) recordScene(planId, revision, scene);
+  }, [planId, settled, revision, scene]);
 
   const keep = (next: SceneDoc): void => {
     setScene(next);

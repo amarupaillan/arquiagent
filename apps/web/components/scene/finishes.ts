@@ -1,6 +1,7 @@
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import { docsEqual } from "@arquiagent/plan-core";
 import { applySceneOps, SceneDoc, type SceneOp } from "@arquiagent/scene-core";
+import { z } from "zod";
 
 /** Las terminaciones se guardan en este equipo hasta que la base tenga dónde. */
 export const keyOf = (planId: string): string => `maqueta:${planId}`;
@@ -24,6 +25,56 @@ export function saveScene(planId: string, scene: SceneDoc): boolean {
   } catch {
     return false;
   }
+}
+
+const historyKeyOf = (planId: string): string => `${keyOf(planId)}:versiones`;
+const History = z.record(z.string(), SceneDoc);
+
+/** Lo guardado de cada versión, como texto: así se nota si cambió. null: nada, o no se puede leer. */
+export function savedHistory(planId: string): string | null {
+  try {
+    return window.localStorage.getItem(historyKeyOf(planId));
+  } catch {
+    return null;
+  }
+}
+
+function readHistory(text: string | null): Record<string, SceneDoc> {
+  try {
+    const read = text === null ? null : History.safeParse(JSON.parse(text));
+    return read?.success ? read.data : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Recuerda con qué terminaciones quedó esta versión, para compararla después con otra. */
+export function recordScene(planId: string, revision: string, scene: SceneDoc): void {
+  const history = readHistory(savedHistory(planId));
+  try {
+    window.localStorage.setItem(
+      historyKeyOf(planId),
+      JSON.stringify({ ...history, [revision]: scene }),
+    );
+  } catch {
+    // Sin lugar para guardar, la comparación dice que no sabe los materiales.
+  }
+}
+
+/**
+ * Las terminaciones que tenía una versión: las suyas o, si no se abrió la maqueta con ella, las de la
+ * anterior más cercana. null: de esa época no hay nada guardado en este equipo.
+ */
+export function sceneAt(
+  history: string | null,
+  versions: ReadonlyArray<{ id: string; seq: number }>,
+  seq: number,
+): SceneDoc | null {
+  const saved = readHistory(history);
+  const known = versions
+    .filter((version) => version.seq <= seq && Object.hasOwn(saved, version.id))
+    .sort((a, b) => b.seq - a.seq)[0];
+  return known ? (saved[known.id] ?? null) : null;
 }
 
 interface Place {

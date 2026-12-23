@@ -31,6 +31,8 @@ export interface ScenePlace {
   mode: "maqueta" | "render";
   /** Versión guardada que se está viendo. null: todavía no hay ninguna. */
   revision: string | null;
+  /** No hay nada por aceptar, ni aceptándose: lo que se ve es esa versión. */
+  settled: boolean;
   /** Pidieron una foto en la conversación. Quien la saca contesta, y no se repite al volver. */
   photoAsked: boolean;
   onPhotoAnswer: (answer: string) => void;

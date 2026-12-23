@@ -1,6 +1,7 @@
 "use client";
 
 import { type Doc, planDrawing } from "@arquiagent/plan-core";
+import Link from "next/link";
 import { useMemo } from "react";
 
 import type { PlanVersion } from "../../lib/plans/state";
@@ -14,12 +15,14 @@ export type VersionDocs =
 
 /** Todas las versiones, de la más nueva a la más antigua. Mirar una no cambia nada. */
 export function History({
+  planId,
   versions,
   docs,
   looking,
   onLook,
   onRetry,
 }: {
+  planId: string;
   versions: readonly PlanVersion[];
   docs: VersionDocs;
   looking: string | null;
@@ -35,8 +38,20 @@ export function History({
   }
   const seqOf = (id: string | null): number | undefined =>
     versions.find((version) => version.id === id)?.seq;
+  const current = versions.find((version) => version.current);
+  const looked = versions.find((version) => version.id === looking);
+  // Mirando una antigua, se compara esa con la de ahora.
+  const pair =
+    current && looked && looked !== current ? `?antes=${looked.id}&despues=${current.id}` : "";
   return (
     <div className="px-2 py-1">
+      <Button asChild variant="outline" className="mx-1 mt-1 mb-2 w-[calc(100%-0.5rem)]">
+        <Link href={`/planos/${planId}/comparar${pair}`}>
+          {pair && looked
+            ? `Comparar la versión ${looked.seq} con la de ahora`
+            : "Comparar versiones"}
+        </Link>
+      </Button>
       {docs.kind === "error" ? (
         <div role="alert" className="bg-redline-soft mx-1 mb-3 rounded-xl p-4">
           <p>No pude traer los dibujos de las versiones.</p>
@@ -92,7 +107,7 @@ export function History({
   );
 }
 
-function titleOf(version: PlanVersion, copied: number | undefined): string {
+export function titleOf(version: PlanVersion, copied: number | undefined): string {
   if (version.kind === "start") return "Hoja en blanco";
   if (version.kind === "undo") {
     return copied === undefined ? "Volvió atrás" : `Volvió a la versión ${copied}`;
@@ -112,7 +127,7 @@ function Thumbnail({ doc }: { doc: Doc }) {
 }
 
 /** "hoy, 19:40" o "11 dic, 19:40", siempre con la hora de Chile. */
-function timeOf(at: string): string {
+export function timeOf(at: string): string {
   const date = new Date(at);
   const day = (value: Date): string =>
     new Intl.DateTimeFormat("es-CL", {
