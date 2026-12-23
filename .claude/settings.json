@@ -17,7 +17,10 @@
       "Bash(supabase db reset --linked *)"
     ],
     "ask": [
-      "Bash(git push *)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
       "Bash(gh pr merge *)",
       "Bash(supabase db push *)",
       "Bash(supabase functions deploy *)",
