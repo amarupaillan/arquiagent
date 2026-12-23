@@ -76,13 +76,14 @@ const near = (a: Vec3, b: Vec3): boolean =>
   Math.abs(a.y - b.y) <= TOLERANCE_MM &&
   Math.abs(a.z - b.z) <= TOLERANCE_MM;
 
-interface Survey extends Measure {
+export interface Survey extends Measure {
   readonly closed: boolean;
   readonly surface: number;
   readonly reach: number;
 }
 
-function survey({ positions, indices }: Part): Survey {
+/** What a piece that came back really measures. */
+export function survey({ positions, indices }: Part): Survey {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   let reach = 0;
