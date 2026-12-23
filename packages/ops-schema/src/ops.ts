@@ -13,6 +13,7 @@ import {
   Space,
   Wall,
 } from "./entities.ts";
+import { FloorLevel } from "./floor-levels.ts";
 import { LIMITS } from "./limits.ts";
 import {
   boundedMm,
@@ -28,6 +29,7 @@ import {
   Vec,
   WallKind,
 } from "./primitives.ts";
+import { ServicePoint } from "./services.ts";
 
 /** Parche no vacío de una entidad: nunca cambia `id`. */
 const nonEmpty = <T extends z.ZodType>(schema: T) =>
@@ -89,6 +91,7 @@ export const EquipmentPatch = nonEmpty(
     moved_from: clearable(Equipment.shape.moved_from),
     attach: clearable(Equipment.shape.attach),
     build: clearable(Equipment.shape.build),
+    needs: clearable(Equipment.shape.needs),
   }),
 );
 
@@ -120,6 +123,25 @@ export const ElementPatch = nonEmpty(
     base_z: Element.shape.base_z.optional(),
     height: clearable(Element.shape.height),
     state: clearable(Element.shape.state),
+  }),
+);
+
+export const ServicePatch = nonEmpty(
+  z.strictObject({
+    service: ServicePoint.shape.service.optional(),
+    host: ServicePoint.shape.host.optional(),
+    run: clearable(ServicePoint.shape.run),
+    equipment_ids: ServicePoint.shape.equipment_ids.optional(),
+    label: clearable(ServicePoint.shape.label),
+    state: clearable(ServicePoint.shape.state),
+  }),
+);
+
+export const FloorLevelPatch = nonEmpty(
+  z.strictObject({
+    polygon: FloorLevel.shape.polygon.optional(),
+    name: clearable(FloorLevel.shape.name),
+    shape: FloorLevel.shape.shape.optional(),
   }),
 );
 
@@ -224,6 +246,7 @@ export const EquipmentPlaceOp = z.strictObject({
   moved_from: Equipment.shape.moved_from,
   attach: Equipment.shape.attach,
   build: Equipment.shape.build,
+  needs: Equipment.shape.needs,
 });
 
 export const EquipmentSetOp = z.strictObject({
@@ -325,6 +348,44 @@ export const ElementSetOp = z.strictObject({
 });
 export const ElementDeleteOp = z.strictObject({ op: z.literal("element.delete"), id: Id });
 
+// ---------- Instalaciones ----------
+
+export const ServiceAddOp = z.strictObject({
+  op: z.literal("service.add"),
+  id: Id.optional(),
+  service: ServicePoint.shape.service,
+  host: ServicePoint.shape.host,
+  run: ServicePoint.shape.run,
+  equipment_ids: ServicePoint.shape.equipment_ids.optional(),
+  label: ServicePoint.shape.label,
+  state: ServicePoint.shape.state,
+});
+export const ServiceSetOp = z.strictObject({
+  op: z.literal("service.set"),
+  id: Id,
+  patch: ServicePatch,
+});
+export const ServiceDeleteOp = z.strictObject({ op: z.literal("service.delete"), id: Id });
+
+// ---------- Desniveles del piso ----------
+
+export const FloorLevelAddOp = z.strictObject({
+  op: z.literal("floor_level.add"),
+  id: Id.optional(),
+  polygon: FloorLevel.shape.polygon,
+  name: FloorLevel.shape.name,
+  shape: FloorLevel.shape.shape,
+});
+export const FloorLevelSetOp = z.strictObject({
+  op: z.literal("floor_level.set"),
+  id: Id,
+  patch: FloorLevelPatch,
+});
+export const FloorLevelDeleteOp = z.strictObject({
+  op: z.literal("floor_level.delete"),
+  id: Id,
+});
+
 // ---------- Origen de los datos ----------
 
 /** Anota de dónde salió un dato, o borra la anotación con `null`. */
@@ -375,6 +436,12 @@ export const Op = z.discriminatedUnion("op", [
   ElementSetOp,
   ElementDeleteOp,
   FactSetOp,
+  ServiceAddOp,
+  ServiceSetOp,
+  ServiceDeleteOp,
+  FloorLevelAddOp,
+  FloorLevelSetOp,
+  FloorLevelDeleteOp,
 ]);
 
 /** Lista cerrada de nombres de operación, en el orden de la unión. */
@@ -411,6 +478,12 @@ export const OP_NAMES = [
   "element.set",
   "element.delete",
   "fact.set",
+  "service.add",
+  "service.set",
+  "service.delete",
+  "floor_level.add",
+  "floor_level.set",
+  "floor_level.delete",
 ] as const;
 
 export type Op = z.infer<typeof Op>;
@@ -422,4 +495,6 @@ export type EquipmentPatch = z.infer<typeof EquipmentPatch>;
 export type SpacePatch = z.infer<typeof SpacePatch>;
 export type CeilingPatch = z.infer<typeof CeilingPatch>;
 export type ElementPatch = z.infer<typeof ElementPatch>;
+export type ServicePatch = z.infer<typeof ServicePatch>;
+export type FloorLevelPatch = z.infer<typeof FloorLevelPatch>;
 export type LevelPatch = z.infer<typeof LevelPatch>;

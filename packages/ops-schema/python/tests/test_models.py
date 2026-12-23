@@ -56,11 +56,26 @@ VALID_OPS: list[dict[str, Any]] = [
     {"op": "element.set", "id": "k1", "patch": {"height": None}},
     {"op": "element.delete", "id": "k1"},
     {"op": "fact.set", "key": "w1.a", "fact": {"source": "survey", "sure": "verified"}},
+    {
+        "op": "service.add",
+        "service": "gas",
+        "host": {"on": "wall", "wall_id": "w1", "offset": 500, "side": "left"},
+        "equipment_ids": ["e1"],
+    },
+    {"op": "service.set", "id": "p1", "patch": {"equipment_ids": []}},
+    {"op": "service.delete", "id": "p1"},
+    {
+        "op": "floor_level.add",
+        "polygon": [PT, PT2, {"x": 0, "y": 900}],
+        "shape": {"kind": "flat", "z": 150},
+    },
+    {"op": "floor_level.set", "id": "f1", "patch": {"name": None}},
+    {"op": "floor_level.delete", "id": "f1"},
 ]
 
 
-def test_hay_treinta_y_dos_operaciones_en_el_contrato() -> None:
-    assert len({op["op"] for op in VALID_OPS}) == 32
+def test_hay_treinta_y_ocho_operaciones_en_el_contrato() -> None:
+    assert len({op["op"] for op in VALID_OPS}) == 38
 
 
 @pytest.mark.parametrize("payload", VALID_OPS, ids=[op["op"] for op in VALID_OPS])
@@ -154,7 +169,7 @@ def test_el_json_schema_commiteado_describe_la_union_op() -> None:
 
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     assert schema["title"] == "Op"
-    assert len(schema["oneOf"]) == 32
+    assert len(schema["oneOf"]) == 38
 
 
 def test_archivo_de_modelos_existe() -> None:

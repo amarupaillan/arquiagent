@@ -6,6 +6,7 @@ import { pieceCenter } from "./arrange.ts";
 import { axesOf, bodyOf, own } from "./body.ts";
 import { rangeOf } from "./neighbours.ts";
 import { wallOf } from "./openings.ts";
+import { servicesOf } from "./services.ts";
 
 /** De dónde se toma una pieza para moverla a mano. */
 export interface Hold {
@@ -39,6 +40,11 @@ export function holdOf(doc: Doc, id: string): Hold | null {
     const host = wallOf(doc, opening);
     const sides = both(unit(sub(host.b, host.a)), opening.width / 2);
     return { id, at: cleanPt(at), sides, z: opening.sill ?? 0, turns: false };
+  }
+  const service = own(servicesOf(doc), id);
+  if (service) {
+    const z = service.host.on === "wall" ? (service.host.z ?? 0) : 0;
+    return { id, at: cleanPt(at), sides: [], z, turns: service.run !== undefined };
   }
   const body = bodyOf(doc, id);
   if (body === undefined) return null;

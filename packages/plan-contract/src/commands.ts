@@ -1,4 +1,4 @@
-import { Id, Op, Pt, Rotation } from "@arquiagent/ops-schema";
+import { Id, Op, Pt, Rotation, ServiceKind } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
 /**
@@ -40,6 +40,38 @@ export const WallPlace = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("middle"), space_id: Id.optional() }),
   /** Por un punto. Si es la cara de un muro, sale derecho de él. */
   z.strictObject({ kind: z.literal("point"), at: Pt }),
+]);
+
+/** Qué parte del piso: un desnivel que ya está, un recinto o una franja contra uno de sus lados. */
+export const FloorPlace = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("level"), id: Id }),
+  z.strictObject({
+    kind: z.literal("room"),
+    /** Cualquier punto del recinto. */
+    at: Pt,
+    side: Direction.optional(),
+    /** Cuánto avanza la franja desde ese lado. Sin dato: la mitad. */
+    depth: size.optional(),
+  }),
+]);
+
+/** Cómo queda el piso. `mm` es cuánto más arriba (o abajo, negativo) que el resto del recinto. */
+export const FloorChange = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("flat"), mm }),
+  /** Sube `mm` hacia `toward`. Sin dirección: hacia el lado de la franja; si no hay, se pregunta. */
+  z.strictObject({ kind: z.literal("ramp"), mm, toward: Direction.optional() }),
+  z.strictObject({
+    kind: z.literal("steps"),
+    mm,
+    count: z.number().int().positive().max(1000).optional(),
+    toward: Direction.optional(),
+  }),
+  /** Cae hacia una canaleta. Sin ella: la única que haya ahí. Sin porcentaje, se pregunta. */
+  z.strictObject({
+    kind: z.literal("fall"),
+    percent: z.number().finite().positive().max(1000).optional(),
+    service_id: Id.optional(),
+  }),
 ]);
 
 export const Command = z.discriminatedUnion("verb", [
@@ -146,6 +178,43 @@ export const Command = z.discriminatedUnion("verb", [
     /** Sin dato: 10 cm, y se dice. */
     thickness: size.optional(),
   }),
+  /**
+   * Punto de una instalación. En `at`, o junto al equipo si no se dice dónde: ese lugar queda marcado
+   * como supuesto.
+   */
+  z.strictObject({
+    verb: z.literal("add_service"),
+    service: ServiceKind,
+    equipment_id: Id.optional(),
+    at: Pt.optional(),
+    /** Altura sobre el piso, si va en un muro. */
+    z: size.optional(),
+    /** Es una canaleta y no un punto. Sin largo: 1 m, y se dice. */
+    channel: z
+      .strictObject({
+        length: size.optional(),
+        width: size.optional(),
+        run: z.enum(["across", "away"]).optional(),
+      })
+      .optional(),
+  }),
+  /** Conecta un punto a un equipo, o lo desconecta. */
+  z.strictObject({
+    verb: z.literal("link_service"),
+    id: Id,
+    equipment_id: Id,
+    on: z.boolean(),
+  }),
+  /** Lo que un equipo necesita, o no. Sin fuente queda provisional. */
+  z.strictObject({
+    verb: z.literal("set_need"),
+    id: Id,
+    service: ServiceKind,
+    needed: z.boolean(),
+    value: z.string().trim().min(1).max(300).optional(),
+    source: z.string().trim().min(1).max(300).optional(),
+  }),
+  z.strictObject({ verb: z.literal("set_floor"), at: FloorPlace, to: FloorChange }),
   /** Lo que no calza en ninguna: operaciones directas, revisadas igual que siempre. */
   z.strictObject({ verb: z.literal("raw"), ops: z.array(Op).min(1).max(250) }),
 ]);
@@ -176,6 +245,8 @@ export const View = z.discriminatedUnion("kind", [
 
 export type Direction = z.infer<typeof Direction>;
 export type WallPlace = z.infer<typeof WallPlace>;
+export type FloorPlace = z.infer<typeof FloorPlace>;
+export type FloorChange = z.infer<typeof FloorChange>;
 export type Target = z.infer<typeof Target>;
 export type Command = z.infer<typeof Command>;
 export type View = z.infer<typeof View>;

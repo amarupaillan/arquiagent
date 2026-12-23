@@ -36,7 +36,7 @@ export function diffDocs(before: Doc, after: Doc): DocDiff {
     facts: changedKeys(from.facts, to.facts),
   };
   for (const collection of ENTITY_COLLECTIONS) {
-    const [old, now] = [from[collection], to[collection]] as [Entities, Entities];
+    const [old, now] = [from[collection] ?? {}, to[collection] ?? {}] as [Entities, Entities];
     for (const id of changedKeys(old, now)) {
       if (!Object.hasOwn(old, id)) diff.added.push({ collection, id });
       else if (!Object.hasOwn(now, id)) diff.removed.push({ collection, id });

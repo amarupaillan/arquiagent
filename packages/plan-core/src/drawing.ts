@@ -29,7 +29,9 @@ import {
   placeNote,
   textBounds,
 } from "./labels.ts";
+import { type DrawingLevel, drawLevels } from "./levels/draw.ts";
 import { resolveRef } from "./refs.ts";
+import { type DrawingService, drawServices } from "./services/draw.ts";
 
 /**
  * El plano como figuras simples (polígonos, líneas, arcos, cotas y textos), en mm y con Y hacia
@@ -58,6 +60,10 @@ export interface Drawing {
   /** `area_m2`: superficie libre del recinto que nombra la nota. */
   notes: Array<{ id: string; at: Point; text: string; area_m2?: number }>;
   rooms: Array<{ id: string; polygon: Point[]; area_m2: number }>;
+  /** Puntos de instalaciones. Solo está si hay. */
+  services?: DrawingService[];
+  /** Pisos a otra altura. Solo está si hay. */
+  levels?: DrawingLevel[];
 }
 
 export interface DrawingOpening {
@@ -111,7 +117,7 @@ const minOf = (textMm: number, options: DrawingOptions): number =>
 export function labelDrawing(draft: Draft, options: DrawingOptions = {}): Drawing {
   const { text_mm: textMm, bounds } = draft;
   const sizes = { label: textMm * 0.9, min: minOf(textMm, options), note: textMm };
-  const labels = placeLabels(draft, sizes);
+  const labels = placeLabels({ ...draft, symbols: symbolsOf(draft) }, sizes);
   const pad = textMm * 0.3;
   const used = boundsOf([
     { x: bounds.min_x + pad, y: bounds.min_y + pad },
@@ -132,6 +138,19 @@ export function labelDrawing(draft: Draft, options: DrawingOptions = {}): Drawin
     })),
   };
 }
+
+/** Lo que ocupan en el papel los puntos de instalaciones y las alturas del piso. */
+export const symbolsOf = (draft: Pick<Drawing, "services" | "levels">): { polygon: Point[] }[] => [
+  ...(draft.services ?? []).map(({ center, radius }) => ({ polygon: squareAt(center, radius) })),
+  ...(draft.levels ?? []).map(({ text }) => ({ polygon: text.box })),
+];
+
+const squareAt = ({ x, y }: Point, r: number): Point[] => [
+  { x: x - r, y: y - r },
+  { x: x + r, y: y - r },
+  { x: x + r, y: y + r },
+  { x: x - r, y: y + r },
+];
 
 export function draftDrawing(doc: Doc, options: DrawingOptions = {}): Draft {
   const walls = sortedIds(doc.walls).map((id) => doc.walls[id] as Wall);
@@ -210,11 +229,22 @@ export function draftDrawing(doc: Doc, options: DrawingOptions = {}): Draft {
     const scene = { walls: shapes, openings, soffits, equipment: placed, dims };
     name.at = placeNote(name, room.polygon, scene, textMm);
   }
+  const services = drawServices(doc, textMm);
+  const levels = drawLevels(doc, rooms, {
+    textMm,
+    busy: [
+      ...placed.map((item) => item.polygon),
+      ...services.map(({ center, radius }) => squareAt(center, radius)),
+      ...notes.map((note) => squareAt(note.at, textMm)),
+    ],
+  });
   const margin = textMm * 2.2;
   const all = boundsOf([
     ...body,
     ...openings.flatMap((item) => [...item.gap, ...item.lines.flat()]),
     ...dims.flatMap((dim) => [dim.line_a, dim.line_b]),
+    ...services.flatMap((item) => [...squareAt(item.center, item.radius), ...(item.run ?? [])]),
+    ...levels.flatMap((item) => item.polygon),
   ]);
 
   return {
@@ -232,6 +262,8 @@ export function draftDrawing(doc: Doc, options: DrawingOptions = {}): Draft {
     dims,
     notes,
     rooms: rooms.map((room) => ({ id: room.id, polygon: room.polygon, area_m2: room.area_m2 })),
+    ...(services.length > 0 ? { services } : {}),
+    ...(levels.length > 0 ? { levels } : {}),
   };
 }
 

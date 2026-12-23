@@ -26,6 +26,7 @@ import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { moveWallOps } from "./move-wall.ts";
 import { apart, heightOf, othersOf, rangeOf } from "./neighbours.ts";
 import { freeSpan, openingMove, openingRange, wallOf } from "./openings.ts";
+import { dragService, servicesOf } from "./services.ts";
 import { type Side, sideOfWall, sidesOf, wallNear } from "./sides.ts";
 import { attachOf, flatTurn, newAttach } from "./snap.ts";
 import { stop } from "./stop.ts";
@@ -52,6 +53,8 @@ export function moveTo(context: Ask, command: MoveTo): Draft {
   if (wall) return dragWall(context, command, wall);
   const opening = own(doc.openings, id);
   if (opening) return dragOpening(context, command, opening);
+  const service = own(servicesOf(doc), id);
+  if (service) return dragService(context, command, service);
   const body = bodyOf(doc, id);
   if (body === undefined) stop(`No se puede mover ${nameOf(doc, id)}.`);
   const turned = command.rotation === undefined ? 0 : normalDeg(command.rotation - body.rotation);

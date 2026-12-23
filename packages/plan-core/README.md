@@ -4,15 +4,15 @@ Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de ve
 
 ## API pública
 
-| Función | Qué hace |
-|---|---|
-| `apply(doc, ops, options?) → Result<Doc>` | Aplica un lote de operaciones. Puro, atómico, valida cada operación. |
-| `invert(before, ops, options?) → Result<UndoToken>` | Token opaco que deshace `ops` aplicadas sobre `before` (se usa con `apply(doc, token)`). |
-| `validate(doc, options?) → ValidationWarning[]` | Advertencias deterministas. No modifica el documento. |
-| `ceilingHeightAt(doc, punto) → mm \| undefined` | Altura del cielo sobre un punto: plano, inclinado o curvo. |
-| `detectRooms(doc, options?) → DetectedRoom[]` | Recintos derivados de los muros (no se guardan). |
-| `render(doc) → string` | SVG por capas: calco, muros, vanos, cenefas, equipos, cotas, notas. |
-| `canonicalJson`, `canonicalEntities`, `docsEqual`, `entitiesOf`, `emptyDoc`, `cloneDoc` | Utilidades del documento. |
+| Función                                                                                 | Qué hace                                                                                 |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `apply(doc, ops, options?) → Result<Doc>`                                               | Aplica un lote de operaciones. Puro, atómico, valida cada operación.                     |
+| `invert(before, ops, options?) → Result<UndoToken>`                                     | Token opaco que deshace `ops` aplicadas sobre `before` (se usa con `apply(doc, token)`). |
+| `validate(doc, options?) → ValidationWarning[]`                                         | Advertencias deterministas. No modifica el documento.                                    |
+| `ceilingHeightAt(doc, punto) → mm \| undefined`                                         | Altura del cielo sobre un punto: plano, inclinado o curvo.                               |
+| `detectRooms(doc, options?) → DetectedRoom[]`                                           | Recintos derivados de los muros (no se guardan).                                         |
+| `render(doc) → string`                                                                  | SVG por capas: calco, muros, vanos, cenefas, equipos, cotas, notas.                      |
+| `canonicalJson`, `canonicalEntities`, `docsEqual`, `entitiesOf`, `emptyDoc`, `cloneDoc` | Utilidades del documento.                                                                |
 
 `Result<T>` es `{ ok: true, value, notices? }` o `{ ok: false, error: { code, message, opIndex? } }`. Los errores tienen códigos estables (`ZERO_LENGTH`, `OPENING_OUT_OF_WALL`, `OPENING_OVERLAP`, `REF_IN_USE`, `NOT_FOUND`, `ID_EXISTS`, `INVALID_OP`, `INVALID_ENTITY`, `DIM_DEGENERATE`, `DIM_REF_FIXED`, `DIM_CANNOT_CLOSE`, `SOFFIT_DEGENERATE`) y un mensaje en español.
 
@@ -25,8 +25,8 @@ Modelo semántico del plano y motor de operaciones (W10, A3). Es la fuente de ve
 **Uso del consumidor (solo la API pública):**
 
 ```ts
-const after = apply(doc, ops);                   // Result<Doc>
-const undo = invert(doc, ops);                   // Result<UndoToken>
+const after = apply(doc, ops); // Result<Doc>
+const undo = invert(doc, ops); // Result<UndoToken>
 const restored = apply(after.value, undo.value); // Result<Doc>, igual a doc
 ```
 
@@ -78,10 +78,10 @@ const restored = apply(after.value, undo.value); // Result<Doc>, igual a doc
 
 Cambia la distancia real entre `from` y `to` a `value` (mm):
 
-| `anchor` | Qué queda fijo | Qué se mueve |
-|---|---|---|
-| `from` | `from` | `to`, a lo largo de la línea from→to |
-| `to` | `to` | `from`, a lo largo de la línea from→to |
+| `anchor` | Qué queda fijo | Qué se mueve                              |
+| -------- | -------------- | ----------------------------------------- |
+| `from`   | `from`         | `to`, a lo largo de la línea from→to      |
+| `to`     | `to`           | `from`, a lo largo de la línea from→to    |
 | `center` | El punto medio | Ambos, cada uno la mitad de la diferencia |
 
 - Se mueve una referencia `wall_end` (con sus extremos conectados, igual que `wall.move`) o `equipment` (su centro).
@@ -112,12 +112,12 @@ Un equipo o una cenefa puede estar apoyado en un muro, en una esquina o en otro 
 
 Borrar una entidad borra sus `facts` y retira su id. Además:
 
-| Se borra | Qué pasa con lo que apuntaba a eso |
-|---|---|
-| Muro | Se borran sus vanos (y sus datos). Lo apoyado se suelta y no se mueve. |
-| Equipo | Lo apoyado en él se suelta y no se mueve. |
-| Recinto | Se borra el cielo que lo cubría entero. Un cielo con zona propia se queda, sin recinto. |
-| Muro, vano o equipo con cotas | No se borra: `REF_IN_USE`. Primero se borran las cotas. |
+| Se borra                      | Qué pasa con lo que apuntaba a eso                                                      |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| Muro                          | Se borran sus vanos (y sus datos). Lo apoyado se suelta y no se mueve.                  |
+| Equipo                        | Lo apoyado en él se suelta y no se mueve.                                               |
+| Recinto                       | Se borra el cielo que lo cubría entero. Un cielo con zona propia se queda, sin recinto. |
+| Muro, vano o equipo con cotas | No se borra: `REF_IN_USE`. Primero se borran las cotas.                                 |
 
 Un id retirado no vuelve a salir del contador, aunque la entidad viniera con id escrito en el documento.
 
@@ -137,19 +137,19 @@ Sin `id`, la creación asigna `prefijo + (contador + 1)` con el contador `doc.se
 
 Advertencias con código estable, ids ordenados y mensaje en español:
 
-| Código | Qué detecta |
-|---|---|
-| `OPENING_OUT_OF_WALL` | Vano fuera de su muro (documento construido fuera de `apply`). |
-| `OPENING_OVERLAP` | Dos vanos solapados en el mismo muro. |
-| `REF_NOT_FOUND` | Vano, cota, apoyo, cielo o dato (`facts`) que apunta a algo que no existe. |
-| `EQUIPMENT_WALL_CLASH` | Equipo que atraviesa un muro (rectángulo contra muro engrosado). |
-| `EQUIPMENT_OVERLAP` | Dos equipos que se superponen. No cuenta si uno va colgado sobre el otro o si sus alturas no se tocan. |
-| `EQUIPMENT_ABOVE_CEILING` | Equipo o campana más alto que el cielo que tiene encima. |
-| `OPENING_ABOVE_CEILING` | Vano cuyo dintel queda sobre el cielo de un recinto al que da. |
-| `OPENING_HEIGHTS` | Vano con el antepecho a la altura del dintel o más arriba. |
-| `SOFFIT_TOO_DEEP` | Cenefa que baja tanto o más que la altura del cielo. |
-| `AISLE_TOO_NARROW` | Pasillo (distancia libre) menor que el mínimo, entre equipos o entre equipo y muro. Por defecto **900 mm**, configurable con `minAisleMm`. Distancia cero (pegado) no cuenta. |
-| `DOOR_BLOCKED_BY_EQUIPMENT` | Puerta cuyo hueco se superpone con un equipo. Ventanas y pasos no. |
+| Código                      | Qué detecta                                                                                                                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENING_OUT_OF_WALL`       | Vano fuera de su muro (documento construido fuera de `apply`).                                                                                                                |
+| `OPENING_OVERLAP`           | Dos vanos solapados en el mismo muro.                                                                                                                                         |
+| `REF_NOT_FOUND`             | Vano, cota, apoyo, cielo o dato (`facts`) que apunta a algo que no existe.                                                                                                    |
+| `EQUIPMENT_WALL_CLASH`      | Equipo que atraviesa un muro (rectángulo contra muro engrosado).                                                                                                              |
+| `EQUIPMENT_OVERLAP`         | Dos equipos que se superponen. No cuenta si uno va colgado sobre el otro o si sus alturas no se tocan.                                                                        |
+| `EQUIPMENT_ABOVE_CEILING`   | Equipo o campana más alto que el cielo que tiene encima.                                                                                                                      |
+| `OPENING_ABOVE_CEILING`     | Vano cuyo dintel queda sobre el cielo de un recinto al que da.                                                                                                                |
+| `OPENING_HEIGHTS`           | Vano con el antepecho a la altura del dintel o más arriba.                                                                                                                    |
+| `SOFFIT_TOO_DEEP`           | Cenefa que baja tanto o más que la altura del cielo.                                                                                                                          |
+| `AISLE_TOO_NARROW`          | Pasillo (distancia libre) menor que el mínimo, entre equipos o entre equipo y muro. Por defecto **900 mm**, configurable con `minAisleMm`. Distancia cero (pegado) no cuenta. |
+| `DOOR_BLOCKED_BY_EQUIPMENT` | Puerta cuyo hueco se superpone con un equipo. Ventanas y pasos no.                                                                                                            |
 
 Lo que no se sabe no se avisa: sin altura del equipo o del cielo no hay error. Los equipos `demolish` no cuentan. `BLOCKING_CODES` son los errores de verdad; los demás (pasillo, puerta tapada) son avisos.
 
@@ -167,24 +167,24 @@ SVG determinista, coordenadas en mm, eje Y hacia abajo. Capas en orden: `calco`,
 
 ## Órdenes relativas: `resolveCommand(doc, command, view)`
 
-La IA, el lápiz o un botón dicen *qué* se pidió (`Command`, sin coordenadas); esto calcula *dónde* queda. Devuelve operaciones, una pregunta con opciones o un motivo para mostrarle a la persona. Nunca elige por ella cuando hay dos lecturas. Antes de responder prueba las operaciones en una copia: siempre se aplican y no agregan problemas de los que bloquean (`BLOCKING_CODES`). `ops: []` significa que ya estaba así.
+La IA, el lápiz o un botón dicen _qué_ se pidió (`Command`, sin coordenadas); esto calcula _dónde_ queda. Devuelve operaciones, una pregunta con opciones o un motivo para mostrarle a la persona. Nunca elige por ella cuando hay dos lecturas. Antes de responder prueba las operaciones en una copia: siempre se aplican y no agregan problemas de los que bloquean (`BLOCKING_CODES`). `ops: []` significa que ya estaba así.
 
-| Tema | Regla |
-|---|---|
-| Direcciones | Son las de la pantalla. En un plano se deshace `rotation_deg`. En 3D, derecha y fondo salen de la cámara y se toma el eje de la pieza más parecido; "arriba" es hacia el fondo. Solo para lo colgado (cenefas, ventanas, piezas con `base_z` mayor que 0), y si se mira con menos de 45° hacia abajo, es hacia el cielo |
-| Mover un muro | Corre de lado. Los que llegan a él se estiran por su propio eje, el que sigue en su línea corre con él y los vanos no cambian de lugar. A lo largo solo corre si está suelto |
-| Agregar un muro (`add_wall`) | Va de cara interior a cara interior del recinto. `beside`: paralelo a otro, a `gap` de su cara. `middle`: por la mitad, o pregunta el sentido. `point`: por donde se tocó. Si divide un recinto, el nuevo queda con nombre |
-| Mover un vano | A lo largo de su muro. Si no cabe, llega al tope y lo dice |
-| Si choca | Se ofrece correrla hasta donde cabe. Una pieza no puede terminar fuera de los muros |
-| `move_to` | Arrastrada con la mano: `at` es el **centro** donde se soltó. A menos de 200 mm de un muro le da la espalda y se apoya; a menos de 80 mm calza con el canto del vecino. Un muro corre solo de lado y un vano solo por su muro. `magnet: false`: queda exacto donde se soltó |
-| `snap_to` muro o esquina | La espalda queda plana contra la **cara interior**. Esquinas: las de los muros nombrados, la de `where`, la que se tocó en 3D o la más cercana; con otra a menos de 20 % más de distancia, pregunta |
-| `snap_to` punto | `at` es el **centro** que se quiere para la pieza (`pieceCenter`). Un vano se proyecta sobre su muro |
-| `snap_to` pieza | Al costado, espaldas en línea; por el lado más cercano donde quepa. A un vano: contra su muro y centrada en él. Una campana queda sobre su equipo y `gap` es la altura libre |
-| Ángulo sin `how` | Si no es múltiplo de 90°, pregunta: girada, cruzando la esquina o (cenefas) solo el canto |
-| `diagonal` | Equipo: centrado en la bisectriz, tocando con las esquinas de su espalda. Cenefa: triángulo de lados iguales por cada muro, con la misma área y redondeado al centímetro; si no cabe, hasta donde termina el muro más corto, y lo dice |
-| `resize` | Se queda quieto el lado `keep`; si no, el que toca un muro; si no, el centro. Una cenefa triangular crece pareja desde la esquina. Muro: largo libre por dentro si está unido por las dos puntas (y pregunta cuál se corre) |
-| `distribute` | Misma luz libre. Con `along`, también en las puntas del muro; sin él, la primera y la última no se mueven |
-| `set_ceiling` | Sin recinto y plano: la altura general y todos los cielos. Inclinado: de cara a cara del recinto |
+| Tema                         | Regla                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Direcciones                  | Son las de la pantalla. En un plano se deshace `rotation_deg`. En 3D, derecha y fondo salen de la cámara y se toma el eje de la pieza más parecido; "arriba" es hacia el fondo. Solo para lo colgado (cenefas, ventanas, piezas con `base_z` mayor que 0), y si se mira con menos de 45° hacia abajo, es hacia el cielo |
+| Mover un muro                | Corre de lado. Los que llegan a él se estiran por su propio eje, el que sigue en su línea corre con él y los vanos no cambian de lugar. A lo largo solo corre si está suelto                                                                                                                                            |
+| Agregar un muro (`add_wall`) | Va de cara interior a cara interior del recinto. `beside`: paralelo a otro, a `gap` de su cara. `middle`: por la mitad, o pregunta el sentido. `point`: por donde se tocó. Si divide un recinto, el nuevo queda con nombre                                                                                              |
+| Mover un vano                | A lo largo de su muro. Si no cabe, llega al tope y lo dice                                                                                                                                                                                                                                                              |
+| Si choca                     | Se ofrece correrla hasta donde cabe. Una pieza no puede terminar fuera de los muros                                                                                                                                                                                                                                     |
+| `move_to`                    | Arrastrada con la mano: `at` es el **centro** donde se soltó. A menos de 200 mm de un muro le da la espalda y se apoya; a menos de 80 mm calza con el canto del vecino. Un muro corre solo de lado y un vano solo por su muro. `magnet: false`: queda exacto donde se soltó                                             |
+| `snap_to` muro o esquina     | La espalda queda plana contra la **cara interior**. Esquinas: las de los muros nombrados, la de `where`, la que se tocó en 3D o la más cercana; con otra a menos de 20 % más de distancia, pregunta                                                                                                                     |
+| `snap_to` punto              | `at` es el **centro** que se quiere para la pieza (`pieceCenter`). Un vano se proyecta sobre su muro                                                                                                                                                                                                                    |
+| `snap_to` pieza              | Al costado, espaldas en línea; por el lado más cercano donde quepa. A un vano: contra su muro y centrada en él. Una campana queda sobre su equipo y `gap` es la altura libre                                                                                                                                            |
+| Ángulo sin `how`             | Si no es múltiplo de 90°, pregunta: girada, cruzando la esquina o (cenefas) solo el canto                                                                                                                                                                                                                               |
+| `diagonal`                   | Equipo: centrado en la bisectriz, tocando con las esquinas de su espalda. Cenefa: triángulo de lados iguales por cada muro, con la misma área y redondeado al centímetro; si no cabe, hasta donde termina el muro más corto, y lo dice                                                                                  |
+| `resize`                     | Se queda quieto el lado `keep`; si no, el que toca un muro; si no, el centro. Una cenefa triangular crece pareja desde la esquina. Muro: largo libre por dentro si está unido por las dos puntas (y pregunta cuál se corre)                                                                                             |
+| `distribute`                 | Misma luz libre. Con `along`, también en las puntas del muro; sin él, la primera y la última no se mueven                                                                                                                                                                                                               |
+| `set_ceiling`                | Sin recinto y plano: la altura general y todos los cielos. Inclinado: de cara a cara del recinto                                                                                                                                                                                                                        |
 
 Pruebas: `tests/resolve.test.ts` (casos con números) y `tests/resolve.properties.test.ts` (resolver, aplicar y deshacer; ida y vuelta; pegar dos veces; plano girado).
 
@@ -198,12 +198,12 @@ node --experimental-strip-types packages/plan-core/bin/plan-core-cli.mts <subcom
 
 Requiere Node ≥ 22.6 (el repo fija 22.24.0 en `.nvmrc`) y `pnpm install --frozen-lockfile` (resuelve `@arquiagent/ops-schema` y `zod`). No necesita compilar.
 
-| Subcomando | stdin | stdout si sale bien (código 0) |
-|---|---|---|
-| `apply` | `{"ops": Op[], "doc"?: Doc}`. Sin `doc`, parte de `emptyDoc()` | `{"ok": true, "doc": Doc}` |
-| `validate` | `{"doc": Doc, "minAisleMm"?: número}` | `{"ok": true, "warnings": ValidationWarning[]}` |
-| `resolve` | `{"doc": Doc, "command": Command, "view"?: View}`. Sin `view`, el plano sin girar | `{"ok": true, "resolved": Resolved}` |
-| `diff` | `{"before": Doc, "after": Doc}` | `{"ok": true, "diff": DocDiff}` |
+| Subcomando | stdin                                                                             | stdout si sale bien (código 0)                  |
+| ---------- | --------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `apply`    | `{"ops": Op[], "doc"?: Doc}`. Sin `doc`, parte de `emptyDoc()`                    | `{"ok": true, "doc": Doc}`                      |
+| `validate` | `{"doc": Doc, "minAisleMm"?: número}`                                             | `{"ok": true, "warnings": ValidationWarning[]}` |
+| `resolve`  | `{"doc": Doc, "command": Command, "view"?: View}`. Sin `view`, el plano sin girar | `{"ok": true, "resolved": Resolved}`            |
+| `diff`     | `{"before": Doc, "after": Doc}`                                                   | `{"ok": true, "diff": DocDiff}`                 |
 
 - `Op` es una operación de `@arquiagent/ops-schema`. `Doc` es el plano v2 (`PlanDoc`). Un `doc` sin `version` es de la versión 1: basta con sus siete colecciones y las nuevas se agregan vacías. `ValidationWarning` es `{code, message, ids}` (ver "Validación").
 - `apply` es atómico: si una operación falla, no devuelve documento.
@@ -212,12 +212,12 @@ Requiere Node ≥ 22.6 (el repo fija 22.24.0 en `.nvmrc`) y `pnpm install --froz
 
 **Errores.** Siempre `{"ok": false, "error": {"code": string, "message_es": string, "message": string, "opIndex"?: number}}`. `message` repite `message_es` para los servicios que ya lo leían:
 
-| Código de salida | `error.code` | Cuándo |
-|---|---|---|
-| 1 | `PlanErrorCode` (`INVALID_OP`, `NOT_FOUND`, `OPENING_OUT_OF_WALL`, …) | `apply` rechaza una operación. `opIndex` dice cuál. Una op que no cumple el esquema es `INVALID_OP` |
-| 1 | `INVALID_INPUT` | stdin no es JSON, falta `ops` o `doc`, a `doc` le falta una colección, `command` o `view` no cumplen el contrato, o `minAisleMm` no es un número finito |
-| 1 | `INTERNAL` | plan-core lanzó una excepción (p. ej. una entidad con forma rota dentro de un `doc`). Es un error, no una advertencia |
-| 2 | `UNKNOWN_COMMAND` | Subcomando que no existe. No lee stdin |
+| Código de salida | `error.code`                                                          | Cuándo                                                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1                | `PlanErrorCode` (`INVALID_OP`, `NOT_FOUND`, `OPENING_OUT_OF_WALL`, …) | `apply` rechaza una operación. `opIndex` dice cuál. Una op que no cumple el esquema es `INVALID_OP`                                                     |
+| 1                | `INVALID_INPUT`                                                       | stdin no es JSON, falta `ops` o `doc`, a `doc` le falta una colección, `command` o `view` no cumplen el contrato, o `minAisleMm` no es un número finito |
+| 1                | `INTERNAL`                                                            | plan-core lanzó una excepción (p. ej. una entidad con forma rota dentro de un `doc`). Es un error, no una advertencia                                   |
+| 2                | `UNKNOWN_COMMAND`                                                     | Subcomando que no existe. No lee stdin                                                                                                                  |
 
 **Ejemplo** (Python):
 

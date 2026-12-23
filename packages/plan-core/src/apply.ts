@@ -6,6 +6,7 @@ import { DEFAULT_SNAP_TOLERANCE_MM } from "./defaults.ts";
 import { cloneDoc, completeDoc, type Doc, hasId, removeEntity, takeId } from "./doc.ts";
 import { dimensionAdd, dimensionDelete, dimensionSet } from "./dimensions.ts";
 import { fail, ok, PlanFailure, type PlanError, type PlanNotice, type Result } from "./errors.ts";
+import { floorLevelAdd, floorLevelDelete, floorLevelSet } from "./levels/zones.ts";
 import { capital, nameOf } from "./names.ts";
 import {
   equipmentPlace,
@@ -16,6 +17,7 @@ import {
   soffitSet,
 } from "./pieces.ts";
 import { requireEquipment } from "./refs.ts";
+import { serviceAdd, serviceDelete, serviceSet, settleServices } from "./services/points.ts";
 import { type Ctx, parseEntity, patched } from "./shared.ts";
 import {
   ceilingAdd,
@@ -101,7 +103,7 @@ function runOps(doc: Doc, ops: readonly unknown[], options: ApplyOptions): Resul
   }
 
   const work = cloneDoc(completeDoc(doc));
-  const ctx: Ctx = { doc: work, tol, detached: new Set() };
+  const ctx: Ctx = { doc: work, tol, detached: new Set(), notices: [] };
   for (const [index, op] of parsed.entries()) {
     try {
       if (MOVES_WALLS.has(op.op)) ctx.wallsBefore ??= wallShapes(work);
@@ -116,7 +118,8 @@ function runOps(doc: Doc, ops: readonly unknown[], options: ApplyOptions): Resul
     }
   }
   settleAttachments(ctx);
-  const notices = detachNotices(ctx);
+  settleServices(ctx);
+  const notices = [...detachNotices(ctx), ...ctx.notices];
   return notices.length === 0 ? ok(work) : { ok: true, value: work, notices };
 }
 
@@ -229,6 +232,18 @@ function applyOne(ctx: Ctx, op: Op): void {
       );
       return;
     }
+    case "service.add":
+      return serviceAdd(ctx, op);
+    case "service.set":
+      return serviceSet(ctx, op.id, op.patch);
+    case "service.delete":
+      return serviceDelete(ctx, op.id);
+    case "floor_level.add":
+      return floorLevelAdd(ctx, op);
+    case "floor_level.set":
+      return floorLevelSet(ctx, op.id, op.patch);
+    case "floor_level.delete":
+      return floorLevelDelete(ctx, op.id);
     case "note.delete":
       if (!hasId(doc.notes, op.id)) throw fail("NOT_FOUND", `No existe la nota "${op.id}".`);
       removeEntity(doc, "notes", op.id);

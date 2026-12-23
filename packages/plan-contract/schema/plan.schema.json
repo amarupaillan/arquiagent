@@ -353,6 +353,25 @@
               "splashback": { "type": "boolean" }
             },
             "additionalProperties": false
+          },
+          "needs": {
+            "minItems": 1,
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "service": {
+                  "type": "string",
+                  "enum": ["water_cold", "water_hot", "drain", "gas", "power", "exhaust"]
+                },
+                "needed": { "type": "boolean" },
+                "value": { "type": "string", "minLength": 1, "maxLength": 300 },
+                "source": { "type": "string", "minLength": 1, "maxLength": 300 }
+              },
+              "required": ["service", "needed"],
+              "additionalProperties": false
+            }
           }
         },
         "required": ["id", "label", "footprint", "position", "rotation", "provisional"],
@@ -593,6 +612,170 @@
           "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
         },
         "required": ["id", "kind", "url", "transform", "size", "opacity"],
+        "additionalProperties": false
+      }
+    },
+    "services": {
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "service": {
+            "type": "string",
+            "enum": ["water_cold", "water_hot", "drain", "gas", "power", "exhaust"]
+          },
+          "host": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": { "type": "string", "const": "wall" },
+                  "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "offset": { "type": "number", "minimum": 0, "maximum": 1000000 },
+                  "side": { "type": "string", "enum": ["left", "right"] },
+                  "z": { "type": "number", "minimum": 0, "maximum": 10000 }
+                },
+                "required": ["on", "wall_id", "offset", "side"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "on": { "type": "string", "const": "floor" },
+                  "at": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["on", "at"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "on": { "type": "string", "const": "ceiling" },
+                  "at": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["on", "at"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "run": {
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "object",
+                "properties": {
+                  "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                  "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                },
+                "required": ["x", "y"],
+                "additionalProperties": false
+              },
+              "width": { "type": "number", "minimum": 50, "maximum": 1000 }
+            },
+            "required": ["to", "width"],
+            "additionalProperties": false
+          },
+          "equipment_ids": {
+            "maxItems": 50,
+            "type": "array",
+            "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
+        },
+        "required": ["id", "service", "host", "equipment_ids"],
+        "additionalProperties": false
+      }
+    },
+    "floor_levels": {
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "polygon": {
+            "minItems": 3,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            }
+          },
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "shape": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "flat" },
+                  "z": { "type": "number", "minimum": -5000, "maximum": 5000 }
+                },
+                "required": ["kind", "z"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "ramp" },
+                  "from_z": { "type": "number", "minimum": -5000, "maximum": 5000 },
+                  "to_z": { "type": "number", "minimum": -5000, "maximum": 5000 },
+                  "dir_deg": { "type": "number", "minimum": -360, "maximum": 360 }
+                },
+                "required": ["kind", "from_z", "to_z", "dir_deg"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "steps" },
+                  "from_z": { "type": "number", "minimum": -5000, "maximum": 5000 },
+                  "to_z": { "type": "number", "minimum": -5000, "maximum": 5000 },
+                  "dir_deg": { "type": "number", "minimum": -360, "maximum": 360 },
+                  "count": { "type": "integer", "minimum": 1, "maximum": 50 }
+                },
+                "required": ["kind", "from_z", "to_z", "dir_deg", "count"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "fall" },
+                  "z": { "type": "number", "minimum": -5000, "maximum": 5000 },
+                  "percent": { "type": "number", "minimum": 0.1, "maximum": 10 },
+                  "service_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["kind", "z", "percent", "service_id"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["id", "polygon", "shape"],
         "additionalProperties": false
       }
     },

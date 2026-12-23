@@ -21,6 +21,7 @@ export function setState({ doc }: Ask, { id, state }: CommandOf<"set_state">): D
   if (own(doc.equipment, id)) return { ops: [{ op: "equipment.set", id, patch }], said };
   if (own(doc.ceilings, id)) return { ops: [{ op: "ceiling.set", id, patch }], said };
   if (own(doc.elements, id)) return { ops: [{ op: "element.set", id, patch }], said };
+  if (own(doc.services ?? {}, id)) return { ops: [{ op: "service.set", id, patch }], said };
   return stop(`No se puede marcar ${nameOf(doc, id)} como existente, nuevo o por demoler.`);
 }
 
@@ -105,5 +106,7 @@ export function remove({ doc }: Ask, { id }: CommandOf<"delete">): Draft {
   if (own(doc.spaces, id)) return erase({ op: "space.delete", id });
   if (own(doc.dimensions, id)) return erase({ op: "dim.delete", id });
   if (own(doc.notes, id)) return erase({ op: "note.delete", id });
+  if (own(doc.services ?? {}, id)) return erase({ op: "service.delete", id });
+  if (own(doc.floor_levels ?? {}, id)) return erase({ op: "floor_level.delete", id });
   return stop(`No se puede borrar ${name}.`);
 }

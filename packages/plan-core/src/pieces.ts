@@ -7,6 +7,7 @@ import { type Doc, hasId, removeEntity, takeId } from "./doc.ts";
 import { fail } from "./errors.ts";
 import { centroid, equipmentPolygon, type Point, signedArea } from "./geometry.ts";
 import { dimensionsReferencing, requireEquipment, requireWall } from "./refs.ts";
+import { releaseServices } from "./services/points.ts";
 import { type Ctx, omitUndefined, parseEntity, patched } from "./shared.ts";
 
 /** Una pieza solo se apoya en algo que existe, y nunca en sí misma. */
@@ -106,6 +107,7 @@ export function equipmentPlace({ doc }: Ctx, op: Extract<Op, { op: "equipment.pl
         moved_from: op.moved_from,
         attach: op.attach,
         build: op.build,
+        needs: op.needs,
       }),
     ),
     "equipo",
@@ -126,7 +128,8 @@ export function equipmentSet(ctx: Ctx, id: string, patch: EquipmentPatch): void 
   doc.equipment[id] = next;
 }
 
-export function equipmentRemove({ doc }: Ctx, id: string): void {
+export function equipmentRemove(ctx: Ctx, id: string): void {
+  const { doc } = ctx;
   requireEquipment(doc, id);
   const users = dimensionsReferencing(
     doc,
@@ -139,5 +142,6 @@ export function equipmentRemove({ doc }: Ctx, id: string): void {
     );
   }
   releaseAttached(doc, id);
+  releaseServices(ctx, id);
   removeEntity(doc, "equipment", id);
 }

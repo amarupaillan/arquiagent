@@ -107,6 +107,70 @@ const VALID: Record<string, unknown>[] = [
   { op: "element.delete", id: "k1" },
   { op: "fact.set", key: "w1.a", fact: { source: "survey", sure: "verified", error_mm: 2 } },
   { op: "fact.set", key: "level.ceiling_h", fact: null },
+  {
+    op: "service.add",
+    service: "gas",
+    host: { on: "wall", wall_id: "w1", offset: 500, side: "left", z: 600 },
+    equipment_ids: ["e1"],
+  },
+  { op: "service.add", service: "exhaust", host: { on: "ceiling", at: pt } },
+  {
+    op: "service.add",
+    service: "drain",
+    host: { on: "floor", at: pt },
+    run: { to: pt2, width: 200 },
+  },
+  { op: "service.set", id: "p1", patch: { equipment_ids: [], label: null } },
+  { op: "service.delete", id: "p1" },
+  {
+    op: "equipment.set",
+    id: "e1",
+    patch: { needs: [{ service: "gas", needed: true, value: "3/4", source: "Ficha" }] },
+  },
+  { op: "floor_level.add", polygon: [pt, pt2, { x: 0, y: 900 }], shape: { kind: "flat", z: 150 } },
+  {
+    op: "floor_level.set",
+    id: "f1",
+    patch: { shape: { kind: "steps", from_z: 0, to_z: 450, dir_deg: 0, count: 3 } },
+  },
+  { op: "floor_level.delete", id: "f1" },
+];
+
+const TRIANGLE = [pt, pt2, { x: 0, y: 900 }];
+const INVALID: [string, Record<string, unknown>][] = [
+  [
+    "un servicio que no existe",
+    { op: "service.add", service: "wifi", host: { on: "floor", at: pt } },
+  ],
+  [
+    "una necesidad repetida",
+    {
+      op: "equipment.set",
+      id: "e1",
+      patch: {
+        needs: [
+          { service: "gas", needed: true },
+          { service: "gas", needed: false },
+        ],
+      },
+    },
+  ],
+  [
+    "una caída de 30 %",
+    {
+      op: "floor_level.add",
+      polygon: TRIANGLE,
+      shape: { kind: "fall", z: 0, percent: 30, service_id: "p1" },
+    },
+  ],
+  [
+    "cero gradas",
+    {
+      op: "floor_level.add",
+      polygon: TRIANGLE,
+      shape: { kind: "steps", from_z: 0, to_z: 450, dir_deg: 0, count: 0 },
+    },
+  ],
 ];
 
 describe("Op: validez por operación", () => {
@@ -114,10 +178,14 @@ describe("Op: validez por operación", () => {
     expect(Op.safeParse(op).success).toBe(true);
   });
 
-  it("cubre las 32 operaciones de la unión", () => {
+  it.each(INVALID)("rechaza %s", (_name, op) => {
+    expect(Op.safeParse(op).success).toBe(false);
+  });
+
+  it("cubre las 38 operaciones de la unión", () => {
     const covered = new Set(VALID.map((op) => op.op));
     expect(covered.size).toBe(OP_NAMES.length);
-    expect(OP_NAMES).toHaveLength(32);
+    expect(OP_NAMES).toHaveLength(38);
   });
 });
 

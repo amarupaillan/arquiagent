@@ -14,6 +14,7 @@ import {
   Swing,
   WallKind,
 } from "./primitives.ts";
+import { EquipmentNeeds } from "./services.ts";
 
 const wallThickness = boundedMm(LIMITS.wallThicknessMm.min, LIMITS.wallThicknessMm.max);
 const wallHeight = boundedMm(LIMITS.wallHeightMm.min, LIMITS.wallHeightMm.max);
@@ -120,6 +121,8 @@ export const Equipment = z.strictObject({
   moved_from: z.strictObject({ position: Pt, rotation: Rotation }).optional(),
   attach: Attach.optional(),
   build: EquipmentBuild.optional(),
+  /** Lo que se sabe de sus instalaciones. Lo que falta aquí se supone por el tipo de equipo. */
+  needs: EquipmentNeeds.optional(),
 });
 
 /**

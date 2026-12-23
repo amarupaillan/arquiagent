@@ -1,4 +1,5 @@
 import type { Doc } from "./doc.ts";
+import { SERVICES } from "./services/kinds.ts";
 
 /** Medida como se dice en obra: "8 mm", "50 cm", "1,50 m". */
 export function human(mm: number): string {
@@ -20,6 +21,12 @@ const ELEMENT_NAMES = {
   duct: "el ducto",
   counter: "el mesón",
   plinth: "el zócalo",
+} as const;
+const LEVEL_NAMES = {
+  flat: "el desnivel",
+  ramp: "la rampa",
+  steps: "las gradas",
+  fall: "el piso con caída",
 } as const;
 const OPENING_NAMES = { door: "la puerta", window: "la ventana", pass: "el paso" } as const;
 
@@ -48,6 +55,16 @@ export function nameOf(doc: Doc, id: string): string {
   if (opening) return OPENING_NAMES[opening.type];
   const space = own(doc.spaces, id);
   if (space) return `el recinto ${space.name}`;
+  const service = own(doc.services ?? {}, id);
+  if (service) {
+    if (service.label) return withArticle(service.label);
+    if (service.run) return "la canaleta";
+    return service.service === "drain"
+      ? "el desagüe"
+      : `el punto de ${SERVICES[service.service].name}`;
+  }
+  const level = own(doc.floor_levels ?? {}, id);
+  if (level) return level.name ? withArticle(level.name) : LEVEL_NAMES[level.shape.kind];
   if (own(doc.walls, id)) return "el muro";
   if (own(doc.soffits, id)) return "la cenefa";
   if (own(doc.ceilings, id)) return "el cielo";

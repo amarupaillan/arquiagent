@@ -5,10 +5,12 @@ import {
   Equipment,
   Fact,
   FactKey,
+  FloorLevel,
   Id,
   LIMITS,
   Note,
   Opening,
+  ServicePoint,
   Soffit,
   Space,
   Underlay,
@@ -59,6 +61,10 @@ export const PlanDoc = z.strictObject({
   dimensions: collection(Dimension),
   notes: collection(Note),
   underlays: collection(Underlay),
+  /** Puntos de agua, desagüe, gas, electricidad y extracción. Solo está si hay alguno. */
+  services: collection(ServicePoint).optional(),
+  /** Zonas del piso a otra altura. Solo está si hay alguna. */
+  floor_levels: collection(FloorLevel).optional(),
   facts: z.record(FactKey, Fact),
   /** Último número usado por prefijo, para no reutilizar ids. */
   seq: z.record(z.string(), z.number().int().nonnegative()).optional(),

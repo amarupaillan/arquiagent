@@ -71,6 +71,15 @@ describe("Command", () => {
   it("acepta una orden relativa y rechaza una incompleta", () => {
     const snap = { verb: "snap_to", id: "s1", target: { kind: "corner" }, angle: 45 };
     expect(Command.safeParse(snap).success).toBe(true);
+    const drain = { verb: "add_service", service: "drain", at: { x: 0, y: 0 }, channel: {} };
+    expect(Command.safeParse(drain).success).toBe(true);
+    const floor = {
+      verb: "set_floor",
+      at: { kind: "level", id: "f1" },
+      to: { kind: "flat", mm: 0 },
+    };
+    expect(Command.safeParse(floor).success).toBe(true);
+    expect(Command.safeParse({ ...floor, to: { kind: "ramp" } }).success).toBe(false);
     expect(Command.safeParse({ verb: "move_by", id: "p1", mm: 500 }).success).toBe(false);
   });
 });

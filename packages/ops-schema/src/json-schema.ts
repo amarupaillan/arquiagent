@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 import * as entities from "./entities.ts";
+import * as levels from "./floor-levels.ts";
 import * as ops from "./ops.ts";
 import { Op } from "./ops.ts";
 import * as primitives from "./primitives.ts";
+import * as services from "./services.ts";
 
 /**
  * Nombres estables para los esquemas nombrados. Así el JSON Schema usa `$defs`
@@ -79,6 +81,19 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["ElementSetOp", ops.ElementSetOp],
   ["ElementDeleteOp", ops.ElementDeleteOp],
   ["FactSetOp", ops.FactSetOp],
+  ["ServiceKind", services.ServiceKind],
+  ["EquipmentNeed", services.EquipmentNeed],
+  ["ServicePoint", services.ServicePoint],
+  ["ServiceRun", services.ServiceRun],
+  ["FloorLevel", levels.FloorLevel],
+  ["ServicePatch", ops.ServicePatch],
+  ["FloorLevelPatch", ops.FloorLevelPatch],
+  ["ServiceAddOp", ops.ServiceAddOp],
+  ["ServiceSetOp", ops.ServiceSetOp],
+  ["ServiceDeleteOp", ops.ServiceDeleteOp],
+  ["FloorLevelAddOp", ops.FloorLevelAddOp],
+  ["FloorLevelSetOp", ops.FloorLevelSetOp],
+  ["FloorLevelDeleteOp", ops.FloorLevelDeleteOp],
 ];
 
 const registry = z.registry<{ id: string }>();

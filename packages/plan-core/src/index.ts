@@ -15,6 +15,19 @@ export {
 } from "./defaults.ts";
 export { type PlanError, type PlanErrorCode, type PlanNotice, type Result } from "./errors.ts";
 export { ceilingHeightAt } from "./ceiling.ts";
+export { isProvisional, type Need, needsOf, SERVICE_KINDS, SERVICES } from "./services/kinds.ts";
+export { missingFor, type MissingService, missingServices, servedBy } from "./services/missing.ts";
+export { runPolygon, type ServicePlace, servicePlace } from "./services/place.ts";
+export type { DrawingService } from "./services/draw.ts";
+export { type DrawingLevel, levelText } from "./levels/draw.ts";
+export {
+  type FloorAt,
+  floorSampler,
+  levelsInOrder,
+  standingOf,
+  standsOnFloor,
+} from "./levels/floor.ts";
+export { type LevelPart, partHeight, partsOf } from "./levels/shape.ts";
 export { invert } from "./invert.ts";
 export type { UndoToken } from "./undo.ts";
 export { detectRooms, type DetectedRoom, type DetectRoomsOptions } from "./rooms.ts";

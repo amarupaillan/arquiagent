@@ -96,6 +96,24 @@
     },
     {
       "$ref": "#/$defs/FactSetOp"
+    },
+    {
+      "$ref": "#/$defs/ServiceAddOp"
+    },
+    {
+      "$ref": "#/$defs/ServiceSetOp"
+    },
+    {
+      "$ref": "#/$defs/ServiceDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/FloorLevelAddOp"
+    },
+    {
+      "$ref": "#/$defs/FloorLevelSetOp"
+    },
+    {
+      "$ref": "#/$defs/FloorLevelDeleteOp"
     }
   ],
   "$defs": {
@@ -650,6 +668,14 @@
             }
           },
           "additionalProperties": false
+        },
+        "needs": {
+          "minItems": 1,
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EquipmentNeed"
+          }
         }
       },
       "required": ["op", "label", "position", "rotation"],
@@ -671,6 +697,33 @@
       },
       "required": ["w", "d"],
       "additionalProperties": false
+    },
+    "EquipmentNeed": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "$ref": "#/$defs/ServiceKind"
+        },
+        "needed": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": ["service", "needed"],
+      "additionalProperties": false
+    },
+    "ServiceKind": {
+      "type": "string",
+      "enum": ["water_cold", "water_hot", "drain", "gas", "power", "exhaust"]
     },
     "EquipmentMoveOp": {
       "type": "object",
@@ -1142,6 +1195,21 @@
                 }
               },
               "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "needs": {
+          "anyOf": [
+            {
+              "minItems": 1,
+              "maxItems": 6,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EquipmentNeed"
+              }
             },
             {
               "type": "null"
@@ -1863,6 +1931,543 @@
         }
       },
       "required": ["source", "sure"],
+      "additionalProperties": false
+    },
+    "ServiceAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "service.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "service": {
+          "$ref": "#/$defs/ServiceKind"
+        },
+        "host": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "string",
+                  "const": "wall"
+                },
+                "wall_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "offset": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "side": {
+                  "type": "string",
+                  "enum": ["left", "right"]
+                },
+                "z": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "required": ["on", "wall_id", "offset", "side"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "string",
+                  "const": "floor"
+                },
+                "at": {
+                  "$ref": "#/$defs/Pt"
+                }
+              },
+              "required": ["on", "at"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "string",
+                  "const": "ceiling"
+                },
+                "at": {
+                  "$ref": "#/$defs/Pt"
+                }
+              },
+              "required": ["on", "at"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "run": {
+          "$ref": "#/$defs/ServiceRun"
+        },
+        "equipment_ids": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "state": {
+          "$ref": "#/$defs/WallKind"
+        }
+      },
+      "required": ["op", "service", "host"],
+      "additionalProperties": false
+    },
+    "ServiceRun": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "$ref": "#/$defs/Pt"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 1000
+        }
+      },
+      "required": ["to", "width"],
+      "additionalProperties": false
+    },
+    "ServiceSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "service.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/ServicePatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "ServicePatch": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "$ref": "#/$defs/ServiceKind"
+        },
+        "host": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "string",
+                  "const": "wall"
+                },
+                "wall_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "offset": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "side": {
+                  "type": "string",
+                  "enum": ["left", "right"]
+                },
+                "z": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "required": ["on", "wall_id", "offset", "side"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "string",
+                  "const": "floor"
+                },
+                "at": {
+                  "$ref": "#/$defs/Pt"
+                }
+              },
+              "required": ["on", "at"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "string",
+                  "const": "ceiling"
+                },
+                "at": {
+                  "$ref": "#/$defs/Pt"
+                }
+              },
+              "required": ["on", "at"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ServiceRun"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "equipment_ids": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WallKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "ServiceDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "service.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "FloorLevelAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "floor_level.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "polygon": {
+          "minItems": 3,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pt"
+          }
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "shape": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "flat"
+                },
+                "z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                }
+              },
+              "required": ["kind", "z"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "ramp"
+                },
+                "from_z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "to_z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "dir_deg": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                }
+              },
+              "required": ["kind", "from_z", "to_z", "dir_deg"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "steps"
+                },
+                "from_z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "to_z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "dir_deg": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 50
+                }
+              },
+              "required": ["kind", "from_z", "to_z", "dir_deg", "count"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "fall"
+                },
+                "z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "percent": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 10
+                },
+                "service_id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": ["kind", "z", "percent", "service_id"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": ["op", "polygon", "shape"],
+      "additionalProperties": false
+    },
+    "FloorLevelSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "floor_level.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/FloorLevelPatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "FloorLevelPatch": {
+      "type": "object",
+      "properties": {
+        "polygon": {
+          "minItems": 3,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pt"
+          }
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shape": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "flat"
+                },
+                "z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                }
+              },
+              "required": ["kind", "z"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "ramp"
+                },
+                "from_z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "to_z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "dir_deg": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                }
+              },
+              "required": ["kind", "from_z", "to_z", "dir_deg"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "steps"
+                },
+                "from_z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "to_z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "dir_deg": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 50
+                }
+              },
+              "required": ["kind", "from_z", "to_z", "dir_deg", "count"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "fall"
+                },
+                "z": {
+                  "type": "number",
+                  "minimum": -5000,
+                  "maximum": 5000
+                },
+                "percent": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 10
+                },
+                "service_id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": ["kind", "z", "percent", "service_id"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "FloorLevelDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "floor_level.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
       "additionalProperties": false
     }
   },

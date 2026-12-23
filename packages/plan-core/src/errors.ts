@@ -22,10 +22,21 @@ export interface PlanError {
   opIndex?: number;
 }
 
+export type NoticeCode =
+  /** La pieza ya no puede seguir a su muro: se soltó y quedó donde estaba. */
+  | "DETACHED"
+  /** Se fue su equipo: el punto sigue ahí, sin servir a nadie. */
+  | "SERVICE_LOOSE"
+  /** Se borró el muro en que estaba. */
+  | "SERVICE_GONE"
+  /** Su muro se acortó: quedó en la punta. */
+  | "SERVICE_MOVED"
+  /** Se fue la canaleta hacia la que caía el piso. */
+  | "FLOOR_LEVELLED";
+
 /** Algo que la persona debe saber de un cambio que sí se aplicó. */
 export interface PlanNotice {
-  /** La pieza ya no puede seguir a su muro: se soltó y quedó donde estaba. */
-  code: "DETACHED";
+  code: NoticeCode;
   message: string;
   ids: string[];
 }

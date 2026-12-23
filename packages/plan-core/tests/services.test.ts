@@ -1,0 +1,417 @@
+import type { Op, ServiceKind } from "@arquiagent/ops-schema";
+import { type Command, readPlan, type View } from "@arquiagent/plan-contract";
+import { describe, expect, it } from "vitest";
+
+import {
+  apply,
+  canonicalJson,
+  type Doc,
+  diffDocs,
+  invert,
+  isProvisional,
+  missingFor,
+  missingServices,
+  needsOf,
+  planDrawing,
+  planSheet,
+  resolveCommand,
+  SERVICE_KINDS,
+  servicePlace,
+  SERVICES,
+  validate,
+} from "../src/index.ts";
+import { build, errorOf, fixture, FIXTURE_NAMES, pt } from "./helpers.ts";
+
+const PLAN: View = { kind: "plan", rotation_deg: 0 };
+const FRONT: View = {
+  kind: "scene",
+  camera: {
+    position: { x: 2000, y: 3800, z: 1500 },
+    target: { x: 2000, y: 0, z: 1300 },
+    fov_deg: 60,
+  },
+};
+
+/** Cocina de 4 × 4 m a ejes, con una freidora y un lavafondos contra el muro de arriba. */
+const kitchen = (): Doc =>
+  build([
+    { op: "wall.add", id: "w1", a: pt(0, 0), b: pt(4000, 0), thickness: 100 },
+    { op: "wall.add", id: "w2", a: pt(4000, 0), b: pt(4000, 4000), thickness: 100 },
+    { op: "wall.add", id: "w3", a: pt(4000, 4000), b: pt(0, 4000), thickness: 100 },
+    { op: "wall.add", id: "w4", a: pt(0, 4000), b: pt(0, 0), thickness: 100 },
+    place("e1", "Freidora", 1000, 400, 400, 700),
+    place("e2", "Lavafondos dos tazas", 2600, 400, 1400, 700),
+  ]);
+
+function place(id: string, label: string, x: number, y: number, w: number, d: number): Op {
+  return {
+    op: "equipment.place",
+    id,
+    label,
+    position: pt(x, y),
+    rotation: 0,
+    footprint: { w, d },
+    height: 900,
+  };
+}
+
+const onWall = (service: ServiceKind, equipment_ids: string[] = [], id?: string): Op => ({
+  op: "service.add",
+  ...(id === undefined ? {} : { id }),
+  service,
+  host: { on: "wall", wall_id: "w1", offset: 1000, side: "left", z: 600 },
+  equipment_ids,
+});
+
+function run(doc: Doc, command: Command, view = PLAN): { doc: Doc; said: string } {
+  const resolved = resolveCommand(doc, command, view);
+  if (resolved.kind !== "ops") throw new Error(JSON.stringify(resolved));
+  return { doc: build(resolved.ops, doc), said: resolved.said };
+}
+const messageOf = (doc: Doc, command: Command, view = PLAN): string => {
+  const resolved = resolveCommand(doc, command, view);
+  if (resolved.kind !== "error") throw new Error(JSON.stringify(resolved));
+  return resolved.message;
+};
+
+describe("un plano sin instalaciones", () => {
+  it.each(FIXTURE_NAMES)("%s se guarda igual que antes", (name) => {
+    const doc = fixture(name);
+    const after = build([], doc);
+    expect(JSON.stringify(after)).toBe(JSON.stringify(doc));
+    expect(after).not.toHaveProperty("services");
+    expect(after).not.toHaveProperty("floor_levels");
+    expect(planDrawing(doc)).not.toHaveProperty("services");
+    expect(planDrawing(doc)).not.toHaveProperty("levels");
+  });
+
+  it("no abre lleno de avisos por equipos que nadie ha conectado", () => {
+    expect(missingServices(kitchen())).toEqual([]);
+  });
+
+  it("al borrar el último punto vuelve a quedar como si nunca hubiera habido", () => {
+    const doc = build([onWall("gas", ["e1"], "p1")], kitchen());
+    expect(build([{ op: "service.delete", id: "p1" }], doc)).not.toHaveProperty("services");
+  });
+});
+
+describe("puntos de instalaciones", () => {
+  it.each(SERVICE_KINDS)("se agrega, se guarda y se vuelve a leer un punto de %s", (service) => {
+    const doc = build([onWall(service, ["e1"])], kitchen());
+    expect(doc.services?.p1).toMatchObject({ service, equipment_ids: ["e1"] });
+    const read = readPlan(JSON.parse(JSON.stringify(doc)));
+    expect(read.ok && canonicalJson(read.plan)).toBe(canonicalJson(doc));
+    const drawn = planDrawing(doc).services ?? [];
+    expect(drawn.map((item) => item.code)).toEqual([SERVICES[service].code]);
+  });
+
+  it("se deshace cada cambio y queda idéntico", () => {
+    const doc = build([onWall("gas", ["e1"], "p1")], kitchen());
+    const steps: Op[][] = [
+      [onWall("drain", ["e2"])],
+      [{ op: "service.set", id: "p1", patch: { equipment_ids: [] } }],
+      [{ op: "service.delete", id: "p1" }],
+      [{ op: "equipment.remove", id: "e1" }],
+      [{ op: "wall.delete", id: "w1" }],
+      [
+        {
+          op: "equipment.set",
+          id: "e1",
+          patch: { needs: [{ service: "gas", needed: true }] },
+        },
+      ],
+    ];
+    for (const ops of steps) {
+      const token = invert(doc, ops);
+      if (!token.ok) throw new Error(token.error.message);
+      const back = apply(build(ops, doc), token.value);
+      expect(back.ok && JSON.stringify(back.value)).toBe(JSON.stringify(doc));
+    }
+  });
+
+  it("rechaza un punto en un muro que no existe, fuera de él o con un equipo que no está", () => {
+    const doc = kitchen();
+    const host = { on: "wall", wall_id: "w9", offset: 0, side: "left" } as const;
+    expect(errorOf([{ op: "service.add", service: "gas", host }], doc).code).toBe("NOT_FOUND");
+    const far = { ...host, wall_id: "w1", offset: 5000 };
+    expect(errorOf([{ op: "service.add", service: "gas", host: far }], doc).code).toBe(
+      "INVALID_ENTITY",
+    );
+    expect(errorOf([onWall("gas", ["e9"])], doc).code).toBe("NOT_FOUND");
+    expect(errorOf([onWall("gas", ["e1", "e1"])], doc).code).toBe("INVALID_ENTITY");
+  });
+
+  it("rechaza una canaleta que no sea de desagüe o que vaya en un muro", () => {
+    const run = { to: pt(2000, 2000), width: 200 };
+    const floor = { on: "floor", at: pt(1000, 2000) } as const;
+    const wall = { on: "wall", wall_id: "w1", offset: 0, side: "left" } as const;
+    const gas: Op = { op: "service.add", service: "gas", host: floor, run };
+    const up: Op = { op: "service.add", service: "drain", host: wall, run };
+    expect([gas, up].map((op) => errorOf([op], kitchen()).code)).toEqual([
+      "INVALID_ENTITY",
+      "INVALID_ENTITY",
+    ]);
+  });
+
+  it("mover el equipo conserva la conexión y no mueve el punto", () => {
+    const doc = build([onWall("gas", ["e1"], "p1")], kitchen());
+    const after = build([{ op: "equipment.move", id: "e1", position: pt(1200, 2000) }], doc);
+    expect(after.services).toEqual(doc.services);
+    expect(planDrawing(after).services?.[0]?.links).toHaveLength(1);
+    expect(planDrawing(doc).services?.[0]?.links).toHaveLength(0);
+  });
+
+  it("al borrar el equipo, el punto queda suelto y avisa", () => {
+    const doc = build([onWall("gas", ["e1"], "p1")], kitchen());
+    const { doc: after, said } = run(doc, { verb: "delete", id: "e1" });
+    expect(after.services?.p1?.equipment_ids).toEqual([]);
+    expect(said).toContain("el punto de gas quedó suelto");
+    expect(planDrawing(after).services?.[0]?.loose).toBe(true);
+  });
+
+  it("al borrar un equipo que compartía el punto, no queda suelto", () => {
+    const doc = build([onWall("gas", ["e1", "e2"], "p1")], kitchen());
+    const { doc: after, said } = run(doc, { verb: "delete", id: "e1" });
+    expect(after.services?.p1?.equipment_ids).toEqual(["e2"]);
+    expect(said).not.toContain("suelto");
+  });
+
+  it("sigue a su muro, y al borrarlo se va con él y lo dice", () => {
+    const doc = build([onWall("gas", ["e1"], "p1")], kitchen());
+    const before = servicePlace(doc, doc.services?.p1 as never);
+    expect(before?.at).toEqual(pt(1000, 50));
+    const moved = build([{ op: "wall.move", id: "w1", delta: pt(0, -300) }], doc);
+    expect(servicePlace(moved, moved.services?.p1 as never)?.at).toEqual(pt(1000, -250));
+    const { doc: gone, said } = run(doc, { verb: "delete", id: "w1" });
+    expect(gone).not.toHaveProperty("services");
+    expect(said).toContain("con el muro se fue el punto de gas");
+  });
+
+  it("si el muro se acorta, se corre hasta su punta y lo dice", () => {
+    const doc = build(
+      [
+        { op: "wall.add", id: "w5", a: pt(0, 6000), b: pt(3000, 6000), thickness: 100 },
+        {
+          op: "service.add",
+          service: "power",
+          host: { on: "wall", wall_id: "w5", offset: 2800, side: "left" },
+        },
+      ],
+      kitchen(),
+    );
+    const result = apply(doc, [{ op: "wall.set", id: "w5", patch: { b: pt(2000, 6000) } }]);
+    expect(result.ok && result.value.services?.p1?.host).toMatchObject({ offset: 2000 });
+    expect(result.ok && result.notices?.map((item) => item.code)).toEqual(["SERVICE_MOVED"]);
+  });
+
+  it("aparece en la comparación entre versiones", () => {
+    const doc = kitchen();
+    const diff = diffDocs(doc, build([onWall("gas")], doc));
+    expect(diff.added).toEqual([{ collection: "services", id: "p1" }]);
+  });
+
+  it("no reutiliza el número de un punto borrado", () => {
+    const doc = build([onWall("gas")], kitchen());
+    const after = build([{ op: "service.delete", id: "p1" }, onWall("drain")], doc);
+    expect(Object.keys(after.services ?? {})).toEqual(["p2"]);
+  });
+});
+
+describe("lo que necesita cada equipo", () => {
+  it("lo que se supone por el tipo es provisional", () => {
+    const needs = needsOf({ label: "Lavafondos dos tazas" });
+    expect(needs.map((need) => need.services)).toEqual([["water_cold"], ["water_hot"], ["drain"]]);
+    expect(needs.every(isProvisional)).toBe(true);
+  });
+
+  it("una freidora pide gas o electricidad; dicho uno, ya no pide el otro", () => {
+    expect(needsOf({ label: "Freidora" })).toEqual([
+      { services: ["gas", "power"], basis: "typical" },
+    ]);
+    expect(needsOf({ label: "Freidora", needs: [{ service: "gas", needed: true }] })).toEqual([
+      { services: ["gas"], basis: "stated" },
+    ]);
+  });
+
+  it("solo deja de ser provisional con una fuente", () => {
+    const needs = [
+      { service: "gas", needed: true, value: "3/4 pulg.", source: "Ficha del fabricante" },
+    ] as const;
+    const [need] = needsOf({ label: "Freidora", needs: [...needs] });
+    expect(need).toMatchObject({ basis: "sourced", value: "3/4 pulg." });
+    expect(need && isProvisional(need)).toBe(false);
+  });
+
+  it("no inventa nada para algo que no conoce", () => {
+    expect(needsOf({ label: "Mesa de trabajo" })).toEqual([]);
+    expect(needsOf({ label: "Cachivache" })).toEqual([]);
+  });
+
+  it("avisa lo que falta sin impedir nada", () => {
+    const doc = build(
+      [
+        onWall("water_cold", ["e2"]),
+        { op: "equipment.set", id: "e1", patch: { needs: [{ service: "gas", needed: true }] } },
+      ],
+      kitchen(),
+    );
+    expect(missingServices(doc).map((item) => item.message)).toEqual([
+      "La freidora no tiene gas.",
+      "El lavafondos dos tazas no tiene agua caliente.",
+      "El lavafondos dos tazas no tiene desagüe.",
+    ]);
+    expect(validate(doc).filter((item) => item.ids.includes("e1"))).toEqual(
+      validate(kitchen()).filter((item) => item.ids.includes("e1")),
+    );
+  });
+
+  it("un punto que se va a retirar no cuenta, y a un equipo que se bota no le falta nada", () => {
+    const doc = build(
+      [onWall("gas", ["e1"], "p1"), { op: "service.set", id: "p1", patch: { state: "demolish" } }],
+      kitchen(),
+    );
+    expect(missingFor(doc, "e1")).toHaveLength(1);
+    const gone = build([{ op: "equipment.set", id: "e1", patch: { state: "demolish" } }], doc);
+    expect(missingFor(gone, "e1")).toEqual([]);
+  });
+
+  it("se anota con una orden, y sin fuente dice que es provisional", () => {
+    const need = { verb: "set_need", id: "e1", service: "gas", needed: true } as const;
+    const first = run(kitchen(), need);
+    expect(first.said).toContain("provisional");
+    expect(first.doc.equipment.e1?.needs).toEqual([{ service: "gas", needed: true }]);
+    const second = run(first.doc, { ...need, value: "1/2 pulg.", source: "Ficha" });
+    expect(second.said).not.toContain("provisional");
+    const third = run(second.doc, { ...need, needed: false });
+    expect(needsOf(third.doc.equipment.e1 as never)).toEqual([
+      { services: ["power"], basis: "typical" },
+    ]);
+  });
+});
+
+describe("órdenes sobre puntos", () => {
+  it("sin decir dónde, va al muro de atrás del equipo y queda como supuesto", () => {
+    const { doc, said } = run(kitchen(), {
+      verb: "add_service",
+      service: "gas",
+      equipment_id: "e1",
+    });
+    expect(doc.services?.p1).toEqual({
+      id: "p1",
+      service: "gas",
+      host: { on: "wall", wall_id: "w1", offset: 1000, side: "left" },
+      equipment_ids: ["e1"],
+    });
+    expect(doc.facts["p1.host"]).toEqual({ source: "default", sure: "assumed" });
+    expect(said).toContain("supuesto");
+  });
+
+  it("los servicios de un mismo equipo no caen todos en el mismo lugar", () => {
+    let doc = kitchen();
+    for (const service of ["water_cold", "water_hot", "drain"] as const) {
+      doc = run(doc, { verb: "add_service", service, equipment_id: "e2" }).doc;
+    }
+    const at = Object.values(doc.services ?? {}).map((point) => servicePlace(doc, point)?.at);
+    expect(new Set(at.map((p) => `${p?.x} ${p?.y}`)).size).toBe(3);
+    expect(doc.services?.p3?.host.on).toBe("floor");
+    expect(missingFor(doc, "e2")).toEqual([]);
+  });
+
+  it("no pone dos veces lo mismo a un equipo", () => {
+    const command = { verb: "add_service", service: "gas", equipment_id: "e1" } as const;
+    expect(messageOf(run(kitchen(), command).doc, command)).toBe("La freidora ya tiene gas.");
+  });
+
+  it("tocando un lugar: el muro si está al lado, el piso si no, y la extracción por el cielo", () => {
+    const hostOf = (service: ServiceKind, at: { x: number; y: number }) =>
+      run(kitchen(), { verb: "add_service", service, at }).doc.services?.p1?.host;
+    expect(hostOf("power", pt(2000, 3900))).toMatchObject({ on: "wall", wall_id: "w3" });
+    expect(hostOf("drain", pt(2000, 2000))).toEqual({ on: "floor", at: pt(2000, 2000) });
+    expect(hostOf("exhaust", pt(2000, 2000))).toEqual({ on: "ceiling", at: pt(2000, 2000) });
+  });
+
+  it("un punto tocado sobre un equipo queda conectado a él; en el vacío, suelto", () => {
+    const on = run(kitchen(), { verb: "add_service", service: "drain", at: pt(2600, 500) });
+    expect(on.doc.services?.p1?.equipment_ids).toEqual(["e2"]);
+    const off = run(kitchen(), { verb: "add_service", service: "drain", at: pt(2000, 2500) });
+    expect(off.said).toContain("suelto");
+    expect(messageOf(kitchen(), { verb: "add_service", service: "drain" })).toContain("Toque");
+  });
+
+  it("pone una canaleta, y dice que su medida es un supuesto si no se la dieron", () => {
+    const command = { verb: "add_service", service: "drain", at: pt(2000, 2000) } as const;
+    const { doc, said } = run(kitchen(), { ...command, channel: { run: "across" } });
+    expect(doc.services?.p1).toMatchObject({
+      host: { on: "floor", at: pt(1500, 2000) },
+      run: { to: pt(2500, 2000), width: 200 },
+    });
+    expect(said).toContain("supuesto");
+    const known = run(kitchen(), {
+      ...command,
+      channel: { run: "away", length: 2000, width: 300 },
+    });
+    expect(known.said).not.toContain("supuesto");
+    expect(planDrawing(known.doc).services?.[0]?.run).toHaveLength(4);
+    expect(messageOf(kitchen(), { ...command, service: "gas", channel: {} })).toContain("desagüe");
+  });
+
+  it("conecta y desconecta", () => {
+    const doc = build([onWall("gas", [], "p1")], kitchen());
+    const link = { verb: "link_service", id: "p1", equipment_id: "e1", on: true } as const;
+    const joined = run(doc, link);
+    expect(joined.said).toBe("Conecté el punto de gas a la freidora.");
+    expect(run(joined.doc, { ...link, on: false }).doc.services?.p1?.equipment_ids).toEqual([]);
+  });
+
+  it("se mueve con la mano y con palabras, y deja de ser supuesto", () => {
+    const { doc } = run(kitchen(), { verb: "add_service", service: "gas", equipment_id: "e1" });
+    const dragged = run(doc, { verb: "move_to", id: "p1", at: pt(1500, 100) }).doc;
+    expect(dragged.services?.p1?.host).toMatchObject({ wall_id: "w1", offset: 1500 });
+    expect(dragged.facts).not.toHaveProperty("p1.host");
+    const right = run(dragged, { verb: "move_by", id: "p1", direction: "right", mm: 200 }).doc;
+    expect(right.services?.p1?.host).toMatchObject({ offset: 1700 });
+    expect(messageOf(right, { verb: "move_by", id: "p1", direction: "down", mm: 200 })).toContain(
+      "a lo largo",
+    );
+  });
+
+  it("conserva su altura al pasar a otro muro, y en 3D sube y baja", () => {
+    const doc = build([onWall("power", [], "p1")], kitchen());
+    const other = run(doc, { verb: "move_to", id: "p1", at: pt(3900, 2000) }).doc;
+    expect(other.services?.p1?.host).toMatchObject({ wall_id: "w2", z: 600 });
+    const up = run(doc, { verb: "move_by", id: "p1", direction: "up", mm: 300 }, FRONT).doc;
+    expect(up.services?.p1?.host).toMatchObject({ z: 900 });
+    const set = run(doc, { verb: "resize", id: "p1", dimension: "height", mm: 1200 }).doc;
+    expect(set.services?.p1?.host).toMatchObject({ z: 1200 });
+  });
+
+  it("mide, corre y gira una canaleta", () => {
+    const { doc } = run(kitchen(), {
+      verb: "add_service",
+      service: "drain",
+      at: pt(2000, 2000),
+      channel: { run: "across", length: 1000, width: 200 },
+    });
+    const long = run(doc, { verb: "resize", id: "p1", dimension: "length", mm: 2000 }).doc;
+    expect(long.services?.p1).toMatchObject({
+      host: { at: pt(1000, 2000) },
+      run: { to: pt(3000, 2000) },
+    });
+    const moved = run(doc, { verb: "move_to", id: "p1", at: pt(2000, 2500) }).doc;
+    expect(moved.services?.p1?.run?.to).toEqual(pt(2500, 2500));
+    const turned = run(doc, { verb: "rotate", id: "p1", by_deg: 90 }).doc;
+    expect(turned.services?.p1?.run?.to).toEqual(pt(2000, 2500));
+  });
+});
+
+describe("el dibujo", () => {
+  it("dos puntos en el mismo lugar no se tapan", () => {
+    const doc = build([onWall("water_cold", ["e1"]), onWall("water_hot", ["e1"])], kitchen());
+    for (const { services = [] } of [planDrawing(doc), planSheet(doc).drawing]) {
+      const [a, b] = services;
+      if (!a || !b) throw new Error("faltan puntos");
+      const apart = Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y);
+      expect(apart).toBeGreaterThanOrEqual(a.radius + b.radius);
+    }
+  });
+});

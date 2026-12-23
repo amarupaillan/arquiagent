@@ -1,6 +1,6 @@
 import type { WallShape } from "./attach.ts";
 import type { Doc } from "./doc.ts";
-import { fail } from "./errors.ts";
+import { fail, type PlanNotice } from "./errors.ts";
 
 /** Contexto de una aplicación: documento de trabajo (mutable) y tolerancia. */
 export interface Ctx {
@@ -10,6 +10,8 @@ export interface Ctx {
   wallsBefore?: ReadonlyMap<string, WallShape> | undefined;
   /** Piezas que se soltaron de su apoyo en este lote. */
   readonly detached: Set<string>;
+  /** Lo demás que hay que avisar de este lote. */
+  readonly notices: PlanNotice[];
 }
 
 /**

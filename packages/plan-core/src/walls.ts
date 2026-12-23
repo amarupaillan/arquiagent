@@ -18,6 +18,7 @@ import {
   wallLength,
 } from "./geometry.ts";
 import { dimensionsReferencing, requireOpening, requireWall } from "./refs.ts";
+import { dropServicesOf } from "./services/points.ts";
 import { type Ctx, omitUndefined, parseEntity, patched, round } from "./shared.ts";
 
 export type WallEndName = "a" | "b";
@@ -257,6 +258,7 @@ export function wallDelete(ctx: Ctx, id: string): void {
   }
   for (const openingId of wallOpenings) removeEntity(doc, "openings", openingId);
   releaseAttached(doc, id);
+  dropServicesOf(ctx, id);
   removeEntity(doc, "walls", id);
 }
 

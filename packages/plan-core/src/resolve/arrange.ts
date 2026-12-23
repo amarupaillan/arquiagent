@@ -10,6 +10,7 @@ import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { moveWallOps } from "./move-wall.ts";
 import { freeSpan, openingCenter, openingMove, slideOpening, wallOf } from "./openings.ts";
 import { sideOfWall, touchedWalls } from "./sides.ts";
+import { serviceCenter, servicesOf, turnService } from "./services.ts";
 import { ask, option, stop } from "./stop.ts";
 import { directionWords, type Frame, nearestDirection } from "./view.ts";
 
@@ -24,7 +25,7 @@ export function pieceCenter(doc: Doc, id: string): Point | undefined {
   if (wall) return scale(add(wall.a, wall.b), 0.5);
   const opening = own(doc.openings, id);
   if (opening) return openingCenter(doc, opening);
-  return bodyOf(doc, id)?.center;
+  return bodyOf(doc, id)?.center ?? serviceCenter(doc, id);
 }
 
 /**
@@ -107,6 +108,8 @@ function alignWall(doc: Doc, wall: Wall, goal: Point, other: Wall | undefined): 
 export function rotate({ doc }: Ask, command: CommandOf<"rotate">): Draft {
   const { id, by_deg } = command;
   const name = nameOf(doc, id);
+  const service = own(servicesOf(doc), id);
+  if (service) return turnService({ doc }, id, by_deg, service);
   const body = bodyOf(doc, id);
   if (body === undefined) stop(`No se puede girar ${name}.`);
   if (by_deg % 360 === 0) stop("Dígame cuánto hay que girar.");

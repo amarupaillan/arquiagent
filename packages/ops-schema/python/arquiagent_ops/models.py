@@ -173,6 +173,12 @@ class Size(BaseModel):
     d: Annotated[float, Field(ge=50.0, le=5000.0)]
 
 
+class ServiceKind(
+    RootModel[Literal["water_cold", "water_hot", "drain", "gas", "power", "exhaust"]]
+):
+    root: Literal["water_cold", "water_hot", "drain", "gas", "power", "exhaust"]
+
+
 class EquipmentMoveOp(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -268,23 +274,6 @@ class BaseZ(RootModel[float]):
 
 class Category(RootModel[str]):
     root: Annotated[str, Field(max_length=60, min_length=1)]
-
-
-class EquipmentPatch(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    label: Annotated[str | None, Field(max_length=120, min_length=1)] = None
-    catalog_id: Id | None = None
-    footprint: Size | None = None
-    height: Height1 | None = None
-    base_z: BaseZ | None = None
-    mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
-    category: Category | None = None
-    state: WallKind | None = None
-    moved_from: MovedFrom | None = None
-    attach: Attach | None = None
-    build: Build | None = None
 
 
 class OpeningMoveOp(BaseModel):
@@ -490,6 +479,160 @@ class Fact(BaseModel):
     ref: Annotated[str | None, Field(max_length=200, min_length=1)] = None
 
 
+class Host(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    on: Literal["wall"]
+    wall_id: Id
+    offset: Annotated[float, Field(ge=0.0, le=1000000.0)]
+    side: Literal["left", "right"]
+    z: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
+
+
+class Host1(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    on: Literal["floor"]
+    at: Pt
+
+
+class Host2(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    on: Literal["ceiling"]
+    at: Pt
+
+
+class ServiceRun(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    to: Pt
+    width: Annotated[float, Field(ge=50.0, le=1000.0)]
+
+
+class Host3(Host):
+    pass
+
+
+class Host4(Host1):
+    pass
+
+
+class Host5(Host2):
+    pass
+
+
+class ServicePatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    service: ServiceKind | None = None
+    host: Host3 | Host4 | Host5 | None = None
+    run: ServiceRun | None = None
+    equipment_ids: Annotated[list[Id] | None, Field(max_length=50)] = None
+    label: Label | None = None
+    state: WallKind | None = None
+
+
+class ServiceDeleteOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["service.delete"]
+    id: Id
+
+
+class Shape4(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["flat"]
+    z: Annotated[float, Field(ge=-5000.0, le=5000.0)]
+
+
+class Shape5(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["ramp"]
+    from_z: Annotated[float, Field(ge=-5000.0, le=5000.0)]
+    to_z: Annotated[float, Field(ge=-5000.0, le=5000.0)]
+    dir_deg: Annotated[float, Field(ge=-360.0, le=360.0)]
+
+
+class Shape6(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["steps"]
+    from_z: Annotated[float, Field(ge=-5000.0, le=5000.0)]
+    to_z: Annotated[float, Field(ge=-5000.0, le=5000.0)]
+    dir_deg: Annotated[float, Field(ge=-360.0, le=360.0)]
+    count: Annotated[int, Field(ge=1, le=50)]
+
+
+class Shape7(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["fall"]
+    z: Annotated[float, Field(ge=-5000.0, le=5000.0)]
+    percent: Annotated[float, Field(ge=0.1, le=10.0)]
+    service_id: Id
+
+
+class FloorLevelAddOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["floor_level.add"]
+    id: Id | None = None
+    polygon: Annotated[list[Pt], Field(max_length=200, min_length=3)]
+    name: Annotated[str | None, Field(max_length=120, min_length=1)] = None
+    shape: Shape4 | Shape5 | Shape6 | Shape7
+
+
+class Name(Label):
+    pass
+
+
+class Shape8(Shape4):
+    pass
+
+
+class Shape9(Shape5):
+    pass
+
+
+class Shape10(Shape6):
+    pass
+
+
+class Shape11(Shape7):
+    pass
+
+
+class FloorLevelPatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    polygon: Annotated[list[Pt] | None, Field(max_length=200, min_length=3)] = None
+    name: Name | None = None
+    shape: Shape8 | Shape9 | Shape10 | Shape11 | None = None
+
+
+class FloorLevelDeleteOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["floor_level.delete"]
+    id: Id
+
+
 class WallAddOp(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -560,25 +703,14 @@ class SoffitAddOp(BaseModel):
     attach: Attach | None = None
 
 
-class EquipmentPlaceOp(BaseModel):
+class EquipmentNeed(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    op: Literal["equipment.place"]
-    id: Id | None = None
-    label: Annotated[str, Field(max_length=120, min_length=1)]
-    catalog_id: Id | None = None
-    position: Pt
-    rotation: Annotated[float, Field(ge=-360.0, le=360.0)]
-    footprint: Size | None = None
-    height: Annotated[float | None, Field(ge=1.0, le=15000.0)] = None
-    base_z: Annotated[float | None, Field(ge=-5000.0, le=15000.0)] = None
-    mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
-    category: Annotated[str | None, Field(max_length=60, min_length=1)] = None
-    state: WallKind | None = None
-    moved_from: MovedFrom | None = None
-    attach: Attach | None = None
-    build: Build | None = None
+    service: ServiceKind
+    needed: bool
+    value: Annotated[str | None, Field(max_length=300, min_length=1)] = None
+    source: Annotated[str | None, Field(max_length=300, min_length=1)] = None
 
 
 class RefWallEnd(BaseModel):
@@ -618,13 +750,26 @@ class SoffitSetOp(BaseModel):
     patch: SoffitPatch
 
 
-class EquipmentSetOp(BaseModel):
+class Needs(RootModel[list[EquipmentNeed]]):
+    root: Annotated[list[EquipmentNeed], Field(max_length=6, min_length=1)]
+
+
+class EquipmentPatch(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    op: Literal["equipment.set"]
-    id: Id
-    patch: EquipmentPatch
+    label: Annotated[str | None, Field(max_length=120, min_length=1)] = None
+    catalog_id: Id | None = None
+    footprint: Size | None = None
+    height: Height1 | None = None
+    base_z: BaseZ | None = None
+    mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
+    category: Category | None = None
+    state: WallKind | None = None
+    moved_from: MovedFrom | None = None
+    attach: Attach | None = None
+    build: Build | None = None
+    needs: Needs | None = None
 
 
 class SpaceSetOp(BaseModel):
@@ -636,6 +781,10 @@ class SpaceSetOp(BaseModel):
     patch: SpacePatch
 
 
+class Shape1(Shape3):
+    pass
+
+
 class CeilingAddOp(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -644,7 +793,7 @@ class CeilingAddOp(BaseModel):
     id: Id | None = None
     space_id: Id | None = None
     polygon: Annotated[list[Pt] | None, Field(max_length=200, min_length=3)] = None
-    shape: Shape | Shape3
+    shape: Shape | Shape1
     thickness: Annotated[float | None, Field(ge=1.0, le=1000.0)] = None
     state: WallKind | None = None
 
@@ -684,8 +833,71 @@ class FactSetOp(BaseModel):
     fact: Fact | None
 
 
+class ServiceAddOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["service.add"]
+    id: Id | None = None
+    service: ServiceKind
+    host: Host | Host1 | Host2
+    run: ServiceRun | None = None
+    equipment_ids: Annotated[list[Id] | None, Field(max_length=50)] = None
+    label: Annotated[str | None, Field(max_length=120, min_length=1)] = None
+    state: WallKind | None = None
+
+
+class ServiceSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["service.set"]
+    id: Id
+    patch: ServicePatch
+
+
+class FloorLevelSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["floor_level.set"]
+    id: Id
+    patch: FloorLevelPatch
+
+
+class EquipmentPlaceOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["equipment.place"]
+    id: Id | None = None
+    label: Annotated[str, Field(max_length=120, min_length=1)]
+    catalog_id: Id | None = None
+    position: Pt
+    rotation: Annotated[float, Field(ge=-360.0, le=360.0)]
+    footprint: Size | None = None
+    height: Annotated[float | None, Field(ge=1.0, le=15000.0)] = None
+    base_z: Annotated[float | None, Field(ge=-5000.0, le=15000.0)] = None
+    mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
+    category: Annotated[str | None, Field(max_length=60, min_length=1)] = None
+    state: WallKind | None = None
+    moved_from: MovedFrom | None = None
+    attach: Attach | None = None
+    build: Build | None = None
+    needs: Annotated[list[EquipmentNeed] | None, Field(max_length=6, min_length=1)] = None
+
+
 class Ref(RootModel[RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment]):
     root: RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment
+
+
+class EquipmentSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["equipment.set"]
+    id: Id
+    patch: EquipmentPatch
 
 
 class DimAddOp(BaseModel):
@@ -734,6 +946,12 @@ class Op(
         | ElementSetOp
         | ElementDeleteOp
         | FactSetOp
+        | ServiceAddOp
+        | ServiceSetOp
+        | ServiceDeleteOp
+        | FloorLevelAddOp
+        | FloorLevelSetOp
+        | FloorLevelDeleteOp
     ]
 ):
     root: Annotated[
@@ -768,6 +986,12 @@ class Op(
         | ElementAddOp
         | ElementSetOp
         | ElementDeleteOp
-        | FactSetOp,
+        | FactSetOp
+        | ServiceAddOp
+        | ServiceSetOp
+        | ServiceDeleteOp
+        | FloorLevelAddOp
+        | FloorLevelSetOp
+        | FloorLevelDeleteOp,
         Field(title="Op"),
     ]

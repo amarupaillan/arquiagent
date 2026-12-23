@@ -14,7 +14,15 @@ import {
   Space as SpaceSchema,
 } from "@arquiagent/ops-schema";
 
-import { type Doc, ENTITY_COLLECTIONS, hasId, removeEntity, sortedIds, takeId } from "./doc.ts";
+import {
+  type Doc,
+  ENTITY_COLLECTIONS,
+  hasId,
+  holdsId,
+  removeEntity,
+  sortedIds,
+  takeId,
+} from "./doc.ts";
 import { fail } from "./errors.ts";
 import { EPS, signedArea } from "./geometry.ts";
 import { type Ctx, omitUndefined, parseEntity, patched } from "./shared.ts";
@@ -133,7 +141,7 @@ export function elementDelete({ doc }: Ctx, id: string): void {
 /** ¿Existe la entidad de la que habla un dato? `level` siempre existe. */
 export function factTargetExists(doc: Doc, key: string): boolean {
   const id = key.slice(0, key.indexOf("."));
-  return id === "level" || ENTITY_COLLECTIONS.some((name) => Object.hasOwn(doc[name], id));
+  return id === "level" || ENTITY_COLLECTIONS.some((name) => holdsId(doc, name, id));
 }
 
 export function factSet({ doc }: Ctx, key: string, fact: Fact | null): void {

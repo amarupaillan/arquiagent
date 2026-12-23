@@ -44,4 +44,13 @@ export const LIMITS = {
   edgeSizeMm: { min: 1, max: 1000 },
   attachGapMm: { min: 0, max: 20_000 },
   profileOffsetAbsMm: 1_000_000,
+  /** Altura de un punto de instalación sobre el piso. */
+  serviceHeightMm: { min: 0, max: 10_000 },
+  channelWidthMm: { min: 50, max: 1000 },
+  servicePointEquipment: { min: 0, max: 50 },
+  needTextLength: { min: 1, max: 300 },
+  floorLevelVertices: { min: 3, max: 200 },
+  stepCount: { min: 1, max: 50 },
+  /** Caída del piso hacia una canaleta. Son topes para no aceptar un disparate, no una norma. */
+  fallPercent: { min: 0.1, max: 10 },
 } as const;

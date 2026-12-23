@@ -83,6 +83,8 @@ export interface LabelScene {
   soffits: ReadonlyArray<{ polygon: readonly Point[] }>;
   dims: readonly DimLine[];
   notes: readonly NoteText[];
+  /** Otras figuras que un texto no debe pisar: puntos de instalaciones y alturas del piso. */
+  symbols?: ReadonlyArray<{ polygon: readonly Point[] }>;
 }
 
 /** Altos de letra en mm del plano. */
@@ -428,6 +430,7 @@ function fixedShapes(scene: LabelScene, sizes: LabelSizes): Shape[] {
       strip(dim.a, dim.line_a, thin),
       strip(dim.b, dim.line_b, thin),
     ]),
+    ...(scene.symbols ?? []).map((item) => shapeOf(item.polygon)),
     ...textShapes(scene, sizes),
   ];
 }

@@ -1,6 +1,6 @@
 import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-contract";
 
-import { completeDoc, type Doc, docsEqual, ENTITY_COLLECTIONS } from "../doc.ts";
+import { completeDoc, type Doc, docsEqual, ENTITY_COLLECTIONS, holdsId } from "../doc.ts";
 import { add, dot, leftNormal, scale } from "../geometry.ts";
 import { human, nameOf } from "../names.ts";
 import { addWall } from "./add-wall.ts";
@@ -10,10 +10,12 @@ import { axesOf, bodyOf, own, placeOps } from "./body.ts";
 import { setCeiling } from "./ceilings.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { remove, replace, setEdge, setState } from "./edit.ts";
+import { askAcross, setFloor } from "./floor.ts";
 import { moveBy } from "./move.ts";
 import { moveTo } from "./move-to.ts";
 import { leftHanging, setPart } from "./part.ts";
 import { resize } from "./resize.ts";
+import { addService, linkService, servicesOf, setNeed } from "./services.ts";
 import { snapTo } from "./snap.ts";
 import { option, Stop, stop } from "./stop.ts";
 import { tryOps } from "./trial.ts";
@@ -59,6 +61,7 @@ function hangs(doc: Doc, command: Command): boolean {
   if (command.verb !== "move_by") return true;
   const { id } = command;
   if (own(doc.soffits, id)) return true;
+  if (own(servicesOf(doc), id)) return doc.services?.[id]?.host.on === "wall";
   if (own(doc.openings, id)) return doc.openings[id]?.type === "window";
   return ((own(doc.equipment, id) ?? own(doc.elements, id))?.base_z ?? 0) > 0;
 }
@@ -93,6 +96,14 @@ function draftOf(context: Ask, command: Command): Draft {
       return setCeiling(context, command);
     case "add_wall":
       return addWall(context, command);
+    case "add_service":
+      return addService(context, command);
+    case "link_service":
+      return linkService(context, command);
+    case "set_need":
+      return setNeed(context, command);
+    case "set_floor":
+      return setFloor(context, command);
     case "raw": {
       const count = command.ops.length;
       const said = count === 1 ? "Hice el cambio." : `Hice ${count} cambios en el plano.`;
@@ -104,7 +115,7 @@ function draftOf(context: Ask, command: Command): Draft {
 function checkIds(doc: Doc, command: Command): void {
   const ids = "id" in command ? [command.id] : command.verb === "distribute" ? command.ids : [];
   for (const id of ids) {
-    if (!ENTITY_COLLECTIONS.some((name) => Object.hasOwn(doc[name], id))) {
+    if (!ENTITY_COLLECTIONS.some((name) => holdsId(doc, name, id))) {
       stop("Eso ya no está en el plano.");
     }
   }
@@ -117,12 +128,27 @@ function finish(context: Ask, command: Command, { ops, said }: Draft): Resolved 
   if (docsEqual(trial.after, doc)) {
     return { kind: "ops", ops: [], said: "Ya está así: no cambié nada." };
   }
+  const across = trial.fresh
+    .filter((warning) => warning.code === "EQUIPMENT_ACROSS_LEVELS")
+    .flatMap((warning) => warning.ids);
+  const [between, another] = across;
+  // `raw` es la respuesta a esta misma pregunta, o viene de quien ya decidió.
+  if (between !== undefined && another === undefined && command.verb !== "raw") {
+    askAcross(doc, trial.after, between, ops);
+  }
+  const uneven = across.map(
+    (id) => `Ojo: ${nameOf(trial.after, id)} queda parte arriba y parte abajo.`,
+  );
   const doors = trial.fresh.filter((warning) => warning.code === "DOOR_BLOCKED_BY_EQUIPMENT");
   const extra = doors.length > 0 ? ["Ojo: ahora hay algo que estorba en una puerta."] : [];
   const loose = leftHanging(doc, trial.after).map(
     (id) => `Ojo: ${nameOf(doc, id)} va en voladizo y quedó lejos del muro.`,
   );
-  return { kind: "ops", ops, said: [said, ...trial.notices, ...extra, ...loose].join(" ") };
+  return {
+    kind: "ops",
+    ops,
+    said: [said, ...trial.notices, ...extra, ...loose, ...uneven].join(" "),
+  };
 }
 
 /** Un cambio que no se puede hacer. Si hay algo parecido que sí cabe, se ofrece; nunca se hace solo. */

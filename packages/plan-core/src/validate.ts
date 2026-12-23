@@ -24,6 +24,7 @@ import {
 } from "./geometry.ts";
 import { interiorRooms } from "./interior.ts";
 import { isOverhead } from "./labels.ts";
+import { acrossLevels, floorSampler, standingOf } from "./levels/floor.ts";
 import { resolveRef } from "./refs.ts";
 import { bodyOf } from "./resolve/body.ts";
 import { apart, heightOf, standingElements } from "./resolve/neighbours.ts";
@@ -43,7 +44,8 @@ export type WarningCode =
   | "EQUIPMENT_ABOVE_CEILING"
   | "OPENING_ABOVE_CEILING"
   | "OPENING_HEIGHTS"
-  | "SOFFIT_TOO_DEEP";
+  | "SOFFIT_TOO_DEEP"
+  | "EQUIPMENT_ACROSS_LEVELS";
 
 /**
  * Errores de verdad: algo que no se puede construir así. Los demás códigos (pasillo angosto, puerta
@@ -262,6 +264,10 @@ export function validate(source: Doc, options: ValidateOptions = {}): Validation
 
   checkReferences(warnings, doc);
   checkHeights(warnings, doc, openings, equipment);
+  for (const id of acrossLevels(doc)) {
+    const message = `El equipo "${id}" queda parte en un piso y parte en otro.`;
+    warnings.push(warning("EQUIPMENT_ACROSS_LEVELS", message, [id]));
+  }
 
   return warnings.sort((x, y) =>
     x.code === y.code ? compareText(x.ids.join("|"), y.ids.join("|")) : compareText(x.code, y.code),
@@ -303,6 +309,25 @@ function checkReferences(out: ValidationWarning[], doc: Doc): void {
     const message = `El cielo "${id}" cubre el recinto "${spaceId}", que no existe.`;
     out.push(warning("REF_NOT_FOUND", message, [id, spaceId]));
   }
+  for (const id of sortedIds(doc.services ?? {})) {
+    const point = doc.services?.[id];
+    if (point === undefined) continue;
+    const walls = point.host.on === "wall" ? [point.host.wall_id] : [];
+    const lost = [
+      ...walls.filter((wall) => !Object.hasOwn(doc.walls, wall)),
+      ...point.equipment_ids.filter((piece) => !Object.hasOwn(doc.equipment, piece)),
+    ];
+    for (const other of lost) {
+      const message = `El punto "${id}" apunta a "${other}", que no existe.`;
+      out.push(warning("REF_NOT_FOUND", message, [id, other]));
+    }
+  }
+  for (const id of sortedIds(doc.floor_levels ?? {})) {
+    const shape = doc.floor_levels?.[id]?.shape;
+    if (shape?.kind !== "fall" || Object.hasOwn(doc.services ?? {}, shape.service_id)) continue;
+    const message = `El piso "${id}" cae hacia "${shape.service_id}", que no existe.`;
+    out.push(warning("REF_NOT_FOUND", message, [id, shape.service_id]));
+  }
   for (const key of Object.keys(doc.facts)) {
     if (factTargetExists(doc, key)) continue;
     const message = `El dato "${key}" habla de una pieza que no existe.`;
@@ -322,6 +347,7 @@ function checkHeights(
 ): void {
   const rooms = interiorRooms(doc);
   const ceilingAt = ceilingSampler(doc, rooms);
+  const floorAt = floorSampler(doc, rooms);
   const lowest = (points: readonly Point[]): number =>
     Math.min(...points.map((p) => ceilingAt(p) ?? Number.POSITIVE_INFINITY));
   const text = (mm: number): string => `${Math.round(mm)} mm`;
@@ -330,7 +356,8 @@ function checkHeights(
     if (piece.height === undefined) continue;
     // Sin altura de base, lo que va en el piso parte en 0; de lo colgado no se sabe.
     if (piece.base_z === undefined && isOverhead(piece.label)) continue;
-    const top = (piece.base_z ?? 0) + piece.height;
+    // El cielo se mide desde el cero del plano; el equipo, desde el piso en que está parado.
+    const top = standingOf(floorAt, piece).z + (piece.base_z ?? 0) + piece.height;
     const ceiling = lowest(insidePoints(piece));
     if (top <= ceiling + HEIGHT_SLACK_MM) continue;
     const message = `El equipo "${piece.id}" llega a ${text(top)} y el cielo ahí está a ${text(ceiling)}.`;

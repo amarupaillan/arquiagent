@@ -1,7 +1,7 @@
 import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
 
 /** Prefijos cerrados de los ids automáticos. */
-export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n", "r", "c", "k"] as const;
+export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n", "r", "c", "k", "p", "f"] as const;
 export type CounterPrefix = (typeof COUNTER_PREFIXES)[number];
 
 /**
@@ -30,8 +30,23 @@ export const ENTITY_COLLECTIONS = [
   "dimensions",
   "notes",
   "underlays",
+  "services",
+  "floor_levels",
 ] as const;
 export type EntityCollection = (typeof ENTITY_COLLECTIONS)[number];
+
+/**
+ * Colecciones que solo están en el plano cuando tienen algo. Así un plano sin instalaciones ni
+ * desniveles se guarda igual que antes de que existieran.
+ */
+const OPTIONAL_COLLECTIONS: ReadonlySet<string> = new Set<EntityCollection>([
+  "services",
+  "floor_levels",
+]);
+
+/** ¿Hay una pieza con ese id en esa colección? */
+export const holdsId = (doc: Doc, collection: EntityCollection, id: string): boolean =>
+  Object.hasOwn(doc[collection] ?? {}, id);
 
 /**
  * Agrega lo que le falta a un plano guardado antes de la versión 2. Solo colecciones vacías, igual
@@ -93,6 +108,8 @@ export function entitiesOf(doc: Doc): Omit<Doc, "seq" | "version"> {
     dimensions: rest.dimensions,
     notes: rest.notes,
     underlays: rest.underlays,
+    ...(rest.services ? { services: rest.services } : {}),
+    ...(rest.floor_levels ? { floor_levels: rest.floor_levels } : {}),
     facts,
   };
 }
@@ -118,9 +135,14 @@ export const sortedIds = (record: object): string[] => Object.keys(record).sort(
 const DIGITS = /^\d+$/;
 
 export function takeId<T>(doc: Doc, prefix: CounterPrefix, record: Record<string, T>): string {
-  doc.seq ??= {};
-  const counters = doc.seq;
-  let max = counters[prefix] ?? 0;
+  const id = nextId(doc, prefix, record);
+  doc.seq = { ...doc.seq, [prefix]: Number(id.slice(prefix.length)) };
+  return id;
+}
+
+/** El id que daría `takeId`, sin gastarlo. */
+export function nextId<T>(doc: Doc, prefix: CounterPrefix, record: Record<string, T>): string {
+  let max = doc.seq?.[prefix] ?? 0;
   for (const id of Object.keys(record)) {
     if (!id.startsWith(prefix)) continue;
     const digits = id.slice(prefix.length);
@@ -128,9 +150,7 @@ export function takeId<T>(doc: Doc, prefix: CounterPrefix, record: Record<string
       max = Math.max(max, Number(digits));
     }
   }
-  const next = max + 1;
-  counters[prefix] = next;
-  return `${prefix}${next}`;
+  return `${prefix}${max + 1}`;
 }
 
 /**
@@ -154,11 +174,17 @@ const PREFIX_OF: Partial<Record<EntityCollection, CounterPrefix>> = {
   elements: "k",
   dimensions: "d",
   notes: "n",
+  services: "p",
+  floor_levels: "f",
 };
 
 /** Borra una entidad con sus datos (`facts`) y retira su id. */
 export function removeEntity(doc: Doc, collection: EntityCollection, id: string): void {
-  delete doc[collection][id];
+  const items = doc[collection] ?? {};
+  delete items[id];
+  if (OPTIONAL_COLLECTIONS.has(collection) && Object.keys(items).length === 0) {
+    delete (doc as Partial<Doc>)[collection];
+  }
   for (const key of Object.keys(doc.facts)) {
     if (key.startsWith(`${id}.`)) delete doc.facts[key];
   }

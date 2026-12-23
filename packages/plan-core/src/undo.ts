@@ -85,7 +85,8 @@ export function restoreUndo(doc: Doc, token: UndoToken): Result<Doc> {
   const work = cloneDoc(doc);
   const bag = work as unknown as Record<SnapshotRecord | "seq", unknown>;
   for (const entry of payload.entries) {
-    const record = bag[entry.collection] as Record<string, unknown>;
+    // Se borró la última de una colección que solo está cuando tiene algo.
+    const record = (bag[entry.collection] ??= {}) as Record<string, unknown>;
     if (entry.value === undefined) {
       delete record[entry.id];
     } else {

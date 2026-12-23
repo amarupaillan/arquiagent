@@ -21,6 +21,7 @@ import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { hostsAt, linksAt, moveWallOps, wallOps } from "./move-wall.ts";
 import { openingRange, wallOf } from "./openings.ts";
 import { setCeiling } from "./ceilings.ts";
+import { resizeService, servicesOf } from "./services.ts";
 import { touchedWalls } from "./sides.ts";
 import { ask, option, stop } from "./stop.ts";
 import { directionWords, floorVector, nearestDirection, opposite } from "./view.ts";
@@ -57,6 +58,8 @@ export function resize(context: Ask, command: Resize): Draft {
     }
     return setCeiling(context, { verb: "set_ceiling", space_id, h: mm });
   }
+  const service = own(servicesOf(doc), id);
+  if (service) return resizeService(context, command, service) ?? noSuch(context, command);
   const body = bodyOf(doc, id);
   if (body === undefined) return noSuch(context, command);
   switch (body.kind) {

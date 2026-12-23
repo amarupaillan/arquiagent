@@ -7,6 +7,7 @@ import { axesOf, type Body, bodyOf, own, placeOps } from "./body.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { hostsAt, linksAt, moveWallOps } from "./move-wall.ts";
 import { moveOpening } from "./openings.ts";
+import { moveServiceBy, servicesOf } from "./services.ts";
 import { ask, option, stop } from "./stop.ts";
 import { alignedVector, directionWords, isVertical, nearestDirection, opposite } from "./view.ts";
 
@@ -20,6 +21,8 @@ export function moveBy(context: Ask, raw: CommandOf<"move_by">): Draft {
   if (wall) return moveWall(context, command, wall);
   const opening = own(doc.openings, id);
   if (opening) return moveOpening(context, command, opening);
+  const service = own(servicesOf(doc), id);
+  if (service) return moveServiceBy(context, command, service);
   const body = bodyOf(doc, id);
   if (body === undefined) stop(`No se puede mover ${nameOf(doc, id)}.`);
   if (isVertical(frame, direction)) return moveUp(context, command, body);
