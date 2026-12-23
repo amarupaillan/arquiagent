@@ -31,6 +31,11 @@ COUNT = len(SCENE.views)
 ORG, SURVEY, SCAN, JOB = (str(uuid.UUID(int=i)) for i in (1, 2, 3, 4))
 
 
+@pytest.fixture(autouse=True)
+def without_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(storage, "WAITS", (0,))
+
+
 @dataclass
 class Store(Folder):
     org: str = ORG
@@ -146,8 +151,7 @@ def test_bad_photos_end_the_scan_before_opening_them(files: dict[str, bytes], co
     assert poses.times == 0
 
 
-def test_what_may_work_later_is_left_to_the_queue(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(storage, "WAITS", (0,))
+def test_what_may_work_later_is_left_to_the_queue() -> None:
     database = Database()
     with pytest.raises(StorageError):
         run(database, Store(photos_of(SCAN), down=True))
