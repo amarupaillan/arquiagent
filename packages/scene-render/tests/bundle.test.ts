@@ -1,5 +1,5 @@
 import { type PlanDoc, readPlan } from "@arquiagent/plan-contract";
-import { emptyScene, type SceneDoc } from "@arquiagent/scene-core";
+import { applySceneOps, emptyScene, type SceneDoc, spacesOf } from "@arquiagent/scene-core";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -100,6 +100,21 @@ describe("the scene that goes to Blender", () => {
     expect(bundle.settings).toMatchObject({ version: 1, width: 640, height: 480, samples: 1024 });
     expect(bundle.settings.camera).toEqual({ position: [1, 1.6, 3], target: [4, 1, 1], lens: 24 });
   });
+
+  it("a finish with its own colour or tile makes names the worker takes", async () => {
+    const [space] = spacesOf(plan);
+    const finish = { material: "ceramica_blanca_30x60" };
+    const put = applySceneOps(emptyScene("p"), [
+      { op: "finish.set", target: `${space!.id}:walls`, finish },
+    ]);
+    if (!put.ok) throw new Error(put.message);
+    const tiled = await sceneBundle(plan, put.scene, options);
+    const names = new Set(tiled.files.map((f) => f.name));
+    for (const name of names) expect(name).toMatch(/^[A-Za-z0-9_~.-]+\.(glb|png|jpg)$/);
+    const drawn = Object.entries(tiled.settings.materials).filter(([key]) => key.includes("|"));
+    expect(drawn).not.toHaveLength(0);
+    for (const [, surface] of drawn) expect(names).toContain(surface.color_file);
+  }, 30_000);
 
   it("steel is the photograph of steel, as metal", () => {
     expect(bundle.settings.materials["acero-inox-304"]).toMatchObject({

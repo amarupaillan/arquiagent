@@ -325,8 +325,11 @@ async function surfaceOf(
     material,
     Math.round(Math.min(drawingPx, Math.max(512, Math.max(w, h) * PX_PER_MM))),
   );
+  // A finish with its own colour or tile is called `ceramica|e8e8e5|300x600`: not a name of file.
+  let own = name.replace(/[^A-Za-z0-9_.~-]/g, "_").slice(0, 80);
+  while (files.has(`${own}-color.png`)) own += "_";
   const put = (what: string, data: Uint8ClampedArray): string => {
-    const file = `${name}-${what}.png`;
+    const file = `${own}-${what}.png`;
     files.set(
       file,
       encodePng(
