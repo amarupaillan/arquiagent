@@ -85,6 +85,22 @@ requires-dist = [
 name = "arquiagent-model-worker"
 version = "0.0.0"
 source = { editable = "services/model-worker" }
+dependencies = [
+    { name = "arquiagent-cad-worker" },
+    { name = "numpy" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic" },
+    { name = "shapely" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "arquiagent-cad-worker", editable = "services/cad-worker" },
+    { name = "numpy", specifier = "==2.5.5" },
+    { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
+    { name = "pydantic", specifier = "==2.14.4" },
+    { name = "shapely", specifier = "==2.2.0" },
+]
 
 [[package]]
 name = "arquiagent-ops"

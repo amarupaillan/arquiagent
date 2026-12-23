@@ -1,9 +1,18 @@
 [project]
 name = "arquiagent-model-worker"
 version = "0.0.0"
-description = "ArquiAgent model-worker (W01: esqueleto)"
+description = "ArquiAgent model-worker: de las fotos de una pieza a su geometría"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "arquiagent-cad-worker",
+    "numpy==2.5.5",
+    "psycopg[binary]==3.3.10",
+    "pydantic==2.14.4",
+    "shapely==2.2.0",
+]
+
+[tool.uv.sources]
+arquiagent-cad-worker = { workspace = true }
 
 [build-system]
 requires = ["hatchling==1.33.0"]

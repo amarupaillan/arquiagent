@@ -232,3 +232,19 @@ Política de enfriamiento (D41):
 - Raíz `pyproject.toml`: `[tool.uv] exclude-newer = "7 days"`. Las dependencias de W31 tienen más de 7 días; no requieren exención.
 - Exenciones puntuales (`exclude-newer-package`) vigentes, hasta el 2026-12-28: `datamodel-code-generator` 0.111.0, `ruff` 0.17.7, `psycopg` 3.3.10 y `psycopg-binary`.
 - Efecto en el lock respecto de `main` (sin `exclude-newer` en la raíz): bajan `argcomplete` 3.9.1 → 3.8.0, `black` 26.12.0 → 26.10.1, `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1, todas transitivas de `datamodel-code-generator` (solo desarrollo) y publicadas entre el 2026-12-06 y el 2026-12-10.
+
+## Levanta v2, parte E (de las fotos a la geometría, `services/model-worker`)
+
+Fecha de consulta: 2026-12-22 (PyPI, GitHub y Hugging Face). `uv.lock` no suma ningún paquete de terceros.
+
+| Dependencia | Versión exacta | Dónde se fija | Licencia | Nota |
+|---|---|---|---|---|
+| numpy | 2.5.5 | `services/model-worker/pyproject.toml` | BSD-3-Clause (más las licencias permisivas de lo que trae) | Ya estaba en `uv.lock`; ahora se usa directamente |
+| shapely | 2.2.0 | `services/model-worker/pyproject.toml` | BSD-3-Clause | La misma de cad-worker |
+| pydantic | 2.14.4 | `services/model-worker/pyproject.toml` | MIT | Ya estaba en `uv.lock` |
+| psycopg | 3.3.10 | `services/model-worker/pyproject.toml` | LGPL-3.0 | La misma de cad-worker |
+| pycolmap | 4.2.1 (COLMAP, commit `bd1fcf6`) | `src/model_worker/poses.py` | BSD-3-Clause; las bibliotecas que trae el paquete no se revisaron una por una | **No instalada.** Opcional, en su propia carpeta, como proceso aparte. Publicada 2026-09-29. `cp312-macosx_14_0_arm64.whl`, 20,8 MB, sha256 `1cacb57103909bb0adec666b06122add8ea8024682d83fc5903145e01297f243` |
+| modal | 1.7.0 | `services/model-worker/README.md` | Apache-2.0 | **No instalada.** Solo si se enciende el respaldo. Publicada 2026-12-01 |
+| MapAnything (código) | v1.1.3, commit `9d1db2dd728bd8a10e74b15d2eb646e1bf933791` | `services/model-worker/deploy/modal_dense.py` | Apache-2.0 | **No instalada.** Al armar la imagen baja de torch.hub el código de DINOv2, sin fijar |
+| `facebook/map-anything-apache` (pesos) | revisión `00f9c245bbcb60522d1ed7f9e9d88462c6e3f38a` | `services/model-worker/deploy/modal_dense.py` | Apache-2.0, según su tarjeta | **No descargados.** 4,9 GB, sha256 `fa06c0fdccefc5048e072c85935d5789b1e36b307f3859033c17f9dcb9fd5201`. El modelo `facebook/map-anything`, sin `-apache`, no permite uso comercial |
+| torch y torchvision | 2.15.0 y 0.29.2 | `services/model-worker/deploy/modal_dense.py` | BSD-3-Clause y otras permisivas; BSD | **No instaladas.** Solo dentro de la imagen de Modal. Publicadas 2026-10-28 |
