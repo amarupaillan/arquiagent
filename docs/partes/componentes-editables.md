@@ -63,7 +63,7 @@ Va en `Equipment.component` y `Opening.component` (puertas y ventanas), dentro d
 | `scene-core/src/equipment/**`, `equipment.ts`, `types.ts`, `mesh.ts`, `engine/**` | iMac |
 | `scene-core/src/finishes.ts`: una línea que busca `materialOf(solid.material)` | iMac |
 | `scene-core/src/materials.ts`, `patterns.ts`, `uv.ts`, texturas en `scene-view` | MacBook |
-| `scene-core/src/talk/**` (terminaciones y pisos) | MacBook. iMac agrega solo una salida temprana al inicio de `finishTalk` |
+| `scene-core/src/talk/**` (terminaciones y pisos) | MacBook. iMac no lo toca: un pedido sobre un equipo sale antes, en `workspace.tsx` |
 
 Al MacBook le basta con que `materialOf(id)` conozca los ids nuevos: se ven solos en cada parte. Conviene que acepte también los sinónimos que escribe la IA (`acero-inox-304` → `acero_inoxidable`).
 

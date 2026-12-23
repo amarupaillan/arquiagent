@@ -119,6 +119,25 @@ export function partSpec(component: Component | undefined, part: string): PartSp
   return { ...(material === undefined ? {} : { material }), ...shared, ...own(part) };
 }
 
+/** Cambio de una parte. Lo que no se nombra queda igual y null lo devuelve a lo normal. */
+const nullable = <T extends z.ZodType>(field: z.ZodOptional<T>) => field.unwrap().nullable().optional();
+export const PartChange = z.strictObject({
+  part: PartId,
+  /** Olvida todo lo que se le había cambiado. En una parte agregada, la saca. */
+  reset: z.literal(true).optional(),
+  name: nullable(PartSpec.shape.name),
+  count: nullable(PartSpec.shape.count),
+  surface: nullable(PartSpec.shape.surface),
+  material: nullable(PartSpec.shape.material),
+  hidden: nullable(PartSpec.shape.hidden),
+  z: nullable(PartSpec.shape.z),
+  size: nullable(PartSpec.shape.size),
+  shift: nullable(PartSpec.shape.shift),
+  shape: nullable(PartSpec.shape.shape),
+  approx: nullable(PartSpec.shape.approx),
+});
+
+export type PartChange = z.infer<typeof PartChange>;
 export type Surface = z.infer<typeof Surface>;
 export type AxisSpan = z.infer<typeof AxisSpan>;
 export type PartShape = z.infer<typeof PartShape>;
