@@ -14,11 +14,12 @@ Un revisor con reglas fijas, sin IA, que mira el plano y avisa sin bloquear: pas
 - **Caso de prueba:** `packages/plan-contract/fixtures/casino-isla.json`, el plano original del casino. Avisa que la campana de la isla deja 30 cm de la primera cocina afuera por la izquierda, y que por la derecha sobresale solo 10 cm.
 - Ese plano también está en la demostración, como "PRUEBA Casino con isla".
 
+- **Mirado en un navegador** (Chromium, demostración): el botón muestra 8 avisos en el casino; tocar el de la campana acerca el plano a los 30 cm que quedan afuera. Se corrigió que dos avisos sobre la misma pieza se taparan.
+
 ## Falta
 
-- Mirarlo en un navegador: todavía no se abrió la pantalla.
-- Revisión independiente del cambio.
-- `apps/web/tests/costs-shared.test.ts`: fallan 5 pruebas de esta corrida. Esta rama no toca costos; falta comprobar si también fallan en `main`.
+- `apps/web/tests/costs-shared.test.ts`: 5 pruebas fallan igual en `main`. Comparan con una fecha fija (2026-12-22) y desde el día siguiente ya no calzan. Se arregla aparte.
+- Releer los dos decretos. Desde Claude Code Cloud no se abre Ley Chile. Un resumen de terceros habla de 76 cm sobre los quemadores, rebajable a 60 con campana metálica, y de 10 cm a muros combustibles, rebajable a 5: hay que confirmarlo en el texto (77.5.2, 77.5.3 y 77.5.5) antes de confiar en `hood_near` y `gas_wall`.
 - Que el arquitecto confirme los valores de referencia.
 - El plano no guarda si un equipo es a gas o eléctrico: se supone a gas, salvo que el nombre diga eléctrico, inducción o vitrocerámica. Tampoco guarda cilindros, medidores ni de qué es el muro.
 

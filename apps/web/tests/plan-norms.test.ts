@@ -1,7 +1,7 @@
 import { type Doc, planDrawing, readRules } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
-import { framing, markSpots } from "../components/plan/finding-marks";
+import { framing, markSpots, spread } from "../components/plan/finding-marks";
 import { normFindings } from "../components/plan/norms";
 import { piecesOf } from "../components/plan/pieces";
 import { CHECKED_RULES, isMarked, reviewPlan } from "../components/plan/review";
@@ -67,6 +67,13 @@ describe("las marcas sobre el plano", () => {
     for (const { index, at } of spots) {
       if (found[index]?.at) expect(at).toEqual(found[index]?.at);
     }
+  });
+  it("dos avisos sobre la misma pieza no se tapan", () => {
+    const spot = { at: { x: 100, y: 50 }, text: "", level: "look" as const };
+    const placed = spread([0, 1, 2].map((index) => ({ ...spot, index })));
+    expect(placed.map(({ at }) => at.x)).toEqual([100, 128, 156]);
+    const far = { ...spot, index: 3, at: { x: 300, y: 50 } };
+    expect(spread([{ ...spot, index: 0 }, far])[1]?.at).toEqual(far.at);
   });
   it("lo que falta por anotar no se marca", () => {
     const list = reviewPlan(kitchen());

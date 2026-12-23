@@ -54,6 +54,24 @@ export function framing(
   };
 }
 
+/** Más cerca que esto, en px, un número tapa al otro. */
+const APART = 28;
+
+/** Dos avisos sobre la misma pieza quedan uno al lado del otro, en vez de tapados. */
+export function spread(spots: readonly MarkSpot[]): MarkSpot[] {
+  const placed: MarkSpot[] = [];
+  for (const spot of spots) {
+    let { at } = spot;
+    const covers = (other: MarkSpot): boolean =>
+      Math.hypot(other.at.x - at.x, other.at.y - at.y) < APART;
+    for (let near = placed.find(covers); near; near = placed.find(covers)) {
+      at = { x: near.at.x + APART, y: at.y };
+    }
+    placed.push({ ...spot, at });
+  }
+  return placed;
+}
+
 const COLOURS: Record<FindingLevel, string> = {
   fix: "bg-redline",
   look: "bg-doubt",
@@ -74,7 +92,7 @@ export function FindingMarks({
   picked: number | null;
   onPick: (index: number) => void;
 }) {
-  const seen = spots.filter(
+  const seen = spread(spots).filter(
     ({ at }) => at.x >= 0 && at.y >= 0 && at.x <= frame.width && at.y <= frame.height,
   );
   return seen.map(({ index, at, text, level }) => (
