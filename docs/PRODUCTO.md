@@ -69,7 +69,7 @@ iPad (Safari) ── wifi ──> Mac: app web ──> claude -p (suscripción d
 
 - 3D y render. Vuelve cuando el arquitecto haya usado esta parte con croquis suyos.
 - Dibujar con el lápiz dentro de la app. Vuelve si corregir con palabras no le alcanza.
-- Catálogo de equipos, cotización y envío al cliente.
+- Envío al cliente. La lista de equipos y la cotización entraron el 2026-12-22 (`docs/partes/lista-y-cotizacion.md`).
 - Publicarla en internet y venderla. Necesita pagar la IA por uso: la suscripción personal no se puede usar en un producto vendido (D44).
 
 ## Cómo sabremos que sirve

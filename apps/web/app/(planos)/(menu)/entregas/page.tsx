@@ -39,7 +39,7 @@ export default async function DeliveriesPage() {
     <>
       <PageHead
         title="Entregas"
-        text="El PDF y el DXF de cada plano, para bajar o compartir. Salen marcados como borrador."
+        text="El PDF, el DXF y la cotización de cada plano, para bajar o compartir. Salen marcados como borrador."
       />
       {canDownload ? null : (
         <p className="bg-sheet shadow-card mb-3.5 rounded-xl p-4">
@@ -141,8 +141,15 @@ function DeliveryTile({
             Comparar versiones
           </Link>
         ) : null}
+        <div className="mt-auto pt-3">
+          <Button asChild variant="outline" className="min-h-11 w-full px-2 text-sm">
+            <Link href={`/entregas/${plan.id}`} aria-label={`Equipos y cotización de ${plan.name}`}>
+              Equipos y cotización
+            </Link>
+          </Button>
+        </div>
         {canDownload ? (
-          <div className="mt-auto space-y-2 pt-3">
+          <div className="space-y-2 pt-2">
             <FileRow plan={plan} version={latest} format="pdf" />
             <FileRow plan={plan} version={latest} format="dxf" />
             {earlier.length > 0 ? (

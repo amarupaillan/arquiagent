@@ -35,3 +35,4 @@ En la rama `render-modal-realista`, sin unir. Propiedades dice y cambia el mater
 - **Sin probar:** Modal (falta la cuenta) y el iPad de verdad.
 - **Falta del dueño:** la cuenta de Modal, su tope y la llave (`services/render-worker/README.md`), y aprobar D60.
 - **Al unirla:** choca con `maqueta-materiales-pisos`, que guarda las terminaciones en el plano (`docs/handoff/render-modal-realista.md`). Un plano con luces no lo abre la versión anterior de la app.
+- **En la rama `lista-equipos-cotizacion`, sin unir:** la lista de equipos y la cotización de cada plano, que siguen al plano (`docs/partes/lista-y-cotizacion.md`). Para escribir precios falta aplicar `supabase/paquete/cotizacion-aplicar.sql`, después de `papelera-aplicar.sql`.

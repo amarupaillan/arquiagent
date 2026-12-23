@@ -121,6 +121,16 @@ create table learned_note (
   created_at timestamptz not null default now()
 );
 
+-- Lo que una persona pone en una línea de la cotización. La lista no se guarda: sale de revision.doc.
+-- Columnas completas en supabase/migrations/20261222160000_quote_line.sql. Sin acceso para agent_role (D48).
+create table quote_line (
+  project_id uuid, org_id uuid, line_key text,   -- producto, o nombre con sus medidas
+  unit_price integer,                            -- neto en CLP; null: el de catalog_item
+  line_group text,                               -- 'buy' | 'make'; null: el que supone la app
+  updated_by uuid, updated_at timestamptz,
+  primary key (project_id, line_key)
+);
+
 -- Qué se le pidió a la IA, qué entendió y cómo terminó. Contrato: packages/plan-contract/src/corrections.ts.
 -- Vence al año. Columnas completas en supabase/migrations/20261222130000_correction.sql.
 create table correction (
