@@ -53,7 +53,7 @@ Abra el plano de ejemplo en `http://127.0.0.1:3461/planos` y pruebe: apagar "Agu
 | Paquete | Pruebas |
 |---|---|
 | ops-schema, plan-contract, plan-core | 185, 13 y 662, todas bien |
-| scene-core | 950 bien, 41 omitidas |
+| scene-core | 949 bien, 41 omitidas |
 | scene-view, scene-render, ai-adapter | 76, 43 y 58 bien |
 | web | 2641 bien, 1 omitida |
 | cad-worker, ops-schema en Python | 416 bien y 30 omitidas; 59 bien |
