@@ -42,12 +42,29 @@ describe("AC-B1 weighing", () => {
     const { scale } = ok(
       solveScale([
         reference("far", 1000, { real_mm: 1010, real_error_mm: 10.1, scan_error: 1e-9 }),
-        reference("near", 1000, { real_error_mm: 5, scan_error: 1e-9 }),
+        reference("near", 1000, {
+          real_error_mm: 5,
+          scan_error: 1e-9,
+          a: { x: 0, y: 1, z: 0 },
+          b: { x: 0.8, y: 1, z: 0 },
+        }),
       ]),
     );
     expect(scale.mm_per_unit).toBeCloseTo(MM_PER_UNIT * 1.002, 6);
     expect(scale.rel_error).toBeCloseTo(1 / Math.sqrt(1e4 + 4e4), 9);
     expect(scale.references.map(({ id }) => id)).toEqual(["near", "far"]);
+  });
+
+  it("counts the marking of the same two points once, from either end", () => {
+    const first = reference("a", 1000);
+    const again = reference("b", 1000, { error_mm: 6, off: 0.002, a: first.b, b: first.a });
+    const { scale } = ok(solveScale([again, first]));
+    expect(scale.rel_error).toBeCloseTo(0.005, 12);
+    expect(scale.mm_per_unit).toBeCloseTo(MM_PER_UNIT, 9);
+    // It is still in use: another reading of the same thing that agrees.
+    expect(scale.references.map(({ id }) => id)).toEqual(["a", "b"]);
+    const wrong = { ...again, real_mm: 1100 };
+    expect(conflict(solveScale([first, wrong])).conflicts[0]?.ids).toEqual(["a", "b"]);
   });
 
   it("only uses the active ones", () => {
@@ -100,6 +117,8 @@ describe("AC-B2 contradiction", () => {
   // 1 % each: they may be 3 * sqrt(2) = 4.24 % apart.
   const one = (id: string, off: number, over: Partial<ScaleReference> = {}) =>
     reference(id, 1000, { off, real_error_mm: 10 * (1 + off), scan_error: 1e-9, ...over });
+  /** The same 1,000 mm between two other points. */
+  const elsewhere = (y: number) => ({ a: { x: 0, y, z: 0 }, b: { x: 0.8, y, z: 0 } });
 
   it("averages what the errors explain, and not what they do not", () => {
     expect(solveScale([one("a", 0), one("b", 0.042)]).status).toBe("ok");
@@ -123,10 +142,34 @@ describe("AC-B2 contradiction", () => {
 
   it("asks for the one the others disagree with, even if it claims to be the best", () => {
     const { conflicts } = conflict(
-      solveScale([one("a", 0), one("b", 0.004), one("wrong", 0.2, { real_error_mm: 1 })]),
+      solveScale([
+        one("a", 0),
+        one("b", 0.004, elsewhere(1)),
+        one("wrong", 0.2, { real_error_mm: 1, ...elsewhere(2) }),
+      ]),
     );
     expect(conflicts).toHaveLength(2);
     expect(conflicts.map(({ measure_again }) => measure_again)).toEqual(["wrong", "wrong"]);
+    expect(conflicts.map(({ sure }) => sure)).toEqual([true, true]);
+  });
+
+  it("is only sure of which one is wrong when another tells them apart", () => {
+    const good = reference("wall", 5000);
+    const other = reference("counter", 2400, { off: 0.02 });
+    const sure = (...all: ScaleReference[]) =>
+      conflict(solveScale(all)).conflicts.map((one) => [one.measure_again, one.sure]);
+    expect(sure(good, other)).toEqual([["counter", false]]);
+    // A sheet of paper agrees with both.
+    const paper = { ...reference("paper", 279), scan_error: 0.01 };
+    expect(sure(good, other, paper)).toEqual([[expect.any(String), false]]);
+    expect(sure(good, other, reference("long", 4000))).toContainEqual(["counter", true]);
+  });
+
+  it("the same two points again do not tell them apart", () => {
+    // If those points are badly marked, both are wrong together.
+    const wrong = [one("a", 0), one("again", 0.001)];
+    const { conflicts } = conflict(solveScale([...wrong, one("c", 0.2, elsewhere(1))]));
+    expect(conflicts.map(({ sure }) => sure)).toEqual([false, false]);
   });
 
   it("puts the strongest conflict first", () => {
