@@ -1,9 +1,11 @@
 "use client";
 
+import type { Op } from "@arquiagent/ops-schema";
 import type { View } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
+import type { Product } from "../../lib/library/types";
 import { cardSpot, type ScreenRect } from "./card-spot";
 import type { Point } from "./geometry";
 import type { Mover } from "./move/use-mover";
@@ -13,15 +15,12 @@ import type { Placing } from "./plan-canvas";
 export interface SceneHandle {
   /** Desde dónde se está mirando: de eso depende "a la derecha". null: todavía no abre. */
   view: () => View | null;
-  /**
-   * Lo que contesta, si la frase era de la maqueta (una terminación) y ya se atendió: no cambia el
-   * plano. null: no era de ella.
-   */
-  say: (said: string) => string | null;
-  /** true: lo último fue una terminación y ya la sacó. false: lo que hay que deshacer es del plano. */
-  undo: () => boolean;
   /** El punto del piso que se ve en ese lugar de la ventana, en mm. null: ahí no hay piso. */
   pointAt: (clientX: number, clientY: number) => Point | null;
+  /** Los productos de la librería que hay en el plano: de ahí sale cuáles son de marca. */
+  products: () => readonly Product[];
+  /** Muestra la maqueta entera, para que se vea lo que cambió. */
+  reveal: () => void;
 }
 
 /** Lo que la mesa le pasa a la maqueta. */
@@ -35,6 +34,8 @@ export interface ScenePlace {
   photoAsked: boolean;
   onPhotoAnswer: (answer: string) => void;
   onRender: () => void;
+  /** Propone terminaciones que estaban guardadas solo en este equipo. false: ahora no se puede. */
+  onBring?: ((ops: Op[]) => boolean) | undefined;
   /** El plano guardado. */
   plan: Doc;
   /** El plano como quedaría, si hay una propuesta por aceptar. */

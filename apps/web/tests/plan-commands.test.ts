@@ -1,4 +1,5 @@
 import type { Command } from "@arquiagent/plan-contract";
+import { resolveCommand } from "@arquiagent/plan-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Member } from "../lib/auth/session";
@@ -18,6 +19,8 @@ import { FakeDb } from "./fake-db";
 import { kitchen, stubResolve } from "./stub-resolve";
 
 vi.mock("server-only", () => ({}));
+const fake = vi.hoisted(() => ({ products: [] as object[] }));
+vi.mock("../lib/library/store", () => ({ listProducts: async () => fake.products }));
 
 const person = (userId: string): Member => ({
   userId,
@@ -209,5 +212,44 @@ describe("lo que no se puede proponer", () => {
     ]);
     expect(both.sort()).toEqual(["STALE", "ok"]);
     expect(xOf(await plan())).toBe(1310);
+  });
+});
+
+describe("terminaciones de un equipo de marca", () => {
+  const PRODUCT = "11111111-1111-4111-8111-111111111111";
+  const copper = (target: string): Command => ({
+    verb: "raw",
+    ops: [{ op: "finish.set", target, finish: { material: "cobre" } }],
+  });
+  const branded = (brand: string | null): void => {
+    const doc = kitchen();
+    doc.equipment.e1 = { ...doc.equipment.e1!, catalog_id: PRODUCT };
+    base.insert("revision", "ana", {
+      project_id: planId,
+      kind: "plan",
+      seq: 2,
+      parent_id: null,
+      based_on: {},
+      doc,
+    });
+    fake.products = [{ id: PRODUCT, brand, generic: false, model3d: { url: "/x", ready: true } }];
+  };
+
+  it("el servidor no deja, aunque la pantalla no lo haya visto", async () => {
+    branded("Rational");
+    await expect(propose(copper("e1/body"), {}, ana, resolveCommand)).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining("equipo de marca (Rational)"),
+    });
+    expect((await plan()).pendingId).toBeNull();
+  });
+
+  it("lo propio y el piso sí se cambian", async () => {
+    branded(null);
+    const answer = await propose(copper("e1"), {}, ana, resolveCommand);
+    expect(answer).toMatchObject({ kind: "proposed", said: expect.stringMatching(/^Cobre en/) });
+    branded("Rational");
+    const floor = await propose(copper("*:floor"), {}, ana, resolveCommand);
+    expect(floor).toMatchObject({ kind: "proposed" });
   });
 });

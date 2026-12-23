@@ -1,10 +1,14 @@
 import "server-only";
 
-import type { Command, CommandOption, View } from "@arquiagent/plan-contract";
-import { canonicalJson, resolveCommand } from "@arquiagent/plan-core";
+import type { Op } from "@arquiagent/ops-schema";
+import type { Command, CommandOption, PlanDoc, View } from "@arquiagent/plan-contract";
+import { canonicalJson, type Doc, resolveCommand } from "@arquiagent/plan-core";
+import { z } from "zod";
 
 import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
+import { lockedIn, lockedText, productsTouched } from "../library/locked";
+import { listProducts } from "../library/store";
 import { PlanError } from "./errors";
 import { coalesce, continues, type Resolver, runCommands } from "./run-command";
 import { type Order, readDetails, stillCurrent, viewOf } from "./state";
@@ -76,6 +80,7 @@ export function proposeCommand(
       throw new PlanError(422, "CANNOT", ran.said || "Eso ya está así.");
     }
 
+    await refuseBrand(db, member, plan.doc, ran.ops);
     const revisionId = earlier ? plan.current.id : await acceptPending(db, member, plan);
     const intentId =
       (earlier && ownIntentOf(plan, pending?.intent_id ?? null, member)) ??
@@ -114,6 +119,15 @@ export function proposeCommand(
     if (earlier && pending) await supersede(db, member, pending.id);
     return { kind: "proposed", said: ran.said, seen: viewOf(revisionId, data.id) };
   });
+}
+
+/** El 3D de un fabricante no cambia de material, lo pida quien lo pida. */
+async function refuseBrand(db: Db, member: Member, doc: Doc, ops: readonly Op[]): Promise<void> {
+  const plan = doc as unknown as PlanDoc;
+  const ids = productsTouched(plan, ops).filter((id) => z.uuid().safeParse(id).success);
+  if (ids.length === 0) return;
+  const locked = lockedIn(plan, ops, await listProducts(db, member, { ids }));
+  if (locked) throw new PlanError(422, "CANNOT", lockedText(locked));
 }
 
 /** Órdenes de la propuesta pendiente, si esta es otro toque del mismo ajuste. */

@@ -36,7 +36,11 @@ export function order(
   },
 ): ReadAnswer | undefined {
   const plan = talk.plan ?? room({ finishes: talk.scene.materials });
-  const answer = finishOrder(phrase, { ...talk, plan: { ...plan, finishes: talk.scene.materials }, scene: talk.scene as SceneDoc });
+  const answer = finishOrder(phrase, {
+    ...talk,
+    plan: { ...plan, finishes: talk.scene.materials },
+    scene: talk.scene as SceneDoc,
+  });
   const ops = (list: readonly object[]) =>
     list.map((op) => ("finish" in op ? { ...op, finish: read(op.finish as Finish) } : op)) as {
       op: string;

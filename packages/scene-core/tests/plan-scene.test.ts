@@ -27,8 +27,7 @@ const area = (patches: readonly Patch[]): number =>
     let own = 0;
     for (let i = 0; i < p.length; i += 9) {
       const at = (k: number): number => p[i + k] as number;
-      own +=
-        Math.abs((at(3) - at(0)) * (at(8) - at(2)) - (at(5) - at(2)) * (at(6) - at(0))) / 2;
+      own += Math.abs((at(3) - at(0)) * (at(8) - at(2)) - (at(5) - at(2)) * (at(6) - at(0))) / 2;
     }
     return sum + own;
   }, 0);

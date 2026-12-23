@@ -50,7 +50,8 @@ const BRICK =
   /\b(?:trabad[ao]s?|en\s+traba|traslapad[ao]s?|desfasad[ao]s?|cuatrapead[ao]s?|matajuntas?|(?:a|tipo|como)\s+ladrillo|a\s+media\s+palmeta)\b/;
 const HERRINGBONE = /\b(?:en\s+)?(?:espina(?:\s+de)?\s+(?:pescado|pez)|espina|espiga)\b/;
 const GRID = /\b(?:junta\s+(?:continua|recta)|a\s+junta\s+corrida|en\s+cuadricula|alinead[ao]s)\b/;
-const DIAGONAL = /\b(?:en\s+|a\s+)?(?:diagonal|45\s*(?:grados|°)?(?!\s*(?:x|por|cm|mm)))(?=\s|[,.;]|$)/;
+const DIAGONAL =
+  /\b(?:en\s+|a\s+)?(?:diagonal|45\s*(?:grados|°)?(?!\s*(?:x|por|cm|mm)))(?=\s|[,.;]|$)/;
 
 export function readSpec(plain: string): Spec {
   let rest = plain;

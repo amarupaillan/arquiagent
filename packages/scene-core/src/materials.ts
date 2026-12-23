@@ -1148,7 +1148,7 @@ const GROUP_WORDS: Readonly<Record<Material["group"], string>> = {
 };
 
 const STOP_WORDS = new Set(
-  "de del la el los las un una con en para y a al por que quiero ponga ponle poner pon cambie mm cm metros".split(
+  "de del la el los las un una con en para y a al por que tipo estilo quiero ponga ponle poner pon cambie mm cm metros".split(
     " ",
   ),
 );

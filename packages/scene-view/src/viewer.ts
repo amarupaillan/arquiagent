@@ -548,9 +548,12 @@ export function createViewer(options: ViewerOptions): Viewer {
   /** What a piece looks like: which finish each part has, and how it is laid. */
   const looksOf = (patches: readonly Patch[]): string =>
     patches
-      .map(({ face, material, position, uv }) =>
-        [face, material.key, position.length, ...uv.slice(0, 6).map((n) => Math.round(n * 1e3))],
-      )
+      .map(({ face, material, position, uv }) => [
+        face,
+        material.key,
+        position.length,
+        ...uv.slice(0, 6).map((n) => Math.round(n * 1e3)),
+      ])
       .join("|");
 
   /** As they are seen now: where the proposal puts them, when it moves them. */

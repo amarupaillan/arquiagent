@@ -162,9 +162,10 @@ describe("pieces and their parts", () => {
   });
 
   it("the legs of what is touched", () => {
-    expect(
-      say("las patas de acero negro", { picked: touching("e1", "equipment") }),
-    ).toMatchObject({ kind: "ops", ops: [set("e1/leg", { material: "acero-negro" })] });
+    expect(say("las patas de acero negro", { picked: touching("e1", "equipment") })).toMatchObject({
+      kind: "ops",
+      ops: [set("e1/leg", { material: "acero-negro" })],
+    });
   });
 
   it("a part that the piece does not have is asked, not invented", () => {

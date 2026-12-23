@@ -442,14 +442,18 @@ function targetOf(
               : slot === "walls" && (facesOf?.(inside) ?? []).includes(k),
           ),
         };
-  if (picked?.zone !== undefined && !/\btodo\b|\b(cielos?|techo|muros?|pared(?:es)?)\b/.test(plain)) {
+  if (
+    picked?.zone !== undefined &&
+    !/\btodo\b|\b(cielos?|techo|muros?|pared(?:es)?)\b/.test(plain)
+  ) {
     return { key: picked.zone, more: [], name: "esa zona del piso", every: false, within: [] };
   }
   if (/\b(pisos?|suelo)\b/.test(plain)) return of("floor", "el piso");
   if (/\b(cielos?|techo)\b/.test(plain) && picked?.entity_type !== "soffit") {
     return of("ceiling", "el cielo");
   }
-  if (/\b(muros|paredes)\b/.test(plain)) return of("walls", all ? "los muros" : "los muros del recinto");
+  if (/\b(muros|paredes)\b/.test(plain))
+    return of("walls", all ? "los muros" : "los muros del recinto");
   if (picked === undefined) return undefined;
   if (picked.entity_type === "wall" && EVERY.test(plain) && !ONE_WALL.test(plain)) {
     return of("walls", all ? "los muros" : "los muros del recinto");

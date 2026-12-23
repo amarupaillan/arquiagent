@@ -64,8 +64,7 @@ type SetOp = Extract<Op, { op: "finish.set" }>;
 const TILE_WORDS = /\b(?:palmetas?|baldosas?)\b/;
 /** Words that say there are tiles, or how big, and not what they are made of. */
 const GENERIC = /\b(?:palmetas?|formatos?|tamanos?|medidas?)\b/g;
-const CORRECTS =
-  /^\s*(?:no+|nop|pero)\s*(?:[,.;:]+\s*|(?=(?:que|era|es|mejor|con|de|en)\b|\d))+/;
+const CORRECTS = /^\s*(?:no+|nop|pero)\s*(?:[,.;:]+\s*|(?=(?:que|era|es|mejor|con|de|en)\b|\d))+/;
 const TONE = /\b(?:(?:un\s+poco|poquito|algo|mucho)\s+)?mas\s+(clar|oscur)\w*\b/;
 
 /**
@@ -106,7 +105,9 @@ function eachPart(text: string, talk: OrderTalk): FinishAnswer | undefined {
 }
 
 function one(text: string, talk: OrderTalk, corrects: boolean): FinishAnswer | undefined {
-  const picked = PIECES.includes(talk.picked?.entity_type ?? "") ? talk.picked?.entity_id : undefined;
+  const picked = PIECES.includes(talk.picked?.entity_type ?? "")
+    ? talk.picked?.entity_id
+    : undefined;
 
   if (!PLAN_ORDER.test(text) && (CLEAR.test(text) || SAID_WITHOUT.test(text))) {
     const part = readPart(text, talk.plan, picked);
@@ -182,7 +183,12 @@ function one(text: string, talk: OrderTalk, corrects: boolean): FinishAnswer | u
     (op) => op.op === "finish.set" && op.finish.up_to_z !== undefined,
   );
   left.push(
-    ...unknownWords(colour?.rest ?? withoutPlace(wanted), talk.plan, material, heights || answer.kind === "question"),
+    ...unknownWords(
+      colour?.rest ?? withoutPlace(wanted),
+      talk.plan,
+      material,
+      heights || answer.kind === "question",
+    ),
   );
   if (left.length === 0) return answer;
   const best = answer.kind === "ops" ? { label: answer.said, ops: answer.ops } : undefined;
@@ -231,7 +237,13 @@ function withChange(base: Finish, { said, colour, tone, left }: Change): Finish 
 
 const hexOf = (finish: Finish): string => {
   const [r, g, b] = finishMaterial(finish)?.color ?? [0.7, 0.7, 0.7];
-  return `#${[r, g, b].map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("")}`;
+  return `#${[r, g, b]
+    .map((c) =>
+      Math.round(c * 255)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 };
 
 /** The same answer, with the size, the joint and the colour in each finish it puts. */
@@ -457,7 +469,8 @@ function unknownWords(
       .map(stem),
   );
   return plainWords(text).filter((word) => {
-    if (FILLER.has(word) || VERB.test(word) || THING.test(word) || labels.has(stem(word))) return false;
+    if (FILLER.has(word) || VERB.test(word) || THING.test(word) || labels.has(stem(word)))
+      return false;
     if (/^\d/.test(word)) return !heights;
     if (heights && NUMBERS.has(word)) return false;
     return !rankMaterials(word).some(({ key }) => key === material);
@@ -527,11 +540,11 @@ export function planOps(plan: PlanDoc, ops: readonly FinishOp[]): FinishOp[] {
   const kept = plan.finishes ?? {};
   return ops.flatMap((op): FinishOp[] => {
     if (op.op !== "finish.set" && op.op !== "finish.clear") return [op];
-    const gone = (old.get(op.target) ?? []).map(
-      (target): FinishOp => ({ op: "finish.clear", target }),
-    );
+    const gone = (old.get(op.target) ?? []).map((target): FinishOp => ({
+      op: "finish.clear",
+      target,
+    }));
     if (op.op === "finish.clear" && !Object.hasOwn(kept, op.target)) return gone;
     return [...gone, op];
   });
 }
-
