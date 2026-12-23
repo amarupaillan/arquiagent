@@ -66,7 +66,7 @@ El N.º 3 se empeora solo: cada rama trae su propio botón.
 
 ## Las pruebas de los más graves
 
-**1. Abrir el PDF acepta la propuesta.** Izquierda, antes. Derecha, después de tocar PDF. Es a propósito (D53: "exportar da por buena la propuesta que está en pantalla"), pero la pantalla no lo dice.
+**1. Abrir el PDF acepta la propuesta.** Izquierda, antes. Derecha, después de tocar PDF. Es a propósito (D53: "exportar da por buena la propuesta que está en pantalla"), pero la pantalla no lo dice. Esa parte de D53 cambió el 2026-12-23: la app va a preguntar.
 
 ![Antes y después de tocar PDF](capturas/01-pdf-acepta-solo.jpg)
 

@@ -1,6 +1,6 @@
 # Plan de rediseño: que la use cualquiera
 
-Actualizado: 2026-12-23, segunda versión. Sale de la [auditoría](auditoria.md) y de la meta de Amaru (`docs/coordinacion/plan-maestro.md`, sección 1, en la rama `coordinacion`).
+Actualizado: 2026-12-23, tercera versión. Sale de la [auditoría](auditoria.md) y de la meta de Amaru (`docs/coordinacion/plan-maestro.md`, sección 1, en la rama `coordinacion`).
 
 **Ninguna pantalla cambia todavía.** Se parte cuando el coordinador avise que la segunda tanda está en `main` (etapa 9 del plan maestro).
 
@@ -171,7 +171,7 @@ Elegir desde dónde mirar, tocando vistas en miniatura. Después, **Sacar foto**
 [ Archivo para CAD         DXF        ]   Descargar
 ```
 
-Si hay algo sin responder, lo dice arriba y pregunta: **¿Va con el mesón o sin él?** La cotización dice "Faltan 3 precios" y no muestra total hasta que haya alguno.
+Si hay algo sin responder, lo dice arriba y pregunta: **¿Va con el cambio o sin él?** "Con" lo acepta y saca el archivo. "Sin" saca la última versión aceptada, y el cambio sigue esperando respuesta. La cotización dice "Faltan 3 precios" y no muestra total hasta que haya alguno.
 
 ## Quién hace qué
 
@@ -189,9 +189,9 @@ Cada paso es un cambio chico con su propio PR, capturas de antes y después, y l
 
 | Paso | Gravedad | Qué | Problemas |
 |---|---|---|---|
-| 1 | **4** | Sacar un archivo nunca acepta un cambio en silencio, y la pregunta del chat se cierra cuando ya se respondió | 1 |
-| 2 | **3** | Tocar la hoja o el arco elige la puerta. No se ofrecen direcciones imposibles | 2, 10 |
-| 3 | **3** | El panel de la pieza, como está arriba | 13 |
+| 1 | **4** | Con una propuesta pendiente, sacar PDF o DXF pregunta "¿Va con el cambio o sin él?" y nunca la acepta en silencio (D53). La pregunta del chat se cierra cuando ya se respondió | 1 |
+| 2 | **3** | No se ofrecen direcciones imposibles. Que tocar la hoja o el arco elija la puerta se adelantó: lo hace Componentes (etapa 3), y aquí solo se comprueba | 2, 10 |
+| 3 | **3** | El panel de la pieza, como está arriba. Dejar una sola lista de partes también se adelantó a Componentes | 13 |
 | 4 | **3** | "Entregar": un solo lugar para terminar | 5, y 16, 17, 18 |
 | 5 | **3** | Los 4 pasos, la barra corta y la propuesta que se responde en un solo lugar. Aquí cambia también el aspecto de la mesa | 3, y 9, 11, 12, 19, 20 |
 | 6 | **3** | Un nombre por cosa, en toda la app | 4, y 8 |
@@ -202,7 +202,7 @@ Cada paso es un cambio chico con su propio PR, capturas de antes y después, y l
 
 La letra más grande (24) y el aspecto (25) no esperan al final: cada pantalla que se toca sale ya con ellos.
 
-**Los pasos 1 y 2 son fallas, no rediseño.** Casi no mueven pantallas: si el coordinador quiere adelantarlos, son los que más conviene.
+El paso 1 lo construye Diseño cuando el coordinador avise que la segunda tanda está en `main`.
 
 ## La prueba del principiante
 
@@ -222,8 +222,8 @@ Se repite después de cada paso, en iPad acostado, iPad parado y teléfono. Regl
 
 Las tareas quedan como pruebas automáticas con la IA de mentira. Eso revisa los toques. **El rediseño termina cuando el papá hace un plano completo sin que nadie le explique.**
 
-## Lo que necesita el sí de Amaru
+## Decisiones de Amaru
 
-**Cambiar una parte de D53.** Hoy sacar un archivo acepta sola la propuesta. Recomiendo que pregunte "¿Va con el cambio o sin él?". Seguir corrigiendo quedaría igual que hoy. Sin respuesta, el paso 1 se construye con la regla actual y un aviso visible.
+**D53 cambió el 2026-12-23.** Amaru le respondió al coordinador: "Respecto al diseño, sí, tú eliges". Con una propuesta pendiente, sacar PDF o DXF pregunta "¿Va con el cambio o sin él?". Seguir corrigiendo queda igual que hoy. Está anotado en `docs/DECISIONS.md`.
 
-Todo lo demás es cambio de pantalla, sin migraciones ni servicios nuevos.
+No queda nada esperando su sí. El resto es cambio de pantalla, sin migraciones ni servicios nuevos.

@@ -15,11 +15,11 @@ Que cualquiera pueda usar la app. Pedido original: [`docs/diseno/encargo-origina
 ## Falta
 
 1. Esperar el aviso del coordinador de que la segunda tanda está en `main`. Ahí se pone la rama al día, se repite la prueba y se parte por el paso 1.
-2. La respuesta de Amaru sobre D53 (al final del plan).
+2. Construir el cambio de D53, ya decidido por Amaru y anotado en `docs/DECISIONS.md`: con una propuesta pendiente, sacar PDF o DXF pregunta "¿Va con el cambio o sin él?". Es ese paso 1.
 
 ## Para las otras sesiones
 
-- **Componentes:** la ficha de la pieza está dibujada en el plan. Lo principal: una sola lista de partes, no dos.
+- **Componentes:** la ficha de la pieza está dibujada en el plan. Lo principal: una sola lista de partes, no dos. También le toca que tocar la hoja o el arco elija la puerta.
 - **Instalaciones:** agua, gas, electricidad y ventilación van en la ficha del muro.
 - **Todas:** no sumen botones a la cabecera de la mesa.
 
