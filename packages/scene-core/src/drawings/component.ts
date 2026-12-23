@@ -24,6 +24,8 @@ export interface Component {
   readonly size: { readonly w: number; readonly d: number; readonly h: number };
   /** Over the floor, when it does not stand on it. */
   readonly base_z?: number;
+  /** Nobody said that height. */
+  readonly base_assumed?: boolean;
   readonly parts: readonly ComponentPart[];
   /** What is needed before making it. Empty: it can be made. */
   readonly missing: readonly string[];
@@ -104,10 +106,13 @@ export function componentOf(plan: PlanDoc, id: string): Component | undefined {
     id,
     name: eq.label,
     size: { w: eq.footprint.w, d: eq.footprint.d, h: eq.height ?? highest },
-    ...(eq.base_z === undefined || eq.base_z === 0 ? {} : { base_z: eq.base_z }),
+    ...(eq.base_z === undefined || eq.base_z === 0
+      ? {}
+      : { base_z: eq.base_z, base_assumed: guess("base_z") }),
     parts,
     missing: [
       ...(noHeight ? ["el alto"] : []),
+      ...(guess("base_z") ? ["a qué altura va"] : []),
       ...(guess("footprint") ? ["el ancho y el fondo"] : []),
       ...(parts.some((p) => !p.confirmed) ? ["las medidas de las piezas marcadas con ≈"] : []),
       "el material y su espesor",

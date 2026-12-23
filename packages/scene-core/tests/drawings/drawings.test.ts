@@ -407,6 +407,40 @@ describe("what the review found", () => {
     expect(shown(elevation(all, "w5"))).toContain("1,10");
   });
 
+  it("says when nobody confirmed how high a shelf goes", () => {
+    const plan = {
+      ...withEquipment(eq("e1", "repisa mural", { base_z: 1500, height: 300 })),
+      facts: { "e1.base_z": { sure: "assumed" } },
+    } as unknown as PlanDoc;
+    const [page] = fabricationPages(plan);
+    expect(page?.notes[0]).toContain("Va a ≈ 1500 mm del piso.");
+    expect(page?.warning).toContain("a qué altura va");
+  });
+
+  it("draws a piece with a measure out of the ordinary without losing the others", () => {
+    const plan = withEquipment(
+      eq("e1", "mesón", { height: 900 }),
+      eq("e2", "mesón", { footprint: { w: 5000, d: 5000 }, height: 15000 }),
+    );
+    expect(fabricationPages(plan)).toHaveLength(2);
+  });
+
+  it("cuts a crowded kitchen without going over every face for every line", () => {
+    const many = Array.from({ length: 60 }, (_, i) =>
+      eq(`e${i}`, ["mesón", "cocina 6 quemadores", "refrigerador 2 puertas"][i % 3] as string, {
+        footprint: { w: 380, d: 300 },
+        height: 900,
+        position: P(300 + (i % 15) * 385, 300 + 800 * Math.floor(i / 15)),
+      }),
+    );
+    const start = performance.now();
+    expect(
+      sectionPages(withEquipment(...many), { a: P(-200, 3900), b: P(6200, 3900) }),
+    ).not.toEqual([]);
+    // Holgado para un equipo ocupado: antes eran varios segundos.
+    expect(performance.now() - start).toBeLessThan(4000);
+  }, 20_000);
+
   it("goes on with a long list on another sheet", () => {
     const many = Array.from({ length: 90 }, (_, i) =>
       eq(`e${i}`, `caja ${i}`, {

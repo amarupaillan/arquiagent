@@ -24,10 +24,12 @@ Reglas del encargo: trabajar en esta rama, commitear, no hacer merge a `main` ni
 - Pantalla `/planos/<id>/laminas` (Elevaciones, Cortes, Fabricación), con enlace «Láminas» desde la mesa, y ruta `/api/planos/<id>/laminas` para el PDF y el DXF. Los permisos son los de la ruta del plano: comparten `lib/plans/saved-version.ts`.
 - Pruebas: `packages/scene-core/tests/drawings`, `services/cad-worker/tests/test_views_sheet.py`, `apps/web/tests/drawing-pages.test.ts` y `export-access.test.ts`.
 - Se miraron las láminas de la cocina en L en PDF y la pantalla en modo demostración, incluida una línea de corte dibujada con el mouse.
-- Revisión independiente (D52), solo lectura: 9 hallazgos, todos corregidos y con prueba. Los más graves eran medidas supuestas que salían sin ≈ y equipos sin cota junto a un pilar embutido. Los arreglos no tuvieron una segunda revisión.
+- Revisión independiente (D52), solo lectura: 9 hallazgos, todos corregidos y con prueba. Los más graves eran medidas supuestas que salían sin ≈ y equipos sin cota junto a un pilar embutido. Una segunda revisión (2026-12-23, en Claude Code Cloud) miró los arreglos y encontró tres cosas, corregidas y con prueba: un corte en un plano de 150 equipos demoraba 35 s y ahora unos 5; la altura supuesta de una repisa salía sin ≈; y una sola pieza con una medida imposible dejaba sin PDF a todas.
+- Comprobado con el casino con isla (`casino-isla.json`, de `revision-normas`): 4 elevaciones, el corte por la isla y el mesón, en PDF y en DXF sin errores de `ezdxf`.
 
 ## Falta
 
+- Con más de 100 equipos el corte todavía se nota: se calcula en la pantalla, y podría ir en un *worker*.
 - Conectar las partes editables de `maqueta-edicion-libre` en `componentOf`. Hasta entonces ninguna lámina de fabricación sirve para fabricar.
 - Probarlo en el iPad de verdad, con dedo y lápiz, y abrir un DXF en un programa CAD.
 - Aparte de esta rama: `apps/web/tests/costs-shared.test.ts` usa la fecha fija 2026-12-22 y 5 de sus pruebas fallan desde el día siguiente. No se tocó aquí.

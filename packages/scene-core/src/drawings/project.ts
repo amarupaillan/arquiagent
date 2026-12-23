@@ -96,9 +96,12 @@ export function look(solids: readonly Solid[], eye: Eye): Seen {
     const run = within(edge, from, to);
     if (run === undefined) return [];
     const hidden: Range[] = [];
-    for (const { tri } of front.near(edge.a, edge.b)) {
+    for (const { tri } of front.near(edge.a, edge.b, Math.max(edge.da, edge.db))) {
       const gone = behind(edge, tri);
-      if (gone !== undefined) hidden.push(gone);
+      if (gone === undefined) continue;
+      // Behind a single face all along: nothing else can bring it back.
+      if (gone[0] <= run[0] && gone[1] >= run[1]) return [];
+      hidden.push(gone);
     }
     for (const { cut, box } of masks) {
       if (apart(edge, box)) continue;
@@ -481,10 +484,20 @@ class Index {
   private readonly step: number;
   private readonly origin: Vec2;
   private readonly wide: number;
+  /** Last search that found each face: a face is in many cells and is wanted once. */
+  private readonly asked: Uint32Array;
+  private search = 0;
 
-  constructor(faces: readonly Face[]) {
+  /** Closest point of each face. They go in this order, so that a search can stop early. */
+  private readonly depths: number[];
+
+  constructor(unsorted: readonly Face[]) {
+    const nearest = ({ tri }: Face): number => Math.min(tri[0].d, tri[1].d, tri[2].d);
+    const faces = [...unsorted].sort((f, g) => nearest(f) - nearest(g));
     this.faces = faces;
+    this.depths = faces.map(nearest);
     this.boxes = faces.map((f) => boxOf(f.tri));
+    this.asked = new Uint32Array(faces.length);
     const all = this.boxes.length === 0 ? { x0: 0, x1: 1, y0: 0, y1: 1 } : around(this.boxes);
     this.origin = { x: all.x0, y: all.y0 };
     this.step = Math.max(all.x1 - all.x0, all.y1 - all.y0, 1) / 60;
@@ -498,13 +511,22 @@ class Index {
     });
   }
 
-  near(a: Vec2, b: Vec2): Face[] {
+  /** Faces around a segment. With `depth`, only the ones that start before it. */
+  near(a: Vec2, b: Vec2, depth = Infinity): Face[] {
     const box = boxOf([a, b]);
-    const found = new Set<number>();
-    for (const cell of this.cellsOf(box)) for (const i of this.cells.get(cell) ?? []) found.add(i);
-    return [...found]
-      .filter((i) => !apart({ a, b }, this.boxes[i] as Box))
-      .map((i) => this.faces[i] as Face);
+    const found: Face[] = [];
+    this.search += 1;
+    for (const cell of this.cellsOf(box)) {
+      for (const i of this.cells.get(cell) ?? []) {
+        if ((this.depths[i] as number) > depth) break;
+        if (this.asked[i] === this.search) continue;
+        this.asked[i] = this.search;
+        const own = this.boxes[i] as Box;
+        if (box.x1 < own.x0 || box.x0 > own.x1 || box.y1 < own.y0 || box.y0 > own.y1) continue;
+        found.push(this.faces[i] as Face);
+      }
+    }
+    return found;
   }
 
   private cellsOf(box: Box): number[] {

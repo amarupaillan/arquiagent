@@ -95,6 +95,9 @@ const PART_SCALES: readonly Option[] = [
   ["A3", 25],
   ["A3", 50],
   ["A3", 100],
+  // Nothing real is this big, but a measure with one zero too many must not lose the whole set.
+  ["A3", 200],
+  ["A3", 500],
 ];
 
 const wide = ({ bounds }: Drawing): number => bounds.max_x - bounds.min_x;
@@ -358,7 +361,7 @@ function componentPage(raw: RawComponent): Page {
         },
       ],
       notes: [
-        `Cotas en milímetros.${component.base_z === undefined ? "" : ` Va a ${component.base_z} mm del piso.`}`,
+        `Cotas en milímetros.${component.base_z === undefined ? "" : ` Va a ${component.base_assumed ? "≈ " : ""}${component.base_z} mm del piso.`}`,
         ...(component.missing.length > 0 ? [NOTE_ABOUT] : []),
       ],
       ...(component.missing.length > 0
