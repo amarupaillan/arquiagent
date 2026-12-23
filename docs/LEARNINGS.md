@@ -87,6 +87,7 @@ Formato: `- AAAA-MM-DD · área · qué pasó · regla para la próxima vez`.
 - 2026-12-23 · lectura de CAD · SANAGUS daba «listo», escala segura y 35 muros, pero faltaba casi toda la cocina · mirar el plano leído al lado del original antes de decir que importa bien; los conteos no lo muestran.
 - 2026-12-23 · infra · El respaldo se comprobaba contando 4 tablas, y la restauración fallaba por cosas ajenas a la copia: extensiones y roles que Supabase trae puestos, alguien usando la app entre la cuenta y la copia, o una ruta temporal de más de 103 letras · contar y copiar sobre la misma foto (`pg_export_snapshot`), crear antes roles y extensiones, y comparar todas las tablas. Lo prueba `infra/test-backup.sh`.
 - 2026-12-23 · lectura de CAD · Un PDF trae entero lo que el CAD recortó, y un plano grande casi nunca tiene todos sus muros tocándose: se leían muros invisibles y faltaban alas completas, con todas las pruebas en verde · dibujar lo leído encima de la hoja y mirarlo; las cifras solas no muestran lo que falta.
+- 2026-12-23 · infra · Supabase tenía un PostgreSQL más nuevo que el del Mac: anota `pg_attver` en cada columna (CVE-2026-6460), el `pg_dump` anterior lo copia y su servidor rechaza la tabla entera. El aviso mostraba los errores en orden alfabético y tapaba la causa · mostrar primero el primer error, probar también con versiones distintas a los dos lados, y mantener `postgresql@17` al día. Lo prueba `infra/test-backup.sh`.
 
 ## Un navegador manejado por código (2026-12-23, `scraper-catalogos`)
 
