@@ -27,6 +27,10 @@ const NO_LEGS: ReadonlySet<EquipmentKind> = new Set([
   "salamander",
   "tray_trolley",
   "bin",
+  "water_softener",
+  "water_filter",
+  "wire_wall_shelf",
+  "wire_shelving",
 ]);
 
 export function setPart(context: Ask, command: SetPart): Draft {

@@ -1,3 +1,5 @@
+export { freeSpan } from "./resolve/openings.ts";
+export { COLD_LEAF_MM, hingeEnd, SLIDING_LAP_MM, STRIP_MM, sweeps } from "./doors.ts";
 export { apply, type ApplyOptions } from "./apply.ts";
 export {
   canonicalEntities,

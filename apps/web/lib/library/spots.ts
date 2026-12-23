@@ -207,7 +207,7 @@ function fromMiddle(length: number): number[] {
   ];
 }
 
-function middleOf(scene: Scene): Point | null {
+export function middleOf(scene: Pick<Scene, "doc" | "space">): Point | null {
   const walls = Object.values(scene.doc.walls).flatMap((wall) => [wall.a, wall.b]);
   const points = outlineOf(scene.doc, scene.space) ?? walls;
   if (points.length === 0) return null;

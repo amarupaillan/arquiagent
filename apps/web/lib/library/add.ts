@@ -4,7 +4,7 @@ import { classifyEquipment, type EquipmentKind, resolveCommand } from "@arquiage
 
 import { runCommands } from "../plans/run-command.ts";
 import { kindOfProduct, madeOf } from "./component.ts";
-import { GENERIC, matches, plain } from "./kinds.ts";
+import { canonical, GENERIC, isVague, matches, plain } from "./kinds.ts";
 import { bestMatch, SAME_MM } from "./match.ts";
 import { isOwn, labelOf, whyNot } from "./place.ts";
 import { locate, type Place, type Scene, type Spot, type Wish } from "./spots.ts";
@@ -63,9 +63,21 @@ export function wanted(what: string, products: readonly Product[], size: Partial
   if (own) return [resized(own, size)];
   const real = saved.filter((product) => !isOwn(product));
   if (real.length > 0) return real.map((product) => ({ product }));
-  const generic = found.filter((product) => product.generic);
+  if (isVague(what)) return [];
+  // "Descalcificador" es el ablandador de siempre.
+  const said = canonical(what);
+  if (plain(said) !== plain(what)) {
+    const own = wanted(
+      plain(said),
+      products.filter((product) => !product.generic),
+      size,
+    );
+    if (own.length > 0) return own;
+  }
+  const called = products.filter((product) => product.generic && product.name === said);
+  const generic = called.length > 0 ? called : found.filter((product) => product.generic);
   // "Mesón" es el mesón, aunque también exista el refrigerado.
-  const exact = generic.filter((product) => plain(product.name) === plain(what));
+  const exact = generic.filter((product) => plain(product.name) === plain(said));
   return (exact.length > 0 ? exact : generic).map((product) => resized(product, size));
 }
 

@@ -180,6 +180,12 @@ const SHELVES: readonly GroupSheet[] = [
   { group: "bracket", fields: ["material"], optional: true },
   JOINTS,
 ];
+/** Los niveles son de varillas: no hay lámina que cambiar. */
+const WIRE: readonly GroupSheet[] = [
+  { group: "shelf", fields: ["count", "material"], each: ["material", "z"], optional: true },
+  { group: "post", fields: ["material"] },
+  { group: "bracket", fields: ["material"], optional: true },
+];
 const SINK: readonly GroupSheet[] = [
   { group: "bowl", fields: ["count", "material"], each: ["w", "d", "h", "material"] },
   { group: "top", fields: [...FLAT] },
@@ -201,6 +207,8 @@ const SHEETS: Partial<Record<EquipmentKind, readonly GroupSheet[]>> = {
   counter: TABLE,
   shelving: SHELVES,
   wall_shelf: SHELVES,
+  wire_shelving: WIRE,
+  wire_wall_shelf: WIRE,
   sink: SINK,
   // Uno mural se dibuja sin patas, repisa ni respaldo: no se le ofrecen.
   hand_sink: SINK.map(({ group, fields, each, optional, adds }) => ({

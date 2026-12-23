@@ -19,11 +19,14 @@ import {
   range,
   salamander,
 } from "./equipment/cooking.ts";
+import { blastChiller } from "./equipment/chilling.ts";
 import { createKit, place, shapeHash, type Kit } from "./equipment/kit.ts";
 import { defaultSize } from "./equipment/sizes.ts";
 import { applyComponent, type Made, materialSeen } from "./component/apply.ts";
 import { joints } from "./component/joints.ts";
 import { bin, counter, mixer, shelving, trayTrolley, wallShelf } from "./equipment/storage.ts";
+import { waterFilter, waterSoftener } from "./equipment/water.ts";
+import { wireShelving, wireWallShelf } from "./equipment/wire.ts";
 import { dishwasher, handSink, sink } from "./equipment/washing.ts";
 import { withMaterial } from "./hash.ts";
 import type { Shape, Solid } from "./types.ts";
@@ -55,6 +58,11 @@ const DRAW: Readonly<Record<EquipmentKind, (k: Kit) => void>> = {
   bain_marie: bainMarie,
   tray_trolley: trayTrolley,
   bin,
+  blast_chiller: blastChiller,
+  water_softener: waterSoftener,
+  water_filter: waterFilter,
+  wire_wall_shelf: wireWallShelf,
+  wire_shelving: wireShelving,
   unknown: (k) => k.box("body", "unknown", [-k.W, k.W], [-k.D, k.D], [0, k.h]),
 };
 

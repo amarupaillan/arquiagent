@@ -9,8 +9,9 @@ import { DailyLimitError } from "../../../../../lib/costs/shared";
 import { jsonError } from "../../../../../lib/http";
 import { type AddInput, addPieces } from "../../../../../lib/library/add";
 import { GENERIC } from "../../../../../lib/library/kinds";
-import { asksProduct, sayProduct } from "../../../../../lib/library/say";
 import { lockedAnswer } from "../../../../../lib/library/locked";
+import { asksProduct, type Said, type SayInput, sayProduct } from "../../../../../lib/library/say";
+import { sayDoor, speaksOfDoor } from "../../../../../lib/library/say-door";
 import { listProducts } from "../../../../../lib/library/store";
 import type { Product } from "../../../../../lib/library/types";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
@@ -49,6 +50,10 @@ export async function POST(
   );
 }
 
+/** Una puerta no es de la librería: va en un muro. */
+const says = (input: SayInput): Said | null =>
+  sayDoor(input) ?? (asksProduct(input.said) ? sayProduct(input) : null);
+
 async function answer(id: string, order: OrderBody, db: Db, member: Member): Promise<Response> {
   const plan = await loadPlan(db, id, member.orgId);
   if (!plan) return jsonError(404, "NOT_FOUND", "Ese plano no existe.");
@@ -81,11 +86,12 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
     plan.pendingId === null || order.asked
       ? {}
       : { seen: viewOf(await keepProposal(db, member, id, order.seen), null) };
+  const free = questions === 0 && !order.asked;
   // "Pon un horno Unox acá": lo que está en la librería se pone sin IA. null: que siga la frase.
   const product =
-    questions > 0 || order.asked || !asksProduct(order.said)
+    !free || (!asksProduct(order.said) && !speaksOfDoor(order.said))
       ? null
-      : sayProduct({ ...(await adding()), said: order.said });
+      : says({ ...(await adding()), said: order.said });
   if (product && product.kind !== "commands") {
     const kept = product.kind === "question" ? await keep() : {};
     return Response.json({ ...product, ...kept, correction_id: null });

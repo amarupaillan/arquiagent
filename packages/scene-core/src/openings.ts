@@ -1,6 +1,7 @@
 import type { Opening, Wall } from "@arquiagent/ops-schema";
 
 import { applyComponent, type Made, materialSeen } from "./component/apply.ts";
+import { doorParts, leafDepth } from "./doors.ts";
 import { askedCount, type Part, partOf, placeAlong } from "./equipment/kit.ts";
 import { alongWall, ASSUMED, box, makeSolid } from "./make.ts";
 import type { Cut, Solid, Vec2 } from "./types.ts";
@@ -48,7 +49,7 @@ const sideOf = (o: Opening): 1 | -1 => (o.type === "door" && o.swing === "right"
 /** Frame, leaf and glass. All of them are picked as the opening, not as the wall. */
 export function openingParts(o: Opening, cut: Cut, wall: Wall): Solid[] {
   const dir = alongWall(wall);
-  const pieces = piecesOf(o, cut, wall.thickness);
+  const pieces = piecesOf(o, cut, wall);
   const { assumed } = openingHeights(o);
   const common = {
     entity: o.id,
@@ -93,8 +94,10 @@ export function openingParts(o: Opening, cut: Cut, wall: Wall): Solid[] {
 /** The opening part by part, in its own frame, from what the plan says of it. */
 export function drawOpening(o: Opening, thickness: number): Made {
   const { sill, head } = openingHeights(o);
-  const cut = { id: o.id, s0: 0, s1: o.width, z0: sill, z1: Math.max(head, sill + 100) };
-  return changed(o, cut, thickness, piecesOf(o, cut, thickness)).made;
+  const cut = { id: o.id, s0: o.width, s1: 2 * o.width, z0: sill, z1: Math.max(head, sill + 100) };
+  // On its own there is no wall to run out of: the rail of a sliding door is seen whole.
+  const wall = { a: { x: 0, y: 0 }, b: { x: 3 * o.width, y: 0 }, thickness };
+  return changed(o, cut, thickness, piecesOf(o, cut, wall)).made;
 }
 
 /**
@@ -118,16 +121,16 @@ function changed(
     shape: box(origin, { x: side, y: 0 }, { ...at, z0: at.z0 - cut.z0, z1: at.z1 - cut.z0 }),
   }));
   const half = thickness / 2;
-  const depth = { door: [half - LEAF, half], window: [-30, 30], pass: [-half, half] } as const;
+  const depth = { door: leafDepth(o.leaf, half), window: [-30, 30], pass: [-half, half] } as const;
   const w = (cut.s1 - cut.s0) / 2;
   const frame = { x: [-w, w], y: depth[o.type], z: [0, cut.z1 - cut.z0] } as const;
-  const counted = new Set(["mullion"]);
+  const counted = new Set(["mullion", "strip"]);
   return { made: applyComponent({ parts, frame, counted }, o.component), parts };
 }
 
-function piecesOf(o: Opening, cut: Cut, thickness: number): Piece[] {
+function piecesOf(o: Opening, cut: Cut, wall: Pick<Wall, "a" | "b" | "thickness">): Piece[] {
   if (o.type === "pass") return [];
-  const half = thickness / 2;
+  const half = wall.thickness / 2;
   const part = (name: string, look: string, at: Ranges, on?: string): Piece => ({
     name,
     look,
@@ -161,6 +164,9 @@ function piecesOf(o: Opening, cut: Cut, thickness: number): Piece[] {
       part("glass", "glass", { ...inner, k0: -3, k1: 3 }),
     ];
   }
+
+  const special = doorParts(o, cut, wall, part);
+  if (special) return special;
 
   const k = { k0: -half - PROUD, k1: half + PROUD };
   const sign = sideOf(o);

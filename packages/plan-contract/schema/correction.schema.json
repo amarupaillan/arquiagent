@@ -1025,6 +1025,10 @@
                               "type": { "type": "string", "enum": ["door", "window", "pass"] },
                               "swing": { "type": "string", "enum": ["left", "right", "double"] },
                               "hinge": { "type": "string", "enum": ["start", "end"] },
+                              "leaf": {
+                                "type": "string",
+                                "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+                              },
                               "sill": { "type": "number", "minimum": 0, "maximum": 10000 },
                               "head": { "type": "number", "minimum": 0, "maximum": 10000 },
                               "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
@@ -1053,6 +1057,15 @@
                                   "hinge": {
                                     "anyOf": [
                                       { "type": "string", "enum": ["start", "end"] },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "leaf": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+                                      },
                                       { "type": "null" }
                                     ]
                                   },
@@ -3804,6 +3817,10 @@
                   "type": { "type": "string", "enum": ["door", "window", "pass"] },
                   "swing": { "type": "string", "enum": ["left", "right", "double"] },
                   "hinge": { "type": "string", "enum": ["start", "end"] },
+                  "leaf": {
+                    "type": "string",
+                    "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+                  },
                   "sill": { "type": "number", "minimum": 0, "maximum": 10000 },
                   "head": { "type": "number", "minimum": 0, "maximum": 10000 },
                   "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
@@ -3832,6 +3849,15 @@
                       "hinge": {
                         "anyOf": [
                           { "type": "string", "enum": ["start", "end"] },
+                          { "type": "null" }
+                        ]
+                      },
+                      "leaf": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+                          },
                           { "type": "null" }
                         ]
                       },
@@ -6728,6 +6754,10 @@
                               "type": { "type": "string", "enum": ["door", "window", "pass"] },
                               "swing": { "type": "string", "enum": ["left", "right", "double"] },
                               "hinge": { "type": "string", "enum": ["start", "end"] },
+                              "leaf": {
+                                "type": "string",
+                                "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+                              },
                               "sill": { "type": "number", "minimum": 0, "maximum": 10000 },
                               "head": { "type": "number", "minimum": 0, "maximum": 10000 },
                               "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
@@ -6756,6 +6786,15 @@
                                   "hinge": {
                                     "anyOf": [
                                       { "type": "string", "enum": ["start", "end"] },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "leaf": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+                                      },
                                       { "type": "null" }
                                     ]
                                   },
@@ -9507,6 +9546,10 @@
                   "type": { "type": "string", "enum": ["door", "window", "pass"] },
                   "swing": { "type": "string", "enum": ["left", "right", "double"] },
                   "hinge": { "type": "string", "enum": ["start", "end"] },
+                  "leaf": {
+                    "type": "string",
+                    "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+                  },
                   "sill": { "type": "number", "minimum": 0, "maximum": 10000 },
                   "head": { "type": "number", "minimum": 0, "maximum": 10000 },
                   "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
@@ -9535,6 +9578,15 @@
                       "hinge": {
                         "anyOf": [
                           { "type": "string", "enum": ["start", "end"] },
+                          { "type": "null" }
+                        ]
+                      },
+                      "leaf": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+                          },
                           { "type": "null" }
                         ]
                       },

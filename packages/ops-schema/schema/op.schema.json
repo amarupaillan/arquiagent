@@ -524,6 +524,10 @@
           "type": "string",
           "enum": ["start", "end"]
         },
+        "leaf": {
+          "type": "string",
+          "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+        },
         "sill": {
           "type": "number",
           "minimum": 0,
@@ -600,6 +604,17 @@
             {
               "type": "string",
               "enum": ["start", "end"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "leaf": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
             },
             {
               "type": "null"

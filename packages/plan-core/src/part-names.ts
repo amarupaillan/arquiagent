@@ -58,12 +58,29 @@ const WORDS: Readonly<Record<string, Word>> = {
   frame_bottom: ["el", "marco de abajo", "marcos"],
   frame_start: ["el", "marco de un lado", "marcos"],
   frame_end: ["el", "marco del otro lado", "marcos"],
+  strip: ["la", "lama", "lamas"],
+  kick_left: ["la", "plancha de abajo izquierda", "planchas de abajo"],
+  kick_right: ["la", "plancha de abajo derecha", "planchas de abajo"],
+  glass_left: ["el", "vidrio izquierdo", "vidrios"],
+  glass_right: ["el", "vidrio derecho", "vidrios"],
+  hinge: ["la", "bisagra", "bisagras"],
+  tank: ["el", "estanque", "estanques"],
+  valve: ["la", "válvula", "válvulas"],
+  display: ["la", "pantalla", "pantallas"],
+  cartridge: ["el", "cartucho", "cartuchos"],
+  plate: ["la", "placa", "placas"],
   threshold: ["el", "umbral", "umbrales"],
 };
+const LEVELS: ReadonlySet<EquipmentKind> = new Set([
+  "shelving",
+  "wall_shelf",
+  "wire_shelving",
+  "wire_wall_shelf",
+]);
 const LEVEL: Word = ["el", "nivel", "niveles"];
 
 const wordOf = (group: string, kind?: EquipmentKind): Word | undefined =>
-  group === "shelf" && (kind === "shelving" || kind === "wall_shelf") ? LEVEL : WORDS[group];
+  group === "shelf" && kind !== undefined && LEVELS.has(kind) ? LEVEL : WORDS[group];
 
 /** "la repisa 2", "las puertas", "el nivel 1 (el de abajo)". */
 export function partName(
@@ -93,7 +110,7 @@ export function partName(
 }
 /** Grupos que normalmente traen varias partes. */
 const SEVERAL = new Set(
-  "shelf tray door window handle bowl faucet leg post joint drain notch wheel filter knob burner grate bar basket bin pan lid hook bracket rail lip".split(
+  "shelf tray door window handle bowl faucet leg post joint drain notch wheel filter knob burner grate bar basket bin pan lid hook bracket rail lip strip hinge cartridge".split(
     " ",
   ),
 );

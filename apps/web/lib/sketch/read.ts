@@ -12,6 +12,7 @@ import {
   type MeasureCheck,
   validate,
   wrongDimensions,
+  sweeps,
 } from "@arquiagent/plan-core";
 
 import {
@@ -304,6 +305,9 @@ function doorDoubts(base: Doc, doc: Doc, asked: readonly Question[]): Question[]
     (opening) =>
       opening.type === "door" &&
       opening.swing === undefined &&
+      // Una corredera, un vaivén o una cortina de lamas no abren hacia un solo lado.
+      sweeps(opening) &&
+      opening.leaf !== "swing" &&
       !(base.openings[opening.id]?.type === "door" && !base.openings[opening.id]?.swing),
   );
   const [first] = doors;
