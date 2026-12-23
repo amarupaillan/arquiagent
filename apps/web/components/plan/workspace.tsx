@@ -1036,6 +1036,7 @@ export function Workspace(props: WorkspaceProps) {
         space={space}
         onSpace={props.scene && now ? go : null}
         onPanel={panelState === "closed" ? () => openPanel(tab) : null}
+        quote={now ? `/entregas/${plan.id}` : null}
       >
         {canDraw && now
           ? (["pdf", "dxf"] as const).map((format) => (

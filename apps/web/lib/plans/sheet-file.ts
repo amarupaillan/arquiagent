@@ -48,7 +48,7 @@ export function chileanDate(date: Date): string {
 }
 
 /** `Cocina Ñuñoa` v3 → `cocina-nunoa-v3.pdf`: sirve en cualquier computador. */
-export function sheetFileName(name: string, version: number, format: SheetFormat): string {
+export function sheetFileName(name: string, version: number, format: SheetFormat | "xlsx"): string {
   const plain = name
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -66,10 +66,11 @@ export function sheetFileName(name: string, version: number, format: SheetFormat
 export function renderSheet(
   payload: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  module: "plan_sheet" | "quote_sheet" = "plan_sheet",
 ): Promise<Uint8Array<ArrayBuffer>> {
   const python = env.CAD_PYTHON || resolve(process.cwd(), "../../.venv/bin/python");
   return new Promise((done, fail) => {
-    const child = spawn(python, ["-I", "-m", "cad_worker.plan_sheet"], {
+    const child = spawn(python, ["-I", "-m", `cad_worker.${module}`], {
       env: { PATH: env.PATH, HOME: env.HOME, MPLBACKEND: "Agg", NODE_ENV: "production" },
       stdio: ["pipe", "pipe", "pipe"],
       timeout: TIMEOUT_MS,

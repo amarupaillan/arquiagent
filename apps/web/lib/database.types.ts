@@ -588,6 +588,35 @@ export type Database = {
           details?: Json;
         };
       };
+      quote_line: {
+        Row: {
+          project_id: string;
+          org_id: string;
+          line_key: string;
+          unit_price: number | null;
+          line_group: string | null;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          project_id: string;
+          org_id: string;
+          line_key: string;
+          unit_price?: number | null;
+          line_group?: string | null;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          project_id?: string;
+          org_id?: string;
+          line_key?: string;
+          unit_price?: number | null;
+          line_group?: string | null;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+      };
       render_batch: {
         Row: {
           id: string;

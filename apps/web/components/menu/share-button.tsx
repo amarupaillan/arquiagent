@@ -8,7 +8,18 @@ import { fileNameOf, shareFile } from "./share-file";
 const TEXTS = { idle: "Compartir", busy: "Preparando…", ready: "Listo: enviar" } as const;
 
 /** Hace el archivo y lo pasa al menú de compartir del iPad: correo, WhatsApp, AirDrop. */
-export function ShareButton({ href, label, type }: { href: string; label: string; type: string }) {
+export function ShareButton({
+  href,
+  label,
+  type,
+  fresh = false,
+}: {
+  href: string;
+  label: string;
+  type: string;
+  /** El archivo puede cambiar con la página abierta: se hace de nuevo en cada envío. */
+  fresh?: boolean;
+}) {
   const ready = useRef<File | null>(null);
   const [state, setState] = useState<keyof typeof TEXTS>("idle");
   const [problem, setProblem] = useState<string | null>(null);
@@ -30,6 +41,7 @@ export function ShareButton({ href, label, type }: { href: string; label: string
       setState("idle");
       const result = await shareFile(ready.current, navigator);
       if (result === "tap-again") setState("ready");
+      else if (fresh) ready.current = null;
       if (result === "unsupported") {
         setProblem("Este navegador no puede compartir archivos. Ábralo o descárguelo.");
       }
