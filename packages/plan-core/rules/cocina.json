@@ -1,0 +1,195 @@
+{
+  "updated_on": "2026-12-22",
+  "rules": {
+    "aisle": {
+      "enabled": true,
+      "title": "Ancho mínimo de un pasillo",
+      "value_mm": 900,
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto."
+      }
+    },
+    "between_machines": {
+      "enabled": true,
+      "title": "Paso de personas entre máquinas",
+      "value_mm": 1500,
+      "kinds": [
+        "range",
+        "fryer",
+        "griddle",
+        "grill",
+        "salamander",
+        "combi_oven",
+        "convection_oven",
+        "dishwasher",
+        "refrigerator",
+        "freezer",
+        "refrigerated_counter",
+        "ice_machine",
+        "mixer"
+      ],
+      "source": {
+        "kind": "norm",
+        "text": "Decreto 594 del Ministerio de Salud, artículo 8. Falta confirmar qué equipos cuentan como máquinas.",
+        "url": "https://www.bcn.cl/leychile/navegar?idNorma=167766",
+        "read_on": "2026-12-22"
+      }
+    },
+    "hot_wet": {
+      "enabled": true,
+      "title": "Equipos calientes lejos de los lavaderos",
+      "value_mm": 300,
+      "kinds": ["range", "fryer", "griddle", "grill", "salamander"],
+      "against": ["sink", "hand_sink"],
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto."
+      }
+    },
+    "hot_cold": {
+      "enabled": true,
+      "title": "Equipos calientes lejos de la refrigeración",
+      "value_mm": 300,
+      "kinds": [
+        "range",
+        "fryer",
+        "griddle",
+        "grill",
+        "salamander",
+        "combi_oven",
+        "convection_oven"
+      ],
+      "against": ["refrigerator", "freezer", "refrigerated_counter", "display_case", "ice_machine"],
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto."
+      }
+    },
+    "fryer_flame": {
+      "enabled": true,
+      "title": "Freidora lejos de una llama abierta",
+      "value_mm": 410,
+      "kinds": ["fryer"],
+      "against": ["range", "grill", "salamander"],
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto. Viene de una norma de Nueva York (Fire Code 2014, 609.2.3.1: 406 mm), que no rige en Chile.",
+        "url": "https://up.codes/s/deep-fat-fryers",
+        "read_on": "2026-12-22"
+      }
+    },
+    "gas_wall": {
+      "enabled": true,
+      "title": "Artefactos a gas separados del muro",
+      "value_mm": 50,
+      "kinds": ["range", "fryer", "griddle", "grill", "salamander"],
+      "source": {
+        "kind": "norm",
+        "text": "Decreto 66 de 2007 (gas), numerales 77.5.2 b) y 77.5.5 f): vale para muros y muebles combustibles, y puede ser más sin campana. Manda el manual del fabricante.",
+        "url": "https://www.leychile.cl/leychile/navegar?i=263058&f=2026-09-09&p=8925813",
+        "read_on": "2026-12-22"
+      }
+    },
+    "hood_cover": {
+      "enabled": true,
+      "title": "La campana cubre todo el equipo de cocción",
+      "kinds": [
+        "range",
+        "fryer",
+        "griddle",
+        "grill",
+        "salamander",
+        "combi_oven",
+        "convection_oven"
+      ],
+      "source": {
+        "kind": "norm",
+        "text": "Decreto 66 de 2007 (gas), numeral 77.5.3: a lo menos el ancho del artefacto de cocina a gas. En los hornos, y en el fondo, es una referencia, a confirmar por el arquitecto.",
+        "url": "https://www.leychile.cl/leychile/navegar?i=263058&f=2026-09-09&p=8925813",
+        "read_on": "2026-12-22"
+      }
+    },
+    "hood_overhang": {
+      "enabled": true,
+      "title": "Saliente de la campana por cada lado abierto",
+      "value_mm": 150,
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto. Viene del código mecánico de EE.UU. (IMC, canopy size and location: 152 mm), que no rige en Chile.",
+        "url": "https://up.codes/s/hood-size-and-location",
+        "read_on": "2026-12-22"
+      }
+    },
+    "hood_missing": {
+      "enabled": true,
+      "title": "Todo equipo de cocción tiene una campana encima",
+      "kinds": [
+        "range",
+        "fryer",
+        "griddle",
+        "grill",
+        "salamander",
+        "combi_oven",
+        "convection_oven"
+      ],
+      "source": {
+        "kind": "reference",
+        "text": "Práctica del oficio, a confirmar por el arquitecto. En los hornos depende del modelo."
+      }
+    },
+    "hood_floor": {
+      "enabled": true,
+      "title": "Altura libre bajo la campana",
+      "value_mm": 2000,
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto."
+      }
+    },
+    "hood_near": {
+      "enabled": true,
+      "title": "Distancia mínima entre los quemadores y la campana",
+      "value_mm": 600,
+      "kinds": ["range", "fryer", "griddle", "grill"],
+      "source": {
+        "kind": "norm",
+        "text": "Decreto 66 de 2007 (gas), numeral 77.5.3. Vale para artefactos a gas; manda el manual del fabricante.",
+        "url": "https://www.leychile.cl/leychile/navegar?i=263058&f=2026-09-09&p=8925813",
+        "read_on": "2026-12-22"
+      }
+    },
+    "hood_far": {
+      "enabled": true,
+      "title": "Distancia máxima entre la cubierta de cocción y la campana",
+      "value_mm": 1200,
+      "kinds": ["range", "fryer", "griddle", "grill"],
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto. Viene del código mecánico de EE.UU. (IMC, canopy size and location: 1219 mm), que no rige en Chile.",
+        "url": "https://up.codes/s/hood-size-and-location",
+        "read_on": "2026-12-22"
+      }
+    },
+    "oven_front": {
+      "enabled": true,
+      "title": "Espacio frente a la puerta de un horno",
+      "value_mm": 1000,
+      "kinds": ["combi_oven", "convection_oven"],
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto."
+      }
+    },
+    "fridge_front": {
+      "enabled": true,
+      "title": "Espacio frente a la puerta de un refrigerador",
+      "value_mm": 900,
+      "kinds": ["refrigerator", "freezer", "refrigerated_counter"],
+      "source": {
+        "kind": "reference",
+        "text": "Valor de referencia, a confirmar por el arquitecto."
+      }
+    }
+  }
+}

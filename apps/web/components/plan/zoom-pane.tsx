@@ -18,6 +18,8 @@ export interface Zoom {
   /** Recorre el marco, como arrastrar el papel. */
   pan: (dx: number, dy: number) => void;
   zoomTo: (next: number, at?: { x: number; y: number }) => void;
+  /** Deja al medio del marco un punto del dibujo, dado como fracción de su ancho y su alto. */
+  center: (next: number, rx: number, ry: number) => void;
   zoomIn: () => void;
   zoomOut: () => void;
 }
@@ -54,6 +56,20 @@ export function useZoom(): Zoom {
     };
     current.current = clamp(next);
     setZoom(current.current);
+  }, []);
+
+  const center = useCallback((next: number, rx: number, ry: number) => {
+    const box = frame.current;
+    if (!box) return;
+    const [x, y] = [box.clientWidth / 2, box.clientHeight / 2];
+    const before = current.current;
+    current.current = clamp(next);
+    focus.current = { x, y, rx, ry };
+    setZoom(current.current);
+    // Con el mismo zoom no se vuelve a dibujar: se recorre aquí mismo.
+    if (before === current.current) {
+      box.scrollTo(rx * box.scrollWidth - x, ry * box.scrollHeight - y);
+    }
   }, []);
 
   useLayoutEffect(() => {
@@ -122,6 +138,7 @@ export function useZoom(): Zoom {
     scroll,
     pan,
     zoomTo,
+    center,
     zoomIn: () => zoomTo(current.current * 1.5),
     zoomOut: () => zoomTo(current.current / 1.5),
   };

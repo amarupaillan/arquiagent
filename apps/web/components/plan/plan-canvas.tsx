@@ -1,7 +1,15 @@
 "use client";
 
 import { type Doc, type Drawing, planDrawing } from "@arquiagent/plan-core";
-import { type ReactNode, type Ref, useImperativeHandle, useMemo, useRef } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
 
 import { changedIds } from "../../lib/plans/state";
 import type { DimEdit } from "./dim-target";
@@ -14,6 +22,8 @@ import { MoveLayer } from "./move/move-layer";
 import { useCarry } from "./move/use-carry";
 import type { Mover } from "./move/use-mover";
 import { describePiece, piecesOf } from "./pieces";
+import type { Finding } from "./review";
+import { FindingMarks, framing, markSpots } from "./finding-marks";
 import type { Ghost } from "./place/use-placing";
 import { type Ghosts, type PlanFrame, planFrame, PlanView, viewBoxOf } from "./plan-view";
 import { SelectionLayer, type Tone } from "./selection-layer";
@@ -72,6 +82,8 @@ interface PlanCanvasProps {
   floating?: ((place: Placing) => ReactNode) | undefined;
   /** Un equipo de la librería que se está poniendo, donde quedaría. */
   ghost?: Ghost | null | undefined;
+  /** Avisos de la revisión: un número sobre cada problema. El elegido se trae al medio. */
+  findings?: { list: readonly Finding[]; picked: number | null; onPick: (index: number) => void };
   handle?: Ref<CanvasHandle>;
 }
 
@@ -118,6 +130,26 @@ export function PlanCanvas(props: PlanCanvasProps) {
     const after = piecesOf(live.doc, planDrawing(live.doc));
     return { after, ids: new Set([live.id, ...changedIds(plan.doc, live.doc)]) };
   }, [live, plan.doc]);
+
+  const { findings } = props;
+  const spots = useMemo(
+    () => (findings ? markSpots(findings.list, pieces) : []),
+    [findings, pieces],
+  );
+  const target = findings?.picked ?? null;
+  const measured = zoom.size.width > 0;
+  const bring = useEffectEvent((index: number): void => {
+    const finding = findings?.list[index];
+    const spot = spots.find((item) => item.index === index);
+    if (!finding || !spot) return;
+    const shapes = pieces.filter(({ id }) => finding.ids.slice(0, 2).includes(id));
+    const box = boxOf([spot.at, ...shapes.flatMap((piece) => piece.shapes.flat())]);
+    const next = framing(frame.view, zoom.size, box);
+    zoom.center(next.zoom, next.rx, next.ry);
+  });
+  useEffect(() => {
+    if (target !== null && measured) bring(target);
+  }, [target, measured]);
 
   const { ghost } = props;
   const ghostShapes = useMemo(() => {
@@ -227,6 +259,14 @@ export function PlanCanvas(props: PlanCanvasProps) {
         <GhostMark
           shapes={ghostShapes.map((s) => s.map(toScreen))}
           wrong={ghost.problem !== null}
+        />
+      ) : null}
+      {findings && measured ? (
+        <FindingMarks
+          spots={spots.map((spot) => ({ ...spot, at: toScreen(spot.at) }))}
+          frame={zoom.size}
+          picked={target}
+          onPick={findings.onPick}
         />
       ) : null}
       {zoom.size.width > 0 ? props.floating?.({ frame: zoom.size, boxOf: screenBox }) : null}
