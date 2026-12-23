@@ -224,7 +224,11 @@ Requiere Node ≥ 22.6 (el repo fija 22.24.0 en `.nvmrc`) y `pnpm install --froz
 ```python
 run = subprocess.run(
     ["node", "--experimental-strip-types", "packages/plan-core/bin/plan-core-cli.mts", "validate"],
-    input=json.dumps({"doc": doc}), capture_output=True, text=True, timeout=60, check=False,
+    input=json.dumps({"doc": doc}),
+    capture_output=True,
+    text=True,
+    timeout=60,
+    check=False,
 )
 body = json.loads(run.stdout)  # una línea JSON también cuando el código es 1 o 2
 ```
