@@ -8,7 +8,7 @@ arreglos-main, materiales y pisos, render realista, lápiz, comparar versiones, 
 
 ## Decisiones al unir
 
-- **Material de una pieza.** Lo guardan dos partes: `plan.finishes` (terminaciones) y `component` (edición por partes). Se ve la terminación. Pedir un material por partes saca la terminación que lo taparía, así siempre se ve lo último que se pidió.
+- **Material de una pieza.** Lo guardan dos partes: `plan.finishes` (terminaciones) y `component` (edición por partes). Se ve la terminación. Pedir un material por partes saca la terminación que lo taparía, así se ve lo último que se pidió para esa pieza. **Falla conocida:** un muro con material propio no cambia si después se pide lo mismo para todo el recinto o para todos los muros. Se arregla al juntar los dos lugares en uno (rama `material-unico`).
 - **Pieza de marca** (`catalog_id`): no se le cambian partes ni material. La única excepción es un 3D subido sin marca, que acepta una terminación entera.
 - **Puertas.** Los tipos de hoja (corredera, vaivén, lamas, cámara) también se editan por partes.
 - **Rejillas.** Sus niveles se cuentan y se les cambia el material, pero no la superficie: son de varillas.
