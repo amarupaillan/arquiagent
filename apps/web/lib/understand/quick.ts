@@ -120,6 +120,12 @@ export function quickCommand(said: string, context: QuickContext): Quick {
       );
 }
 
+/** Un sí claro: con algo en azul, lo acepta. */
+export function saysYes(said: string): boolean {
+  const parsed = shapeOf(said);
+  return parsed !== null && parsed.quantity === null && YES.test(parsed.shape);
+}
+
 /** Dijo solo "deshaz" o algo igual. */
 export function saysUndo(said: string): boolean {
   const parsed = shapeOf(said);

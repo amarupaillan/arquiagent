@@ -4,6 +4,7 @@ import { beforeAll, vi } from "vitest";
 
 import type { PlanMessage } from "../../lib/plans/state.ts";
 import type { Workspace, WorkspacePlan } from "../../components/plan/workspace.tsx";
+import type { SceneHandle } from "../../components/plan/scene-pane.tsx";
 import { fakeDom } from "./fake-dom.ts";
 
 type Props = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -60,6 +61,19 @@ const version = (id: string, seq: number, current: boolean) => ({
   copyOf: null,
   standing: true,
   current,
+});
+
+/** Una maqueta de mentira: no contesta nada, salvo lo que se le ponga. */
+export const sceneHandle = (more: Partial<SceneHandle> = {}): SceneHandle => ({
+  view: () => null,
+  say: () => null,
+  put: (_ops, said) => ({ ok: true, said }),
+  yes: () => null,
+  context: () => ({ finishes: {}, space: "r1", last: null }),
+  home: () => undefined,
+  undo: () => false,
+  pointAt: () => null,
+  ...more,
 });
 
 type Handler = (body: Props) => unknown;

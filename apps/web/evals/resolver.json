@@ -1,0 +1,138 @@
+{
+  "about": "30 frases para el paso que busca cómo resolver. Las 4 primeras son las que le fallaron al arquitecto; las demás son SINTÉTICAS, escritas por un agente. `last`: la terminación que se puso justo antes. `expect`: does (lo hace), asks (pregunta con opciones; `offers` son textos que tienen que estar), keeps (no cambia nada y lo dice). `reader`: también vale que lo lea la IA grande del plano, que ya existía.",
+  "cases": [
+    {
+      "said": "Gris claro, pero con palmetas de 20x20",
+      "mode": "maqueta",
+      "last": ["r1:walls", "pintura_blanca"],
+      "expect": { "asks": ["Cerámica gris 30 × 60", "Cerámica blanca 20 × 20"] }
+    },
+    {
+      "said": "No aparece",
+      "mode": "maqueta",
+      "last": ["r1:walls", "ceramica_blanca_30x60"],
+      "expect": { "asks": ["Ver todo"] }
+    },
+    {
+      "said": "No, que sea el formato 20x20",
+      "mode": "maqueta",
+      "last": ["r1:walls", "ceramica_blanca_30x60"],
+      "expect": { "finishes": { "r1:walls": "ceramica_blanca_20x20" } }
+    },
+    { "said": "Ok", "mode": "maqueta", "expect": "keeps" },
+    { "said": "ya, perfecto, gracias", "mode": "plano", "expect": "keeps" },
+    {
+      "said": "todavía no se ve nada",
+      "mode": "plano",
+      "expect": { "asks": ["Ver la lista de piezas"] }
+    },
+    {
+      "said": "que se vea más acogedor",
+      "mode": "maqueta",
+      "expect": { "asks": ["Pintura blanco invierno en los muros"] }
+    },
+    {
+      "said": "lo quiero más moderno",
+      "mode": "render",
+      "expect": { "asks": ["Pintura gris grafito en los muros"] }
+    },
+    {
+      "said": "está muy oscuro, algo más claro",
+      "mode": "maqueta",
+      "expect": { "asks": ["Pintura blanca en los muros"] }
+    },
+    {
+      "said": "ponle cerámica celeste a los muros",
+      "mode": "maqueta",
+      "expect": { "asks": ["Cerámica blanca 20 × 20"] }
+    },
+    {
+      "said": "terrazo rojo en el piso",
+      "mode": "maqueta",
+      "expect": { "asks": ["Terrazo blanco"] }
+    },
+    {
+      "said": "porcelanato gris",
+      "mode": "maqueta",
+      "expect": { "asks": ["En los muros", "En el piso"] }
+    },
+    {
+      "said": "piso de baldosa gris de 20x20",
+      "mode": "maqueta",
+      "expect": { "asks": ["Porcelanato gris 60 × 60", "Baldosa roja de gres 20 × 20"] }
+    },
+    {
+      "said": "palmetas de 45x45 en los muros",
+      "mode": "maqueta",
+      "expect": { "asks": ["Cerámica blanca 30 × 60"] }
+    },
+    {
+      "said": "que sea de 60x60",
+      "mode": "maqueta",
+      "last": ["r1:floor", "gres_rojo_20x20"],
+      "expect": { "asks": ["Porcelanato gris 60 × 60"] }
+    },
+    {
+      "said": "el mismo pero en 30x60",
+      "mode": "render",
+      "last": ["r1:walls", "ceramica_blanca_20x20"],
+      "expect": { "finishes": { "r1:walls": "ceramica_blanca_30x60" } }
+    },
+    {
+      "said": "los muros con azulejo blanco",
+      "mode": "maqueta",
+      "expect": { "finishes": { "r1:walls": "azulejo_metro_blanco" } }
+    },
+    {
+      "said": "cerámica blanca en los muros",
+      "mode": "plano",
+      "expect": { "asks": ["Ponerlo en la maqueta"] }
+    },
+    {
+      "said": "corre la ventana 9 metros a la derecha",
+      "mode": "plano",
+      "expect": { "commands": ["move_by"] }
+    },
+    {
+      "said": "déjala de 7 metros de ancho",
+      "mode": "plano",
+      "selected": ["v1"],
+      "expect": { "asks": [] },
+      "reader": true
+    },
+    {
+      "said": "corre la puerta 5 metros a la izquierda",
+      "mode": "maqueta",
+      "expect": { "asks": ["5,00 m hacia usted"] }
+    },
+    {
+      "said": "córrela 20 a la derecha",
+      "mode": "maqueta",
+      "selected": ["e2"],
+      "expect": { "commands": ["move_by"] }
+    },
+    { "said": "corre el mesón", "mode": "maqueta", "expect": { "asks": [] }, "reader": true },
+    {
+      "said": "ese refrigerador no me convence",
+      "mode": "maqueta",
+      "expect": { "asks": [] },
+      "reader": true
+    },
+    { "said": "no me gusta cómo quedó", "mode": "maqueta", "expect": { "asks": [] } },
+    {
+      "said": "haz algo con esto",
+      "mode": "maqueta",
+      "selected": ["e2"],
+      "expect": { "asks": [] },
+      "reader": true
+    },
+    { "said": "que combine todo", "mode": "render", "expect": { "asks": [] } },
+    { "said": "y si le damos otra onda", "mode": "maqueta", "expect": { "asks": [] } },
+    {
+      "said": "renderiza todo y mándaselo al cliente",
+      "mode": "maqueta",
+      "expect": { "asks": ["Ver el render"] }
+    },
+    { "said": "apruébalo y publícalo", "mode": "maqueta", "expect": { "asks": [] } }
+  ]
+}

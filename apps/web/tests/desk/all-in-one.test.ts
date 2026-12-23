@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ScenePlace } from "../../components/plan/scene-pane.tsx";
 import { kitchen, SCENE_VIEW } from "../understand/fixture.ts";
-import { does, mount, planOf, routerRefresh, seen, server, stub } from "./desk.ts";
+import { does, mount, planOf, routerRefresh, sceneHandle, seen, server, stub } from "./desk.ts";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
 vi.mock("../../components/plan/desk-header.tsx", () => ({ DeskHeader: stub("header") }));
@@ -68,12 +68,10 @@ const quiet = { estado: () => ({ marker: "k0", job: null }), versiones: () => ({
 let place: ScenePlace;
 const scene = (given: ScenePlace): ReactNode => {
   place = given;
-  given.handle.current = {
-    pointAt: () => null,
+  given.handle.current = sceneHandle({
     view: () => SCENE_VIEW as View,
-    undo: () => false,
     say: (said) => (said.includes("azulejo") ? "Puse azulejo blanco." : null),
-  };
+  });
   return null;
 };
 let close: (() => Promise<void>) | null = null;

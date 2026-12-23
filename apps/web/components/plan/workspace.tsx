@@ -2,6 +2,7 @@
 
 import type { Command, View } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
+import type { SceneOp } from "@arquiagent/scene-core";
 import { useRouter } from "next/navigation";
 import {
   type CSSProperties,
@@ -31,8 +32,10 @@ import {
   asksPhoto,
   ordersPiece,
   type RenderAsk,
-  sceneHelp,
 } from "../../lib/understand/render-talk";
+import { saysYes } from "../../lib/understand/quick";
+import { aboutFinish, agrees, cannotSee, ordersPlan } from "../../lib/understand/solve/small-talk";
+import type { Turn, Way } from "../../lib/understand/solve/types";
 import { placedText, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { LibraryPanel } from "../library/library-panel";
@@ -140,12 +143,12 @@ interface WorkspaceProps {
 interface Doubt {
   text: string;
   /** Sin orden: la respuesta es que no era eso. */
-  options: Array<{ label: string; command?: Command; pick?: string }>;
+  options: Array<Way & { reader?: true }>;
   ids: string[];
   /** Frase de la que salió, y su anotación. */
   heard?: string;
   correction?: string | undefined;
-  /** No se entendió, o no se puede: queda pedírselo a la IA con la misma frase. */
+  /** No se hizo tal cual lo dijo: lo que siga es una frase nueva, y no la respuesta a una pregunta. */
   cannot?: boolean;
   /** Rectángulo dibujado al que le falta el nombre. */
   place?: Place;
@@ -157,10 +160,27 @@ interface Doubt {
 type Ordered = { correction_id: string | null } & (
   | { kind: "proposed" }
   | { kind: "question"; text: string; options: Array<{ label: string; command: Command }> }
-  | { kind: "cannot"; message: string }
+  | { kind: "cannot"; message: string; commands?: Command[] }
   | { kind: "control"; action: "accept" | "undo" }
   | { kind: "escalate" }
 );
+
+/** Lo que responde `POST /resolver`: algo hecho, u opciones para tocar. */
+type Resolved =
+  | { kind: "ask"; text: string; options: Way[] }
+  | {
+      kind: "done";
+      /** Terminaciones por poner: se guardan en este equipo. */
+      ops: SceneOp[];
+      said: string;
+      differs: string | null;
+      /** Quedó un cambio en azul en el plano. */
+      proposed: boolean;
+    };
+interface Tried {
+  why?: string | undefined;
+  tried?: Command[] | undefined;
+}
 
 type Deciding = "aceptar" | "deshacer" | "reintentar" | "volver";
 
@@ -209,6 +229,8 @@ export function Workspace(props: WorkspaceProps) {
   /** Trabaja sobre la maqueta: desde ahí mira, y al lado de esa pieza salen los botones. */
   const inScene = space === "todo" ? front === "maqueta" : showsScene;
   const [asides, setAsides] = useState<readonly Aside[]>([]);
+  /** Lo que dijo en el plano y le toca a la maqueta, hasta que ella lo atiende. */
+  const [toSay, setToSay] = useState<string | null>(null);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
   const [photoAsked, setPhotoAsked] = useState<string | null>(null);
   const online = useOnline();
@@ -552,6 +574,9 @@ export function Workspace(props: WorkspaceProps) {
       if (reply.code === "ORDERS_NOT_READY" || reply.code === "UNKNOWN_PIECE") {
         return toReader(said, null, ids);
       }
+      // No cabe, o se llegó al tope del día: todavía queda ofrecer lo que sí se puede.
+      if (reply.code === "CANNOT") return solveIt(said, ids, { why: reply.message });
+      if (reply.code === "AI_DAILY_LIMIT") return solveIt(said, ids);
       setDraft(null);
       setProblem(reply.message);
       if (reply.code === "STALE") refresh();
@@ -569,7 +594,7 @@ export function Workspace(props: WorkspaceProps) {
       case "escalate":
         // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
         return space !== "plano" && !aboutPlan(said, ids.length > 0)
-          ? notUnderstood(said, ids)
+          ? solveIt(said, ids)
           : toReader(said, null, ids);
       case "control":
         setDraft(null);
@@ -579,9 +604,7 @@ export function Workspace(props: WorkspaceProps) {
         setDoubt({ text: answer.text, options: answer.options, ids, heard: said, correction });
         return true;
       case "cannot":
-        setDraft(null);
-        setDoubt({ text: answer.message, options: [], ids, heard: said, cannot: true });
-        return true;
+        return solveIt(said, ids, { why: answer.message, tried: answer.commands });
     }
   };
 
@@ -592,11 +615,156 @@ export function Workspace(props: WorkspaceProps) {
       { id: before.length, after: plan.messages.at(-1)?.id ?? null, said, answer },
     ]);
 
-  /** La maqueta o el render no lo entendió. Con un toque se lo puede mandar igual a la IA. */
-  const notUnderstood = (said: string, ids: string[] = []): boolean => {
-    const text = sceneHelp(space === "render" ? "render" : "maqueta");
-    setDraft(null);
-    setDoubt({ text, options: [], ids, heard: said, cannot: true });
+  /** Lo que se ha hablado, para que "que sea de 20x20" se entienda. Lo más nuevo al final. */
+  const turnsNow = (): Turn[] => {
+    const cut = (text: string): string => text.slice(0, 500);
+    const talked = (after: string | null): Turn[] =>
+      asides.flatMap((item) =>
+        item.after === after ? [{ said: cut(item.said), answer: cut(item.answer) }] : [],
+      );
+    return [
+      ...talked(null),
+      ...plan.messages.flatMap((message) => [
+        { said: cut(message.said), answer: cut(message.reply?.understood ?? "") },
+        ...talked(message.id),
+      ]),
+    ].slice(-6);
+  };
+
+  /**
+   * No se entendió, o no se pudo: se busca cómo resolverlo. Termina siempre en algo hecho o en
+   * opciones para tocar.
+   */
+  const solveIt = async (
+    said: string,
+    ids: string[],
+    { why, tried }: Tried = {},
+  ): Promise<boolean> => {
+    const from = lookFrom();
+    const here = spot;
+    const around = showsScene ? scene.current?.context() : undefined;
+    const turns = turnsNow();
+    quiet();
+    setLooking(null);
+    setDraft({ said, photo: null, about: ids });
+    const seen = await commands.settled();
+    if (seen === null) {
+      setDraft(null);
+      return false;
+    }
+    const reply = await ask<Resolved>(`/api/planos/${plan.id}/resolver`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        said,
+        selected: ids,
+        view: from,
+        seen,
+        mode: around ? (space === "render" ? "render" : "maqueta") : "plano",
+        turns,
+        ...(here
+          ? { hit: { entity_id: here.id, point: { x: here.at.x, y: here.at.y, z: 0 } } }
+          : {}),
+        ...(around ? { finishes: around.finishes } : {}),
+        ...(around?.space ? { space: around.space } : {}),
+        ...(why ? { why: why.slice(0, 500) } : {}),
+        ...(tried?.length ? { tried } : {}),
+      }),
+    });
+    if (!reply.ok) {
+      setDraft(null);
+      setProblem(reply.message);
+      if (reply.code === "STALE") refresh();
+      return false;
+    }
+    const answer = reply.data;
+    if (answer.kind === "ask") {
+      setDraft(null);
+      // Quien lee el plano entero todavía puede intentarlo, si era del plano.
+      const reader =
+        why !== undefined || aboutPlan(said, ids.length > 0)
+          ? [{ label: "Que lo vea la IA", reader: true as const }]
+          : [];
+      setDoubt({
+        text: answer.text,
+        options: [...answer.options, ...reader],
+        ids,
+        heard: said,
+        cannot: true,
+      });
+      note(said, answer.text);
+      return true;
+    }
+    const { ops, differs, proposed } = answer;
+    const put = ops.length > 0 ? scene.current?.put(ops, answer.said) : undefined;
+    const told = [
+      ops.length === 0 ? null : (put?.said ?? "Abra la maqueta y dígalo de nuevo."),
+      differs,
+      ops.length > 0 && proposed ? "Lo del plano quedó en azul: falta aceptarlo." : null,
+    ].filter((text) => text !== null);
+    if (told.length > 0) note(said, told.join(" "));
+    if (!proposed) {
+      setDraft(null);
+      return true;
+    }
+    setTouched(null);
+    setDraft((now) => (now && !reply.repeated ? { ...now, sent: true } : null));
+    refresh();
+    return true;
+  };
+
+  /** "Ok", "ya, perfecto": está conforme. null: es la respuesta a otra cosa. */
+  const agree = (said: string): boolean | null => {
+    if (!agrees(said) || openQuestion(plan.messages) !== null) return null;
+    const open = commands.question?.options ?? doubt?.options ?? [];
+    const answer = open.length > 0 ? null : showsScene ? (scene.current?.yes() ?? null) : null;
+    if (answer !== null) {
+      note(said, answer);
+      return true;
+    }
+    if (open.length > 0) {
+      const [only, another] = doubt?.options.filter((option) => !option.reader) ?? [];
+      if (saysYes(said) && only && !another) clearUp(only);
+      else note(said, "Toque una de las opciones, o dígame cuál prefiere.");
+      return true;
+    }
+    if (pending) {
+      if (saysYes(said)) return null;
+      note(said, "El cambio está en azul. Si está bien, toque «Aceptar».");
+      return true;
+    }
+    quiet();
+    note(said, "Perfecto, queda así.");
+    return true;
+  };
+
+  /** "No aparece": qué fue lo último, y cómo encontrarlo. */
+  const explain = (said: string): boolean => {
+    const last = showsScene ? (scene.current?.context().last ?? null) : null;
+    const [changed] = pending ? change.changed : [];
+    const options: Way[] = [
+      ...(layers.size > 0
+        ? [{ label: "Mostrar todas las capas", show: "everything" as const }]
+        : []),
+      ...(changed ? [{ label: "Marcar lo que cambió", pick: changed }] : []),
+      ...(last?.piece && describePiece(shown.doc, last.piece)
+        ? [{ label: "Marcar dónde está", pick: last.piece }]
+        : []),
+      ...(showsScene && layers.size === 0
+        ? [{ label: "Ver todo", show: "everything" as const }]
+        : []),
+      { label: "Ver la lista de piezas", show: "pieces" },
+    ];
+    const text =
+      layers.size > 0
+        ? "Hay capas escondidas: puede estar ahí."
+        : pending
+          ? "El cambio está en azul y falta aceptarlo."
+          : last
+            ? `Lo último que puse fue: ${last.said.replace(/\.$/, "")}. Si no es eso, dígame qué falta.`
+            : "¿Qué es lo que no aparece? Búsquelo aquí, o dígame el nombre.";
+    quiet();
+    setDoubt({ text, options, ids: [], heard: said, cannot: true });
     note(said, text);
     return true;
   };
@@ -626,6 +794,11 @@ export function Workspace(props: WorkspaceProps) {
     // Lo que conteste se lee en la conversación.
     setTab("conversacion");
     setFinding(null);
+    if (photo === null && now) {
+      const settled = agree(said);
+      if (settled !== null) return settled;
+      if (cannotSee(said) && openQuestion(plan.messages) === null) return explain(said);
+    }
     // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
     // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
     const free = photo === null && !answersOpen(said, plan.messages);
@@ -646,10 +819,25 @@ export function Workspace(props: WorkspaceProps) {
       if (asksWall(said) || ordersPiece(said, chosen !== null)) return order(said);
       // Algo corto ("a la izquierda") todavía puede ser la respuesta.
       const short = said.trim().split(/\s+/).length <= 3;
-      if (!short && !aboutPlan(said, chosen !== null)) return notUnderstood(said);
+      if (!short && !aboutPlan(said, chosen !== null)) return solveIt(said, about());
     }
     if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
       return toReader(said, photo);
+    }
+    // El plano no dibuja colores ni materiales: se lleva a donde sí se ven.
+    if (!showsScene && props.scene && aboutFinish(said) && !ordersPlan(said)) {
+      quiet();
+      setDoubt({
+        text: "Los colores y materiales se ven en la maqueta.",
+        options: [
+          { label: "Ponerlo en la maqueta", go: "maqueta" },
+          { label: "Que lo vea la IA", reader: true },
+        ],
+        ids: [],
+        heard: said,
+        cannot: true,
+      });
+      return true;
     }
     return order(said);
   };
@@ -702,14 +890,27 @@ export function Workspace(props: WorkspaceProps) {
   const clearUp = (option: Doubt["options"][number]): void => {
     if (!doubt) return;
     const { heard, correction } = doubt;
-    if (option.command) {
-      run(option.command, heard ? `${heard} (${option.label})` : undefined, correction);
-    } else {
-      clearDoubt();
-      if (option.pick) {
-        setPicked([option.pick]);
-        showPiece();
-      }
+    const { command, next, ops, say: phrase, go: where, show, pick: id } = option;
+    if (command) {
+      run(command, heard ? `${heard} (${option.label})` : undefined, correction);
+      return;
+    }
+    if (next) return setDoubt({ ...doubt, ...next });
+    clearDoubt();
+    if (option.reader && heard) void say(heard, toReader);
+    else if (ops)
+      note(option.label, scene.current?.put(ops, option.label).said ?? "Abra la maqueta.");
+    else if (phrase) void say(phrase);
+    else if (where && go(where) && where === "maqueta") setToSay(heard ?? null);
+    else if (show === "pieces") {
+      leftBar.setOpen(true);
+      setSection("piezas");
+    } else if (show === "everything") {
+      setLayers(NONE);
+      scene.current?.home();
+    } else if (id) {
+      setPicked([id]);
+      showPiece();
     }
   };
 
@@ -935,13 +1136,10 @@ export function Workspace(props: WorkspaceProps) {
     <QuestionStrip
       heard={doubt.heard}
       text={doubt.text}
-      options={doubt.cannot ? [{ label: "Que lo vea la IA" }] : doubt.options}
+      options={doubt.options}
       close={doubt.cannot ? "Cerrar" : doubt.strokes ? "Borrar la marca" : "Ninguna"}
       disabled={locked}
-      onChoose={(option) => {
-        if (doubt.cannot && doubt.heard) void say(doubt.heard, toReader);
-        else clearUp(option);
-      }}
+      onChoose={clearUp}
       onClose={clearDoubt}
     />
   ) : asking !== null ? (
@@ -1241,6 +1439,13 @@ export function Workspace(props: WorkspaceProps) {
                           planId: plan.id,
                           mode: space === "render" ? "render" : "maqueta",
                           revision: current?.id ?? null,
+                          toSay,
+                          onSaid: (answer) => {
+                            setToSay(null);
+                            if (toSay === null) return;
+                            if (answer === null) void solveIt(toSay, []);
+                            else note(toSay, answer);
+                          },
                           photoAsked: photoAsked !== null,
                           onPhotoAnswer: (answer) => {
                             if (photoAsked !== null) note(photoAsked, answer);

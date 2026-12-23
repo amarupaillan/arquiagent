@@ -10,11 +10,13 @@ import {
   type SceneDoc,
   type SceneOp,
   spacesOf,
+  targetParts,
   wallSpaces,
 } from "@arquiagent/scene-core";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 
 import { saysUndo } from "../../lib/understand/quick";
+import { talkFinish } from "../../lib/understand/solve/tiles";
 import { hiddenIds, layeredDoc, touchedIds } from "../plan/left-bar/layers";
 import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
@@ -49,6 +51,8 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   const [warningsOpen, setWarningsOpen] = useState(false);
   /** Las terminaciones puestas en esta visita, para sacarlas de a una. */
   const [done, setDone] = useState<Step[]>([]);
+  /** Lo último que se puso: de eso habla "que sea de 20x20". */
+  const [last, setLast] = useState<{ ops: readonly SceneOp[]; said: string } | null>(null);
   /** Lo que se toca es lo que se ve: con una propuesta, también lo azul. */
   const shown = proposal ?? plan;
   const library = useModels(plan, proposal);
@@ -85,23 +89,24 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   };
   /** Con lo que puso otra pestaña. Si aquí no se puede guardar, vale lo que se ve. */
   const latest = (): SceneDoc => (stored.current ? savedScene(planId) : null) ?? scene;
-  /** Lo que pasó, en palabras. */
-  const change = (ops: readonly SceneOp[], said: string): string => {
+  const change = (ops: readonly SceneOp[], said: string): { ok: boolean; said: string } => {
     const result = applySceneOps(latest(), ops);
     if (!result.ok) {
       setNote({ text: result.message, options: [] });
-      return result.message;
+      return { ok: false, said: result.message };
     }
     setNote({ text: said, options: [], finished: true });
     setDone([...done, { inverse: result.inverse, plan, proposal }]);
+    setLast({ ops, said });
     keep(result.scene);
-    return said;
+    return { ok: true, said };
   };
   const undoFinish = (): void => {
     const step = done.at(-1);
     if (!step) return;
     keep(takeBack(latest(), step));
     setDone(done.slice(0, -1));
+    setLast(null);
     setNote(null);
   };
   const undo = (): boolean => {
@@ -109,18 +114,48 @@ export function DeskScene({ place }: { place: ScenePlace }) {
     undoFinish();
     return true;
   };
+  const spaceNow = (): string | undefined =>
+    pickedAt(shown, touched ?? undefined)?.spaces[0] ?? spacesOf(shown)[0]?.id;
   const read = (said: string): SceneAnswer | undefined => {
     const picked = pickedAt(shown, touched ?? undefined);
     const faces = wallSpaces(shown);
-    const space = picked?.spaces[0] ?? spacesOf(shown)[0]?.id;
-    return finishTalk(said, {
+    const space = spaceNow();
+    const talk = {
       plan: shown,
       scene,
       ...(picked ? { picked } : {}),
       ...(space ? { space } : {}),
-      facesOf: (id) => [...faces].filter(([, seen]) => seen.includes(id)).map(([key]) => key),
+      facesOf: (id: string) =>
+        [...faces].filter(([, seen]) => seen.includes(id)).map(([key]) => key),
+    };
+    return talkFinish(said, {
+      last: last?.ops ?? null,
+      read: (phrase) => finishTalk(phrase, talk),
     });
   };
+  /** Lo que contesta, si la frase era una terminación. */
+  const attend = (said: string): string | null => {
+    if (saysUndo(said) && undo()) return "Saqué esa terminación.";
+    const answer = read(said);
+    if (!answer) {
+      setNote(null);
+      return null;
+    }
+    if (answer.kind === "ops") return change(answer.ops, answer.said).said;
+    const about = askedPiece(shown, answer);
+    const text = about === null ? answer.text : `${about}: ${answer.text}`;
+    setNote({ text, options: [...answer.options] });
+    return text;
+  };
+
+  // Lo dijo en el plano: al abrir la maqueta ya queda puesto.
+  const { toSay } = place;
+  const arrive = useEffectEvent((said: string): void => place.onSaid(attend(said)));
+  useEffect(() => {
+    if (toSay === null) return;
+    const soon = setTimeout(() => arrive(toSay), 0);
+    return () => clearTimeout(soon);
+  }, [toSay]);
 
   useImperativeHandle(place.handle, () => ({
     view: () => {
@@ -129,19 +164,25 @@ export function DeskScene({ place }: { place: ScenePlace }) {
     },
     undo,
     pointAt: (x, y) => model.current?.pointAt(x, y) ?? null,
-    say: (said) => {
-      if (saysUndo(said) && undo()) return "Saqué esa terminación.";
-      const answer = read(said);
-      if (!answer) {
-        setNote(null);
-        return null;
-      }
-      if (answer.kind === "ops") return change(answer.ops, answer.said);
-      const about = askedPiece(shown, answer);
-      const text = about === null ? answer.text : `${about}: ${answer.text}`;
-      setNote({ text, options: [...answer.options] });
-      return text;
+    say: attend,
+    put: change,
+    yes: () => {
+      if (!note || note.options.length === 0) return null;
+      const [only, another] = note.options;
+      return another || !only
+        ? "Toque una de las opciones, o dígame cuál prefiere."
+        : change(only.ops, only.label).said;
     },
+    context: () => {
+      const target = last?.ops.map((op) => ("target" in op ? op.target : null)).at(-1);
+      const piece = target ? targetParts(target).piece : null;
+      return {
+        finishes: latest().materials,
+        space: spaceNow() ?? null,
+        last: last && { said: last.said, piece },
+      };
+    },
+    home: () => model.current?.home(),
   }));
 
   return (

@@ -29,7 +29,7 @@ const ModelTarget = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("here") }),
 ]);
 
-const ModelCommand = z.discriminatedUnion("verb", [
+export const ModelCommand = z.discriminatedUnion("verb", [
   z.strictObject({ verb: z.literal("move_by"), id: Id, direction: DirectionSchema, mm }),
   z.strictObject({
     verb: z.literal("snap_to"),

@@ -2,6 +2,7 @@
 
 import type { View } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
+import type { Finish, SceneOp } from "@arquiagent/scene-core";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 import { cardSpot, type ScreenRect } from "./card-spot";
@@ -9,6 +10,13 @@ import type { Point } from "./geometry";
 import type { Hidden } from "./left-bar/layers";
 import type { Mover } from "./move/use-mover";
 import type { Placing } from "./plan-canvas";
+
+export interface SceneContext {
+  finishes: Record<string, Finish>;
+  space: string | null;
+  /** La última terminación que puso, si sigue ahí. */
+  last: { said: string; piece: string | null } | null;
+}
 
 /** Lo que la mesa le puede pedir a la maqueta. */
 export interface SceneHandle {
@@ -19,6 +27,14 @@ export interface SceneHandle {
    * plano. null: no era de ella.
    */
   say: (said: string) => string | null;
+  /** Pone terminaciones que ya vienen decididas, todas o ninguna. Lo que contesta queda a la vista. */
+  put: (ops: readonly SceneOp[], said: string) => { ok: boolean; said: string };
+  /** "Sí", "ok": elige la única opción que ofreció. null: no estaba ofreciendo nada. */
+  yes: () => string | null;
+  /** Lo que hace falta para buscar cómo resolver una frase. */
+  context: () => SceneContext;
+  /** Vuelve a mostrar la maqueta entera. */
+  home: () => void;
   /** true: lo último fue una terminación y ya la sacó. false: lo que hay que deshacer es del plano. */
   undo: () => boolean;
   /** El punto del piso que se ve en ese lugar de la ventana, en mm. null: ahí no hay piso. */
@@ -36,6 +52,10 @@ export interface ScenePlace {
   photoAsked: boolean;
   onPhotoAnswer: (answer: string) => void;
   onRender: () => void;
+  /** Lo dijo en el plano y era de la maqueta: se atiende al abrirla. */
+  toSay: string | null;
+  /** null: tampoco era de la maqueta. */
+  onSaid: (answer: string | null) => void;
   /** El plano guardado. */
   plan: Doc;
   /** El plano como quedaría, si hay una propuesta por aceptar. */
