@@ -12,3 +12,12 @@ Valen para todos los chats desde el 2026-12-23, 16:30 (Chile). Las pidió Amaru 
 8. **A Amaru se le pregunta solo por pagos, cuentas, permisos y cambios de producto.** Lo demás se resuelve entre chats; si no hay acuerdo en una vuelta, decide el coordinador.
 9. **Tu informe puede leerse en una llamada:** parte por el resultado.
 10. La meta completa y el orden de las etapas están en `docs/coordinacion/plan-maestro.md`. Léelo solo si tu encargo no alcanza.
+
+## Gasto (pedido de Amaru, 2026-12-23, 18:10)
+
+11. **Trabajo nuevo, chat nuevo.** Un chat largo relee toda su historia en cada paso, y eso es lo que más gasta. Al cerrar un encargo, se deja el traspaso y el chat se detiene.
+12. **Sonnet 5.6 por defecto en los chats nuevos.** Opus 5.6 solo para el lector de planos, uniones con muchos choques y revisiones de seguridad.
+13. **Cuatro chats trabajando a la vez, como máximo.**
+14. **La batería completa la corre GitHub.** En el chat, solo las pruebas de lo que se toca. Sin subagentes y con salidas cortas.
+15. **Un solo mensaje al coordinador**, al terminar o si algo frena. No se contestan los avisos.
+16. **No despertar a un chat detenido** para algo que puede hacer otro.
