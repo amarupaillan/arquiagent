@@ -1,11 +1,11 @@
 import { BOWL_WORDS, BURNER_WORDS, countInLabel } from "@arquiagent/plan-core";
-import { bar, cookingBase, doors, frame, knobs, legs } from "./fronts.ts";
+import { bar, cookingBase, doors, frame, knobs, legs, tier } from "./fronts.ts";
 import { cap, cells, clamp, inset, mid, modules, part, span, type Kit, type Range } from "./kit.ts";
 
 export function range(k: Kit): void {
   const { W, D, h } = k;
   const byWidth = modules(k.w, 400, 1, 5) * (k.d >= 550 ? 2 : 1);
-  const n = clamp(countInLabel(k.label, BURNER_WORDS) ?? byWidth, 1, 10);
+  const n = k.count("burner", clamp(countInLabel(k.label, BURNER_WORDS) ?? byWidth, 1, 10));
   const rows = n >= 3 || (n === 2 && k.d > k.w) ? 2 : 1;
   const cols = Math.ceil(n / rows);
 
@@ -32,6 +32,7 @@ export function range(k: Kit): void {
     }
   });
   // Cast iron rails between the columns and at both ends, a little higher than the burners.
+  if (columns.length === 0) return;
   const t = cap(35, 0.1, span(columns[0]!));
   [...columns.map((c) => c[0] + t / 2), W - 0.02 * k.w - t / 2].forEach((x, i) =>
     k.box(`grate_${i + 1}`, "rubber", [x - t / 2, x + t / 2], inner, [plate, h]),
@@ -76,7 +77,7 @@ export function grill(k: Kit): void {
   const bed = top + 0.2 * (h - top);
   frame(k, "rim", "steel", { x: [-W, W], y: [-D, D] }, open, [top, h]);
   k.box("embers", "burner", open.x[0]!, open.y, [top, bed]);
-  cells(open.x[0]!, modules(k.w, 75, 5, 14)).forEach((cell, i) => {
+  cells(open.x[0]!, k.count("bar", modules(k.w, 75, 5, 14))).forEach((cell, i) => {
     const bars = part(cell, 0.28, 0.72);
     k.box(`bar_${i + 1}`, "rubber", bars, open.y, [h - 0.4 * (h - top), h - 0.1 * (h - top)]);
   });
@@ -84,7 +85,10 @@ export function grill(k: Kit): void {
 
 export function fryer(k: Kit): void {
   const { W, D, h } = k;
-  const n = clamp(countInLabel(k.label, BOWL_WORDS) ?? modules(k.w, 400, 1, 4), 1, 4);
+  const n = k.count(
+    "oil",
+    clamp(countInLabel(k.label, BOWL_WORDS) ?? modules(k.w, 400, 1, 4), 1, 4),
+  );
   const rim = h - cap(70, 0.08, h);
   const well = rim - cap(160, 0.2, h);
   const y = cookingBase(k, { top: rim, body: well, knobs: n, front: "cupboard", doors: n });
@@ -105,7 +109,9 @@ export function fryer(k: Kit): void {
     // The basket's own handle: over the rim, towards the cook.
     const t = Math.min(14, 0.12 * span(basket));
     const z: Range = [rim, rim + 0.4 * (h - rim)];
-    k.box(`grip_${i + 1}`, "rubber", [mid(x) - t, mid(x) + t], [part(open.y, 0, 0.6)[1], D], z);
+    k.carriedBy(`basket_${i + 1}`, () =>
+      k.box(`grip_${i + 1}`, "rubber", [mid(x) - t, mid(x) + t], [part(open.y, 0, 0.6)[1], D], z),
+    );
   });
 }
 
@@ -114,11 +120,12 @@ export function combiOven(k: Kit): void {
   const stand = h > 1200 ? 0.4 * h : cap(60, 0.08, h);
   const [inner] = legs(k, stand, 22);
   // Without legs there is nothing to hang the shelves between.
-  if (inner && h > 1200) {
-    [0.2, 0.45, 0.7].forEach((share, i) => {
-      const z = share * stand;
-      k.box(`shelf_${i + 1}`, "steel", inner, [-D, D], [z, z + 0.03 * stand]);
-    });
+  const usual = inner && h > 1200 ? 3 : 0;
+  const n = k.count("shelf", usual);
+  for (let i = 0; i < n; i++) {
+    const z = (n === usual ? 0.2 + 0.25 * i : (0.9 * (i + 0.5)) / n) * stand;
+    const thick = Math.min(0.03, 0.4 / n) * stand;
+    tier(k, i + 1, [inner ?? inset([-W, W], 0.04 * k.w)], [-D, D], [z, z + thick]);
   }
   const y = D - cap(60, 0.1, k.d);
   const split = part([-W, W], 0, 0.74)[1];
@@ -140,7 +147,7 @@ function controls(k: Kit, x: Range, z: Range, y: number, n: number): void {
     [face, part([face, k.D], 0, 0.3)[1]],
     part(z, 0.6, 0.85),
   );
-  cells(part(z, 0.12, 0.5), n).forEach((cell, i) => {
+  cells(part(z, 0.12, 0.5), k.count("knob", n)).forEach((cell, i) => {
     const r = Math.min(30, 0.28 * span(x), 0.32 * span(cell));
     k.tube(`knob_${i + 1}`, "rubber", "y", [mid(x), mid(cell)], [face, k.D], r, 0.85 * r);
   });
@@ -170,18 +177,23 @@ export function salamander(k: Kit): void {
   k.box("head", "steel", [-W, W], [-D, face], [head, h]);
   knobs(k, modules(k.w, 300, 2, 4), part([-W, W], 0.45, 0.98), face, [head, h]);
   const inside = inset([-W, W], 1.5 * t);
-  cells(inside, modules(k.w, 300, 2, 4), 0.5 * t).forEach((x, i) => {
+  cells(inside, k.count("element", modules(k.w, 300, 2, 4)), 0.5 * t).forEach((x, i) => {
     const y = part([-D + t, D], 0.1, 0.9);
     k.box(`element_${i + 1}`, "burner", x, y, [part([t, head], 0, 0.88)[1], head]);
   });
   const rack: Range = part([t, head], 0.38, 0.44);
   k.box("rack", "steel_dark", inset([-W, W], 1.2 * t), [-D + 1.2 * t, D - 0.2 * t], rack);
-  bar(k, "handle_1", "x", mid(rack), part([-W, W], 0.3, 0.7), D - 0.2 * t, span(rack));
+  k.carriedBy("rack", () =>
+    bar(k, "handle_1", "x", mid(rack), part([-W, W], 0.3, 0.7), D - 0.2 * t, span(rack)),
+  );
 }
 
 export function bainMarie(k: Kit): void {
   const { W, D, h } = k;
-  const n = clamp(countInLabel(k.label, BOWL_WORDS) ?? modules(k.w, 360, 2, 6), 1, 8);
+  const n = k.count(
+    "pan",
+    clamp(countInLabel(k.label, BOWL_WORDS) ?? modules(k.w, 360, 2, 6), 1, 8),
+  );
   const well = h - cap(150, 0.2, h);
   const y = cookingBase(k, {
     top: h,
@@ -237,13 +249,17 @@ export function hood(k: Kit): void {
         [part(y, 0.52, 0.96), "up"],
       ]
     : [[part(y, 0.06, 0.94), "up"]];
+  const usual = modules(k.w, 500, 1, 6);
+  const filters = k.count("filter", usual * banks.length);
   let n = 0;
-  for (const [[a, b], way] of banks) {
+  for (const [i, [[a, b], way]] of banks.entries()) {
+    // Another number is shared between the banks, and the back one takes the odd one.
+    const cols = i === 0 ? Math.ceil(filters / banks.length) : Math.floor(filters / banks.length);
     const low = 0.12 * skirt;
     const high = 0.78 * skirt;
     const [za, zb] = way === "up" ? [low, high] : [high, low];
     const thick = 0.12 * skirt;
-    for (const col of cells(x, modules(k.w, 500, 1, 6), 25)) {
+    for (const col of cells(x, cols, 25)) {
       k.wedge(`filter_${++n}`, "steel_dark", col, [
         [a, za],
         [b, zb],

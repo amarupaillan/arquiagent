@@ -232,14 +232,22 @@ describe("terminaciones de un equipo de marca", () => {
       based_on: {},
       doc,
     });
-    fake.products = [{ id: PRODUCT, brand, generic: false, model3d: { url: "/x", ready: true } }];
+    fake.products = [
+      {
+        id: PRODUCT,
+        tag: brand === null ? "file" : "certified",
+        brand,
+        generic: false,
+        model3d: { url: "/x", ready: true },
+      },
+    ];
   };
 
   it("el servidor no deja, aunque la pantalla no lo haya visto", async () => {
     branded("Rational");
     await expect(propose(copper("e1/body"), {}, ana, resolveCommand)).rejects.toMatchObject({
       status: 422,
-      message: expect.stringContaining("equipo de marca (Rational)"),
+      message: expect.stringContaining("es un producto de marca y no se modifica"),
     });
     expect((await plan()).pendingId).toBeNull();
   });
@@ -272,12 +280,12 @@ describe("terminaciones de un equipo de marca", () => {
     for (const command of [placed, swapped]) {
       await expect(propose(command, {}, ana, resolveCommand)).rejects.toMatchObject({
         status: 422,
-        message: expect.stringContaining("equipo de marca (Rational)"),
+        message: expect.stringContaining("es un producto de marca y no se modifica"),
       });
     }
   });
 
-  it("lo propio y el piso sí se cambian", async () => {
+  it("un archivo 3D sin marca y el piso sí se cambian", async () => {
     branded(null);
     const answer = await propose(copper("e1"), {}, ana, resolveCommand);
     expect(answer).toMatchObject({ kind: "proposed", said: expect.stringMatching(/^Cobre en/) });

@@ -76,6 +76,7 @@ const scene = (given: ScenePlace): ReactNode => {
 async function desk(
   start: Doc = doc(),
   terminacion: () => unknown = () => ({ kind: "unavailable" }),
+  parts?: (said: string) => object,
 ) {
   let base = start;
   let pending: { doc: Doc; said: string; command: Command } | null = null;
@@ -88,7 +89,11 @@ async function desk(
     orden: ({ said }) =>
       pending && /^ok/i.test(said as string)
         ? { kind: "control", action: "accept", correction_id: null }
-        : { kind: "escalate", reason: "ai_unavailable", correction_id: null },
+        : (parts?.(said as string) ?? {
+            kind: "escalate",
+            reason: "ai_unavailable",
+            correction_id: null,
+          }),
     cambio: ({ command, said }) => {
       if (pending) base = pending.doc;
       const applied = apply(base, (command as Extract<Command, { verb: "raw" }>).ops);
@@ -305,6 +310,7 @@ describe("equipos de marca", () => {
   const product = (): Product => ({
     ...GENERIC[0]!,
     id: "11111111-1111-4111-8111-111111111111",
+    tag: "certified",
     brand: "Rational",
     generic: false,
     model3d: { url: "/x", format: "glb", ready: true, bounds: null },
@@ -316,24 +322,23 @@ describe("equipos de marca", () => {
     await say("el mesón de cobre");
     expect(calls).toEqual([]);
     expect(place.proposal).toBeNull();
-    expect(last().answer).toContain("equipo de marca (Rational)");
-    expect(strip()).toContain("bloqueado");
+    expect(last().answer).toBe("«mesón» es un producto de marca y no se modifica.");
+    expect(strip()).toContain("no se modifica");
     expect(last().options.map(({ label }) => label)).toEqual([
       "Elegir otro modelo",
-      "Hacer una copia propia",
+      "Hacer una copia propia editable",
     ]);
 
     await does(() => seen.chat!.onChoose(1));
-    const pieces = Object.values(place.proposal!.equipment);
-    expect(pieces.find(({ id }) => id === "e2")).toBeUndefined();
-    const copy = pieces.find(({ label }) => label === "mesón (copia)")!;
+    const copy = place.proposal!.equipment.e2!;
     expect(copy.catalog_id).toBeUndefined();
+    expect(copy.provisional).toBe(true);
     expect(copy.position).toEqual(kitchen().equipment.e2!.position);
-    expect(finishes()).toEqual({ [copy.id]: { material: "cobre" } });
+    expect(finishes()).toEqual({ e2: { material: "cobre" } });
   });
 
-  it("uno propio con archivo 3D cambia entero, y si se pide una parte lo pregunta", async () => {
-    products = [{ ...product(), brand: null }];
+  it("un archivo 3D sin marca cambia entero, y si se pide una parte lo pregunta", async () => {
+    products = [{ ...product(), tag: "file", brand: null }];
     const { say } = await open(branded());
     await say("la cubierta del mesón de cobre");
     expect(place.proposal).toBeNull();
@@ -347,5 +352,46 @@ describe("equipos de marca", () => {
     const { say } = await open(branded());
     await say("piso epóxico gris");
     expect(finishes()?.["*:floor"]).toMatchObject({ material: "epoxico" });
+  });
+});
+
+describe("terminaciones y partes, en la misma conversación", () => {
+  const unavailable = () => ({ kind: "unavailable" });
+  const which = {
+    kind: "question",
+    text: "¿Qué repisa?",
+    options: [
+      { label: "La de abajo", command: { verb: "raw", ops: [] } },
+      {
+        label: "El mesón",
+        command: {
+          verb: "raw",
+          ops: [{ op: "finish.set", target: "e2", finish: { material: "cobre" } }],
+        },
+      },
+    ],
+    correction_id: null,
+  };
+
+  it("un material claro se pone al tiro; cómo está armada la pieza lo lee la IA", async () => {
+    const { say, calls } = await open(doc(), unavailable, () => which);
+    await say("el mesón de cobre");
+    expect(finishes()).toEqual({ e2: { material: "cobre" } });
+    expect(calls.filter(({ path }) => path === "orden")).toEqual([]);
+
+    await say("la repisa del mesón que sea rejilla");
+    expect(calls.at(-1)).toMatchObject({
+      path: "orden",
+      body: { said: "la repisa del mesón que sea rejilla", recent: [{ ids: [] }] },
+    });
+  });
+
+  it("lo que pregunta la IA de las partes se elige también en la conversación", async () => {
+    const { say } = await open(doc(), unavailable, () => which);
+    await say("la repisa del mesón que sea rejilla");
+    expect(last().answer).toBe("¿Qué repisa?");
+    expect(last().options.map(({ label }) => label)).toEqual(["La de abajo", "El mesón"]);
+    await does(() => seen.chat!.onChoose(1));
+    expect(finishes()).toEqual({ e2: { material: "cobre" } });
   });
 });

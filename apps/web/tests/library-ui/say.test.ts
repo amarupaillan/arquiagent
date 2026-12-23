@@ -9,6 +9,8 @@ import {
   internetNotice,
   makerOf,
   missingText,
+  originTag,
+  partsOf,
   supplierLines,
   tagsOf,
 } from "../../components/library/say";
@@ -23,6 +25,7 @@ const oven: Product = {
   brand: "Unox",
   model: "XEVC-0711",
   generic: false,
+  tag: "certified",
   dims: { w: 750, d: 783, h: 843 },
 };
 
@@ -45,6 +48,29 @@ describe("palabras de la librería", () => {
   it("dice de quién es, o que es genérica", () => {
     expect(makerOf(oven)).toBe("Unox XEVC-0711");
     expect(makerOf(generic)).toBe("Genérica");
+  });
+
+  it("la etiqueta dice de dónde salió, y solo lo certificado lleva candado", () => {
+    expect(originTag(oven)).toEqual({ tone: "good", text: "Certificado Unox", locked: true });
+    const others = (["own", "ai", "file", "base"] as const).map((tag) =>
+      originTag({ tag, brand: null }),
+    );
+    expect(others.map(({ text }) => text)).toEqual([
+      "Propio",
+      "Generado por la IA",
+      "Modelo 3D",
+      "Genérico",
+    ]);
+    expect(others.some(({ locked }) => locked)).toBe(false);
+  });
+
+  it("cuenta las partes de un componente propio en palabras", () => {
+    const table = { name: "Mesón 1200 × 700", category: "mesón" };
+    expect(partsOf({ ...table, build: { stand: "wall", splashback: true } })).toEqual([
+      "Sin patas, en voladizo desde el muro",
+      "Con respaldo",
+    ]);
+    expect(partsOf(table)).toEqual([]);
   });
 
   it("cuenta lo guardado aparte de lo genérico", () => {

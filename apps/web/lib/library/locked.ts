@@ -1,23 +1,17 @@
-import type { Op } from "@arquiagent/ops-schema";
-import type { PlanDoc } from "@arquiagent/plan-contract";
-import type { Doc } from "@arquiagent/plan-core";
+import { type Equipment, isLocked, type Op } from "@arquiagent/ops-schema";
+import type { Command, CommandOption, PlanDoc } from "@arquiagent/plan-contract";
+import { classifyEquipment, clearFinishes, type Doc, resolveCommand } from "@arquiagent/plan-core";
 import { targetParts } from "@arquiagent/scene-core";
 
+import { PLAN_VIEW, runCommands } from "../plans/run-command.ts";
+import { plain } from "./kinds.ts";
+import { labelOf, swapOps } from "./place.ts";
 import type { Product } from "./types.ts";
-
-/**
- * "Certificado de marca": el 3D es el del fabricante, y ni su forma ni sus materiales se cambian. El
- * único lugar que lo decide. Mientras la librería no trae la etiqueta, es todo producto con marca que
- * muestra su propio archivo 3D.
- */
-export const isLocked = (product: Pick<Product, "brand" | "generic" | "model3d">): boolean =>
-  !product.generic && product.brand !== null && product.model3d?.ready === true;
 
 export interface LockedPiece {
   /** Pieza del plano. */
   id: string;
   label: string;
-  brand: string;
 }
 
 /** La pieza del plano sobre la que cae una terminación, si es un equipo. */
@@ -46,14 +40,17 @@ export const newlyDressed = (before: Dressed, after: Dressed): PlanDoc["equipmen
     return !same || worn !== wornBy(before, piece.id);
   });
 
-/** Cómo se nombra una pieza bloqueada, o null si ese producto se puede cambiar. */
+/**
+ * La pieza, si es un producto de verdad. Se sabe por el plano (`catalog_id`), aunque la librería no
+ * responda. Un archivo 3D sin marca no se cambia por partes, pero entero sí toma otro material.
+ */
 export const lockedPiece = (
   piece: PlanDoc["equipment"][string] | undefined,
   products: readonly Product[],
 ): LockedPiece | null => {
-  const product = products.find((item) => item.id === piece?.catalog_id);
-  if (!piece || !product || !isLocked(product)) return null;
-  return { id: piece.id, label: piece.label, brand: product.brand ?? "" };
+  if (!piece || !isLocked(piece)) return null;
+  if (products.find((item) => item.id === piece.catalog_id)?.tag === "file") return null;
+  return { id: piece.id, label: piece.label };
 };
 
 /** La primera pieza bloqueada a la que estos cambios le ponen una terminación. */
@@ -70,8 +67,8 @@ export function lockedIn(
   return null;
 }
 
-export const lockedText = ({ label, brand }: LockedPiece): string =>
-  `«${label}» es un equipo de marca (${brand}) y viene bloqueado: no le puedo cambiar el material. Puedo cambiarlo por otro modelo o hacer una copia propia, dibujada con sus medidas.`;
+export const lockedText = ({ label }: LockedPiece): string =>
+  `«${label}» es un producto de marca y no se modifica. Cámbielo por otro modelo o por una copia propia.`;
 
 /**
  * Piezas que se ven con su propio archivo 3D y a las que se les quiere cambiar solo una parte. El
@@ -97,30 +94,143 @@ export function wholeOnly(
   return { label, ops: [...once.values()] };
 }
 
+export interface LockedInput {
+  doc: Doc;
+  /** La pieza bloqueada: tiene `catalog_id`. */
+  id: string;
+  products: readonly Product[];
+  /** Lo que la persona había pedido. Se hace sobre la copia, en el mismo toque. */
+  then?: readonly Op[] | undefined;
+}
+
+export interface LockedAnswer {
+  text: string;
+  options: CommandOption[];
+}
+
+const MAX_MODELS = 2;
+export const COPY_LABEL = "Hacer una copia propia editable";
+
 /**
- * Cambia la pieza de marca por una copia propia: la misma medida y el mismo lugar, dibujada por la app
- * y sin el archivo del fabricante. Los cambios que se pedían quedan en la copia.
+ * Qué se contesta al querer cambiar un producto de verdad: que no se modifica, otros modelos de la
+ * librería que caben en su lugar, y una copia que ya no es de la marca. Toda opción se probó en `doc`.
  */
-export function ownCopy(plan: Doc, id: string, ops: readonly Op[], copy: string): Op[] {
-  const piece = plan.equipment[id];
+export function lockedAnswer({ doc, id, products, then = [] }: LockedInput): LockedAnswer {
+  const piece = Object.hasOwn(doc.equipment, id) ? doc.equipment[id] : undefined;
+  if (!piece) return { text: "Eso ya no está en el plano.", options: [] };
+  const product = products.find((item) => item.id === piece.catalog_id);
+  const why =
+    product?.tag === "file"
+      ? "es un modelo 3D guardado como archivo y no se modifica."
+      : "es un producto de marca y no se modifica.";
+
+  const copy = copyOps(doc, piece, product);
+  const changed = tried(doc, [...copy, ...then]);
+  const wanted = changed?.equipment[id] ?? piece;
+  const options: CommandOption[] = otherModels(doc, id, products, wanted.footprint)
+    .slice(0, MAX_MODELS)
+    .map(({ name, command }) => ({ label: `Cambiar por «${name}»`, command }));
+  // Si lo pedido no se puede ni en la copia, queda la copia sola.
+  const ops = changed ? [...copy, ...then] : tried(doc, copy) ? copy : null;
+  if (ops) options.push({ label: COPY_LABEL, command: { verb: "raw", ops } });
+  return { text: `«${piece.label}» ${why}`, options };
+}
+
+export interface OtherModel {
+  product: Product;
+  name: string;
+  /** Lo pone en el lugar de la pieza, con la espalda donde estaba. */
+  command: Extract<Command, { verb: "raw" }>;
+}
+
+/** Los otros modelos del mismo tipo que caben en su lugar, primero el de medidas más parecidas. */
+export function otherModels(
+  doc: Doc,
+  id: string,
+  products: readonly Product[],
+  size?: Equipment["footprint"],
+): OtherModel[] {
+  const piece = Object.hasOwn(doc.equipment, id) ? doc.equipment[id] : undefined;
   if (!piece) return [];
-  const { label, position, rotation, footprint, height, base_z, mount, category, state } = piece;
-  const same = { position, rotation, footprint, height, base_z, mount, category, state };
-  const { attach, build } = piece;
-  // Lo que no tiene no viaja: una orden no lleva campos vacíos.
-  const known = Object.fromEntries(
-    Object.entries({ ...same, attach, build }).filter(([, value]) => value !== undefined),
-  ) as typeof same;
-  const moved = ops.flatMap((op): Op[] => {
-    if (op.op !== "finish.set" && op.op !== "finish.clear") return [op];
-    if (op.target !== id && !op.target.startsWith(`${id}/`)) return [op];
-    // La copia parte sin terminaciones: no hay nada que sacarle.
-    if (op.op === "finish.clear") return [];
-    return [{ ...op, target: `${copy}${op.target.slice(id.length)}` }];
-  });
+  return similar(piece, products, size ?? piece.footprint)
+    .filter((product) => product.id !== piece.library_id)
+    .flatMap((product) => {
+      const swapped = swapOps(piece, product);
+      // El otro viene con sus materiales: los que se le pusieron eran de este.
+      const ops = swapped && [...clearFinishes(doc, id), ...swapped];
+      return ops && tried(doc, ops)
+        ? [{ product, name: nameIn(product), command: { verb: "raw" as const, ops } }]
+        : [];
+    });
+}
+
+/** Lo que queda en el plano. null: no se puede, o choca con algo. */
+function tried(doc: Doc, ops: Op[]): Doc | null {
+  const ran = runCommands(doc, [{ verb: "raw", ops }], PLAN_VIEW, resolveCommand);
+  return ran.kind === "ops" ? ran.doc : null;
+}
+
+/** Con sus medidas, que es lo que distingue a dos del mismo modelo o tipo. */
+function nameIn(product: Product): string {
+  const label = labelOf(product);
+  return product.tag === "own" || product.tag === "ai" ? product.name : label;
+}
+
+/** Deja de ser el producto: sin marca, en su lugar, y con las medidas de la ficha como supuestas. */
+function copyOps(doc: Doc, piece: Equipment, product: Product | undefined): Op[] {
+  const { id } = piece;
   return [
-    { op: "equipment.remove", id },
-    { op: "equipment.place", ...known, id: copy, label: `${label.slice(0, 100)} (copia)` },
-    ...moved,
+    {
+      op: "equipment.set",
+      id,
+      patch: { label: plainLabel(piece, product), catalog_id: null, library_id: null },
+    },
+    ...["footprint", "height"]
+      .map((field) => `${id}.${field}`)
+      .filter((key) => Object.hasOwn(doc.facts, key) && doc.facts[key]?.source === "catalog")
+      .map((key): Op => ({ op: "fact.set", key, fact: { source: "default", sure: "assumed" } })),
   ];
+}
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * El nombre sin la marca ni el modelo. Se conserva lo demás ("cocina 6 quemadores"), porque de ahí saca
+ * su forma la maqueta. Si no se sabe cuál es la marca, queda solo qué es.
+ */
+function plainLabel(piece: Equipment, product: Product | undefined): string {
+  const { label, category } = piece;
+  if (product?.tag === "file") return label;
+  const kind = classifyEquipment(piece);
+  const what = capital(category ?? label.trim().split(/\s+/)[0] ?? label);
+  if (!product?.brand) return what;
+  const brand = [product.brand, product.model].filter((word) => word !== null).map(escaped);
+  // Los textos van escapados: es la marca tal cual, no un patrón de afuera.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+  const found = new RegExp(`(?<![\\p{L}\\d])(?:${brand.join("|")})(?![\\p{L}\\d])`, "giu");
+  const rest = label.replace(found, " ").replace(/\s+/g, " ").trim();
+  return rest !== "" &&
+    classifyEquipment({ label: rest, ...(category ? { category } : {}) }) === kind
+    ? capital(rest)
+    : what;
+}
+
+/** Los del mismo tipo, primero el de medidas más parecidas a las que se quieren. */
+function similar(
+  piece: Equipment,
+  products: readonly Product[],
+  size: Equipment["footprint"],
+): Product[] {
+  const kind = classifyEquipment(piece);
+  const same = ({ name, category }: Product): boolean =>
+    kind === "unknown"
+      ? piece.category !== undefined && plain(category) === plain(piece.category)
+      : classifyEquipment({ label: category, category: name }) === kind;
+  const far = ({ dims }: Product): number =>
+    dims ? Math.abs(dims.w - size.w) + Math.abs(dims.d - size.d) : Number.POSITIVE_INFINITY;
+  return products
+    .filter((item) => !item.generic && item.dims !== null && item.id !== piece.catalog_id)
+    .filter(same)
+    .sort((a, b) => far(a) - far(b));
 }

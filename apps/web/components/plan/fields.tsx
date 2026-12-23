@@ -18,6 +18,8 @@ export function NumberField({
   mm,
   assumed = false,
   zero = false,
+  min = 0,
+  max = Infinity,
   disabled,
   onChange,
 }: {
@@ -28,6 +30,8 @@ export function NumberField({
   assumed?: boolean;
   /** Puede quedar en cero: pegada. */
   zero?: boolean;
+  min?: number;
+  max?: number;
   disabled: boolean;
   onChange: (mm: number) => void;
 }) {
@@ -41,7 +45,7 @@ export function NumberField({
       disabled={disabled}
       onCommit={(text) => {
         const next = zero && /^0+([.,]0*)?$/.test(text.trim()) ? 0 : readField(text, mm);
-        if (next === null) return false;
+        if (next === null || next < min || next > max) return false;
         if (mm === null || Math.abs(next - mm) >= 0.5) onChange(next);
         return true;
       }}
@@ -58,6 +62,7 @@ export function Field({
   assumed = false,
   disabled,
   onCommit,
+  spoken = unit === "°" ? "grados" : "centímetros",
 }: {
   label: string;
   name?: string;
@@ -67,6 +72,8 @@ export function Field({
   disabled: boolean;
   /** false: no se entendió. */
   onCommit: (text: string) => boolean;
+  /** La unidad, como la lee en voz alta el iPad. */
+  spoken?: string;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
@@ -85,7 +92,7 @@ export function Field({
     >
       <span className="text-ink-soft min-w-0 shrink text-sm leading-tight">{label}</span>
       <input
-        aria-label={`${name}, en ${unit === "°" ? "grados" : "centímetros"}`}
+        aria-label={spoken === "" ? name : `${name}, en ${spoken}`}
         aria-invalid={wrong}
         value={typed ?? value}
         placeholder="falta"

@@ -45,6 +45,7 @@ export const GENERIC: readonly Product[] = EQUIPMENT.map(([kind, name, w, d]) =>
   const { height, mount } = defaultSize(kind);
   return {
     id: `base:${kind}`,
+    tag: "base",
     name,
     brand: null,
     model: null,

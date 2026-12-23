@@ -83,7 +83,18 @@ export interface TubeShape {
   readonly r1: number;
 }
 
-export type Shape = PrismShape | ExtrusionShape | TubeShape;
+export type SimpleShape = PrismShape | ExtrusionShape | TubeShape;
+
+/**
+ * Several simple shapes that are one piece: a wire shelf, a perforated sheet. They touch and never
+ * share volume, so the volume of the group is the sum of theirs.
+ */
+export interface GroupShape {
+  readonly kind: "group";
+  readonly shapes: readonly SimpleShape[];
+}
+
+export type Shape = SimpleShape | GroupShape;
 
 export interface Solid {
   /** Node name: the entity id, or `<id>/<part>` when an entity has several pieces. */
@@ -94,9 +105,13 @@ export interface Solid {
   readonly shape: Shape;
   /** Look when the person has not chosen a finish: a key of `DEFAULT_LOOKS`. */
   readonly look: string;
+  /** Part of the piece it belongs to, `shelf_2`: what a person changes. A part can have several solids. */
+  readonly part?: string;
+  /** Material the person chose for this part, its group or the whole piece. It may be unknown here. */
+  readonly material?: string;
   /** Some size was assumed. It is drawn in orange until somebody confirms it. */
   readonly assumed: boolean;
-  /** Changes only when the geometry changes. */
+  /** Changes when the geometry or the chosen material change, and only then. */
   readonly hash: string;
 }
 

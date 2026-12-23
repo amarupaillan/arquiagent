@@ -170,6 +170,9 @@ export type Database = {
           dims_source: string | null;
           source_key: string | null;
           created_by: string | null;
+          tag: string | null;
+          component: Json | null;
+          build: Json | null;
         };
         Insert: {
           id?: string;
@@ -194,6 +197,9 @@ export type Database = {
           dims_source?: string | null;
           source_key?: string | null;
           created_by?: string | null;
+          tag?: string | null;
+          component?: Json | null;
+          build?: Json | null;
         };
         Update: {
           id?: string;
@@ -218,6 +224,9 @@ export type Database = {
           dims_source?: string | null;
           source_key?: string | null;
           created_by?: string | null;
+          tag?: string | null;
+          component?: Json | null;
+          build?: Json | null;
         };
       };
       correction: {

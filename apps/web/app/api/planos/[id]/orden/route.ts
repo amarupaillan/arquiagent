@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { type Hit, type PlanDoc, readPlan } from "@arquiagent/plan-contract";
+import { isLocked } from "@arquiagent/ops-schema";
+import { type CommandOption, type Hit, type PlanDoc, readPlan } from "@arquiagent/plan-contract";
 
 import type { Member } from "../../../../../lib/auth/session";
 import { corrections } from "../../../../../lib/corrections/store";
@@ -9,6 +10,7 @@ import { jsonError } from "../../../../../lib/http";
 import { type AddInput, addPieces } from "../../../../../lib/library/add";
 import { GENERIC } from "../../../../../lib/library/kinds";
 import { asksProduct, sayProduct } from "../../../../../lib/library/say";
+import { lockedAnswer } from "../../../../../lib/library/locked";
 import { listProducts } from "../../../../../lib/library/store";
 import type { Product } from "../../../../../lib/library/types";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
@@ -20,8 +22,10 @@ import { type Db, keepProposal, learnedNotes, loadPlan } from "../../../../../li
 import { commandAi } from "../../../../../lib/understand/ai";
 import { alone } from "../../../../../lib/understand/alone";
 import { standingIn } from "../../../../../lib/understand/new-wall";
+import { planDrawingOf } from "../../../../../lib/understand/drawing";
 import { OrderBody, takeOrder } from "../../../../../lib/understand/order";
 import { planApplier, planResolver } from "../../../../../lib/understand/resolver";
+import { type Answer, unlocked } from "../../../../../lib/understand/route";
 
 const busy = (): Response =>
   jsonError(409, "BUSY", "Todavía estoy con lo anterior. Espere a que termine.");
@@ -101,6 +105,7 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
         planId: id,
         revisionId: plan.current?.id ?? null,
         doc: read.plan,
+        base: plan.base,
         // Con una pregunta abierta, un "sí" la contesta a ella: no acepta la propuesta.
         awaiting: questions > 0 ? "question" : plan.pendingId !== null ? "proposal" : null,
       },
@@ -109,6 +114,8 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
         apply: planApplier,
         add: async (pieces) => addPieces(await adding(), pieces),
         ai: commandAi({ orgId: member.orgId, projectId: id }),
+        drawing: planDrawingOf,
+        second: process.env.AI_MODEL_COMMAND_RETRY || undefined,
         corrections: corrections(),
         lessons: () => learnedNotes(db, member.orgId),
       },
@@ -118,10 +125,11 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
     }
     const understood = result.answer;
     const { correction_id } = result;
-    if (understood.kind !== "ops") {
-      const kept = understood.kind === "question" ? await keep() : {};
-      return Response.json({ ...understood, ...kept, correction_id });
+    if (understood.kind === "question") {
+      const locked = await lockedPiece(understood, read.plan, order, () => productsOf(db, member));
+      return Response.json({ ...understood, ...locked, ...(await keep()), correction_id });
     }
+    if (understood.kind !== "ops") return Response.json({ ...understood, correction_id });
     const proposed = await proposeCommand(db, member, id, {
       commands: understood.commands,
       view: order.view,
@@ -136,6 +144,24 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
     if (error instanceof DailyLimitError) return jsonError(429, "AI_DAILY_LIMIT", error.message);
     throw error;
   }
+}
+
+/** Quiso cambiar un producto de marca: no se modifica, y se le ofrecen otros modelos o una copia. */
+async function lockedPiece(
+  { commands }: Extract<Answer, { kind: "question" }>,
+  doc: PlanDoc,
+  { view }: OrderBody,
+  products: () => Promise<readonly Product[]>,
+): Promise<{ text: string; options: CommandOption[] } | null> {
+  const [command] = commands;
+  if (!command || !("id" in command) || !isLocked(doc.equipment[command.id] ?? {})) return null;
+  const wanted = planResolver(unlocked(doc, command.id), command, view);
+  return lockedAnswer({
+    doc,
+    id: command.id,
+    products: await products(),
+    then: wanted.kind === "ops" ? wanted.ops : [],
+  });
 }
 
 /** El punto que tocó. Si tocó la pieza elegida, eso dice de cuál habla y no dónde poner otra. */

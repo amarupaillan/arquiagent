@@ -1,6 +1,6 @@
 import type { Command, CommandOption, PlanDoc, Resolved, View } from "@arquiagent/plan-contract";
 import type { Op } from "@arquiagent/ops-schema";
-import { apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
+import { alteredProduct, apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
 import { finishesSaid } from "@arquiagent/scene-core";
 
 /** `resolveCommand` de plan-core. Se inyecta para poder probar sin él. */
@@ -42,6 +42,8 @@ export function runCommands(
     if (resolved.kind !== "ops") return resolved;
     const applied = apply(current, resolved.ops);
     if (!applied.ok) return { kind: "error", message: applied.error.message };
+    const altered = alteredProduct(current, applied.value);
+    if (altered !== null) return { kind: "error", message: altered };
     said.push(finishText(current, command) ?? drawnText(command) ?? resolved.said);
     current = applied.value;
     ops.push(...resolved.ops);
@@ -60,7 +62,10 @@ function drawnText(command: Command): string | null {
   const changes = command.ops.filter((item) => item.op !== "fact.set");
   const placed = changes.filter((item) => item.op === "equipment.place");
   if (placed.length > 0 && placed.length === changes.length) {
-    return `Agregué: ${listed(placed.map((item) => placedText(item, command.ops)))}.`;
+    const saved = placed.filter((item) => item.catalog_id ?? item.library_id);
+    const names = [...new Set(saved.map((item) => `«${item.label}»`))];
+    const used = names.length > 0 ? ` Usé ${listed(names)} de su librería.` : "";
+    return `Agregué: ${listed(placed.map((item) => placedText(item, command.ops)))}.${used}`;
   }
   if (changes.length > 1 && changes.every((item) => item.op === "light.add")) {
     return `Puse ${changes.length} luces.`;
@@ -98,7 +103,8 @@ function placedText(place: Placed, ops: readonly Op[]): string {
     (item) =>
       item.op === "fact.set" && item.key === `${id}.footprint` && item.fact?.sure === "assumed",
   );
-  const boxed = !place.catalog_id && footprint && classifyEquipment(place) === "unknown";
+  const boxed =
+    !place.catalog_id && !place.component && footprint && classifyEquipment(place) === "unknown";
   const notes = [
     footprint ? `${metres(footprint.w)} × ${metres(footprint.d)} m` : null,
     guessed ? "medidas supuestas" : null,
@@ -130,6 +136,13 @@ const sameKind = (a: Nudge, b: Nudge): boolean =>
 
 /** true si la orden sigue ajustando lo que las anteriores ya ajustaban. */
 export function continues(earlier: readonly Command[], command: Command): boolean {
+  if (command.verb === "set_component") {
+    // Varios campos de la misma ficha son un solo cambio por aceptar.
+    return (
+      earlier.length > 0 &&
+      earlier.every((item) => item.verb === "set_component" && item.id === command.id)
+    );
+  }
   return (
     earlier.length > 0 &&
     isNudge(command) &&

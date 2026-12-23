@@ -13,6 +13,12 @@ export function finishPiece(target: string): string {
   return piece.split("/")[0] ?? piece;
 }
 
+/** Lo que deja una pieza sin las terminaciones que le pusieron. */
+export const clearFinishes = (doc: Doc, id: string): Op[] =>
+  Object.keys(doc.finishes ?? {})
+    .filter((target) => finishPiece(target) === id)
+    .map((target): Op => ({ op: "finish.clear", target }));
+
 /** Todos los recintos, uno sin nombre (`room:<muros>`) y el piso provisorio no son piezas del plano. */
 const isDerived = (piece: string): boolean =>
   piece === "*" || piece === "level" || piece.startsWith("room:");

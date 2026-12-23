@@ -126,8 +126,8 @@ async function refuseBrand(db: Db, member: Member, before: Doc, after: Doc): Pro
   const ids = [...new Set(dressed.flatMap(({ catalog_id }) => catalog_id ?? []))].filter(
     (id) => z.uuid().safeParse(id).success,
   );
-  if (ids.length === 0) return;
-  const products = await listProducts(db, member, { ids });
+  if (dressed.length === 0) return;
+  const products = ids.length === 0 ? [] : await listProducts(db, member, { ids });
   const locked = dressed.map((piece) => lockedPiece(piece, products)).find((found) => found);
   if (locked) throw new PlanError(422, "CANNOT", lockedText(locked));
 }

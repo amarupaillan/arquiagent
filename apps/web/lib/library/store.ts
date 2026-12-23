@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 
+import { Component, EquipmentBuild } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
 import type { Member } from "../auth/session";
@@ -23,10 +24,13 @@ import { type Web, WebError } from "./firecrawl";
 import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
 import { GENERIC, kindOf, matches, plain } from "./kinds";
+import { lacksColumns } from "./own";
+import { isOwn } from "./place";
 import { downloadPolyHaven } from "./polyhaven";
 import { publicUrl, siteOf } from "./sites";
 import { listSuppliers, MAX_SUPPLIERS } from "./supplier-store";
 import type { Supplier } from "./suppliers";
+import { fixedDims, tagFor } from "./tags";
 import {
   type Candidate,
   type Dims,
@@ -55,7 +59,9 @@ const notFound = (): PlanError => new PlanError(404, "NOT_FOUND", "Ese producto 
 // ── Productos ──────────────────────────────────────────────────
 
 const ITEM =
-  "id, category, name, brand, model, family, mount, dims_mm, model_asset_id, photo_asset_id, source_url, status";
+  "id, category, name, brand, model, family, mount, dims_mm, model_asset_id, photo_asset_id, source_url, source_key, status";
+/** Las columnas de `20261222170000_library_tags.sql`. Sin esa migración la librería se lista igual. */
+const TAGGED = `${ITEM}, tag, component, build`;
 const FILE = "id, license, license_url, attribution, storage_path, meta";
 
 const Side = z.number().int().min(1).max(15_000);
@@ -81,8 +87,10 @@ type Item = Pick<
   | "model_asset_id"
   | "photo_asset_id"
   | "source_url"
+  | "source_key"
   | "status"
->;
+> &
+  Partial<Pick<Db1<"catalog_item">, "tag" | "component" | "build">>;
 type File = Pick<
   Db1<"asset">,
   "id" | "license" | "license_url" | "attribution" | "storage_path" | "meta"
@@ -96,8 +104,13 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
   const url = item.source_url === null ? null : publicUrl(item.source_url);
   const credit = model ?? photo;
   const at = `/api/libreria/${item.id}/archivo`;
+  const tag = tagFor(item);
+  const own = isOwn({ tag });
+  const component = own ? Component.safeParse(item.component) : null;
+  const build = own ? EquipmentBuild.safeParse(item.build) : null;
   return {
     id: item.id,
+    tag,
     name: item.name ?? ([item.brand, item.model].filter(Boolean).join(" ") || item.category),
     brand: item.brand,
     model: item.model,
@@ -120,6 +133,8 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
     attribution: credit?.attribution ?? null,
     confirmed: item.status === "confirmed",
     generic: false,
+    ...(component?.success ? { component: component.data } : {}),
+    ...(build?.success ? { build: build.data } : {}),
   };
 }
 
@@ -154,10 +169,18 @@ export async function listProducts(
   member: Member,
   { text = "", family, ids }: LibraryFilter = {},
 ): Promise<Product[]> {
-  let query = db.from("catalog_item").select(ITEM).eq("org_id", member.orgId);
-  if (ids) query = query.in("id", [...ids]);
-  const { data, error } = await query.order("created_at", { ascending: false }).limit(MAX_PRODUCTS);
-  if (error) throw unavailable();
+  const read = (columns: string) => {
+    let query = db
+      .from("catalog_item")
+      .select(columns as typeof ITEM)
+      .eq("org_id", member.orgId);
+    if (ids) query = query.in("id", [...ids]);
+    return query.order("created_at", { ascending: false }).limit(MAX_PRODUCTS);
+  };
+  let answer = await read(TAGGED);
+  if (lacksColumns(answer.error)) answer = await read(ITEM);
+  if (answer.error) throw unavailable();
+  const data: Item[] = answer.data;
   const wanted = (product: Product): boolean =>
     (family === undefined || product.family === family) && matches(product, text);
   // Se filtra antes de pedir los archivos: así se consultan solo los que se van a mostrar.
@@ -189,6 +212,20 @@ export async function changeProduct(
   id: string,
   { name, dims, confirmed }: ProductChange,
 ): Promise<Product> {
+  if (name !== undefined || dims !== undefined) {
+    const product = await getProduct(db, member, id);
+    // También lo cuida la base (`private.guard_catalog_tag`).
+    if (product.tag === "certified" && (name !== undefined || product.dims !== null)) {
+      throw new PlanError(409, "LOCKED", "Es un producto de marca y no se modifica.");
+    }
+    if (dims !== undefined && fixedDims(product)) {
+      throw new PlanError(
+        409,
+        "VARIANT",
+        "Para cambiarle las medidas, póngalo en un plano y cámbielo ahí. Queda como uno nuevo.",
+      );
+    }
+  }
   const { data, error } = await db
     .from("catalog_item")
     .update({

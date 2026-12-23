@@ -78,8 +78,9 @@ const FACES: readonly FaceName[] = ["top", "left", "right", "start", "end", "sid
 /** What the person chose for a part in the plan, face by face. */
 function chosenFor(scene: SceneDoc, solid: Solid): string | undefined {
   const names = FACES.flatMap((face) => {
-    const { finish } = resolveFinish(scene, solid, face);
-    return finish === undefined ? [] : [finishName(finish)];
+    const { finish, material, assumed } = resolveFinish(scene, solid, face);
+    // A finish of the plan, or the material that part of the piece was given.
+    return finish !== undefined ? [finishName(finish)] : assumed ? [] : [material.name];
   });
   return names.length === 0 ? undefined : [...new Set(names)].join(" y ");
 }
@@ -88,8 +89,8 @@ function chosenFor(scene: SceneDoc, solid: Solid): string | undefined {
  * The parts of a piece. THE place to plug in the editable parts (docs/partes/cortes-elevaciones.md): the
  * drawings, the list and the files only know `Component`.
  *
- * Today they come from the shapes of the model, which are drawn to be recognised and not measured: that
- * is why none of them is confirmed.
+ * They come from the shapes of the model, with the parts that were changed one by one. Those shapes are
+ * drawn to be recognised and not measured: that is why none of them is confirmed.
  */
 export function componentOf(plan: PlanDoc, id: string): Component | undefined {
   const eq = Object.hasOwn(plan.equipment, id) ? plan.equipment[id] : undefined;

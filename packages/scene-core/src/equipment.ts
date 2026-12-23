@@ -21,8 +21,11 @@ import {
 } from "./equipment/cooking.ts";
 import { createKit, place, shapeHash, type Kit } from "./equipment/kit.ts";
 import { defaultSize } from "./equipment/sizes.ts";
+import { applyComponent, type Made, materialSeen } from "./component/apply.ts";
+import { joints } from "./component/joints.ts";
 import { bin, counter, mixer, shelving, trayTrolley, wallShelf } from "./equipment/storage.ts";
 import { dishwasher, handSink, sink } from "./equipment/washing.ts";
+import { withMaterial } from "./hash.ts";
 import type { Shape, Solid } from "./types.ts";
 
 export { classifyEquipment, EQUIPMENT_KINDS, type EquipmentKind } from "@arquiagent/plan-core";
@@ -55,6 +58,9 @@ const DRAW: Readonly<Record<EquipmentKind, (k: Kit) => void>> = {
   unknown: (k) => k.box("body", "unknown", [-k.W, k.W], [-k.D, k.D], [0, k.h]),
 };
 
+/** Pieces put together from posts or legs and levels. */
+const JOINTED: ReadonlySet<EquipmentKind> = new Set(["shelving", "counter", "sink", "hand_sink"]);
+
 /**
  * The piece as named simple solids, `<id>/<part>`, in plan axes. Parts say what it is, not which
  * model it is: they are drawn to be recognised, not measured.
@@ -67,6 +73,31 @@ export function equipmentSolids(
   eq: Equipment,
   opts: { readonly hash?: (shape: Shape) => string } = {},
 ): { solids: Solid[]; assumed: string[] } {
+  const { made, assumed, base } = drawEquipment(eq);
+  const hash = opts.hash ?? shapeHash;
+  const solids = made.parts.flatMap((from) =>
+    (from.hidden ? [] : from.solids).map((part): Solid => {
+      const material = materialSeen(from, part.look);
+      const shape = place(part.shape, eq.position, eq.rotation, base);
+      return {
+        id: `${eq.id}/${part.name}`,
+        entity: eq.id,
+        entity_type: "equipment",
+        state: eq.state ?? "new",
+        shape,
+        look: part.look,
+        part: part.part,
+        ...(material === undefined ? {} : { material }),
+        assumed: assumed.length > 0 || from.assumed === true,
+        hash: withMaterial(hash(shape), material),
+      };
+    }),
+  );
+  return { solids, assumed };
+}
+
+/** The piece part by part, in its own frame. */
+export function drawEquipment(eq: Equipment): { made: Made; assumed: string[]; base: number } {
   const kind = classifyEquipment(eq);
   const usual = defaultSize(kind);
   const assumed: string[] = [];
@@ -84,24 +115,12 @@ export function equipmentSolids(
   const mount = eq.mount ?? usual.mount;
   const base = eq.base_z ?? baseFor(mount, usual);
 
-  const kit = createKit(eq.label, { ...eq.footprint, h: height }, mount, eq.build);
+  const kit = createKit(eq.label, { ...eq.footprint, h: height }, mount, eq.build, eq.component);
   DRAW[kind](kit);
-
-  const hash = opts.hash ?? shapeHash;
-  const solids = kit.parts.map((part): Solid => {
-    const shape = place(part.shape, eq.position, eq.rotation, base);
-    return {
-      id: `${eq.id}/${part.name}`,
-      entity: eq.id,
-      entity_type: "equipment",
-      state: eq.state ?? "new",
-      shape,
-      look: part.look,
-      assumed: assumed.length > 0,
-      hash: hash(shape),
-    };
-  });
-  return { solids, assumed };
+  const { W, D, h, parts, counted } = kit;
+  const frame = { x: [-W, W], y: [-D, D], z: [0, h] } as const;
+  const all = JOINTED.has(kind) ? [...parts, ...joints(parts)] : parts;
+  return { made: applyComponent({ parts: all, frame, counted }, eq.component), assumed, base };
 }
 
 /** Lower edge when the plan only says what it is mounted on. */
