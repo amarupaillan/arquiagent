@@ -6,6 +6,8 @@ export {
   type ScaleVersion,
   updateScale,
 } from "./history.ts";
+export { compareProportions, type ProductSize, type ProportionCheck } from "./proportions.ts";
+export { type Ask, type RankedReference, type Ranking, rankReferences } from "./ranking.ts";
 export {
   type CeilingCheck,
   type Conflict,
