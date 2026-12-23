@@ -11,7 +11,7 @@ Escrito el 2026-12-23, 01:25 (Chile). Las ramas, los choques y las pruebas se co
 
 ## 1. Inventario real
 
-`main` está en `16c03b5`, igual aquí y en GitHub. Todas las ramas pendientes salen de ese commit y ninguna está atrasada. Todas están en GitHub; ninguna tiene commits solo en este Mac.
+`main` está en `16c03b5`, igual aquí y en GitHub. Todas las ramas pendientes salen de ese commit y ninguna está atrasada. Todas las que tienen trabajo están en GitHub; ninguna tiene commits solo en este Mac.
 
 ### Ramas pendientes
 
@@ -33,7 +33,7 @@ Escrito el 2026-12-23, 01:25 (Chile). Las ramas, los choques y las pruebas se co
 | `levanta-v2-base-de-datos` | `eed338d`, 22-12 22:40 | Terminada; migración sin aplicar | Solo las 5 de main |
 | `levanta-v2-reconstruccion` | `ed560a9`, 22-12 23:36 | Terminada; sin COLMAP ni fotos reales | Solo las 5 de main; `model-worker`: 292 pasan y 3 se saltan |
 | `levanta-v2-captura` | `7968ab5`, 22-12 23:40 | Terminada; nunca abierta en un teléfono | Solo las 5 de main |
-| `instalaciones-capas` | `16c03b5` (igual a main) | **Vacía** | – |
+| `instalaciones-capas` | `16c03b5` (igual a main) | **Vacía**, y solo en este Mac | – |
 
 Cómo leer la tabla:
 
@@ -352,7 +352,7 @@ Reglas de esta sesión:
 ```text
 ArquiAgent, sesión E. Amaru: "yo también estoy pensando ventilación o desagüe, no están esas cosas actualmente en la plataforma". Parta desde el commit "base 1" de origin/integracion-nocturna. Si todavía no está, escriba el encargo en docs/partes/instalaciones-capas.md y las pruebas, sin tocar ops-schema.
 
-1. `instalaciones-capas` (la rama existe vacía: tráigale la base 1 y siga ahí). Capas de desagüe y canaletas, agua fría y caliente, gas, electricidad y extracción, en plano y maqueta.
+1. `instalaciones-capas` (créela desde la base 1; hay una vacía con ese nombre en el Mac de Amaru, sin nada que rescatar). Capas de desagüe y canaletas, agua fría y caliente, gas, electricidad y extracción, en plano y maqueta.
    - Un equipo dice qué necesita: water_cold, water_hot, drain, gas, power, exhaust, con valor y fuente. Sin fuente, provisional. Son los mismos nombres que usa la sesión D en `requirements`.
    - Los puntos van en muros o piso y se conectan a equipos. Cada capa se muestra y se esconde. Se avisa lo que falta ("la freidora no tiene gas"), sin bloquear.
    - Se edita hablando y en Propiedades. Mover un equipo mantiene la conexión; borrarlo deja el punto suelto y lo avisa. Todo se deshace.
