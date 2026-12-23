@@ -81,7 +81,8 @@ function placedText(place: Placed, ops: readonly Op[]): string {
     (item) =>
       item.op === "fact.set" && item.key === `${id}.footprint` && item.fact?.sure === "assumed",
   );
-  const boxed = !place.catalog_id && !place.component && footprint && classifyEquipment(place) === "unknown";
+  const boxed =
+    !place.catalog_id && !place.component && footprint && classifyEquipment(place) === "unknown";
   const notes = [
     footprint ? `${metres(footprint.w)} × ${metres(footprint.d)} m` : null,
     guessed ? "medidas supuestas" : null,

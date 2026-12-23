@@ -2,13 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import {
-  componentText,
-  isBase,
-  type Made,
-  madeOf,
-  nameOfMade,
-} from "../../lib/library/component";
+import { componentText, isBase, type Made, madeOf, nameOfMade } from "../../lib/library/component";
 import { GENERIC } from "../../lib/library/kinds";
 import { componentKey } from "../../lib/library/own";
 import { labelOf } from "../../lib/library/place";
@@ -104,9 +98,7 @@ describe("cómo se llama", () => {
         build: { shelf: false, splashback: true },
         component: { material: "acero-inox-304", parts: { top: { material: "cobre" } } },
       }),
-    ).toBe(
-      "Mesón 2000 × 700, de acero inox 304, con partes de cobre, sin repisa, con respaldo",
-    );
+    ).toBe("Mesón 2000 × 700, de acero inox 304, con partes de cobre, sin repisa, con respaldo");
   });
 
   it("puesto en el plano no lleva la medida, y guardado de nuevo no la repite", () => {

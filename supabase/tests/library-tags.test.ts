@@ -26,7 +26,12 @@ const CHECK = "23514";
 const DIMS = JSON.stringify({ w: 1200, d: 300, h: 400 });
 
 const insert = (over: Record<string, unknown> = {}) => {
-  const row: Record<string, unknown> = { org_id: w.orgA, category: "horno", name: "Horno", ...over };
+  const row: Record<string, unknown> = {
+    org_id: w.orgA,
+    category: "horno",
+    name: "Horno",
+    ...over,
+  };
   const keys = Object.keys(row);
   return attempt(
     c,
@@ -62,9 +67,9 @@ describe("la etiqueta la decide el origen", () => {
   it("sin decirla, queda la que corresponde", async () => {
     await as(w.users.architect);
     expect((await unox()).rows[0]?.tag).toBe("certified");
-    expect((await insert({ source_key: "polyhaven:https://x.com/a", brand: "X" })).rows[0]?.tag).toBe(
-      "file",
-    );
+    expect(
+      (await insert({ source_key: "polyhaven:https://x.com/a", brand: "X" })).rows[0]?.tag,
+    ).toBe("file");
     const other = { source_key: "web:https://www.unox.com/b", brand: null };
     expect((await unox(other)).rows[0]?.tag).toBe("file");
     expect((await insert()).rows[0]?.tag).toBe("file");
@@ -72,12 +77,15 @@ describe("la etiqueta la decide el origen", () => {
 
   it.each([
     ["de marca, sin serlo", { tag: "certified" }],
-    ["de marca, con otra dirección", {
-      tag: "certified",
-      brand: "Unox",
-      source_key: "web:https://www.unox.com/x",
-      source_url: "https://otra.com/x",
-    }],
+    [
+      "de marca, con otra dirección",
+      {
+        tag: "certified",
+        brand: "Unox",
+        source_key: "web:https://www.unox.com/x",
+        source_url: "https://otra.com/x",
+      },
+    ],
     ["de marca, siendo propio", { tag: "certified", source_key: "own:1", dims_mm: DIMS }],
     ["propio, siendo un archivo", { tag: "own", source_key: "polyhaven:https://x.com/a" }],
     ["una que no existe", { tag: "base" }],
@@ -112,7 +120,12 @@ describe("lo de marca no se modifica", () => {
   it("la etiqueta, las partes y el origen no tienen permiso de cambio para nadie de la app", async () => {
     await as(w.users.admin);
     const id = (await unox()).rows[0]?.id;
-    for (const set of ["tag = 'file'", "component = '{}'", "build = '{}'", "source_key = 'own:1'"]) {
+    for (const set of [
+      "tag = 'file'",
+      "component = '{}'",
+      "build = '{}'",
+      "source_key = 'own:1'",
+    ]) {
       expect((await change(id, set)).error?.code, set).toBe(INSUFFICIENT_PRIVILEGE);
     }
     await assume(c, { as: "superuser" });
@@ -180,7 +193,8 @@ describe("componentes propios", () => {
     await assume(c, { as: "agent", orgId: w.orgA });
     const item = "insert into public.catalog_item (org_id, category) values ($1, 'horno')";
     expect((await attempt(c, item, [w.orgA])).error).toBeUndefined();
-    const tagged = "insert into public.catalog_item (org_id, category, tag) values ($1, 'x', 'file')";
+    const tagged =
+      "insert into public.catalog_item (org_id, category, tag) values ($1, 'x', 'file')";
     expect((await attempt(c, tagged, [w.orgA])).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
 });

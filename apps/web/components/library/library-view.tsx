@@ -90,9 +90,7 @@ export function LibraryView({ products, canDraw }: { products: Product[]; canDra
         <select
           id={originId}
           value={origin}
-          onChange={(event) =>
-            setOrigin(TAGS.find((tag) => tag === event.target.value) ?? "all")
-          }
+          onChange={(event) => setOrigin(TAGS.find((tag) => tag === event.target.value) ?? "all")}
           className={`${FIELD} sm:w-56`}
         >
           <option value="all">De cualquier origen</option>

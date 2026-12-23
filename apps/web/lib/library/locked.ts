@@ -100,7 +100,8 @@ function plainLabel(piece: Equipment, product: Product | undefined): string {
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const found = new RegExp(`(?<![\\p{L}\\d])(?:${brand.join("|")})(?![\\p{L}\\d])`, "giu");
   const rest = label.replace(found, " ").replace(/\s+/g, " ").trim();
-  return rest !== "" && classifyEquipment({ label: rest, ...(category ? { category } : {}) }) === kind
+  return rest !== "" &&
+    classifyEquipment({ label: rest, ...(category ? { category } : {}) }) === kind
     ? capital(rest)
     : what;
 }

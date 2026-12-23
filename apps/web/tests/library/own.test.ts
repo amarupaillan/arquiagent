@@ -33,6 +33,9 @@ let db: Db;
 let planId: string;
 const member = { userId: DEMO_USER.id, orgId: DEMO_ORG.id, role: "architect" } as Member;
 
+// Cada prueba hace varios ciclos completos sobre el disco.
+vi.setConfig({ testTimeout: 30_000 });
+
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "propios-"));
   vi.stubEnv("ARQUIAGENT_DEMO", "1");
@@ -58,8 +61,7 @@ async function sketch(client: Db = db): Promise<void> {
   await sendMessage(client, member, planId, { said: "una cocina", photo: null, seen: null });
   await vi.waitFor(() => expect(isWorking(jobOf(planId))).toBe(false), { interval: 1 });
 }
-const accept = async (client: Db = db) =>
-  decide(client, member, planId, "aceptar", await seen());
+const accept = async (client: Db = db) => decide(client, member, planId, "aceptar", await seen());
 const order = async (...commands: Command[]) =>
   proposeCommand(db, member, planId, {
     commands,
@@ -82,7 +84,12 @@ describe("guardar solo lo que se hizo", () => {
     expect(await saved()).toEqual([]);
     await accept();
     expect((await saved()).map(shape)).toEqual([
-      { name: "Mesón 2600 × 700", tag: "ai", dims: { w: 2600, d: 700, h: 900 }, component: undefined },
+      {
+        name: "Mesón 2600 × 700",
+        tag: "ai",
+        dims: { w: 2600, d: 700, h: 900 },
+        component: undefined,
+      },
     ]);
   });
 
@@ -128,9 +135,7 @@ describe("guardar solo lo que se hizo", () => {
     const at = { x: 2500, y: 2600 };
     await order(...placeProduct(now.doc, base, { id: "b1", at })!);
     await accept();
-    await order(
-      ...placeProduct((await plan()).doc, real, { id: "b2", at: { x: 1000, y: 2600 } })!,
-    );
+    await order(...placeProduct((await plan()).doc, real, { id: "b2", at: { x: 1000, y: 2600 } })!);
     await accept();
     expect(await saved()).toHaveLength(1);
   });
@@ -140,7 +145,9 @@ describe("guardar solo lo que se hizo", () => {
     await accept();
     const [counter] = await saved();
     const small = { ...counter!, dims: { w: 1190, d: 700, h: 900 } };
-    await order(...placeProduct((await plan()).doc, small, { id: "e9", at: { x: 2500, y: 2600 } })!);
+    await order(
+      ...placeProduct((await plan()).doc, small, { id: "e9", at: { x: 2500, y: 2600 } })!,
+    );
     await accept();
     expect((await plan()).doc.equipment["e9"]).toMatchObject({
       label: "Mesón",
@@ -148,9 +155,7 @@ describe("guardar solo lo que se hizo", () => {
       provisional: true,
     });
     expect(await saved()).toHaveLength(1);
-    await order(
-      raw({ op: "equipment.set", id: "e9", patch: { footprint: { w: 1000, d: 700 } } }),
-    );
+    await order(raw({ op: "equipment.set", id: "e9", patch: { footprint: { w: 1000, d: 700 } } }));
     await accept();
     expect((await saved()).map((item) => item.name)).toContain("Mesón 1000 × 700");
   });
@@ -208,8 +213,7 @@ function without(client: Db, broken: "columns" | "all"): Db {
           /\b(?:tag|component|build)\b/.test(columns)
             ? answer("42703")
             : query.select(columns as "id"),
-        insert: (row: object) =>
-          "tag" in row ? answer("PGRST204") : query.insert(row as never),
+        insert: (row: object) => ("tag" in row ? answer("PGRST204") : query.insert(row as never)),
       };
     },
   } as unknown as Db;

@@ -230,7 +230,11 @@ describe("agrega un…", () => {
     expect(say("pon una repisa de 1,20 en el muro de arriba", all).library_id).toBe("own-1");
     // A secas es la de siempre.
     const long = { ...of("counter"), id: "own-5", tag: "own", generic: false } as const;
-    const counter: Product = { ...long, name: "Mesón 3000 × 700", dims: { w: 3000, d: 700, h: 900 } };
+    const counter: Product = {
+      ...long,
+      name: "Mesón 3000 × 700",
+      dims: { w: 3000, d: 700, h: 900 },
+    };
     expect(say("pon un mesón en el muro de arriba", [counter, ...GENERIC])).toMatchObject({
       footprint: { w: 1500 },
     });

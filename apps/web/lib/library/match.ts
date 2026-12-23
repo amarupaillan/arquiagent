@@ -83,11 +83,7 @@ export interface Matched {
  * no se contradice: un componente propio toma las medidas pedidas, y uno de marca, las de su ficha, que
  * se diferencian en 2 cm o menos. Si con el producto algo deja de caber, la pieza queda como venía.
  */
-export function matchLibrary(
-  doc: Doc,
-  ops: readonly Op[],
-  products: readonly Product[],
-): Matched {
+export function matchLibrary(doc: Doc, ops: readonly Op[], products: readonly Product[]): Matched {
   let current = [...ops];
   const used = new Set<string>();
   for (const place of ops) {
@@ -129,7 +125,9 @@ const reshaped = ({ id }: Place, ops: readonly Op[]): boolean =>
 type Asked = Place & { footprint: Equipment["footprint"] };
 
 const swap = (ops: readonly Op[], old: Place, next: Place): Op[] =>
-  ops.map((op) => (op.op === "equipment.place" && op.id === old.id && samePlace(op, old) ? next : op));
+  ops.map((op) =>
+    op.op === "equipment.place" && op.id === old.id && samePlace(op, old) ? next : op,
+  );
 const samePlace = (a: Place, b: Place): boolean =>
   a.label === b.label && a.position.x === b.position.x && a.position.y === b.position.y;
 

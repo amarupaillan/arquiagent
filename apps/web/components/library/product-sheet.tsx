@@ -198,8 +198,8 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             </Notice>
           ) : own ? (
             <Notice tone={product.confirmed ? "good" : "plain"}>
-              Para cambiarle las medidas o las partes, póngalo en un plano y cámbielo ahí. Queda en la
-              librería como uno nuevo, y este no cambia.
+              Para cambiarle las medidas o las partes, póngalo en un plano y cámbielo ahí. Queda en
+              la librería como uno nuevo, y este no cambia.
             </Notice>
           ) : product.confirmed ? (
             <Notice tone="good">

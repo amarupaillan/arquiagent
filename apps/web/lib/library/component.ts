@@ -161,4 +161,3 @@ function detailsOf({ build, component }: Made): Array<readonly [words: string, r
     ...(build?.splashback ? [["con respaldo", "respaldo"] as const] : []),
   ];
 }
-

@@ -196,9 +196,16 @@ async function tags(db: string): Promise<void> {
   await c.query("alter table public.catalog_item enable trigger user");
   const [before, rows] = [await catalog(c), await data(c)];
   const applied = await run(c, tagsSql);
-  check("etiquetas: se aplican enteras, también con productos confirmados", applied === "", applied);
+  check(
+    "etiquetas: se aplican enteras, también con productos confirmados",
+    applied === "",
+    applied,
+  );
   const after = await catalog(c);
-  check("  lo que ya existía no cambia", before.every((x) => after.includes(x)));
+  check(
+    "  lo que ya existía no cambia",
+    before.every((x) => after.includes(x)),
+  );
   check("  los planos, personas y archivos quedan iguales", (await data(c)) === rows);
   const { rows: found } = await c.query<{ category: string; tag: string }>(
     "select category, tag from public.catalog_item where category in ('horno', 'otro') order by 1",
