@@ -4,7 +4,8 @@ import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
 import { type Db, PlanError } from "../plans/store";
 import { planFromSurvey } from "./convert";
-import { readResult, type SurveyResult } from "./result";
+import { type AnyResult, readResult } from "./result.ts";
+import { NEEDS_REAL_MEASURE } from "./words.ts";
 
 export interface Survey {
   id: string;
@@ -17,7 +18,7 @@ export interface Survey {
     id: string;
     seq: number;
     /** null: no llegó, o no se entiende (`sent`). */
-    result: SurveyResult | null;
+    result: AnyResult | null;
     sent: boolean;
   } | null;
   /** Los planos que salieron de esta pieza, del más nuevo al más antiguo. */
@@ -95,8 +96,7 @@ export async function listSurveys(db: Db, orgId: string, only?: string): Promise
           ? {
               id: version.id,
               seq: version.seq,
-              // Una forma más nueva de guardar lo medido no se adivina.
-              result: version.schema_version === 1 ? readResult(version.result) : null,
+              result: readResult(version.result, version.schema_version),
               sent: version.result !== null,
             }
           : null,
@@ -145,6 +145,9 @@ export async function bringSurvey(
   }
   if (!survey.latest.result) {
     throw new PlanError(422, "UNREADABLE", "No entiendo las medidas de esta pieza.");
+  }
+  if (survey.latest.result.escala?.provisional) {
+    throw new PlanError(422, "PROVISIONAL", NEEDS_REAL_MEASURE);
   }
   const made = planFromSurvey(survey.latest.result, survey.name, versionId);
   if (!made.ok) throw new PlanError(422, "CANNOT", made.message);

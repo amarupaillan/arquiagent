@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 
 import { type Doc, planSheet } from "@arquiagent/plan-core";
 
+import { hasCamera } from "../surveys/camera";
+
 export const SHEET_TYPES = {
   pdf: "application/pdf",
   dxf: "application/dxf",
@@ -18,6 +20,7 @@ export interface SheetData {
   createdAt: Date;
 }
 
+const CAMERA_NOTICE = "Medidas aproximadas, tomadas con cámara: comprobar en obra";
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 const TIMEOUT_MS = 60_000;
 
@@ -33,6 +36,7 @@ export function sheetPayload(format: SheetFormat, data: SheetData): string {
       version: data.version,
       date: chileanDate(data.createdAt),
       status: "Borrador",
+      ...(hasCamera(data.doc) ? { notice: CAMERA_NOTICE } : {}),
     },
   });
 }

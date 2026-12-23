@@ -1,14 +1,14 @@
 import Link from "next/link";
 
 import { tintOf, when } from "../../lib/plans/when";
-import { missingText, surveyFacts } from "../../lib/surveys/facts";
+import { missingText, tileFacts } from "../../lib/surveys/facts";
 import type { Survey } from "../../lib/surveys/store";
 import { Chip } from "../menu/chip";
 import { SurveyDrawing } from "./survey-drawing";
 
 /** Tarjeta de una pieza medida: su dibujo, qué falta por comprobar y si ya es un plano. */
 export function SurveyTile({ survey, now }: { survey: Survey; now: Date }) {
-  const facts = surveyFacts(survey);
+  const facts = tileFacts(survey);
   const result = survey.latest?.result;
   return (
     <Link
@@ -39,6 +39,7 @@ export function SurveyTile({ survey, now }: { survey: Survey; now: Date }) {
           {facts ? (
             <Chip tone={facts.missing > 0 ? "doubt" : "plain"}>{missingText(facts.missing)}</Chip>
           ) : null}
+          {result?.escala?.provisional ? <Chip tone="doubt">Escala provisional</Chip> : null}
           {survey.plans.length > 0 ? <Chip>Ya es un plano</Chip> : null}
           <span className="text-ink-soft text-[0.8125rem]">{when(survey.measuredAt, now)}</span>
         </div>

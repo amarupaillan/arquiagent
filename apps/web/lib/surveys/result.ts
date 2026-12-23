@@ -1,3 +1,4 @@
+import { SurveyResultV2 } from "@arquiagent/scan-contract";
 import { z } from "zod";
 
 /**
@@ -42,14 +43,24 @@ export const SurveyResult = z
   })
   .refine(({ puntos, muros }) => puntos.length === muros.length, "un muro por esquina")
   .refine(({ muros, vanos }) => vanos.every((vano) => vano.muro < muros.length), "vano sin muro")
-  .refine(({ puntos }) => clockwiseArea(puntos) > 1 && !crosses(puntos), "contorno imposible");
+  .refine(({ puntos }) => possible(puntos), "contorno imposible");
 export type SurveyResult = z.infer<typeof SurveyResult>;
 
-/** null: no se entiende. */
-export function readResult(raw: unknown): SurveyResult | null {
-  const read = SurveyResult.safeParse(raw);
-  return read.success ? read.data : null;
+type OnlyV2 = "equipos" | "instalaciones" | "escala";
+/** Lo medido, de cualquiera de las dos versiones. La 1 no trae equipos, instalaciones ni escala. */
+export type AnyResult = Omit<SurveyResultV2, OnlyV2> & Partial<Pick<SurveyResultV2, OnlyV2>>;
+
+/** null: no se entiende. Una forma más nueva de guardar lo medido no se adivina. */
+export function readResult(raw: unknown, version = 1): AnyResult | null {
+  if (version === 1) return SurveyResult.safeParse(raw).data ?? null;
+  if (version !== 2) return null;
+  const read = SurveyResultV2.safeParse(raw);
+  return read.success && possible(read.data.puntos) ? read.data : null;
 }
+
+/** En el sentido del reloj y sin muros que se crucen. */
+const possible = (points: readonly Corner[]): boolean =>
+  clockwiseArea(points) > 1 && !crosses(points);
 
 /** En mm². Positiva si va en el sentido del reloj, con la y hacia arriba. */
 export function clockwiseArea(points: readonly Corner[]): number {

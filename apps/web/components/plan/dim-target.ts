@@ -1,6 +1,7 @@
 import type { Command } from "@arquiagent/plan-contract";
 import { clearLengthsOf, type Doc, type Drawing } from "@arquiagent/plan-core";
 
+import { hasCamera, isCamera } from "../../lib/surveys/camera";
 import type { Point } from "./geometry";
 
 type Dim = Drawing["dims"][number];
@@ -19,12 +20,8 @@ export interface DimEdit {
 
 const CLOSE_MM = 2;
 
-/**
- * Busca de qué es una cota que salió sola del plano: el ancho de un vano, el largo de un muro, o la
- * distancia hasta un vano o hasta un muro que divide. null: depende de varias piezas, y adivinar cuál
- * correr sería cambiar algo que nadie pidió.
- */
-export function dimEdit(doc: Doc, dim: Dim): DimEdit | null {
+/** Los muros a los que está pegada una cota y los bordes de sus vanos. */
+function alongside(doc: Doc, dim: Dim) {
   const u = unit(dim.a, dim.b);
   const near = (p: Point, q: Point): boolean => Math.abs(dot(sub(p, q), u)) <= CLOSE_MM;
   const parallel = (a: Point, b: Point): boolean => Math.abs(cross(unit(a, b), u)) < 1e-3;
@@ -49,6 +46,43 @@ export function dimEdit(doc: Doc, dim: Dim): DimEdit | null {
     ({ start, end }) =>
       (near(start, dim.a) && near(end, dim.b)) || (near(start, dim.b) && near(end, dim.a)),
   );
+  const touching = (p: Point) => edges.filter(({ start, end }) => near(start, p) || near(end, p));
+  return { u, near, parallel, hosts, whole, atA: touching(dim.a), atB: touching(dim.b) };
+}
+
+/**
+ * ¿Sale de algo que calculó la cámara? A diferencia de `dimEdit`, no necesita saber qué pieza correr:
+ * basta con que un dato del muro, o de sus vanos si la cota llega a uno, sea de cámara.
+ */
+export function dimFromCamera(doc: Doc, dim: Dim): boolean {
+  if (!hasCamera(doc)) return false;
+  const { u, hosts, whole, atA, atB } = alongside(doc, dim);
+  if (whole) return isCamera(doc.facts[`${whole.id}.width`]);
+  const span = (a: Point, b: Point) => [dot(a, u), dot(b, u)].sort((p, q) => p - q);
+  const [from = 0, to = 0] = span(dim.a, dim.b);
+  const walls = hosts.filter((wall) => {
+    const [start = 0, end = 0] = span(wall.a, wall.b);
+    return Math.min(end, to) - Math.max(start, from) > CLOSE_MM;
+  });
+  // Una cota que no va junto a un muro puede depender de cualquier cosa.
+  if (walls.length === 0) return true;
+  if (walls.some((wall) => isCamera(doc.facts[`${wall.id}.length`]))) return true;
+  if (atA.length + atB.length === 0) return false;
+  const ids = new Set(walls.map((wall) => wall.id));
+  return Object.values(doc.openings).some(
+    ({ id, wall_id }) =>
+      ids.has(wall_id) &&
+      (isCamera(doc.facts[`${id}.offset`]) || isCamera(doc.facts[`${id}.width`])),
+  );
+}
+
+/**
+ * Busca de qué es una cota que salió sola del plano: el ancho de un vano, el largo de un muro, o la
+ * distancia hasta un vano o hasta un muro que divide. null: depende de varias piezas, y adivinar cuál
+ * correr sería cambiar algo que nadie pidió.
+ */
+export function dimEdit(doc: Doc, dim: Dim): DimEdit | null {
+  const { u, near, parallel, hosts, whole, atA, atB } = alongside(doc, dim);
   if (whole) {
     return {
       id: whole.id,
@@ -58,8 +92,6 @@ export function dimEdit(doc: Doc, dim: Dim): DimEdit | null {
     };
   }
 
-  const touching = (p: Point) => edges.filter(({ start, end }) => near(start, p) || near(end, p));
-  const [atA, atB] = [touching(dim.a), touching(dim.b)];
   if (atA.length + atB.length > 0) {
     // De un vano a otro: no se sabe cuál correr.
     if (atA.length > 0 && atB.length > 0) return null;

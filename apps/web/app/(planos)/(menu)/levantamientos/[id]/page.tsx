@@ -17,6 +17,7 @@ import { parseProjectId } from "../../../../../lib/project-id";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
 import { missingText, surveyFacts } from "../../../../../lib/surveys/facts";
 import { listSurveys } from "../../../../../lib/surveys/store";
+import { NEEDS_REAL_MEASURE } from "../../../../../lib/surveys/words";
 import { bring } from "../actions";
 
 interface Props {
@@ -39,7 +40,8 @@ export default async function SurveyPage({ params }: Props) {
   const { latest } = survey;
   const facts = surveyFacts(survey);
   const result = latest?.result;
-  const canBring = CAN_DRAW.includes(member.role) && facts?.plan.ok === true;
+  const provisional = result?.escala?.provisional === true;
+  const canBring = CAN_DRAW.includes(member.role) && facts?.plan.ok === true && !provisional;
   const current = survey.plans.find((link) => link.versionId === latest?.id);
   const open = plans.find((plan) => plan.id === current?.planId);
   const problems = [
@@ -47,7 +49,11 @@ export default async function SurveyPage({ params }: Props) {
     ...(result?.escuadra === "supuesta"
       ? ["Nadie midió las diagonales: supuse esquinas rectas."]
       : []),
-    ...(facts ? (facts.plan.ok ? facts.plan.left : [facts.plan.message]) : []),
+    ...(facts
+      ? facts.plan.ok
+        ? [...facts.plan.check, ...facts.plan.left]
+        : [facts.plan.message]
+      : []),
   ];
   const made =
     survey.plans.length > 0 ? (
@@ -105,6 +111,11 @@ export default async function SurveyPage({ params }: Props) {
           </BringButton>
         ) : null}
       </PageHead>
+      {provisional ? (
+        <p className="bg-doubt-soft text-doubt mb-3.5 rounded-lg p-3">
+          <strong className="font-semibold">Escala provisional.</strong> {NEEDS_REAL_MEASURE}
+        </p>
+      ) : null}
       {facts && result ? (
         <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
           <div className="grid min-w-0 gap-3.5">
