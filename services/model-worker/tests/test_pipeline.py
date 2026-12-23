@@ -62,7 +62,9 @@ def surfaces(cameras: list[dict[str, Any]], **changes: Any) -> bytes:
         "positions": np.array([turn @ FULL.views[i].position * 4.2 + 9 for i in wanted]),
     }
     output = io.BytesIO()
-    np.savez_compressed(output, **{**arrays, **changes})
+    for name, change in changes.items():
+        arrays[name] = change(arrays[name]) if callable(change) else change
+    np.savez_compressed(output, **arrays)
     return output.getvalue()
 
 
@@ -148,6 +150,7 @@ def test_it_can_save_a_scan_with_too_few_points(tmp_path: Path) -> None:
 
 
 VIEWS = 40
+TILT = [rotation_matrix([0.98, 0, 0, side]) for side in (0.17, -0.17)]
 BAD: list[dict[str, Any]] = [
     {"points": np.zeros((5, 2))},
     {"points": np.zeros((0, 3))},
@@ -161,6 +164,9 @@ BAD: list[dict[str, Any]] = [
         )
     },
     {"rotations": np.zeros((3, 3, 3))},
+    # Almost right: only the size of the mistake gives them away.
+    {"positions": lambda p: p + np.random.default_rng(1).normal(0, 0.3 * p.std(), p.shape)},
+    {"rotations": lambda r: np.array([one @ TILT[i % 2] for i, one in enumerate(r)])},
     {"points": np.array([{"a": 1}], dtype=object)},
 ]
 

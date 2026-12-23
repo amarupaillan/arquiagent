@@ -104,9 +104,14 @@ def test_a_hood_and_cupboards_up_high_are_not_walls() -> None:
     assert match(geometry, room).errors.max() < 40
 
 
-def test_same_seed_same_answer() -> None:
+def test_same_seed_same_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     scene = photograph(L_KITCHEN, 5)
     assert build_geometry(scene, seed=7).to_json() == build_geometry(scene, seed=7).to_json()
+    # With more points than it takes, chance decides which ones stay.
+    monkeypatch.setattr("model_worker.geometry.build.MAX_POINTS", 5000)
+    fewer = build_geometry(scene, seed=7).to_json()
+    assert fewer == build_geometry(scene, seed=7).to_json()
+    assert fewer != build_geometry(scene, seed=8).to_json()
 
 
 def test_photos_lying_on_their_side_give_the_same_room() -> None:
