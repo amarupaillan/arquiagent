@@ -45,6 +45,8 @@ Decidió no comprar equipos y usar Modal. El 2026-12-23 decidió seguir en Claud
 
 Render de punta a punta en el MacBook M2, solo con el procesador: 1280 × 1042 en 6 min 9 s.
 
+Otro en Claude Code Cloud (Linux, 4 núcleos, con otras tareas a la vez), pedido desde la pantalla en modo demostración: 1280 × 1072 en 10 min 20 s. Quedó en Renders con su plano y su versión.
+
 Hubo una revisión independiente y otra de seguridad. Lo que encontraron está corregido. Quedan dos cosas aceptadas: el tope supone una sola app andando, y una cuenta puede usar todo el tope del mes.
 
 ## Falta
