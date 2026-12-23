@@ -561,6 +561,14 @@ describe("AC-G3 · solo el worker reconstruye", () => {
     expect(await scanRow(scan)).toMatchObject({ status: "ready", engine: "colmap 4.1.0" });
   });
 
+  it("un turno vivo sirve solo para su propio escaneo", async () => {
+    const [one, two] = [await claimedScan(), await claimedScan()];
+    const other = turns.get(two.scan);
+    expect((await start(one.scan, other)).error?.code).toBe(WRONG_STATE);
+    expect((await finish(one.scan, GEOMETRY, null, "x", other)).error?.code).toBe(WRONG_STATE);
+    expect((await scanRow(one.scan))?.status).toBe("running");
+  });
+
   it("si se canceló y se pidió de nuevo, el worker del trabajo viejo no toca el nuevo", async () => {
     const { scan } = await claimedScan();
     const late = turns.get(scan);
