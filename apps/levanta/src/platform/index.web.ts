@@ -7,7 +7,7 @@ import type { Platform } from "./types.ts";
 /**
  * In a browser there is only the example: no camera, no sensors and nothing saved. It is for looking
  * at the screens, and the address picks what a phone would decide:
- * `?permiso=ask|denied`, `?letra=3`, `?corte=38`, `?uploads=off`.
+ * `?permiso=ask|denied`, `?letra=3`, `?corte=38`, `?uploads=off`, `?dudosa`.
  */
 const asked = new URLSearchParams(window.location.search);
 const letter = Number(asked.get("letra") ?? 1);
@@ -53,6 +53,7 @@ export const platform: Platform = {
   useInsets: () => ({ top: tokens.espacio.segura_arriba, bottom: tokens.espacio.segura_abajo }),
   useLetterScale: () => letter,
   letterZoom: letter,
+  doubtful: asked.has("dudosa"),
   uploadsOff: asked.get("uploads") === "off",
   ...(asked.has("corte") && { cutAfter: Number(asked.get("corte")) }),
 };

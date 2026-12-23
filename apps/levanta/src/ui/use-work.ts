@@ -64,6 +64,7 @@ export function useWork(
             phase: "ready",
             result: progress.result,
             // Points of another geometry mean nothing in this one.
+            shape_seen: false,
             references: [],
             history: [],
             pending: null,

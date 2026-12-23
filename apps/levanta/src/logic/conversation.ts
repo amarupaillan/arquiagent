@@ -50,6 +50,21 @@ export function settle(room: ReadyRoom, now: string): Settled {
   return { room: { ...room, history }, state };
 }
 
+/**
+ * What the engine warned about the shape. It goes before the size: a measure over a wrong outline is
+ * worth nothing. `pending`: the person has not said yet that the shape is right.
+ */
+export function warningsOf({ result, shape_seen }: ReadyRoom) {
+  const { warnings } = result.geometry;
+  const isDoubt = ({ code }: (typeof warnings)[number]) => code === "ROOM_DOUBTFUL";
+  const sorted = [...warnings.filter(isDoubt), ...warnings.filter((one) => !isDoubt(one))];
+  return {
+    doubtful: warnings.some(isDoubt),
+    messages: [...new Set(sorted.map(({ message }) => message))],
+    pending: warnings.length > 0 && !shape_seen,
+  };
+}
+
 const samePoint = (p: Point3, q: Point3): boolean =>
   Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) <= 1e-6;
 

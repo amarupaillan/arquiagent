@@ -5,9 +5,19 @@ import type { Flaw, Grey } from "./quality.ts";
 import type { Room, ScanResult } from "./room.ts";
 import { type Backend, BackendError, type Progress } from "./upload.ts";
 
+/** As the engine writes them, to look at that screen without a bad scan. */
+const DOUBTS = [
+  {
+    code: "ROOM_DOUBTFUL",
+    ids: [],
+    message: "El contorno puede estar mal: hay fotos fuera de la pieza.",
+  },
+  { code: "CEILING_NOT_SEEN", ids: [], message: "No se vio el cielo." },
+];
+
 /** The made-up L kitchen: nothing here comes from a real place. */
-export const exampleResult = (sheet: boolean): ScanResult => ({
-  geometry: ScanGeometry.parse(fixture),
+export const exampleResult = (sheet: boolean, doubtful = false): ScanResult => ({
+  geometry: ScanGeometry.parse({ ...fixture, ...(doubtful && { warnings: DOUBTS }) }),
   names: { b1: "el horno", b2: "el mesón", b3: "la cocina", b4: "la campana" },
   sheet: sheet
     ? { a: { x: 2.8, y: 1.6, z: 0 }, b: { x: 2.8 + 0.2232, y: 1.6, z: 0 }, sigma: 0.002 }
@@ -59,6 +69,8 @@ export function exampleBackend(ports: {
   wait(ms: number): Promise<void>;
   now(): number;
   hasSheet(): boolean;
+  /** It answers with warnings about the shape. */
+  doubtful?: boolean;
   cutAfter?: number;
   online?(): boolean;
 }): Backend & { photos: Set<string> } {
@@ -83,7 +95,7 @@ export function exampleBackend(ports: {
       const waited = ports.now() - (asked.get(scan) ?? 0);
       if (waited < 4_000) return { step: "shape" };
       if (waited < 7_000) return { step: "equipment" };
-      return { step: "ready", result: exampleResult(ports.hasSheet()) };
+      return { step: "ready", result: exampleResult(ports.hasSheet(), ports.doubtful) };
     },
   };
 }

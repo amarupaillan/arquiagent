@@ -164,7 +164,6 @@ export function Capture({
         ? { grey: exampleGrey(shots.current++), jpeg: async () => new Uint8Array(), drop() {} }
         : await camera.current?.shoot();
       if (!shot) throw new Error("no camera");
-      failures.current = 0;
     } catch {
       dispatch({ type: "missed" });
       if (++failures.current >= CAMERA_FAILURES && !gone.current) stop("camera");
@@ -172,13 +171,25 @@ export function Capture({
     }
     const flaw = judge(shot.grey, last.current, example ? 0 : fastest.current);
     if (flaw) {
+      failures.current = 0;
       shot.drop();
       return dispatch({ type: "discarded", flaw, now: Date.now() });
     }
     const id = newPhotoId(now.current.room);
+    let jpeg: Uint8Array;
+    try {
+      jpeg = await shot.jpeg();
+    } catch {
+      // It could not be made, or it was not upright: that is the camera, not the space.
+      shot.drop();
+      dispatch({ type: "missed" });
+      if (++failures.current >= CAMERA_FAILURES && !gone.current) stop("camera");
+      return;
+    }
+    failures.current = 0;
     try {
       // The photo first and the list after: closing the app in between does not lose it.
-      await keepFile(example, folder, photoFile({ scan }, { id }), await shot.jpeg());
+      await keepFile(example, folder, photoFile({ scan }, { id }), jpeg);
       await keep(addPhoto(now.current.room, { id, ...look }));
     } catch {
       dispatch({ type: "missed" });

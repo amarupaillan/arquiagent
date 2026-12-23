@@ -51,6 +51,8 @@ const Room = z.strictObject({
   sheet: z.boolean(),
   note: Note.nullable(),
   result: ScanResult.nullable(),
+  /** The person saw what the engine warned about the shape, and said that it is right. */
+  shape_seen: z.boolean(),
   references: z.array(ScaleReference).max(60),
   history: z.array(z.unknown()).transform((all) => readHistory(JSON.stringify(all))),
   /** Two references that do not agree and were left for later. */
@@ -72,6 +74,7 @@ export function newRoom(id: string, scan: string, name: string, created_at: stri
     sheet: false,
     note: null,
     result: null,
+    shape_seen: false,
     references: [],
     history: [],
     pending: null,

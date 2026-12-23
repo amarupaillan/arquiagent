@@ -47,3 +47,36 @@ describe("a JPEG without location (AC-D5)", () => {
     );
   });
 });
+
+describe("only upright photos are kept", () => {
+  /** An EXIF block with nothing but the orientation. */
+  const turned = (orientation: number, little: boolean) => {
+    const block = new DataView(new ArrayBuffer(32));
+    [..."Exif\0\0"].forEach((letter, i) => block.setUint8(i, letter.charCodeAt(0)));
+    block.setUint16(6, little ? 0x4949 : 0x4d4d);
+    block.setUint16(8, 42, little);
+    block.setUint32(10, 8, little);
+    block.setUint16(14, 1, little);
+    block.setUint16(16, 0x0112, little);
+    block.setUint16(18, 3, little);
+    block.setUint32(20, 1, little);
+    block.setUint16(24, orientation, little);
+    return add([0xff, 0xe1, 0, 34, ...new Uint8Array(block.buffer)]);
+  };
+
+  it.each([
+    ["upside down", 3],
+    ["on its right side", 6],
+    ["on its left side", 8],
+    ["mirrored", 2],
+  ])("refuses one %s that still has to be turned", (_, orientation) => {
+    expect(() => withoutMetadata(turned(orientation, true))).toThrow("not upright");
+    expect(() => withoutMetadata(turned(orientation, false))).toThrow("not upright");
+  });
+
+  it("one that is already upright goes on, without the mark", () => {
+    expect(withoutMetadata(turned(1, true))).toEqual(plain);
+    // Some phones write 0: they do not know.
+    expect(withoutMetadata(turned(0, false))).toEqual(plain);
+  });
+});

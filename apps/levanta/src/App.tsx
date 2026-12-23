@@ -17,6 +17,7 @@ import {
   type Settled,
   type Tool,
   undo,
+  warningsOf,
   withCommonDoor,
   withSheet,
 } from "./logic/conversation.ts";
@@ -42,6 +43,7 @@ import {
 } from "./screens/Measure.tsx";
 import { Permission } from "./screens/Permission.tsx";
 import { Review } from "./screens/Review.tsx";
+import { Shape } from "./screens/Shape.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
 import { type Change, LetterSheet, Size } from "./screens/Size.tsx";
 import { OTHER, TEXTS } from "./texts.ts";
@@ -50,7 +52,10 @@ import { color, LARGE } from "./ui/theme.ts";
 import { useWork } from "./ui/use-work.ts";
 
 type Route =
-  | { at: "home" | "capture" | "review" | "building" | "note" | "size" | "what" | "letter" }
+  | {
+      at:
+        "home" | "capture" | "review" | "building" | "note" | "shape" | "size" | "what" | "letter";
+    }
   | { at: "signin"; then?: () => void }
   | { at: "permission"; denied: boolean }
   | { at: "note_write"; what: Kind }
@@ -175,6 +180,7 @@ function Main({
       now: Date.now,
       hasSheet: () => Boolean(rooms.working()?.sheet),
       cutAfter: platform.cutAfter,
+      doubtful: platform.doubtful,
       online: () => back,
     });
     return { backend, signal };
@@ -199,6 +205,7 @@ function Main({
     if (one.sheet && one.result.sheet && one.references.length === 0) {
       void keep(settle(withSheet(one as ReadyRoom), now()));
     }
+    if (warningsOf(one as ReadyRoom).pending) return go({ at: "shape" });
     const { note } = one;
     const those = note ? elementsOf(one.result).filter(({ kind }) => kind === note.what) : [];
     const [only] = those;
@@ -251,8 +258,11 @@ function Main({
   const startExample = (ready = false) => {
     const one = newRoom(platform.newId(), platform.newId(), OTHER.cocina, now());
     void rooms
-      .add(ready ? { ...one, phase: "ready", result: exampleResult(false) } : one, true)
-      .then(() => (ready ? (setCurrent(one.id), go({ at: "size" })) : capture(one.id)));
+      .add(
+        ready ? { ...one, phase: "ready", result: exampleResult(false, platform.doubtful) } : one,
+        true,
+      )
+      .then(() => (ready ? (setCurrent(one.id), openSize(one.id)) : capture(one.id)));
   };
   const send = async (one: Room) => {
     // What was already sent stays as it was: these photos start another scan.
@@ -380,6 +390,21 @@ function Main({
 
   if (!settled || !ready) return null;
   switch (route.at) {
+    case "shape":
+      return (
+        <Shape
+          name={room.name}
+          elements={elements}
+          warnings={warningsOf(ready)}
+          example={example}
+          onRight={() => {
+            void rooms.update(room.id, (one) => ({ ...one, shape_seen: true })).catch(() => {});
+            openSize(room.id);
+          }}
+          onMore={() => void capture(room.id)}
+          onBack={home}
+        />
+      );
     case "size":
     case "what":
       return (

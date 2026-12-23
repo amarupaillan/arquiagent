@@ -69,4 +69,6 @@ export interface Platform {
   cutAfter?: number;
   /** Also only there: the example as if uploading were turned off. */
   uploadsOff?: boolean;
+  /** And the example with warnings about its shape. */
+  doubtful?: boolean;
 }

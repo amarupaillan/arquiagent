@@ -92,6 +92,7 @@ function Camera({ ref, width, height, onCut }: CameraProps) {
         if (file.exists) file.delete();
       };
       try {
+        // Loading it applies the orientation to the pixels: from here on it is upright.
         const image = await ImageManipulator.manipulate(taken.uri)
           .resize(within(taken.width, taken.height, PHOTO_SIDE))
           .renderAsync();
@@ -128,6 +129,9 @@ function Camera({ ref, width, height, onCut }: CameraProps) {
     style: { width, height },
     facing: "back",
     animateShutter: false,
+    // Which way is up comes from how the phone is held, not from the screen, which never turns. On
+    // Android expo-camera always does it; on iOS it has to be asked for.
+    responsiveOrientationWhenOrientationLocked: true,
     onCameraReady: () => {
       ready.current = true;
     },

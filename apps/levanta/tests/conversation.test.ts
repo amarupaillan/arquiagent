@@ -19,9 +19,11 @@ import {
   type Tool,
   undo,
   verifiedWalls,
+  warningsOf,
   withCommonDoor,
   withSheet,
 } from "../src/logic/conversation.ts";
+import { readRoom } from "../src/logic/room.ts";
 import { element, elements, NOW, readyRoom } from "./kitchen.ts";
 
 /** Measures the whole length of something. */
@@ -330,5 +332,39 @@ describe("measuring one of the two again", () => {
     );
     expect(again.room.references).toHaveLength(2);
     expect(again.state.status).toBe("ok");
+  });
+});
+
+describe("the shape comes before the size", () => {
+  const warn = (code: "ROOM_DOUBTFUL" | "FEW_POINTS", message: string) => ({
+    code,
+    ids: [],
+    message,
+  });
+  const withWarnings = (...warnings: ReturnType<typeof warn>[]): ReadyRoom => {
+    const room = readyRoom();
+    const { result } = room;
+    return { ...room, result: { ...result, geometry: { ...result.geometry, warnings } } };
+  };
+
+  it("without warnings it goes straight to the size", () => {
+    expect(warningsOf(readyRoom())).toEqual({ doubtful: false, messages: [], pending: false });
+  });
+  it("shows what the engine warned, the doubtful outline first and each phrase once", () => {
+    const room = withWarnings(
+      warn("FEW_POINTS", "Pocos puntos."),
+      warn("ROOM_DOUBTFUL", "Puede faltar una parte."),
+      warn("FEW_POINTS", "Pocos puntos."),
+    );
+    expect(warningsOf(room)).toEqual({
+      doubtful: true,
+      messages: ["Puede faltar una parte.", "Pocos puntos."],
+      pending: true,
+    });
+  });
+  it("asks only once, and remembers it after closing the app", () => {
+    const room = withWarnings(warn("ROOM_DOUBTFUL", "Puede faltar una parte."));
+    const back = readRoom(JSON.stringify({ ...room, shape_seen: true })) as ReadyRoom;
+    expect(warningsOf(back).pending).toBe(false);
   });
 });
