@@ -29,3 +29,56 @@ El sol es **supuesto**: el plano no dice dónde está el norte. Habría que preg
 
 - **Catálogo:** GLB en metros, con sus materiales separados (acero, vidrio, plástico negro, pantalla) y cantos redondeados. Un horno y una cocina reales bastan para la próxima prueba.
 - **Maqueta:** los puntos 6 y 7 en `packages/scene-core`, así sirven para la pantalla y para la foto.
+
+## ¿Sculta lo hace mejor? No: no hace fotos
+
+Probado con `sculta-3d` 0.4.6 de npm, el mismo número de versión del commit fijado (no es ese commit exacto), con la misma cocina y sin gastar. Imagen al lado de la de Blender: `spikes/s7-render-plano-real/sculta-y-blender.jpg`.
+
+- Entrega un dibujo azul de las formas, con sombreado simple. Demoró medio segundo.
+- No deja poner la cámara adentro. Solo tiene vistas fijas: frente, atrás, lados, arriba, en ángulo, o cuatro juntas (`docs/reference/cli.md` del paquete, opción `--view`).
+- En la imagen no hay materiales, reflejos ni luces de la cocina. Su README la llama vista de estudio, sin tarjeta gráfica.
+
+Sculta sirve para **armar** formas y sacar STEP. La foto la hace Blender.
+
+## Plan de rapidez y costo
+
+Meta propuesta por el coordinador: menos de 1 minuto y menos de USD 0,03 por foto.
+
+**Medido** con el procesador, la escena nueva a 480 × 300, siempre con limpieza de ruido:
+
+| Rayos | Tiempo | Parecido con la de 512 (PSNR, más es mejor) |
+|---|---|---|
+| 64 | 34 s | 37,0 dB |
+| 128 | 60 s | 38,3 dB |
+| 256 | 118 s | 39,4 dB |
+| 512 | 252,7 s | referencia |
+
+Mirando de cerca, con 128 solo se pierde algo de detalle en los reflejos del vidrio del horno.
+
+**Calculado, no medido,** desde la foto de Modal (1920 × 1200, 1024 rayos, 266 s, T4) y sumando 10 s de partida:
+
+| Foto de 1920 × 1200 en T4 | Tiempo | Costo |
+|---|---|---|
+| **128 rayos (recomendada)** | unos 50 s | unos USD 0,012 |
+| 256 rayos | unos 85 s | unos USD 0,02 |
+
+Pasos, en orden:
+
+1. **128 rayos con limpieza de ruido.** Ya está listo; es un número del paquete. Con esto se llegaría a la meta.
+2. **Borrador antes de la foto:** 640 × 400 y 64 rayos, para aprobar cámara y luz por mucho menos de un centavo.
+3. **No repetir:** si plano, materiales, luces y cámara no cambiaron, se devuelve la foto guardada. Si solo cambia la cámara, se reusa la escena, pero eso ahorra apenas unos 2 s: casi todo el tiempo son los rayos.
+4. **Varias cámaras en una misma partida:** se paga una sola vez el encendido.
+5. **Otra tarjeta, solo si conviene.** Con la máquina incluida, una L4 cuesta 1,2 veces lo de una T4 por segundo; una A10, 1,5; una L40S, 2,7 (modal.com/pricing, 2026-12-23). Sale más barata solo si es más rápida que eso. No encontré velocidades confiables: hay que medirlo con una foto en cada una, y necesita el sí de Amaru.
+
+La escena va a pesar más con los 3D reales de marca y objetos. Los tiempos hay que volver a medirlos entonces.
+
+## Opción aparte, sin construir: pasada final de IA
+
+Una IA de imagen puede dar textura y desorden real sobre la foto de Blender. **No la recomiendo por ahora.**
+
+- **Cambia lo que no debe:** perillas, marcas, medidas, número de quemadores. En una entrega eso es un dato técnico inventado.
+- **Puede parecer IA,** justo lo que Amaru no quiere, y dos fotos de la misma cocina pueden no calzar.
+- **Privacidad:** la cocina del cliente saldría a otro proveedor.
+- Hoy la IA solo se permite para personas. Cambiarlo es decisión de Amaru.
+
+Si algún día se prueba: pasada suave, equipos tapados para que no los toque, comparación automática de bordes contra la foto original, y la original siempre guardada. Primero conviene agotar los puntos 1 a 6 de arriba.
