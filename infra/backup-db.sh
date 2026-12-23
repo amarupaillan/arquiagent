@@ -16,8 +16,6 @@ umask 077
 
 SCHEMAS=(public private levanta auth storage supabase_migrations)
 ALL="'public', 'private', 'levanta', 'auth', 'storage', 'supabase_migrations'"
-# auth y storage los crea Supabase: ahí se comparan los datos, no las piezas.
-OURS="'public', 'private', 'levanta'"
 
 prepare
 ask_address
@@ -29,7 +27,7 @@ trap 'rm -f "$partial"; finish' EXIT
 
 # Una foto fija: aunque alguien use la app mientras tanto, lo contado y lo copiado son lo mismo.
 mkfifo "$work/orders"
-"$BIN/psql" -XAtq -v ON_ERROR_STOP=1 <"$work/orders" >"$work/snapshot" 2>"$work/connect.log" &
+"$BIN/psql" -wXAtq -v ON_ERROR_STOP=1 <"$work/orders" >"$work/snapshot" 2>"$work/connect.log" &
 holder=$!
 exec 3>"$work/orders"
 echo "set idle_in_transaction_session_timeout = 0;
@@ -47,8 +45,9 @@ done
 snapshot="$(head -1 "$work/snapshot")"
 use="set transaction snapshot '$snapshot';"
 
-fingerprint "$ALL" "$use" >"$work/original"
-structure "$OURS" "$use" >"$work/original.piezas"
+fingerprint "$ALL" "$use" >"$work/original" ||
+  fail "No pude leer todas las tablas de la base. No quedó respaldo."
+structure "$ALL" "$use" >"$work/original.piezas"
 [ -s "$work/original" ] || fail "No encontré tablas en esa base. ¿Es la dirección correcta?"
 query -c "select quote_ident(rolname) from pg_roles where rolname !~ '^pg_'" >"$work/roles"
 query -c "select quote_ident(e.extname) || '|' || quote_ident(n.nspname) from pg_extension e
@@ -57,7 +56,7 @@ echo "En la base real: $(summary "$work/original"). Copiando..."
 
 args=()
 for schema in "${SCHEMAS[@]}"; do args+=(--schema "$schema"); done
-"$BIN/pg_dump" --format=custom --snapshot "$snapshot" --file "$partial" "${args[@]}" ||
+"$BIN/pg_dump" -w --format=custom --snapshot "$snapshot" --file "$partial" "${args[@]}" ||
   fail "La copia se cortó y la boté. No quedó respaldo: vuelva a intentarlo."
 exec 3>&-
 wait "$holder" 2>/dev/null || true
@@ -66,15 +65,24 @@ holder=""
 # Desde aquí todo es local. Si algo falla, la copia queda guardada con otro nombre y no como buena.
 forget_address
 unproven="$DIR/$name.sin-comprobar"
-not_proven() {
+keep_aside() {
+  [ -f "$partial" ] || return 0
   mv "$partial" "$unproven"
-  echo "$1" >&2
   echo "NO es un respaldo comprobado: no publique. La copia quedó en $unproven" >&2
+}
+trap 'keep_aside; finish' EXIT
+not_proven() {
+  echo "$1" >&2
   exit 1
 }
 export LC_ALL=C
+# Que entienda la ñ y las tildes como la base real: hay reglas y columnas que dependen de eso.
+letters=(--lc-ctype=C.UTF-8)
+if grep -q builtin-locale <<<"$("$BIN/initdb" --help)"; then
+  letters=(--locale-provider=builtin --builtin-locale=C.UTF-8)
+fi
 {
-  "$BIN/initdb" -D "$work/data" -U postgres --auth=trust --encoding=UTF8 --locale=C &&
+  "$BIN/initdb" -D "$work/data" -U postgres --auth=trust --encoding=UTF8 --locale=C "${letters[@]}" &&
     "$BIN/pg_ctl" -D "$work/data" -w -l "$work/server.log" \
       -o "-c listen_addresses='' -c fsync=off -k '$work'" start
 } >"$work/start.log" 2>&1 || {
@@ -95,7 +103,7 @@ while IFS='|' read -r extension schema; do
 done <"$work/extensions"
 "$BIN/pg_restore" -d copia --no-owner "$partial" >"$work/restore.log" 2>&1 || true
 fingerprint "$ALL" >"$work/restored" 2>>"$work/restore.log" || true
-structure "$OURS" >"$work/restored.piezas" 2>>"$work/restore.log" || true
+structure "$ALL" >"$work/restored.piezas" 2>>"$work/restore.log" || true
 
 if ! diff "$work/original" "$work/restored" >"$work/diff" ||
   ! diff "$work/original.piezas" "$work/restored.piezas" >>"$work/diff"; then

@@ -23,7 +23,7 @@ trap stop EXIT
 
 printf '%s' "$SECRET" >"$top/pw"
 "$PG_BIN/initdb" -D "$top/data" -U supabase_admin --pwfile="$top/pw" --auth=scram-sha-256 \
-  --encoding=UTF8 --locale=C >/dev/null
+  --encoding=UTF8 --locale=C --lc-ctype=C.UTF-8 >/dev/null
 "$PG_BIN/pg_ctl" -D "$top/data" -w -l "$top/log" \
   -o "-p $PORT -c listen_addresses=127.0.0.1 -c fsync=off -k '$top'" start >/dev/null
 as() {
@@ -56,6 +56,8 @@ quiet as postgres -c "create schema supabase_migrations" \
   -c "insert into public.revision (org_id, project_id, kind, seq, doc, created_by)
       select '$ORG', '$PROJECT', 'plan', n, jsonb_build_object('walls', '[]'::jsonb, 'nota', 'ñandú ' || n), '$PERSON'
       from generate_series(1, 40) n" \
+  -c "create table levanta.\"Pieza Rara\" (id bigint generated always as identity, n text check (n ~ '^\\w+\$'), low text generated always as (lower(n)) stored)" \
+  -c "insert into levanta.\"Pieza Rara\" (n) values ('ÑANDÚ'), ('ñandú')" \
   -c "alter table public.project add column probe extensions.citext default 'Ñ'" \
   -c "alter table public.org alter column id set default extensions.gen_random_uuid()"
 
@@ -66,6 +68,7 @@ address() { printf 'postgresql://postgres:[YOUR-PASSWORD]@127.0.0.1:%s/postgres\
 backup() { address "${1:-}" | bash "$HERE/backup-db.sh" >"$top/out" 2>&1; }
 restore() { { address; echo "$2"; } | bash "$HERE/restore-db.sh" "$1" >"$top/out" 2>&1; }
 only() { find "$BACKUP_DIR" -name "$1" 2>/dev/null; }
+counters() { as postgres -c "select schemaname, sequencename, last_value from pg_sequences order by 1, 2"; }
 prints() { ( . "$HERE/db-common.sh"; export PGHOST=127.0.0.1 PGPORT="$PORT" PGUSER=postgres PGDATABASE=postgres PGPASSWORD="$SECRET"; fingerprint "'public', 'private', 'levanta'" ); }
 # Un pg_dump que se porta mal, con lo demás igual.
 fake_dump() {
@@ -109,15 +112,25 @@ ok "si a una tabla le faltan filas, dice cuál"
 fake_dump "'$real/pg_dump' \"\$@\" --section=pre-data --section=data"
 if PG_BIN="$top/bin" backup || ! same_good; then bad "sin reglas de acceso pasó por buena"; fi
 ok "si faltan reglas de acceso o índices, no pasa"
+fake_dump "'$real/pg_dump' \"\$@\" --no-privileges"
+if PG_BIN="$top/bin" backup || ! same_good; then bad "sin permisos pasó por buena"; fi
+grep -q "permisos" "$top/out" || bad "no dijo que faltan permisos"
+ok "si faltan permisos, no pasa"
 if backup otra-clave || ! same_good; then bad "aceptó una contraseña mala"; fi
 grep -q "No pude conectarme" "$top/out" || bad "no explicó la contraseña mala"
+if printf 'postgresql://postgres@127.0.0.1:%s/postgres\n\n' "$PORT" | bash "$HERE/backup-db.sh" >"$top/out" 2>&1; then bad "aceptó seguir sin contraseña"; fi
+grep -q "Falta la contraseña" "$top/out" || bad "no dijo que falta la contraseña"
 ok "con la contraseña mala lo dice y no deja nada"
 fake_dump 'echo medio >"$out"; sleep 30'
-address | PG_BIN="$top/bin" bash "$HERE/backup-db.sh" >"$top/out" 2>&1 &
+address >"$top/typed"
+# Con su propio grupo de procesos, como en una ventana de Terminal: Ctrl+C les llega a todos.
+set -m
+PG_BIN="$top/bin" bash "$HERE/backup-db.sh" <"$top/typed" >"$top/out" 2>&1 &
 running=$!
+set +m
 for _ in $(seq 60); do [ -n "$(only '*.parcial')" ] && break; sleep 0.25; done
 [ -n "$(only '*.parcial')" ] || bad "no alcanzó a partir"
-pkill -P "$running" -f pg_dump || true
+kill -INT -- "-$running"
 if wait "$running" || ! same_good; then bad "al interrumpirla quedó algo"; fi
 ok "interrumpida a la mitad, no queda nada"
 
@@ -137,10 +150,12 @@ prints | grep -v '^public.after_backup' | diff "$top/then" - >"$top/out" || bad 
 ok "restaura: todas las tablas quedan idénticas y la tabla posterior sigue ahí"
 quiet as postgres -c "insert into public.revision (org_id, project_id, kind, seq, doc, created_by) values ('$ORG', '$PROJECT', 'plan', 41, '{}', '$PERSON')"
 ok "después de restaurar se puede seguir trabajando"
-quiet as supabase_admin -c "set session_replication_role = replica" -c "delete from auth.users" -c "update public.revision set created_by = null" -c "update public.project set name = 'Otro'"
+quiet as supabase_admin -c "set session_replication_role = replica" -c "delete from auth.users" -c "update public.revision set created_by = null" -c "update public.project set name = 'Otro'" -c "insert into levanta.\"Pieza Rara\" (n) select 'x' from generate_series(1, 5)"
 prints >"$top/changed"
+counters >"$top/counted"
 if restore "$good" RESTAURAR; then bad "dejó filas que apuntan a una cuenta que no existe"; fi
 prints | diff "$top/changed" - >/dev/null || bad "falló, pero igual cambió la base"
+counters | diff "$top/counted" - >/dev/null || bad "falló, pero movió los contadores"
 grep -q "La base quedó como estaba" "$top/out" || bad "no explicó que no cambió nada"
 ok "si algo no calza, la base queda como estaba"
 if restore "$(only '*.sin-comprobar' | head -1)" RESTAURAR; then bad "restauró una copia sin comprobar"; fi

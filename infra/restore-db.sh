@@ -25,7 +25,14 @@ prints="${file%.dump}.huella"
 prepare
 grep -E '^(public|private|levanta)\.' "$prints" >"$work/expected"
 "$BIN/pg_restore" --data-only --schema public --schema private --schema levanta \
-  -f "$work/data.sql" "$file" || fail "Ese respaldo no se puede leer."
+  -f "$work/all.sql" "$file" || fail "Ese respaldo no se puede leer."
+# Los contadores van aparte y al final: PostgreSQL no los devuelve si algo falla.
+awk -v counters="$work/counters.sql" -v data="$work/data.sql" '
+  BEGIN { printf "" > counters }
+  copying { print > data; if ($0 == "\\.") copying = 0; next }
+  /^COPY .* FROM stdin;$/ { copying = 1 }
+  /^SELECT pg_catalog\.setval\(/ { print > counters; next }
+  { print > data }' "$work/all.sql"
 
 ask_address
 fingerprint "$OURS" >"$work/now" || fail "No pude leer la base. Revise la dirección y la contraseña."
@@ -91,16 +98,20 @@ begin
     end if;
   end loop;
 end $$;
-commit;
 SQL
+  cat "$work/counters.sql"
+  echo "commit;"
 } >"$work/restore.sql"
 
-if ! "$BIN/psql" -Xq -f "$work/restore.sql" >"$work/restore.log" 2>&1; then
+if ! "$BIN/psql" -wXq -f "$work/restore.sql" >"$work/restore.log" 2>&1; then
   grep -i 'error' "$work/restore.log" | head -5 >&2 || true
   fail "No se pudo restaurar. La base quedó como estaba."
 fi
-fingerprint "$OURS" >"$work/after"
 echo "LISTO: datos restaurados desde $(basename "$file")."
+if ! fingerprint "$OURS" >"$work/after" 2>/dev/null; then
+  echo "Los datos ya cambiaron, pero se cortó la conexión y no pude leerlos otra vez para compararlos."
+  exit 0
+fi
 if grep -vxFf "$work/after" "$work/expected" >"$work/differ"; then
   echo "Estas tablas tienen las mismas filas, pero su forma cambió desde el respaldo:"
   cut -d'|' -f1 "$work/differ" | sed 's/^/  /'
