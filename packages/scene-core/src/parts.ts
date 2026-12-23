@@ -4,7 +4,9 @@ import type { PlanDoc } from "@arquiagent/plan-contract";
 
 import type { Made } from "./component/apply.ts";
 import { boundsOf, span } from "./component/shape.ts";
+import { drawWall } from "./component/wall.ts";
 import { drawEquipment } from "./equipment.ts";
+import { ASSUMED } from "./make.ts";
 import { drawOpening } from "./openings.ts";
 
 /** A part of a piece as it is drawn now, in mm and in the frame of the piece. */
@@ -24,10 +26,10 @@ export interface PartInfo {
   readonly z: number;
 }
 
-/** What an equipment, a door or a window is made of, in order and with the hidden parts. */
+/** What an equipment, a wall, a door or a window is made of, in order and with the hidden parts. */
 export function pieceParts(plan: PlanDoc, id: string): PartInfo[] {
   return (madeOf(plan, id)?.parts ?? []).map((part) => {
-    const { x, y, z } = boundsOf(part.solids.map((s) => s.shape));
+    const { x, y, z } = part.room ?? boundsOf(part.solids.map((s) => s.shape));
     return {
       id: part.id,
       group: groupOf(part.id),
@@ -51,6 +53,10 @@ export const drawnNotes = (plan: PlanDoc, id: string): string[] => [
 function madeOf(plan: PlanDoc, id: string): Made | undefined {
   const equipment = Object.hasOwn(plan.equipment, id) ? plan.equipment[id] : undefined;
   if (equipment !== undefined) return drawEquipment(equipment).made;
+  const wall = Object.hasOwn(plan.walls, id) ? plan.walls[id] : undefined;
+  if (wall !== undefined) {
+    return drawWall(wall, wall.height ?? plan.level.ceiling_h ?? ASSUMED.ceilingH);
+  }
   const opening = Object.hasOwn(plan.openings, id) ? plan.openings[id] : undefined;
   if (opening === undefined) return undefined;
   return drawOpening(opening, plan.walls[opening.wall_id]?.thickness ?? 100);

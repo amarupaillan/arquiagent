@@ -54,9 +54,7 @@ describe("cambiar una pieza por sus partes", () => {
     const { component, ...rest } = doc.equipment.ex ?? {};
     expect(component).toEqual({ parts: { shelf: { surface: { kind: "grid", pitch: 25 } } } });
     expect(rest).toEqual(before.equipment.ex);
-    expect(said).toBe(
-      "Cambié la repisa mural. Las repisas: rejilla, con una varilla cada 25 mm.",
-    );
+    expect(said).toBe("Cambié la repisa mural. Los niveles: rejilla, con una varilla cada 25 mm.");
   });
 
   it("una estantería de tres niveles pasa a cuatro, y cada nivel queda distinto", () => {

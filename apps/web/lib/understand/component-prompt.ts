@@ -1,9 +1,4 @@
-import {
-  type Component,
-  Id,
-  MaterialId,
-  PartChange,
-} from "@arquiagent/ops-schema";
+import { type Component, Id, MaterialId, PartChange } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import { countWords, partName } from "@arquiagent/plan-core";
 import { z } from "zod";
@@ -12,7 +7,7 @@ import { kindOf, type Turn } from "./component-talk.ts";
 import { tokenize, toMm } from "./quantities.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMPONENT_PROMPT_VERSION = "partes-1";
+export const COMPONENT_PROMPT_VERSION = "partes-2";
 
 /** Una parte tal como se dibuja hoy. La entrega `scene-core`, que es quien la dibuja. */
 export interface DrawnPart {
@@ -44,7 +39,7 @@ export const ComponentEdit = z.strictObject({
     })
     .optional(),
   label: z.string().trim().min(1).max(120).optional(),
-  missing: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
+  missing: z.array(z.string().trim().min(1).max(160)).max(6).optional(),
 });
 export type ComponentEdit = z.infer<typeof ComponentEdit>;
 
@@ -81,6 +76,9 @@ Puedes pedir cualquier cambio con estos campos; no hay una lista cerrada:
 - hidden: true la saca, false la pone. Así se ponen las que aparecen como "sacada" (por ejemplo splashback).
 - z: altura de su borde de abajo desde la base de la pieza. size: w ancho, d fondo, h alto. shift: correrla x a la derecha, y al frente, z hacia arriba.
 - shape: para agregar una parte que la pieza no trae (un gancho al costado, una baranda, un estante lateral). Invéntale un id en inglés y ponle name en español. x, y, z dicen dónde va: at start (izquierda, atrás, abajo), center, end (derecha, frente, arriba), before o after (por fuera de ese borde); gap es la distancia y size la medida. axis es hacia dónde corre un tubo; repeat, varias iguales.
+- cut: true, en una shape de tipo box: en vez de poner material lo saca. Es una hendidura o un calado en una cubierta; se llama notch_1.
+- joint: las uniones entre los pilares o patas y los niveles. Se muestran con hidden false.
+- Un muro (tipo muro) tiene core, su construcción; cladding, el revestimiento; paint, la pintura: a cada uno se le da material. Su width es el largo y su depth, el espesor. Un desagüe es drain_1 y una ventilación, vent_1: un tube con axis y, x desde la izquierda, z desde el piso e y con at center y sin size, para que lo atraviese. Si no dijo dónde o de qué diámetro, usa 300 desde la izquierda, a 400 del piso y de 50 el desagüe, a 2000 y de 100 la ventilación, y approx "ubicación y medidas supuestas".
 - approx: si se puede dibujar parecido pero no igual, dibújalo parecido y di aquí en qué se aparta.
 - reset: true la devuelve a como venía. null en un campo borra ese campo.
 size, en edit, es la medida de toda la pieza en mm: width, depth, height, base_z (altura del piso). label, solo si el nombre deja de ser cierto ("lavafondos 1 taza" que pasa a tener 2).
@@ -91,7 +89,7 @@ size, en edit, es la medida de toda la pieza en mm: width, depth, height, base_z
 3. Cambia solo lo que pidió. Lo demás no se nombra.
 4. Si corrige lo que recién hiciste ("no, la segunda"), arregla también lo que quedó mal: devuelve esa parte a como estaba en "Antes del último cambio".
 5. Lo más probable se hace, no se pregunta: puede deshacerlo con un toque. Pregunta solo si de verdad hay dos lecturas que cambian el resultado. Entonces question lleva de 2 a 4 options, cada una un edit completo y distinto, y edit va en null.
-6. other: solo si no habla de cambiar una de estas piezas (mover, girar, borrar la pieza, agregar una pieza nueva, un muro). Di por qué y deja lo demás en null.
+6. other: solo si no habla de cambiar una de estas piezas (mover, girar, borrar la pieza, agregar una pieza nueva, agregar o correr un muro). Di por qué y deja lo demás en null.
 7. explain: solo si pregunta algo de la pieza o reclama ("no aparece", "¿cuántas repisas tiene?") sin pedir un cambio. Contesta en una frase, tratándolo de usted, con lo que dicen los datos de arriba y nada más. Si el reclamo deja claro qué quería, mejor haz el cambio en edit.
 8. Un pedido raro igual se intenta: con shape y approx casi todo se puede dibujar.
 
@@ -122,7 +120,10 @@ export function buildComponentPrompt(input: ComponentPromptInput): string {
   const out: string[] = [];
   if (lessons.length > 0) {
     out.push(
-      `Lo que este arquitecto ya enseñó:\n${lessons.slice(-MAX_LESSONS).map((line) => `- ${quote(line)}`).join("\n")}`,
+      `Lo que este arquitecto ya enseñó:\n${lessons
+        .slice(-MAX_LESSONS)
+        .map((line) => `- ${quote(line)}`)
+        .join("\n")}`,
     );
   }
   const shown = ids.slice(0, MAX_PIECES);
@@ -157,7 +158,11 @@ export function buildComponentPrompt(input: ComponentPromptInput): string {
   const numbers = tokenize(said).flatMap((token) => {
     if (token.kind !== "quantity" || token.unit === "deg") return [];
     const at = toMm(token);
-    return [at === null || !token.unit ? `${token.value} (medida o cantidad, según la frase)` : `${at} mm`];
+    return [
+      at === null || !token.unit
+        ? `${token.value} (medida o cantidad, según la frase)`
+        : `${at} mm`,
+    ];
   });
   if (numbers.length > 0) out.push(`Números que dijo, en orden: ${numbers.join("; ")}`);
   out.push(`El arquitecto dice: ${quote(said)}`);
@@ -200,6 +205,17 @@ export function pieceOf(doc: PlanDoc, id: string): Editable | null {
       base_z: item.base_z ?? null,
     };
   }
+  const wall = doc.walls[id];
+  if (wall) {
+    return {
+      label: "muro",
+      component: wall.component,
+      width: Math.round(Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y)),
+      depth: wall.thickness,
+      height: wall.height ?? null,
+      base_z: null,
+    };
+  }
   const opening = doc.openings[id];
   if (!opening) return null;
   return {
@@ -240,7 +256,10 @@ function describe({ doc, parts }: ComponentPromptInput, id: string): string {
       ]
         .filter(Boolean)
         .join(", ");
-    const name = items.length > 1 ? countWords(group, present.length, kind) : partName(group, kind ? { kind } : {});
+    const name =
+      items.length > 1
+        ? countWords(group, present.length, kind)
+        : partName(group, kind ? { kind } : {});
     if (items.length > MAX_LISTED && same) {
       return `- ${group} (${name}): ${some.id} a ${items.at(-1)?.id}; ${facts(some)}`;
     }
@@ -248,7 +267,7 @@ function describe({ doc, parts }: ComponentPromptInput, id: string): string {
       ? `- ${group} (${name}): ${facts(some)}`
       : `- ${group} (${name}): ${items.map((part) => `${part.id} ${facts(part)}`).join("; ")}`;
   });
-  return `${JSON.stringify({ id, nombre: piece.label, tipo: kind ?? "vano", ...sizeOf(piece) })}
+  return `${JSON.stringify({ id, nombre: piece.label, tipo: kind ?? (doc.walls[id] ? "muro" : "vano"), ...sizeOf(piece) })}
 Partes (grupo: cada parte, ancho×fondo×alto):
 ${lines.join("\n") || "- ninguna con nombre"}
 Ya cambiado: ${piece.component ? JSON.stringify(piece.component) : "nada"}`;

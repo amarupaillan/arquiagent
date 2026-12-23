@@ -83,7 +83,10 @@ export function changeComponent(
       if (typeof count === "number") {
         for (const item of itemsOf(part)) {
           const added = parts.get(item)?.shape !== undefined;
-          if (!added && Number(item.slice(part.length + 1)) > count) parts.delete(item);
+          if (added) continue;
+          if (Number(item.slice(part.length + 1)) > count) parts.delete(item);
+          // Pedir cuatro es pedir que se vean cuatro, también la que se había sacado.
+          else put(item, without(parts.get(item) ?? {}, "hidden"));
         }
       }
     }
@@ -114,11 +117,14 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
   const opening = own(doc.openings, id);
   const wall = own(doc.walls, id);
   if (!piece && !opening && !wall) {
-    stop(`${capital(nameOf(doc, id))} no se cambia por partes. Diga qué quiere y lo veo de otra forma.`);
+    stop(
+      `${capital(nameOf(doc, id))} no se cambia por partes. Diga qué quiere y lo veo de otra forma.`,
+    );
   }
   if (piece && isLocked(piece)) {
     askOwnCopy(context, piece, (next) => setComponent(next, command).ops);
   }
+  if (wall) onlyDrawable(command.changes);
   const kind = piece && classifyEquipment(piece);
   const steps = new Steps(context);
 
@@ -126,7 +132,8 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
   for (const dimension of ["width", "depth", "height"] as const) {
     const mm = command.size?.[dimension];
     if (mm === undefined) continue;
-    steps.run((now) => resize(now, { verb: "resize", id, dimension, mm }));
+    const side = wall ? OF_WALL[dimension] : dimension;
+    steps.run((now) => resize(now, { verb: "resize", id, dimension: side, mm }));
   }
   const base_z = command.size?.base_z;
   if (base_z !== undefined) {
@@ -173,6 +180,24 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
     ].join(" "),
   };
 }
+
+const LAYERS: ReadonlySet<string> = new Set(["core", "cladding", "paint"]);
+/** Lo que en un muro no se dibuja no se guarda diciendo que quedó. */
+function onlyDrawable(changes: readonly PartChange[]): void {
+  for (const { part, shape, surface, hidden, size, shift, z, count, reset } of changes) {
+    if (shape?.cut) stop("Todavía no sé hacer un nicho o un rebaje en un muro. No cambié nada.");
+    if (shape || reset || !LAYERS.has(part)) continue;
+    if (part === "core" && hidden) {
+      stop("El muro no puede quedar sin su construcción. Si no va, elimínelo.");
+    }
+    if (surface || size || shift || typeof z === "number" || typeof count === "number") {
+      stop("De un muro se cambian su material, su espesor, su largo y su alto. No cambié nada.");
+    }
+  }
+}
+
+/** De un muro se dice el largo y el espesor. */
+const OF_WALL = { width: "length", depth: "thickness", height: "height" } as const;
 
 /** Cambios seguidos sobre la misma pieza, cada uno encima del anterior. */
 class Steps {

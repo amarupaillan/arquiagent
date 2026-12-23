@@ -3,7 +3,7 @@ import type { PlanDoc } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
 import { planDrawingOf } from "../../lib/understand/drawing.ts";
-import type { Turn } from "../../lib/understand/component-talk.ts";
+import { componentTalk, type Turn } from "../../lib/understand/component-talk.ts";
 import { planApplier, planResolver } from "../../lib/understand/resolver.ts";
 import { type Answer, understand, type Understood } from "../../lib/understand/route.ts";
 import { kitchen, PLAN_VIEW } from "./fixture.ts";
@@ -151,7 +151,10 @@ describe("cambiar cómo está hecha una pieza", () => {
       { changes: [{ part: "shelf", surface: grid }] },
     );
     if (answer.kind !== "question") throw new Error(JSON.stringify(answer));
-    expect(answer.options.map(({ command }) => "id" in command && command.id)).toEqual(["ex", "ey"]);
+    expect(answer.options.map(({ command }) => "id" in command && command.id)).toEqual([
+      "ex",
+      "ey",
+    ]);
   });
 
   it("un producto de marca no se modifica: ofrece la copia con el cambio adentro", async () => {
@@ -197,16 +200,18 @@ describe("una conversación entera sobre una repisa", () => {
     expect(one.said).toContain("cada 20 mm");
 
     // Sin nombrarla ni tocarla: se entiende por lo que se viene conversando.
-    const second = await turn(
-      "No, que sea solo la segunda",
-      one.next,
-      doc,
-      { changes: [{ part: "shelf", surface: null }, { part: "shelf_2", surface: { ...grid, pitch: 20 } }] },
-    );
+    const second = await turn("No, que sea solo la segunda", one.next, doc, {
+      changes: [
+        { part: "shelf", surface: null },
+        { part: "shelf_2", surface: { ...grid, pitch: 20 } },
+      ],
+    });
     expect(second.prompts[0]).toContain("Antes del último cambio");
     expect(second.prompts[0]).toContain("varillas cada 20 milímetros");
     const two = done(second.answer, one.next);
-    expect(two.piece.component?.parts).toEqual({ shelf_2: { surface: { kind: "grid", pitch: 20 } } });
+    expect(two.piece.component?.parts).toEqual({
+      shelf_2: { surface: { kind: "grid", pitch: 20 } },
+    });
 
     const third = await turn("y la última con ganchitos para poner bandeja", two.next, one.next, {
       changes: [{ part: "shelf_1", surface: { kind: "hooks" } }],
@@ -215,5 +220,86 @@ describe("una conversación entera sobre una repisa", () => {
       shelf_1: { surface: { kind: "hooks" } },
       shelf_2: { surface: { kind: "grid", pitch: 20 } },
     });
+  });
+});
+
+describe("un muro por dentro", () => {
+  const wall = async (said: string, selected: string[], ...edits: object[]) => {
+    const doc = kitchen();
+    const ai = createFakeAiProvider({
+      replies: edits.map((edit) => ({
+        output: { edit, question: null, explain: null, other: null, confidence: 0.9 },
+      })),
+    });
+    const answer = await understand(
+      {
+        said,
+        doc,
+        selected: selected.map((id) => ({ id, type: "wall" as const })),
+        view: PLAN_VIEW,
+        awaiting: null,
+      },
+      {
+        resolve: planResolver,
+        apply: planApplier,
+        drawing: planDrawingOf,
+        ai: { ai, model: "claude-haiku-5-5" },
+        taught: async () => null,
+        background: async () => ({ similar: [], lessons: [], knowledge: [] }),
+      },
+    );
+    return { answer, doc, calls: ai.calls };
+  };
+  const [id] = Object.keys(kitchen().walls) as [string];
+
+  it("un desagüe queda en el muro elegido, y se dice que su lugar es supuesto", async () => {
+    const shape = {
+      kind: "tube",
+      axis: "y",
+      x: { at: "start", gap: 300, size: 50 },
+      y: { at: "center" },
+      z: { at: "start", gap: 400, size: 50 },
+    };
+    const approx = "ubicación y medidas supuestas";
+    const { answer, doc } = await wall("ponle un desagüe", [id], {
+      id,
+      changes: [{ part: "drain_1", name: "desagüe", shape, approx }],
+    });
+    if (answer.kind !== "ops") throw new Error(JSON.stringify(answer));
+    const next = planApplier(doc, answer.ops);
+    expect(next?.walls[id]?.component?.parts.drain_1?.shape).toEqual(shape);
+    expect(answer.said).toMatch(/supuestas/);
+  });
+
+  it("el revestimiento y el espesor cambian juntos", async () => {
+    // Sin equipos apoyados: al engrosar uno que los tiene, chocarían.
+    const free = "w5";
+    const { answer, doc } = await wall("revestido en acero y de 20 centímetros", [free], {
+      id: free,
+      changes: [{ part: "cladding", material: "acero_inoxidable" }],
+      size: { depth: 200 },
+    });
+    if (answer.kind !== "ops") throw new Error(JSON.stringify(answer));
+    const next = planApplier(doc, answer.ops)?.walls[free];
+    expect(next?.thickness).toBe(200);
+    expect(next?.component?.parts.cladding?.material).toBe("acero_inoxidable");
+  });
+
+  it("sin saber qué muro es, pide tocarlo y no gasta en la IA", async () => {
+    const { answer, calls } = await wall("ponle una ventilación al muro", []);
+    expect(answer).toMatchObject({ kind: "cannot", final: true });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("no se queda con lo que es de otro", () => {
+    const talk = (said: string, selected: string[]) =>
+      componentTalk({ said, doc: kitchen(), selected });
+    for (const said of ["agrega un muro de ladrillo", "pon el piso de cerámica", "corre el muro"]) {
+      expect(talk(said, [id]), said).toBeNull();
+    }
+    expect(talk("píntalo gris", [id])).toEqual({ ids: [id], told: true, finish: true });
+    expect(talk("pintura blanca en los muros", [])).toMatchObject({ finish: true, which: true });
+    expect(talk("ponle una ventilación al muro", [])?.finish).toBeUndefined();
+    expect(talk("ponle un desagüe", ["e2"])?.ids).toEqual(["e2"]);
   });
 });

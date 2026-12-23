@@ -1,6 +1,6 @@
 import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-contract";
 import type { Op } from "@arquiagent/ops-schema";
-import { apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
+import { alteredProduct, apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
 
 /** `resolveCommand` de plan-core. Se inyecta para poder probar sin él. */
 export type Resolver = (doc: Doc, command: Command, view: View) => Resolved;
@@ -41,6 +41,8 @@ export function runCommands(
     if (resolved.kind !== "ops") return resolved;
     const applied = apply(current, resolved.ops);
     if (!applied.ok) return { kind: "error", message: applied.error.message };
+    const altered = alteredProduct(current, applied.value);
+    if (altered !== null) return { kind: "error", message: altered };
     current = applied.value;
     ops.push(...resolved.ops);
     said.push(drawnText(command) ?? resolved.said);

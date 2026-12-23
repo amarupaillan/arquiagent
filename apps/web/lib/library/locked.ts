@@ -1,5 +1,5 @@
 import type { Equipment, Op } from "@arquiagent/ops-schema";
-import type { CommandOption } from "@arquiagent/plan-contract";
+import type { Command, CommandOption } from "@arquiagent/plan-contract";
 import { classifyEquipment, type Doc, resolveCommand } from "@arquiagent/plan-core";
 
 import { PLAN_VIEW, runCommands } from "../plans/run-command.ts";
@@ -40,18 +40,39 @@ export function lockedAnswer({ doc, id, products, then = [] }: LockedInput): Loc
   const copy = copyOps(doc, piece, product);
   const changed = tried(doc, [...copy, ...then]);
   const wanted = changed?.equipment[id] ?? piece;
-  const options: CommandOption[] = similar(piece, products, wanted.footprint)
-    .flatMap((other) => {
-      const ops = swapOps(piece, other);
-      return ops && tried(doc, ops)
-        ? [{ label: `Cambiar por «${nameIn(other)}»`, command: { verb: "raw" as const, ops } }]
-        : [];
-    })
-    .slice(0, MAX_MODELS);
+  const options: CommandOption[] = otherModels(doc, id, products, wanted.footprint)
+    .slice(0, MAX_MODELS)
+    .map(({ name, command }) => ({ label: `Cambiar por «${name}»`, command }));
   // Si lo pedido no se puede ni en la copia, queda la copia sola.
   const ops = changed ? [...copy, ...then] : tried(doc, copy) ? copy : null;
   if (ops) options.push({ label: COPY_LABEL, command: { verb: "raw", ops } });
   return { text: `«${piece.label}» ${why}`, options };
+}
+
+export interface OtherModel {
+  product: Product;
+  name: string;
+  /** Lo pone en el lugar de la pieza, con la espalda donde estaba. */
+  command: Extract<Command, { verb: "raw" }>;
+}
+
+/** Los otros modelos del mismo tipo que caben en su lugar, primero el de medidas más parecidas. */
+export function otherModels(
+  doc: Doc,
+  id: string,
+  products: readonly Product[],
+  size?: Equipment["footprint"],
+): OtherModel[] {
+  const piece = Object.hasOwn(doc.equipment, id) ? doc.equipment[id] : undefined;
+  if (!piece) return [];
+  return similar(piece, products, size ?? piece.footprint)
+    .filter((product) => product.id !== piece.library_id)
+    .flatMap((product) => {
+      const ops = swapOps(piece, product);
+      return ops && tried(doc, ops)
+        ? [{ product, name: nameIn(product), command: { verb: "raw" as const, ops } }]
+        : [];
+    });
 }
 
 /** Lo que queda en el plano. null: no se puede, o choca con algo. */

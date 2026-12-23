@@ -43,6 +43,14 @@ const ROOM =
 const FROM_ROOM =
   /\b(?:del|al|hasta|desde|contra|a la|de la)(?: el| la| los| las)? (?:piso|suelo|muro|pared|muralla|cielo)\b/g;
 
+/** Un muro solo se cambia por dentro cuando se habla de cómo está hecho o de lo que lo atraviesa. */
+const WALL = /\b(?:muros?|pared(?:es)?|murallas?|tabiques?)\b/;
+const WALL_BUILT =
+  /\b(?:desagues?|ventilacion(?:es)?|revesti\w*|enchap\w*|forr[aeo]\w*|construccion|pint(?:a|ar|ad[oa]s?|e|ura|uras|al[oa])|(?:de|en) (?:ladrillo|albanileria|hormigon|concreto|bloque|adobe|volcanita|yeso(?: |-)?carton|metalcon|tabiqueria|panel))\b/;
+const THROUGH_WALL = /\b(?:desagues?|ventilacion(?:es)?)\b/;
+/** El piso, el cielo y las palmetas son terminaciones: las lee otro. */
+const FINISH = /\b(?:pisos?|suelos?|pavimentos?|palmetas?|cielos?)\b/;
+
 const EDITABLE: ReadonlySet<Piece["type"]> = new Set(["equipment", "opening"]);
 const SHORT_WORDS = 10;
 
@@ -51,6 +59,10 @@ export interface Talk {
   ids: string[];
   /** Las nombró o las tiene elegidas. false: se siguen de la conversación. */
   told: boolean;
+  /** Habla de un muro y no se sabe de cuál. */
+  which?: true;
+  /** Pintar o revestir un muro: en la maqueta es una terminación, y se lee sin IA. */
+  finish?: true;
 }
 
 /** ¿Habla de cómo está hecha una pieza que ya está? null: no, que la frase siga su camino. */
@@ -61,7 +73,10 @@ export function componentTalk({ said, doc, selected, recent = [] }: TalkInput): 
   const last = recent.at(-1);
   const before = (last?.ids ?? []).filter((id) => byId.has(id));
   const text = plain(said).trim();
-  if (asksWall(said) || ROOM.test(text.replace(FROM_ROOM, " "))) return null;
+  if (asksWall(said)) return null;
+  const wall = wallTalk(text, doc, selected, pieces);
+  if (wall) return wall;
+  if (ROOM.test(text.replace(FROM_ROOM, " "))) return null;
 
   const spoken = nameTokens(said);
   const named = namedIn(pieces, spoken);
@@ -84,6 +99,27 @@ export function componentTalk({ said, doc, selected, recent = [] }: TalkInput): 
   if (named.length > 0 && !named.some((id) => before.includes(id))) return null;
   if (chosen.length > 0 && !chosen.some((id) => before.includes(id))) return null;
   return { ids: before, told: false };
+}
+
+function wallTalk(
+  text: string,
+  doc: PlanDoc,
+  selected: readonly string[],
+  pieces: readonly Piece[],
+): Talk | null {
+  if (!WALL_BUILT.test(text) || FINISH.test(text.replace(FROM_ROOM, " ")) || PLACES.test(text)) {
+    return null;
+  }
+  const chosen = selected.filter((id) => Object.hasOwn(doc.walls, id));
+  // Tiene elegido un equipo o una puerta, o los nombra: habla de eso y no del muro donde está.
+  if (selected.length > chosen.length || namedIn(pieces, nameTokens(text)).length > 0) return null;
+  const finish = THROUGH_WALL.test(text) ? {} : ({ finish: true } as const);
+  if (chosen.length > 0) return { ids: chosen, told: true, ...finish };
+  if (!WALL.test(text)) return null;
+  const all = Object.keys(doc.walls);
+  return all.length === 0
+    ? null
+    : { ids: all, told: true, ...finish, ...(all.length > 1 ? { which: true } : {}) };
 }
 
 /** Las que calzan con más palabras de su nombre. */

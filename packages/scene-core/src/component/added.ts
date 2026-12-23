@@ -69,7 +69,7 @@ export function addedShapes(shape: PartShape, frame: Bounds, count?: number): Si
   });
 }
 
-function prism({ x, y, z }: Bounds): SimpleShape {
+export function prism({ x, y, z }: Bounds): SimpleShape {
   const footprint = [
     { x: x[0], y: y[0] },
     { x: x[1], y: y[0] },

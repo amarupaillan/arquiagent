@@ -1,10 +1,4 @@
-import type {
-  Component,
-  PartChange,
-  PartShape,
-  PartSpec,
-  Surface,
-} from "@arquiagent/ops-schema";
+import type { Component, PartChange, PartShape, PartSpec, Surface } from "@arquiagent/ops-schema";
 import { groupOf, isLocked, partSpec } from "@arquiagent/ops-schema";
 import type { Command } from "@arquiagent/plan-contract";
 
@@ -60,7 +54,10 @@ export type FormField = { key: FieldKey; label: string } & (
   | { kind: "surface"; value: Surface["kind"]; change: (kind: Surface["kind"]) => Command }
   | {
       kind: "material";
+      /** Lo que se le dijo a ella misma. */
       value: string | null;
+      /** Lo que lleva por su grupo o por la pieza entera mientras no diga otra cosa. */
+      inherited: string | null;
       /** null lo devuelve al de siempre, o al de su grupo. */
       change: (material: string | null) => Command;
     }
@@ -100,6 +97,8 @@ interface GroupSheet {
   each?: readonly FieldKey[];
   /** Se puede poner y sacar. */
   optional?: boolean;
+  /** Se ofrece aunque la pieza no la traiga, y así se pone. */
+  offer?: Pick<PartChange, "count">;
   /** Se agrega de a una con esta forma: un desagüe, una hendidura. */
   adds?: Extra;
 }
@@ -111,7 +110,8 @@ interface Extra {
 
 const FLAT = ["surface", "pitch", "material"] as const;
 const PIPE = ["from_left", "from_floor", "diameter"] as const;
-const ANY_COUNT = { min: 0, max: 40 };
+/** Para que no haya ninguna está la casilla. */
+const ANY_COUNT = { min: 1, max: 40 };
 /** Parte agregada con medidas que nadie dijo. */
 export const ASSUMED = "ubicación y medidas supuestas";
 
@@ -150,15 +150,21 @@ const NOTCH: GroupSheet = {
     },
   },
 };
-const LEGS: GroupSheet = { group: "leg", fields: ["material"], optional: true };
+const LEGS: GroupSheet = { group: "leg", fields: ["material"], optional: true, offer: {} };
 const JOINTS: GroupSheet = { group: "joint", fields: ["material"], optional: true };
 const LEVELS: GroupSheet = {
   group: "shelf",
   fields: ["count", ...FLAT],
   each: [...FLAT, "z"],
   optional: true,
+  offer: { count: 1 },
 };
-const SPLASHBACK: GroupSheet = { group: "splashback", fields: ["material", "h"], optional: true };
+const SPLASHBACK: GroupSheet = {
+  group: "splashback",
+  fields: ["material", "h"],
+  optional: true,
+  offer: {},
+};
 
 const TABLE: readonly GroupSheet[] = [
   { group: "top", fields: [...FLAT] },
@@ -196,7 +202,13 @@ const SHEETS: Partial<Record<EquipmentKind, readonly GroupSheet[]>> = {
   shelving: SHELVES,
   wall_shelf: SHELVES,
   sink: SINK,
-  hand_sink: SINK,
+  // Uno mural se dibuja sin patas, repisa ni respaldo: no se le ofrecen.
+  hand_sink: SINK.map(({ group, fields, each, optional, adds }) => ({
+    ...{ group, fields },
+    ...(each ? { each } : {}),
+    ...(optional ? { optional } : {}),
+    ...(adds ? { adds } : {}),
+  })),
   hood: HOOD,
 };
 const GENERIC: readonly GroupSheet[] = [DRAIN, VENT];
@@ -210,7 +222,12 @@ export function pieceForm(doc: Doc, id: string, drawn: readonly FormPart[]): Pie
   const opening = Object.hasOwn(doc.openings, id) ? doc.openings[id] : undefined;
   if (!piece && !opening) return null;
   const kind = piece && classifyEquipment(piece);
-  const maker = new Maker(id, (piece ?? opening)?.component, kind, drawn);
+  const room = piece && {
+    w: piece.footprint.w,
+    d: piece.footprint.d,
+    h: piece.height ?? topOf(drawn),
+  };
+  const maker = new Maker(id, (piece ?? opening)?.component, kind, drawn, room);
   const sheet = piece ? ((kind && SHEETS[kind]) ?? GENERIC) : [];
   const known = new Set(sheet.map(({ group }) => group));
   // Lo que se dibuja y la ficha no nombra también se puede cambiar.
@@ -232,6 +249,9 @@ export function pieceForm(doc: Doc, id: string, drawn: readonly FormPart[]): Pie
   };
 }
 
+const topOf = (drawn: readonly FormPart[]): number =>
+  Math.max(0, ...drawn.filter(({ added }) => !added).map(({ z, h }) => z + h));
+
 const WALL_PARTS = [
   ["core", "Construcción"],
   ["cladding", "Revestimiento"],
@@ -239,8 +259,14 @@ const WALL_PARTS = [
 ] as const;
 
 function wallForm(doc: Doc, id: string): PieceForm {
-  const component = doc.walls[id]?.component;
-  const maker = new Maker(id, component, undefined, []);
+  const wall = doc.walls[id];
+  const component = wall?.component;
+  const room = wall && {
+    w: Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y),
+    d: wall.thickness,
+    h: wall.height ?? doc.level.ceiling_h ?? 2400,
+  };
+  const maker = new Maker(id, component, undefined, [], room);
   const layers = WALL_PARTS.map(([part, name]): FormNode => {
     const spec = component?.parts[part];
     const on = part === "core" || (spec !== undefined && spec.hidden !== true);
@@ -253,25 +279,23 @@ function wallForm(doc: Doc, id: string): PieceForm {
           ? null
           : (next) => maker.command([next ? { part, hidden: false } : { part, reset: true }]),
       assumed: false,
-      fields: on ? [maker.material(part, spec?.material ?? null)] : [],
+      fields: on ? [maker.material(part)] : [],
       children: [],
     };
   });
   const openings = Object.values(doc.openings)
     .filter((opening) => opening.wall_id === id)
     .sort((a, b) => a.offset - b.offset)
-    .map(
-      (opening): FormNode => ({
-        id: opening.id,
-        name: { door: "Puerta", window: "Ventana", pass: "Vano" }[opening.type],
-        on: true,
-        toggle: null,
-        assumed: false,
-        fields: [],
-        children: [],
-        piece: opening.id,
-      }),
-    );
+    .map((opening): FormNode => ({
+      id: opening.id,
+      name: { door: "Puerta", window: "Ventana", pass: "Vano" }[opening.type],
+      on: true,
+      toggle: null,
+      assumed: false,
+      fields: [],
+      children: [],
+      piece: opening.id,
+    }));
   return {
     locked: false,
     fields: [],
@@ -297,22 +321,58 @@ const SHOWN_LIMITS: Readonly<Record<string, readonly [number, number]>> = {
   diameter: [10, 1000],
 };
 
+/** Lo que mide la pieza o el muro: lo que se agrega tiene que caber ahí. */
+interface Room {
+  w: number;
+  d: number;
+  h: number;
+}
+
+/**
+ * La misma forma, metida en la pieza. `at` es cuántas hay antes: la segunda va al lado de la primera,
+ * no encima, donde no se notaría.
+ */
+function fitted(shape: PartShape, { w, d, h }: Room, at: number): PartShape {
+  const within = (span: PartShape["x"], room: number, step = 0): PartShape["x"] => {
+    if (span.size === undefined) return span;
+    const size = Math.max(5, Math.min(span.size, Math.floor(room / 2)));
+    if (span.at === "center") return { ...span, size };
+    const free = Math.max(0, Math.floor(room - size));
+    const gap = (span.gap ?? 0) + step;
+    return { ...span, size, gap: gap <= free ? gap : step > 0 && free > 0 ? gap % free : free };
+  };
+  // Un tubo tiene un solo diámetro.
+  const thin = shape.kind === "tube" ? Math.floor(Math.min(w, h) / 2) : Infinity;
+  const slim = (span: PartShape["x"]): PartShape["x"] =>
+    span.size === undefined ? span : { ...span, size: Math.max(5, Math.min(span.size, thin)) };
+  const x = slim(shape.x);
+  return {
+    ...shape,
+    x: within(x, w, at * ((x.size ?? 0) + 50)),
+    y: within(shape.y, d),
+    z: within(slim(shape.z), h),
+  };
+}
+
 class Maker {
   readonly id: string;
   private readonly component: Component | undefined;
   private readonly kind: EquipmentKind | undefined;
   private readonly drawn: readonly FormPart[];
+  private readonly room: Room | undefined;
 
   constructor(
     id: string,
     component: Component | undefined,
     kind: EquipmentKind | undefined,
     drawn: readonly FormPart[],
+    room?: Room,
   ) {
     this.id = id;
     this.component = component;
     this.kind = kind;
     this.drawn = drawn;
+    this.room = room;
   }
 
   command(changes: PartChange[], material?: string | null): Command {
@@ -330,46 +390,58 @@ class Maker {
       label: "Material",
       kind: "material",
       value: this.component?.material ?? null,
+      inherited: null,
       change: (material) => this.command([], material),
     };
   }
 
-  material(part: string, value: string | null): FormField {
+  material(part: string): FormField {
+    const own = this.component?.parts[part]?.material;
+    const shared = this.component?.parts[groupOf(part)]?.material ?? this.component?.material;
     return {
       key: "material",
       label: "Material",
       kind: "material",
-      value,
+      value: own ?? null,
+      inherited: own === undefined ? (shared ?? null) : null,
       change: (material) => this.command([{ part, material }]),
     };
   }
 
   group(sheet: GroupSheet): FormNode[] {
-    const { group, optional = false, adds } = sheet;
+    const { group, optional = false, adds, offer } = sheet;
     if (adds) return [this.extras(sheet, adds)];
     const parts = this.drawn.filter((part) => part.group === group);
     const [first] = parts;
-    if (!first) return [];
+    const none = { assumed: false, fields: [], children: [] };
+    if (!first) {
+      // Se sacó del todo, o la pieza no la trae: se puede poner.
+      const back: Omit<PartChange, "part"> | undefined =
+        this.component?.parts[group]?.count === 0 ? { count: null } : offer;
+      if (!back) return [];
+      const toggle = (next: boolean): Command =>
+        this.command([{ part: group, ...(next ? back : {}), hidden: !next }]);
+      return [{ id: group, name: this.nameOf(group), on: false, toggle, ...none }];
+    }
     const present = parts.filter((part) => !part.hidden);
-    const on = present.length > 0;
     const single = parts.length === 1 && first.id === group;
-    const children =
-      sheet.each && !single
-        ? present.map((part): FormNode => {
-            const count = present.length;
-            return {
-              id: part.id,
-              name: this.nameOf(part.id, count),
-              on: true,
-              toggle: (next) => this.command([{ part: part.id, hidden: !next }]),
-              assumed: false,
-              fields: this.fields(sheet.each ?? [], part.id, part, count),
-              children: [],
-            };
-          })
-        : [];
+    const several = sheet.each !== undefined && !single;
+    // Sin casilla propia, siempre se puede abrir para volver a poner la que se sacó.
+    const on = present.length > 0 || (several && !optional);
+    const children = several
+      ? parts.map((part): FormNode => ({
+          id: part.id,
+          name: this.nameOf(part.id, parts.length),
+          on: !part.hidden,
+          toggle: (next) => this.command([{ part: part.id, hidden: !next }]),
+          assumed: false,
+          fields: part.hidden ? [] : this.fields(sheet.each ?? [], part.id, part, parts.length),
+          children: [],
+        }))
+      : [];
     // Los niveles se leen de arriba hacia abajo, como se ven.
     if (group === "shelf") children.reverse();
+    const usual = parts.filter((part) => !part.added).length;
     return [
       {
         id: group,
@@ -377,7 +449,7 @@ class Maker {
         on,
         toggle: optional ? (next) => this.command([{ part: group, hidden: !next }]) : null,
         assumed: false,
-        fields: on ? this.fields(sheet.fields, group, first, present.length) : [],
+        fields: on ? this.fields(sheet.fields, group, first, Math.max(1, usual)) : [],
         children,
       },
     ];
@@ -388,7 +460,9 @@ class Maker {
     const stored = Object.entries(this.component?.parts ?? {})
       .filter(([part, spec]) => groupOf(part) === group && spec.shape && spec.hidden !== true)
       .sort(([a], [b]) => byPart(a, b));
-    const next = Math.max(0, ...stored.map(([part]) => Number(part.slice(group.length + 1)) || 0)) + 1;
+    const next =
+      Math.max(0, ...stored.map(([part]) => Number(part.slice(group.length + 1)) || 0)) + 1;
+    const put = this.room ? fitted(shape, this.room, stored.length) : shape;
     return {
       id: group,
       name: { drain: "Desagües", vent: "Ventilación", notch: "Hendiduras" }[group] ?? name,
@@ -408,7 +482,7 @@ class Maker {
       add: {
         label: another,
         command: this.command([
-          { part: `${group}_${next}`, name: name.toLowerCase(), shape, approx: ASSUMED },
+          { part: `${group}_${next}`, name: name.toLowerCase(), shape: put, approx: ASSUMED },
         ]),
       },
     };
@@ -417,13 +491,17 @@ class Maker {
   private shapeField(key: FieldKey, part: string, spec: PartSpec): FormField[] {
     const { shape } = spec;
     if (!shape) return [];
-    const length = (label: string, mm: number | null, put: (mm: number) => PartShape): FormField => ({
+    const length = (
+      label: string,
+      mm: number | null,
+      put: (mm: number) => PartShape,
+    ): FormField => ({
       key,
       label,
       kind: "length",
       mm,
       min: key.startsWith("from_") ? 0 : 5,
-      max: 10_000,
+      max: Math.max(mm ?? 0, this.longest(key)),
       change: (value) =>
         this.command([
           {
@@ -470,12 +548,19 @@ class Maker {
       case "d":
         return [length("Fondo", y.size ?? null, (size) => ({ ...shape, y: { ...y, size } }))];
       case "depth":
-        return [
-          length("Profundidad", z.size ?? null, (size) => ({ ...shape, z: { ...z, size } })),
-        ];
+        return [length("Profundidad", z.size ?? null, (size) => ({ ...shape, z: { ...z, size } }))];
       default:
         return [];
     }
+  }
+
+  /** Lo más que puede medir algo que va dentro de la pieza. */
+  private longest(key: FieldKey): number {
+    if (!this.room) return 10_000;
+    const { w, d, h } = this.room;
+    const most =
+      key === "from_left" || key === "w" ? w : key === "from_front" || key === "d" ? d : h;
+    return Math.max(5, Math.floor(key === "diameter" ? Math.min(w, h) : most));
   }
 
   private fields(
@@ -495,9 +580,21 @@ class Maker {
     spec: PartSpec,
     count: number,
   ): FormField[] {
-    const length = (label: string, mm: number | null, put: (mm: number) => PartChange): FormField => {
+    const length = (
+      label: string,
+      mm: number | null,
+      put: (mm: number) => PartChange,
+    ): FormField => {
       const [min, max] = SHOWN_LIMITS[key] ?? [1, 10_000];
-      return { key, label, kind: "length", mm, min, max, change: (value) => this.command([put(value)]) };
+      return {
+        key,
+        label,
+        kind: "length",
+        mm,
+        min,
+        max,
+        change: (value) => this.command([put(value)]),
+      };
     };
     const surface = spec.surface ?? { kind: "solid" as const };
     switch (key) {
@@ -533,7 +630,7 @@ class Maker {
           })),
         ];
       case "material":
-        return [this.material(part, spec.material ?? null)];
+        return [this.material(part)];
       case "z":
         return [length("Altura", drawn.z, (z) => ({ part, z }))];
       case "w":

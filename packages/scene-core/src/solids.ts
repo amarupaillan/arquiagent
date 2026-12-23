@@ -6,8 +6,12 @@ import {
   type Doc,
   emptyDoc,
   interiorRooms,
+  partName,
 } from "@arquiagent/plan-core";
 
+import { boundsOf } from "./component/shape.ts";
+import { drawWall, wallMaterial } from "./component/wall.ts";
+import { placeAlong } from "./equipment/kit.ts";
 import { equipmentSolids } from "./equipment.ts";
 import { shortHash } from "./hash.ts";
 import { alongWall, ASSUMED, box, makeSolid } from "./make.ts";
@@ -39,7 +43,6 @@ import type {
   FaceName,
   HeightProfile,
   Phase,
-  PrismShape,
   Shape,
   SimpleShape,
   Solid,
@@ -629,12 +632,14 @@ function wallSolids(
         const cut = cutOf(o, wall, outline, cover.profile, ceilings, z0, warnings);
         return cut === undefined ? [] : [{ opening: o, cut }];
       });
+    const material = wallMaterial(wall.component);
     const solid = makeSolid({
       id: wall.id,
       entity: wall.id,
       entity_type: "wall",
       state: wall.kind,
       look: "wall",
+      ...(material === undefined ? {} : { material }),
       assumed: cover.assumed,
       shape: {
         kind: "prism",
@@ -647,8 +652,42 @@ function wallSolids(
         ...(own.length > 0 ? { cuts: apart(own.map((o) => o.cut)) } : {}),
       },
     });
-    return [solid, ...own.flatMap((o) => openingParts(o.opening, o.cut, wall))];
+    return [
+      solid,
+      ...own.flatMap((o) => openingParts(o.opening, o.cut, wall)),
+      ...wallExtras(wall, z0, range.min, warnings),
+    ];
   });
+}
+
+/** Drains, vents and whatever else was added to a wall. */
+function wallExtras(wall: Wall, floor: number, top: number, warnings: SolidWarning[]): Solid[] {
+  if (wall.component === undefined) return [];
+  const length = distance(wall.a, wall.b);
+  return drawWall(wall, top - floor).parts.flatMap(({ added, hidden, material, solids, assumed }) =>
+    (added && !hidden ? solids : []).flatMap((part) => {
+      const { x, z } = boundsOf([part.shape]);
+      if (x[0] < -1 || x[1] > length + 1 || z[0] < -1 || z[1] > top - floor + 1) {
+        const name = partName(part.part, { spec: { ...wall.component?.parts[part.part] } });
+        warnings.push(skipped(`En un muro, ${name}`, wall.id, "queda fuera del muro"));
+        return [];
+      }
+      return [
+        makeSolid({
+          id: `${wall.id}/${part.name}`,
+          entity: wall.id,
+          // Not a wall: the paint of the room is not for it.
+          entity_type: "element",
+          state: wall.kind,
+          look: part.look === "steel" ? "steel_dark" : part.look,
+          part: part.part,
+          ...(material === undefined ? {} : { material }),
+          assumed: assumed === true,
+          shape: placeAlong(part.shape, wall.a, alongWall(wall), floor),
+        }),
+      ];
+    }),
+  );
 }
 
 /** Openings that overlap (the old door and the new one) as holes that only touch. */

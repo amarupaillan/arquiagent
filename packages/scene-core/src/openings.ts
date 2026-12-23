@@ -1,6 +1,6 @@
 import type { Opening, Wall } from "@arquiagent/ops-schema";
 
-import { applyComponent, type Made } from "./component/apply.ts";
+import { applyComponent, type Made, materialSeen } from "./component/apply.ts";
 import { askedCount, type Part, partOf, placeAlong } from "./equipment/kit.ts";
 import { alongWall, ASSUMED, box, makeSolid } from "./make.ts";
 import type { Cut, Solid, Vec2 } from "./types.ts";
@@ -72,8 +72,9 @@ export function openingParts(o: Opening, cut: Cut, wall: Wall): Solid[] {
   const side = sideOf(o);
   const s = (cut.s0 + cut.s1) / 2;
   const middle = { x: wall.a.x + dir.x * s, y: wall.a.y + dir.y * s };
-  return made.parts.flatMap(({ solids, hidden, material }) =>
-    (hidden ? [] : solids).map((part) => {
+  return made.parts.flatMap((from) =>
+    (from.hidden ? [] : from.solids).map((part) => {
+      const material = materialSeen(from, part.look);
       // What nobody touched stays exactly as it was: it is not a change.
       const same = drawn.get(part.shape);
       const { x, y } = dir;

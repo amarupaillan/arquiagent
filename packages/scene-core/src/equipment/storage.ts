@@ -1,5 +1,5 @@
 import { bracket, legs, lowerShelves, splashback, tableBays, tier } from "./fronts.ts";
-import { cap, cells, clamp, inset, mid, modules, part, type Kit, type Range } from "./kit.ts";
+import { cap, cells, clamp, inset, modules, part, type Kit, type Range } from "./kit.ts";
 
 export function counter(k: Kit): void {
   const { W, D, h } = k;

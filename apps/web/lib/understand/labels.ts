@@ -92,13 +92,14 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 const bare = (name: string): string => name.replace(/^(?:el|la|los|las) /, "");
 
 /** Lo que cambia por dentro, una cosa tras otra. */
-function insideWords(
-  command: Extract<Command, { verb: "set_component" }>,
-  doc: PlanDoc,
-): string {
+function insideWords(command: Extract<Command, { verb: "set_component" }>, doc: PlanDoc): string {
   const { id, changes, material, size } = command;
   const piece = doc.equipment[id];
-  const after = changeComponent((piece ?? doc.openings[id])?.component, changes, material);
+  const after = changeComponent(
+    (piece ?? doc.openings[id] ?? doc.walls[id])?.component,
+    changes,
+    material,
+  );
   const sizes = (["width", "depth", "height"] as const).flatMap((key) => {
     const mm = size?.[key];
     return mm === undefined ? [] : [`${humanMm(mm)} de ${DIMENSION[key]}`];

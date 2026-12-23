@@ -1,6 +1,6 @@
 # Componentes editables por partes
 
-Rama `maqueta-edicion-libre` (iMac). Pedido de Amaru del 2026-12-22, 23:09 a 23:16. Este documento es el contrato con la rama `maqueta-materiales-pisos` (MacBook). El esquema está en `packages/ops-schema/src/component.ts`; si algo no calza, manda el esquema.
+Rama `maqueta-edicion-libre` (empezó en el iMac y siguió en la nube). Pedido de Amaru del 2026-12-22, 23:09 a 23:16. Este documento es el contrato con la rama `maqueta-materiales-pisos` (MacBook). El esquema está en `packages/ops-schema/src/component.ts`; si algo no calza, manda el esquema.
 
 ## La idea
 
@@ -21,7 +21,7 @@ pieza                 e1            estantería
 
 ## Qué guarda cada parte
 
-Va en `Equipment.component` y `Opening.component` (puertas y ventanas), dentro del plano. No hace falta migración para esto.
+Va en `Equipment.component`, `Opening.component` (puertas y ventanas) y `Wall.component`, dentro del plano. No hace falta migración para esto.
 
 ```json
 {
@@ -42,6 +42,7 @@ Va en `Equipment.component` y `Opening.component` (puertas y ventanas), dentro d
 | `material` | id de texto de un material; ver abajo |
 | `hidden` | la parte no está |
 | `z`, `size`, `shift` | altura, medidas y corrimiento, en mm |
+| `shape` con `cut: true` | saca material en vez de ponerlo: una hendidura en la cubierta. Corta láminas rectas; si no toca ninguna, se dice |
 | `shape` | parte agregada que el generador no trae: caja o tubo, ubicado respecto de los bordes |
 | `name` | cómo la llama la persona |
 | `approx` | se dibuja parecida, no igual; dice en qué se aparta |
@@ -55,7 +56,7 @@ Va en `Equipment.component` y `Opening.component` (puertas y ventanas), dentro d
 - `part`: el id de la parte (`shelf_2`). El `id` del sólido sigue siendo `<pieza>/<parte>…`.
 - `material`: el que le toca, ya resuelto (parte, grupo o pieza). Sin dato: no se eligió.
 
-**Orden que manda**, de más a menos: terminación de la escena sobre esa cara, sobre esa parte, sobre la pieza → `solid.material` → lo normal.
+**Orden que manda**, de más a menos: terminación de la escena sobre esa cara, sobre esa parte, sobre la pieza → `solid.material` → terminación del recinto (solo muros) → lo normal.
 
 | Archivo | Lo toca |
 |---|---|
@@ -69,7 +70,34 @@ Al MacBook le basta con que `materialOf(id)` conozca los ids nuevos: se ven solo
 
 **Pedidos de material sobre una parte de un equipo** ("el lavamanos de cobre", "la segunda repisa de acero") los atiende esta rama y quedan en `component`, dentro del plano: con versión, Deshacer y propuesta en azul. Pisos, muros, cielos y palmetas los atiende la otra.
 
+## La ficha en Propiedades
+
+`pieceForm` (`plan-core/src/piece-form.ts`) arma el árbol de cada pieza con una tabla por tipo y lo que se dibuja (`pieceParts`). No usa IA. Cada casilla y cada botón manda la misma orden que el asistente, `set_component`.
+
+| Ficha | Qué trae |
+|---|---|
+| Mesón | cubierta, patas, repisas, respaldo, hendiduras, uniones |
+| Estantería y repisa mural | niveles uno por uno, pilares, soportes, uniones |
+| Lavafondos y lavamanos | tazas, cubierta, llave, respaldo, patas, repisa, desagüe, uniones |
+| Campana | filtros, ducto, ventilación |
+| Muro | construcción, revestimiento, pintura, sus puertas y ventanas, desagüe, ventilación. El espesor está arriba, en Medidas |
+| Cualquier otro equipo, puerta o ventana | las partes que se dibujan, más desagüe y ventilación en los equipos |
+
+- **Otros modelos.** Todo equipo ofrece los de su mismo tipo que hay en la librería y caben en su lugar. Se cambia con un toque y la espalda queda donde estaba. En uno de marca es lo único que se puede hacer.
+- **Uniones (`joint`).** Un collar por nivel en cada pilar o pata. No se ven hasta que se marcan, para que la pieza normal siga liviana.
+- **Lo que se agrega** (desagüe, ventilación, hendidura) parte con ubicación y medidas supuestas, y se marca «≈ supuesto» hasta que alguien cambia una de sus medidas.
+
+- **«Toda de cobre»** no alcanza a los vidrios, las perillas ni los quemadores, salvo que se les diga a ellos.
+
+## Muros
+
+`core` es la construcción, `cladding` el revestimiento y `paint` la pintura. Se ve el de más afuera, y en las dos caras: por ahora no se distingue una de otra. Un desagüe (`drain_1`) o una ventilación (`vent_1`) es un tubo que atraviesa el muro; se ve en la maqueta y todavía no en el plano 2D ni en el DXF. Si el muro se acorta y queda afuera, la maqueta lo avisa. Nichos y rejillas en un muro se rechazan: todavía no se dibujan.
+
+El asistente lee estas frases con un muro elegido. Si lo nombra sin tocarlo y hay varios, pide tocar cuál. En la maqueta, las terminaciones («muros de cerámica blanca») las atiende antes la conversación de terminaciones.
+
 ## Piezas bloqueadas
+
+El bloqueo se comprueba también en el resultado (`alteredProduct`): ninguna orden directa ni la IA que lee croquis puede cambiar la forma de un producto de marca que sigue siendo ese producto.
 
 **Un producto de marca no se modifica: ni su forma, ni sus partes, ni su material.** Se reconoce en el plano sin mirar la librería: tiene `catalog_id`. En el código: `isLocked(equipment)` de `@arquiagent/ops-schema`.
 

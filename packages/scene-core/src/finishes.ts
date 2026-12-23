@@ -17,7 +17,7 @@ export interface ResolvedFinish {
   readonly assumed: boolean;
 }
 
-/** Exact face > part > whole piece > space > material of the part in the plan > default look. */
+/** Exact face > part > whole piece > material of the part in the plan > space > default look. */
 export function resolveFinish(
   scene: SceneDoc,
   solid: Solid,
@@ -31,14 +31,26 @@ export function resolveFinish(
     solid.id,
     solid.entity,
   ];
+  const chosen = finishAt(scene, targets);
+  if (chosen) return chosen;
+  const own = materialOf(solid.material ?? "");
+  if (own) return { material: own, assumed: false };
   const slot = spaceSlot(solid, face);
-  if (slot) for (const space of ctx.spacesOf?.(solid, face) ?? []) targets.push(`${space}:${slot}`);
+  const spaces = slot ? (ctx.spacesOf?.(solid, face) ?? []) : [];
+  const around = finishAt(
+    scene,
+    spaces.map((space) => `${space}:${slot}`),
+  );
+  return around ?? { material: baseMaterial(solid), assumed: true };
+}
+
+function finishAt(scene: SceneDoc, targets: readonly string[]): ResolvedFinish | undefined {
   for (const target of targets) {
     const finish = Object.hasOwn(scene.materials, target) ? scene.materials[target] : undefined;
     const material = finish && materialOf(finish.material);
     if (material) return { material, finish, assumed: false };
   }
-  return { material: baseMaterial(solid), assumed: materialOf(solid.material ?? "") === undefined };
+  return undefined;
 }
 
 /** What a solid is made of under its finishes. A material that nobody knows yet is its usual look. */

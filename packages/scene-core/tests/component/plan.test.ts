@@ -112,6 +112,7 @@ describe("what the assistant is told of a piece", () => {
     expect(all.map((p) => p.id)).toEqual([
       ...["post_1", "post_2", "post_3", "post_4"],
       ...["shelf_1", "shelf_2", "shelf_3"],
+      ...["joint_1", "joint_2", "joint_3"],
     ]);
     expect(all[4]).toEqual({
       id: "shelf_1",

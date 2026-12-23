@@ -21,6 +21,8 @@ export interface Part {
   readonly part: string;
   /** Part that carries this one: it moves, grows and goes away with it. */
   readonly on?: string;
+  /** The piece can have it and usually does not: it shows when the person says something about it. */
+  readonly idle?: boolean;
   readonly look: string;
   readonly shape: Shape;
 }

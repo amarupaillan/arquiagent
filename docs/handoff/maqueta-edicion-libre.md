@@ -1,6 +1,6 @@
 # Traspaso: `maqueta-edicion-libre`
 
-Escrito el 2026-12-23, 00:10, para seguir en Claude Code Cloud. **El código está a medio camino (WIP): compila en papel, pero todavía no se corrió la mayoría de las pruebas.** En el iMac la instalación de dependencias tardó más de 40 minutos por el disco y se cortó una vez por red.
+Escrito el 2026-12-23. Empezó en el iMac y se terminó en la nube. **Funciona en pruebas y en la demostración; falta medirlo con la IA de verdad y probarlo en el iPad.**
 
 ## Objetivo
 
@@ -20,27 +20,28 @@ Que el asistente de la maqueta y el panel Propiedades puedan cambiar cualquier p
 
 ## Hecho
 
-| Qué | Dónde | Estado |
-|---|---|---|
-| Esquema de partes y orden `set_component` | `ops-schema/src/component.ts`, `plan-contract/src/commands.ts` | con commit |
-| Cambio de una pieza por partes, con bloqueo de marca | `plan-core/src/resolve/component.ts`, `part-names.ts`, `edit-words.ts` | escrito, pruebas sin correr |
-| Ficha por tipo de pieza (mesa, estantería, lavafondos, campana, muro, genérica) | `plan-core/src/piece-form.ts` | escrito, sin pruebas |
-| Geometría por partes: rejilla con varillas reales, ganchos, correderas | `scene-core/src/component/**`, `parts.ts` | en curso (subagente) |
-| Intérprete con IA: lee la frase, comprueba partes y números, reintenta | `apps/web/lib/understand/component*.ts`, enganchado en `route.ts` y en la ruta `orden` | escrito, pruebas sin correr |
-| Memoria, «ok» y opciones visibles | `apps/web/components/plan/workspace.tsx` | escrito, sin probar |
-| Etiquetas, componentes propios y búsqueda en la librería | `apps/web/lib/library/**`, `supabase/migrations/20261222160000_library_tags.sql` (**sin aplicar**), `docs/partes/libreria-etiquetas.md` | en curso (subagente) |
-| Panel Propiedades con el árbol y «Otros modelos» | `apps/web/components/plan/properties.tsx` | recién encargado (subagente) |
+| Qué | Dónde |
+|---|---|
+| Esquema de partes y orden `set_component` | `ops-schema/src/component.ts`, `plan-contract/src/commands.ts` |
+| Cambio de una pieza, puerta, ventana o muro por partes, con bloqueo de marca | `plan-core/src/resolve/component.ts`, `part-names.ts`, `edit-words.ts` |
+| Ficha por tipo de pieza, sin IA | `plan-core/src/piece-form.ts` |
+| Geometría por partes: rejilla con varillas reales, ganchos, correderas, uniones, hendiduras, muros | `scene-core/src/component/**`, `parts.ts` |
+| Asistente: lee la frase, comprueba partes y números, reintenta; también muros | `apps/web/lib/understand/component*.ts` |
+| Memoria de la conversación, «ok» y opciones visibles | `apps/web/components/plan/workspace.tsx` |
+| Etiquetas, componentes propios y búsqueda en la librería | `apps/web/lib/library/**`, `docs/partes/libreria-etiquetas.md` |
+| Propiedades con el árbol de partes y «Otros modelos» | `apps/web/components/plan/component-sheet.tsx` |
+
+Revisión independiente hecha: encontró 11 fallas y están arregladas. Las más serias: casillas que desaparecían al desmarcarlas, tubos dibujados fuera de la pieza, frases de pintura de muros que se quedaban sin respuesta y un producto de marca que se podía cambiar por otro camino.
+
+Migración escrita y **sin aplicar**: `supabase/migrations/20261222160000_library_tags.sql`.
 
 ## Falta
 
-1. Instalar, y pasar `tsc`, `vitest`, `eslint` y `prettier` en `ops-schema`, `plan-contract`, `plan-core`, `scene-core` y `apps/web`. En `plan-core/tests/part.test.ts` queda una expectativa con el texto antiguo de los productos de marca.
-2. Regenerar lo derivado del esquema: `op.schema.json`, los esquemas de `plan-contract` y los modelos de Python (`packages/ops-schema/python`, necesita `uv`).
-3. Geometría: uniones (`joint`), hendiduras (`shape.cut`) y bocas de desagüe y ventilación en los muros.
-4. El asistente todavía no edita los nodos del muro: `component-talk.ts` descarta las frases de muros. Falta dejar pasar desagüe, ventilación, revestimiento y construcción.
-5. Terminar el panel Propiedades.
-6. Medir Haiku, Sonnet y Opus con al menos 6 casos (la repisa a rejilla y cinco más) y anotar el costo por cambio.
-7. Actualizar `componentes-editables.md` (fichas, muros, `cut`, uniones), `ESTADO.md` y `LEARNINGS.md`.
-8. Probar en modo demostración, revisión independiente con Opus, arreglos y reporte.
+1. Medir Haiku, Sonnet y Opus con la repisa a rejilla y cinco casos más, y anotar el costo por cambio. En la nube no hay claves: las pruebas usan respuestas fijas.
+2. Probar en el iPad.
+3. Unir con `maqueta-materiales-pisos`: ahí están el cobre y el resto de los materiales. Sin ella, «de cobre» queda guardado y se avisa que el catálogo todavía no lo tiene.
+4. Las frases seguidas de Propiedades se juntan en un aviso largo, y corregir la medida de una hendidura dice otra vez «agregada».
+5. Dibujar desagües y ventilaciones en el plano 2D y en el DXF, y distinguir las dos caras de un muro.
 
 ## Decisiones
 
@@ -55,9 +56,9 @@ Que el asistente de la maqueta y el panel Propiedades puedan cambiar cualquier p
 
 ```sh
 pnpm install --frozen-lockfile
-(cd packages/plan-core && pnpm vitest run tests/component.test.ts tests/part.test.ts)
+(cd packages/plan-core && pnpm vitest run)
 (cd packages/scene-core && pnpm vitest run)
-(cd apps/web && pnpm vitest run tests/understand tests/library && pnpm typecheck)
+(cd apps/web && pnpm vitest run tests/understand tests/library tests/component-sheet.test.ts && pnpm typecheck)
 ARQUIAGENT_DEMO=1 ARQUIAGENT_DEMO_AI=real pnpm --filter @arquiagent/web dev
 ```
 

@@ -4,7 +4,7 @@ import { partName } from "@arquiagent/plan-core";
 import { askedCount, type Part } from "../equipment/kit.ts";
 import { materialOf } from "../materials.ts";
 import type { Shape, SimpleShape } from "../types.ts";
-import { addedShapes } from "./added.ts";
+import { addedShapes, prism } from "./added.ts";
 import {
   after,
   AXES,
@@ -48,7 +48,14 @@ export interface MadePart {
   /** undefined: it is not a flat part. */
   readonly surface: NonNullable<PartSpec["surface"]>["kind"] | undefined;
   readonly material: string | undefined;
+  /** The material was said of the whole piece and not of this part. */
+  readonly shared?: boolean;
+  /** Where it goes or how big it is was made up to be able to draw it. */
+  readonly assumed?: boolean;
+  /** None in a cut: what it took away is missing from the other parts. */
   readonly solids: readonly Part[];
+  /** Room of a cut. */
+  readonly room?: Bounds;
 }
 
 export interface Made {
@@ -90,7 +97,7 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
     const found = known.get(id);
     if (found !== undefined) return found;
     const solids = byPart.get(id) ?? [];
-    const on = solids[0]?.on;
+    const { on, idle } = solids[0] ?? {};
     const host = on !== undefined && byPart.has(on) ? changeOf(on) : undefined;
     const spec = partSpec(component, id);
     const carried = host?.by ?? STILL;
@@ -100,12 +107,17 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
     const uncovered = host?.open === true && isGlass(id);
     const change = {
       by: after(carried, stretchOf(spec, low, now, frame)),
-      hidden: spec.hidden ?? (host?.hidden === true || uncovered),
+      hidden:
+        idle === true
+          ? host?.hidden === true || (spec.hidden ?? !spokenOf(id))
+          : (spec.hidden ?? (host?.hidden === true || uncovered)),
       open: spec.surface !== undefined && spec.surface.kind !== "solid",
     };
     known.set(id, change);
     return change;
   };
+  const spokenOf = (id: string): boolean =>
+    Object.hasOwn(changes, id) || Object.hasOwn(changes, groupOf(id));
   const groupZ = (id: string, z: number): number => {
     const low = boundsOf((byPart.get(id) ?? []).map((s) => s.shape)).z[0];
     return z + low - (floors.get(groupOf(id)) ?? low);
@@ -140,7 +152,11 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
         });
       }
     }
-    parts.push({ id, added: isNew, hidden, surface, material, solids: out });
+    const shared =
+      ownOf(component, id).material === undefined &&
+      ownOf(component, groupOf(id)).material === undefined;
+    const assumed = isNew && spec.approx !== undefined;
+    parts.push({ id, added: isNew, hidden, surface, material, shared, assumed, solids: out });
   };
 
   for (const [id, solids] of byPart) {
@@ -157,6 +173,22 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
     const shapes = addedShapes(own.shape, frame, own.count);
     if (shapes.length === 0) continue;
     const by = stretchOf(spec, spec.z, boundsOf(shapes), frame);
+    if (own.shape.cut) {
+      const cut = shapes.map((shape) => stretchedShape(shape, by));
+      const holes = cut.map((shape) => boundsOf([shape]));
+      const room = boundsOf(cut);
+      const hidden = spec.hidden === true;
+      if (!hidden) {
+        if (!holes.map((hole) => carve(hole, parts)).includes(true))
+          notes.add(`${capital(nameOf(id))} no toca ninguna lámina: no se dibuja.`);
+        else if (own.shape.kind === "tube") {
+          notes.add(`${capital(nameOf(id))} se dibuja con las orillas rectas.`);
+        }
+      }
+      const none = { surface: undefined, material: undefined, solids: [] };
+      parts.push({ id, added: true, hidden, ...none, room });
+      continue;
+    }
     const look =
       isGlass(id) || materialOf(spec.material ?? "")?.group === "glass" ? "glass" : "steel";
     const solids = shapes.map((shape, i): Part => ({
@@ -187,6 +219,11 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
   }
   return { parts, notes: [...notes] };
 }
+
+/** "All of it in copper" is not said of its glass, its knobs or its burners. */
+const NOT_BODY: ReadonlySet<string> = new Set(["glass", "rubber", "burner"]);
+export const materialSeen = ({ material, shared }: MadePart, look: string): string | undefined =>
+  shared === true && NOT_BODY.has(look) ? undefined : material;
 
 const ownOf = (component: Component | undefined, id: string): PartSpec =>
   component !== undefined && Object.hasOwn(component.parts, id) ? (component.parts[id] ?? {}) : {};
@@ -310,6 +347,47 @@ function openFor(windows: readonly Part[], parts: MadePart[]): void {
       parts[i] = { ...part, solids };
     });
   }
+}
+
+/**
+ * Takes a box out of the sheets it meets. Where it is less deep than the sheet, a bottom is left.
+ * false: it meets none.
+ */
+function carve(hole: Bounds, parts: MadePart[]): boolean {
+  let carved = false;
+  parts.forEach((part, i) => {
+    if (part.hidden || isGlass(part.id)) return;
+    const solids = part.solids.flatMap((solid): Part[] => {
+      let cut = false;
+      const left = simpleShapes(solid.shape).flatMap((shape): readonly SimpleShape[] => {
+        const panel = panelOf(shape);
+        if (panel === undefined || panel.lean !== undefined || !isSheet(panel)) return [shape];
+        const { box } = panel;
+        const meet = (axis: Axis): Range => [
+          Math.max(box[axis][0], hole[axis][0]),
+          Math.min(box[axis][1], hole[axis][1]),
+        ];
+        const [x, y, z] = [meet("x"), meet("y"), meet("z")];
+        if ([x, y, z].some((range) => span(range) < 0.5)) return [shape];
+        cut = true;
+        const kept: Bounds[] = [
+          { ...box, y: [box.y[0], y[0]] },
+          { ...box, y: [y[1], box.y[1]] },
+          { ...box, x: [box.x[0], x[0]], y },
+          { ...box, x: [x[1], box.x[1]], y },
+          { x, y, z: [box.z[0], z[0]] },
+          { x, y, z: [z[1], box.z[1]] },
+        ];
+        return kept.filter((b) => AXES.every((axis) => span(b[axis]) >= 0.5)).map(prism);
+      });
+      if (!cut) return [solid];
+      carved = true;
+      const shape = joined(left);
+      return shape === undefined ? [] : [{ ...solid, shape }];
+    });
+    parts[i] = { ...part, solids };
+  });
+  return carved;
 }
 
 function surfaceNotes(

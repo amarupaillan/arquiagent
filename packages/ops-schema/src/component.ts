@@ -62,7 +62,9 @@ export const PartShape = z.strictObject({
   /** Hacia dónde corre un tubo. */
   axis: z.enum(["x", "y", "z"]).optional(),
   /** Varias iguales, repartidas a lo largo de un eje. */
-  repeat: z.strictObject({ along: z.enum(["x", "y", "z"]), count: z.int().min(2).max(60) }).optional(),
+  repeat: z
+    .strictObject({ along: z.enum(["x", "y", "z"]), count: z.int().min(2).max(60) })
+    .optional(),
 });
 
 export const PartSpec = z.strictObject({
@@ -117,12 +119,18 @@ export function partSpec(component: Component | undefined, part: string): PartSp
     Object.hasOwn(component.parts, id) ? (component.parts[id] ?? {}) : {};
   const group = groupOf(part);
   const { material } = component;
-  const { count: _count, name: _name, ...shared } = group === part ? {} : own(group);
+  // Cuántas hay y cómo se llama el grupo no son de cada una.
+  const shared = Object.fromEntries(
+    Object.entries(group === part ? {} : own(group)).filter(
+      ([key]) => key !== "count" && key !== "name",
+    ),
+  ) as PartSpec;
   return { ...(material === undefined ? {} : { material }), ...shared, ...own(part) };
 }
 
 /** Cambio de una parte. Lo que no se nombra queda igual y null lo devuelve a lo normal. */
-const nullable = <T extends z.ZodType>(field: z.ZodOptional<T>) => field.unwrap().nullable().optional();
+const nullable = <T extends z.ZodType>(field: z.ZodOptional<T>) =>
+  field.unwrap().nullable().optional();
 export const PartChange = z.strictObject({
   part: PartId,
   /** Olvida todo lo que se le había cambiado. En una parte agregada, la saca. */

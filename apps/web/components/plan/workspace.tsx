@@ -668,9 +668,10 @@ export function Workspace(props: WorkspaceProps) {
       return true;
     };
     const inside =
-      free &&
-      now &&
-      componentTalk({ said, doc: shown.doc, selected: about(), recent: turns.current }) !== null;
+      free && now
+        ? componentTalk({ said, doc: shown.doc, selected: about(), recent: turns.current })
+        : null;
+    if (inside?.finish && !aboutLight(said) && !asksPhoto(said) && finish()) return true;
     if (inside) return order(said, finish);
     const answer =
       free && inScene && !aboutLight(said) && !asksPhoto(said)
@@ -967,9 +968,7 @@ export function Workspace(props: WorkspaceProps) {
     <QuestionStrip
       heard={doubt.heard}
       text={doubt.text}
-      options={
-        doubt.final ? [] : doubt.cannot ? [{ label: "Que lo vea la IA" }] : doubt.options
-      }
+      options={doubt.final ? [] : doubt.cannot ? [{ label: "Que lo vea la IA" }] : doubt.options}
       close={doubt.cannot ? "Cerrar" : doubt.strokes ? "Borrar la marca" : "Ninguna"}
       disabled={locked}
       onChoose={(option) => {

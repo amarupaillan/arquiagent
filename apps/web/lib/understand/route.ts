@@ -98,9 +98,17 @@ export async function understand(
   const talk = componentTalk({
     said: input.said,
     doc: input.doc,
-    selected: [...input.selected.map((item) => item.id), ...[touchedPiece(input)].filter((id) => id !== undefined)],
+    selected: [
+      ...input.selected.map((item) => item.id),
+      ...[touchedPiece(input)].filter((id) => id !== undefined),
+    ],
     recent: input.recent,
   });
+  if (talk?.which && deps.ai && deps.drawing) {
+    const message =
+      "Hay más de un muro. Toque el que quiere cambiar y dígamelo de nuevo. Para pintarlos todos, dígalo en la maqueta.";
+    return { level: "quick", kind: "cannot", message, final: true, commands: [], spent: null };
+  }
   const inside = talk ? await changePiece(input, deps, talk) : null;
   if (inside && inside.kind !== "other") return inside.answer;
   /** Lo que ya se gastó leyendo la frase como un cambio de pieza. */
@@ -167,8 +175,7 @@ export async function understand(
 }
 
 type Inside =
-  | { kind: "answer"; answer: Understood; spent: Spent }
-  | { kind: "other"; spent: Spent };
+  { kind: "answer"; answer: Understood; spent: Spent } | { kind: "other"; spent: Spent };
 
 /** Un cambio de cómo está hecha la pieza. null: no hay con qué leerlo. */
 async function changePiece(

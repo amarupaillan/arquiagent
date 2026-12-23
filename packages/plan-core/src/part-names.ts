@@ -126,7 +126,8 @@ export function surfaceWords({ kind, pitch }: Surface): string {
       return "ganchos para bandejas";
   }
 }
-const mmWords = (mm: number): string => (mm < 100 ? `${String(mm).replace(".", ",")} mm` : human(mm));
+const mmWords = (mm: number): string =>
+  mm < 100 ? `${String(mm).replace(".", ",")} mm` : human(mm);
 
 /** "acero-inox-304" → "acero inox 304". */
 export const materialWords = (material: string): string => material.replace(/[-_]+/g, " ");

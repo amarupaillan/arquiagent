@@ -10,6 +10,8 @@ class FakeNode {
   style: Record<string, unknown> = { setProperty() {}, removeProperty() {} };
   attributes: Record<string, string> = {};
   textContent = "";
+  /** React le busca la opción elegida a cada `<select>`. */
+  readonly options: readonly unknown[] = [];
   namespaceURI = "http://www.w3.org/1999/xhtml";
   constructor(
     readonly nodeType: number,

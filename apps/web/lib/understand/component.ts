@@ -1,7 +1,6 @@
 import { AiError } from "@arquiagent/ai-adapter";
-import type { PartChange } from "@arquiagent/ops-schema";
+import { groupOf, type PartChange } from "@arquiagent/ops-schema";
 import type { Command, CommandOption, PlanDoc } from "@arquiagent/plan-contract";
-import { groupOf } from "@arquiagent/plan-core";
 
 import { DailyLimitError } from "../costs/shared.ts";
 import type { Talk, Turn } from "./component-talk.ts";
@@ -149,6 +148,12 @@ function readReply(output: unknown, input: ComponentInput, deps: ComponentDeps):
   const command = withNotes(commandOf(edit), input.doc, deps);
   return command ? { reading: { kind: "command", command } } : { problems: [NOTHING] };
 }
+const MOST_NOTES = 6;
+/** Lo que no cabe también se cuenta. */
+const fewer = (notes: string[]): string[] =>
+  notes.length <= MOST_NOTES
+    ? notes
+    : [...notes.slice(0, MOST_NOTES - 1), `otras ${notes.length - MOST_NOTES + 1} cosas`];
 const NOTHING = "Ese cambio deja la pieza igual, o no cabe. Revisa la parte y los valores.";
 
 /** Cada opción se puede tocar sin volver a la IA: tiene que ser un cambio completo que resulte. */
@@ -176,7 +181,10 @@ function readQuestion(
 }
 
 /** Dos repisas iguales y ninguna elegida: se pregunta cuál, con el mismo cambio en cada una. */
-function whichPiece(edit: ComponentEdit, { talk, doc, view }: ComponentInput): ComponentReading | null {
+function whichPiece(
+  edit: ComponentEdit,
+  { talk, doc, view }: ComponentInput,
+): ComponentReading | null {
   const label = pieceOf(doc, edit.id)?.label;
   const same = talk.ids.filter((id) => pieceOf(doc, id)?.label === label);
   if (!talk.told || same.length < 2) return null;
@@ -201,7 +209,7 @@ function withNotes(command: SetComponent, doc: PlanDoc, deps: ComponentDeps): Se
   const fresh = deps.drawing.notes(after, command.id).filter((note) => !known.has(note));
   if (fresh.length === 0) return command;
   const missing = [...(command.missing ?? []), ...fresh.map((note) => note.replace(/\.$/, ""))];
-  return { ...command, missing: [...new Set(missing)].slice(0, 6) };
+  return { ...command, missing: fewer([...new Set(missing)]) };
 }
 
 function problemsOf(edit: ComponentEdit, input: ComponentInput, deps: ComponentDeps): string[] {
@@ -215,7 +223,9 @@ function shapeProblems(
   { drawing }: Pick<ComponentDeps, "drawing">,
 ): string[] {
   if (!talk.ids.includes(edit.id)) {
-    return [`"${edit.id}" no es una de las piezas: usa ${talk.ids.map((id) => `"${id}"`).join(" o ")}.`];
+    return [
+      `"${edit.id}" no es una de las piezas: usa ${talk.ids.map((id) => `"${id}"`).join(" o ")}.`,
+    ];
   }
   const { changes } = edit;
   const empty =
@@ -259,7 +269,9 @@ const COUNTED_FROM = 2;
 /** Cada número que dijo está en el cambio, ya era así, o se dice que no se pudo. */
 function numberProblems(edit: ComponentEdit, input: ComponentInput, deps: ComponentDeps): string[] {
   const { said, doc, recent = [], asked } = input;
-  const spoken = quantities(said).filter(({ value, unit }) => unit !== null || value >= COUNTED_FROM);
+  const spoken = quantities(said).filter(
+    ({ value, unit }) => unit !== null || value >= COUNTED_FROM,
+  );
   const inEdit = numbersIn(edit);
   const drawn = deps.drawing.parts(doc, edit.id).filter((part) => !part.hidden);
   const piece = pieceOf(doc, edit.id);
@@ -271,6 +283,13 @@ function numberProblems(edit: ComponentEdit, input: ComponentInput, deps: Compon
     ...drawn.flatMap(({ w, d, h, z }) => [w, d, h, z]),
     ...groupSizes,
   ];
+  // "Ya mide eso" vale para lo que se está cambiando: que una pata mida 20 no explica "cada 20".
+  const touched = new Set(edit.changes.map(({ part }) => groupOf(part)));
+  const same = [
+    ...numbersIn(piece),
+    ...drawn.filter(({ group }) => touched.has(group)).flatMap(({ w, d, h, z }) => [w, d, h, z]),
+    ...groupSizes,
+  ];
   const told = plain((edit.missing ?? []).join(" "));
   const missed = quantities(told).map(({ value }) => value);
   const close = (values: readonly number[], wanted: number): boolean =>
@@ -280,12 +299,14 @@ function numberProblems(edit: ComponentEdit, input: ComponentInput, deps: Compon
     if (missed.includes(quantity.value)) return false;
     const ways = [quantity.value, ...(quantity.unit === "deg" ? [] : readingsMm(quantity))];
     // "Diez más ancha", "dos repisas más": está si el resultado es lo de ahora más o menos eso.
-    const moved = ways.some((way) => now.some((at) => close(inEdit, at + way) || close(inEdit, at - way)));
+    const moved = ways.some((way) =>
+      now.some((at) => close(inEdit, at + way) || close(inEdit, at - way)),
+    );
     const listed =
       Number.isInteger(quantity.value) &&
       quantity.unit === null &&
       named.filter((part) => part !== groupOf(part)).length === quantity.value;
-    return !(ways.some((way) => close(inEdit, way) || close(now, way)) || moved || listed);
+    return !(ways.some((way) => close(inEdit, way) || close(same, way)) || moved || listed);
   });
   if (lost.length > 0) {
     return [
@@ -294,20 +315,32 @@ function numberProblems(edit: ComponentEdit, input: ComponentInput, deps: Compon
   }
 
   // Lo que no dijo no se inventa. Una parte agregada sí necesita medidas: se dibuja con lo normal.
-  const heard = quantities([said, asked ?? "", ...recent.flatMap((t) => [t.said, t.answer])].join(" . "));
-  const known = [...now, ...heard.flatMap((q) => [q.value, ...(q.unit === "deg" ? [] : readingsMm(q))])];
-  const free = /\b(?:doble|mitad|triple|poc[oa]|poquito|mas|menos|media|igual|tercio|cuarto)\b/.test(
-    plain(said),
+  const heard = quantities(
+    [said, asked ?? "", ...recent.flatMap((t) => [t.said, t.answer])].join(" . "),
   );
+  const known = [
+    ...now,
+    ...heard.flatMap((q) => [q.value, ...(q.unit === "deg" ? [] : readingsMm(q))]),
+  ];
+  const free =
+    /\b(?:doble|mitad|triple|poc[oa]|poquito|mas|menos|media|igual|tercio|cuarto)\b/.test(
+      plain(said),
+    );
   if (free) return [];
   const invented = [
     ...Object.entries(edit.size ?? {}).map(([field, value]) => [`size.${field}`, value] as const),
     ...edit.changes
       .filter((change) => !change.shape)
       .flatMap((change) => [
-        ...(typeof change.count === "number" ? [[`${change.part}.count`, change.count] as const] : []),
-        ...(change.surface?.pitch ? [[`${change.part}.surface.pitch`, change.surface.pitch] as const] : []),
-        ...(change.surface?.bar ? [[`${change.part}.surface.bar`, change.surface.bar] as const] : []),
+        ...(typeof change.count === "number"
+          ? [[`${change.part}.count`, change.count] as const]
+          : []),
+        ...(change.surface?.pitch
+          ? [[`${change.part}.surface.pitch`, change.surface.pitch] as const]
+          : []),
+        ...(change.surface?.bar
+          ? [[`${change.part}.surface.bar`, change.surface.bar] as const]
+          : []),
         ...sizesOf(change),
       ]),
   ].filter(

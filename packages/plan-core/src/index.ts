@@ -56,7 +56,15 @@ export { planSheet, type Sheet } from "./sheet.ts";
 export { resolveRef } from "./refs.ts";
 export { pieceCenter, resolveCommand } from "./resolve/index.ts";
 export { changeComponent } from "./resolve/component.ts";
-export { byPart, componentWords, countWords, materialWords, partName, specWords, surfaceWords } from "./part-names.ts";
+export {
+  byPart,
+  componentWords,
+  countWords,
+  materialWords,
+  partName,
+  specWords,
+  surfaceWords,
+} from "./part-names.ts";
 export { type Gap, gapsOf } from "./resolve/gaps.ts";
 export { type Hold, holdOf } from "./resolve/hold.ts";
 export {
@@ -67,6 +75,7 @@ export {
   type WarningCode,
 } from "./validate.ts";
 export const PACKAGE_NAME = "@arquiagent/plan-core" as const;
+export { alteredProduct } from "./locked.ts";
 export { editWords } from "./edit-words.ts";
 export {
   type FormField,

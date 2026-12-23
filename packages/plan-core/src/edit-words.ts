@@ -1,9 +1,4 @@
-import {
-  type Component,
-  groupOf,
-  type PartChange,
-  type PartSpec,
-} from "@arquiagent/ops-schema";
+import { type Component, groupOf, type PartChange, type PartSpec } from "@arquiagent/ops-schema";
 
 import type { EquipmentKind } from "./kinds.ts";
 import { capital } from "./names.ts";
