@@ -20,6 +20,7 @@ import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
+import { componentTalk, justOk, type Turn } from "../../lib/understand/component-talk";
 import { FLOOR_ID } from "../../lib/understand/floor";
 import { asksWall } from "../../lib/understand/new-wall";
 import {
@@ -132,6 +133,8 @@ interface Doubt {
   correction?: string | undefined;
   /** No se entendió, o no se puede: queda pedírselo a la IA con la misma frase. */
   cannot?: boolean;
+  /** Ya se intentó con la IA: no se ofrece mandársela otra vez. */
+  final?: boolean | undefined;
   /** Rectángulo dibujado al que le falta el nombre. */
   place?: Place;
   /** Trazos que siguen a la vista hasta que se aclare. */
@@ -140,12 +143,19 @@ interface Doubt {
 
 /** Lo que responde `POST /orden`. Si quedó claro, el servidor ya lo dejó propuesto. */
 type Ordered = { correction_id: string | null } & (
-  | { kind: "proposed" }
+  | { kind: "proposed"; said: string }
   | { kind: "question"; text: string; options: Array<{ label: string; command: Command }> }
-  | { kind: "cannot"; message: string }
+  | { kind: "cannot"; message: string; final?: true }
   | { kind: "control"; action: "accept" | "undo" }
   | { kind: "escalate" }
 );
+
+/** Vueltas de la conversación que se mandan con una frase. */
+const MAX_TURNS = 6;
+const withOptions = (text: string, options: ReadonlyArray<{ label: string }>): string =>
+  options.length === 0
+    ? text
+    : `${text}\n${options.map(({ label }, at) => `${at + 1}. ${label}`).join("\n")}`;
 
 type Deciding = "aceptar" | "deshacer" | "reintentar" | "volver";
 
@@ -489,8 +499,18 @@ export function Workspace(props: WorkspaceProps) {
     return true;
   };
 
-  /** Una frase corta sobre lo que está en pantalla. Lo que no se entiende pasa a la IA completa. */
-  const order = async (said: string): Promise<boolean> => {
+  /** Lo último que se conversó, para que "no, la segunda" se entienda. */
+  const turns = useRef<Turn[]>([]);
+  const remembered = (said: string, answer: string, ids: string[]): void => {
+    const turn = { said: said.slice(0, 500), answer: answer.slice(0, 800), ids: ids.slice(0, 20) };
+    turns.current = [...turns.current, turn].slice(-MAX_TURNS);
+  };
+
+  /**
+   * Una frase corta sobre lo que está en pantalla. Lo que no se entiende pasa a la IA completa, o a
+   * `otherwise` si alguien más la puede contestar.
+   */
+  const order = async (said: string, otherwise?: () => boolean): Promise<boolean> => {
     const ids = about();
     const from = lookFrom();
     const here = spot;
@@ -515,6 +535,7 @@ export function Workspace(props: WorkspaceProps) {
           ? { hit: { entity_id: here.id, point: { x: here.at.x, y: here.at.y, z: 0 } } }
           : {}),
         ...(asked ? { asked: asked.slice(0, 300) } : {}),
+        recent: turns.current,
       }),
     });
     if (!reply.ok) {
@@ -528,14 +549,18 @@ export function Workspace(props: WorkspaceProps) {
     }
     const answer = reply.data;
     const correction = answer.correction_id ?? undefined;
+    const talked = componentTalk({ said, doc: shown.doc, selected: ids, recent: turns.current });
+    const on = ids.length > 0 ? ids : (talked?.ids ?? []);
     switch (answer.kind) {
       case "proposed":
         setTouched(null);
+        remembered(said, answer.said, on);
         // El borrador se queda hasta que llega el plano con la propuesta.
         setDraft((now) => (now && !reply.repeated ? { ...now, sent: true } : null));
         refresh();
         return true;
       case "escalate":
+        if (otherwise?.()) return true;
         // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
         return space !== "plano" && !aboutPlan(said, ids.length > 0)
           ? notUnderstood(said, space, ids)
@@ -546,10 +571,20 @@ export function Workspace(props: WorkspaceProps) {
       case "question":
         setDraft(null);
         setDoubt({ text: answer.text, options: answer.options, ids, heard: said, correction });
+        // Las opciones se leen también en la conversación: nunca "¿cuál de estas?" sin mostrarlas.
+        tell(said, withOptions(answer.text, answer.options), on);
         return true;
       case "cannot":
         setDraft(null);
-        setDoubt({ text: answer.message, options: [], ids, heard: said, cannot: true });
+        setDoubt({
+          text: answer.message,
+          options: [],
+          ids,
+          heard: said,
+          cannot: true,
+          final: answer.final,
+        });
+        tell(said, answer.message, on);
         return true;
     }
   };
@@ -560,6 +595,23 @@ export function Workspace(props: WorkspaceProps) {
       ...before,
       { id: before.length, after: plan.messages.at(-1)?.id ?? null, said, answer },
     ]);
+  const tell = (said: string, answer: string, ids: string[]): void => {
+    note(said, answer);
+    remembered(said, answer, ids);
+  };
+
+  /** "Ok": acepta lo propuesto, recuerda lo que falta elegir o dice que no hay nada pendiente. */
+  const okay = (said: string): boolean | Promise<boolean> => {
+    const open = commands.question ?? (doubt && !doubt.cannot ? doubt : null);
+    if (open) {
+      note(said, withOptions("Falta que elija una.", open.options));
+      return true;
+    }
+    if (pending) return decide("aceptar");
+    quiet();
+    note(said, "Listo. No queda nada pendiente: dígame qué más cambiamos.");
+    return true;
+  };
 
   /** La maqueta o el render no lo entendió. Con un toque se lo puede mandar igual a la IA. */
   const notUnderstood = (
@@ -605,6 +657,21 @@ export function Workspace(props: WorkspaceProps) {
     // "Saca una foto del piso de porcelanato" no saca el porcelanato.
     const wanted = free && props.scene && now ? askRender(said) : null;
     if (wanted) return render(said, wanted);
+    if (free && now && justOk(said) && openQuestion(plan.messages) === null) return okay(said);
+    // De qué está hecha una pieza y cómo está armada lo lee la IA, con lo que se ha conversado. Va
+    // antes que las terminaciones, que solo pintan.
+    const finish = (): boolean => {
+      const painted = inScene ? (scene.current?.say(said) ?? null) : null;
+      if (painted === null) return false;
+      setDraft(null);
+      note(said, painted);
+      return true;
+    };
+    const inside =
+      free &&
+      now &&
+      componentTalk({ said, doc: shown.doc, selected: about(), recent: turns.current }) !== null;
+    if (inside) return order(said, finish);
     const answer =
       free && inScene && !aboutLight(said) && !asksPhoto(said)
         ? (scene.current?.say(said) ?? null)
@@ -900,7 +967,9 @@ export function Workspace(props: WorkspaceProps) {
     <QuestionStrip
       heard={doubt.heard}
       text={doubt.text}
-      options={doubt.cannot ? [{ label: "Que lo vea la IA" }] : doubt.options}
+      options={
+        doubt.final ? [] : doubt.cannot ? [{ label: "Que lo vea la IA" }] : doubt.options
+      }
       close={doubt.cannot ? "Cerrar" : doubt.strokes ? "Borrar la marca" : "Ninguna"}
       disabled={locked}
       onChoose={(option) => {
@@ -922,7 +991,12 @@ export function Workspace(props: WorkspaceProps) {
     </NoteStrip>
   ) : pending ? (
     <ProposalStrip
-      said={firstSentence(shown.said ?? "")}
+      said={
+        // Un cambio por partes se lee entero: ahí dice también lo que no se pudo.
+        shown.order?.commands.some((command) => command.verb === "set_component")
+          ? (shown.said ?? "")
+          : firstSentence(shown.said ?? "")
+      }
       blue={change.changed.length > change.demolished}
       removes={change.ghosts !== null}
       demolishes={change.demolished > 0}

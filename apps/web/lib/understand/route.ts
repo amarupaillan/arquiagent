@@ -1,6 +1,8 @@
 import type { Command, CommandOption, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import type { Op } from "@arquiagent/ops-schema";
 
+import { type ComponentDeps, type Drawing, interpretComponent } from "./component.ts";
+import { componentTalk, type Talk, type Turn } from "./component-talk.ts";
 import { onFloor } from "./floor.ts";
 import { draftOf } from "./draft.ts";
 import {
@@ -25,6 +27,10 @@ export interface UnderstandInput {
   hit?: Hit | undefined;
   awaiting: QuickContext["awaiting"];
   asked?: string | undefined;
+  /** El plano sin la propuesta que falta aceptar. */
+  base?: PlanDoc | undefined;
+  /** Lo último que se conversó. */
+  recent?: readonly Turn[] | undefined;
 }
 
 export interface UnderstandDeps {
@@ -34,6 +40,10 @@ export interface UnderstandDeps {
   add?: InterpretDeps["add"];
   /** null: no hay IA configurada; lo que no se entiende solo pasa al lector grande. */
   ai: Pick<InterpretDeps, "ai" | "model"> | null;
+  /** Cómo se dibuja cada pieza. Sin esto no se cambian piezas por dentro. */
+  drawing?: Drawing | undefined;
+  /** Con quién se reintenta un cambio de pieza que no sirvió. */
+  second?: string | undefined;
   /** Unidad que él enseñó para los números sin unidad. Solo se pide si la frase trae uno. */
   taught: () => Promise<LengthUnit | null>;
   /** Lo que solo hace falta si se va a llamar a la IA. */
@@ -50,7 +60,7 @@ export type Answer =
   | { level: Level; kind: "question"; text: string; options: CommandOption[]; commands: Command[] }
   | { level: "quick"; kind: "control"; action: "accept" | "undo" }
   /** Se entendió, pero no se puede hacer. El mensaje es para la persona. */
-  | { level: Level; kind: "cannot"; message: string; commands: Command[] }
+  | { level: Level; kind: "cannot"; message: string; commands: Command[]; final?: true }
   | { level: "escalate"; kind: "escalate"; reason: EscalateReason };
 
 export type Understood = Answer & { spent: Spent | null };
@@ -85,6 +95,16 @@ export async function understand(
   if (parts?.kind === "ask") {
     return { ...asks(parts.text, parts.commands, input, deps.resolve), spent: null };
   }
+  const talk = componentTalk({
+    said: input.said,
+    doc: input.doc,
+    selected: [...input.selected.map((item) => item.id), ...[touchedPiece(input)].filter((id) => id !== undefined)],
+    recent: input.recent,
+  });
+  const inside = talk ? await changePiece(input, deps, talk) : null;
+  if (inside && inside.kind !== "other") return inside.answer;
+  /** Lo que ya se gastó leyendo la frase como un cambio de pieza. */
+  const earlier = inside?.spent ?? null;
   const wall = input.asked ? null : newWall({ ...input, hit, taught });
   if (wall?.kind === "clear") {
     return { ...carryOut([wall.command], "quick", input, deps), spent: null };
@@ -105,7 +125,7 @@ export async function understand(
   if (!deps.ai) return { ...escalate("ai_unavailable"), spent: null };
 
   const { similar, lessons, knowledge } = await deps.background();
-  const { spent, ...read } = await interpretCommand(
+  const { spent: used, ...read } = await interpretCommand(
     {
       said: input.said,
       selected: input.selected,
@@ -118,9 +138,21 @@ export async function understand(
     },
     { ...deps.ai, knowledge, add: deps.add },
   );
+  const spent = added(used, earlier);
   switch (read.kind) {
-    case "escalate":
+    case "escalate": {
+      // Una pieza elegida y algo que los verbos no hacen: puede ser un cambio de cómo está hecha.
+      const ids = input.selected
+        .filter(({ type }) => type === "equipment" || type === "opening")
+        .map(({ id }) => id);
+      if (read.reason === "beyond" && !inside && ids.length > 0) {
+        const last = await changePiece(input, deps, { ids, told: true });
+        if (last && last.kind !== "other") {
+          return { ...last.answer, spent: added(spent, last.answer.spent) };
+        }
+      }
       return { ...escalate(read.reason), spent };
+    }
     case "question": {
       const options = possible(read.options, input, deps.resolve);
       return { level: "interpret", ...read, options, commands: [], spent };
@@ -133,6 +165,57 @@ export async function understand(
       return { ...carryOut(read.commands, "interpret", input, deps), spent };
   }
 }
+
+type Inside =
+  | { kind: "answer"; answer: Understood; spent: Spent }
+  | { kind: "other"; spent: Spent };
+
+/** Un cambio de cómo está hecha la pieza. null: no hay con qué leerlo. */
+async function changePiece(
+  input: UnderstandInput,
+  deps: UnderstandDeps,
+  talk: Talk,
+): Promise<Inside | null> {
+  if (!deps.ai || !deps.drawing) return null;
+  const { doc, view } = input;
+  const { lessons } = await deps.background();
+  const preview: ComponentDeps["preview"] = (command) => {
+    const resolved = deps.resolve(unlocked(doc, command.id), command, view);
+    if (resolved.kind === "ops") return deps.apply(unlocked(doc, command.id), resolved.ops);
+    // Falta un detalle ("¿en qué se afirma?"): se pregunta después, no es que no se pueda.
+    return resolved.kind === "question" ? doc : null;
+  };
+  const { spent, ...read } = await interpretComponent(
+    { ...input, talk, lessons },
+    { ...deps.ai, second: deps.second, drawing: deps.drawing, preview },
+  );
+  if (read.kind === "other") return { kind: "other", spent };
+  const answer: Answer =
+    read.kind === "command"
+      ? carryOut([read.command], "interpret", input, deps)
+      : { level: "interpret", ...read, commands: [] };
+  return { kind: "answer", answer: { ...answer, spent }, spent };
+}
+
+/** Un producto de marca no se modifica, pero lo pedido se prueba igual: va en la copia que se ofrece. */
+export function unlocked(doc: PlanDoc, id: string): PlanDoc {
+  const piece = doc.equipment[id];
+  if (!piece?.catalog_id) return doc;
+  const { catalog_id: _brand, ...copy } = piece;
+  return { ...doc, equipment: { ...doc.equipment, [id]: copy } };
+}
+
+/** Lo gastado en dos lecturas de la misma frase. */
+const added = (last: Spent, other: Spent | null): Spent =>
+  other === null
+    ? last
+    : {
+        model: last.model,
+        calls: last.calls + other.calls,
+        input_tokens: last.input_tokens + other.input_tokens,
+        output_tokens: last.output_tokens + other.output_tokens,
+        ms: last.ms + other.ms,
+      };
 
 /** El piso no es una pieza: tocarlo dice dónde, no cuál. */
 const touchedPiece = ({ hit, doc }: UnderstandInput): string | undefined =>

@@ -139,5 +139,5 @@ export function ordersPiece(said: string, picked = false): boolean {
 /** Lo que contesta la maqueta, o el render, a lo que no entendió. */
 export const sceneHelp = (space: "maqueta" | "render"): string =>
   space === "maqueta"
-    ? "No le entendí. En la maqueta puedo poner terminaciones («el piso de porcelanato gris»), agregar y mover muros y equipos («agregue un muro a 1,50 del de la derecha») y pasar al render («renderiza»)."
+    ? "No le entendí. En la maqueta puedo poner terminaciones («el piso de porcelanato gris»), cambiar cómo está hecha una pieza («la segunda repisa de rejilla»), agregar y mover muros y equipos («agregue un muro a 1,50 del de la derecha») y pasar al render («renderiza»)."
     : "No le entendí. En el render puedo sacar una foto («saca una foto»), cambiar terminaciones («los muros con azulejo blanco») y agregar o mover muros y equipos.";

@@ -48,7 +48,14 @@ export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const { id, label, catalog_id } = command;
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
   if (own(doc.equipment, id)) {
-    const patch = { label, catalog_id: catalog_id ?? null, category: null, build: null };
+    const patch = {
+      label,
+      catalog_id: catalog_id ?? null,
+      category: null,
+      build: null,
+      component: null,
+      library_id: null,
+    };
     return { ops: [{ op: "equipment.set", id, patch }], said };
   }
   if (own(doc.elements, id) && catalog_id === undefined) {

@@ -38,6 +38,13 @@ export const PACKAGES: Package[] = [
     undo: "papelera-deshacer.sql",
     mismatch: "falta aplicar antes aplicar.sql, o la papelera ya está aplicada",
   },
+  {
+    after: "20261222140000",
+    until: "20261222160000",
+    apply: "etiquetas-aplicar.sql",
+    undo: "etiquetas-deshacer.sql",
+    mismatch: "falta aplicar antes la papelera, o las etiquetas ya están aplicadas",
+  },
 ];
 
 const COUNTS = `select jsonb_build_object(

@@ -18,7 +18,8 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 14. `20261222120000_library_fixes.sql`: borrar la cuenta de quien creó un producto confirmado, reglas sin revisar y RLS en `private.agent_org_binding`.
 15. `20261222130000_correction.sql`: qué se pidió, qué entendió la IA y cómo terminó.
 16. `20261222140000_project_trash.sql` (D57): papelera de planos, `project.trashed_at` y `trashed_by`.
+17. `20261222160000_library_tags.sql`: etiquetas de la librería y componentes propios (`tag`, `component` y `build` en `catalog_item`). Lo de marca no se modifica.
 
-Hasta la 15 están aplicadas en el proyecto alojado (2026-12-22). La 16 **no**: ver `docs/pendientes/migraciones-2026-12-22.md`.
+Hasta la 16 están aplicadas en el proyecto alojado (2026-12-22). La 17 **no**: ver `docs/partes/libreria-etiquetas.md`. La fecha `20261222150000` está reservada para las cuentas de proveedores.
 
 Una migración nueva va con marca de tiempo posterior y su prueba en `../tests/`. Ver `../README.md`.

@@ -47,6 +47,7 @@ export const WallPatch = nonEmpty(
     thickness: Wall.shape.thickness.optional(),
     height: clearable(Wall.shape.height),
     kind: WallKind.optional(),
+    component: clearable(Wall.shape.component),
   }),
 );
 

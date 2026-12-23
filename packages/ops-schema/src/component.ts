@@ -54,6 +54,8 @@ export const AxisSpan = z.strictObject({
 /** Forma de una parte que el generador no trae. */
 export const PartShape = z.strictObject({
   kind: z.enum(["box", "tube"]),
+  /** Quita material en vez de ponerlo: una hendidura en la cubierta. */
+  cut: z.literal(true).optional(),
   x: AxisSpan,
   y: AxisSpan,
   z: AxisSpan,

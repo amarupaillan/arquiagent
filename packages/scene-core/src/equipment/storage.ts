@@ -83,8 +83,8 @@ export function shelving(k: Kit): void {
     -W + (i + 1) * gap,
   ]);
   for (let level = 0; level < levels; level++) {
-    const share = levels === 1 ? 0.5 : level / (levels - 1);
-    const z = 0.08 * h + share * (0.89 * h - t);
+    const rise = 0.89 * h - t;
+    const z = 0.08 * h + (levels === 1 ? rise / 2 : (level * rise) / (levels - 1));
     tier(k, level + 1, across, [-D, D], [z, z + t]);
   }
 }

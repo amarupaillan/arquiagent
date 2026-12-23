@@ -1,0 +1,219 @@
+import { createFakeAiProvider } from "@arquiagent/ai-adapter";
+import type { PlanDoc } from "@arquiagent/plan-contract";
+import { describe, expect, it } from "vitest";
+
+import { planDrawingOf } from "../../lib/understand/drawing.ts";
+import type { Turn } from "../../lib/understand/component-talk.ts";
+import { planApplier, planResolver } from "../../lib/understand/resolver.ts";
+import { type Answer, understand, type Understood } from "../../lib/understand/route.ts";
+import { kitchen, PLAN_VIEW } from "./fixture.ts";
+
+function withPiece(label: string, extra: object = {}): PlanDoc {
+  const doc = kitchen();
+  doc.equipment.ex = {
+    id: "ex",
+    label,
+    footprint: { w: 1200, d: 400 },
+    height: 1800,
+    position: { x: 1500, y: 2500 },
+    rotation: 0,
+    provisional: true,
+    ...extra,
+  };
+  return doc;
+}
+
+interface Asked {
+  said: string;
+  doc: PlanDoc;
+  base?: PlanDoc;
+  selected?: boolean;
+  recent?: Turn[];
+}
+/** Una frase sobre `ex`, con lo que contestaría la IA en cada vuelta. */
+async function say({ said, doc, base, selected = true, recent = [] }: Asked, ...edits: object[]) {
+  const ai = createFakeAiProvider({
+    replies: edits.map((edit) => ({
+      output: {
+        edit: null,
+        question: null,
+        explain: null,
+        other: null,
+        confidence: 0.9,
+        ...("edit" in edit || "question" in edit || "other" in edit || "explain" in edit
+          ? edit
+          : { edit: { id: "ex", changes: [], ...edit } }),
+      },
+    })),
+  });
+  const answer = await understand(
+    {
+      said,
+      doc,
+      base,
+      recent,
+      selected: selected ? [{ id: "ex", type: "equipment" }] : [],
+      view: PLAN_VIEW,
+      awaiting: null,
+    },
+    {
+      resolve: planResolver,
+      apply: planApplier,
+      drawing: planDrawingOf,
+      ai: { ai, model: "claude-haiku-5-5" },
+      taught: async () => null,
+      background: async () => ({ similar: [], lessons: [], knowledge: [] }),
+    },
+  );
+  return { answer, calls: ai.calls, prompts: ai.calls.map((call) => JSON.stringify(call)) };
+}
+function done(answer: Understood | Answer, doc: PlanDoc) {
+  if (answer.kind !== "ops") throw new Error(JSON.stringify(answer));
+  const next = planApplier(doc, answer.ops);
+  if (!next) throw new Error("no se pudo aplicar");
+  return { next, piece: next.equipment.ex!, said: answer.said };
+}
+const grid = { kind: "grid" };
+
+describe("cambiar cómo está hecha una pieza", () => {
+  it("la repisa sólida pasa a rejilla con las mismas medidas", async () => {
+    const doc = withPiece("Repisa mural", { height: 40, base_z: 1500, mount: "wall" });
+    const { answer } = await say(
+      { said: "cámbiala por una de rejilla", doc },
+      { changes: [{ part: "shelf", surface: grid }] },
+    );
+    const { piece } = done(answer, doc);
+    expect(piece.component?.parts.shelf?.surface).toEqual(grid);
+    expect(piece.footprint).toEqual(doc.equipment.ex?.footprint);
+    expect(piece.height).toBe(40);
+  });
+
+  it("si la IA pierde un número que él dijo, se le devuelve y no se hace a medias", async () => {
+    const doc = withPiece("Estantería");
+    const { answer, calls, prompts } = await say(
+      { said: "que tenga cinco niveles de rejilla", doc },
+      { changes: [{ part: "shelf", surface: grid }] },
+      { changes: [{ part: "shelf", count: 5, surface: grid }] },
+    );
+    expect(calls).toHaveLength(2);
+    expect(prompts[1]).toContain("Él dijo 5 y no está en tu respuesta");
+    expect(done(answer, doc).piece.component?.parts.shelf).toEqual({ count: 5, surface: grid });
+  });
+
+  it("una medida que él no dijo no entra", async () => {
+    const doc = withPiece("Estantería");
+    const { prompts } = await say(
+      { said: "los niveles de rejilla", doc },
+      { changes: [{ part: "shelf", surface: { ...grid, pitch: 33 } }] },
+      { changes: [{ part: "shelf", surface: grid }] },
+    );
+    expect(prompts[1]).toContain("surface.pitch = 33 y él no dijo eso");
+  });
+
+  it("lo que no se puede se dice, y lo demás se hace", async () => {
+    const doc = withPiece("Mesón");
+    const { answer } = await say(
+      { said: "cubierta de granito con el logo grabado", doc },
+      { changes: [{ part: "top", material: "granito" }], missing: ["el logo grabado"] },
+    );
+    expect(done(answer, doc).said).toMatch(/No pude: el logo grabado/);
+  });
+
+  it("una pregunta sin opciones para tocar no llega a la pantalla", async () => {
+    const doc = withPiece("Estantería");
+    const option = (n: number) => ({ id: "ex", changes: [{ part: `shelf_${n}`, surface: grid }] });
+    const { answer, calls } = await say(
+      { said: "una repisa de rejilla", doc },
+      { question: { text: "¿Cuál de estas?", options: [] } },
+      { question: { text: "¿Cuál nivel?", options: [option(1), option(2)] } },
+    );
+    expect(calls).toHaveLength(2);
+    if (answer.kind !== "question") throw new Error(JSON.stringify(answer));
+    expect(answer.options.map(({ label }) => label)).toEqual([
+      expect.stringContaining("nivel 1"),
+      expect.stringContaining("nivel 2"),
+    ]);
+  });
+
+  it("si nunca contesta algo que sirva, avisa que no cambió nada", async () => {
+    const doc = withPiece("Estantería");
+    const bad = { changes: [{ part: "turbina", hidden: true }] };
+    const { answer } = await say({ said: "sin la repisa rara", doc }, bad, bad, bad);
+    expect(answer).toMatchObject({ kind: "cannot", final: true });
+    expect(answer.kind === "cannot" && answer.message).toContain("no cambié nada");
+  });
+
+  it("con dos iguales y ninguna elegida, pregunta en cuál", async () => {
+    const doc = withPiece("Estantería");
+    doc.equipment.ey = { ...doc.equipment.ex!, id: "ey", position: { x: 3000, y: 2500 } };
+    const { answer } = await say(
+      { said: "la estantería de rejilla", doc, selected: false },
+      { changes: [{ part: "shelf", surface: grid }] },
+    );
+    if (answer.kind !== "question") throw new Error(JSON.stringify(answer));
+    expect(answer.options.map(({ command }) => "id" in command && command.id)).toEqual(["ex", "ey"]);
+  });
+
+  it("un producto de marca no se modifica: ofrece la copia con el cambio adentro", async () => {
+    const doc = withPiece("Estantería Metro Super Erecta", { catalog_id: "metro-1" });
+    const { answer } = await say(
+      { said: "los niveles de rejilla", doc },
+      { changes: [{ part: "shelf", surface: grid }] },
+    );
+    if (answer.kind !== "question") throw new Error(JSON.stringify(answer));
+    expect(answer.text).toContain("no se modifica");
+    expect(JSON.stringify(answer.options)).toContain('"grid"');
+  });
+});
+
+/** El mismo tropiezo del chat real del piso, pero con una repisa. */
+describe("una conversación entera sobre una repisa", () => {
+  it("entiende lo que se corrige de a poco y no pierde ningún dato", async () => {
+    const doc = withPiece("Estantería");
+    const recent: Turn[] = [];
+    const turn = async (said: string, seen: PlanDoc, base: PlanDoc, ...edits: object[]) => {
+      const result = await say({ said, doc: seen, base, selected: false, recent }, ...edits);
+      const text =
+        result.answer.kind === "ops"
+          ? result.answer.said
+          : result.answer.kind === "question"
+            ? result.answer.text
+            : "";
+      recent.push({ said, answer: text, ids: ["ex"] });
+      return result;
+    };
+
+    const first = await turn(
+      "La estantería de rejilla, pero con varillas cada 20 milímetros",
+      doc,
+      doc,
+      // Perdió los 20: es la falla del piso. No puede pasar callada.
+      { changes: [{ part: "shelf", surface: grid }] },
+      { changes: [{ part: "shelf", surface: { ...grid, pitch: 20 } }] },
+    );
+    expect(first.calls).toHaveLength(2);
+    const one = done(first.answer, doc);
+    expect(one.piece.component?.parts.shelf?.surface).toEqual({ kind: "grid", pitch: 20 });
+    expect(one.said).toContain("cada 20 mm");
+
+    // Sin nombrarla ni tocarla: se entiende por lo que se viene conversando.
+    const second = await turn(
+      "No, que sea solo la segunda",
+      one.next,
+      doc,
+      { changes: [{ part: "shelf", surface: null }, { part: "shelf_2", surface: { ...grid, pitch: 20 } }] },
+    );
+    expect(second.prompts[0]).toContain("Antes del último cambio");
+    expect(second.prompts[0]).toContain("varillas cada 20 milímetros");
+    const two = done(second.answer, one.next);
+    expect(two.piece.component?.parts).toEqual({ shelf_2: { surface: { kind: "grid", pitch: 20 } } });
+
+    const third = await turn("y la última con ganchitos para poner bandeja", two.next, one.next, {
+      changes: [{ part: "shelf_1", surface: { kind: "hooks" } }],
+    });
+    expect(done(third.answer, two.next).piece.component?.parts).toMatchObject({
+      shelf_1: { surface: { kind: "hooks" } },
+      shelf_2: { surface: { kind: "grid", pitch: 20 } },
+    });
+  });
+});

@@ -48,6 +48,8 @@ export const Wall = z.strictObject({
   thickness: wallThickness,
   height: wallHeight.optional(),
   kind: WallKind,
+  /** De qué está hecho y qué lleva: revestimiento, pintura, desagües y ventilaciones. */
+  component: Component.optional(),
 });
 
 /**
