@@ -351,7 +351,8 @@
               "CEILING_NOT_SEEN",
               "PHOTOS_NOT_PLACED",
               "FEW_POINTS",
-              "ROOM_NOT_CLOSED"
+              "ROOM_NOT_CLOSED",
+              "ROOM_DOUBTFUL"
             ]
           },
           "ids": {

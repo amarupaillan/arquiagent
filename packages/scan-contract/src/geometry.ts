@@ -92,6 +92,8 @@ export const GeometryWarning = z.strictObject({
     "PHOTOS_NOT_PLACED",
     "FEW_POINTS",
     "ROOM_NOT_CLOSED",
+    /** The outline may miss, add or repeat a part: photos outside it, a mirror, a space nobody walked. */
+    "ROOM_DOUBTFUL",
   ]),
   ids: z.array(Id).max(200),
   /** Spanish, plain words: the person reads it. */
