@@ -92,3 +92,4 @@ Formato: `- AAAA-MM-DD · área · qué pasó · regla para la próxima vez`.
 - **"Ya no pide la clave" no es "entró".** Una página que dice "clave incorrecta" también es así. Se comprueba abriendo de nuevo la página de ingreso.
 - **Un navegador nuevo también tiene que salir por el túnel** (`agent/cdp.ts`): Obscura no deja interceptar pedidos como Playwright, así que el corte mientras la clave está escrita se hace ahí.
 - **Un intento que puede bloquear una cuenta se anota antes de hacerlo**, no después: si algo se corta al medio, nadie sabría que se hizo.
+- **Una ficha abierta no prueba que el equipo se siga vendiendo.** Una de la lista de 120 decía "Discontinued" y nombraba a su reemplazo · al agregar un modelo, buscar esa palabra en su página.

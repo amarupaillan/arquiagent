@@ -107,8 +107,6 @@ const CODE =
   'input[autocomplete="one-time-code"], input[name*="otp" i], input[name*="mfa" i], input[name*="verif" i][type="text"], input[name="code" i]';
 const CAPTCHA =
   'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="captcha"]';
-const LEAVE =
-  /\bsalir\b|cerrar sesi[oó]n|log ?-?out|sign ?-?out|log ?-?off|abmelden|d[eé]connexion|d[eé]connecter/i;
 const ENTER =
   /ingresar|entrar|iniciar|acceder|continuar|siguiente|log ?in|sign ?in|continue|next|submit|anmelden|connexion/i;
 
@@ -442,25 +440,23 @@ async function isInside(tab: Tab, login: URL, { leaves, twoSteps }: Entry): Prom
 /** Un botón o enlace para cerrar la sesión, que se vea. Muchas plantillas traen uno escondido. */
 const showsLeave = (tab: Tab): Promise<boolean> =>
   tab
-    .evaluate(
-      ({ source, flags }) => {
-        const leave = new RegExp(source, flags);
-        const controls = 'a, button, [role="button"], input[type="submit"], input[type="button"]';
-        return [...document.querySelectorAll<HTMLElement>(controls)].some((item) => {
-          if (!item.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
-            return false;
-          const says = [
-            item.innerText,
-            item instanceof HTMLInputElement ? item.value : "",
-            item.getAttribute("aria-label"),
-            item.title,
-            item instanceof HTMLAnchorElement ? item.pathname : "",
-          ];
-          return says.some((text) => text && text.length < 60 && leave.test(text));
-        });
-      },
-      { source: LEAVE.source, flags: LEAVE.flags },
-    )
+    .evaluate(() => {
+      const leave =
+        /\bsalir\b|cerrar sesi[oó]n|log ?-?out|sign ?-?out|log ?-?off|abmelden|d[eé]connexion|d[eé]connecter/i;
+      const controls = 'a, button, [role="button"], input[type="submit"], input[type="button"]';
+      return [...document.querySelectorAll<HTMLElement>(controls)].some((item) => {
+        if (!item.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+          return false;
+        const says = [
+          item.innerText,
+          item instanceof HTMLInputElement ? item.value : "",
+          item.getAttribute("aria-label"),
+          item.title,
+          item instanceof HTMLAnchorElement ? item.pathname : "",
+        ];
+        return says.some((text) => text && text.length < 60 && leave.test(text));
+      });
+    })
     .catch(() => false);
 
 async function until(tab: Tab, ms: number, ready: () => Promise<boolean>): Promise<boolean> {

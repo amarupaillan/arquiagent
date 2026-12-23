@@ -8,6 +8,7 @@ Rama `claude/festive-hypatia-xmb9zr`. Junta `equipos-nuevos` y `scraper-catalogo
 - **No repite.** Lo que ya tiene 3D no se baja. A lo que estaba sin 3D se lo agrega. Un archivo que comparten dos modelos se guarda una vez.
 - **Marca.** Queda con su marca y la dirección de su fuente en la clave. La etiqueta `certified` (no se modifica) la calcula la base (`20261222170000_library_tags.sql`).
 - **Precio aproximado.** Con una foto sale junto a los resultados. Por nombre, con el botón "Ver cuánto vale, más o menos". Muestra el rango, si es el mismo modelo o parecidos, y la página de cada precio.
+- **Avance.** Proveedores muestra cuántos de los 120 equipos más usados tienen ficha y 3D, y qué falta en cada uno. La lista está en `docs/catalogo/lista-equipos.md`.
 
 ## Qué se sumó a `scraper-catalogos`
 

@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { EquipmentGoal } from "../../../../../components/library/equipment-goal";
 import { SupplierDesks } from "../../../../../components/library/supplier-desks";
 import { LinkButton, PageHead } from "../../../../../components/menu/parts";
 import { CAN_DRAW } from "../../../../../lib/auth/roles";
 import { requireMember } from "../../../../../lib/auth/session";
 import { allDesks, type SupplierDesk } from "../../../../../lib/library/portal/service";
+import { type Goal, goalOf } from "../../../../../lib/library/goal";
+import { listProducts } from "../../../../../lib/library/store";
 import { suggestedFor } from "../../../../../lib/library/supplier-store";
 import { PlanError } from "../../../../../lib/plans/errors";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
@@ -16,9 +19,18 @@ export default async function SuppliersPage() {
   const member = await requireMember();
   if (!CAN_DRAW.includes(member.role)) redirect("/libreria");
   let desks: SupplierDesk[] = [];
+  let goal: Goal | null = null;
   let problem: string | null = null;
   try {
-    desks = await allDesks(await createServerSupabase(), member);
+    const db = await createServerSupabase();
+    const products = await listProducts(db, member);
+    // Aunque las cuentas no se puedan abrir, el avance se muestra.
+    goal = goalOf(products);
+    desks = await allDesks(db, member);
+    const written = new Set(
+      desks.filter(({ account }) => account.permission).map(({ site }) => site),
+    );
+    goal = goalOf(products, (site) => written.has(site));
   } catch (error) {
     if (!(error instanceof PlanError)) throw error;
     problem = error.message;
@@ -38,6 +50,11 @@ export default async function SuppliersPage() {
       ) : (
         <SupplierDesks first={desks} suggested={suggestedFor(desks)} />
       )}
+      {goal ? (
+        <div className="mt-4">
+          <EquipmentGoal goal={goal} />
+        </div>
+      ) : null}
     </>
   );
 }
