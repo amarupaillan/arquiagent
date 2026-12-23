@@ -1,6 +1,8 @@
 import type { Need, NeedType } from "../../lib/library/portal/needs";
+import type { ModelsRun } from "../../lib/library/portal/agent/runs";
 import type { RunView } from "../../lib/library/portal/runs";
 import type { AccountView } from "../../lib/library/portal/vault";
+import { needsWritten } from "../../lib/library/portal/written";
 import type { TagText } from "./say";
 
 /** Palabras de la pantalla de proveedores, aparte del dibujo para poder probarlas. */
@@ -67,7 +69,7 @@ export function runText(
 const WHY: Record<NonNullable<RunView["why"]>, string> = {
   rejected:
     "El portal no aceptó el usuario o la clave. No voy a insistir, para que no bloquee la cuenta: cámbiela y pruebe de nuevo.",
-  code: "El portal pide un código de verificación, y todavía no sé manejarlo.",
+  code: "El portal pide un código de verificación. Use «Buscar 3D»: ahí se puede escribir.",
   captcha:
     "El portal pide probar que no es un robot, y ahí no puedo entrar. También puede pasar con una clave mala.",
   elsewhere:
@@ -100,15 +102,55 @@ export const needsRetry = ({ state }: Pick<AccountView, "state">): boolean =>
 
 /** Lo que hay que confirmar antes de traer. True lo prohíbe en sus condiciones (libreria-cuentas.md). */
 export const termsText = (site: string, name: string): { note: string | null; check: string } =>
-  site === "truemfg.com"
+  needsWritten(site)
     ? {
-        note: "Las condiciones de True no permiten uso comercial de su sitio sin permiso escrito.",
-        check: "Techline tiene el permiso escrito de True",
+        note: `Las condiciones de ${name} no permiten uso comercial de su sitio sin permiso escrito.`,
+        check: `Techline tiene el permiso escrito de ${name}`,
       }
     : {
         note: null,
         check: `Revisé las condiciones de uso de ${name} y permiten traer sus fichas`,
       };
+
+/** Cómo va o cómo terminó la búsqueda de archivos 3D con la cuenta. */
+export function modelsText({ step, said, result, problem }: ModelsRun): {
+  tone: "plain" | "good" | "doubt" | "bad";
+  text: string;
+} {
+  switch (step) {
+    case "opening":
+      return { tone: "plain", text: "Abriendo el portal…" };
+    case "signing_in":
+      return { tone: "plain", text: "Ingresando a su cuenta…" };
+    case "code":
+      return { tone: "doubt", text: "El portal mandó un código a su correo o teléfono." };
+    case "looking":
+      return { tone: "plain", text: `Buscando los 3D de «${said}»…` };
+    case "saving":
+      return { tone: "plain", text: "Bajando los archivos y guardándolos en la librería…" };
+    case "failed":
+      return { tone: "bad", text: problem?.message ?? "Algo falló. Vuelva a intentarlo." };
+    case "done": {
+      if (!result) return { tone: "bad", text: "Algo falló. Vuelva a intentarlo." };
+      const { added, completed, repeated, failed } = result;
+      const parts = [
+        added.length > 0 ? `Agregué ${count(added.length)} con su 3D, por confirmar.` : null,
+        completed.length > 0
+          ? `A ${count(completed.length)} que ya estaba${completed.length === 1 ? "" : "n"} le${completed.length === 1 ? "" : "s"} puse su 3D.`
+          : null,
+        repeated.length > 0
+          ? `${repeated.length === 1 ? "1 ya estaba completo" : `${repeated.length} ya estaban completos`}.`
+          : null,
+        failed.length > 0 ? `No pude bajar ${failed.join(", ")}.` : null,
+      ].filter((part) => part !== null);
+      return parts.length === 0
+        ? { tone: "doubt", text: `No encontré archivos 3D de «${said}» en el portal.` }
+        : { tone: failed.length > 0 ? "doubt" : "good", text: parts.join(" ") };
+    }
+  }
+}
+export const isFinding = (run: ModelsRun | null): boolean =>
+  run !== null && run.step !== "done" && run.step !== "failed";
 
 /** Direcciones de ingreso que ya se conocen. */
 export const LOGIN_PAGES: Readonly<Record<string, string>> = {

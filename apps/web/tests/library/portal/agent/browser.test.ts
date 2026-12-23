@@ -1,0 +1,169 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { cookieHeader, type PortalBrowser } from "../../../../lib/library/portal/agent/browser";
+import { type BrowserSetup, launchBrowser } from "../../../../lib/library/portal/agent/cdp";
+import { gather } from "../../../../lib/library/portal/agent/gather";
+import { signIn, type SignInOptions } from "../../../../lib/library/portal/agent/sign-in";
+import { CODE, type FakePortal, fakePortal, type Mode, PASSWORD, USER } from "./fake-portal";
+
+// El mismo recorrido con navegadores de verdad y un portal de mentira. Se salta el que no esté instalado:
+// CHROME_BIN y OBSCURA_BIN dicen dónde están.
+const CHROME = process.env.CHROME_BIN ?? "/opt/pw-browsers/chromium";
+const OBSCURA = process.env.OBSCURA_BIN ?? "";
+const ENGINES: BrowserSetup[] = [
+  { engine: "chrome", bin: CHROME, localNetwork: true },
+  { engine: "obscura", bin: OBSCURA, localNetwork: true },
+];
+
+for (const setup of ENGINES) {
+  describe.skipIf(!setup.bin || !existsSync(setup.bin))(`portal con ${setup.engine}`, () => {
+    let browser: PortalBrowser;
+    const portals: FakePortal[] = [];
+    beforeAll(async () => {
+      browser = await launchBrowser(setup);
+    }, 30_000);
+    afterAll(async () => {
+      await browser?.close();
+      await Promise.all(portals.map((portal) => portal.close()));
+    });
+
+    const enter = async (
+      mode: Mode,
+      password = PASSWORD,
+      askCode: SignInOptions["askCode"] = async () => CODE,
+    ) => {
+      const portal = await fakePortal(mode);
+      portals.push(portal);
+      const page = await browser.page();
+      const login = { user: USER, password };
+      const options = { askCode, settleMs: 4_000, pollMs: 100 };
+      const result = await signIn(page, portal.recipe, login, portal.reach, options);
+      return { result, page, portal };
+    };
+
+    for (const mode of ["plain", "two_steps", "code", "get_form", "script"] as const) {
+      it.concurrent(`entra: ${mode}`, { timeout: 30_000 }, async ({ expect }) => {
+        const { result, portal } = await enter(mode);
+        expect(result).toBe("in");
+        expect(portal.attempts()).toBe(1);
+        // La clave nunca viaja en una dirección.
+        expect(portal.hits.join("\n")).not.toMatch(/password|clave/);
+      });
+    }
+
+    for (const mode of ["plain", "script"] as const) {
+      it.concurrent(
+        `con la clave mala prueba una sola vez: ${mode}`,
+        { timeout: 30_000 },
+        async ({ expect }) => {
+          const { result, portal } = await enter(mode, "otra");
+          expect(result).toBe("rejected");
+          expect(portal.attempts()).toBe(1);
+        },
+      );
+    }
+
+    it.concurrent(
+      "no escribe la clave si hay captcha, otro sitio o un formulario ajeno",
+      { timeout: 60_000 },
+      async ({ expect }) => {
+        for (const [mode, expected] of [
+          ["captcha", "captcha"],
+          ["elsewhere", "moved"],
+          ["redirect", "moved"],
+        ] as const) {
+          const { result, portal: now } = await enter(mode);
+          expect(result, mode).toBe(expected);
+          expect(now.attempts()).toBe(0);
+          expect(now.hits.join("\n")).not.toContain("/robar");
+        }
+      },
+    );
+
+    it.concurrent(
+      "sin el código, o con uno malo, se detiene",
+      { timeout: 60_000 },
+      async ({ expect }) => {
+        const none = await enter("code", PASSWORD, async () => null);
+        expect(none.result).toBe("code_missed");
+        expect((await enter("code", PASSWORD, async () => "000000")).result).toBe("code_missed");
+      },
+    );
+
+    it.concurrent(
+      "junta los 3D de lo pedido sin salir, comprar ni cerrar la sesión",
+      { timeout: 60_000 },
+      async ({ expect }) => {
+        const { page, portal } = await enter("plain");
+        const { items } = await gather(page, portal.recipe, "horno combi", portal.reach, {
+          restMs: 0,
+        });
+        expect(
+          items
+            .map(({ title, file, dims }) => [title, file.format, new URL(file.url).pathname, dims])
+            .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+        ).toEqual([
+          [
+            "iCombi Classic 6-1/1 combi oven",
+            "glb",
+            "/files/classic.glb",
+            { w: 850, d: 775, h: 804 },
+          ],
+          ["iCombi Pro 10-1/1 combi oven", "glb", "/get", null],
+          ["iCombi Pro 20-1/1 combi oven", "glb", "/files/broken.glb", null],
+          ["iCombi Pro 6-1/1 combi oven", "glb", "/files/6-11.glb", null],
+        ]);
+        expect(portal.hits.some((hit) => /logout|order/.test(hit))).toBe(false);
+        const cookies = await page.cookies();
+        expect(cookieHeader(cookies, new URL(`${portal.origin}/files/6-11.glb`))).toBe(
+          "session=ok",
+        );
+        expect(cookieHeader(cookies, new URL("https://otro.example.com/"))).toBeNull();
+        // Otra página parte sin la sesión.
+        expect(await (await browser.page()).cookies()).toEqual([]);
+      },
+    );
+  });
+}
+
+describe.skipIf(!CHROME || !existsSync(CHROME))("Chrome sale por el túnel", () => {
+  it("una página no alcanza este computador ni la red de la oficina", async () => {
+    const portal = await fakePortal();
+    const dir = mkdtempSync(join(tmpdir(), "chrome-"));
+    const bin = join(dir, "chrome");
+    // En el contenedor de pruebas el proceso es root, y así Chrome no parte con su caja de arena.
+    writeFileSync(bin, `#!/bin/sh\nexec "${CHROME}" --no-sandbox "$@"\n`, { mode: 0o700 });
+    const browser = await launchBrowser({ engine: "chrome", bin });
+    try {
+      const page = await browser.page();
+      await page.goto(`${portal.origin}/login`).catch(() => undefined);
+      expect(portal.hits).toHaveLength(0);
+    } finally {
+      await browser.close();
+      await portal.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 40_000);
+});
+
+describe("cookies", () => {
+  const cookie = { name: "a", value: "1", domain: ".x.com", path: "/docs", secure: true };
+  it("van solo a su sitio, su carpeta y por https", () => {
+    const at = (url: string) => cookieHeader([cookie], new URL(url));
+    expect(at("https://files.x.com/docs/a.glb")).toBe("a=1");
+    expect(at("https://x.com/docs")).toBe("a=1");
+    expect(at("https://x.com/docsa")).toBeNull();
+    expect(at("http://x.com/docs/a")).toBeNull();
+    expect(at("https://notx.com/docs/a")).toBeNull();
+    expect(
+      cookieHeader([{ ...cookie, domain: "x.com" }], new URL("https://f.x.com/docs/")),
+    ).toBeNull();
+    expect(
+      cookieHeader([{ ...cookie, value: "1\r\nX: 2" }], new URL("https://x.com/docs/")),
+    ).toBeNull();
+  });
+});

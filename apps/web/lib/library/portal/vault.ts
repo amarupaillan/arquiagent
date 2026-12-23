@@ -8,7 +8,8 @@ import { z } from "zod";
 import { orgFileName } from "../../jsonl.ts";
 
 /**
- * Cuentas de proveedores, en el computador donde corre la app y no en la base. El usuario y la clave
+ * Cuentas de proveedores, en el computador donde corre la app. Con `SUPPLIER_SECRET_KEY` se usa la base
+ * en vez de esto (`accounts.ts`). El usuario y la clave
  * se guardan cifrados (AES-256-GCM), atados a su organización y a su sitio. La llave vive en otra
  * carpeta: una copia de los datos no alcanza para leerlos.
  *
@@ -19,7 +20,7 @@ export interface Secret {
   password: string;
 }
 
-const Box = z.object({ v: z.literal(1), iv: z.string(), tag: z.string(), data: z.string() });
+export const Box = z.object({ v: z.literal(1), iv: z.string(), tag: z.string(), data: z.string() });
 const Signed = z.object({ at: z.string(), by: z.string() });
 /**
  * `new`: todavía no se prueba. `tried`: se mandó la clave y no se supo qué pasó. Se anota antes de
@@ -38,6 +39,8 @@ const Entry = z.object({
   used: z.string().nullable().default(null),
   /** Quién dijo que las condiciones del sitio permiten esto, y cuándo. */
   terms: Signed.nullable().default(null),
+  /** Quién dio el permiso escrito y cuándo, si ese sitio lo exige. */
+  permission: z.string().nullable().default(null),
 });
 type Entry = z.infer<typeof Entry>;
 const Book = z.record(z.string(), Entry);
@@ -53,6 +56,7 @@ export interface AccountView {
   savedAt: string | null;
   usedAt: string | null;
   termsAt: string | null;
+  permission: string | null;
 }
 
 const KEY_BYTES = 32;
@@ -101,13 +105,19 @@ export interface Vault {
     by: string,
   ): Promise<AccountView>;
   /** Borra el usuario y la clave. */
-  disconnect(orgId: string, site: string): Promise<AccountView>;
+  disconnect(orgId: string, site: string, by?: string): Promise<AccountView>;
   /** Solo para ingresar al portal. null: no hay cuenta, o ya no se puede leer. */
   secret(orgId: string, site: string): Promise<(Secret & { login: string }) | null>;
   note(
     orgId: string,
     site: string,
-    change: { state?: AccountState; catalog?: string | null; termsBy?: string },
+    change: {
+      state?: AccountState;
+      catalog?: string | null;
+      termsBy?: string;
+      /** Se guarda solo junto con `termsBy`. */
+      permission?: string;
+    },
   ): Promise<AccountView>;
 }
 
@@ -187,12 +197,13 @@ export function createVault({
       const opened = known && secret ? unseal(known, orgId, site, secret) : null;
       return opened && login ? { ...opened, login } : null;
     },
-    note: (orgId, site, { state, catalog, termsBy }) =>
+    note: (orgId, site, { state, catalog, termsBy, permission }) =>
       change(orgId, site, (entry) => ({
         ...entry,
         ...(state ? { state, used: now().toISOString() } : {}),
         ...(catalog === undefined ? {} : { catalog }),
         ...(termsBy ? { terms: { at: now().toISOString(), by: termsBy } } : {}),
+        ...(termsBy && permission ? { permission } : {}),
       })),
   };
 }
@@ -212,6 +223,7 @@ const viewOf = (site: string, entry: Entry): AccountView => ({
   savedAt: entry.saved?.at ?? null,
   usedAt: entry.used,
   termsAt: entry.terms?.at ?? null,
+  permission: entry.permission,
 });
 
 type Env = Readonly<Record<string, string | undefined>>;

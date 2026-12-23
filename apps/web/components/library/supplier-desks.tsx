@@ -12,13 +12,20 @@ import { ask } from "../plan/request";
 import { ActButton, FIELD, Notice, Tags } from "./parts";
 import { dimsText } from "./say";
 import {
+  ModelsForm,
+  ModelsStatus,
+  TermsCheck,
+  type TermsAnswer,
+  termsReady,
+} from "./supplier-models";
+import {
   accountTag,
+  isFinding,
   isWorking,
-  needsRetry,
   LOGIN_PAGES,
+  needsRetry,
   needText,
   runText,
-  termsText,
 } from "./supplier-say";
 import { SupplierPanel } from "./suppliers";
 import { ProductThumb } from "./thumb";
@@ -64,10 +71,11 @@ export function SupplierDesks({
 
 function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: SupplierDesk) => void }) {
   const { site, name, account, run } = desk;
-  const [open, setOpen] = useState<"account" | "bring" | null>(null);
+  const [open, setOpen] = useState<"account" | "bring" | "models" | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const working = isWorking(run);
+  const finding = isFinding(desk.models);
+  const working = isWorking(run) || finding;
   const text = runText(run);
 
   const look = async (): Promise<void> => {
@@ -111,7 +119,7 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
           <p className="text-ink-soft text-[0.8125rem]">{site}</p>
         </div>
         <Tags tags={[accountTag(account)]} label="Cuenta" />
-        {working ? (
+        {finding ? null : working ? (
           <ActButton disabled={busy} onClick={() => void send("traer", { method: "DELETE" })}>
             Detener
           </ActButton>
@@ -123,6 +131,14 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
             >
               {account.connected ? "Cuenta" : "Conectar cuenta"}
             </ActButton>
+            {account.connected && account.state !== "rejected" ? (
+              <ActButton
+                aria-expanded={open === "models"}
+                onClick={() => setOpen(open === "models" ? null : "models")}
+              >
+                Buscar 3D
+              </ActButton>
+            ) : null}
             <ActButton
               look="dark"
               aria-expanded={open === "bring"}
@@ -165,10 +181,34 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
           }}
         />
       ) : null}
+      {!working && open === "models" ? (
+        <ModelsForm
+          desk={desk}
+          busy={busy}
+          onFind={async (wanted) => {
+            const body = JSON.stringify(wanted);
+            if (await send("modelos", { method: "POST", headers: JSON_BODY, body })) setOpen(null);
+          }}
+        />
+      ) : null}
+      {desk.models ? (
+        <ModelsStatus
+          key={desk.models.id}
+          run={desk.models}
+          busy={busy}
+          onCode={(code) =>
+            send("modelos", {
+              method: "POST",
+              headers: JSON_BODY,
+              body: JSON.stringify({ run: desk.models?.id, code }),
+            })
+          }
+        />
+      ) : null}
       {text ? (
         // El contador cambia a cada rato: solo se anuncia cómo terminó.
-        <div role={working ? undefined : "status"} className="space-y-2">
-          {working ? (
+        <div role={isWorking(run) ? undefined : "status"} className="space-y-2">
+          {isWorking(run) ? (
             <progress
               aria-label={`Equipos de ${name}`}
               max={run.limit}
@@ -274,8 +314,7 @@ function AccountForm({
         />
       </label>
       <p className="text-ink-soft text-[0.8125rem]">
-        La clave queda cifrada en el computador de la oficina y no se vuelve a mostrar. Solo la
-        escribo en esa página.
+        La clave queda cifrada y no se vuelve a mostrar. Solo la escribo en esa página.
       </p>
       <div className="flex flex-wrap gap-2">
         <ActButton type="submit" look="dark" disabled={busy || !ready}>
@@ -298,10 +337,11 @@ interface Wanted {
   catalog: string | null;
   allowed: boolean;
   retry: boolean;
+  permission: string | null;
 }
 
 function BringForm({
-  desk: { site, name, account, run },
+  desk,
   busy,
   onBring,
 }: {
@@ -309,22 +349,27 @@ function BringForm({
   busy: boolean;
   onBring: (wanted: Wanted) => Promise<void>;
 }) {
+  const { site, account, run } = desk;
   const id = useId();
   const [limit, setLimit] = useState<RunLimit>(LIMITS[0]);
   const [catalog, setCatalog] = useState(account.catalog ?? "");
-  const [allowed, setAllowed] = useState(account.termsAt !== null);
+  const [terms, setTerms] = useState<TermsAnswer>({
+    allowed: account.termsAt !== null,
+    permission: "",
+  });
   const canUse = account.connected && account.state !== "rejected";
   const [useAccount, setUseAccount] = useState(canUse);
-  const terms = termsText(site, name);
   const [retry, setRetry] = useState(false);
   const doubtful = canUse && useAccount && needsRetry(account);
+  const allowed = termsReady(desk, terms);
   const ready = allowed && (!doubtful || retry);
   const [sure, setSure] = useState(false);
   const bring = (fresh: boolean): void =>
     void onBring({
       limit,
       fresh,
-      allowed,
+      allowed: terms.allowed,
+      permission: terms.permission.trim() || null,
       retry,
       useAccount: useAccount && canUse,
       catalog: catalog.trim() || null,
@@ -395,16 +440,7 @@ function BringForm({
           La clave es correcta: probar otra vez, y seguir aunque no quede claro si entró
         </label>
       ) : null}
-      {terms.note ? <Notice tone="doubt">{terms.note}</Notice> : null}
-      <label className="flex min-h-11 items-center gap-2.5">
-        <input
-          type="checkbox"
-          checked={allowed}
-          onChange={(event) => setAllowed(event.target.checked)}
-          className="size-5 shrink-0"
-        />
-        {terms.check}
-      </label>
+      <TermsCheck desk={desk} answer={terms} onChange={setTerms} />
       <div className="flex flex-wrap gap-2">
         <ActButton type="submit" look="dark" disabled={busy || !ready}>
           {busy ? "Partiendo…" : run.more ? "Seguir trayendo" : "Traer equipos"}

@@ -1,0 +1,37 @@
+import { z } from "zod";
+
+import { jsonError } from "../../../../../../lib/http";
+import { findModels, giveCode } from "../../../../../../lib/library/portal/service";
+import { withDrawer } from "../../../../../../lib/plans/api";
+import { once } from "../../../../../../lib/plans/once";
+
+interface Context {
+  params: Promise<{ sitio: string }>;
+}
+const Body = z.union([
+  z.strictObject({
+    said: z.string().trim().min(3).max(200),
+    allowed: z.boolean(),
+    permission: z.string().max(500).nullish(),
+  }),
+  z.strictObject({ run: z.uuid(), code: z.string().trim().min(4).max(12) }),
+]);
+
+/**
+ * Entra con la cuenta y trae los 3D de lo que se pide (`said`), o entrega el código de verificación que
+ * pidió el portal (`run` y `code`). Contesta al tiro; cómo va se pregunta en `traer`.
+ */
+export async function POST(request: Request, context: Context): Promise<Response> {
+  return withDrawer(
+    once(request, async ({ db, member }) => {
+      const body = Body.safeParse(await request.json().catch(() => null));
+      if (!body.success) return jsonError(400, "INVALID", "Diga qué equipo traigo.");
+      const { sitio } = await context.params;
+      const desk =
+        "code" in body.data
+          ? await giveCode(db, member, sitio, body.data)
+          : await findModels(db, member, sitio, body.data);
+      return Response.json({ desk }, { status: 202 });
+    }),
+  );
+}

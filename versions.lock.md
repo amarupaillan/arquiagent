@@ -9,6 +9,7 @@ Anotar aquí la versión o el commit exacto de cada dependencia externa.
 | Blender | por fijar (W05). No instalado en S4; candidato Blender 5.3.1 (cask Homebrew, consultado 2026-12-09) | |
 | Raven | e0cdc9efc3f01047dde588e6e96a38b24bd28787 (commit de `main`; la CLI informa 0.2.9; el tag `v0.2.9` es `40e6276f587dbfc399724e481a32998c5287c450`, no usado) | 2026-12-09 (commit fechado 2026-12-10 16:52 UTC) |
 | firecrawl-mcp | 3.x | 2026-12-10 |
+| Obscura (navegador para portales) | v0.2.9, Apache-2.0, **sin** `--stealth`. macOS arm64 `obscura-aarch64-macos.tar.gz` sha256 `4b3dbc9326c935954c6e7f7f119d5e0919b7e9c8647e713f415b87bd036813ca`. Probado en Linux (`no-render`) sha256 `49e252e1d030f367fd1c8cbf62a456b70cbacf4be5e848cb96f39eaec3b5aad5` | 2026-12-23 (`PORTAL_BROWSER_BIN`) |
 | ezdxf | 1.4.5 | 2026-12-09 (W06, spike S1; W15 `services/cad-worker`) |
 | psycopg (binary) | 3.3.10 | 2026-12-10 (W15) |
 | matplotlib | 3.11.2 | 2026-12-11 (D29, `services/cad-worker`: PDF a escala) |

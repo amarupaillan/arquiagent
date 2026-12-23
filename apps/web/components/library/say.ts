@@ -1,4 +1,6 @@
 import { plain } from "../../lib/library/kinds";
+import type { Estimate, FoundPrice } from "../../lib/library/price";
+import type { Quote } from "../../lib/library/quote";
 import type { Candidate, Dims, Family, Product } from "../../lib/library/types";
 import type { SearchResult } from "../../lib/library/store";
 import type { Unsure } from "../../lib/library/supplier-store";
@@ -61,6 +63,55 @@ export function licenseText(license: string | null): string | null {
   if (license === null) return null;
   if (license === "manufacturer") return "Del fabricante, permiso por confirmar";
   return /^cc0/i.test(license) ? "CC0, uso libre" : license;
+}
+
+const SIGNS = { CLP: "$", USD: "US$ ", EUR: "€ " } as const;
+export const moneyText = (amount: number, currency: FoundPrice["currency"]): string =>
+  `${SIGNS[currency]}${String(Math.round(amount)).replace(/\B(?=(\d{3})+$)/g, ".")}`;
+
+const VAT = { included: "con IVA", excluded: "más IVA", unknown: "no dice si trae IVA" } as const;
+/** Un precio, como lo publica su página. */
+export const priceText = ({ amount, currency, vat }: FoundPrice): string =>
+  currency === "CLP"
+    ? `${moneyText(amount, currency)}, ${VAT[vat]}`
+    : `${moneyText(amount, currency)}, precio de afuera`;
+
+/** El precio aproximado y en qué se basa. */
+export function estimateText({ basis, currency, tax, low, typical, high, offers }: Estimate): {
+  amount: string;
+  range: string | null;
+  note: string;
+} {
+  const from = offers.length === 1 ? "Lo publica un solo sitio." : `Según ${offers.length} sitios.`;
+  const what =
+    basis === "model"
+      ? "Es el precio de este mismo modelo."
+      : "Son equipos parecidos, no este mismo: sirve solo para hacerse una idea.";
+  const vat =
+    currency !== "CLP"
+      ? "No incluye traerlo a Chile ni impuestos."
+      : tax === "net"
+        ? "Es sin IVA."
+        : "Las páginas no dicen si trae IVA.";
+  return {
+    amount: `Cerca de ${moneyText(typical, currency)}${currency === "CLP" && tax === "net" ? " + IVA" : ""}`,
+    range: low === high ? null : `Entre ${moneyText(low, currency)} y ${moneyText(high, currency)}`,
+    note: `${what} ${from} ${vat}`,
+  };
+}
+
+/** Por qué no hay precio. */
+export function noPriceText(state: Quote["state"]): string {
+  switch (state) {
+    case "not_connected":
+      return "No puedo buscar precios sin la clave de internet.";
+    case "limit":
+      return "Se usó el tope de búsquedas de hoy: mañana puedo buscar su precio.";
+    case "failed":
+      return "No pude buscar su precio. Pruebe otra vez en un rato.";
+    default:
+      return "No encontré un precio publicado que sirva. Pídalo al proveedor.";
+  }
 }
 
 /** Cómo le fue a la búsqueda en cada empresa. */

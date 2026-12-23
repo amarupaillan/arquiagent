@@ -98,6 +98,12 @@ export function SaveDialog({
               {missing}
             </Notice>
           ) : null}
+          {saved.needsPermission ? (
+            <Notice tone="doubt" alert>
+              No bajé la foto ni el 3D: {candidate.site} pide permiso escrito. Cuando lo tenga,
+              anótelo en Proveedores.
+            </Notice>
+          ) : null}
           {saved.product.dims === null ? (
             <Notice tone="doubt">Le faltan las medidas para poder ponerlo en un plano.</Notice>
           ) : null}

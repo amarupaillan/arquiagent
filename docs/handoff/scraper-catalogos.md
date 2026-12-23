@@ -1,6 +1,8 @@
 # Traspaso: traer equipos de los proveedores
 
-Rama `scraper-catalogos`, desde `equipos-nuevos`. Sin PR y sin merge. Trae **una migración escrita y no aplicada**: `20261222163000_supplier_account.sql`. Sin ella la pantalla de proveedores avisa que falta preparar la base. **Nunca se entró a un sitio real:** todo se probó con un portal falso.
+> **2026-12-23: esta rama pasa al chat Catálogo.** Trae unida `claude/festive-hypatia-xmb9zr` (7c2e017), que es la dueña de las cuentas en la base y del agente que busca los 3D. Lee también `agente-portales.md`.
+
+Rama `scraper-catalogos`, desde `equipos-nuevos`. Sin PR y sin merge. Trae **una migración escrita y no aplicada**: `20261223150000_supplier_accounts.sql`. **Nunca se entró a un sitio real:** todo se probó con un portal falso.
 
 ## Qué hace
 
@@ -14,10 +16,8 @@ De cada equipo trae nombre, marca, modelo, medidas, foto, enlace al 3D, página 
 
 ## Cómo se cuida la clave
 
-- **Se guarda en la base de datos**, cifrada, como pidió Amaru el 23 de diciembre. La llave queda fuera de la base, en el computador donde corre la app: `~/.config/arquiagent/accounts.key`. Se crea sola la primera vez.
-- Cada persona ve, cambia y borra solo su cuenta. Un administrador no ve la de otro, y los servicios no entran a esa tabla.
-- Si alguien cambia en la base la página de ingreso, lo cifrado no se abre. La base rechaza una clave sin cifrar.
-- Si se pierde la llave, hay que escribir las claves de nuevo. Conviene incluirla en el respaldo, aparte de la base.
+- **Se guarda en la base de datos**, cifrada, como pidió Amaru el 23 de diciembre, si el servidor tiene `SUPPLIER_SECRET_KEY`. Sin esa llave queda en el Mac, como antes. Es una cuenta por oficina. Detalle en `agente-portales.md`.
+- **Cambio en la migración, que hay que conservar:** la tabla acepta el estado `tried` (se mandó la clave y no se supo si entró). Sin él, traer equipos con cuenta falla siempre, porque se anota antes de escribir la clave.
 - Después de guardarla no vuelve a la pantalla, ni en parte. No sale en registros ni en errores.
 - Solo se escribe en la dirección exacta que indicó la persona. Si la página lleva a otra, se detiene.
 - **Mientras está escrita, el navegador solo habla con el portal.** Ni un programa de la página ni una redirección pueden mandarla a otro sitio. Si el formulario la pondría en la dirección, no se manda.
@@ -34,33 +34,28 @@ De cada equipo trae nombre, marca, modelo, medidas, foto, enlace al 3D, página 
 - No esquiva captchas. Solo un recorrido a la vez en todo el servidor.
 - No gasta: usa un navegador propio y no Firecrawl.
 
-## Buscar con navegador propio
-
-Con `ARQUIAGENT_FIND_BROWSER=1`, el buscador que ya está en la librería ("busca hornos combi en Unox") recorre los sitios de los proveedores con el navegador propio, sin Firecrawl. Usa el índice que publica cada sitio y su portada, respeta `robots.txt` y no usa cuentas ni claves.
-
-**Para buscar en toda la web** sigue haciendo falta Firecrawl: Google y los demás no permiten que un programa los use así, y saltárselo sería evasión. Viene apagado hasta instalar el navegador en el Mac.
-
 ## Decisiones tomadas, por confirmar con Amaru
 
-- **Una cuenta por persona.** El plan de `docs/partes/libreria-cuentas.md` decía una por oficina. Si papá y Amaru usan el mismo portal, cada uno la conecta una vez.
 - **Pantalla en vez de comando.** El plan pedía un comando con un archivo para revisar y un paquete SQL. La pantalla cumple lo mismo: se revisa ahí y se guarda como borrador.
-- **Lo maneja código, no una IA.** Una página puede traer instrucciones escondidas, y ahí hay una sesión abierta. La búsqueda propia va aparte y no tiene acceso a la clave.
+- **Lo maneja código, no una IA.** Una página puede traer instrucciones escondidas, y ahí hay una sesión abierta.
 - **Playwright pasa a producción** (`playwright-core` 1.65.2, Apache-2.0). El plan pedía aprobarlo aparte.
 
 ## Falta
 
-- **Aplicar la migración**, con el sí de Amaru.
+- **Aplicar la migración**: solo escrita.
+- **"Buscar 3D" (el agente) no anota `tried` antes de mandar la clave ni pregunta antes de repetirla.** "Traer equipos" sí. Un corte a la mitad haría que se pruebe de nuevo sin que nadie lo sepa. Conviene igualarlos.
+- **La unión de las dos ramas no se miró en pantalla**, solo con pruebas.
 - **Instalar el navegador en el Mac**, una vez: `pnpm --filter @arquiagent/web exec playwright-core install chromium-headless-shell`.
-- **Obscura**, el navegador libre que pidió Amaru: **no está probado**. No se pudo traer a esta sesión. Hay una entrada para conectarlo, `ARQUIAGENT_BROWSER_CDP`, solo en el mismo computador. Antes de usarlo con una cuenta real hay que comprobar que respeta el bloqueo de pedidos, el túnel propio y los WebSocket: de eso depende el cuidado de la clave. Sin las funciones para esconderse de los sitios.
-- **No están hechos:** bajar los 3D que piden sesión, y encontrar un producto y su precio desde una foto.
+- **Obscura:** lo usa "Buscar 3D"; "Traer equipos" usa Chromium. Para pasarlo a Obscura hay una entrada, `ARQUIAGENT_BROWSER_CDP`, **sin probar**: hay que comprobar que respeta el bloqueo de pedidos, el túnel propio y los WebSocket. De eso depende el cuidado de la clave.
+- **Encontrar todo en la web con navegador propio:** se escribió una versión que recorre los sitios de los proveedores sin Firecrawl y se sacó para no duplicar al agente. Está en el commit `fed30af`, `apps/web/lib/library/portal/web.ts`.
 - **Probar un portal real.** El ingreso reconoce formularios comunes. Si el de Rational es distinto, habrá que ajustarlo con la cuenta en la mano.
 - **Portales que piden ingresar por otra empresa** (Microsoft, Google): se detiene, porque la clave no se escribe en otro sitio.
-- **Código de verificación:** se detiene y avisa. No se puede escribir todavía.
+- **Código de verificación:** "Traer equipos" se detiene y avisa. En "Buscar 3D" sí se puede escribir.
 - **Fotos y archivos 3D que piden sesión:** se bajan sin la cuenta, así que pueden faltar. La pantalla lo dice.
 
 ## Pruebas y revisión
 
-- Otro agente la revisó dos veces, con ataques hechos a propósito. Lo que encontró se corrigió con pruebas, salvo el límite 1. El guardado en la base y la búsqueda propia tuvieron una revisión aparte.
+- Otro agente la revisó dos veces, con ataques hechos a propósito. Lo que encontró se corrigió con pruebas, salvo el límite 1. La unión con el agente no tuvo revisión aparte.
 - **Semgrep no corrió:** su sitio está bloqueado desde la nube.
 - En `apps/web` fallan cinco pruebas de `costs-shared.test.ts` por una fecha vencida. Ya fallaban en `main`.
 

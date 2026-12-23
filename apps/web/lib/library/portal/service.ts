@@ -11,23 +11,34 @@ import { type Saved, saveCandidate, savedKeys } from "../store";
 import { listSuppliers, removeSupplier } from "../supplier-store";
 import type { Supplier } from "../suppliers";
 import type { Dims } from "../types";
+import { accountsVault } from "./accounts";
+import {
+  answerCode,
+  isRunning,
+  type ModelsRun,
+  runOf,
+  startRun as startModels,
+} from "./agent/runs";
 import { browserSessions } from "./browser";
 import type { Brought } from "./crawl";
 import { demoPortal } from "./demo";
 import type { RunLimit } from "./limits";
 import { createRuns, type Runs, type RunView } from "./runs";
-import { type AccountView, dataDir, type Vault, vault } from "./vault";
+import { type AccountView, dataDir, type Vault } from "./vault";
+import { MIN_PERMISSION, needsWritten } from "./written";
 
 /** Un proveedor en la pantalla: su cuenta y lo último que se trajo de él. */
 export interface SupplierDesk extends Supplier {
   account: AccountView;
   run: RunView;
+  /** La última vez que se entró a buscar archivos 3D. */
+  models: ModelsRun | null;
 }
 
 const KEY = Symbol.for("arquiagent.supplier-runs");
 /** Uno solo por proceso: ahí se ve si hay un recorrido andando. */
 function tools(): { accounts: Vault; runs: Runs } {
-  const accounts = vault();
+  const accounts = accountsVault();
   const dir = dataDir();
   if (!accounts || !dir) {
     throw new PlanError(
@@ -73,7 +84,8 @@ async function deskFor(db: Db, member: Member, supplier: Supplier): Promise<Supp
     ...item,
     saved: saved?.get(`${item.origin}:${item.url}`) ?? null,
   }));
-  return { ...supplier, account, run: { ...run, items } };
+  const models = runOf(member, supplier.site);
+  return { ...supplier, account, run: { ...run, items }, models };
 }
 
 export async function allDesks(db: Db, member: Member): Promise<SupplierDesk[]> {
@@ -130,7 +142,7 @@ export async function disconnectAccount(
     const supplier = await supplierOf(db, member, site);
     const { accounts, runs } = tools();
     await runs.stop(member.orgId, site);
-    await accounts.disconnect(member.orgId, site);
+    await accounts.disconnect(member.orgId, site, member.userId);
     return deskFor(db, member, supplier);
   });
 }
@@ -146,7 +158,7 @@ export function dropSupplier(db: Db, member: Member, site: string): Promise<void
       const { accounts, runs } = tools();
       await runs.forget(member.orgId, site);
       const { connected } = await accounts.view(member.orgId, site);
-      if (connected) await accounts.disconnect(member.orgId, site);
+      if (connected) await accounts.disconnect(member.orgId, site, member.userId);
     }
     await removeSupplier(db, member, site);
   });
@@ -161,6 +173,8 @@ interface RunInput {
   allowed: boolean;
   /** Sabe que la vez anterior no se supo si la clave servía, y quiere probar de nuevo. */
   retry: boolean;
+  /** Quién dio el permiso escrito y cuándo, si ese sitio lo exige. */
+  permission?: string | null | undefined;
 }
 
 export function startRun(
@@ -176,9 +190,8 @@ async function begin(db: Db, member: Member, site: string, input: RunInput): Pro
   const supplier = await supplierOf(db, member, site);
   const { accounts, runs } = tools();
   const now = await accounts.view(member.orgId, site);
-  if (!input.allowed && now.termsAt === null) {
-    throw new PlanError(409, "TERMS", "Primero confirme que ese sitio permite traer sus fichas.");
-  }
+  const terms = termsOf(member, now, input);
+  if (isRunning(member, site)) throw busyHere();
   const catalog = input.catalog?.trim() || null;
   const at = catalog ? publicUrl(/^https?:/i.test(catalog) ? catalog : `https://${catalog}`) : null;
   if (catalog && (!at || siteOf(at) !== site)) {
@@ -209,20 +222,73 @@ async function begin(db: Db, member: Member, site: string, input: RunInput): Pro
       accounts
         .note(member.orgId, site, {
           catalog: at?.href ?? null,
-          ...(input.allowed ? { termsBy: member.userId } : {}),
+          ...terms,
         })
         .then(() => undefined),
   });
   if (!reply.started) {
-    const same = reply.busy === site;
+    if (reply.busy === site) throw busyHere();
     throw new PlanError(
       409,
       "BUSY",
-      same
-        ? "Ya estoy trayendo equipos de esa empresa."
-        : "Estoy trayendo equipos de otra empresa. Espere a que termine, o deténgala.",
+      "Estoy trayendo equipos de otra empresa. Espere a que termine, o deténgala.",
     );
   }
+  return deskFor(db, member, supplier);
+}
+
+const busyHere = (): PlanError =>
+  new PlanError(409, "BUSY", "Ya estoy trayendo equipos de esa empresa.");
+
+/** Lo que se anota de las condiciones del sitio. Falla si todavía nadie confirmó que lo permiten. */
+function termsOf(
+  member: Member,
+  { site, termsAt, permission: known }: AccountView,
+  { allowed, permission: typed }: { allowed: boolean; permission?: string | null | undefined },
+): { termsBy?: string; permission?: string } {
+  const permission = typed?.trim() || null;
+  if (!allowed && termsAt === null) {
+    throw new PlanError(409, "TERMS", "Primero confirme que ese sitio permite traer sus fichas.");
+  }
+  if (needsWritten(site) && !known && (!allowed || (permission ?? "").length < MIN_PERMISSION)) {
+    throw new PlanError(
+      409,
+      "WRITTEN",
+      "Esa empresa pide permiso escrito. Anote quién lo dio y con qué fecha.",
+    );
+  }
+  if (!allowed) return {};
+  return { termsBy: member.userId, ...(permission ? { permission } : {}) };
+}
+
+/** Entra con la cuenta a buscar los archivos 3D de lo que se pide. Sigue sola: la pantalla pregunta cómo va. */
+export async function findModels(
+  db: Db,
+  member: Member,
+  site: string,
+  input: { said: string; allowed: boolean; permission?: string | null | undefined },
+): Promise<SupplierDesk> {
+  const supplier = await supplierOf(db, member, site);
+  const { accounts, runs } = tools();
+  const [now, run] = await Promise.all([
+    accounts.view(member.orgId, site),
+    runs.view(member.orgId, site),
+  ]);
+  const terms = termsOf(member, now, input);
+  if (run.state === "signing" || run.state === "reading") throw busyHere();
+  if (terms.termsBy) await accounts.note(member.orgId, site, terms);
+  startModels({ db, member, supplier, vault: accounts }, input.said);
+  return deskFor(db, member, supplier);
+}
+
+export async function giveCode(
+  db: Db,
+  member: Member,
+  site: string,
+  { run, code }: { run: string; code: string },
+): Promise<SupplierDesk> {
+  const supplier = await supplierOf(db, member, site);
+  answerCode(member, site, run, code);
   return deskFor(db, member, supplier);
 }
 

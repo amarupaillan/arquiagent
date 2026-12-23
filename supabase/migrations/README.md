@@ -18,6 +18,7 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 14. `20261222120000_library_fixes.sql`: borrar la cuenta de quien creó un producto confirmado, reglas sin revisar y RLS en `private.agent_org_binding`.
 15. `20261222130000_correction.sql`: qué se pidió, qué entendió la IA y cómo terminó.
 16. `20261222140000_project_trash.sql` (D57): papelera de planos, `project.trashed_at` y `trashed_by`.
+17. `20261223150000_supplier_accounts.sql`: cuentas de proveedores, su clave cifrada y el registro. **Sin aplicar.** Solo agrega tablas; otras ramas tienen migraciones con fecha anterior.
 
 Hasta la 15 están aplicadas en el proyecto alojado (2026-12-22). La 16 **no**: ver `docs/pendientes/migraciones-2026-12-22.md`.
 
