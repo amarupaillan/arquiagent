@@ -13,12 +13,15 @@ export function ShareButton({
   label,
   type,
   request,
+  fresh = false,
 }: {
   href: string;
   label: string;
   type: string;
   /** Lo que se manda para hacer el archivo, si depende de lo que se ve al tocar. */
   request?: () => RequestInit;
+  /** El archivo puede cambiar con la página abierta: se hace de nuevo en cada envío. */
+  fresh?: boolean;
 }) {
   const ready = useRef<File | null>(null);
   const [state, setState] = useState<keyof typeof TEXTS>("idle");
@@ -43,6 +46,7 @@ export function ShareButton({
       setState("idle");
       const result = await shareFile(ready.current, navigator);
       if (result === "tap-again") setState("ready");
+      else if (fresh) ready.current = null;
       if (result === "unsupported") {
         setProblem("Este navegador no puede compartir archivos. Ábralo o descárguelo.");
       }

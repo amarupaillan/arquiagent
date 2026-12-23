@@ -26,6 +26,7 @@ Unida en `integracion-final`, con el sí del dueño para publicarla (D58). Trae 
 - **Dónde corre:** en el Mac del dueño, con `infra/local-app.sh start`, y se abre por la red privada con `tailscale serve`.
 - **Sin probar todavía:** el lápiz y el micrófono en el iPad de verdad, y los recorridos de Playwright con la base local.
 - **Qué falta decidir:** `docs/pendientes/decisiones-2d-3d.md` y `docs/pendientes/libreria.md`.
+- **En la rama `lista-equipos-cotizacion`, sin unir:** la lista de equipos y la cotización de cada plano, que siguen al plano (`docs/partes/lista-y-cotizacion.md`). Para escribir precios falta aplicar `supabase/paquete/cotizacion-aplicar.sql`, después de `papelera-aplicar.sql`.
 
 ## Render realista (2026-12-23)
 
