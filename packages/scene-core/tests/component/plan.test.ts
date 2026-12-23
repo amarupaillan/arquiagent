@@ -149,17 +149,15 @@ describe("what the assistant is told of a piece", () => {
     expect(get("shelf_2")).toMatchObject({ hidden: true, material: "acero-inox-304", w: 1150 });
     expect(get("lamp")).toMatchObject({ added: true, surface: null, w: 1200, h: 40, z: 1300 });
     expect(all.at(-1)?.id).toBe("lamp");
-    const solids = planSolids(
-      plan({ shelf_2: { hidden: true } }),
-    ).solids.filter((s) => s.entity === "e1");
+    const solids = planSolids(plan({ shelf_2: { hidden: true } })).solids.filter(
+      (s) => s.entity === "e1",
+    );
     expect(solids.map((s) => s.part)).not.toContain("shelf_2");
   });
 
   it("knows doors, and nothing of what has no parts", () => {
     const door = with_({});
-    expect(pieceParts(door, "d").map((p) => p.id)).toEqual(
-      solidsOf(door).map((s) => s.part),
-    );
+    expect(pieceParts(door, "d").map((p) => p.id)).toEqual(solidsOf(door).map((s) => s.part));
     expect(pieceParts(door, "nobody")).toEqual([]);
     expect(pieceParts(with_({ type: "pass" }), "d")).toEqual([]);
     expect(drawnNotes(door, "d")).toEqual([]);

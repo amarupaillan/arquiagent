@@ -253,14 +253,7 @@ export function fill(panel: Panel, surface: Surface, most = MAX_PIECES): Filled 
   if (mu === 0 || mv === 0) {
     return { shapes: [boxShape(panel.box, panel)], plain: true };
   }
-  const [inU, inV] = rim(
-    put,
-    U,
-    V,
-    N,
-    (w - mu * pitch + web) / 2,
-    (l - mv * pitch + web) / 2,
-  );
+  const [inU, inV] = rim(put, U, V, N, (w - mu * pitch + web) / 2, (l - mv * pitch + web) / 2);
   const layer = Math.min(1.5, thick / 2);
   const strip = (from: number, i: number): Range => [
     from + i * pitch + hole,

@@ -145,8 +145,9 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
 
   for (const [id, solids] of byPart) {
     const { by, hidden } = changeOf(id);
-    const moved =
-      isStill(by) ? solids : solids.map((s) => ({ ...s, shape: stretchedShape(s.shape, by) }));
+    const moved = isStill(by)
+      ? solids
+      : solids.map((s) => ({ ...s, shape: stretchedShape(s.shape, by) }));
     finish(id, moved, hidden, false);
   }
 
@@ -156,15 +157,14 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
     const shapes = addedShapes(own.shape, frame, own.count);
     if (shapes.length === 0) continue;
     const by = stretchOf(spec, spec.z, boundsOf(shapes), frame);
-    const look = isGlass(id) || materialOf(spec.material ?? "")?.group === "glass" ? "glass" : "steel";
-    const solids = shapes.map(
-      (shape, i): Part => ({
-        name: i === 0 ? id : `${id}_r${i + 1}`,
-        part: id,
-        look,
-        shape: stretchedShape(shape, by),
-      }),
-    );
+    const look =
+      isGlass(id) || materialOf(spec.material ?? "")?.group === "glass" ? "glass" : "steel";
+    const solids = shapes.map((shape, i): Part => ({
+      name: i === 0 ? id : `${id}_r${i + 1}`,
+      part: id,
+      look,
+      shape: stretchedShape(shape, by),
+    }));
     if (look === "glass" && spec.hidden !== true) openFor(solids, parts);
     finish(id, solids, spec.hidden === true, true);
     // One part, one solid, however many times it is repeated.
@@ -326,9 +326,7 @@ function surfaceNotes(
   if (plain) return [`En ${name} no caben los hoyos: se dibuja como lámina lisa.`];
   const out: string[] = [];
   if (pitch !== undefined) {
-    out.push(
-      `${what[0]} con ${what[1]} cada ${mm(pitch)} para que la maqueta no se ponga lenta.`,
-    );
+    out.push(`${what[0]} con ${what[1]} cada ${mm(pitch)} para que la maqueta no se ponga lenta.`);
   }
   if (bar !== undefined) {
     out.push(

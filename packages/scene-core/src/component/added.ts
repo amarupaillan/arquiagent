@@ -62,9 +62,7 @@ export function addedShapes(shape: PartShape, frame: Bounds, count?: number): Si
   if (times < 1) return [];
   const places = times > 1 ? repeated(shape[along], frame[along], times) : [one[along]];
   // Before the repetition, so that the copies run the same way as a single one.
-  const run =
-    shape.axis ??
-    AXES.reduce((a, b) => (span(one[b]) > span(one[a]) ? b : a));
+  const run = shape.axis ?? AXES.reduce((a, b) => (span(one[b]) > span(one[a]) ? b : a));
   return places.map((place) => {
     const box = { ...one, [along]: place };
     return shape.kind === "tube" ? tube(box, run) : prism(box);

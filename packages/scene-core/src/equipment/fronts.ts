@@ -73,7 +73,8 @@ export function lowerShelves(
 ): void {
   const n = k.count("shelf", hasShelf(k) ? 1 : 0);
   const low = n > 1 ? Math.min(usual, (0.6 * under) / n) : usual;
-  const thick = n > 1 ? Math.min(cap(30, 0.04, k.h), (0.4 * (under - low)) / n) : cap(30, 0.04, k.h);
+  const thick =
+    n > 1 ? Math.min(cap(30, 0.04, k.h), (0.4 * (under - low)) / n) : cap(30, 0.04, k.h);
   // Without legs there are no bays, but a shelf that was asked for goes anyway.
   const across = bays.length > 0 ? bays : [inset([-k.W, k.W], 0.04 * k.w)];
   levels([low, under], n).forEach((z, i) => tier(k, i + 1, across, y, [z, z + thick]));

@@ -187,12 +187,7 @@ export const levels = ([low, high]: Range, n: number): number[] =>
   Array.from({ length: n }, (_, i) => low + (i * (high - low)) / n);
 
 /** From the frame of the piece to the plan: positive rotation is clockwise seen from above. */
-export function place(
-  whole: Shape,
-  position: Vec2,
-  rotationDeg: number,
-  base: number,
-): Shape {
+export function place(whole: Shape, position: Vec2, rotationDeg: number, base: number): Shape {
   // Exact at right angles, where most pieces are: no 6e-17 left over in the coordinates.
   const turn = ((rotationDeg % 360) + 360) % 360;
   const angle = (turn * Math.PI) / 180;

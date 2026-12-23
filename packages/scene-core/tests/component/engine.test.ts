@@ -52,7 +52,9 @@ describe("a part made of many pieces, out of the viewer", () => {
           spaces: {
             r1: { id: "r1", name: "Cocina", anchor: { x: 5000, y: 3000 }, floor_z },
           },
-          equipment: { e1: { ...mixed, position: { x: 2000, y: 2000 }, rotation: 30, height: 1800 } },
+          equipment: {
+            e1: { ...mixed, position: { x: 2000, y: 2000 }, rotation: 30, height: 1800 },
+          },
         }),
       ).solids.filter((s) => s.part === "shelf_1");
     const [low, high] = [boundsOf([at(0)[0]!.shape]), boundsOf([at(150)[0]!.shape])];
