@@ -328,7 +328,7 @@ Levanta vive en otro repositorio. Su rama lista es `geometria-pruebas-duras` (73
 | Lápiz, botones, arrastre y terminaciones | Ninguno | Trazos, pieza y números | Orden o pregunta | Inmediato |
 | Maqueta, foto y exportación | Ninguno | Plano guardado | 3D, JPG, PDF o DXF | Foto: cerca de 50 s en un Mac M2 |
 
-Los modelos se cambian con `AI_MODEL_SKETCH`, `AI_MODEL_SKETCH_FALLBACK`, `AI_MODEL_SKETCH_CHECK`, `AI_MODEL_COMMAND` y `AI_MODEL_LIBRARY`.
+Los modelos se cambian con `AI_MODEL_SKETCH`, `AI_MODEL_SKETCH_FALLBACK`, `AI_MODEL_SKETCH_CHECK`, `AI_MODEL_COMMAND`, `AI_MODEL_SOLVE` y `AI_MODEL_LIBRARY`.
 
 ### 4.3 Qué se puede abaratar
 
