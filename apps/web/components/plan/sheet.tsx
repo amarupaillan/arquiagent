@@ -27,6 +27,8 @@ interface SheetProps {
   footer: ReactNode;
   /** La maqueta, en el lugar del plano y del croquis. */
   scene?: ReactNode;
+  /** Todo junto: dónde va el plano, dónde la maqueta, y qué más se ve. */
+  together?: ((plan: ReactNode, scene: ReactNode) => ReactNode) | undefined;
   children: (zoom: Zoom) => ReactNode;
 }
 
@@ -35,7 +37,9 @@ interface SheetProps {
  * zoom, fuera del dibujo para que nunca tape una cota.
  */
 export function Sheet(props: SheetProps) {
-  const { drawn, photo, before } = props;
+  const { drawn, before, together } = props;
+  // Con todo junto, el croquis ya tiene su lugar.
+  const photo = together ? null : props.photo;
   const [picked, setPicked] = useState<View | null>(null);
   const planZoom = useZoom();
   const photoZoom = useZoom();
@@ -50,6 +54,16 @@ export function Sheet(props: SheetProps) {
   const view: View = picked === null || !drawn || photo === null ? fallback : picked;
   const showPhoto = photo !== null && view !== "plano";
   const showPlan = drawn && view !== "foto";
+  const plan = (
+    <>
+      {props.children(planZoom)}
+      {before?.showing ? (
+        <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-3 py-1.5 font-medium text-white">
+          Antes
+        </p>
+      ) : null}
+    </>
+  );
 
   return (
     <section
@@ -63,7 +77,7 @@ export function Sheet(props: SheetProps) {
             <div className="bg-pencil pencil-run h-full w-1/3" />
           </div>
         ) : null}
-        {!props.scene && (drawn || photo) ? (
+        {(together || !props.scene) && (drawn || photo) ? (
           <div className="flex min-h-13 shrink-0 flex-wrap items-center gap-x-0.5 px-2 pt-1.5">
             {drawn && photo ? (
               <div className="seg mr-1 shrink-0" role="group" aria-label="Qué ver">
@@ -95,7 +109,9 @@ export function Sheet(props: SheetProps) {
           </div>
         ) : null}
         {props.banner}
-        {props.scene ? (
+        {together && drawn ? (
+          together(plan, props.scene)
+        ) : props.scene ? (
           <div className="relative mx-2 mt-2 min-h-0 flex-1 overflow-hidden rounded-xl">
             {props.scene}
           </div>
@@ -124,16 +140,7 @@ export function Sheet(props: SheetProps) {
                 </div>
               </div>
             ) : null}
-            {showPlan ? (
-              <div className="drafting-grid relative min-h-0 min-w-0">
-                {props.children(planZoom)}
-                {before?.showing ? (
-                  <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-3 py-1.5 font-medium text-white">
-                    Antes
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
+            {showPlan ? <div className="drafting-grid relative min-h-0 min-w-0">{plan}</div> : null}
             {!drawn && !photo ? (
               <div className="drafting-grid flex min-h-0 items-center justify-center p-6">
                 <p className="text-ink-soft max-w-sm text-center text-lg">

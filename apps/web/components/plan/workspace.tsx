@@ -5,6 +5,7 @@ import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent
 import { useRouter } from "next/navigation";
 import {
   type CSSProperties,
+  lazy,
   type ReactNode,
   useCallback,
   useEffect,
@@ -37,6 +38,7 @@ import type { Product } from "../../lib/library/types";
 import { LibraryPanel } from "../library/library-panel";
 import { Button } from "../ui/button";
 import { ActionBar } from "./action-bar";
+import { AllInOne, type Front } from "./all-in-one/all-in-one";
 import { answersOpen, openQuestion } from "./answers";
 import { type Aside, ChatPanel, type Draft, Progress } from "./chat-panel";
 import { DeskHeader, type Space } from "./desk-header";
@@ -110,6 +112,14 @@ export interface WorkspacePlan {
   job: JobView | null;
   marker: string;
 }
+
+// Solo hacen falta con todo junto: el plano no espera por ellos.
+const LastRenderPane = lazy(() =>
+  import("./all-in-one/last-render-pane").then((file) => ({ default: file.LastRenderPane })),
+);
+const SketchPane = lazy(() =>
+  import("./all-in-one/sketch-pane").then((file) => ({ default: file.SketchPane })),
+);
 
 interface WorkspaceProps {
   plan: WorkspacePlan;
@@ -192,7 +202,12 @@ export function Workspace(props: WorkspaceProps) {
   const setShelf = (on: boolean): void => setSection(on ? "equipos" : null);
   /** Capas que no quiere ver. No se recuerdan: al volver, el plano está entero. */
   const [layers, setLayers] = useState(NONE);
-  const inScene = space !== "plano";
+  /** Con todo junto, el dibujo que tocó último. */
+  const [front, setFront] = useState<Front>("plano");
+  const showsPlan = space === "plano" || space === "todo";
+  const showsScene = space !== "plano";
+  /** Trabaja sobre la maqueta: desde ahí mira, y al lado de esa pieza salen los botones. */
+  const inScene = space === "todo" ? front === "maqueta" : showsScene;
   const [asides, setAsides] = useState<readonly Aside[]>([]);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
   const [photoAsked, setPhotoAsked] = useState<string | null>(null);
@@ -306,8 +321,11 @@ export function Workspace(props: WorkspaceProps) {
   );
   const pointed = finding === null ? null : (findings[finding] ?? null);
   // Lo que ya no está en el plano se suelta solo.
-  const held = picked.filter((id) => describePiece(shown.doc, id) !== null);
-  const spot = space === "plano" && looking === null ? touched : null;
+  const held = useMemo(
+    () => picked.filter((id) => describePiece(shown.doc, id) !== null),
+    [picked, shown.doc],
+  );
+  const spot = showsPlan && looking === null ? touched : null;
   const chosen = held.length === 1 ? (held[0] as string) : null;
 
   // ---------- Lo que se hace ----------
@@ -429,7 +447,10 @@ export function Workspace(props: WorkspaceProps) {
     },
   });
   const pointAt = (x: number, y: number): Point | null =>
-    (inScene ? scene : canvasRef).current?.pointAt(x, y) ?? null;
+    // Cada uno contesta solo por lo que cae en su recuadro.
+    (showsPlan ? canvasRef.current?.pointAt(x, y) : null) ??
+    (showsScene ? scene.current?.pointAt(x, y) : null) ??
+    null;
   const startPlacing = (product: Product, byHand = false): boolean => {
     if (!placing.start(product, byHand)) return false;
     letGo();
@@ -548,7 +569,7 @@ export function Workspace(props: WorkspaceProps) {
       case "escalate":
         // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
         return space !== "plano" && !aboutPlan(said, ids.length > 0)
-          ? notUnderstood(said, space, ids)
+          ? notUnderstood(said, ids)
           : toReader(said, null, ids);
       case "control":
         setDraft(null);
@@ -572,12 +593,8 @@ export function Workspace(props: WorkspaceProps) {
     ]);
 
   /** La maqueta o el render no lo entendió. Con un toque se lo puede mandar igual a la IA. */
-  const notUnderstood = (
-    said: string,
-    where: "maqueta" | "render",
-    ids: string[] = [],
-  ): boolean => {
-    const text = sceneHelp(where);
+  const notUnderstood = (said: string, ids: string[] = []): boolean => {
+    const text = sceneHelp(space === "render" ? "render" : "maqueta");
     setDraft(null);
     setDoubt({ text, options: [], ids, heard: said, cannot: true });
     note(said, text);
@@ -616,7 +633,7 @@ export function Workspace(props: WorkspaceProps) {
     const wanted = free && props.scene && now ? askRender(said) : null;
     if (wanted) return render(said, wanted);
     const answer =
-      free && inScene && !aboutLight(said) && !asksPhoto(said)
+      free && showsScene && !aboutLight(said) && !asksPhoto(said)
         ? (scene.current?.say(said) ?? null)
         : null;
     if (answer !== null) {
@@ -629,7 +646,7 @@ export function Workspace(props: WorkspaceProps) {
       if (asksWall(said) || ordersPiece(said, chosen !== null)) return order(said);
       // Algo corto ("a la izquierda") todavía puede ser la respuesta.
       const short = said.trim().split(/\s+/).length <= 3;
-      if (!short && !aboutPlan(said, chosen !== null)) return notUnderstood(said, space);
+      if (!short && !aboutPlan(said, chosen !== null)) return notUnderstood(said);
     }
     if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
       return toReader(said, photo);
@@ -780,7 +797,7 @@ export function Workspace(props: WorkspaceProps) {
   /** Entre el plano, la maqueta y el render. Lo elegido y lo propuesto se mantienen. */
   const go = (next: Space): boolean => {
     // Una marca recién hecha se lee antes de irse. Si no se entendió, primero se responde.
-    if (next !== "plano" && ink.current?.finish()) return false;
+    if (next !== space && ink.current?.finish()) return false;
     if (doubt?.strokes) clearDoubt();
     setStrokes(0);
     setDrawing(false);
@@ -808,7 +825,7 @@ export function Workspace(props: WorkspaceProps) {
     if (doubt?.strokes) clearDoubt();
     else if (strokes === 0 || !ink.current?.undo()) {
       setStrokes(0);
-      if (inScene && scene.current?.undo()) quiet();
+      if (showsScene && scene.current?.undo()) quiet();
       else if (pending || plan.canUndo) void decide("deshacer");
     }
   };
@@ -859,6 +876,7 @@ export function Workspace(props: WorkspaceProps) {
 
   const photo = plan.messages.findLast((message) => message.hasPhoto);
   const photoUrl = draft?.photo ?? (photo ? `/api/planos/${plan.id}/foto/${photo.id}` : null);
+  const current = plan.versions.find((version) => version.current);
   const area = now?.drawing.rooms.reduce((sum, room) => sum + room.area_m2, 0) ?? 0;
   const meta = [
     `Versión ${proposed ? plan.version + 1 : plan.version}`,
@@ -867,7 +885,9 @@ export function Workspace(props: WorkspaceProps) {
   ].filter((part): part is string => part !== null);
 
   const drawHint = drawing && strokes === 0;
-  const panelState: PanelState = panel === "auto" && wanted ? "open" : panel;
+  // Con todo junto hace falta el espacio: el panel parte recogido, y se abre con su botón.
+  const panelState: PanelState =
+    panel !== "auto" ? panel : wanted ? "open" : space === "todo" ? "closed" : "auto";
   const notice = problem ?? commands.problem;
   // Con la conversación a la vista, los avisos van ahí, al lado de lo que se escribió.
   const inChat = panelState === "open" && tab === "conversacion";
@@ -1082,7 +1102,7 @@ export function Workspace(props: WorkspaceProps) {
             {now && (leftBar.open || !canDraw) ? (
               <LeftBar
                 pencil={
-                  canDraw && !inScene
+                  canDraw && showsPlan
                     ? { on: drawing, disabled: locked || looking !== null, set: setDrawing }
                     : null
                 }
@@ -1096,7 +1116,7 @@ export function Workspace(props: WorkspaceProps) {
                   space === "render"
                     ? null
                     : {
-                        hidden: [...layers].filter((layer) => !inScene || IN_SCENE.has(layer))
+                        hidden: [...layers].filter((layer) => showsPlan || IN_SCENE.has(layer))
                           .length,
                       }
                 }
@@ -1112,7 +1132,7 @@ export function Workspace(props: WorkspaceProps) {
               <LeftSection title="Capas" onClose={() => setSection(null)}>
                 <LayerList
                   hidden={layers}
-                  scene={inScene}
+                  scene={!showsPlan}
                   onToggle={(layer) => setLayers(toggled(layers, layer))}
                   onAll={() => setLayers(NONE)}
                 />
@@ -1178,20 +1198,49 @@ export function Workspace(props: WorkspaceProps) {
               }
               banner={banner}
               footer={footer}
+              together={
+                space === "todo" && canvas
+                  ? (drawn, model) => (
+                      <AllInOne
+                        plan={drawn}
+                        scene={model}
+                        onFront={setFront}
+                        render={() => (
+                          <LastRenderPane
+                            planId={plan.id}
+                            revision={current?.id ?? null}
+                            version={plan.version}
+                            held={held}
+                            docOf={(id) => versions?.get(id) ?? null}
+                            onRender={() => go("render")}
+                          />
+                        )}
+                        sketch={
+                          <SketchPane
+                            photo={photoUrl}
+                            plan={canvas}
+                            held={held}
+                            onAdd={canDraw ? write : null}
+                          />
+                        }
+                      />
+                    )
+                  : undefined
+              }
               scene={
-                inScene && props.scene ? (
+                showsScene && props.scene ? (
                   <>
                     <ScenePane
                       onPick={pick}
                       floating={(place) =>
-                        aiming || !canDraw || space === "render" ? null : cards(place)
+                        aiming || !canDraw || space === "render" || !inScene ? null : cards(place)
                       }
                     >
                       {(onPick) =>
                         props.scene?.({
                           planId: plan.id,
                           mode: space === "render" ? "render" : "maqueta",
-                          revision: plan.versions.find((version) => version.current)?.id ?? null,
+                          revision: current?.id ?? null,
                           photoAsked: photoAsked !== null,
                           onPhotoAnswer: (answer) => {
                             if (photoAsked !== null) note(photoAsked, answer);
@@ -1272,7 +1321,9 @@ export function Workspace(props: WorkspaceProps) {
                           />
                         ) : null
                       }
-                      floating={(place) => (plain || aiming || !canDraw ? null : cards(place))}
+                      floating={(place) =>
+                        plain || aiming || !canDraw || inScene ? null : cards(place)
+                      }
                     />
                     <PlaceLayer placing={placing} pointAt={pointAt} />
                   </>
@@ -1364,7 +1415,7 @@ export function Workspace(props: WorkspaceProps) {
                 findings={findings}
                 picked={finding}
                 onPick={(index) => {
-                  setSpace("plano");
+                  if (!showsPlan) setSpace("plano");
                   letGo();
                   setLooking(null);
                   setFinding(index === finding ? null : index);

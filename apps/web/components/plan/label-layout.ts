@@ -8,6 +8,8 @@ import {
   textWidth,
 } from "@arquiagent/plan-core/labels";
 
+import { metres } from "./format";
+
 /**
  * Nombres de los equipos en la pantalla: siempre legibles y sin taparse.
  *
@@ -77,12 +79,48 @@ function growth({ bounds: b }: Drawing, labels: readonly PlacedLabel[]): number 
   return Math.max(width / (b.max_x - b.min_x), height / (b.max_y - b.min_y));
 }
 
+/** Con más equipos que estos, los nombres que no caben se guardan hasta que la persona se acerque. */
+const MANY = 30;
+/** Un equipo más angosto que esto, en altos de letra, no tiene cómo llevar su nombre adentro. */
+const NARROW = 1.5;
+
+/**
+ * ¿Se le pone el nombre con esta letra? En un plano chico, siempre. En uno grande visto entero, los
+ * nombres ocuparían más que el plano y lo achicarían hasta que no se vea.
+ */
+export function isNamed(drawing: Drawing, minSize: number): (item: Equipment) => boolean {
+  const all = drawing.equipment.filter((item) => item.label.trim() !== "");
+  if (minSize === 0 || all.length <= MANY) return () => true;
+  return ({ polygon }) => {
+    const sides = polygon.map((p, i) => lengthOf(p, polygon[(i + 1) % polygon.length] ?? p));
+    return Math.min(...sides) >= minSize * NARROW;
+  };
+}
+
+type Equipment = Drawing["equipment"][number];
+type Point = Equipment["polygon"][number];
+const lengthOf = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
+
 function place(drawing: Drawing, minSize: number): PlanTexts {
-  const dims = screenDims(drawing, minSize * OTHER_TEXT);
+  const named = isNamed(drawing, minSize);
+  const big = minSize > 0 && drawing.equipment.length > MANY;
+  // Un número más largo que su propia cota se queda del tamaño del papel: agrandado pisa a los demás.
+  const dims = screenDims(drawing, minSize * OTHER_TEXT).map((text, index) => {
+    const dim = drawing.dims[index];
+    if (!big || !dim) return text;
+    const fits = textWidth(metres(dim.value)) * text.size <= lengthOf(dim.line_a, dim.line_b);
+    return fits ? text : dim.text;
+  });
   const placed =
     minSize > 0
       ? placeLabels(
-          { ...drawing, dims: drawing.dims.map((dim, index) => ({ ...dim, text: dims[index] })) },
+          {
+            ...drawing,
+            equipment: drawing.equipment.map((item) =>
+              named(item) ? item : { ...item, label: "" },
+            ),
+            dims: drawing.dims.map((dim, index) => ({ ...dim, text: dims[index] })),
+          },
           {
             label: Math.max(drawing.text_mm * 0.9, minSize),
             min: minSize,

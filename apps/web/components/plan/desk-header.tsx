@@ -3,9 +3,14 @@ import type { ReactNode } from "react";
 
 import { BackIcon, PanelIcon } from "./icons";
 
-export type Space = "plano" | "maqueta" | "render";
+export type Space = "plano" | "maqueta" | "todo" | "render";
 
-const NAMES: Record<Space, string> = { plano: "Plano", maqueta: "Maqueta", render: "Render" };
+const NAMES: Record<Space, string> = {
+  plano: "Plano",
+  maqueta: "Maqueta",
+  todo: "Todo junto",
+  render: "Render",
+};
 
 /** Cabecera de la mesa: de qué plano se trata, cómo se mira, y los archivos. */
 export function DeskHeader({
@@ -46,10 +51,10 @@ export function DeskHeader({
       </div>
       <div
         role="group"
-        aria-label="Plano, maqueta o render"
+        aria-label="Plano, maqueta, todo junto o render"
         className="seg max-sm:order-last max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1!"
       >
-        {(["plano", "maqueta", "render"] as const).map((item) => (
+        {(["plano", "maqueta", "todo", "render"] as const).map((item) => (
           <button
             key={item}
             type="button"

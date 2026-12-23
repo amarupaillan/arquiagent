@@ -17,6 +17,7 @@ import {
   layeredExtras,
   layeredPieces,
 } from "./left-bar/layers";
+import { isNamed } from "./label-layout";
 import { MoveLayer } from "./move/move-layer";
 import { useCarry } from "./move/use-carry";
 import type { Mover } from "./move/use-mover";
@@ -246,6 +247,11 @@ export function PlanCanvas(props: PlanCanvasProps) {
           wrong={ghost.problem !== null}
         />
       ) : null}
+      {drawing.equipment.every(isNamed(drawing, minText)) ? null : (
+        <p className="glass text-ink-soft pointer-events-none absolute bottom-3 left-3 rounded-lg px-3 py-1.5 text-base">
+          Acerque el plano para ver los nombres.
+        </p>
+      )}
       {zoom.size.width > 0 ? props.floating?.({ frame: zoom.size, boxOf: screenBox }) : null}
     </div>
   );

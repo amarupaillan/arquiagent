@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./photo": "./src/photo.ts",
+    "./photographer": "./src/photographer.ts",
+    "./screen": "./src/screen.ts",
     "./studio": "./src/studio.ts"
   },
   "scripts": {

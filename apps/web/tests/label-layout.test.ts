@@ -2,6 +2,7 @@ import { type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagent/plan-
 import { describe, expect, it } from "vitest";
 
 import {
+  isNamed,
   labelBox,
   layoutLabels,
   layoutTexts,
@@ -127,5 +128,31 @@ describe("los números de las cotas en la pantalla", () => {
     const sizes = layoutTexts(drawing, 320).dims.map((text) => text.size);
     expect(sizes).toHaveLength(drawing.dims.length);
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(320 * 0.92);
+  });
+});
+
+describe("un plano grande", () => {
+  const casino = drawingOf(
+    ...Array.from({ length: 40 }, (_, i): [string, number, number, number, number] => [
+      `mesa ${i + 1}`,
+      (i % 8) * 620,
+      Math.floor(i / 8) * 780,
+      560,
+      600,
+    ]),
+  );
+
+  it("visto entero no pone los nombres que no caben: se comerían el plano", () => {
+    expect(layoutLabels(casino, 500)).toEqual([]);
+    expect(casino.equipment.some(isNamed(casino, 500))).toBe(false);
+  });
+
+  it("al acercarse aparecen todos", () => {
+    expect(layoutLabels(casino, 120)).toHaveLength(40);
+    expect(casino.equipment.every(isNamed(casino, 120))).toBe(true);
+  });
+
+  it("en un plano chico están siempre", () => {
+    expect(kitchen().equipment.every(isNamed(kitchen(), 900))).toBe(true);
   });
 });

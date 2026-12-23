@@ -19,7 +19,15 @@ import { Fingers, type Touch } from "./fingers.ts";
 import { watchLoss } from "./loss.ts";
 import { eyeOf, pan, type Pose, rotate, roomy, type Vec, zoom } from "./orbit.ts";
 export type { Lens, Shot } from "./photographer.ts";
-import { fovOf, type Lens, type Room, type Shot, shotsOf, type Thing } from "./photographer.ts";
+import {
+  fovOf,
+  type Lens,
+  type Room,
+  SHIFT,
+  type Shot,
+  shotsOf,
+  type Thing,
+} from "./photographer.ts";
 import { RealMaterials } from "./real-materials.ts";
 import { type Models, placedCopy, Stock } from "./stock.ts";
 
@@ -80,8 +88,6 @@ export interface Still {
 
 /** How much brighter than the photograph of the sky the day is, next to the panels of the ceiling. */
 const SKY = 7;
-/** The lens moves down inside the camera, not the camera: more counter, less ceiling, straight walls. */
-const SHIFT = 0.07;
 const SHADOWS = 4;
 const TAP = /\/(faucet|tap)_/;
 const MOST_LAMPS = 8;

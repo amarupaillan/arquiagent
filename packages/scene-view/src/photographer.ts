@@ -10,6 +10,12 @@ export const EYE = 1.5;
 export const LENSES = [24, 28, 35] as const;
 export type Lens = (typeof LENSES)[number];
 
+/**
+ * The lens moves down inside the camera, not the camera: more counter, less ceiling, straight walls.
+ * Part of the height of the picture that everything goes up.
+ */
+export const SHIFT = 0.07;
+
 /** Vertical angle, degrees. The 36 mm of the frame go along the longer side of the picture. */
 export function fovOf(lens: number, aspect: number): number {
   const half = aspect >= 1 ? 18 / aspect : 18;

@@ -189,6 +189,44 @@ function hits(p: Shape, q: Shape): boolean {
   return (p.straight && q.straight) || convexOverlap(p.points, q.points);
 }
 
+/** Lo que hay cerca de una figura, sin mirar el plano entero. */
+type Near<T> = (shape: Shape) => readonly T[];
+
+/** Cuadros por lado. En un plano chico da lo mismo; en uno grande se mira una fracción. */
+const CELLS = 24;
+
+/** Reparte las figuras en cuadros. Lo que devuelve incluye todo lo que toca la caja, y algo más. */
+function nearIn<T>(items: readonly T[], shape: (item: T) => Shape): Near<T> {
+  const all = items.map(shape);
+  const x0 = Math.min(...all.map((s) => s.x0));
+  const y0 = Math.min(...all.map((s) => s.y0));
+  const side = Math.max(1, ...all.map((s) => Math.max(s.x1 - x0, s.y1 - y0))) / CELLS;
+  const cell = (value: number, from: number): number =>
+    Math.min(CELLS - 1, Math.max(0, Math.floor((value - from) / side)));
+  const cells = Array.from({ length: CELLS * CELLS }, (): number[] => []);
+  const each = (s: Shape, visit: (index: number) => void): void => {
+    for (let x = cell(s.x0, x0); x <= cell(s.x1, x0); x += 1) {
+      for (let y = cell(s.y0, y0); y <= cell(s.y1, y0); y += 1) visit(y * CELLS + x);
+    }
+  };
+  all.forEach((s, index) => each(s, (at) => cells[at]?.push(index)));
+  // En qué búsqueda se vio cada una por última vez: así ninguna sale repetida.
+  const seen = new Uint32Array(items.length);
+  let search = 0;
+  return (s) => {
+    search += 1;
+    const found: T[] = [];
+    each(s, (at) => {
+      for (const index of cells[at] ?? []) {
+        if (seen[index] === search) continue;
+        seen[index] = search;
+        found.push(items[index] as T);
+      }
+    });
+    return found;
+  };
+}
+
 /** ¿Está `inner` completo dentro de `outer`? */
 function holds(outer: Shape, inner: Shape, slack = 0.5): boolean {
   if (
@@ -408,6 +446,8 @@ interface World {
   equipment: Array<{ item: LabelledItem; shape: Shape }>;
   limits: Shape;
   sizes: LabelSizes;
+  /** Lo mismo, buscando solo alrededor. */
+  near: { fixed: Near<Shape>; walls: Near<Shape>; equipment: Near<World["equipment"][number]> };
 }
 
 /** Todo lo quieto que no es un equipo. */
@@ -446,11 +486,18 @@ function textShapes(scene: LabelScene, sizes: LabelSizes): Shape[] {
 export function placeLabels(scene: LabelScene, sizes: LabelSizes): DrawingLabel[] {
   const equipment = scene.equipment.map((item) => ({ item, shape: shapeOf(item.polygon) }));
   const fixed = fixedShapes(scene, sizes);
+  const same = (shape: Shape): Shape => shape;
+  const walls = scene.walls.map((wall) => shapeOf(wall.polygon));
   const world: World = {
     fixed,
     texts: textShapes(scene, sizes),
-    walls: scene.walls.map((wall) => shapeOf(wall.polygon)),
+    walls,
     equipment,
+    near: {
+      fixed: nearIn(fixed, same),
+      walls: nearIn(walls, same),
+      equipment: nearIn(equipment, (entry) => entry.shape),
+    },
     limits: hull([...fixed, ...equipment.map((entry) => entry.shape)]),
     sizes,
   };
@@ -739,8 +786,11 @@ function outsideSpot(
   return { lines, size, angle: 0, at, shape, leader, leaderShape: null, base };
 }
 
-/** Lo que cuesta un lugar por lo que ya está dibujado ahí. */
-function costOf(unit: Unit, spot: Spot, world: World): number {
+/**
+ * Lo que cuesta un lugar por lo que ya está dibujado ahí. Si los choques ya lo dejan en `limit` o más,
+ * no sigue contando: devuelve lo que lleva, que alcanza para descartarlo, y no lo recuerda.
+ */
+function costOf(unit: Unit, spot: Spot, world: World, limit = Infinity): number {
   if (spot.cost !== undefined) return spot.cost;
   const { shape, leader, size } = spot;
   let clashes = staticClashes(unit, shape, world, leader === null);
@@ -748,9 +798,14 @@ function costOf(unit: Unit, spot: Spot, world: World): number {
   if (leader !== null) {
     const leaderShape = strip(leader[0], leader[1], size * 0.05);
     spot.leaderShape = leaderShape;
-    for (const text of world.texts) if (hits(leaderShape, text)) clashes += 1;
-    if (world.walls.some((wall) => hits(leaderShape, wall))) cost += 14;
-    for (const { item, shape: other } of world.equipment) {
+    if (spot.base + clashes * CLASH >= limit) return spot.base + clashes * CLASH;
+    for (const text of world.texts) {
+      if (!hits(leaderShape, text)) continue;
+      clashes += 1;
+      if (spot.base + clashes * CLASH >= limit) return spot.base + clashes * CLASH;
+    }
+    if (world.near.walls(leaderShape).some((wall) => hits(leaderShape, wall))) cost += 14;
+    for (const { item, shape: other } of world.near.equipment(leaderShape)) {
       if (unit.members.includes(item) || !hits(leaderShape, other)) continue;
       cost += holds(other, unit.shapes[0] as Shape, 1) ? 0 : 2;
     }
@@ -785,9 +840,9 @@ function leaderOf(own: Shape, overhead: boolean, text: Shape, size: number): [Po
 /** Cosas quietas que pisa un texto: muros, vanos, cotas, notas y bordes de otros equipos. */
 function staticClashes(unit: Unit, shape: Shape, world: World, inside: boolean): number {
   let clashes = 0;
-  for (const other of world.fixed) if (hits(shape, other)) clashes += 1;
+  for (const other of world.near.fixed(shape)) if (hits(shape, other)) clashes += 1;
   const own = unit.shapes[0] as Shape;
-  for (const { item, shape: other } of world.equipment) {
+  for (const { item, shape: other } of world.near.equipment(shape)) {
     if (!hits(shape, other)) continue;
     if (unit.members.includes(item)) {
       if (!inside) clashes += 1;
@@ -812,7 +867,7 @@ function crowding(unit: Unit, shape: Shape, world: World, size: number): number 
     { x: shape.x0 - reach, y: shape.y1 + reach },
   ]);
   const own = unit.shapes[0] as Shape;
-  for (const { item, shape: other } of world.equipment) {
+  for (const { item, shape: other } of world.near.equipment(around)) {
     if (unit.members.includes(item) || !hits(around, other)) continue;
     if (hits(shape, other)) {
       if (item.overhead) cost += 1.5;
@@ -905,16 +960,21 @@ function cheapest(
   let best = start;
   for (const spot of spots) {
     if (best !== undefined && spot.base >= best.cost) break;
-    const cost = costOf(unit, spot, world) + costAmong(spot, taken);
+    // Con lo que ya se sabe que pierde no se sigue: en un plano grande es casi todo el trabajo.
+    const limit = best?.cost ?? Infinity;
+    const alone = costOf(unit, spot, world, limit);
+    if (alone >= limit) continue;
+    const cost = alone + costAmong(spot, taken, limit - alone);
     if (best === undefined || cost < best.cost) best = { spot, cost };
   }
   return best;
 }
 
-/** Choques con los nombres y las líneas guía ya puestos. */
-function costAmong(spot: Spot, taken: readonly Spot[]): number {
+/** Choques con los nombres y las líneas guía ya puestos. Al llegar a `limit` ya no cuenta más. */
+function costAmong(spot: Spot, taken: readonly Spot[], limit: number): number {
   let cost = 0;
   for (const other of taken) {
+    if (cost >= limit) break;
     if (hits(spot.shape, other.shape)) cost += CLASH;
     if (other.leaderShape !== null && hits(spot.shape, other.leaderShape)) cost += CLASH;
     if (spot.leaderShape === null) continue;
