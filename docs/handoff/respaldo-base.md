@@ -4,9 +4,9 @@ Rama `respaldo-base`, desde `main` (`16c03b5`). Sin PR y sin merge. **No se toc�
 
 ## Hecho
 
-- `infra/backup-db.sh`: saca la copia, la restaura en una base temporal y compara todas las tablas fila por fila, más columnas, reglas de acceso, funciones, disparadores, restricciones e índices.
+- `infra/backup-db.sh`: saca la copia, la restaura en una base temporal y compara todas las tablas fila por fila, más columnas, reglas de acceso, funciones, disparadores, restricciones, permisos e índices.
 - `infra/restore-db.sh` (nuevo): vuelve los datos a un respaldo comprobado, todo de una vez o nada.
-- `infra/test-backup.sh` (nuevo): 13 pruebas contra un Supabase falso.
+- `infra/test-backup.sh` (nuevo): 14 pruebas contra un Supabase falso.
 
 ## Por qué fallaba
 
@@ -26,8 +26,10 @@ Además solo comparaba 4 tablas: podía dar por buena una copia sin catálogo o 
 - Los archivos de Storage no se respaldan, solo su lista.
 - `servicio-24-7` no se hizo: el iMac ya no está.
 
+Otra sesión revisó el código y encontró 8 fallas. Todas quedaron corregidas, con prueba para las que tocan los datos: la más seria movía los contadores de la base aunque la restauración fallara.
+
 ## Cómo probar
 
 ```sh
-PG_BIN=/opt/homebrew/opt/postgresql@17/bin infra/test-backup.sh   # 13 pruebas, menos de 1 minuto
+PG_BIN=/opt/homebrew/opt/postgresql@17/bin infra/test-backup.sh   # 14 pruebas, menos de 1 minuto
 ```
