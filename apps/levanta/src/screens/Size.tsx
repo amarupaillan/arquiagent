@@ -8,9 +8,11 @@ import {
   sayChanged,
   sayInUse,
   sealOf,
+  type ReadyRoom,
   type Settled,
   sizeOf,
-  verifiedWalls,
+  type WallSize,
+  wallSizes,
 } from "../logic/conversation.ts";
 import { bare, type Element, longestWall } from "../logic/elements.ts";
 import { centimetres, metres, phrase } from "../logic/phrases.ts";
@@ -46,9 +48,11 @@ export function Size({
   elements,
   example,
   change,
+  refused,
   onMeasure,
   onAgain,
   onLater,
+  onRemove,
   onUndo,
   onNoMeasure,
   onAccept,
@@ -58,9 +62,12 @@ export function Size({
   elements: readonly Element[];
   example: boolean;
   change: Change | null;
+  /** What was just tried gives no possible size, and it was not used. */
+  refused: boolean;
   onMeasure(): void;
   onAgain(reference: string): void;
   onLater(): void;
+  onRemove(): void;
   onUndo(): void;
   onNoMeasure(): void;
   onAccept(): void;
@@ -79,9 +86,8 @@ export function Size({
     elements.filter((element) => element.kind === kind).length;
   const about = `La cocina en tres dimensiones: ${count("wall")} muros, ${count("opening")} entre puertas y ventanas, ${count("box")} equipos.`;
 
-  const verified = version ? verifiedWalls(room, version) : new Set<string>();
-  const written = (one: Element, by: ScaleVersion) =>
-    `${verified.has(one.id) ? "" : "≈ "}${metres(one.longest.length * by.mm_per_unit)}`;
+  const sizes = version && wallSizes(room, version);
+  const long = sizes?.get(wall.id);
   const marks: Record<string, Highlight> = {};
   if (clash) {
     for (const one of clash.both) {
@@ -97,12 +103,12 @@ export function Size({
   const onWall = clash?.both.find(({ target }) => target === wall.id);
   const dimension = onWall
     ? { wall, text: `${letter} ${metres(onWall.real_mm)}`, tone: color.aviso, bold: true }
-    : version
+    : long
       ? {
           wall,
-          text: `${letter} ${written(wall, version)}`,
-          tone: verified.has(wall.id) ? color.tinta : color.celeste,
-          bold: verified.has(wall.id),
+          text: `${letter} ${approx(long)}`,
+          tone: long.verified ? color.tinta : color.celeste,
+          bold: long.verified,
         }
       : undefined;
   const label = clash
@@ -111,10 +117,10 @@ export function Size({
       ? `${about} ${TEXTS["sello.sin"]}`
       : `${about} ${version.provisional ? `${TEXTS["sello.provisional"]}. ` : ""}${elements
           .filter(({ kind }) => kind === "wall")
-          .map(
-            (one) =>
-              `${bare(one.label)}, ${verified.has(one.id) ? "" : "aproximado, "}${metres(one.longest.length * version.mm_per_unit)} metros`,
-          )
+          .map((one) => {
+            const size = sizes?.get(one.id);
+            return `${bare(one.label)}, ${size?.verified ? "" : "aproximado, "}${metres(size?.mm ?? 0)} metros`;
+          })
           .join(". ")}`;
 
   const said = clash
@@ -122,8 +128,8 @@ export function Size({
     : !version
       ? null
       : change
-        ? sayChanged(elements, change.before, version, change.label)
-        : sayInUse(elements, version);
+        ? sayChanged(room, elements, change.before, version, change.label)
+        : sayInUse(room, elements, version);
   const question = room.result.unsized
     ? phrase("hoja.horno", { equipo: room.result.unsized })
     : TEXTS["tamano.pregunta"];
@@ -133,8 +139,21 @@ export function Size({
       : (said ?? `${question} ${TEXTS["tamano.pregunta_que"]}`),
   );
 
-  const wanted = clash ? 316 : !version ? 330 : change ? 290 : room.pending ? 260 : 340;
-  const drawing = large ? 230 : Math.max(180, Math.min(wanted, height - (844 - wanted)));
+  // Measures without a size, and nothing that contradicts them: one of them cannot be.
+  const senseless = !clash && !version && room.references.length > 0;
+  const removable = room.references.length > 0 && !change;
+  const wanted = clash
+    ? 290
+    : !version
+      ? senseless
+        ? 220
+        : 330
+      : room.pending && !change
+        ? 210
+        : 290;
+  const drawing = large
+    ? 230
+    : Math.max(removable ? 140 : 180, Math.min(wanted, height - (844 - wanted)));
   const model = (
     <View style={{ marginHorizontal: -gap.edge }}>
       <Room3d
@@ -159,6 +178,8 @@ export function Size({
       <Middle>
         {!clash && <Seal seal={sealOf(version)} />}
         {!clash && room.pending && !change && <Notice text={TEXTS["choque.pendiente"]} />}
+        {senseless && <Notice text={OTHER.sin_sentido} />}
+        {refused && !senseless && <Notice text={OTHER.no_sirve} />}
         {model}
         {clash ? (
           <>
@@ -179,7 +200,9 @@ export function Size({
           </>
         ) : (
           <>
-            {change && <Compare before={change.before} now={version} elements={elements} />}
+            {change && (
+              <Compare room={room} before={change.before} now={version} elements={elements} />
+            )}
             {large ? <T>{said ?? ""}</T> : <VoiceStrip text={said ?? ""} small={change !== null} />}
           </>
         )}
@@ -233,25 +256,30 @@ export function Size({
             />
           </>
         )}
+        {removable && <Button type="text" text={OTHER.quitar} onPress={onRemove} />}
       </Foot>
     </Screen>
   );
 }
 
+const approx = ({ mm, verified }: WallSize) => `${verified ? "" : "≈ "}${metres(mm)}`;
+
 /** Before and now, side by side. */
 function Compare({
+  room,
   before,
   now,
   elements,
 }: {
+  room: ReadyRoom;
   before: ScaleVersion;
   now: ScaleVersion;
   elements: readonly Element[];
 }) {
-  const [old, fresh] = [sizeOf(elements, before), sizeOf(elements, now)];
+  const [old, fresh] = [sizeOf(room, elements, before), sizeOf(room, elements, now)];
   const lines = [
     ["", TEXTS["cambio.antes"], TEXTS["cambio.ahora"]],
-    [bare(fresh.wall.label), `≈ ${metres(old.mm)}`, `≈ ${metres(fresh.mm)}`],
+    [bare(fresh.wall.label), approx(old), approx(fresh)],
     [TEXTS["cambio.error"], `${centimetres(old.error_mm)} cm`, `${centimetres(fresh.error_mm)} cm`],
   ] as const;
   return (

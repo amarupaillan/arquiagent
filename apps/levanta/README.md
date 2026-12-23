@@ -27,12 +27,16 @@ Si no conecta (wifi de oficina o de hotel), comparte internet desde el iPhone y 
 - **Sin cámara:** «Probar con la cocina de ejemplo». Recorre todo con una cocina inventada y no guarda nada.
 - **Con cámara:** «Levantar una pieza». Las fotos quedan en el teléfono. Subirlas está apagado, así que termina en «Guardar y volver».
 
+Con el tamaño listo, «Seguir» lleva a un cierre que dice qué quedó guardado. El paso siguiente, ver el plano, todavía no está conectado.
+
 Lo que solo se comprueba en un teléfono:
 
 - [ ] La vuelta avanza hacia el lado correcto al girar.
 - [ ] Sale el aviso al mover rápido el teléfono, al apagar la luz y al apuntar a una ventana.
 - [ ] En «Ver las fotos», una foto sacada de lado y otra con el teléfono al revés se ven derechas.
 - [ ] Cerrar la app a mitad de camino y volver a abrirla: están todas las fotos.
+- [ ] En un Android, la cámara parte bien aunque se le pida una foto más chica (se reinicia sola una vez al abrir), y las fotos salen derechas.
+- [ ] Cerrar la app a la fuerza justo mientras guarda: la pieza sigue ahí.
 - [ ] Mandarla al fondo pausa, y una llamada también.
 - [ ] La voz habla, un toque la corta y el botón la apaga.
 - [ ] Sigue el ritmo sin calentarse ni trabarse con 60 fotos o más.

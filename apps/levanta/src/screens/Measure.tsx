@@ -1,10 +1,11 @@
 import type { ScaleVersion } from "@arquiagent/scale-engine";
+import type { ScaleReference } from "@arquiagent/scan-contract";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, TextInput, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, ClipPath, Defs, G, Line, Text as SvgText } from "react-native-svg";
 import {
+  type Doubt,
   expectedMm,
-  isOdd,
   lengthOf,
   type Option,
   SHEET_MM,
@@ -12,7 +13,7 @@ import {
 } from "../logic/conversation.ts";
 import { bare, type Element, type Kind } from "../logic/elements.ts";
 import { fill, metres, phrase } from "../logic/phrases.ts";
-import { press, readMeasure, type Typed } from "../logic/measure.ts";
+import { press, readMeasure, type Typed, typedMetres } from "../logic/measure.ts";
 import {
   type Dot,
   type End,
@@ -96,13 +97,17 @@ export function WhatSheet({
           );
         }
         const { element } = option;
-        const name = element.named
-          ? fill(element.label)
-          : version
-            ? phrase("que.sin_nombre", {
-                largo: metres(element.longest.length * version.mm_per_unit),
-              })
-            : OTHER.mueble;
+        // Nothing on screen says yet which one is F.
+        const name =
+          element.kind === "wall" && !version
+            ? OTHER.muro_largo
+            : element.named
+              ? fill(element.label)
+              : version
+                ? phrase("que.sin_nombre", {
+                    largo: metres(element.longest.length * version.mm_per_unit),
+                  })
+                : OTHER.mueble;
         return (
           <Row
             key={element.id}
@@ -167,7 +172,16 @@ export function PickOne({
             elements={elements}
             width={width}
             height={Math.max(200, Math.min(420, height - 330))}
-            marks={Object.fromEntries(those.map(({ id }) => [id, { tone: color.celeste }]))}
+            marks={Object.fromEntries(
+              those.map((one) => [
+                one.id,
+                // Walls and openings are told apart by their letter: "F", "P1".
+                {
+                  tone: color.celeste,
+                  ...(what !== "box" && { text: one.label.split(" ").at(-1) }),
+                },
+              ]),
+            )}
             label={TEXTS[KIND[what]]}
             onTap={tap}
           />
@@ -478,6 +492,8 @@ export function Write({
   element,
   ends: marked,
   version,
+  written,
+  doubt,
   tool,
   onTool,
   onDone,
@@ -488,6 +504,10 @@ export function Write({
   element?: Element;
   ends?: Ends;
   version: ScaleVersion | null;
+  /** A number that was already written down, to look at it again. */
+  written?: number;
+  /** What to ask before using a number. */
+  doubt?(mm: number): Doubt | null;
   tool: Tool;
   onTool(tool: Tool): void;
   onDone(mm: number): void;
@@ -496,9 +516,12 @@ export function Write({
   const { width, height } = useWindowDimensions();
   const { large } = useApp();
   platform.useAwake();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(written === undefined ? "" : typedMetres(written));
   const [problem, setProblem] = useState<TextKey | null>(null);
-  const [odd, setOdd] = useState<number | null>(null);
+  const [odd, setOdd] = useState<{ mm: number; doubt: Doubt } | null>(() => {
+    const first = written === undefined ? null : doubt?.(written);
+    return written !== undefined && first ? { mm: written, doubt: first } : null;
+  });
   const typed = readMeasure(text);
   const expected = marked ? expectedMm(version, marked.a.point, marked.b.point) : null;
   const change = (next: string) => {
@@ -508,8 +531,10 @@ export function Write({
   };
   const done = () => {
     if ("error" in typed) return setProblem(PROBLEM[typed.error]);
-    if (isOdd(typed.mm, expected) && odd !== typed.mm) return setOdd(typed.mm);
-    onDone(typed.mm);
+    const { mm } = typed;
+    const found = doubt?.(mm);
+    if (found) setOdd({ mm, doubt: found });
+    else onDone(mm);
   };
 
   const whole =
@@ -597,15 +622,17 @@ export function Write({
           <T tone="celeste">{read + about}</T>
         )}
       </Middle>
-      {odd !== null && expected !== null ? (
+      {odd ? (
         <Foot space={gap.buttons}>
-          <Notice text={phrase("escribir.raro", { largo: metres(odd), antes: metres(expected) })} />
+          <Notice text={odd.doubt.text} />
           <Button text={TEXTS["escribir.corregir"]} onPress={() => setOdd(null)} />
-          <Button
-            type="border"
-            text={phrase("escribir.raro_si", { largo: metres(odd) })}
-            onPress={() => onDone(odd)}
-          />
+          {odd.doubt.possible && (
+            <Button
+              type="border"
+              text={phrase("escribir.raro_si", { largo: metres(odd.mm) })}
+              onPress={() => onDone(odd.mm)}
+            />
+          )}
         </Foot>
       ) : (
         <Foot space={0}>
@@ -693,5 +720,30 @@ function Measured({ a, b, up }: { a: Dot; b: Dot; up: number }) {
       <EndMark at={a} n={1} size={parts.endSmall} />
       <EndMark at={b} n={2} size={parts.endSmall} />
     </>
+  );
+}
+
+/** "Quitar una medida": all of them, also the ones that wait. */
+export function RemoveSheet({
+  references,
+  onRemove,
+  onClose,
+}: {
+  references: readonly ScaleReference[];
+  onRemove(id: string): void;
+  onClose(): void;
+}) {
+  return (
+    <Sheet title={OTHER.quitar_cual} note={OTHER.quitar_que} onClose={onClose}>
+      {references.map(({ id, label, real_mm }, i) => (
+        <Row
+          key={id}
+          first={i === 0}
+          text={fill(label)}
+          right={`${metres(real_mm)} m`}
+          onPress={() => onRemove(id)}
+        />
+      ))}
+    </Sheet>
   );
 }

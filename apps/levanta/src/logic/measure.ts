@@ -38,6 +38,10 @@ export function readMeasure(text: string): Typed {
   return { mm, guessed: !comma && !word };
 }
 
+/** As the person would type it, in metres and with a comma: "5,02", "2,345". */
+export const typedMetres = (mm: number): string =>
+  (mm / 1000).toFixed(3).replace(".", ",").replace(/0$/, "");
+
 /** One key of the keypad. It takes a single comma, three decimals and six digits. */
 export function press(text: string, key: string): string {
   if (key === "borrar") return text.slice(0, -1);

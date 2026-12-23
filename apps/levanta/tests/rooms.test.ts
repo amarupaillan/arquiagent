@@ -145,4 +145,123 @@ describe("the rooms of the phone", () => {
     await rooms.update(ID, (now) => ({ ...now, name: "Baño" }));
     expect(told).toBe(2);
   });
+
+  const seen = { turn: 0, heading: 0, below: 0 };
+  const jpeg = new Uint8Array([7]);
+
+  it("a photo that ends late does not undo what happened meanwhile", async () => {
+    const files = memoryFiles();
+    let letGo = () => {};
+    const slow = new Promise<void>((done) => (letGo = done));
+    const rooms = new Rooms({
+      ...files,
+      write: async (...all) => {
+        await slow;
+        await files.write(...all);
+      },
+    });
+    await rooms.add([photo("f001"), photo("f002")].reduce(addPhoto, room));
+    const late = rooms.keepPhoto(ID, SCAN, seen, jpeg);
+    await rooms.update(ID, (now) => ({
+      ...now,
+      name: "Cocina",
+      photos: now.photos.filter(({ id }) => id !== "f001"),
+    }));
+    letGo();
+    expect(await late).toBe("kept");
+    expect(rooms.get(ID)?.name).toBe("Cocina");
+    expect(rooms.get(ID)?.photos.map(({ id }) => id)).toEqual(["f002", "f003"]);
+  });
+
+  it.each([
+    ["the photos are already going up", { phase: "sending" as const }],
+    ["it is another scan", { scan: NEXT }],
+  ])("a photo that ends when %s is not kept, nor left on the phone", async (_, change) => {
+    const files = memoryFiles();
+    const rooms = new Rooms(files);
+    await rooms.add(room);
+    const late = rooms.keepPhoto(ID, SCAN, seen, jpeg);
+    await rooms.update(ID, (now) => ({ ...now, ...change }));
+    expect(await late).toBe("late");
+    expect(rooms.get(ID)).toMatchObject({ photos: [], ...change });
+    expect(await files.names(ID)).toEqual(["room.json"]);
+  });
+
+  it("two photos at once have different numbers, and stay in order", async () => {
+    const files = memoryFiles();
+    const waits = [20, 0];
+    const rooms = new Rooms({
+      ...files,
+      write: async (...all) => {
+        await new Promise((done) => setTimeout(done, waits.shift()));
+        await files.write(...all);
+      },
+    });
+    await rooms.add(room);
+    await Promise.all([1, 2].map(() => rooms.keepPhoto(ID, SCAN, seen, jpeg)));
+    expect(rooms.get(ID)?.photos.map(({ id }) => id)).toEqual(["f001", "f002"]);
+  });
+
+  it("one that ends while the photos are copied to another scan does not go with them", async () => {
+    const files = memoryFiles();
+    const rooms = new Rooms({
+      ...files,
+      write: async (id, file, bytes) => {
+        if (file.startsWith(NEXT)) await rooms.keepPhoto(ID, SCAN, seen, jpeg);
+        await files.write(id, file, bytes);
+      },
+    });
+    await rooms.add({ ...room, phase: "ready" });
+    await rooms.keepPhoto(ID, SCAN, seen, jpeg);
+    await rooms.rearm(ID, NEXT);
+    // Every photo of the list has its file.
+    expect(rooms.get(ID)?.photos.map(({ id }) => id)).toEqual(["f001"]);
+    expect(await files.names(ID)).toContain(`${NEXT}-f001.jpg`);
+  });
+
+  it("there is no photo 1000", async () => {
+    const rooms = new Rooms(memoryFiles());
+    await rooms.add({ ...room, taken: 998 });
+    expect(await rooms.keepPhoto(ID, SCAN, seen, jpeg)).toBe("kept");
+    expect(await rooms.keepPhoto(ID, SCAN, seen, jpeg)).toBe("full");
+    expect(rooms.get(ID)?.photos).toHaveLength(1);
+  });
+
+  describe("closing the app while the room was being saved", () => {
+    const TMP = "room.json.tmp";
+    const bytes = (text: string) => new TextEncoder().encode(text);
+
+    it("comes back from the copy when only the copy is left", async () => {
+      const files = memoryFiles();
+      await files.write(ID, TMP, bytes(JSON.stringify({ ...room, name: "Cocina" })));
+      const rooms = new Rooms(files);
+      await rooms.load();
+      expect(rooms.get(ID)?.name).toBe("Cocina");
+      expect(rooms.broken).toBe(0);
+      // In its place before anything else is written: the next copy goes over this one.
+      expect(await files.names(ID)).toEqual(["room.json"]);
+    });
+
+    it.each(["{", JSON.stringify({ ...room, photos: "x" })])(
+      "not from one that is not whole, and does not erase it",
+      async (text) => {
+        const files = memoryFiles();
+        await files.write(ID, TMP, bytes(text));
+        const rooms = new Rooms(files);
+        await rooms.load();
+        expect(rooms.get(ID)).toBeUndefined();
+        expect(rooms.broken).toBe(1);
+        expect(await files.names(ID)).toEqual([TMP]);
+      },
+    );
+
+    it("the room in its place wins over any copy", async () => {
+      const files = memoryFiles();
+      await files.writeText(ID, JSON.stringify(room));
+      await files.write(ID, TMP, bytes(JSON.stringify({ ...room, name: "Copia" })));
+      const rooms = new Rooms(files);
+      await rooms.load();
+      expect(rooms.get(ID)?.name).toBe("Pieza 1");
+    });
+  });
 });

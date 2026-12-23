@@ -17,9 +17,12 @@ import {
   type Settled,
   type Tool,
   undo,
+  doubtOf,
   warningsOf,
   withCommonDoor,
+  without,
   withSheet,
+  withSize,
 } from "./logic/conversation.ts";
 import { type Element, elementsOf, type Kind } from "./logic/elements.ts";
 import { exampleBackend, exampleResult } from "./logic/example.ts";
@@ -31,12 +34,14 @@ import { platform } from "./platform";
 import { openAccount } from "./platform/account";
 import { Building } from "./screens/Building.tsx";
 import { Capture } from "./screens/Capture.tsx";
+import { Done } from "./screens/Done.tsx";
 import { Home } from "./screens/Home.tsx";
 import {
   type Ends,
   KIND,
   NoteSheet,
   PickOne,
+  RemoveSheet,
   Touch,
   WhatSheet,
   Write,
@@ -54,15 +59,32 @@ import { useWork } from "./ui/use-work.ts";
 type Route =
   | {
       at:
-        "home" | "capture" | "review" | "building" | "note" | "shape" | "size" | "what" | "letter";
+        | "home"
+        | "capture"
+        | "review"
+        | "building"
+        | "note"
+        | "shape"
+        | "size"
+        | "what"
+        | "remove"
+        | "letter";
     }
+  | { at: "done"; saved: boolean }
   | { at: "signin"; then?: () => void }
   | { at: "permission"; denied: boolean }
   | { at: "note_write"; what: Kind }
   | { at: "pick"; what: Kind }
   | { at: "touch"; element: Element; again?: string }
-  /** `again` without new ends: only the number is written again. */
-  | { at: "write"; element: Element; ends: Ends; moved: boolean; again?: string };
+  /** `again` without new ends: only the number is written again. `written`: to look at it once more. */
+  | {
+      at: "write";
+      element: Element;
+      ends: Ends;
+      moved: boolean;
+      again?: string;
+      written?: number;
+    };
 
 const TOOLS: readonly unknown[] = ["laser", "tape", "known"];
 const now = () => new Date().toISOString();
@@ -168,6 +190,7 @@ function Main({
   const [route, go] = useState<Route>({ at: account && !signedIn ? "signin" : "home" });
   const [current, setCurrent] = useState<string | null>(null);
   const [change, setChange] = useState<Change | null>(null);
+  const [refused, setRefused] = useState(false);
   const room = current === null ? undefined : rooms.get(current);
   const example = current !== null && rooms.isExample(current);
 
@@ -201,9 +224,13 @@ function Main({
   const openSize = useCallback((id: string) => {
     const one = rooms.get(id);
     setChange(null);
+    setRefused(false);
     if (!one?.result) return;
     if (one.sheet && one.result.sheet && one.references.length === 0) {
-      void keep(settle(withSheet(one as ReadyRoom), now()));
+      const next = withSheet(one as ReadyRoom);
+      if (doubtOf(next, elementsOf(one.result), null)?.possible !== false) {
+        void keep(settle(next, now()));
+      }
     }
     if (warningsOf(one as ReadyRoom).pending) return go({ at: "shape" });
     const { note } = one;
@@ -288,7 +315,6 @@ function Main({
     );
   }
 
-  const save = (changed: Room) => rooms.update(room.id, () => changed);
   const toSize = () => {
     // The note was used, or the person did not want to go on with it.
     if (room.note) void rooms.update(room.id, (one) => ({ ...one, note: null }));
@@ -296,8 +322,15 @@ function Main({
   };
   /** Puts a new reference to work and shows what it changed. */
   const use = (next: ReadyRoom, label: string) => {
-    const after = settle({ ...next, note: null }, now());
+    const possible = doubtOf(next, elements, version)?.possible !== false;
+    setRefused(!possible);
+    if (!possible) {
+      setChange(null);
+      return go({ at: "size" });
+    }
+    const after = settle(next, now());
     void keep(after);
+    if (room.note) void rooms.update(room.id, (one) => ({ ...one, note: null })).catch(() => {});
     const compare =
       version && after.state.status === "ok" && inUse(after)?.number !== version.number;
     setChange(compare ? { before: version, label } : null);
@@ -322,7 +355,8 @@ function Main({
           key={room.id}
           room={room}
           example={example}
-          save={save}
+          latest={() => rooms.get(room.id) ?? room}
+          keep={(scan, seen, jpeg) => rooms.keepPhoto(room.id, scan, seen, jpeg)}
           onLeave={home}
           onReview={() => go({ at: "review" })}
         />
@@ -333,7 +367,7 @@ function Main({
           room={room}
           example={example}
           canUpload={backendOf(room.id) !== null && !(example && platform.uploadsOff)}
-          save={save}
+          save={(change) => rooms.update(room.id, change)}
           onCamera={() => void capture(room.id)}
           onMore={() => void capture(room.id)}
           onSend={() => void send(room).catch(() => {})}
@@ -389,6 +423,15 @@ function Main({
   }
 
   if (!settled || !ready) return null;
+  /** Ends here. It only says that it was saved once it is on disk. */
+  const finish = () =>
+    void rooms
+      .update(room.id, (one) => one)
+      .then(
+        () => true,
+        () => false,
+      )
+      .then((saved) => go({ at: "done", saved }));
   switch (route.at) {
     case "shape":
       return (
@@ -405,8 +448,23 @@ function Main({
           onBack={home}
         />
       );
+    case "done":
+      if (!version) break;
+      return (
+        <Done
+          room={ready}
+          elements={elements}
+          version={version}
+          example={example}
+          saved={route.saved}
+          onHome={home}
+          onSave={finish}
+          onBack={() => go({ at: "size" })}
+        />
+      );
     case "size":
     case "what":
+    case "remove":
       return (
         <>
           <Size
@@ -414,6 +472,7 @@ function Main({
             elements={elements}
             example={example}
             change={change}
+            refused={refused}
             onMeasure={() => go({ at: "what" })}
             onAgain={(id) => {
               const one = ready.references.find((reference) => reference.id === id);
@@ -431,12 +490,13 @@ function Main({
               if (settled.state.status !== "conflict" || !settled.state.conflicts[0]) return;
               void keep(leaveForLater(ready, settled.state.conflicts[0], now()));
             }}
+            onRemove={() => go({ at: "remove" })}
             onUndo={() => {
               if (change) void keep(undo(ready, change.before, now()));
               setChange(null);
             }}
             onNoMeasure={() => go({ at: "letter" })}
-            onAccept={() => (change ? setChange(null) : home())}
+            onAccept={() => (change ? setChange(null) : finish())}
             onLeave={home}
           />
           {route.at === "what" && (
@@ -446,6 +506,17 @@ function Main({
               onElement={(element) => go({ at: "touch", element })}
               onPick={(what) => go({ at: "pick", what })}
               onSheet={() => use(withSheet(ready), "la hoja carta")}
+              onClose={() => go({ at: "size" })}
+            />
+          )}
+          {route.at === "remove" && (
+            <RemoveSheet
+              references={ready.references}
+              onRemove={(id) => {
+                void keep(settle(without(ready, id), now()));
+                setRefused(false);
+                go({ at: "size" });
+              }}
               onClose={() => go({ at: "size" })}
             />
           )}
@@ -488,7 +559,9 @@ function Main({
             // Written down in the kitchen, while the 3D was being made.
             if (room.note) {
               const { mm, tool } = room.note;
-              return use(measured(ready, { element, ...ends, mm, tool }), element.label);
+              const next = measured(ready, { element, ...ends, mm, tool });
+              if (!doubtOf(next, elements, version)) return use(next, element.label);
+              return go({ at: "write", element, ends, moved: true, written: mm });
             }
             go({ at: "write", element, ends, moved: true, ...(again !== undefined && { again }) });
           }}
@@ -498,29 +571,28 @@ function Main({
       );
     }
     case "write": {
-      const { element, ends, moved, again } = route;
+      const { element, ends, moved, again, written } = route;
+      const withIt = (mm: number) =>
+        again !== undefined && !moved
+          ? measuredAgain(ready, again, mm, tool)
+          : measured(ready, {
+              element,
+              ...ends,
+              mm,
+              tool,
+              ...(again !== undefined && { again }),
+            });
       return (
         <Write
           what={element.label}
           element={element}
           ends={ends}
           version={version}
+          {...(written !== undefined && { written })}
+          doubt={(mm) => doubtOf(withIt(mm), elements, version)}
           tool={tool}
           onTool={onTool}
-          onDone={(mm) =>
-            use(
-              again !== undefined && !moved
-                ? measuredAgain(ready, again, mm, tool)
-                : measured(ready, {
-                    element,
-                    ...ends,
-                    mm,
-                    tool,
-                    ...(again !== undefined && { again }),
-                  }),
-              element.label,
-            )
-          }
+          onDone={(mm) => use(withIt(mm), element.label)}
           onBack={() => go({ at: "touch", element, ...(again !== undefined && { again }) })}
         />
       );
@@ -531,4 +603,4 @@ function Main({
 
 /** Saves the size. If the phone has no space, it still shows on screen. */
 const keep = ({ room }: Settled): Promise<void> =>
-  rooms.update(room.id, () => room).catch(() => {});
+  rooms.update(room.id, (now) => withSize(now, room)).catch(() => {});

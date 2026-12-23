@@ -3,7 +3,7 @@ import { FlatList, Image, Pressable, useWindowDimensions, View } from "react-nat
 import { MIN_PHOTOS, missing } from "../logic/coverage.ts";
 import { exampleLook } from "../logic/example.ts";
 import { phrase } from "../logic/phrases.ts";
-import { type Photo, photoFile, type Room } from "../logic/room.ts";
+import { inOrder, type Photo, photoFile, type Room } from "../logic/room.ts";
 import { platform } from "../platform";
 import { OTHER, TEXTS } from "../texts.ts";
 import { Button, Foot, Header, Middle, Notice, Screen, T } from "../ui/parts.tsx";
@@ -25,7 +25,7 @@ export function Review({
   room: Room;
   example: boolean;
   canUpload: boolean;
-  save(room: Room): Promise<void>;
+  save(change: (room: Room) => Room): Promise<void>;
   onCamera(): void;
   onMore(): void;
   onSend(): void;
@@ -36,7 +36,6 @@ export function Review({
   const [open, setOpen] = useState<Photo | null>(null);
   const [erased, setErased] = useState<{
     photo: Photo;
-    at: number;
     bytes: Uint8Array | null;
   } | null>(null);
   const { photos } = room;
@@ -47,20 +46,19 @@ export function Review({
 
   const erase = async (photo: Photo) => {
     const file = photoFile(room, photo);
-    const at = photos.indexOf(photo);
     const bytes = example ? null : await platform.files.read(room.id, file);
     setOpen(null);
-    await save({ ...room, photos: photos.filter((one) => one !== photo) });
+    await save((now) => ({ ...now, photos: now.photos.filter(({ id }) => id !== photo.id) }));
     // Out of the phone right away: if the app closes, it does not come back. Undoing writes it again.
     if (!example) await platform.files.remove(room.id, file);
-    setErased({ photo, at, bytes });
+    setErased({ photo, bytes });
   };
   const undo = async () => {
     if (!erased) return;
-    const { photo, at, bytes } = erased;
+    const { photo, bytes } = erased;
     if (bytes) await platform.files.write(room.id, photoFile(room, photo), bytes);
     setErased(null);
-    await save({ ...room, photos: [...photos.slice(0, at), photo, ...photos.slice(at)] });
+    await save((now) => ({ ...now, photos: inOrder([...now.photos, photo]) }));
   };
   const picture = (photo: Photo, w: number, h: number) => {
     const uri = example ? null : platform.files.uri(room.id, photoFile(room, photo));
@@ -126,7 +124,12 @@ export function Review({
                 <Button type="text" text={TEXTS["cambio.deshacer"]} onPress={() => void undo()} />
               </Notice>
             )}
-            {!canUpload && <Notice tone="celeste" text={phrase("apagada.texto", { n })} />}
+            {!canUpload && (
+              <Notice
+                tone="celeste"
+                text={example ? OTHER.ejemplo_a_donde : phrase("apagada.texto", { n })}
+              />
+            )}
             {(canUpload || few || !enough) && <T tone="celeste">{text}</T>}
           </View>
         }
@@ -143,22 +146,31 @@ export function Review({
       />
       {canUpload ? (
         <Foot lined>
-          {!few && <T>{TEXTS["revisar.a_donde"]}</T>}
+          {!few && <T>{example ? OTHER.ejemplo_a_donde : TEXTS["revisar.a_donde"]}</T>}
           {enough ? (
             <>
-              <Button text={TEXTS["revisar.armar"]} onPress={onSend} />
+              <Button
+                text={example ? OTHER.ejemplo_armar : TEXTS["revisar.armar"]}
+                onPress={onSend}
+              />
               <Button type="text" text={TEXTS["revisar.mas"]} onPress={onMore} />
             </>
           ) : (
             <>
               <Button text={TEXTS["revisar.mas"]} onPress={onMore} />
-              {!few && <Button type="border" text={TEXTS["revisar.armar"]} onPress={onSend} />}
+              {!few && (
+                <Button
+                  type="border"
+                  text={example ? OTHER.ejemplo_armar : TEXTS["revisar.armar"]}
+                  onPress={onSend}
+                />
+              )}
             </>
           )}
         </Foot>
       ) : (
         <Foot lined space={8}>
-          <Button text={TEXTS["apagada.guardar"]} onPress={onLeave} />
+          <Button text={example ? OTHER.fin_inicio : TEXTS["apagada.guardar"]} onPress={onLeave} />
           <Button type="border" text={TEXTS["apagada.ejemplo"]} onPress={onExample} />
           <Button type="text" text={TEXTS["revisar.mas"]} onPress={onMore} />
         </Foot>

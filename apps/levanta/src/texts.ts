@@ -222,4 +222,28 @@ export const OTHER = {
   sin_forma: "Falta otra vuelta",
   rota: "Hay una pieza que no pude abrir. Sus fotos siguen en este teléfono.",
   no_subio: "La cuenta del estudio no recibió las fotos. Siguen en este teléfono.",
+  muro_largo: "El muro más largo",
+  medida_rara: "Con {largo} m, el muro más largo mediría {muro} m. ¿Está bien?",
+  medida_imposible:
+    "Con {largo} m, el muro más largo mediría {muro} m. Eso no puede ser. Revisa la medida.",
+  sin_sentido:
+    "Con las medidas que anotaste no sale una pieza posible. Quita la que está mal o anota otra.",
+  no_sirve: "Con eso no me sale un tamaño posible, así que no lo usé. Dame una medida.",
+  quitar: "Quitar una medida",
+  quitar_cual: "¿Cuál quitas?",
+  quitar_que: "Con las que quedan calculo de nuevo el tamaño.",
+  fin: "Listo por ahora",
+  fin_ejemplo: "Hasta aquí llega el ejemplo",
+  fin_guardado: "{pieza} quedó guardada en este teléfono.",
+  fin_sin_guardar:
+    "No pude guardar esto: el teléfono no tiene espacio. Libera un poco y prueba de nuevo.",
+  fin_no_guarda: "La cocina de ejemplo no se guarda: es solo para probar.",
+  fin_mide: "{muro} mide {largo} m, con un error de unos {error} cm.",
+  fin_provisional: "Este tamaño es provisional. Cuando tengas una medida, vuelve y anótala.",
+  fin_sigue: "Lo que sigue es ver el plano. Esa parte todavía no está conectada.",
+  fin_inicio: "Volver al inicio",
+  fin_3d: "Volver al 3D",
+  ejemplo_a_donde: "Es un ejemplo: ninguna foto se guarda ni se sube.",
+  ejemplo_armar: "Armar el 3D de ejemplo",
+  ejemplo_va: "Es un ejemplo: no se sube nada, solo muestra cómo va.",
 } as const;

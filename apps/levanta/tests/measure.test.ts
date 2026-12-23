@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { press, readMeasure } from "../src/logic/measure.ts";
+import { press, readMeasure, typedMetres } from "../src/logic/measure.ts";
 
 describe("reading a measure (AC-D6)", () => {
   it.each([
@@ -51,5 +51,11 @@ describe("the keypad", () => {
   it("does not take more digits than a measure has", () => {
     expect(type("2", ",", "4", "0", "00")).toBe("2,40");
     expect(type("1", "2", "3", "4", "5", "6", "7")).toBe("123456");
+  });
+});
+
+describe("a number that was already written", () => {
+  it.each([50, 900, 2_345, 5_020, 24_000, 60_000])("%i mm is read back the same", (mm) => {
+    expect(readMeasure(typedMetres(mm))).toEqual({ mm, guessed: false });
   });
 });

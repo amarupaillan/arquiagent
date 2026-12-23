@@ -3,13 +3,15 @@ import {
   type Conflict,
   rankReferences,
   restoreVersion,
+  ScaleError,
   type ScaleState,
   type ScaleVersion,
   toSurveyResult,
   updateScale,
 } from "@arquiagent/scale-engine";
+import { OTHER } from "../texts.ts";
 import { type Element, longestWall } from "./elements.ts";
-import { centimetres, metres, phrase } from "./phrases.ts";
+import { centimetres, fill, metres, phrase } from "./phrases.ts";
 import type { Room, ScanResult } from "./room.ts";
 import type { End } from "./view3d.ts";
 
@@ -32,6 +34,8 @@ export const SHEET_ERROR_MM = 1;
 const FINGER = 4;
 /** Past this against the 3D, the app asks before using it. */
 export const ODD_PART = 0.3;
+/** Without a size to compare with, it asks when the longest wall of the room is not between these. */
+const USUAL_WALL_MM = { least: 1_000, most: 20_000 };
 
 /** A room whose 3D is ready. */
 export type ReadyRoom = Room & { result: ScanResult };
@@ -43,12 +47,32 @@ export interface Settled {
 
 /**
  * Works out the size with the room's references. It is also what runs on opening the app: with no
- * reference in use, the last version of the history does not count.
+ * reference in use, the last version of the history does not count. References the engine rejects
+ * give no size: the room still opens, and they can be taken away.
  */
 export function settle(room: ReadyRoom, now: string): Settled {
-  const { history, state } = updateScale(room.history, room.references, now);
-  return { room: { ...room, history }, state };
+  try {
+    const { history, state } = updateScale(room.history, room.references, now);
+    return { room: { ...room, history }, state };
+  } catch (error) {
+    if (!(error instanceof ScaleError)) throw error;
+    return { room, state: { status: "none", scale: null } };
+  }
 }
+
+/** The room in millimetres. null: with this size it is not a room that can exist. */
+function surveyOf(room: ReadyRoom, version: ScaleVersion) {
+  try {
+    return toSurveyResult(room.result.geometry, version);
+  } catch (error) {
+    if (error instanceof ScaleError) return null;
+    throw error;
+  }
+}
+
+/** What to save: only what the size is made of, over what the room is now. */
+export const withSize = (now: Room, { result, references, history, pending }: ReadyRoom): Room =>
+  now.result === result ? { ...now, references, history, pending } : now;
 
 /**
  * What the engine warned about the shape. It goes before the size: a measure over a wrong outline is
@@ -71,6 +95,8 @@ const samePoint = (p: Point3, q: Point3): boolean =>
 export const lengthOf = (a: Point3, b: Point3): number =>
   Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 
+const lookAgain = (one: ScaleReference): ScaleReference => ({ ...one, status: "active" });
+
 /** The same two points measured again replace what was there, and so does measuring `again` one. */
 function put(room: ReadyRoom, one: Omit<ScaleReference, "id">, again?: string): ReadyRoom {
   const same = room.references.find(
@@ -79,17 +105,15 @@ function put(room: ReadyRoom, one: Omit<ScaleReference, "id">, again?: string): 
       ((samePoint(a, one.a) && samePoint(b, one.b)) ||
         (samePoint(a, one.b) && samePoint(b, one.a))),
   );
-  const last = Math.max(0, ...room.references.map(({ id }) => Number(id.slice(1))));
+  // Not even the number of one that was taken away: the history still names it.
+  const ever = [room.references, ...room.history.map(({ references }) => references)].flat();
+  const last = Math.max(0, ...ever.map(({ id }) => Number(id.slice(1))));
   const id = again ?? same?.id ?? `r${last + 1}`;
   return {
     ...room,
     // Whatever was left for later is looked at again with the new measure.
     references: [
-      ...room.references
-        .filter((other) => other.id !== id && other.id !== same?.id)
-        .map((other) =>
-          other.status === "proposed" ? { ...other, status: "active" as const } : other,
-        ),
+      ...room.references.filter((other) => other.id !== id && other.id !== same?.id).map(lookAgain),
       { ...one, id },
     ],
     pending: null,
@@ -182,20 +206,28 @@ export function withCommonDoor(room: ReadyRoom, door: Element): ReadyRoom {
   };
 }
 
-/** "Verlo después": the newest one waits, and the size stays as it was. */
+/** "Quitar una medida". Whatever was left for later is looked at again without it. */
+export const without = (room: ReadyRoom, id: string): ReadyRoom => ({
+  ...room,
+  references: room.references.filter((one) => one.id !== id).map(lookAgain),
+  pending: null,
+});
+
+/**
+ * "Verlo después": the size stays exactly as it was. What made it goes on with the numbers it had,
+ * also one that was measured again since, and the rest waits.
+ */
 export function leaveForLater(room: ReadyRoom, conflict: Conflict, now: string): Settled {
-  let next: ReadyRoom = { ...room, pending: conflict.ids };
-  for (;;) {
-    const settled = settle(next, now);
-    const newest = next.references.findLast(({ status }) => status === "active");
-    if (settled.state.status !== "conflict" || !newest) return settled;
-    next = {
-      ...next,
-      references: next.references.map((one) =>
-        one.id === newest.id ? { ...one, status: "proposed" } : one,
-      ),
-    };
-  }
+  const before = new Map(
+    structuredCopy(room.history.at(-1)?.references ?? []).map((one) => [one.id, one]),
+  );
+  // When everything that made it was taken away, the oldest that is left starts over.
+  const kept = room.references.some(({ id }) => before.has(id)) ? before : null;
+  const references = room.references.map((one, i): ScaleReference => {
+    const stays = kept ? kept.get(one.id) : i === 0 && one;
+    return stays || { ...one, status: "proposed" };
+  });
+  return settle({ ...room, references, pending: conflict.ids }, now);
 }
 
 /** "Deshacer": back to the version before the last change, with its references. */
@@ -213,24 +245,42 @@ const structuredCopy = (references: ScaleVersion["references"]): ScaleReference[
     ...(source && { source: { ...source } }),
   }));
 
-/** The version in use. null when no reference gives a size, whatever the history says. */
+/** The version in use. null when no reference gives a possible size, whatever the history says. */
 export function inUse({ room, state }: Settled): ScaleVersion | null {
-  return state.status === "none" || state.scale === null ? null : (room.history.at(-1) ?? null);
+  const last = state.status === "none" || state.scale === null ? undefined : room.history.at(-1);
+  return last && surveyOf(room, last) ? last : null;
 }
+
+export interface WallSize {
+  mm: number;
+  error_mm: number;
+  /** Somebody measured it from corner to corner: it is written without "≈". */
+  verified: boolean;
+}
+
+/** Every wall. One that was measured says what was measured, not what the scale gives. */
+export function wallSizes(room: ReadyRoom, version: ScaleVersion): Map<string, WallSize> {
+  const { corners, walls } = room.result.geometry;
+  const muros = surveyOf(room, version)?.muros;
+  return new Map(
+    walls.map(({ id }, i): [string, WallSize] => {
+      const measured = muros?.[i];
+      if (measured?.con !== undefined) {
+        const error_mm = TOOL_ERROR_MM[measured.con === "laser" ? "laser" : "tape"];
+        return [id, { mm: measured.mm, error_mm, verified: true }];
+      }
+      const [from, to] = [corners[i], corners[(i + 1) % corners.length]] as [Corner, Corner];
+      const mm = Math.hypot(to.x - from.x, to.y - from.y) * version.mm_per_unit;
+      return [id, { mm, error_mm: mm * version.rel_error, verified: false }];
+    }),
+  );
+}
+type Corner = ScanResult["geometry"]["corners"][number];
 
 /** Its longest wall with a version of the scale: what the app always talks about. */
-export function sizeOf(elements: readonly Element[], version: ScaleVersion) {
+export function sizeOf(room: ReadyRoom, elements: readonly Element[], version: ScaleVersion) {
   const wall = longestWall(elements);
-  const mm = wall.longest.length * version.mm_per_unit;
-  return { wall, mm, error_mm: mm * version.rel_error };
-}
-
-/** Walls that somebody measured from corner to corner: they are written without "≈". */
-export function verifiedWalls(room: ReadyRoom, version: ScaleVersion): Set<string> {
-  const { muros } = toSurveyResult(room.result.geometry, version);
-  return new Set(
-    room.result.geometry.walls.filter((_, i) => muros[i]?.con !== undefined).map(({ id }) => id),
-  );
+  return { wall, ...(wallSizes(room, version).get(wall.id) as WallSize) };
 }
 
 export interface Seal {
@@ -250,8 +300,12 @@ export function sealOf(version: ScaleVersion | null): Seal {
 }
 
 /** What the app says with a size in use. */
-export function sayInUse(elements: readonly Element[], version: ScaleVersion): string {
-  const { wall, mm, error_mm } = sizeOf(elements, version);
+export function sayInUse(
+  room: ReadyRoom,
+  elements: readonly Element[],
+  version: ScaleVersion,
+): string {
+  const { wall, mm, error_mm } = sizeOf(room, elements, version);
   const [main, second, ...rest] = version.references as [ScaleReference, ...ScaleReference[]];
   const gaps = { muro: wall.label, largo: metres(mm), error: centimetres(error_mm) };
   if (version.provisional) {
@@ -267,15 +321,16 @@ export function sayInUse(elements: readonly Element[], version: ScaleVersion): s
 
 /** What the app says right after a new measure, against the version from before. */
 export function sayChanged(
+  room: ReadyRoom,
   elements: readonly Element[],
   before: ScaleVersion,
   now: ScaleVersion,
   label: string,
 ): string {
-  const [old, fresh] = [sizeOf(elements, before), sizeOf(elements, now)];
+  const [old, fresh] = [sizeOf(room, elements, before), sizeOf(room, elements, now)];
   const [error_antes, error] = [centimetres(old.error_mm), centimetres(fresh.error_mm)];
   // Measuring again with something worse does not lower the error, and it is not said that it did.
-  if (error >= error_antes) return sayInUse(elements, now);
+  if (error >= error_antes) return sayInUse(room, elements, now);
   const gaps = { muro: fresh.wall.label, largo: metres(fresh.mm), error_antes, error };
   return Math.abs(fresh.mm - old.mm) < 10
     ? phrase("cambio.igual", gaps)
@@ -364,3 +419,40 @@ export const expectedMm = (version: ScaleVersion | null, a: Point3, b: Point3): 
 
 export const isOdd = (mm: number, expected: number | null): boolean =>
   expected !== null && Math.abs(mm / expected - 1) > ODD_PART;
+
+export interface Doubt {
+  text: string;
+  /** false: with it the room could not exist, so it is not used even if the person insists. */
+  possible: boolean;
+}
+
+/**
+ * What to say before using the newest measure of `next`; null: nothing. It is judged by itself, so
+ * that it is still a possible size when the others are taken away.
+ */
+export function doubtOf(
+  next: ReadyRoom,
+  elements: readonly Element[],
+  version: ScaleVersion | null,
+): Doubt | null {
+  const one = next.references.at(-1);
+  if (!one) return null;
+  const { a, b, real_mm } = one;
+  const wall = (longestWall(elements).longest.length * real_mm) / lengthOf(a, b);
+  const gaps = { largo: metres(real_mm), muro: metres(wall) };
+  const alone = settle({ ...next, references: [one], history: [] }, FIRST_DAY);
+  if (!inUse(alone)) return { possible: false, text: fill(OTHER.medida_imposible, gaps) };
+  const expected = expectedMm(version, a, b);
+  if (expected !== null) {
+    return isOdd(real_mm, expected)
+      ? {
+          possible: true,
+          text: phrase("escribir.raro", { largo: gaps.largo, antes: metres(expected) }),
+        }
+      : null;
+  }
+  const usual = wall >= USUAL_WALL_MM.least && wall <= USUAL_WALL_MM.most;
+  return usual ? null : { possible: true, text: fill(OTHER.medida_rara, gaps) };
+}
+/** Any date does: that version is thrown away. */
+const FIRST_DAY = "2026-01-01T00:00:00.000Z";

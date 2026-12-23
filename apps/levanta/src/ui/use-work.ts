@@ -44,7 +44,14 @@ export function useWork(
         read: async (file) =>
           rooms.isExample(id) ? new Uint8Array() : platform.files.read(id, file),
         // Only what it knows about: a measure written down meanwhile stays.
-        save: ({ photos, phase }) => rooms.update(id, (now) => ({ ...now, photos, phase })),
+        save: ({ photos, phase }) => {
+          const up = new Set(photos.filter(({ uploaded }) => uploaded).map((one) => one.id));
+          return rooms.update(id, (now) => ({
+            ...now,
+            phase,
+            photos: now.photos.map((one) => ({ ...one, uploaded: up.has(one.id) })),
+          }));
+        },
         wait,
         stopped: () => gone,
       });

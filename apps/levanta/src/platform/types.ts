@@ -7,8 +7,11 @@ import type { Speaker } from "../logic/voice.ts";
 export interface Files {
   rooms(): Promise<string[]>;
   names(room: string): Promise<string[]>;
-  readText(room: string): Promise<string>;
-  /** Whole or not at all: closing the app halfway leaves the one from before. */
+  /** `copy`: what was being written when the app closed. */
+  readText(room: string, copy?: boolean): Promise<string>;
+  /** Puts the copy in the place of a room that is missing. */
+  restore(room: string): Promise<void>;
+  /** Never half written: closing the app halfway leaves the one from before, or a whole copy. */
   writeText(room: string, text: string): Promise<void>;
   read(room: string, file: string): Promise<Uint8Array>;
   write(room: string, file: string, bytes: Uint8Array): Promise<void>;

@@ -1,4 +1,5 @@
 import type { Files } from "../platform/types.ts";
+import { COPY, ROOM } from "./room.ts";
 
 /** The example leaves nothing on the phone. It also serves for the tests. */
 export function memoryFiles(free = Infinity): Files {
@@ -16,8 +17,15 @@ export function memoryFiles(free = Infinity): Files {
   return {
     rooms: async () => [...rooms.keys()],
     names: async (room) => [...(rooms.get(room)?.keys() ?? [])],
-    readText: async (room) => String(get(room, "room.json")),
-    writeText: async (room, text) => void folder(room).set("room.json", text),
+    async readText(room, copy = false) {
+      const content = get(room, copy ? COPY : ROOM);
+      return typeof content === "string" ? content : new TextDecoder().decode(content);
+    },
+    async restore(room) {
+      folder(room).set(ROOM, get(room, COPY));
+      folder(room).delete(COPY);
+    },
+    writeText: async (room, text) => void folder(room).set(ROOM, text),
     read: async (room, file) => get(room, file) as Uint8Array,
     write: async (room, file, bytes) => void folder(room).set(file, bytes),
     remove: async (room, file) => void rooms.get(room)?.delete(file),

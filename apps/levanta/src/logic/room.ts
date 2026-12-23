@@ -2,6 +2,10 @@ import { Point3, ScaleReference, ScanGeometry } from "@arquiagent/scan-contract"
 import { readHistory } from "@arquiagent/scale-engine";
 import { z } from "zod";
 
+/** The file of a room, and the copy that is written first. Both are in its folder. */
+export const ROOM = "room.json";
+export const COPY = `${ROOM}.tmp`;
+
 const Uuid = z.uuid();
 
 export const Photo = z.strictObject({
@@ -112,12 +116,22 @@ export function leftovers(room: Room, files: readonly string[]): string[] {
   return files.filter((file) => file.endsWith(".jpg") && !used.has(file));
 }
 
+/** Photos are numbered with three digits. Only reached by deleting hundreds. */
+export const LAST_NUMBER = 999;
 export const newPhotoId = ({ taken }: Pick<Room, "taken">): string =>
   `f${String(taken + 1).padStart(3, "0")}`;
 
-export const addPhoto = (room: Room, photo: Omit<Photo, "uploaded" | "turn">): Room => ({
+export const inOrder = (photos: readonly Photo[]): Photo[] =>
+  [...photos].sort((a, b) => numberOf(a.id) - numberOf(b.id));
+
+/** In the order they were taken, whichever ends first. */
+export const addPhoto = (
+  room: Room,
+  photo: Omit<Photo, "uploaded" | "turn"> & Partial<Pick<Photo, "turn">>,
+): Room => ({
   ...room,
-  photos: [...room.photos, { ...photo, turn: room.turn, uploaded: false }],
+  turn: Math.max(room.turn, photo.turn ?? 0),
+  photos: inOrder([...room.photos, { turn: room.turn, ...photo, uploaded: false }]),
   taken: Math.max(room.taken, numberOf(photo.id)),
 });
 

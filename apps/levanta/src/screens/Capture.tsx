@@ -14,7 +14,7 @@ import { exampleGrey, exampleLook } from "../logic/example.ts";
 import { type Aim, follow } from "../logic/motion.ts";
 import { phrase } from "../logic/phrases.ts";
 import { type Flaw, type Grey, judge } from "../logic/quality.ts";
-import { addPhoto, newPhotoId, photoFile, type Room } from "../logic/room.ts";
+import { LAST_NUMBER, type Photo, photoFile, type Room } from "../logic/room.ts";
 import type { TextKey } from "../texts.ts";
 import { platform } from "../platform";
 import type { CameraHandle } from "../platform/types.ts";
@@ -36,8 +36,6 @@ const FLAW: Record<Flaw, TextKey> = {
 const EXPLAIN = 3;
 /** Room left on the phone, under which it does not go on. */
 const MIN_FREE = 100_000_000;
-/** Photos are numbered with three digits. Only reached by deleting hundreds. */
-const LAST_NUMBER = 999;
 const CAMERA_FAILURES = 3;
 /** The example goes faster than a person. */
 const EXAMPLE_EVERY = 280;
@@ -59,14 +57,21 @@ export function missingText(what: Missing): string {
 export function Capture({
   room,
   example,
-  save,
+  latest,
+  keep,
   onLeave,
   onReview,
 }: {
   room: Room;
   example: boolean;
+  /** The room as it is right now, not as it was when this was drawn. */
+  latest(): Room;
   /** Awaited: a photo counts once the list that has it is on disk. */
-  save(room: Room): Promise<void>;
+  keep(
+    scan: string,
+    seen: Pick<Photo, "turn" | "heading" | "below">,
+    jpeg: Uint8Array,
+  ): Promise<"kept" | "late" | "full">;
   onLeave(): void;
   onReview(): void;
 }) {
@@ -89,23 +94,18 @@ export function Capture({
   const failures = useRef(0);
   const shots = useRef(0);
   const gone = useRef(false);
-  // What the clock below reads. The room is not taken again from outside: it would bring back the one
-  // from before the photo that is being saved.
-  const now = useRef({ state, room, save });
-  now.current.save = save;
+  // What the clock below reads.
+  const now = useRef({ state, turn, latest, keep });
+  now.current = { ...now.current, latest, keep };
 
   const dispatch = useCallback((event: Event) => {
     now.current.state = next(now.current.state, event);
     send(event);
   }, []);
-  const keep = useCallback(async (changed: Room) => {
-    now.current.room = changed;
-    await now.current.save(changed);
-  }, []);
   const start = useCallback(() => {
     setHalfway(false);
     failures.current = 0;
-    dispatch({ type: "start", now: Date.now(), photos: now.current.room.photos.length });
+    dispatch({ type: "start", now: Date.now(), photos: now.current.latest().photos.length });
   }, [dispatch]);
 
   useEffect(() => {
@@ -131,8 +131,7 @@ export function Capture({
       if (lost) {
         // It was not listening for a while: sides from before cannot be told any more.
         lost = false;
-        now.current.room = { ...now.current.room, turn: now.current.room.turn + 1 };
-        setTurn(now.current.room.turn);
+        setTurn(++now.current.turn);
       }
       setHeading((shown) =>
         shown === null || Math.abs(shown - after.heading) > 3 ? after.heading : shown,
@@ -151,10 +150,11 @@ export function Capture({
   const shoot = useCallback(async () => {
     const stop = (why: Stop) => dispatch({ type: "stop", why });
     if (!example && platform.files.free() < MIN_FREE) return stop("no_space");
-    if (now.current.room.taken >= LAST_NUMBER) return stop("full");
+    const { photos, scan, taken } = now.current.latest();
+    if (taken >= LAST_NUMBER) return stop("full");
     dispatch({ type: "shoot", now: Date.now() });
     fastest.current = 0;
-    const { photos, scan, id: folder } = now.current.room;
+    const { turn } = now.current;
     const look = example
       ? exampleLook(photos.length)
       : { heading: aim.current?.heading ?? null, below: aim.current?.below ?? 0 };
@@ -175,7 +175,6 @@ export function Capture({
       shot.drop();
       return dispatch({ type: "discarded", flaw, now: Date.now() });
     }
-    const id = newPhotoId(now.current.room);
     let jpeg: Uint8Array;
     try {
       jpeg = await shot.jpeg();
@@ -188,9 +187,9 @@ export function Capture({
     }
     failures.current = 0;
     try {
-      // The photo first and the list after: closing the app in between does not lose it.
-      await keepFile(example, folder, photoFile({ scan }, { id }), jpeg);
-      await keep(addPhoto(now.current.room, { id, ...look }));
+      const end = await now.current.keep(scan, { turn, ...look }, jpeg);
+      if (end === "full") return stop("full");
+      if (end === "late") return;
     } catch {
       dispatch({ type: "missed" });
       return stop("no_space");
@@ -202,8 +201,8 @@ export function Capture({
     platform.buzz();
     setFlash(Date.now());
     if (example) setHeading(exampleLook(photos.length + 1).heading);
-    dispatch({ type: "kept", photos: now.current.room.photos.length });
-  }, [dispatch, example, keep]);
+    dispatch({ type: "kept", photos: now.current.latest().photos.length });
+  }, [dispatch, example]);
 
   useEffect(() => {
     const clock = setInterval(() => {
@@ -422,11 +421,6 @@ const pauseCircle = {
   borderColor: color.tinta,
   backgroundColor: color.hondo,
 } as const;
-
-/** The example has no files. */
-const keepFile = async (example: boolean, room: string, file: string, bytes: Uint8Array) => {
-  if (!example) await platform.files.write(room, file, bytes);
-};
 
 function words(
   state: Shooting,

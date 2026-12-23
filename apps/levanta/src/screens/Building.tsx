@@ -80,10 +80,11 @@ export function Building({
   const van = room.photos.filter(({ uploaded }) => uploaded).length;
   const counted = phrase("paso.va", { van, n });
   const cut = work.step === "waiting_signal";
+  const going = example ? OTHER.ejemplo_va : TEXTS["armando.texto"];
   const [title, text] = {
-    photos: [TEXTS["subiendo.titulo"], TEXTS["subiendo.texto"]],
-    shape: [TEXTS["armando.titulo"], TEXTS["armando.texto"]],
-    equipment: [TEXTS["armando.titulo"], TEXTS["armando.texto"]],
+    photos: [TEXTS["subiendo.titulo"], example ? OTHER.ejemplo_va : TEXTS["subiendo.texto"]],
+    shape: [TEXTS["armando.titulo"], going],
+    equipment: [TEXTS["armando.titulo"], going],
     waiting_signal: [TEXTS["senal.titulo"], phrase("senal.texto", { van, n })],
     session_over: [null, TEXTS["fallo.sesion"]],
     refused: [null, OTHER.no_subio],

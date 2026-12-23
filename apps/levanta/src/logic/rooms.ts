@@ -1,5 +1,17 @@
 import type { Files } from "../platform/types.ts";
-import { leftovers, photoFile, readRoom, reopen, type Room } from "./room.ts";
+import {
+  addPhoto,
+  COPY,
+  LAST_NUMBER,
+  leftovers,
+  newPhotoId,
+  type Photo,
+  photoFile,
+  readRoom,
+  reopen,
+  ROOM,
+  type Room,
+} from "./room.ts";
 
 /** All the rooms, on the phone and in memory. The example is only in memory. */
 export class Rooms {
@@ -7,6 +19,8 @@ export class Rooms {
   private readonly rooms = new Map<string, Room>();
   private readonly examples = new Set<string>();
   private readonly writing = new Map<string, Promise<void>>();
+  /** The last number given to a photo of each room, also when it is not in the list yet. */
+  private readonly given = new Map<string, number>();
   private readonly heard = new Set<() => void>();
   /** How many could not be read. Their files stay where they are. */
   broken = 0;
@@ -21,7 +35,10 @@ export class Rooms {
     for (const id of await this.files.rooms()) {
       try {
         const names = await this.files.names(id);
-        const room = reopen(readRoom(await this.files.readText(id)), names);
+        // Saving takes the old one away before putting the new one: the app may have closed there.
+        const lost = !names.includes(ROOM) && names.includes(COPY);
+        const room = reopen(readRoom(await this.files.readText(id, lost)), names);
+        if (lost) await this.files.restore(id);
         this.rooms.set(id, room);
         for (const file of leftovers(room, names)) await this.files.remove(id, file);
       } catch {
@@ -69,11 +86,37 @@ export class Rooms {
     await this.write(id);
   }
 
+  /**
+   * Keeps a photo that was just taken. The file goes first and the list after: closing the app in
+   * between does not lose it. "late": meanwhile the photos were sent, and it is not one of them.
+   */
+  async keepPhoto(
+    id: string,
+    scan: string,
+    seen: Pick<Photo, "turn" | "heading" | "below">,
+    jpeg: Uint8Array,
+  ): Promise<"kept" | "late" | "full"> {
+    const taken = Math.max(this.given.get(id) ?? 0, this.rooms.get(id)?.taken ?? 0);
+    if (taken >= LAST_NUMBER) return "full";
+    this.given.set(id, taken + 1);
+    const photo = { id: newPhotoId({ taken }), ...seen };
+    const file = photoFile({ scan }, photo);
+    if (!this.isExample(id)) await this.files.write(id, file, jpeg);
+    let kept = false;
+    await this.update(id, (room) => {
+      kept = room.scan === scan && room.phase !== "sending" && room.phase !== "building";
+      return kept ? addPhoto(room, photo) : room;
+    });
+    if (!kept && !this.isExample(id)) await this.files.remove(id, file);
+    return kept ? "kept" : "late";
+  }
+
   /** A scan that was sent is never touched: the same photos start another. */
   async rearm(id: string, scan: string): Promise<void> {
     const before = this.rooms.get(id);
     if (!before) return;
     const old = before.photos.map((photo) => photoFile(before, photo));
+    const copied = new Set(before.photos.map((photo) => photo.id));
     if (!this.isExample(id)) {
       for (const photo of before.photos) {
         const bytes = await this.files.read(id, photoFile(before, photo));
@@ -83,7 +126,10 @@ export class Rooms {
     await this.update(id, (room) => ({
       ...room,
       scan,
-      photos: room.photos.map((photo) => ({ ...photo, uploaded: false })),
+      // One that ended while these were being copied belongs to the scan from before.
+      photos: room.photos
+        .filter((photo) => copied.has(photo.id))
+        .map((photo) => ({ ...photo, uploaded: false })),
     }));
     if (!this.isExample(id)) for (const file of old) await this.files.remove(id, file);
   }
