@@ -155,9 +155,13 @@ export function formatOf(bytes: Uint8Array): string | null {
 
 /** Un OBJ es texto sin nada que lo identifique, salvo sus vértices: "v 1.0 2.0 3.0". */
 function isObj(bytes: Uint8Array): boolean {
-  const start = new TextDecoder("latin1").decode(bytes.subarray(0, 64 * 1024));
-  if (start.includes("\0") || !/^(?:#|v |o |g |s |mtllib |usemtl |\s)/.test(start)) return false;
-  return /^v(?:[ \t]+-?\d[\d.eE+-]*){3}/m.test(start);
+  // Primero suelen venir comentarios, a veces largos.
+  const start = new TextDecoder("latin1")
+    .decode(bytes.subarray(0, 1024 * 1024))
+    .replace(/^\u00ef\u00bb\u00bf/, "");
+  if (start.includes("\0") || !/^(?:#|v[nt]?\s|[ogs]\s|mtllib\s|usemtl\s|\s)/.test(start))
+    return false;
+  return /^[ \t]*v(?:[ \t]+[+-]?\.?\d[\d.eE+-]*){3}/m.test(start);
 }
 
 export const IMAGE_TYPES: Readonly<Record<string, string>> = {

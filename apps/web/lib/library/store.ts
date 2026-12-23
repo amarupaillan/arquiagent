@@ -65,6 +65,8 @@ const Triple = z.tuple([z.number(), z.number(), z.number()]);
 const Meta = z.object({
   format: z.string(),
   bounds: z.object({ min: Triple, max: Triple }).nullable().catch(null).default(null),
+  /** Lo que publica el fabricante, si se convirtió. */
+  original: z.object({ format: z.string(), path: z.string() }).optional().catch(undefined),
 });
 
 type Db1<T extends "catalog_item" | "asset" | "library_search"> =
@@ -113,6 +115,9 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
           format: meta.data.format,
           ready: meta.data.bounds !== null,
           bounds: meta.data.bounds,
+          original: meta.data.original
+            ? { url: `${at}/original`, format: meta.data.original.format }
+            : null,
         }
       : null,
     source: url ? { site: siteOf(url), url: url.href } : null,
@@ -230,7 +235,7 @@ export async function openFile(
   db: Db,
   member: Member,
   id: string,
-  which: "foto" | "modelo",
+  which: "foto" | "modelo" | "original",
 ): Promise<{ blob: Blob; format: string }> {
   const { data: item } = await db
     .from("catalog_item")
@@ -243,9 +248,15 @@ export async function openFile(
   const file = files.get((which === "foto" ? item.photo_asset_id : item.model_asset_id) ?? "");
   const meta = file ? Meta.safeParse(file.meta) : null;
   if (!file || !meta?.success) throw notFound();
-  const { data: blob, error } = await db.storage.from(BUCKET).download(file.storage_path);
+  const { original } = meta.data;
+  if (which === "original" && !original) throw notFound();
+  const { path, format } =
+    which === "original" && original
+      ? original
+      : { path: file.storage_path, format: meta.data.format };
+  const { data: blob, error } = await db.storage.from(BUCKET).download(path);
   if (error || !blob) throw unavailable();
-  return { blob, format: meta.data.format };
+  return { blob, format };
 }
 
 // ── Buscador ───────────────────────────────────────────────────
@@ -505,10 +516,11 @@ async function save(
   }
   if (!open) throw new PlanError(409, "SITE", "Primero permita abrir ese sitio.");
 
+  const dims = input.dims ?? candidate.dims;
   const files = await bringFiles(
     db,
     member,
-    candidate,
+    { ...candidate, dims },
     site,
     { photo: true, model: true },
     downloads,
@@ -525,7 +537,7 @@ async function save(
       mount: input.category ? (kind?.mount ?? candidate.mount) : candidate.mount,
       brand: candidate.brand,
       model: candidate.model,
-      dims_mm: (input.dims ?? candidate.dims) as unknown as Json,
+      dims_mm: dims as unknown as Json,
       dims_source: input.dims ? null : candidate.dimsSource,
       photo_asset_id: files.photo,
       model_asset_id: files.model,
@@ -558,7 +570,9 @@ async function complete(
     return { product, repeated: true, missing };
   }
   const want = { photo: missing.includes("photo"), model: missing.includes("model") };
-  const { photo, model } = await bringFiles(db, member, candidate, site, want, downloads);
+  // Mandan las medidas guardadas: una persona pudo corregirlas.
+  const known = { ...candidate, dims: product.dims ?? candidate.dims };
+  const { photo, model } = await bringFiles(db, member, known, site, want, downloads);
   if (photo === null && model === null) return { product, repeated: true, missing };
   const { error } = await db
     .from("catalog_item")

@@ -119,6 +119,13 @@ describe("librería", () => {
     expect(start).toBe(ok ? "glTF" : "Kayd");
     const { data } = await db.from("asset").select("meta").eq("kind", "model").single();
     if (ok) expect(data?.meta).toMatchObject({ original: { format } });
+    if (ok) {
+      const { blob, format: as } = await openFile(db, member, product.id, "original");
+      expect([as, blob.size]).toEqual([format, bytes.byteLength]);
+      expect(product.model3d?.original?.url).toMatch(/\/archivo\/original$/);
+    } else {
+      await expect(openFile(db, member, product.id, "original")).rejects.toThrow();
+    }
     log.mockRestore();
   });
 

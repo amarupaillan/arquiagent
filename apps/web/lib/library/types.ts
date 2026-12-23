@@ -45,6 +45,8 @@ export interface ProductModel {
   /** Se puede mostrar en la maqueta. Si no, se dibuja la forma genérica con las medidas reales. */
   ready: boolean;
   bounds: ModelBounds | null;
+  /** Lo que publicó el fabricante, cuando lo que se muestra es una conversión. */
+  original?: { url: string; format: string } | null;
 }
 
 export interface FoundFile {

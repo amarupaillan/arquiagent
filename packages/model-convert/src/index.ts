@@ -8,7 +8,7 @@ export { FORMATS, type Failure, type Format, LIMITS, type Size };
 export type Converted = { glb: Uint8Array } | { why: Failure };
 
 const REASONS: readonly Failure[] = [
-  ...(["too_heavy", "out_of_memory", "damaged", "empty"] as const),
+  ...(["too_heavy", "too_slow", "out_of_memory", "damaged", "empty"] as const),
 ];
 
 export const isConvertible = (format: string): format is Format =>
@@ -44,7 +44,7 @@ export function convertModel(
       [
         "--disable-warning=ExperimentalWarning",
         program,
-        JSON.stringify({ format, like, megabytes }),
+        JSON.stringify({ format, like, megabytes, milliseconds }),
       ],
       { env: { LANG: "C.UTF-8", NODE_ENV: "production" }, stdio: ["pipe", "pipe", "pipe"] },
     );
@@ -56,7 +56,8 @@ export function convertModel(
       stopped ??= why;
       child.kill("SIGKILL");
     };
-    const timer = setTimeout(() => stop("too_slow"), milliseconds);
+    // It also stops itself. This is for when it no longer can.
+    const timer = setTimeout(() => stop("too_slow"), milliseconds + 1000);
     child.stdout.on("data", (chunk: Buffer) => {
       size += chunk.byteLength;
       if (size > LIMITS.outputBytes) stop("too_heavy");
