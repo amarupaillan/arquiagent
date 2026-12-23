@@ -234,7 +234,8 @@ type Op =
 
 **Exportar**
 - `plan doc → DXF` con capas propias de ArquiAgent, ya que no hay un estándar previo de Techline:
-  `A-MURO`, `A-MURO-DEMOLER`, `A-MURO-NUEVO`, `A-VANO`, `A-CENEFA`, `E-EQUIPO`, `A-COTA`, `A-TEXTO`, `A-RECINTO`.
+  `A-MURO`, `A-MURO-DEMOLER`, `A-MURO-NUEVO`, `A-VANO`, `A-CENEFA`, `E-EQUIPO`, `A-COTA`, `A-TEXTO`, `A-RECINTO`; e instalaciones y desniveles (`docs/partes/instalaciones-y-desniveles.md`):
+  `I-AGUA-FRIA`, `I-AGUA-CALIENTE`, `I-DESAGUE`, `I-GAS`, `I-ELECTRICIDAD`, `I-EXTRACCION`, `A-NIVEL`.
 - Los equipos van como bloques con atributos (etiqueta, marca, modelo).
 - Cada entidad lleva su `stable_id` en XDATA, para poder reimportar sin perder identidad.
 - Formatos: DXF 2018, DWG 2018 y **PDF a escala** (1:50 o 1:100) con viñeta.
