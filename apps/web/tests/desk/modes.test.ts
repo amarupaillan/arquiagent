@@ -3,6 +3,7 @@ import type { Doc } from "@arquiagent/plan-core";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Aside } from "../../components/plan/chat-panel.tsx";
 import type { InHand } from "../../components/plan/move/use-mover.ts";
 import type { ScenePlace } from "../../components/plan/scene-pane.tsx";
 import { kitchen, SCENE_VIEW } from "../understand/fixture.ts";
@@ -97,16 +98,25 @@ const offers = () => ({
   ],
 });
 const proposed = () => ({ kind: "proposed", said: "", seen: "r2|n1" });
-/** La franja de abajo, con su pregunta y sus opciones. */
-const strip = () => {
-  const { props } = seen.sheet!.footer as { props: Record<string, unknown> };
-  return props as {
-    text: string;
-    options: Array<{ label: string }>;
-    onChoose: (option: unknown) => void;
-  };
+/** La pregunta abierta, donde se vea: en la conversación o sobre el plano. */
+const strip = (): {
+  text: string;
+  options: Array<{ label: string }>;
+  choose: (at: number) => void;
+} => {
+  const { open, asides, onChoose } = seen.chat!;
+  const asked = (asides as Aside[]).find(({ id }) => id === open);
+  const { props } = seen.sheet!.footer as { props: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (props.options) {
+    return {
+      text: props.text,
+      options: props.options,
+      choose: (at) => props.onChoose(props.options[at]),
+    };
+  }
+  return { text: asked?.answer ?? "", options: [...(asked?.options ?? [])], choose: onChoose };
 };
-const choose = (at: number) => does(() => strip().onChoose(strip().options[at]));
+const choose = (at: number) => does(() => strip().choose(at));
 
 describe("rodear en la maqueta", () => {
   it("el lápiz de la barra se prende también ahí, y en el render no está", async () => {

@@ -68,6 +68,13 @@ La hizo un agente que no escribió el código: 11 hallazgos, todos corregidos. L
 
 Los más serios eran terminaciones puestas sin preguntar: "cámbiela de 30x60 a 20x20" dejaba la de 30x60, y "no le ponga cerámica" la podía poner si la IA se equivocaba. Ahora una terminación de la IA se pone directo solo si la frase dice el material, el lugar y la altura, y no lleva un "no".
 
+## Dos fallas que encontró el recorrido completo
+
+1. **"Borrador" antes de guardar.** Al aceptar, la cabecera dice "Guardando…" y pasa a "Borrador" solo cuando el servidor lo confirma. Si falla, vuelve a "Propuesta" y lo dice. Recargar o cerrar mientras guarda pregunta antes, y lo que ya se había mandado llega igual. Falta verlo en el iPad: Safari puede no preguntar. Si se recarga antes de que "Está bien" alcance a salir, el cambio sigue ahí como propuesta, por aceptar.
+2. **La pregunta repetida.** Con el Asistente a la vista sale solo ahí, con su botón "Ninguna"; sobre el plano queda "Falta su respuesta". Con el panel recogido o en otra pestaña, sale solo sobre el plano.
+
+El tramo 1 del recorrido (`apps/web/tour/recorrido.spec.ts`, rama `recorrido-completo`) contestaba en la copia sobre el plano: hay que quitar la línea `.getByRole("region", { name: "Plano" })`. Con ese cambio pasan los 18 tramos sobre esta rama.
+
 ## Falta
 
 - Probar en el iPad con el dedo y el lápiz. Aquí se probó en Chromium con pantalla táctil simulada.
@@ -105,9 +112,11 @@ La demostración no usa IA: contestan las reglas.
 
 ## Últimos resultados
 
-- `apps/web`: tipos y eslint sin errores, 2.672 pruebas pasan y 1 se salta, `pnpm build` compila.
+- `apps/web`: tipos y eslint sin errores, 2.678 pruebas pasan y 1 se salta, `pnpm build` compila.
 - `scene-core` 916, `plan-core` 578, `ops-schema` 172, `scene-view` 76, `ai-adapter` 58, `scene-render` 43 y `plan-contract` 12: todas pasan. En `scene-core` se saltan 41.
 - semgrep, como en el CI: 3 hallazgos, ninguno en archivos de esta rama. Dos son de la configuración de npm y pnpm y uno de Python; ver `avisos.md`.
 - En la app, a 1180 × 820 y 820 × 1180: las 4 frases que fallaban, elegir "la segunda", Capas y Todo junto. Rodear piezas, solo a 1180 × 820.
-- Sin probar: iPad, IA de verdad, pruebas e2e con Supabase y los servicios de Python.
+- Las dos fallas de arriba, a los dos tamaños, con el guardado lento a propósito y recargando justo al aceptar. Los 18 tramos del recorrido completo pasan con el cambio de una línea.
+- Los números de los otros paquetes y el semgrep del repo completo son de antes de estos dos arreglos, que solo tocan `apps/web`; en lo tocado, semgrep da 0.
+- Sin probar: iPad, IA de verdad, pruebas e2e con Supabase y las pruebas de los servicios de Python.
 - Las fotos de arriba son de antes de la unión.

@@ -206,14 +206,12 @@ describe("la conversación del 22 de diciembre, en la maqueta", () => {
 });
 
 describe("preguntar", () => {
-  it("las opciones se ven en la franja y en el chat, y «Ok» las vuelve a mostrar", async () => {
+  it("las opciones se ven en el chat y no se repiten en la franja, y «Ok» las vuelve a mostrar", async () => {
     const { say, calls } = await open();
     await say("Gris claro, pero con palmetas de 20x20");
     expect(last().options.map(({ label }) => label)).toEqual(["En el piso", "En los muros"]);
     expect(seen.chat!.open).not.toBeNull();
-    expect(
-      find(seen.sheet!.footer, ({ props }) => Array.isArray(props.options))?.options,
-    ).toHaveLength(2);
+    expect(find(seen.sheet!.footer, ({ props }) => Array.isArray(props.options))).toBeNull();
 
     await say("Ok");
     expect(last().answer).toContain("¿Cuál prefiere?");
@@ -323,7 +321,7 @@ describe("equipos de marca", () => {
     expect(calls).toEqual([]);
     expect(place.proposal).toBeNull();
     expect(last().answer).toBe("«mesón» es un producto de marca y no se modifica.");
-    expect(strip()).toContain("no se modifica");
+    expect(last().answer).toContain("no se modifica");
     expect(last().options.map(({ label }) => label)).toEqual([
       "Elegir otro modelo",
       "Hacer una copia propia editable",

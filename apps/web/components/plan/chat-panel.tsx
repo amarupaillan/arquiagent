@@ -37,6 +37,9 @@ interface ChatPanelProps {
   /** La respuesta que todavía espera que elija. Las opciones de las demás ya no se tocan. */
   open: number | null;
   onChoose: (option: number) => void;
+  /** No elegir ninguna, y cómo se llama ese botón. */
+  close: string;
+  onDismiss: () => void;
   draft: Draft | null;
   working: boolean;
   job: JobView | null;
@@ -73,14 +76,17 @@ export function ChatPanel(props: ChatPanelProps) {
     open: canDraw ? props.open : null,
     disabled: working || busy,
     onChoose: props.onChoose,
+    close: props.close,
+    onDismiss: props.onDismiss,
   };
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
     // En un panel bajo, lo que viene después de la pregunta no la puede dejar fuera de la vista.
-    end.current?.parentElement
-      ?.querySelector("fieldset[data-active]")
-      ?.scrollIntoView({ block: "nearest" });
-  }, [last?.id, draft, last?.reply, failure, asides, instead]);
+    const box = end.current?.parentElement;
+    (
+      box?.querySelector("[data-asking]") ?? box?.querySelector("fieldset[data-active]")
+    )?.scrollIntoView({ block: "nearest" });
+  }, [last?.id, draft, last?.reply, failure, asides, instead, props.open]);
 
   return (
     <>
@@ -165,34 +171,43 @@ export const Asides = ({
   open,
   disabled,
   onChoose,
+  close,
+  onDismiss,
 }: {
   items: readonly Aside[];
   open: number | null;
   disabled: boolean;
   onChoose: (option: number) => void;
+  close: string;
+  onDismiss: () => void;
 }) =>
   items.map(({ id, said, answer, options = [] }) => (
     <li key={id} className="space-y-2.5">
       <Said text={said} photo={null} asked={[]} />
-      <Answer text={answer} />
-      {options.length === 0 ? null : id === open ? (
-        <div role="group" aria-label={answer} className="flex flex-col items-start gap-2">
-          {options.map(({ label }, index) => (
-            <Button
-              key={`${index}-${label}`}
-              type="button"
-              variant="outline"
-              disabled={disabled}
-              className="h-auto min-h-11 px-4 py-2 text-left whitespace-normal"
-              onClick={() => onChoose(index)}
-            >
-              {label}
+      <div data-asking={id === open ? "" : undefined} className="space-y-2.5">
+        <Answer text={answer} />
+        {options.length === 0 ? null : id === open ? (
+          <div role="group" aria-label="Pregunta" className="flex flex-wrap items-start gap-2">
+            {options.map(({ label }, index) => (
+              <Button
+                key={`${index}-${label}`}
+                type="button"
+                variant="outline"
+                disabled={disabled}
+                className="h-auto min-h-11 px-4 py-2 text-left whitespace-normal"
+                onClick={() => onChoose(index)}
+              >
+                {label}
+              </Button>
+            ))}
+            <Button type="button" variant="ghost" onClick={onDismiss}>
+              {close}
             </Button>
-          ))}
-        </div>
-      ) : (
-        <p className="text-ink-soft">{options.map(({ label }) => label).join(" · ")}</p>
-      )}
+          </div>
+        ) : (
+          <p className="text-ink-soft">{options.map(({ label }) => label).join(" · ")}</p>
+        )}
+      </div>
     </li>
   ));
 

@@ -102,6 +102,7 @@ import { useKeyboardHeight } from "./use-keyboard-height";
 import { useLesson } from "./use-lesson";
 import { useLeaving } from "./use-leaving";
 import { useOnline } from "./use-online";
+import { PHONE_PX, usePhone } from "./use-phone";
 import { useReading } from "./use-reading";
 import { useVersions } from "./use-versions";
 import { TalkButton } from "./voice/talk-button";
@@ -210,6 +211,10 @@ const withOptions = (text: string, options: ReadonlyArray<{ label: string }>): s
 /** Espera que elija algo. Lo que no se pudo hacer solo espera si trae qué elegir. */
 const asks = ({ cannot, offers }: Doubt): boolean => !cannot || offers === true;
 
+/** El botón para no elegir ninguna. */
+const closeText = ({ cannot, strokes }: Doubt): string =>
+  cannot ? "Cerrar" : strokes ? "Borrar la marca" : "Ninguna";
+
 type Deciding = "aceptar" | "deshacer" | "reintentar" | "volver";
 
 export function Workspace(props: WorkspaceProps) {
@@ -261,6 +266,7 @@ export function Workspace(props: WorkspaceProps) {
   /** La frase con que pidió una foto, hasta que el render la contesta. */
   const [photoAsked, setPhotoAsked] = useState<string | null>(null);
   const online = useOnline();
+  const phone = usePhone();
   const { lesson, drop: dropLesson } = useLesson(props.lesson);
   const [lessonProblem, setLessonProblem] = useState<string | null>(null);
   useKeyboardHeight();
@@ -1355,6 +1361,11 @@ export function Workspace(props: WorkspaceProps) {
   // Con la conversación a la vista, los avisos van ahí, al lado de lo que se escribió.
   const inChat = panelState === "open" && tab === "conversacion";
 
+  // Lo que se pregunta sale en un solo lugar: en la conversación si está a la vista, o sobre el plano.
+  const chatShown =
+    tab === "conversacion" && (panelState === "open" || (panelState === "auto" && !phone));
+  const asksInChat = chatShown && doubt?.aside !== undefined && !doubt.place;
+
   const marked =
     pointed?.ids ?? commands.question?.ids ?? (doubt ? doubt.ids : held.length > 1 ? held : []);
   const footer = !now ? null : !online ? (
@@ -1394,12 +1405,16 @@ export function Workspace(props: WorkspaceProps) {
       onName={(name) => run(placeCommand(doubt.place as Place, name))}
       onClose={clearDoubt}
     />
+  ) : asksInChat ? (
+    <NoteStrip>
+      <span className="font-semibold">Falta su respuesta.</span> La pregunta está en el Asistente.
+    </NoteStrip>
   ) : doubt ? (
     <QuestionStrip
       heard={doubt.heard}
       text={doubt.text}
       options={doubt.final ? [] : doubt.options}
-      close={doubt.cannot ? "Cerrar" : doubt.strokes ? "Borrar la marca" : "Ninguna"}
+      close={closeText(doubt)}
       disabled={locked}
       onChoose={clearUp}
       onClose={clearDoubt}
@@ -1885,6 +1900,8 @@ export function Workspace(props: WorkspaceProps) {
               const option = doubt?.options[index];
               if (option) clearUp(option);
             }}
+            close={doubt ? closeText(doubt) : ""}
+            onDismiss={clearDoubt}
             draft={draft}
             working={working}
             job={job}
@@ -1962,7 +1979,6 @@ const finishTargets = (commands: readonly Command[] = [], doc: PlanDoc): string[
   );
 
 /** Más angosto que esto, la lista de equipos tapa el plano. */
-const PHONE_PX = 640;
 const cornersOf = (box: Drawing["bounds"]): Point[] => [
   { x: box.min_x, y: box.min_y },
   { x: box.max_x, y: box.min_y },

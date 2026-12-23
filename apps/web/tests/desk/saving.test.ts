@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { kitchen } from "../understand/fixture.ts";
 import {
   does,
- 
+  find,
   mount,
   planOf,
   refused,
@@ -90,5 +90,44 @@ describe("aceptar", () => {
     await does(() => answer({ ok: true }));
     await desk.show(planOf(moved, { version: 3, seen: "r3|" }));
     expect(leaving(removed.mock.calls)).toHaveLength(1);
+  });
+});
+
+describe("una pregunta sale en un solo lugar", () => {
+  const asks = () => ({
+    kind: "question",
+    text: "¿Hacia dónde?",
+    options: [
+      { label: "A la derecha", command: { verb: "move_by", id: "e2", direction: "right", mm: 50 } },
+      {
+        label: "A la izquierda",
+        command: { verb: "move_by", id: "e2", direction: "left", mm: 50 },
+      },
+    ],
+  });
+  const onPlan = () =>
+    find(seen.sheet!.footer, ({ props }) => Array.isArray(props.options))?.text ?? null;
+  const ask = async () => {
+    server({ ...quiet, orden: asks });
+    await open();
+    await does(() => seen.talk!.onText("corre el mesón"));
+  };
+
+  it("con el Asistente a la vista, solo ahí", async () => {
+    await ask();
+    expect(seen.chat!.open).not.toBeNull();
+    expect(onPlan()).toBeNull();
+    await does(() => seen.chat!.onDismiss());
+    expect(seen.chat!.open).toBeNull();
+  });
+
+  it("con el panel recogido o en otra pestaña, solo sobre el plano", async () => {
+    await ask();
+    await does(() => seen.panel!.onState("closed"));
+    expect(onPlan()).toBe("¿Hacia dónde?");
+    await does(() => seen.panel!.onState("open"));
+    expect(onPlan()).toBeNull();
+    await does(() => seen.panel!.onTab("propiedades"));
+    expect(onPlan()).toBe("¿Hacia dónde?");
   });
 });
