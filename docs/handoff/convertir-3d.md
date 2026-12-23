@@ -2,6 +2,8 @@
 
 Rama `convertir-3d`, desde `main`. Sin PR, sin merge y sin migraciones.
 
+**2026-12-23, tarde:** al día con `claude/nifty-sagan-v4eh6o` (9f8155e). El único choque fue la ficha del producto: quedan la etiqueta de origen y el enlace al archivo del fabricante.
+
 ## Qué hace
 
 Al guardar un producto cuyo sitio publica un STEP, FBX u OBJ, la app lo convierte a GLB y la pieza se ve en la maqueta con su forma real. El original se guarda también.
