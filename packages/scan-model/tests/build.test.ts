@@ -1,12 +1,14 @@
-import { readFileSync } from "node:fs";
-import { readParts, type Part } from "@arquiagent/scene-core/engine";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { locateSculta, readParts, type Part } from "@arquiagent/scene-core/engine";
 import { describe, expect, it } from "vitest";
 import { type Answer, EMPTY_ANSWER, TEMPLATES } from "../src/answer.ts";
 import { build, SPECIAL_SLACK_MM } from "../src/build.ts";
 import { resolve } from "../src/resolve.ts";
 import { type Room, type RoomBox, toLocal } from "../src/room.ts";
 import { shellSolids, TEMPLATE_SLACK_MM } from "../src/solids.ts";
-import { equipo, GOOD, NO_SCULTA, room } from "./helpers.ts";
+import { equipo, GOOD, NO_SCULTA, room, tempDir } from "./helpers.ts";
 
 /** Points of a piece in the axes of the scan, mm. */
 const points = ({ positions }: Part) =>
@@ -128,6 +130,27 @@ describe.skipIf(NO_SCULTA)("the room, built by Sculta (AC-C5)", () => {
     const { parts } = await make(EMPTY_ANSWER, r);
     checkWalls(r, parts);
     expect(parts.has("cielo")).toBe(false);
+  });
+
+  it("a wall whose openings cannot be cut is still there, whole, and it is said", async () => {
+    const bin = join(tempDir(), "engine.mjs");
+    // The real engine, but it refuses every script with a cut.
+    writeFileSync(
+      bin,
+      `import { readFileSync } from "node:fs";
+if (readFileSync(process.argv.at(-1), "utf8").includes("cut(")) {
+  console.log(JSON.stringify({ ok: false, error: "no" }));
+  process.exit(1);
+}
+await import(${JSON.stringify(pathToFileURL(locateSculta()).href)});
+`,
+    );
+    const r = room();
+    const built = await build(r, resolve(EMPTY_ANSWER, r), { preview: false, bin });
+    const names = readParts(built.glb).map((p) => p.name);
+    for (const { id } of r.walls) expect(names).toContain(`muro/${id}`);
+    const cut = new Set(r.openings.map((o) => `muro/${o.wall}`));
+    expect(new Set(built.simplified.keys())).toEqual(cut);
   });
 
   it("ids of the scan that look like ours do not get mixed up", async () => {

@@ -71,6 +71,7 @@ describe("special piece: what never gets to the engine", () => {
     ["other letters that look the same", "bоx(9,9,9)"],
     ["a repeated argument", "cyl(9,9,axis=x,axis=y)"],
     ["an unknown axis", "cyl(9,9,axis=w)"],
+    ["a sign that is not on the list, in the middle", "box(9, 9; , 9)"],
     ["half a piece", "box(9, 9"],
     ["nothing", ""],
   ])("%s", (_, text) => {
