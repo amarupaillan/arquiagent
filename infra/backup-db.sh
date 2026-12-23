@@ -7,64 +7,108 @@
 #   1. La dirección "Session pooler" (Supabase, botón Connect, Connection string). Puede traer [YOUR-PASSWORD].
 #   2. La contraseña de la base (no se ve al escribirla).
 #
-# Después restaura la copia en una base temporal de este Mac y cuenta los planos: una copia que no se
-# puede abrir no sirve. No incluye los archivos de Storage (fotos de croquis), solo su lista.
+# Después restaura la copia en una base temporal de este Mac y compara todas las tablas, fila por fila:
+# una copia que no se puede abrir no sirve. Solo entonces queda con el nombre definitivo, .dump.
+# No incluye los archivos de Storage (fotos de croquis), solo su lista.
 set -euo pipefail
 umask 077
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/db-common.sh"
 
-BIN="${PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}"
-DIR="${BACKUP_DIR:-$HOME/.local/share/arquiagent/backups}"
 SCHEMAS=(public private levanta auth storage supabase_migrations)
+ALL="'public', 'private', 'levanta', 'auth', 'storage', 'supabase_migrations'"
+# auth y storage los crea Supabase: ahí se comparan los datos, no las piezas.
+OURS="'public', 'private', 'levanta'"
 
-[ -x "$BIN/pg_dump" ] || { echo "Falta PostgreSQL 17 en $BIN" >&2; exit 1; }
-
-read -r -p "Dirección del Session pooler: " url
-read -r -s -p "Contraseña de la base: " password
-echo
-# postgresql://usuario[:clave]@servidor:puerto/base
-if [[ ! "$url" =~ ^postgres(ql)?://([^:@/]+)(:[^@]*)?@([^:/@]+):([0-9]+)/([A-Za-z0-9_]+) ]]; then
-  echo "Esa dirección no tiene la forma esperada. Cópiela completa, desde postgresql://" >&2
-  exit 1
-fi
-export PGUSER="${BASH_REMATCH[2]}" PGHOST="${BASH_REMATCH[4]}" PGPORT="${BASH_REMATCH[5]}"
-export PGDATABASE="${BASH_REMATCH[6]}" PGPASSWORD="$password" PGCONNECT_TIMEOUT=20
-export PGSSLMODE="${PGSSLMODE:-require}"
-
-COUNTS="select (select count(*) from public.project) || ' planos, '
-  || (select count(*) from public.revision) || ' versiones, '
-  || (select count(*) from public.proposal) || ' propuestas, '
-  || (select count(*) from auth.users) || ' cuentas'"
+prepare
+ask_address
 
 mkdir -p "$DIR"
-file="$DIR/arquiagent-$(date +%Y%m%d-%H%M%S).dump"
-work="$(mktemp -d)"
-finish() {
-  "$BIN/pg_ctl" -D "$work/data" -m immediate stop >/dev/null 2>&1 || true
-  rm -rf "$work"
-}
-trap finish EXIT
+name="arquiagent-$(date +%Y%m%d-%H%M%S)"
+partial="$DIR/$name.parcial"
+trap 'rm -f "$partial"; finish' EXIT
 
-original="$("$BIN/psql" -XAtc "$COUNTS")"
-echo "En la base real: $original. Copiando..."
+# Una foto fija: aunque alguien use la app mientras tanto, lo contado y lo copiado son lo mismo.
+mkfifo "$work/orders"
+"$BIN/psql" -XAtq -v ON_ERROR_STOP=1 <"$work/orders" >"$work/snapshot" 2>"$work/connect.log" &
+holder=$!
+exec 3>"$work/orders"
+echo "set idle_in_transaction_session_timeout = 0;
+begin isolation level repeatable read, read only;
+select pg_export_snapshot();" >&3
+waited=0
+while [ ! -s "$work/snapshot" ]; do
+  if ! kill -0 "$holder" 2>/dev/null || [ "$waited" -ge 60 ]; then
+    cat "$work/connect.log" >&2
+    fail "No pude conectarme a la base. Revise la dirección y la contraseña."
+  fi
+  sleep 0.5
+  waited=$((waited + 1))
+done
+snapshot="$(head -1 "$work/snapshot")"
+use="set transaction snapshot '$snapshot';"
+
+fingerprint "$ALL" "$use" >"$work/original"
+structure "$OURS" "$use" >"$work/original.piezas"
+[ -s "$work/original" ] || fail "No encontré tablas en esa base. ¿Es la dirección correcta?"
+query -c "select quote_ident(rolname) from pg_roles where rolname !~ '^pg_'" >"$work/roles"
+query -c "select quote_ident(e.extname) || '|' || quote_ident(n.nspname) from pg_extension e
+  join pg_namespace n on n.oid = e.extnamespace where e.extname <> 'plpgsql'" >"$work/extensions"
+echo "En la base real: $(summary "$work/original"). Copiando..."
+
 args=()
 for schema in "${SCHEMAS[@]}"; do args+=(--schema "$schema"); done
-"$BIN/pg_dump" --format=custom --file "$file.parcial" "${args[@]}"
+"$BIN/pg_dump" --format=custom --snapshot "$snapshot" --file "$partial" "${args[@]}" ||
+  fail "La copia se cortó y la boté. No quedó respaldo: vuelva a intentarlo."
+exec 3>&-
+wait "$holder" 2>/dev/null || true
+holder=""
 
-# Desde aquí todo es local.
-unset PGUSER PGHOST PGPORT PGDATABASE PGPASSWORD PGSSLMODE
-"$BIN/initdb" -D "$work/data" -U postgres --auth=trust --encoding=UTF8 --locale=C >/dev/null
-"$BIN/pg_ctl" -D "$work/data" -w -l "$work/log" \
-  -o "-c listen_addresses='' -k '$work'" start >/dev/null
-"$BIN/psql" -h "$work" -U postgres -Xq -c "create database copia" >/dev/null
-# Los datos bastan para comprobar: roles, permisos y extensiones los pone Supabase.
-"$BIN/pg_restore" -h "$work" -U postgres -d copia --no-owner --no-privileges "$file.parcial" \
-  >"$work/restore.log" 2>&1 || true
-restored="$("$BIN/psql" -h "$work" -U postgres -d copia -XAtc "$COUNTS" 2>/dev/null || true)"
-if [ "$restored" != "$original" ]; then
-  echo "La copia no quedó igual (restaurado: ${restored:-nada}). No publique. Detalle:" >&2
-  grep -i error "$work/restore.log" | head -5 >&2 || true
+# Desde aquí todo es local. Si algo falla, la copia queda guardada con otro nombre y no como buena.
+forget_address
+unproven="$DIR/$name.sin-comprobar"
+not_proven() {
+  mv "$partial" "$unproven"
+  echo "$1" >&2
+  echo "NO es un respaldo comprobado: no publique. La copia quedó en $unproven" >&2
   exit 1
+}
+export LC_ALL=C
+{
+  "$BIN/initdb" -D "$work/data" -U postgres --auth=trust --encoding=UTF8 --locale=C &&
+    "$BIN/pg_ctl" -D "$work/data" -w -l "$work/server.log" \
+      -o "-c listen_addresses='' -c fsync=off -k '$work'" start
+} >"$work/start.log" 2>&1 || {
+  tail -5 "$work/start.log" "$work/server.log" >&2 2>/dev/null || true
+  not_proven "No pude encender la base temporal de este Mac."
+}
+export PGHOST="$work" PGUSER=postgres PGDATABASE=copia
+query -d postgres -c "create database copia"
+
+# Lo que Supabase trae puesto y la copia necesita para abrirse: roles y extensiones.
+while read -r role; do
+  [ "$role" = postgres ] || query -c "create role $role"
+done <"$work/roles"
+query -c "drop schema public"
+while IFS='|' read -r extension schema; do
+  query -c "create schema if not exists $schema" -c "create extension if not exists $extension schema $schema" \
+    2>>"$work/extensions.log" || echo "$extension" >>"$work/missing"
+done <"$work/extensions"
+"$BIN/pg_restore" -d copia --no-owner "$partial" >"$work/restore.log" 2>&1 || true
+fingerprint "$ALL" >"$work/restored" 2>>"$work/restore.log" || true
+structure "$OURS" >"$work/restored.piezas" 2>>"$work/restore.log" || true
+
+if ! diff "$work/original" "$work/restored" >"$work/diff" ||
+  ! diff "$work/original.piezas" "$work/restored.piezas" >>"$work/diff"; then
+  echo "La copia no quedó igual. Lo que cambia (< base real, > copia restaurada):" >&2
+  grep '^[<>]' "$work/diff" | head -20 >&2 || true
+  if [ -s "$work/missing" ]; then
+    echo "Extensiones que este Mac no tiene: $(tr '\n' ' ' <"$work/missing")" >&2
+  fi
+  grep 'error:' "$work/restore.log" | grep -v 'already exists' | sort -u | head -8 >&2 || true
+  not_proven "La restauración de prueba falló."
 fi
-mv "$file.parcial" "$file"
-echo "LISTO: copia restaurada y comparada, $restored."
-echo "$file"
+
+cp "$work/original" "$DIR/$name.huella"
+mv "$partial" "$DIR/$name.dump"
+echo "LISTO: copia restaurada y comparada, $(summary "$work/restored")."
+echo "$DIR/$name.dump"
