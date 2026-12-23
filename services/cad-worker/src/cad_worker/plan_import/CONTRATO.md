@@ -73,6 +73,9 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 ```
 
 - `photo` (HEIC o TIFF) no se lee como plano. Responde `{"version": 1, "kind": "photo", "jpeg": "…base64"}`.
+- `codes` es el listado de equipos, con `"as": "pdf" | "xlsx" | "csv"`. Responde
+  `{"items": [{"code": "K23", "name": "Mesón"}], "unclear": ["K7"]}`. Un código sin letra («23») vale para
+  todas las zonas; `unclear` son los que salen con dos nombres distintos.
 - Un PDF con `arquiagent-dwf` en su Creator viene de un DWF: el tamaño de la hoja no es el real y la
   escala impresa no se usa.
 - `unknown`: un equipo sin nombre sale con `name: "Equipo"`, `sure: "assumed"`.

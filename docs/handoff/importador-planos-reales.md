@@ -54,6 +54,16 @@ Una respuesta vale para todas las veces que está ese texto. Lo que no se contes
 
 Los equipos con el mismo código aparecen una sola vez en la lista ("Equipo M5 · hay 8"), con nombres para elegir de un toque. Si ya nombró otro con el mismo número, ese nombre sale primero, pero no se pone solo.
 
+## El listado de códigos
+
+Si el plano trae códigos, la pantalla deja subir el listado que dice qué es cada uno: PDF con texto, Excel (`.xlsx`), CSV o foto. Al leerlo nombra los equipos que calzan y dice tres cosas: qué códigos del plano no están en el listado, cuáles del listado no se encontraron en el plano y cuáles salen con dos nombres distintos.
+
+- PDF, Excel y CSV se leen con código (`plan_import/code_list.py`) y esos nombres quedan resueltos. La foto la lee la IA (`lib/imports/code-list.ts`) y sus nombres quedan por revisar.
+- Nunca pisa un nombre que escribió la persona.
+- Un código sin letra ("23") vale para todas las zonas; si está el completo ("K23"), manda ese. Con varios códigos juntos, el nombre se pone solo si se saben todos.
+- Al leer otra página, zona o escala hay que subirlo de nuevo.
+- Probado solo con listados inventados. No hemos visto uno real de Techline, y la foto se probó con una IA de mentira.
+
 ## Lo que falta en el lector
 
 - FVDM: la esquina diagonal de "entrega bandejas", con su puerta, y el muro inclinado del lavado de carros.

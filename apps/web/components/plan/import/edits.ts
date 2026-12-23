@@ -1,6 +1,7 @@
 import { apply, type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagent/plan-core";
 
 import { questionKey } from "../../../lib/imports/answers";
+import { type CodeList, listedName, PLAN_CODE as CODE } from "../../../lib/imports/code-names";
 import {
   type Answer,
   type Changes,
@@ -28,7 +29,6 @@ export const naming = (changes: Changes, id: string, name: string): Changes => (
   ...changes,
   names: [...others(changes.names, id), { id, name: name.trim().slice(0, 120) }],
 });
-const CODE = /^[A-Z]{1,2}\d{1,3}[a-z]?$/;
 /** Los códigos que la oficina escribe sobre un equipo ("K23"): el lector los deja entre las pistas. */
 const codesOf = ({ kind, clues }: ImportPiece): string =>
   kind === "equipment" ? clues.filter((clue) => CODE.test(clue)).join("+") : "";
@@ -58,10 +58,11 @@ export const checking = (changes: Changes, id: string): Changes => ({
   names: changes.names.map((item) => (item.id === id ? { id, name: item.name } : item)),
 });
 
-/** Suma lo que propuso la IA. Nunca pisa un nombre que escribió la persona. */
+/** Suma los nombres de la IA o los del listado (`ai: false`). Nunca pisa uno que escribió la persona. */
 export function withProposedNames(
   changes: Changes,
   proposed: ReadonlyArray<{ id: string; name: string | null }>,
+  ai = true,
 ): Changes {
   const own = new Set([
     ...changes.names.filter((item) => !item.ai).map((item) => item.id),
@@ -69,7 +70,7 @@ export function withProposedNames(
     ...changes.checked,
   ]);
   const fresh = proposed.flatMap(({ id, name }) =>
-    name && !own.has(id) ? [{ id, name, ai: true }] : [],
+    name && !own.has(id) ? [ai ? { id, name, ai } : { id, name }] : [],
   );
   const ids = new Set(fresh.map((item) => item.id));
   return { ...changes, names: [...changes.names.filter((item) => !ids.has(item.id)), ...fresh] };
@@ -175,6 +176,7 @@ export function suggestedNames(
   clues: readonly string[],
   pieces: readonly ImportPiece[],
   changes: Changes,
+  list: CodeList | null = null,
 ): string[] {
   const numbers = new Set(clues.filter((clue) => CODE.test(clue)).map(numberOf));
   const said = new Map(
@@ -185,7 +187,8 @@ export function suggestedNames(
     const alike = piece.clues.some((clue) => CODE.test(clue) && numbers.has(numberOf(clue)));
     return name !== undefined && alike ? [name] : [];
   });
-  return [...new Set([...same.slice(-2).reverse(), ...USUAL])];
+  const listed = clues.flatMap((clue) => listedName(clue, list) ?? []);
+  return [...new Set([...listed, ...same.slice(-2).reverse(), ...USUAL])];
 }
 const numberOf = (code: string): string => code.replace(/^[A-Z]+/, "");
 

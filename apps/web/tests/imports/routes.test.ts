@@ -46,6 +46,10 @@ vi.mock("../../lib/imports/read-file", () => ({
     if (fake.answer instanceof Error) throw fake.answer;
     return fake.answer;
   },
+  readCodeFile: async (_bytes: Uint8Array, kind: string) => {
+    fake.reads.push({ kind, request: {}, size: 0 });
+    return fake.answer;
+  },
   photoToJpeg: async (bytes: Uint8Array) => {
     fake.reads.push({ kind: "photo", request: {}, size: bytes.length });
     return Buffer.from([0xff, 0xd8, 0xff]);
@@ -56,6 +60,8 @@ const { POST: read } = await import("../../app/api/planos/importar/leer/route");
 const { POST: create } = await import("../../app/api/planos/importar/route");
 const { POST: photo } = await import("../../app/api/planos/importar/foto/route");
 const { POST: names } = await import("../../app/api/planos/importar/nombres/route");
+
+const { POST: list } = await import("../../app/api/planos/importar/listado/route");
 
 let base: FakeDb;
 const db = (): Db => base.as("ana") as unknown as Db;
@@ -250,6 +256,37 @@ describe("crear", () => {
     const { plan } = await created(await send(create, { plan: id }));
     expect(plan.messages).toHaveLength(1);
     expect(base.tables.revision).toHaveLength(1);
+  });
+});
+
+describe("listado", () => {
+  const empty = { items: [], unclear: [], photo: false };
+  it("elige cómo leerlo por lo que es", async () => {
+    fake.answer = { ...empty, items: [{ code: "K1", name: "Horno" }] };
+    expect((await send(list)).status).toBe(200);
+    expect((await send(list, {}, new File(["PK\x03\x04"], "a.xlsx"))).status).toBe(200);
+    expect(await (await send(list, {}, new File(["K1;Horno"], "a.csv"))).json()).toEqual({
+      items: [{ code: "K1", name: "Horno" }],
+      unclear: [],
+      photo: false,
+    });
+    expect(fake.reads.map(({ kind }) => kind)).toEqual(["pdf", "xlsx", "csv"]);
+  });
+
+  it("dice qué hacer con lo que no sirve", async () => {
+    const old = Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0]);
+    expect(await errorOf(await send(list, {}, new File([old], "a.xls")))).toContain(".xlsx");
+    expect((await send(list, {}, new File(["PK\x03\x04"], "a.zip"))).status).toBe(400);
+    expect(fake.reads).toEqual([]);
+    fake.answer = empty;
+    expect(await errorOf(await send(list))).toContain("No encontré códigos");
+  });
+
+  it("la foto va a la IA, que en la demostración no lee nada", async () => {
+    vi.stubEnv("ARQUIAGENT_DEMO_AI", "fake");
+    expect((await send(list, {}, new File([JPEG], "a.jpg"))).status).toBe(422);
+    vi.unstubAllEnvs();
+    expect(fake.reads).toEqual([]);
   });
 });
 

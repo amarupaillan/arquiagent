@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { openQuestions, questionKey } from "../../../lib/imports/answers";
-import { type Changes, scaleSettled } from "../../../lib/imports/changes";
+import { type CodeList, listedName, matchList, PLAN_CODE } from "../../../lib/imports/code-names";
+import { type Changes, corrected, scaleSettled } from "../../../lib/imports/changes";
 import type { LooseText } from "../../../lib/imports/contract";
 import type { CadKind } from "../../../lib/imports/file-kind";
 import { Button } from "../../ui/button";
@@ -28,6 +29,7 @@ import {
 import { Notice, Problem, Waiting } from "./notices";
 import { pageImage } from "./page-image";
 import { PageStrip } from "./page-strip";
+import { ListButton } from "./list-button";
 import { PieceCard } from "./piece-card";
 import { type Mode, PreviewCanvas } from "./preview-canvas";
 import { AskButton, QuestionCard } from "./questions";
@@ -68,6 +70,8 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
   /** La pregunta que se está contestando, y si falta tocar el equipo en el plano. */
   const [asked, setAsked] = useState<string | null>(null);
   const [aiming, setAiming] = useState(false);
+  /** El listado que dice qué es cada código, si lo subió. */
+  const [list, setList] = useState<CodeList | null>(null);
 
   const preview = useMemo(() => (reading ? previewOf(reading, changes) : null), [reading, changes]);
   const area = shown?.request.area ?? null;
@@ -79,6 +83,9 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
     question && preview && reading?.scale
       ? besideOf(preview, question, reading.scale.mm_per_unit)
       : [];
+  const coded =
+    reading?.questions.some((item) => item.kind === "code") ||
+    reading?.pieces.some((item) => item.clues.some((clue) => PLAN_CODE.test(clue)));
   const piece = preview?.pieces.find((item) => item.id === picked) ?? null;
   const drawable = reading?.status === "ready" || reading?.status === "needs_scale";
 
@@ -99,6 +106,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
   const readAgain: typeof work.read = (request) => {
     look();
     show(null);
+    setList(null);
     setFailed(null);
     work.read(request);
   };
@@ -107,6 +115,15 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
     work.change(next);
   };
 
+  const takeList = (next: CodeList): void => {
+    if (!reading) return;
+    setFailed(null);
+    setList(next);
+    work.revise(reading, (now) => {
+      const { names } = matchList(corrected(reading, now).pieces, reading.questions, next);
+      return withProposedNames(now, names, next.photo);
+    });
+  };
   const show = (next: LooseText | null): void => {
     setAsked(next && questionKey(next));
     setAiming(false);
@@ -118,8 +135,12 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
     // El botón queda más abajo que el plano: la pregunta se contesta mirándolo.
     drawn.current?.scrollIntoView({ block: "start" });
   };
-  const reply = (answer: Reply): void => {
+  const reply = (given: Reply): void => {
     if (!question) return;
+    // El listado ya dice qué es ese código. Si lo leyó la IA de una foto, solo se ofrece.
+    const known =
+      question.kind === "code" && !list?.photo ? listedName(question.subject, list) : null;
+    const answer = { ...given, name: given.name?.trim() || known };
     const next = open[(open.indexOf(question) + 1) % open.length];
     change(answering(changes, question, answer));
     show(next && next !== question ? next : null);
@@ -294,7 +315,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             piece={piece}
             size={(preview && describePiece(preview.doc, piece.id)?.size) ?? null}
             doubtful={preview?.doubts.some((item) => item.id === piece.id) ?? false}
-            names={suggestedNames(piece.clues, preview?.pieces ?? [], changes)}
+            names={suggestedNames(piece.clues, preview?.pieces ?? [], changes, list)}
             alike={sameCode(piece, preview?.doubts ?? []).length}
             onName={(next) => change(namingAll(changes, piece, preview?.doubts ?? [], next))}
             onType={(type) => change(retyping(changes, piece.id, type))}
@@ -311,7 +332,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             question={question}
             left={open.length}
             beside={beside}
-            names={suggestedNames([question.subject], preview.pieces, changes)}
+            names={suggestedNames([question.subject], preview.pieces, changes, list)}
             aiming={aiming}
             onAim={setAiming}
             onAnswer={reply}
@@ -350,6 +371,13 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             <p className="text-ink-soft">
               En gris, su archivo. En azul, lo que entendí. Toque una pieza para corregirla.
             </p>
+            {coded ? (
+              <ListButton
+                list={list}
+                listed={list && matchList(preview.pieces, reading.questions, list)}
+                onList={takeList}
+              />
+            ) : null}
             <ReviewList
               // Al leer de nuevo, parte de cero.
               key={JSON.stringify(shown?.request)}
