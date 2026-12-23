@@ -29,17 +29,17 @@ export function renderDesk(): RenderDesk | null {
 
 /** Lo que la pantalla muestra antes de confirmar. Nunca lleva la llave ni la dirección. */
 export async function renderOffer(): Promise<RenderOffer> {
-  const none = { engine: null, most: { normal: 0, grande: 0 } };
+  const none = { engine: null, biggest: 0, most: { normal: 0, grande: 0 } };
   const root = dataRoot();
   if (root === null) return { ...none, problem: "Este servidor no tiene dónde guardar fotos." };
   const configured = renderEngine();
   if (configured.kind === "none") return none;
   if (configured.kind === "broken") return { ...none, problem: configured.problem };
-  const { name, most } = configured.engine;
-  if (name === "local") return { engine: name, most };
+  const { name, most, biggest } = configured.engine;
+  if (name === "local") return { engine: name, biggest, most };
   const cap = monthlyCapUsd();
   const spent = await createRenderBudget(root, cap).spent();
-  return { engine: name, most, budget: { spent: Math.round(spent * 100) / 100, cap } };
+  return { engine: name, biggest, most, budget: { spent: Math.round(spent * 100) / 100, cap } };
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

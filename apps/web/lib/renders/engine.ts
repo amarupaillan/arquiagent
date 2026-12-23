@@ -18,6 +18,8 @@ export interface RenderEngine {
   readonly name: EngineName;
   /** Lo más que puede costar uno, USD. Es lo que se aparta del tope antes de mandarlo. */
   readonly most: Readonly<Record<SizeKey, number>>;
+  /** El lado más largo que calcula, en píxeles. */
+  readonly biggest: number;
   /** Rayos por punto. */
   readonly samples: number;
   /** Deja el pedido andando. Lo que devuelve sirve para preguntar por él, también mañana. */
@@ -63,6 +65,7 @@ export function modalEngine(
   return {
     name: "modal",
     most: { normal: MODAL_MOST_USD, grande: MODAL_MOST_USD },
+    biggest: 3840,
     samples: 1024,
     async start(bundle) {
       const reply = await ask(
@@ -147,6 +150,8 @@ export function localEngine({ worker, sky }: LocalPlace, device = "cpu"): Render
   return {
     name: "local",
     most: { normal: 0, grande: 0 },
+    // Con lo que hay en un MacBook, una 4K no termina.
+    biggest: 1280,
     samples: 160,
     async start(bundle) {
       if ([...runs().values()].some((run) => run.end === undefined)) throw new EngineBusy();

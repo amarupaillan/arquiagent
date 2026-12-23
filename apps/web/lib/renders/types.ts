@@ -69,12 +69,19 @@ export interface RenderOffer {
   problem?: string;
   /** Gasto del mes y tope, USD. Solo si se paga. */
   budget?: { spent: number; cap: number };
+  /** El lado más largo que puede calcular, en píxeles. */
+  biggest: number;
   /** Por tamaño: lo más que puede costar uno, USD. */
   most: Record<SizeKey, number>;
 }
 
-export function pixelsOf(size: SizeKey, aspect: number): { width: number; height: number } {
-  const side = SIZES.find((item) => item.key === size)?.side ?? SIZES[0].side;
+export function pixelsOf(
+  size: SizeKey,
+  aspect: number,
+  biggest: number,
+): { width: number; height: number } {
+  const wanted = SIZES.find((item) => item.key === size)?.side ?? SIZES[0].side;
+  const side = Math.min(wanted, biggest);
   // Pares: los programas que después abren la foto lo agradecen.
   const even = (n: number): number => Math.round(n / 2) * 2;
   return aspect >= 1

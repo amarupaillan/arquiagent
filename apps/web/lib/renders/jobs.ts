@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { readPlan } from "@arquiagent/plan-contract";
 import { canonicalJson, type Doc } from "@arquiagent/plan-core";
-import type { SceneDoc } from "@arquiagent/scene-core";
 import { z } from "zod";
 
 import { type PhotoPlace, PhotosFull, type PhotoStore } from "../photos/store.ts";
@@ -28,6 +27,11 @@ export interface RenderDesk {
   order(place: PhotoPlace, asked: NewRender): Promise<{ job: RenderJob; again: boolean }>;
   /** Los de un plano, el más nuevo primero. */
   list(place: PhotoPlace): Promise<RenderJob[]>;
+  /** Los que siguen en camino o no resultaron, de varios planos, el más nuevo primero. */
+  open(
+    orgId: string,
+    planIds: readonly string[],
+  ): Promise<Array<{ planId: string; job: RenderJob }>>;
   /** null: no existe. */
   cancel(place: PhotoPlace, id: string): Promise<RenderJob | null>;
   /** Para las pruebas: espera a que no quede nada andando. */
@@ -126,7 +130,8 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
     });
     const ids = names.filter((name) => JOB_ID.test(name)).sort();
     const jobs = await Promise.all(ids.reverse().map((id) => read(place, id)));
-    return jobs.filter((job) => job !== null);
+    // El nombre solo llega al segundo.
+    return jobs.filter((job) => job !== null).sort(newestFirst);
   };
 
   const end = async (
@@ -272,7 +277,7 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
         const before = await all(place);
         resume(place, before);
         const { revision, scene, camera, size } = order;
-        const { width, height } = pixelsOf(size, order.aspect);
+        const { width, height } = pixelsOf(size, order.aspect, engine.biggest);
         const { materials } = scene;
         const key = createHash("sha256")
           .update(canonicalJson({ revision, materials, camera, width, height, by: engine.name }))
@@ -330,6 +335,20 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
       resume(place, jobs);
       return jobs.slice(0, KEPT).map(shown);
     },
+    async open(orgId, planIds) {
+      const found = await Promise.all(
+        planIds.map(async (planId) => {
+          const place = { orgId, planId };
+          const jobs = await all(place);
+          resume(place, jobs);
+          // De los que no resultaron importa el último: los de antes ya se vieron.
+          return jobs
+            .filter((job, i) => isActive(job) || (i === 0 && job.state === "failed"))
+            .map((job) => ({ planId, job: shown(job) }));
+        }),
+      );
+      return found.flat().sort((a, b) => newestFirst(a.job, b.job));
+    },
     async cancel(place, id) {
       const job = await read(place, id);
       if (!job) return null;
@@ -353,6 +372,8 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
 }
 
 const shown = (job: Stored): RenderJob => RenderJob.parse(job);
+const newestFirst = (a: Pick<RenderJob, "at">, b: Pick<RenderJob, "at">): number =>
+  a.at === b.at ? 0 : a.at < b.at ? 1 : -1;
 const round = (usd: number): number => Math.round(usd * 10_000) / 10_000;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
