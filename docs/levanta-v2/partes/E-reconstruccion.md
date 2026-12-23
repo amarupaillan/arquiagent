@@ -15,4 +15,4 @@ Rama `levanta-v2-reconstruccion`. Área: `services/model-worker/**` y su `uv.loc
 - **AC-E7 Trabajo.** Un manejador recibe `scan.reconstruct` con `{org_id, survey_id, scan_id}`, baja las fotos por un puerto (falso en las pruebas), y guarda la geometría con el resultado de la parte G. Repetirlo no duplica. Un nombre de archivo raro, un archivo que no es imagen, una imagen enorme o demasiadas fotos: rechazado antes de abrirlo.
 - **AC-E8 Explicado.** El README dice qué instalar, cuánto ocupa, cuánto cuesta y cómo correr la prueba 0B a mano, paso a paso, con lo no verificado marcado como tal.
 
-Contrato con G: tabla `levanta.scan` y funciones `levanta.start_scan(p_scan uuid)` y `levanta.finish_scan(p_scan uuid, p_geometry jsonb, p_engine text, p_error_code text)`, que solo puede llamar el worker.
+Contrato con G: tabla `levanta.scan` y funciones `levanta.start_scan(p_scan uuid, p_job uuid, p_attempt int)` y `levanta.finish_scan(p_scan uuid, p_job uuid, p_attempt int, p_geometry jsonb, p_engine text, p_error_code text)`, que solo puede llamar el worker.
