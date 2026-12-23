@@ -14,6 +14,7 @@ import {
   optionsOf,
   type ReadyRoom,
   settle,
+  surveyOf,
   type Settled,
   type Tool,
   undo,
@@ -26,6 +27,7 @@ import {
 } from "./logic/conversation.ts";
 import { type Element, elementsOf, type Kind } from "./logic/elements.ts";
 import { exampleBackend, exampleResult } from "./logic/example.ts";
+import { BackendError } from "./logic/upload.ts";
 import { fill } from "./logic/phrases.ts";
 import { newRoom, type Note, type Room } from "./logic/room.ts";
 import { Rooms } from "./logic/rooms.ts";
@@ -34,7 +36,7 @@ import { platform } from "./platform";
 import { openAccount } from "./platform/account";
 import { Building } from "./screens/Building.tsx";
 import { Capture } from "./screens/Capture.tsx";
-import { Done } from "./screens/Done.tsx";
+import { Done, type Sent } from "./screens/Done.tsx";
 import { Home } from "./screens/Home.tsx";
 import {
   type Ends,
@@ -70,7 +72,7 @@ type Route =
         | "remove"
         | "letter";
     }
-  | { at: "done"; saved: boolean }
+  | { at: "done"; saved: boolean; sent: Sent | null }
   | { at: "signin"; then?: () => void }
   | { at: "permission"; denied: boolean }
   | { at: "note_write"; what: Kind }
@@ -423,15 +425,26 @@ function Main({
   }
 
   if (!settled || !ready) return null;
-  /** Ends here. It only says that it was saved once it is on disk. */
-  const finish = () =>
-    void rooms
+  /** Ends here. It only says that it was saved once it is on disk, and in the account once it is. */
+  const finish = async () => {
+    const saved = await rooms
       .update(room.id, (one) => one)
       .then(
         () => true,
         () => false,
-      )
-      .then((saved) => go({ at: "done", saved }));
+      );
+    const result = version && surveyOf(ready, version);
+    if (!saved || example || !account || !version || !result) {
+      return go({ at: "done", saved, sent: null });
+    }
+    go({ at: "done", saved, sent: "going" });
+    const sent = await account.saveSize(ready, { version, result }).then(
+      (): Sent => "sent",
+      (error: unknown): Sent => (error instanceof BackendError ? error.kind : "refused"),
+    );
+    // Only if they are still looking at it.
+    go((now) => (now.at === "done" && now.sent === "going" ? { ...now, sent } : now));
+  };
   switch (route.at) {
     case "shape":
       return (
@@ -457,8 +470,13 @@ function Main({
           version={version}
           example={example}
           saved={route.saved}
+          sent={route.sent}
           onHome={home}
-          onSave={finish}
+          onSave={() =>
+            route.sent === "session"
+              ? go({ at: "signin", then: () => void finish() })
+              : void finish()
+          }
           onBack={() => go({ at: "size" })}
         />
       );
@@ -496,7 +514,7 @@ function Main({
               setChange(null);
             }}
             onNoMeasure={() => go({ at: "letter" })}
-            onAccept={() => (change ? setChange(null) : finish())}
+            onAccept={() => (change ? setChange(null) : void finish())}
             onLeave={home}
           />
           {route.at === "what" && (

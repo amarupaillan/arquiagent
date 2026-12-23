@@ -61,9 +61,9 @@ export function settle(room: ReadyRoom, now: string): Settled {
 }
 
 /** The room in millimetres. null: with this size it is not a room that can exist. */
-function surveyOf(room: ReadyRoom, version: ScaleVersion) {
+export function surveyOf(room: ReadyRoom, version: ScaleVersion) {
   try {
-    return toSurveyResult(room.result.geometry, version);
+    return toSurveyResult(room.result.geometry, version, room.result.recognised);
   } catch (error) {
     if (error instanceof ScaleError) return null;
     throw error;

@@ -2,11 +2,11 @@
 
 2026-12-23. Para quien siga este trabajo en Claude Code Cloud. El plan completo está en [`docs/levanta-v2/plan.md`](../levanta-v2/plan.md); la sección 10 resume lo comprobado.
 
-**En una frase:** las partes funcionan por separado con piezas inventadas; nada se ha probado con fotos reales, con COLMAP real ni en un teléfono, y aún no están conectadas entre sí.
+**En una frase:** las partes están conectadas en `levanta-v2-integracion` y una pieza inventada las recorre todas; nada se ha probado con fotos reales, con COLMAP real, en un teléfono ni contra el Supabase del proyecto.
 
 ## Las ramas
 
-Las siete salen de `main` en `16c03b5`. Están en GitHub sin PR ni merge.
+**Para seguir, partir de `levanta-v2-integracion`**, que une las siete y agrega la conexión. Las siete salen de `main` en `16c03b5`. Están en GitHub sin PR ni merge.
 
 | Rama | Commit | Qué trae | Estado | Falta |
 |---|---|---|---|---|
@@ -24,25 +24,27 @@ Las correcciones de la revisión las comprobó el orquestador con las pruebas y 
 
 ## Cómo unirlas
 
-Cuando Amaru apruebe el merge: plan, escala, formato, sculta, base de datos, reconstrucción, captura. Una a la vez.
+Ya están unidas en `levanta-v2-integracion`. Se unieron en este orden: plan, escala, formato, sculta, base de datos, reconstrucción, captura. Una a la vez.
 
 - **Único choque: `versions.lock.md`.** `levanta-v2-captura` y `levanta-v2-reconstruccion` agregan una tabla al final. Se resuelve dejando **las dos** tablas, solo quitando las marcas del conflicto.
 - `levanta-v2-reconstruccion` no trae `cfeb454` (ids solo en minúscula en `scan-contract`). Llega sola al unir `levanta-v2-plan` primero.
 - Todas juntas, en una copia temporal con `main`, pasaron tipos, lint y pruebas. Después solo cambiaron documentos y una exclusión de `ruff`.
 
-## Cómo conectarlas
+## Cómo quedaron conectadas
 
-El recorrido que falta es captura → base de datos → reconstrucción → escala y 3D → ArquiAgent.
+| Paso | Dónde | Estado |
+|---|---|---|
+| App → base | `apps/levanta/src/logic/scans.ts` | Escrito y **cerrado con llave**: `PHOTOS_APPROVED` en `src/platform/account.ts` |
+| Base → worker | `services/model-worker/src/model_worker/jobs.py` | Escrito |
+| Geometría → Opus y Sculta | `recognise.py` y `packages/scan-model/scripts/recognise.ts` | Escrito y **apagado**: `SCAN_AI=off`. Anota cada llamada en `cost_ledger` |
+| Medida → tamaño real | `packages/scale-engine/src/survey.ts` | Lo reconocido se multiplica por el tamaño real |
+| Resultado → ArquiAgent | `saveSize` en `scans.ts` | Escribe `scale_version` y `survey_version` (versión 2), que ya lee Levantamientos |
 
-1. **App → base de datos.** Escribir `scans()` en `apps/levanta/src/platform/account.ts`; hoy devuelve `null` a propósito. Sube las fotos al bucket privado `levanta` y llama a `request_scan(p_scan)`. Solo con el sí de Amaru a las fotos.
-2. **Base de datos → worker.** El worker toma el trabajo `scan.reconstruct` con `levanta.start_scan(p_scan, p_job, p_attempt)` y lo cierra con `levanta.finish_scan(...)`. Ya está escrito y probado con PostgreSQL local, no con Supabase.
-3. **Geometría → 3D.** Nadie llama todavía a `packages/scan-model` después de la reconstrucción. Usar `load_scan_model` y `save_scan_model` para no pagar dos veces a Opus por la misma pieza.
-4. **Resultado → ArquiAgent.** `packages/scan-contract` define `SurveyResultV2`, que ya lee Levantamientos. `confirm_item` guarda un equipo confirmado.
-5. **Orientación de las fotos.** La app las guarda derechas y sin EXIF; el worker, sin ese dato, puede avisar que no sabe si lo están. Conservar solo la orientación, nunca ubicación ni fecha.
-6. **Errores nuevos** que la app debe mostrar: `HEIC_PHOTO` y `MIRRORED_PHOTO`.
-7. **Hoja carta.** Sus bordes no tienen campo en `ScanGeometry`; la app propone `sheet`.
-8. **Costo.** El gasto de Opus aún no se escribe en `cost_ledger`.
-9. **Si se paga por API:** el proveedor de Anthropic en `packages/ai-adapter` fuerza `tool_choice`, y según la documentación Opus 5.6 lo rechaza. Con la suscripción no pasa.
+También: las fotos llevan solo la marca de que están derechas, y la app explica `HEIC_PHOTO`, `MIRRORED_PHOTO` y los trabajos caídos.
+
+**Para prenderlo, en orden:** aplicar la migración; exponer el esquema `levanta` en Supabase; `PHOTOS_APPROVED = true` y las variables de la app; instalar COLMAP y correr el worker; si se aprueba la IA, `SCAN_AI=claude-cli`.
+
+**Lo que falta conectar** está en la sección 10 del [plan](../levanta-v2/plan.md): hoja carta, GLB a tamaño real y confirmar equipos.
 
 ## Decisiones abiertas de Amaru
 
@@ -58,10 +60,10 @@ Tomadas en el camino y que puede cambiar: con tamaño provisional no se pasa a p
 
 ## Lo que en la nube es distinto
 
-- **Sculta no está en el repo.** Hay que tener la 0.4.6 e indicarla con `SCULTA_BIN`. Sin ella, las pruebas del 3D se **saltan**: un verde sin Sculta no prueba el 3D. Es GPL-3.0, siempre como proceso aparte.
+- **Sculta no está en el repo.** Hay que tener la 0.4.6 e indicarla con `SCULTA_BIN`, apuntando a `bin/sculta.mjs`. Sin ella, las pruebas del 3D se **saltan**: un verde sin Sculta no prueba el 3D. Es GPL-3.0, siempre como proceso aparte.
 - **Opus** se probó con la sesión de Claude del Mac de Amaru. En la nube puede no estar o cobrarse aparte.
 - **COLMAP y un teléfono real** no se pueden probar ahí. Las pruebas de la cola necesitan `ARQUIAGENT_TEST_DATABASE_URL` con un PostgreSQL 17 de prueba; sin él se saltan.
-- **Variables, solo por nombre:** `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_LEVANTA_UPLOADS` (apagada), `DATABASE_URL`, `SCAN_STORAGE_URL`, `SCAN_STORAGE_KEY`. Los valores no van en git.
+- **Variables, solo por nombre:** `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_LEVANTA_UPLOADS` (apagada), `DATABASE_URL`, `SCAN_STORAGE_URL`, `SCAN_STORAGE_KEY`, `SCAN_AI` (apagada). Los valores no van en git.
 
 ## Comprobar
 

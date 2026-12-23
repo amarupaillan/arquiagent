@@ -177,28 +177,26 @@ Más adelante: LiDAR como otra entrada al mismo motor de escala, y voz en vivo, 
 
 ## 10. Cómo quedó (2026-12-22, noche)
 
-Todo está en ramas aparte, subidas a GitHub el 2026-12-23: nada unido ni aplicado en Supabase. El traspaso está en [`docs/handoff/levanta-v2.md`](../handoff/levanta-v2.md). Cada parte de código la revisó un agente que no la escribió, y sus hallazgos se corrigieron.
+Las partes están en ramas aparte, subidas a GitHub el 2026-12-23, y unidas en `levanta-v2-integracion`: nada en `main` ni aplicado en Supabase. El traspaso está en [`docs/handoff/levanta-v2.md`](../handoff/levanta-v2.md). Cada parte de código la revisó un agente que no la escribió, y sus hallazgos se corrigieron.
 
 | Parte | Qué se comprobó | Qué falta |
 |---|---|---|
 | **A** `levanta-v2-formato` | La cocina inventada se abre en Levantamientos y pasa a plano. Las medidas de cámara salen con «≈» | Aviso en el DXF solo en la hoja «Lámina» |
 | **B** `levanta-v2-escala` | 97 pruebas | Medidas de una pieza real |
 | **C** `levanta-v2-sculta` | Opus de verdad: 1 llamada, 13 s, 12.372 tokens de entrada y 1.185 de salida (USD 0,07 a precio de API). Reconoció los 4 equipos y las 6 instalaciones de la cocina inventada | Fotos reales; una corrección escrita, con el modelo real |
-| **D** `levanta-v2-captura` | Recorrido completo en el navegador con el ejemplo; empaqueta para iOS y Android | Abrirla en un teléfono; conectar la subida, que está apagada |
+| **D** `levanta-v2-captura` | Recorrido completo en el navegador con el ejemplo; empaqueta para iOS y Android | Abrirla en un teléfono; el sí a las fotos para abrir la subida |
 | **E** `levanta-v2-reconstruccion` | 448 piezas inventadas que no se usaron para ajustar: ninguna equivocada salió sin aviso | COLMAP real y fotos reales |
 | **G** `levanta-v2-base-de-datos` | 363 pruebas en una base local | Aplicar la migración, con aprobación |
 
 **Lo que E todavía hace mal.** Avisa de más: 1 de cada 4 piezas buenas sin espejos sale como dudosa, y con espejos, casi todas. Entre las piezas con que se ajustó queda una equivocada sin aviso. Cero en 448 no es nunca.
 
-**Todas juntas.** Se unieron en una copia temporal, con `main`: pasan tipos, lint y pruebas. Hay un solo choque, en `versions.lock.md`, y se resuelve dejando las dos tablas.
+**Todas juntas y conectadas** (2026-12-23), en `levanta-v2-integracion`. El choque de `versions.lock.md` quedó con las dos tablas. Una pieza inventada recorrió todo: la app la crea en la base, el worker saca la forma, el modelo nombra los equipos, la persona da una medida y ArquiAgent la abre como plano. Con PostgreSQL y PostgREST reales; las posiciones de las fotos, el almacenamiento y la respuesta de Opus fueron dobles.
 
-**Para conectar D, G y E:**
+**Lo que falta conectar:**
 
-1. Escribir `scans()` en `apps/levanta/src/platform/account.ts` con las funciones de G. Solo con el sí a las fotos.
-2. La app guarda las fotos derechas y sin EXIF, y E, sin ese dato, puede avisar que no sabe si están derechas. Hay que conservar solo la orientación, sin ubicación ni fecha.
-3. Mostrar en la app los errores `HEIC_PHOTO` y `MIRRORED_PHOTO`.
-4. Los bordes de la hoja carta no tienen campo en `ScanGeometry`; D propone `sheet`.
-5. Anotar el costo de Opus en `cost_ledger`.
-6. Si algún día se paga por API: el proveedor de Anthropic en `ai-adapter` fuerza `tool_choice`, y según la documentación Opus 5.6 no lo acepta.
+1. Los bordes de la hoja carta no tienen campo en `ScanGeometry`: `sheet` llega siempre vacío.
+2. El GLB con el tamaño real: hoy se arma con el supuesto y no se guarda.
+3. Confirmar un equipo desde la app (`levanta.item` y `confirm_item`).
+4. Si algún día se paga por API: el proveedor de Anthropic en `ai-adapter` fuerza `tool_choice`, y según la documentación Opus 5.6 no lo acepta.
 
 **Decisiones tomadas en el camino, que Amaru puede cambiar:** con un tamaño provisional no se puede pasar a plano; la voz parte prendida; la primera medida pregunta si el muro más largo daría menos de 1 m o más de 20 m.

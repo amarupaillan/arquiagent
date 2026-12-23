@@ -63,7 +63,7 @@ export function useWork(
         const progress = await backend.progress(start.scan);
         if (gone) return;
         if (progress.step === "failed") {
-          return rooms.update(id, (now) => ({ ...now, phase: "failed" }));
+          return rooms.update(id, (now) => ({ ...now, phase: "failed", failure: progress.code }));
         }
         if (progress.step === "ready") {
           await rooms.update(id, (now) => ({

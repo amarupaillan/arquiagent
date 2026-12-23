@@ -33,6 +33,6 @@ Dos cosas distintas del diseño de `20-base-de-datos-compartida.md`: los avisos 
 ## Falta
 
 - **Del dueño:** en Supabase, Settings > API > Exposed schemas, agregar `levanta`. Hasta entonces la pantalla dice "Falta conectar Levanta".
-- **Sin piezas reales:** `levanta.survey` está vacía. La app Levanta con Expo, que es la que sube las mediciones, todavía no existe. En la demostración (`pnpm demo`) hay cuatro piezas de ejemplo; "Cocina con cámara" es de la versión 2.
+- **Sin piezas reales:** `levanta.survey` está vacía. La app Levanta (`apps/levanta`) ya sabe subirlas, pero la subida sigue cerrada hasta que Amaru apruebe guardar las fotos. En la demostración (`pnpm demo`) hay cuatro piezas de ejemplo; "Cocina con cámara" es de la versión 2.
 - **Sin comprobar:** la lectura por la API real de Supabase, porque el esquema no está visible.
 - **Límite conocido:** una puerta o ventana a menos de medio espesor de una esquina que entra no cabe en el eje del muro. Queda fuera y la pantalla lo dice.

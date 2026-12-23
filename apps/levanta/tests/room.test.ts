@@ -16,6 +16,14 @@ describe("nothing is lost (AC-D4)", () => {
     expect(back.turn).toBe(room.turn + 1);
   });
 
+  it("opens a room that was saved before failures and what was recognised were kept", () => {
+    const old = JSON.parse(JSON.stringify(readyRoom())) as Record<string, object>;
+    delete old.failure;
+    delete (old.result as { recognised?: unknown }).recognised;
+    const back = readRoom(JSON.stringify(old));
+    expect([back.failure, back.result?.recognised]).toEqual([null, null]);
+  });
+
   it("finds a photo that reached the disk but not the list", () => {
     const room = addPhoto(empty(), shot("f001"));
     const back = reopen(room, [`${SCAN}-f001.jpg`, `${SCAN}-f002.jpg`]);

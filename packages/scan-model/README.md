@@ -72,6 +72,10 @@ node scripts/l-kitchen.ts /tmp/cocina-l
 
 Dibuja cinco fotos **inventadas** desde la propia geometría, pregunta, construye y deja todo en la carpeta. Repetirlo no vuelve a preguntar. Con `--solo-fotos` no pregunta nada.
 
+## Desde el worker
+
+`recognise()` hace lo mismo antes de que haya tamaño y devuelve lo que se guarda en `levanta.scan_model`. Lo corre `services/model-worker` con `scripts/recognise.ts`, y solo si `SCAN_AI` está prendido.
+
 ## Resultado con Opus 5.6 (2026-12-22)
 
 Una llamada, sin correcciones: **12.179 tokens de entrada y 1.208 de salida, 11 s** de respuesta y 12 s en total. A precio de API son **USD 0,073**.

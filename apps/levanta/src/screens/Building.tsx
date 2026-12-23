@@ -25,6 +25,15 @@ export const NOTE_LABEL = {
   box: "lo otro",
 } as const;
 
+/** What the person can do about it. Any other code is about the shape. */
+const FAILURES: Record<string, string> = {
+  HEIC_PHOTO: OTHER.fallo_heic,
+  MIRRORED_PHOTO: OTHER.fallo_espejo,
+  JOB_FAILED: OTHER.fallo_nuestro,
+  JOB_CANCELLED: OTHER.fallo_nuestro,
+  JOB_WITHOUT_RESULT: OTHER.fallo_nuestro,
+};
+
 /** Dots that look like a kitchen. They are only for show: the steps say how it really goes. */
 function Dots({ width, height }: { width: number; height: number }) {
   const elements = elementsOf(exampleResult(false));
@@ -88,7 +97,7 @@ export function Building({
     waiting_signal: [TEXTS["senal.titulo"], phrase("senal.texto", { van, n })],
     session_over: [null, TEXTS["fallo.sesion"]],
     refused: [null, OTHER.no_subio],
-    failed: [null, TEXTS["fallo.forma"]],
+    failed: [null, FAILURES[room.failure ?? ""] ?? TEXTS["fallo.forma"]],
   }[work.step] as [string | null, string];
   const note = room.note
     ? phrase("armando.anotada", {

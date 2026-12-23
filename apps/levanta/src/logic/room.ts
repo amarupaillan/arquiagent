@@ -1,4 +1,4 @@
-import { Point3, ScaleReference, ScanGeometry } from "@arquiagent/scan-contract";
+import { Point3, RecognisedRoom, ScaleReference, ScanGeometry } from "@arquiagent/scan-contract";
 import { readHistory } from "@arquiagent/scale-engine";
 import { z } from "zod";
 
@@ -27,6 +27,8 @@ export const ScanResult = z.strictObject({
   sheet: z.strictObject({ a: Point3, b: Point3, sigma: z.number().positive() }).nullable(),
   /** Equipment that was recognised but has no known size: "un horno". */
   unsized: z.string().max(60).nullable(),
+  /** All that the model saw, for the survey. Rooms saved before this existed do not have it. */
+  recognised: RecognisedRoom.nullable().default(null),
 });
 export type ScanResult = z.infer<typeof ScanResult>;
 
@@ -46,6 +48,8 @@ const Room = z.strictObject({
   name: z.string().min(1).max(80),
   created_at: z.iso.datetime(),
   phase: z.enum(["capture", "sending", "building", "failed", "ready"]),
+  /** Why it failed, as the worker or the database says it. */
+  failure: z.string().max(60).nullable().default(null),
   /** Grows every time the direction is lost: when opening the app and when coming back to it. */
   turn: z.number().int().min(0),
   photos: z.array(Photo).max(1_000),
@@ -72,6 +76,7 @@ export function newRoom(id: string, scan: string, name: string, created_at: stri
     name,
     created_at,
     phase: "capture",
+    failure: null,
     turn: 0,
     photos: [],
     taken: 0,

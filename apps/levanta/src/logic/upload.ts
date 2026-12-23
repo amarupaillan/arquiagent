@@ -12,15 +12,20 @@ export class BackendError extends Error {
 }
 
 export type Progress =
-  { step: "shape" | "equipment" } | { step: "ready"; result: ScanResult } | { step: "failed" };
+  | { step: "shape" | "equipment" }
+  | { step: "ready"; result: ScanResult }
+  /** The code of the worker or of the database. null: nobody knows why. */
+  | { step: "failed"; code: string | null };
 
 /**
- * Everything the app asks of the outside. Today only the example answers. The photos have a real
- * implementation (`platform/supabase.ts`); the rest needs the tables of part G.
+ * Everything the app asks of the outside. The example answers, and the account of the studio:
+ * `bucket.ts` keeps the photos and `scans.ts` talks with the tables.
  */
 export interface Backend {
   /** Creates the scan if it is not there yet, and says whose it is. */
-  createScan(room: { id: string; scan: string; name: string }): Promise<{ org: string }>;
+  createScan(
+    room: Pick<Room, "id" | "scan" | "name" | "created_at" | "photos">,
+  ): Promise<{ org: string }>;
   /** Doing it twice with the same path leaves one photo. */
   putPhoto(path: string, jpeg: Uint8Array): Promise<void>;
   /** All the photos are up. Asking twice is asking once. */

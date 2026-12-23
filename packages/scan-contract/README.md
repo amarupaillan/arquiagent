@@ -6,6 +6,7 @@ Lo que se pasan entre sí las piezas de Levanta v2. Es datos y reglas; no calcul
 |---|---|---|
 | `ScanGeometry` | `services/model-worker` (reconstrucción) | `scale-engine`, `scan-model`, la app |
 | `ScaleReference` | la app y `scale-engine` | `scale-engine`, la base |
+| `RecognisedRoom` | `scan-model`, antes de que haya tamaño | la app y `scale-engine`, que lo lleva al tamaño real |
 | `SurveyResultV2` | la app Levanta | ArquiAgent (`apps/web/lib/surveys`) |
 
 - Ejes: x a la derecha, y **hacia arriba**, z desde el piso. Esquinas en el sentido del reloj, por la cara interior.

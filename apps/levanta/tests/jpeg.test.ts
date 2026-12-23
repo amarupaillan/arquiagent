@@ -12,6 +12,13 @@ const segment = (marker: number, body: string): number[] => {
 };
 const add = (...segments: number[][]) =>
   Uint8Array.from([...plain.subarray(0, 2), ...segments.flat(), ...plain.subarray(2)]);
+/** What goes in front of every photo: an EXIF block that only says "upright". */
+const upright = Uint8Array.from([
+  ...plain.subarray(0, 2),
+  ...[0xff, 0xe1, 0, 34, ...new TextEncoder().encode("Exif\0\0MM"), 0, 42, 0, 0, 0, 8],
+  ...[0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0],
+  ...plain.subarray(2),
+]);
 const text = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
 
 describe("a JPEG without location (AC-D5)", () => {
@@ -24,18 +31,18 @@ describe("a JPEG without location (AC-D5)", () => {
     );
     expect(text(photo)).toContain("GPSLatitude");
     const clean = withoutMetadata(photo);
-    expect(text(clean)).not.toMatch(/GPS|Exif|Santiago|comentario/);
-    expect(clean).toEqual(plain);
+    expect(text(clean)).not.toMatch(/GPS|Santiago|comentario/);
+    expect(clean).toEqual(upright);
   });
 
   it("the picture is the same", () => {
-    const back = jpeg.decode(withoutMetadata(add(segment(0xe1, "Exif\0\0x"))), { useTArray: true });
-    expect(back).toEqual(jpeg.decode(plain, { useTArray: true }));
+    const pixels = (bytes: Uint8Array) => jpeg.decode(bytes, { useTArray: true }).data;
+    expect(pixels(withoutMetadata(add(segment(0xe1, "Exif\0\0x"))))).toEqual(pixels(plain));
   });
 
   it("keeps the colour profile", () => {
     const profile = add(segment(0xe2, "ICC_PROFILE"));
-    expect(withoutMetadata(profile)).toEqual(profile);
+    expect(text(withoutMetadata(profile))).toContain("ICC_PROFILE");
   });
 
   it("refuses what is not a whole JPEG", () => {
@@ -46,6 +53,10 @@ describe("a JPEG without location (AC-D5)", () => {
       "broken",
     );
   });
+});
+
+it("cleaning it twice is cleaning it once", () => {
+  expect(withoutMetadata(withoutMetadata(plain))).toEqual(upright);
 });
 
 describe("only upright photos are kept", () => {
@@ -74,9 +85,9 @@ describe("only upright photos are kept", () => {
     expect(() => withoutMetadata(turned(orientation, false))).toThrow("not upright");
   });
 
-  it("one that is already upright goes on, without the mark", () => {
-    expect(withoutMetadata(turned(1, true))).toEqual(plain);
+  it("one that is already upright goes on, with a mark that only says so", () => {
+    expect(withoutMetadata(turned(1, true))).toEqual(upright);
     // Some phones write 0: they do not know.
-    expect(withoutMetadata(turned(0, false))).toEqual(plain);
+    expect(withoutMetadata(turned(0, false))).toEqual(upright);
   });
 });

@@ -92,6 +92,8 @@ El programa no sabe dónde corre: lo dicen estas variables de entorno.
 | `SCAN_MEMORY_MB` | `4096` | Tope de memoria |
 | `SCAN_DENSE` | `none` | Paso denso: `none`, `command` o `modal` |
 | `SCAN_DENSE_COMMAND` | | Programa local, con sus argumentos. Sin intérprete de comandos |
+| `SCAN_AI` | `off` | `claude-cli` manda las fotos clave a Opus. Necesita `node`, `claude` con sesión y `SCULTA_BIN` |
+| `SCAN_AI_MAX_MINUTES` | `20` | Tope de tiempo de ese paso |
 | `SCAN_DENSE_MAX_MINUTES`, `SCAN_DENSE_MAX_USD` | | Topes de Modal por escaneo. Si falta uno, Modal queda apagado |
 
 El paso denso solo corre cuando faltan superficies: un muro o el cielo casi sin puntos. Si falla, queda el resultado sin él.
@@ -149,6 +151,16 @@ El gasto queda en el registro del programa, no en la base: falta conectarlo al r
 - `sigma` mide qué tan disperso está lo que se vio. No incluye que las fotos se vayan corriendo a lo largo del recorrido.
 - Las fotos sin EXIF parten con un lente supuesto de 25 mm, el de un teléfono en 1x. COLMAP lo corrige; con otro lente puede costarle más.
 
+## Reconocer los equipos con IA
+
+**Apagado.** Con `SCAN_AI=claude-cli`, después de guardar la forma, las fotos clave (12 como máximo) se le mandan a Opus con la suscripción de Claude Code. Mandar fotos de clientes a la IA lo decide Amaru.
+
+- Corre `packages/scan-model/scripts/recognise.ts` en una carpeta aparte. Ese programa no recibe la base ni el almacenamiento.
+- Todavía no hay tamaño, así que se le dice uno supuesto (cielo de 2,40 m, o puerta de 2 m). Queda anotado y `scale-engine` lo reemplaza por el real.
+- Si falla o se corta, el escaneo queda listo igual, sin nombres. La respuesta se guarda una vez y no se vuelve a pagar.
+- Cada llamada deja una fila en `cost_ledger`.
+- El GLB que se arma al reconocer no se guarda: tiene el tamaño supuesto.
+
 ## Pruebas
 
 ```sh
@@ -161,4 +173,4 @@ La medición de más arriba va aparte, porque toma cerca de un minuto y medio (p
 uv run python services/model-worker/tests/many_rooms.py 1000 7 6
 ```
 
-Las tres pruebas con base de datos se saltan si no está `ARQUIAGENT_TEST_DATABASE_URL`, que apunta a un PostgreSQL 17 de prueba.
+Las cuatro pruebas con base de datos se saltan si no está `ARQUIAGENT_TEST_DATABASE_URL`, que apunta a un PostgreSQL 17 de prueba.

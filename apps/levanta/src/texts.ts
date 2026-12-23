@@ -222,6 +222,12 @@ export const OTHER = {
   sin_forma: "Falta otra vuelta",
   rota: "Hay una pieza que no pude abrir. Sus fotos siguen en este teléfono.",
   no_subio: "La cuenta del estudio no recibió las fotos. Siguen en este teléfono.",
+  fallo_heic:
+    "Las fotos llegaron en un formato que no puedo leer. Abre los ajustes de la cámara del teléfono, elige «Más compatible» y sácalas de nuevo.",
+  fallo_espejo:
+    "Una foto quedó guardada como en un espejo y la pieza saldría al revés. Saca las fotos de nuevo.",
+  fallo_nuestro:
+    "Se cayó el computador que arma el 3D. Tus fotos están bien y siguen en este teléfono: mándalas de nuevo.",
   muro_largo: "El muro más largo",
   medida_rara: "Con {largo} m, el muro más largo mediría {muro} m. ¿Está bien?",
   medida_imposible:
@@ -241,6 +247,12 @@ export const OTHER = {
   fin_mide: "{muro} mide {largo} m, con un error de unos {error} cm.",
   fin_provisional: "Este tamaño es provisional. Cuando tengas una medida, vuelve y anótala.",
   fin_sigue: "Lo que sigue es ver el plano. Esa parte todavía no está conectada.",
+  fin_mandando: "Guardándola en la cuenta del estudio…",
+  fin_mandada: "También quedó en ArquiAgent, en Levantamientos.",
+  fin_senal:
+    "Todavía no está en la cuenta del estudio: no hay señal. Prueba de nuevo cuando vuelva.",
+  fin_sesion: "Todavía no está en la cuenta del estudio: hay que entrar de nuevo.",
+  fin_rechazada: "La cuenta del estudio no la recibió. Sigue guardada en este teléfono.",
   fin_inicio: "Volver al inicio",
   fin_3d: "Volver al 3D",
   ejemplo_a_donde: "Es un ejemplo: ninguna foto se guarda ni se sube.",

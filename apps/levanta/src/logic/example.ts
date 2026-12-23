@@ -23,6 +23,7 @@ export const exampleResult = (sheet: boolean, doubtful = false): ScanResult => (
     ? { a: { x: 2.8, y: 1.6, z: 0 }, b: { x: 2.8 + 0.2232, y: 1.6, z: 0 }, sigma: 0.002 }
     : null,
   unsized: null,
+  recognised: null,
 });
 
 const degrees = 360 / SIDES;

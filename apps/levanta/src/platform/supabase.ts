@@ -1,6 +1,8 @@
 import { createClient, isAuthRetryableFetchError } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
+import { randomUUID } from "expo-crypto";
 import { photoStore } from "../logic/bucket.ts";
+import { scansOf } from "../logic/scans.ts";
 import { inParts } from "../logic/secret-parts.ts";
 
 /** The account of the studio. Only exists when uploading is turned on. */
@@ -23,6 +25,7 @@ export function studio({ url, key }: { url: string; key: string }) {
   });
   return {
     ...photoStore(client),
+    ...scansOf(client, randomUUID),
     hasSession: async () => (await client.auth.getSession()).data.session !== null,
     async signIn(email: string, password: string): Promise<"in" | "wrong" | "no_signal"> {
       const { error } = await client.auth.signInWithPassword({ email, password });

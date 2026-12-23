@@ -27,7 +27,7 @@ Si no conecta (wifi de oficina o de hotel), comparte internet desde el iPhone y 
 - **Sin cámara:** «Probar con la cocina de ejemplo». Recorre todo con una cocina inventada y no guarda nada.
 - **Con cámara:** «Levantar una pieza». Las fotos quedan en el teléfono. Subirlas está apagado, así que termina en «Guardar y volver».
 
-Con el tamaño listo, «Seguir» lleva a un cierre que dice qué quedó guardado. El paso siguiente, ver el plano, todavía no está conectado.
+Con el tamaño listo, «Seguir» lleva a un cierre que dice qué quedó guardado. Con la cuenta conectada, la pieza queda además en ArquiAgent, en Levantamientos. Ver el plano en el teléfono todavía no existe.
 
 Lo que solo se comprueba en un teléfono:
 
@@ -55,7 +55,9 @@ Viene **apagado** hasta que Amaru lo apruebe. Se prende con variables, nunca des
 
 Todo lo que está en la app se puede leer: cualquier otra clave se rechaza.
 
-**Hoy, aunque se prenda, no sube.** Falta la parte G: crear el escaneo, pedir el 3D y saber cómo va. Se conecta en un solo lugar, `scans()` en `src/platform/account.ts`. La subida al bucket `levanta` y la sesión ya están escritas y se prueban con un doble; nunca han hablado con Supabase.
+**Hoy, aunque se prenda, no sube.** Guardar fotos de clientes lo decide Amaru, y sigue abierto. Con su sí se cambia `PHOTOS_APPROVED` a `true` en `src/platform/account.ts`; es lo único que falta en la app.
+
+Lo que hace una vez abierto está en `src/logic/scans.ts`: crea la pieza y el escaneo, pide el 3D, pregunta cómo va y, al terminar, deja el tamaño y el levantamiento en la base. Repetirlo no duplica nada. Se probó con la API de tablas de Supabase (PostgREST) en un equipo de prueba; el bucket y el inicio de sesión, solo con un doble.
 
 ## Cómo está hecha
 

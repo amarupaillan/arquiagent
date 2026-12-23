@@ -1,24 +1,24 @@
 import { config } from "../config.ts";
 import type { Backend } from "../logic/upload.ts";
+import type { Scans } from "../logic/scans.ts";
 import { studio } from "./supabase";
 
 export interface Account {
   backend: Backend;
+  /** Leaves the room with its size in ArquiAgent. */
+  saveSize: Scans["saveSize"];
   hasSession(): Promise<boolean>;
   signIn(email: string, password: string): Promise<"in" | "wrong" | "no_signal">;
 }
 
-type Scans = Omit<Backend, "putPhoto">;
-
 /**
- * Creating the scan, asking for the 3D and knowing how it goes: they need the tables of part G, which
- * do not exist yet. Until this returns something, uploading stays off whatever the settings say.
+ * Keeping photos of a client is for Amaru to decide, and it is still open (docs/handoff/levanta-v2.md).
+ * Until it says `true`, nothing is uploaded whatever the settings say.
  */
-const scans = (): Scans | null => null;
+const PHOTOS_APPROVED: boolean = false;
 
 export function openAccount(): Account | null {
-  const rest = scans();
-  if (!config.uploads || !rest) return null;
-  const { putPhoto, hasSession, signIn } = studio(config.uploads);
-  return { backend: { ...rest, putPhoto }, hasSession, signIn };
+  if (!PHOTOS_APPROVED || !config.uploads) return null;
+  const { putPhoto, saveSize, hasSession, signIn, ...scans } = studio(config.uploads);
+  return { backend: { ...scans, putPhoto }, saveSize, hasSession, signIn };
 }

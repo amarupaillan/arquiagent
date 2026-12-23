@@ -20,14 +20,27 @@ function orientationIn(block: Uint8Array): number {
 }
 
 /**
+ * An EXIF block with one thing in it: the photo is upright. Without it, whoever makes the 3D does
+ * not know, and one upside down gives a mirrored room.
+ */
+const IS_UPRIGHT = Uint8Array.from([
+  ...[0xff, 0xe1, 0, 34],
+  ...[0x45, 0x78, 0x69, 0x66, 0, 0], // "Exif"
+  ...[0x4d, 0x4d, 0, 42, 0, 0, 0, 8], // big end first; the list starts 8 bytes from here
+  ...[0, 1], // one entry: orientation, one short number, 1
+  ...[0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, UPRIGHT, 0, 0],
+  ...[0, 0, 0, 0], // and no other list
+]);
+
+/**
  * The same JPEG without EXIF, XMP, IPTC or comments, which is where a location, the phone's name and
  * the time go. It is done by hand, on the bytes that are saved, so it does not depend on what each
- * phone writes. The orientation goes away too, so a photo that still needs it is refused: without it
- * the photo would be left lying down, and one upside down gives a mirrored room.
+ * phone writes. The only mark it leaves is its own, that the photo is upright, so one that still has
+ * to be turned is refused.
  */
 export function withoutMetadata(jpeg: Uint8Array): Uint8Array {
   if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error("not a JPEG");
-  const kept: Uint8Array[] = [jpeg.subarray(0, 2)];
+  const kept: Uint8Array[] = [jpeg.subarray(0, 2), IS_UPRIGHT];
   let at = 2;
   for (;;) {
     if (jpeg[at] !== 0xff) throw new Error("broken JPEG");
