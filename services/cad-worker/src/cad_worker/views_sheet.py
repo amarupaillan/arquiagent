@@ -307,7 +307,36 @@ def views_errors(dxf: Any, pages: list[dict[str, Any]]) -> list[str]:
     ]
     if not _same([(length,) for length in dims if length > 0], measured):
         errors.append("las cotas del DXF no son las de la lámina")
+    if not _windows_fit(dxf, pages):
+        errors.append("una ventana de la lámina no muestra su vista entera o a escala")
     return errors
+
+
+def _windows_fit(dxf: Any, pages: list[dict[str, Any]]) -> bool:
+    """Cada ventana del papel, en orden, contra su vista: qué parte muestra y a qué escala."""
+    layouts = [dxf.layout(name) for name in dxf.layout_names_in_taborder() if name != "Model"]
+    if len(layouts) != len(pages):
+        return False
+    x = 0.0
+    for layout, page in zip(layouts, pages, strict=True):
+        # La ventana 1 es la propia lámina, no una vista.
+        windows = [v for v in layout.query("VIEWPORT") if v.dxf.id != 1]
+        if len(windows) != len(page["views"]):
+            return False
+        for window, view in zip(windows, page["views"], strict=True):
+            bounds, scale = view["drawing"]["bounds"], float(view["scale"])
+            wide = float(bounds["max_x"]) - float(bounds["min_x"])
+            tall = float(bounds["max_y"]) - float(bounds["min_y"])
+            if abs(window.dxf.view_height / window.dxf.height / scale - 1) > 1e-6:
+                return False
+            center = window.dxf.view_center_point
+            expected = (x + wide / 2, -(float(bounds["min_y"]) + float(bounds["max_y"])) / 2)
+            if math.dist((center.x, center.y), expected) > SLACK:
+                return False
+            if window.dxf.width * scale < wide or window.dxf.height * scale < tall:
+                return False
+            x += wide + APART
+    return True
 
 
 def _same(wanted: list[tuple[float, ...]], found: list[tuple[float, ...]]) -> bool:

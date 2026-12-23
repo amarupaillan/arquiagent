@@ -47,7 +47,7 @@ export function SectionPicker({
   return (
     <svg
       viewBox={`${min_x} ${min_y} ${max_x - min_x} ${max_y - min_y}`}
-      className="border-ink/14 aspect-square w-full touch-none rounded-lg border bg-white"
+      className="border-ink/14 aspect-square w-full touch-none max-lg:max-w-96 rounded-lg border bg-white"
       role="img"
       aria-label="Plano para dibujar la línea del corte"
       style={{ cursor: "crosshair", fontFamily: "var(--font-plan)" }}

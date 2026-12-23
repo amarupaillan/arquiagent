@@ -17,7 +17,7 @@ PlanDoc → planSolids (la misma maqueta) → scene-core/drawings → páginas y
 ```
 
 - `packages/scene-core/src/drawings/` decide todo: líneas a la vista, cotas, escala, papel y lista. La pantalla y el exportador solo dibujan lo que recibe cada uno, así muestran lo mismo.
-- Una elevación es un corte paralelo al muro, por delante de lo que está apoyado en él. Lo que la línea atraviesa sale relleno.
+- En una elevación los equipos se miran desde adelante y el edificio se corta al pie del muro, para que un cielo inclinado muestre el alto que tiene ahí. Lo que el corte atraviesa sale relleno.
 - Las láminas salen siempre de una versión guardada. Una propuesta en azul sin aceptar no entra.
 - La línea del corte queda en ese equipo (`localStorage`), no en el plano: guardarla en el plano cambia el contrato y es otra parte.
 

@@ -101,6 +101,14 @@ const wide = ({ bounds }: Drawing): number => bounds.max_x - bounds.min_x;
 const tall = ({ bounds }: Drawing): number => bounds.max_y - bounds.min_y;
 
 const NOTE_M = "Cotas en metros. Equipos referenciales, por confirmar con ficha técnica.";
+const NOTE_ZERO = {
+  elevation: "Alturas desde el piso del recinto.",
+  section: "Alturas desde el nivel ±0,00 del plano, no desde el piso de cada recinto.",
+} as const;
+const NOTE_LIST = "La lista sigue en otra hoja del PDF.";
+/** Rows of the list that go with the drawing, and on a sheet of their own. */
+const FIRST_ROWS = 36;
+const MORE_ROWS = 80;
 const NOTE_ABOUT = "≈ es una medida supuesta: hay que confirmarla.";
 
 /** One page for each wall. */
@@ -109,8 +117,8 @@ export function elevationPages(plan: PlanDoc, only?: string): Page[] {
   const wanted = views.filter((v) => only === undefined || v.id === only);
   if (wanted.length === 0) return [];
   const { solids } = planSolids(plan);
-  return wanted.map((view) =>
-    viewPage(wallRaw(plan, view, solids), {
+  return wanted.flatMap((view) =>
+    viewPages(wallRaw(plan, view, solids), {
       id: view.id,
       name: `Elevación ${view.letter}${view.space === undefined ? "" : ` · ${view.space}`}`,
       key: (size) => keyDrawing(plan, views, { view: view.id }, size),
@@ -118,29 +126,29 @@ export function elevationPages(plan: PlanDoc, only?: string): Page[] {
   );
 }
 
-/** Undefined: the line does not go through anything. */
-export function sectionPage(plan: PlanDoc, line: SectionLine): Page | undefined {
+/** Empty: the line does not go through anything. */
+export function sectionPages(plan: PlanDoc, line: SectionLine): Page[] {
   const raw = sectionRaw(plan, line);
-  return (
-    raw &&
-    viewPage(raw, {
-      id: "corte",
-      name: "Corte A-A",
-      key: (size) => keyDrawing(plan, [], { section: line }, size),
-    })
-  );
+  if (raw === undefined) return [];
+  return viewPages(raw, {
+    id: "corte",
+    name: "Corte A-A",
+    key: (size) => keyDrawing(plan, [], { section: line }, size),
+  });
 }
 
-function viewPage(
+/** The drawing with its list, and as many sheets as the rest of a long list needs. */
+function viewPages(
   raw: RawView,
   about: { id: string; name: string; key: (size: number) => Drawing },
-): Page {
+): Page[] {
+  const steps = raw.clear.some((c) => c.floor !== 0);
   for (const [name, scale] of VIEW_SCALES) {
     const paper = PAPERS[name];
     const { drawing, items } = annotate(raw, TEXT * scale);
     const inner = paper.width - 2 * MARGIN;
     const keyWidth = name === "A4" ? 62 : 80;
-    const list = itemTables(items, inner - keyWidth - GAP);
+    const list = itemTables(items.slice(0, FIRST_ROWS), inner - keyWidth - GAP);
     const strip = Math.max(38, list.height);
     const bottom = MARGIN + TITLE + LEGEND;
     const room = paper.height - MARGIN - bottom - strip - 2 * GAP;
@@ -148,7 +156,7 @@ function viewPage(
     if (w > inner - 4 || h > room) continue;
     const middle = bottom + strip + GAP + room / 2;
     const assumed = usesAbout(drawing, items);
-    return {
+    const first: Page = {
       id: about.id,
       name: about.name,
       paper,
@@ -160,10 +168,31 @@ function viewPage(
         keyView(about.key, paper.width - MARGIN - keyWidth, bottom + 1, keyWidth - 3, strip - 2),
       ],
       tables: list.tables.map((t) => ({ ...t, x: MARGIN + 4 + t.x, y: bottom + strip })),
-      notes: [NOTE_M, ...(assumed ? [NOTE_ABOUT] : [])],
+      notes: [
+        NOTE_M,
+        ...(steps ? [NOTE_ZERO[raw.kind]] : []),
+        ...(assumed ? [NOTE_ABOUT] : []),
+        ...(items.length > FIRST_ROWS ? [NOTE_LIST] : []),
+      ],
     };
+    return [first, ...restOfList(items.slice(FIRST_ROWS), first)];
   }
   throw new RangeError("la vista no cabe en ninguna escala");
+}
+
+function restOfList(items: readonly Item[], first: Page): Page[] {
+  if (items.length === 0) return [];
+  const paper = PAPERS.A3;
+  const { tables } = itemTables(items.slice(0, MORE_ROWS), paper.width - 2 * MARGIN);
+  const page: Page = {
+    ...first,
+    name: `${first.name} · lista`,
+    paper,
+    views: [],
+    tables: tables.map((t) => ({ ...t, x: MARGIN + 4 + t.x, y: paper.height - MARGIN - 4 })),
+    notes: first.notes.filter((note) => note !== NOTE_LIST),
+  };
+  return [page, ...restOfList(items.slice(MORE_ROWS), first)];
 }
 
 const placed = (

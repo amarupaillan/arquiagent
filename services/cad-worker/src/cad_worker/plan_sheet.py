@@ -481,7 +481,8 @@ def _fitted(layout: Any, text: str, at: Point, wide: float, size: float, style: 
 def draw_ruler(layout: Any, scale: float, left: float, strip: float) -> float:
     """Regla gráfica: sirve aunque impriman el PDF a otro tamaño. Devuelve su altura en el papel."""
     attribs = {"layer": SHEET_LAYER, "lineweight": 18}
-    sizes = (0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50)
+    small = (0.05, 0.1, 0.2, 0.25, 0.5) if scale < 50 else ()
+    sizes = (*small, 1, 2, 5, 10, 20, 50)
     step = next(m for m in sizes if m * 1000 / scale >= 10) * 1000 / scale
     x0, y0 = left + 4, strip + 3
     for index in range(4):

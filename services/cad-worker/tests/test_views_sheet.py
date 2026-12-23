@@ -155,7 +155,22 @@ def _lose_a_dimension(dxf: Any) -> None:
     msp.delete_entity(msp.query("DIMENSION")[0])
 
 
-@pytest.mark.parametrize("damage", [_mirror, _lose_a_line, _lose_a_dimension])
+def _window(dxf: Any) -> Any:
+    layout = dxf.layout(dxf.layout_names_in_taborder()[1])
+    return next(v for v in layout.query("VIEWPORT") if v.dxf.id != 1)
+
+
+def _wrong_scale(dxf: Any) -> None:
+    _window(dxf).dxf.view_height *= 2
+
+
+def _look_away(dxf: Any) -> None:
+    _window(dxf).dxf.view_center_point = (90000, 0)
+
+
+@pytest.mark.parametrize(
+    "damage", [_mirror, _lose_a_line, _lose_a_dimension, _wrong_scale, _look_away]
+)
 def test_a_wrong_drawing_is_never_delivered(damage: Any) -> None:
     data = payload()
     dxf, _ = views_sheet.build_dxf(data)
@@ -168,7 +183,10 @@ def test_the_pdf_has_a_page_for_each_sheet_at_its_paper_size() -> None:
     data = views_sheet.export_views(payload("pdf", page(), page("Corte A-A", "A3")))
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         sizes = [(round(p.width / 72 * 25.4), round(p.height / 72 * 25.4)) for p in pdf.pages]
+        # El piso del muro mide 3 m: a 1:50 son 60 mm de papel.
+        lines = [abs(line["x1"] - line["x0"]) / 72 * 25.4 for line in pdf.pages[0].lines]
     assert sizes == [(297, 210), (420, 297)]
+    assert any(length == pytest.approx(60, abs=0.2) for length in lines)
 
 
 @pytest.mark.parametrize(

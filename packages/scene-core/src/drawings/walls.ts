@@ -1,6 +1,6 @@
 import type { Equipment, Wall } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { ceilingHeightAt, type Doc, interiorRooms } from "@arquiagent/plan-core";
+import { ceilingHeightAt, type Doc, interiorRooms, shapeHeightAt } from "@arquiagent/plan-core";
 
 import { equipmentSolids } from "../equipment.ts";
 import { meshSolid } from "../mesh.ts";
@@ -161,6 +161,8 @@ interface Piece {
   readonly top: number;
   readonly baseAssumed: boolean;
   readonly topAssumed: boolean;
+  /** Nobody measured how wide it is or where it goes. */
+  readonly sidesAssumed: boolean;
   /** It goes up to the ceiling: its top is not a height to look for. */
   readonly hangs: boolean;
   readonly size: string;
@@ -171,6 +173,7 @@ interface Hole {
   readonly x1: number;
   readonly sill: number;
   readonly head: number;
+  readonly sidesAssumed: boolean;
   readonly sillAssumed: boolean;
   readonly headAssumed: boolean;
 }
@@ -190,11 +193,25 @@ export interface RawView {
   readonly holes: readonly Hole[];
   readonly clear: readonly Clear[];
   readonly outer: readonly number[];
+  /** Places along the view that come from a wall nobody measured. */
+  readonly loose: readonly number[];
+  /** How far the face of the wall is, in an elevation. */
+  readonly face: number;
+  /** Tops of the walls that do not reach the ceiling. */
+  readonly low: readonly Level[];
   readonly kind: "elevation" | "section";
 }
 
 const assumedFact = (plan: PlanDoc, id: string, field: string): boolean =>
   Object.hasOwn(plan.facts, `${id}.${field}`) && plan.facts[`${id}.${field}`]?.sure === "assumed";
+
+const anyAssumed = (plan: PlanDoc, id: string, ...fields: string[]): boolean =>
+  Object.keys(plan.facts).some(
+    (key) =>
+      key.startsWith(`${id}.`) &&
+      (fields.length === 0 || fields.includes(key.slice(id.length + 1))) &&
+      plan.facts[key]?.sure === "assumed",
+  );
 
 const across = (eye: Eye, p: Vec2): number =>
   (p.x - eye.origin.x) * eye.right.x + (p.y - eye.origin.y) * eye.right.y;
@@ -202,11 +219,20 @@ const away = (eye: Eye, p: Vec2): number =>
   (p.x - eye.origin.x) * eye.forward.x + (p.y - eye.origin.y) * eye.forward.y;
 
 function ceilingFor(plan: PlanDoc, toPlan: (x: number) => Vec2): (x: number) => Level {
+  const zones = Object.values(plan.ceilings).filter(
+    (c) => c.polygon && inPhase(c.state ?? "existing", "design"),
+  );
   return (x) => {
-    const h = ceilingHeightAt(plan as Doc, toPlan(x));
-    const general = h === plan.level.ceiling_h && assumedFact(plan, "level", "ceiling_h");
+    const p = toPlan(x);
+    // As the model does: where two zones overlap, the lowest one is what is seen from under them.
+    const low = zones
+      .filter((c) => insidePolygon(p, c.polygon ?? []))
+      .map((c) => ({ id: c.id, h: shapeHeightAt(c.shape, p) }))
+      .sort((c, e) => c.h - e.h)[0];
+    const h = low?.h ?? ceilingHeightAt(plan as Doc, p);
+    const guess = low ? anyAssumed(plan, low.id) : assumedFact(plan, "level", "ceiling_h");
     const value = h ?? ASSUMED.ceilingH;
-    return { at: -value, value, assumed: h === undefined || general };
+    return { at: -value, value, assumed: h === undefined || guess };
   };
 }
 
@@ -285,6 +311,7 @@ export function wallRaw(plan: PlanDoc, view: WallView, solids = planSolids(plan)
           x1,
           sill: o.sill ?? usual.sill,
           head: o.head ?? usual.head,
+          sidesAssumed: anyAssumed(plan, o.id, "offset", "width"),
           sillAssumed:
             (o.sill === undefined && o.type === "window") || assumedFact(plan, o.id, "sill"),
           headAssumed: o.head === undefined || assumedFact(plan, o.id, "head"),
@@ -306,6 +333,15 @@ export function wallRaw(plan: PlanDoc, view: WallView, solids = planSolids(plan)
     holes,
     clear: [{ x0: 0, x1: length, floor: view.floor_z, ceiling: ceilingFor(plan, inFront) }],
     outer: [0, length],
+    loose: view.wall_ids.some((id) => assumedFact(plan, id, "length")) ? [0, length] : [],
+    face: depth,
+    low: view.wall_ids.flatMap((id): Level[] => {
+      const height = plan.walls[id]?.height;
+      if (height === undefined) return [];
+      return [
+        { at: -(view.floor_z + height), value: height, assumed: assumedFact(plan, id, "height") },
+      ];
+    }),
   };
 }
 
@@ -381,12 +417,18 @@ function piecesIn(plan: PlanDoc, solids: readonly Solid[], eye: Eye, floor: numb
     const missing = equipment ? equipmentSolids(equipment).assumed : [];
     const base = low - floor;
     const top = equipment?.height === undefined ? high - floor : base + equipment.height;
+    // Of what is not equipment, the model says if some of its measures were made up.
+    const guess = equipment === undefined && (own.some((s) => s.assumed) || anyAssumed(plan, id));
     const topAssumed =
-      missing.includes("height") || missing.includes("base_z") || assumedFact(plan, id, "height");
+      guess ||
+      missing.includes("height") ||
+      missing.includes("base_z") ||
+      assumedFact(plan, id, "height") ||
+      assumedFact(plan, id, "base_z");
     const [w, d] = equipment
       ? [equipment.footprint.w, equipment.footprint.d]
       : [xs[1] - xs[0], ds[1] - ds[0]];
-    const loose = assumedFact(plan, id, "footprint");
+    const loose = assumedFact(plan, id, "footprint") || (guess && anyAssumed(plan, id));
     return {
       id,
       name: equipment?.label ?? nameOf(plan, id),
@@ -396,10 +438,11 @@ function piecesIn(plan: PlanDoc, solids: readonly Solid[], eye: Eye, floor: numb
       d1: ds[1],
       base,
       top,
-      baseAssumed: missing.includes("base_z") || assumedFact(plan, id, "base_z"),
+      baseAssumed: guess || missing.includes("base_z") || assumedFact(plan, id, "base_z"),
       topAssumed,
+      sidesAssumed: loose || assumedFact(plan, id, "position"),
       hangs: Object.hasOwn(plan.soffits, id),
-      size: `${metres(w, loose)} × ${metres(d, loose)} × ${metres(top - base, missing.includes("height") || assumedFact(plan, id, "height"))}`,
+      size: `${metres(w, loose)} × ${metres(d, loose)} × ${metres(top - base, guess || missing.includes("height") || assumedFact(plan, id, "height"))}`,
     };
   });
 }
@@ -481,7 +524,32 @@ export function sectionRaw(
     holes: [],
     clear,
     outer: crossed.filter(([s, t]) => t > from - 1 && s < to + 1).flat(),
+    loose: loosePlaces(plan, eye),
+    face: 0,
+    low: [],
   };
+}
+
+/** Faces that a section goes through and whose place depends on a wall that nobody measured. */
+function loosePlaces(plan: PlanDoc, eye: Eye): number[] {
+  const sideways = Object.values(plan.walls).filter((w) => {
+    const dir = directionOf(w);
+    return (
+      assumedFact(plan, w.id, "length") &&
+      Math.abs(dir.x * eye.right.x + dir.y * eye.right.y) > 0.05
+    );
+  });
+  const rooms = roomsOf(plan)
+    .filter((room) => sideways.some((w) => room.sides.some((s) => s.wall_ids.includes(w.id))))
+    .flatMap((room) => stretchesOf(room.polygon, eye).flat());
+  const walls = [
+    ...wallOutlines(
+      Object.values(plan.walls).filter(
+        (w) => inPhase(w.kind, "design") && assumedFact(plan, w.id, "thickness"),
+      ),
+    ).values(),
+  ].flatMap(({ footprint }) => stretchesOf(footprint, eye).flat());
+  return [...rooms, ...walls];
 }
 
 /** Where a line goes in and out of a polygon, along the right hand of the eye. */
@@ -538,26 +606,33 @@ export function annotate(raw: RawView, size: number): { drawing: Drawing; items:
   const last = raw.clear.at(-1);
   let below = shape.max_y;
 
+  const stop = (at: number, assumed = false): Stop => ({
+    at,
+    assumed: assumed || raw.loose.some((x) => Math.abs(x - at) < 1),
+  });
+
   if (raw.kind === "elevation" && first) {
     const [x0, x1] = [first.x0, first.x1];
     const inside = (x: number): number => Math.min(x1, Math.max(x0, x));
-    const depth = Math.max(...shown.map((p) => p.d1), 0);
-    const leaning = shown.filter((p) => p.d1 > depth - LEANS);
+    const leaning = shown.filter((p) => p.d1 > raw.face - LEANS);
     const standing = leaning.filter((p) => p.base < 300);
     const hung = leaning.filter((p) => p.base >= 300);
-    const ends: Stop[] = [{ at: x0 }, { at: x1 }];
+    const ends = [stop(x0), stop(x1)];
     const floor = -first.floor;
     if (standing.length > 0) {
       below += gap;
-      const stops = standing.flatMap((p) => [{ at: inside(p.x0) }, { at: inside(p.x1) }]);
+      const stops = standing.flatMap((p) => [
+        stop(inside(p.x0), p.sidesAssumed),
+        stop(inside(p.x1), p.sidesAssumed),
+      ]);
       dims.push(...chain([...ends, ...stops], { ...options, axis: "x", line: below, from: floor }));
     }
     below += gap;
     dims.push(...chain(ends, { ...options, axis: "x", line: below, from: floor }));
     if (hung.length + raw.holes.length > 0) {
       const stops = [...hung, ...raw.holes].flatMap((p) => [
-        { at: inside(p.x0) },
-        { at: inside(p.x1) },
+        stop(inside(p.x0), p.sidesAssumed),
+        stop(inside(p.x1), p.sidesAssumed),
       ]);
       const line = shape.min_y - size * 1.5;
       dims.push(...chain([...ends, ...stops], { ...options, axis: "x", line, from: shape.min_y }));
@@ -569,8 +644,9 @@ export function annotate(raw: RawView, size: number): { drawing: Drawing; items:
       { at: floor - h.head, assumed: h.headAssumed },
     ]);
     let line = shape.min_x - size * 1.2;
-    if (raw.holes.length > 0) {
-      dims.push(...chain([{ at: floor }, ...holes, roof], { ...upright, line }));
+    const tops = raw.low.filter((l) => l.at > roof.at + 1);
+    if (raw.holes.length + tops.length > 0) {
+      dims.push(...chain([{ at: floor }, ...holes, ...tops, roof], { ...upright, line }));
       line -= gap;
     }
     dims.push(...chain([{ at: floor }, roof], { ...upright, line }));
@@ -578,13 +654,13 @@ export function annotate(raw: RawView, size: number): { drawing: Drawing; items:
   }
 
   if (raw.kind === "section") {
-    const stops = [...raw.outer, ...raw.clear.flatMap((c) => [c.x0, c.x1])].map((at) => ({ at }));
+    const stops = [...raw.outer, ...raw.clear.flatMap((c) => [c.x0, c.x1])].map((at) => stop(at));
     below += gap;
     dims.push(...chain(stops, { ...options, axis: "x", line: below, from: shape.max_y }));
     if (stops.length > 2) {
       const xs = stops.map((s) => s.at);
       below += gap;
-      const ends = [{ at: Math.min(...xs) }, { at: Math.max(...xs) }];
+      const ends = [Math.min(...xs), Math.max(...xs)].map((at) => stop(at, raw.loose.length > 0));
       dims.push(...chain(ends, { ...options, axis: "x", line: below, from: shape.max_y }));
     }
     for (const c of raw.clear) {
@@ -598,7 +674,10 @@ export function annotate(raw: RawView, size: number): { drawing: Drawing; items:
 
   if (last) {
     const roof = last.ceiling(last.x1 - 0.5);
-    levels.push({ at: -last.floor, value: 0 }, { ...roof, value: roof.value - last.floor });
+    // An elevation counts from the floor of its room; a section, that may go through several, from ±0.
+    const zero = raw.kind === "elevation" ? last.floor : 0;
+    for (const c of raw.clear) levels.push({ at: -c.floor, value: c.floor - zero });
+    levels.push({ ...roof, value: roof.value - zero });
   }
   const { marks, texts } = levelMarks(levels, { ...options, x: shape.max_x + size * 0.6 });
   const corners = [

@@ -4,7 +4,7 @@ import {
   fabricationPages,
   type Page,
   type SectionLine,
-  sectionPage,
+  sectionPages,
 } from "@arquiagent/scene-core/drawings";
 import { z } from "zod";
 
@@ -36,8 +36,7 @@ export function pagesFor(plan: PlanDoc, query: DrawingQuery): Page[] {
   if (query.tipo === "elevaciones") return elevationPages(plan, query.cual);
   if (query.tipo === "fabricacion") return fabricationPages(plan, query.cual);
   if (query.linea === undefined) return [];
-  const page = sectionPage(plan, { ...query.linea, flip: query.lado === "otro" });
-  return page ? [page] : [];
+  return sectionPages(plan, { ...query.linea, flip: query.lado === "otro" });
 }
 
 /** La dirección de un archivo, con lo mismo que se está viendo. */

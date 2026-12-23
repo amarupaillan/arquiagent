@@ -24,6 +24,8 @@ python -I -m cad_worker.plan_sheet < pedido.json > plano.pdf
 - **Y hacia abajo** (D31): `_up` es el único lugar que invierte el eje. `sheet_errors` relee el DXF y lo compara con el documento; un plano espejado o incompleto no se entrega.
 - Letra Barlow incluida en `fonts/` (OFL): el PDF sale igual en cualquier computador.
 
+Las elevaciones, los cortes y los planos de fabricación salen por `views_sheet.py`, que se usa igual (`python -I -m cad_worker.views_sheet`). Recibe las hojas ya resueltas por `scene-core/drawings`, con una lámina por hoja.
+
 ## Cola (`src/cad_worker/queue.py`, `consumer.py`)
 
 - Reclamo con `SELECT … FOR UPDATE SKIP LOCKED` sobre `queued`, o sobre `running` cuyo latido venció.

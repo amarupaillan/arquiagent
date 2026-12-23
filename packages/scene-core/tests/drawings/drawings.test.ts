@@ -12,7 +12,7 @@ import {
   isOwn,
   ownPieces,
   type Page,
-  sectionPage,
+  sectionPages,
   wallViews,
 } from "../../src/drawings/index.ts";
 import { P, room, wallOf } from "../room.ts";
@@ -191,8 +191,8 @@ describe("sections", () => {
   const line = { a: P(-200, 2000), b: P(6200, 2000) };
 
   it("looks to the left of the line and, turned, to the other side mirrored", () => {
-    const one = mainOf(sectionPage(plan, line));
-    const other = mainOf(sectionPage(plan, { ...line, flip: true }));
+    const one = mainOf(sectionPages(plan, line)[0]);
+    const other = mainOf(sectionPages(plan, { ...line, flip: true })[0]);
     const [left] = boxOf(one, "e1") ?? [];
     expect(left).toBe(700);
     // Looking the other way the counter is behind who looks.
@@ -201,18 +201,18 @@ describe("sections", () => {
   });
 
   it("goes through what is on the line with a heavy line", () => {
-    const { lines } = mainOf(sectionPage(plan, { a: P(-200, 350), b: P(6200, 350) }));
+    const { lines } = mainOf(sectionPages(plan, { a: P(-200, 350), b: P(6200, 350) })[0]);
     expect(lines.some((l) => l.entity === "e1" && l.heavy)).toBe(true);
   });
 
   it("does not depend on which end was drawn first, except for the side", () => {
-    const back = mainOf(sectionPage(plan, { a: line.b, b: line.a, flip: true }));
+    const back = mainOf(sectionPages(plan, { a: line.b, b: line.a, flip: true })[0]);
     expect(boxOf(back, "e1")?.slice(2)).toEqual([-900, 0]);
   });
 
   it("gives nothing for a dot or a line away from the plan", () => {
-    expect(sectionPage(plan, { a: P(100, 100), b: P(100, 100) })).toBeUndefined();
-    expect(sectionPage(plan, { a: P(90000, 0), b: P(95000, 0) })).toBeUndefined();
+    expect(sectionPages(plan, { a: P(100, 100), b: P(100, 100) })).toEqual([]);
+    expect(sectionPages(plan, { a: P(90000, 0), b: P(95000, 0) })).toEqual([]);
   });
 
   it("follows a sloped ceiling", () => {
@@ -234,7 +234,7 @@ describe("sections", () => {
         },
       },
     } as unknown as PlanDoc;
-    const { cuts } = mainOf(sectionPage(sloped, line));
+    const { cuts } = mainOf(sectionPages(sloped, line)[0]);
     const top = Math.min(...cuts.flatMap((c) => c.rings.flat()).map((p) => p.y));
     expect(top).toBeLessThanOrEqual(-2990);
   });
@@ -292,10 +292,9 @@ describe("the paper", () => {
 
   it.each(plans)("everything fits inside the frame at a scale of the ruler: %s", (_, plan) => {
     const line = { a: P(-500, 1500), b: P(9000, 1500) };
-    const pages = [...elevationPages(plan), ...fabricationPages(plan), sectionPage(plan, line)];
+    const pages = [...elevationPages(plan), ...fabricationPages(plan), ...sectionPages(plan, line)];
     expect(pages.length).toBeGreaterThan(4);
     for (const page of pages) {
-      if (!page) throw new Error("sin corte");
       const strip = page.margin + page.title_height;
       for (const v of page.views) {
         expect(v.x).toBeGreaterThanOrEqual(page.margin);
@@ -318,5 +317,115 @@ describe("the paper", () => {
   it("gives the same page alone or with the others", () => {
     const all = elevationPages(ell);
     expect(elevationPages(ell, all[2]?.id)).toEqual([all[2]]);
+  });
+});
+
+describe("what the review found", () => {
+  const facts = (...keys: string[]) =>
+    Object.fromEntries(
+      keys.map((k) => [k, { source: "survey", sure: "assumed" }]),
+    ) as unknown as PlanDoc["facts"];
+  const shown = (page: Page | undefined): string[] => mainOf(page).dims.map((d) => d.text.shown);
+  const levels = (page: Page | undefined): string[] => mainOf(page).texts.map((t) => t.text);
+  const line = { a: P(-200, 2000), b: P(6200, 2000) };
+
+  it("dimensions the equipment next to a column that is inside the wall", () => {
+    const plan = {
+      ...withEquipment(eq("e1", "mesón", { height: 900, base_z: 0 })),
+      elements: {
+        p1: {
+          id: "p1",
+          type: "column",
+          path: [P(4000, 0)],
+          section: { kind: "rect", w: 400, d: 400 },
+          base_z: 0,
+        },
+      },
+    } as unknown as PlanDoc;
+    const page = elevation(plan, "w1");
+    expect(page.tables[0]?.rows.map((r) => r[1])).toContain("Pilar");
+    expect(shown(page)).toContain("1,00");
+    expect(levels(page)).toContain("+0,90");
+  });
+
+  it("marks the measures of walls, openings and equipment that were assumed", () => {
+    const plan = withEquipment(eq("e1", "mesón", { height: 900, base_z: 0 }));
+    const door = { id: "o1", wall_id: "w1", offset: 3000, width: 900, type: "door", head: 2050 };
+    const all = { ...plan, openings: { o1: door } } as unknown as PlanDoc;
+    expect(shown(elevation(all, "w1")).join()).not.toContain("≈");
+    const of = (key: string) => shown(elevation({ ...all, facts: facts(key) }, "w1"));
+    expect(of("w1.length")).toContain("≈ 5,90");
+    expect(of("o1.width")).toContain("≈ 0,90");
+    expect(of("e1.footprint")).toContain("≈ 1,00");
+    const cut = (key: string) => shown(sectionPages({ ...all, facts: facts(key) }, line)[0]);
+    expect(cut("w1.length")).toContain("≈ 5,90");
+    expect(cut("w2.length")).toContain("5,90");
+    expect(cut("w2.thickness")).toContain("≈ 0,10");
+  });
+
+  it("marks what hangs from a ceiling that nobody measured", () => {
+    const soffits = {
+      s1: { id: "s1", polygon: [P(0, 0), P(2000, 0), P(2000, 600), P(0, 600)], drop: 300 },
+    };
+    const plan = { ...room(), level: {}, soffits } as unknown as PlanDoc;
+    expect(elevation(plan, "w1").tables[0]?.rows[0]?.[3]).toBe("≈ 2,10");
+    expect(levels(elevation(plan, "w1"))).toContain("≈ +2,10");
+  });
+
+  it("uses one zero for all the heights of a section, and says which", () => {
+    const base = withEquipment(eq("e1", "mesón", { height: 900, base_z: 0 }));
+    const plan = {
+      ...base,
+      spaces: { r1: { ...base.spaces.r1, floor_z: 200 } },
+    } as unknown as PlanDoc;
+    const [page] = sectionPages(plan, { a: P(-200, 350), b: P(6200, 350) });
+    expect(levels(page)).toEqual(expect.arrayContaining(["+0,20", "+1,10", "+2,40"]));
+    expect(levels(page)).not.toContain("+0,00");
+    expect(page?.notes.join(" ")).toContain("±0,00");
+    expect(levels(elevation(plan, "w1"))).toEqual(
+      expect.arrayContaining(["+0,00", "+0,90", "+2,20"]),
+    );
+  });
+
+  it("dimensions the ceiling that is drawn where two zones overlap", () => {
+    const flat = (id: string, x0: number, x1: number, h: number) => ({
+      id,
+      polygon: [P(x0, 0), P(x1, 0), P(x1, 4000), P(x0, 4000)],
+      shape: { kind: "flat", h },
+    });
+    const plan = {
+      ...room(),
+      ceilings: { c1: flat("c1", 0, 6000, 2300), c2: flat("c2", 0, 2000, 2600) },
+    } as unknown as PlanDoc;
+    expect(shown(sectionPages(plan, line)[0])).toContain("2,30");
+  });
+
+  it("dimensions the height of a low wall", () => {
+    const plan = room();
+    const low = wallOf("w5", P(3000, 0), P(3000, 2000), { height: 1100 });
+    const all = { ...plan, walls: { ...plan.walls, w5: low } } as PlanDoc;
+    expect(shown(elevation(all, "w5"))).toContain("1,10");
+  });
+
+  it("goes on with a long list on another sheet", () => {
+    const many = Array.from({ length: 90 }, (_, i) =>
+      eq(`e${i}`, `caja ${i}`, {
+        footprint: { w: 300, d: 200 },
+        height: 200,
+        base_z: 250 * Math.floor(i / 15),
+        position: P(300 + (i % 15) * 380, 150),
+      }),
+    );
+    const pages = sectionPages(withEquipment(...many), line);
+    expect(pages.length).toBeGreaterThan(1);
+    const rows = pages.flatMap((p) => p.tables.flatMap((t) => t.rows.map((r) => r[0])));
+    expect(rows).toEqual(rows.map((_, i) => String(i + 1)));
+    expect(rows.length).toBeGreaterThan(75);
+    for (const page of pages) {
+      for (const t of page.tables) {
+        const bottom = t.y - (t.rows.length + 1) * t.row_height;
+        expect(bottom).toBeGreaterThan(page.margin + page.title_height);
+      }
+    }
   });
 });

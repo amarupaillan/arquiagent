@@ -21,18 +21,21 @@ Reglas del encargo: trabajar en esta rama, commitear, no hacer merge a `main` ni
 - `packages/scene-core/src/drawings/`: líneas a la vista y zonas cortadas (`project.ts`), elevaciones y cortes (`walls.ts`), cotas y niveles (`notes.ts`), piezas (`component.ts`), fabricación (`fabrication.ts`) y armado de la hoja (`pages.ts`). Se importa como `@arquiagent/scene-core/drawings`.
 - `services/cad-worker/src/cad_worker/views_sheet.py`: escribe esas hojas como DXF y PDF, y compara el archivo con lo pedido antes de entregarlo.
 - `plan_sheet.py`: se separaron la regla gráfica, el PDF de varias páginas y la entrada, para compartirlos.
-- Se generó un PDF de 15 láminas con la cocina en L de ejemplo y se miraron tres: una elevación, un corte y un mesón.
+- Pantalla `/planos/<id>/laminas` (Elevaciones, Cortes, Fabricación), con enlace «Láminas» desde la mesa, y ruta `/api/planos/<id>/laminas` para el PDF y el DXF. Los permisos son los de la ruta del plano: comparten `lib/plans/saved-version.ts`.
+- Pruebas: `packages/scene-core/tests/drawings`, `services/cad-worker/tests/test_views_sheet.py`, `apps/web/tests/drawing-pages.test.ts` y `export-access.test.ts`.
+- Se miraron las láminas de la cocina en L en PDF y la pantalla en modo demostración, incluida una línea de corte dibujada con el mouse.
+- Revisión independiente (D52), solo lectura: 9 hallazgos, todos corregidos y con prueba. Los más graves eran medidas supuestas que salían sin ≈ y equipos sin cota junto a un pilar embutido. Los arreglos no tuvieron una segunda revisión.
 
 ## Falta
 
-- Mirar las otras láminas después de los últimos arreglos de lectura.
-- Pruebas de `drawings` y de `views_sheet`, y volver a correr las de `plan_sheet`, que cambió.
-- Ruta para bajar los archivos, pantalla `/planos/<id>/laminas` y su enlace desde la mesa.
-- Revisión independiente (D52) y actualizar `docs/ESTADO.md`.
+- Conectar las partes editables de `maqueta-edicion-libre` en `componentOf`. Hasta entonces ninguna lámina de fabricación sirve para fabricar.
+- Probarlo en el iPad de verdad, con dedo y lápiz, y abrir un DXF en un programa CAD.
+- Aparte de esta rama: `apps/web/tests/costs-shared.test.ts` usa la fecha fija 2026-12-22 y 5 de sus pruebas fallan desde el día siguiente. No se tocó aquí.
+- Decidir si los cortes se guardan en el plano. Hoy quedan en cada equipo.
 
 ## Decisiones
 
-- Una elevación es un corte paralelo al muro, por delante de lo que se apoya en él.
+- En una elevación los equipos se miran desde adelante y el edificio se corta al pie del muro. Así, con cielo inclinado, el alto dibujado es el mismo de la cota.
 - Lo que nadie dijo va con ≈. La lámina de fabricación dice «NO FABRICAR TODAVÍA» y qué falta: hoy las medidas de las piezas son las del dibujo de la maqueta, no de taller.
 - Propio es un mesón, mesa, repisa o estantería sin `catalog_id` y que no sea existente ni por demoler.
 - La línea del corte no se guarda en el plano: cambiaría el contrato y necesitaría otra parte.
@@ -42,5 +45,7 @@ Reglas del encargo: trabajar en esta rama, commitear, no hacer merge a `main` ni
 
 Con `pnpm install --frozen-lockfile` y `uv sync --frozen --all-packages`:
 
-- `cd packages/scene-core && npx tsc --noEmit && npx eslint src/drawings`
-- `elevationPages(plan)`, `sectionPage(plan, { a, b })` y `fabricationPages(plan)` devuelven páginas. Con `{ format: "pdf", title: { company, name, version, date, status }, pages }` como JSON en la entrada, `.venv/bin/python -I -m cad_worker.views_sheet` devuelve el archivo por la salida.
+- `cd packages/scene-core && npx vitest run tests/drawings`
+- `cd services/cad-worker && ../../.venv/bin/python -m pytest tests/test_views_sheet.py`
+- `cd apps/web && npx vitest run tests/drawing-pages.test.ts tests/export-access.test.ts`
+- En pantalla: `pnpm --filter @arquiagent/web demo:seed`, después `pnpm --filter @arquiagent/web demo`, abrir `http://localhost:3461/planos`, entrar a «PRUEBA Cocina en L» y tocar **Láminas**. Para ver Fabricación, agregar un mesón o una repisa.

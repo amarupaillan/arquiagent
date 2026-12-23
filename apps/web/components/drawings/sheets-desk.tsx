@@ -1,7 +1,13 @@
 "use client";
 
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { type Page, ownPieces, type SectionLine, wallViews } from "@arquiagent/scene-core/drawings";
+import {
+  lengthText,
+  type Page,
+  ownPieces,
+  type SectionLine,
+  wallViews,
+} from "@arquiagent/scene-core/drawings";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 
@@ -115,7 +121,7 @@ export function SheetsDesk(props: Props) {
                 name: `Muro ${view.letter}`,
                 about: [
                   view.space,
-                  `${(Math.hypot(view.b.x - view.a.x, view.b.y - view.a.y) / 1000).toFixed(2).replace(".", ",")} m`,
+                  `${lengthText(Math.hypot(view.b.x - view.a.x, view.b.y - view.a.y), "m")} m`,
                 ]
                   .filter(Boolean)
                   .join(" · "),
