@@ -796,6 +796,99 @@ export type Database = {
           created_at?: string;
         };
       };
+      supplier_account: {
+        Row: {
+          id: string;
+          org_id: string;
+          site: string;
+          status: string;
+          terms: string;
+          terms_url: string | null;
+          permission_note: string | null;
+          terms_by: string | null;
+          terms_at: string | null;
+          last_used_at: string | null;
+          busy_since: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          site: string;
+          status?: string;
+          terms?: string;
+          terms_url?: string | null;
+          permission_note?: string | null;
+          terms_by?: string | null;
+          terms_at?: string | null;
+          last_used_at?: string | null;
+          busy_since?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          site?: string;
+          status?: string;
+          terms?: string;
+          terms_url?: string | null;
+          permission_note?: string | null;
+          terms_by?: string | null;
+          terms_at?: string | null;
+          last_used_at?: string | null;
+          busy_since?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+      };
+      supplier_account_log: {
+        Row: {
+          id: string;
+          org_id: string;
+          site: string;
+          event: string;
+          user_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          site: string;
+          event: string;
+          user_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          site?: string;
+          event?: string;
+          user_id?: string | null;
+          created_at?: string;
+        };
+      };
+      supplier_account_secret: {
+        Row: {
+          account_id: string;
+          sealed: string;
+          key_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          account_id: string;
+          sealed: string;
+          key_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string;
+          sealed?: string;
+          key_id?: string;
+          updated_at?: string;
+        };
+      };
     };
     Views: {
       agent_task_costs: {

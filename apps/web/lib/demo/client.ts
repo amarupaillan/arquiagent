@@ -299,6 +299,8 @@ function stampTrash(row: DemoRow, { trashed_at: asked }: DemoRow): void {
 /** Se cambian la papelera de un plano, las búsquedas, los sitios del catálogo, los productos sin confirmar y una propuesta pendiente, firmada. */
 const canDecide = (table: DemoTable, row: DemoRow, values: DemoRow): boolean =>
   table === "library_search" ||
+  table === "supplier_account" ||
+  table === "supplier_account_secret" ||
   (table === "project" && Object.keys(values).join() === "trashed_at") ||
   (table === "source_allowlist" && row.purpose === "catalog") ||
   (table === "catalog_item" && row.status === "draft") ||
@@ -313,5 +315,6 @@ const canRemove = (
   (table === "project" &&
     !rows.some((row) => tables.revision.some((revision) => revision.project_id === row.id))) ||
   table === "learned_note" ||
+  table === "supplier_account" ||
   (table === "source_allowlist" && rows.every((row) => row.purpose === "catalog")) ||
   (table === "catalog_item" && rows.every((row) => row.status === "draft"));

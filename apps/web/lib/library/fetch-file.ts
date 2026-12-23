@@ -63,18 +63,26 @@ export type Open = (url: URL, signal: AbortSignal) => Promise<Opened>;
 /** Poly Haven pide que cada programa diga quién es. Un nombre genérico: no se manda nada nuestro. */
 export const USER_AGENT = "interior-design-library/1.0";
 
-const openHttps: Open = (url, signal) =>
-  new Promise((resolve, reject) => {
-    const headers = { accept: "*/*", "accept-encoding": "identity", "user-agent": USER_AGENT };
-    get(url, { lookup: publicLookup, headers, signal }, (response) => {
-      response.on("error", () => undefined);
-      resolve({
-        status: response.statusCode ?? 0,
-        location: response.headers.location,
-        body: response,
-      });
-    }).on("error", reject);
-  });
+/** `extra`: cabeceras según la dirección. Se piden en cada salto, así una sesión no sigue a otro sitio. */
+export const openHttps =
+  (extra: (url: URL) => Record<string, string> = () => ({})): Open =>
+  (url, signal) =>
+    new Promise((resolve, reject) => {
+      const headers = {
+        ...extra(url),
+        accept: "*/*",
+        "accept-encoding": "identity",
+        "user-agent": USER_AGENT,
+      };
+      get(url, { lookup: publicLookup, headers, signal }, (response) => {
+        response.on("error", () => undefined);
+        resolve({
+          status: response.statusCode ?? 0,
+          location: response.headers.location,
+          body: response,
+        });
+      }).on("error", reject);
+    });
 
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 45_000;
@@ -88,7 +96,7 @@ export async function fetchFile(
   {
     max,
     allowed = () => true,
-    open = openHttps,
+    open = openHttps(),
   }: {
     max: number;
     allowed?: (url: URL) => boolean;
