@@ -19,7 +19,7 @@ import { type Place, placeCommand, type Reading } from "../../lib/ink/recognise"
 import type { Stroke } from "../../lib/ink/strokes";
 import type { FinishReading } from "../../lib/finishes/model";
 import { leftText, readByRules } from "../../lib/finishes/rules";
-import { followUp, lastFinish, talkOf, turnsOf } from "../../lib/finishes/talk";
+import { finishPlaces, followUp, lastFinish, talkOf, turnsOf } from "../../lib/finishes/talk";
 import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
@@ -626,7 +626,7 @@ export function Workspace(props: WorkspaceProps) {
             open?.heard,
           );
         }
-        const last = lastFinish(plan.messages);
+        const last = lastFinish(plan.messages, shown.doc as unknown as PlanDoc);
         const finishes = shown.order?.commands.some(
           (command) =>
             command.verb === "raw" && command.ops.some((op) => /^(?:finish|zone)\./.test(op.op)),
@@ -643,6 +643,13 @@ export function Workspace(props: WorkspaceProps) {
       }
       case "accept":
         return decide("aceptar");
+      case "waiting":
+        note(said, "Está propuesto. Si le gusta, diga «ok» o toque «Está bien».");
+        return true;
+      case "none":
+        quiet();
+        note(said, "Bien, no cambié nada.");
+        return true;
       case "nothing":
         quiet();
         note(said, "Bien. No queda nada por aceptar: está todo guardado.");
@@ -654,13 +661,16 @@ export function Workspace(props: WorkspaceProps) {
   const finish = async (said: string): Promise<boolean | null> => {
     const from = lookFrom();
     const hit = from.kind === "scene" ? from.hit : undefined;
-    const last = lastFinish(plan.messages);
+    const last = lastFinish(plan.messages, shown.doc as unknown as PlanDoc);
     const around = {
       plan: shown.doc as unknown as PlanDoc,
       view: from,
       hit,
       selected: held,
-      last: commands.ahead || pending ? finishTargets(shown.order?.commands) : last,
+      last:
+        commands.ahead || pending
+          ? finishTargets(shown.order?.commands, shown.doc as unknown as PlanDoc)
+          : last,
     };
     const answer = readByRules(said, talkOf(around), hit);
     const turns = turnsOf(plan.messages, asides);
@@ -1499,11 +1509,10 @@ export function Workspace(props: WorkspaceProps) {
 }
 
 /** Dónde pone terminaciones una propuesta que todavía no está en la conversación. */
-const finishTargets = (commands: readonly Command[] = []): string[] =>
-  commands.flatMap((command) =>
-    command.verb === "raw"
-      ? command.ops.flatMap((op) => (op.op === "finish.set" ? [op.target] : []))
-      : [],
+const finishTargets = (commands: readonly Command[] = [], doc: PlanDoc): string[] =>
+  finishPlaces(
+    commands.flatMap((command) => (command.verb === "raw" ? command.ops : [])),
+    doc,
   );
 
 /** Más angosto que esto, la lista de equipos tapa el plano. */

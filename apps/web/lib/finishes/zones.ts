@@ -3,6 +3,7 @@ import {
   type FinishAnswer,
   type FinishOp,
   finishesSaid,
+  finishName,
   finishOrder,
   insidePolygon,
   type OrderTalk,
@@ -96,22 +97,77 @@ export function zonePolygon(plan: PlanDoc, place: ZonePlace): Point[] | null {
   return wide("x") < LEAST_SIDE_MM || wide("y") < LEAST_SIDE_MM ? null : polygon;
 }
 
-const NUMBER = String.raw`(\d+(?:[.,]\d+)?|un|medio)`;
-const UNIT = String.raw`(metros?|mts?|m|centimetros?|cms?)`;
-const MARGIN = new RegExp(
-  String.raw`\b(?:a|con|hasta|de|unos)?\s*${NUMBER}\s*${UNIT}\s+(?=alrededor|al\s+rededor)`,
-);
+const MARGIN =
+  /\b(?:a|con|hasta|de|unos)?\s*(\d+(?:[.,]\d+)?|un|medio)\s*(metros?|mts?|m|centimetros?|cms?)\s+(?=alrededor|al\s+rededor)/;
 const AROUND = /\b(?:alrededor|al\s+rededor|en\s+torno)\s+(?:del?|a|al)\b/;
 const FRONT = /\b(?:frente|delante|enfrente)\s+(?:del?|a|al)\b/;
 const UNDER = /\b(?:debajo|abajo|bajo)\s+(?:del?\s+)?(?=el\b|la\b|los\b|las\b|[a-z])/;
 const HERE = /\b(?:aqui|aca|ahi|esta\s+zona|esta\s+parte|este\s+sector|una\s+zona|un\s+sector)\b/;
-const SIZE = new RegExp(
-  String.raw`\b(?:zona|sector|area|cuadrado|rectangulo)\s+de\s+${NUMBER}\s*(?:${UNIT}\s*)?(?:x|por)\s*${NUMBER}\s*${UNIT}\b`,
-);
+/** "Una zona", "acá un cuadrado": una parte nueva del piso, y no "la zona de lavado". */
+const NEW_ZONE = /\b(?:una|un|esta|este|otra|otro)\s+(?:zona|sector|area|cuadrado|rectangulo)\b/;
+/** La medida de la zona va en metros, donde sea que se diga: la de una palmeta, en centímetros. */
+const SIZE =
+  /\b(?:de\s+)?(\d+(?:[.,]\d+)?|un|medio)\s*(?:(metros?|mts?|m|centimetros?|cms?)\s*)?(?:x|por)\s*(\d+(?:[.,]\d+)?|un|medio)\s*(metros?|mts?|m)\b/;
+const SIZE_FIRST =
+  /\b(?:zona|sector|area|cuadrado|rectangulo)\s+de\s+(\d+(?:[.,]\d+)?|un|medio)\s*(?:(metros?|mts?|m|centimetros?|cms?)\s*)?(?:x|por)\s*(\d+(?:[.,]\d+)?|un|medio)\s*(metros?|mts?|m|centimetros?|cms?)\b/;
+const OLD_ZONE = /\b(?:la|esa|esta)\s+zona(?:\s+marcada)?\b/;
+const TAKE_OFF = /\b(?:saqu\w*|sac[ao]\w*|quit\w*|borr\w*|elimin\w*|bot[ae]\w*|retir\w*)\b/;
+const EXCEPT = /\b(?:menos|excepto|salvo)\b/;
 const lengthOf = (value: string, unit = "m"): number => {
   const number = value === "un" ? 1 : value === "medio" ? 0.5 : Number(value.replace(",", "."));
   return Math.round(number * (unit.startsWith("c") ? 10 : 1000));
 };
+
+/** "Saque la zona roja", "la zona, de azul": una que ya está en el plano. */
+function knownZone(text: string, talk: OrderTalk): FinishAnswer | undefined {
+  const { plan, picked, last } = talk;
+  const zones = Object.entries(plan.zones ?? {});
+  if (zones.length === 0 || !OLD_ZONE.test(text)) return undefined;
+  // "La zona de lavado" es un recinto que se llama así.
+  if (Object.values(plan.spaces).some(({ name }) => /\bzona\b/i.test(name))) return undefined;
+  const takeOff = TAKE_OFF.test(text);
+  const own = zones.filter(([id]) => id === picked?.zone);
+  const talked = zones.filter(([id]) => last?.includes(id));
+  // Con "saque la zona roja" el color dice cuál; con "la zona, de rojo" dice cómo queda.
+  const words = takeOff ? (text.match(/[a-z]{4,}/g) ?? []).map(stem) : [];
+  const named = zones.filter(([, { finish }]) =>
+    plainOf(finishName(finish))
+      .split(/\s+/)
+      .some((word) => word.length > 3 && words.includes(stem(word))),
+  );
+  const found = [named, own, talked, zones].find((some) => some.length > 0) ?? zones;
+  const [first, another] = found;
+  if (!takeOff) {
+    if (!first || another) {
+      return {
+        kind: "question",
+        text: `Hay ${found.length} zonas marcadas. Toque la que quiere cambiar y dígalo de nuevo.`,
+        options: [],
+      };
+    }
+    const { picked: _picked, ...rest } = talk;
+    void _picked;
+    return finishOrder(text.replace(OLD_ZONE, " "), { ...rest, last: [first[0]] });
+  }
+  const drop = (id: string): FinishOp[] => [{ op: "zone.delete", id }];
+  if (first && !another) {
+    const ops = drop(first[0]);
+    return { kind: "ops", ops, said: finishesSaid(plan, ops) ?? "" };
+  }
+  return {
+    kind: "question",
+    text: "¿Cuál de las zonas saco?",
+    options: found
+      .slice(0, 4)
+      .map(([id, zone]) => ({ label: finishName(zone.finish), ops: drop(id) })),
+  };
+}
+const plainOf = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Mn}/gu, "")
+    .toLowerCase();
+const stem = (word: string): string => word.replace(/(?:as|os|a|o|s)$/, "");
 
 /**
  * "Epóxico rojo alrededor de la freidora", "acá una zona de 2 x 3 m de cerámica": una terminación en
@@ -122,13 +178,13 @@ export function zoneOrder(
   talk: OrderTalk,
   hit: Point | undefined,
 ): FinishAnswer | undefined {
-  let text = phrase
-    .normalize("NFD")
-    .replace(/\p{Mn}/gu, "")
-    .toLowerCase()
-    .trim();
+  let text = plainOf(phrase).trim();
   const floor = talk.picked?.entity_type === "floor";
-  const sized = SIZE.exec(text);
+  // "Menos alrededor del mesón" es justo la parte que no: eso lo contesta la regla del piso entero.
+  if (EXCEPT.test(text)) return undefined;
+  const known = knownZone(text, talk);
+  if (known !== undefined) return known;
+  const sized = SIZE_FIRST.exec(text) ?? SIZE.exec(text);
   const beside = [AROUND, FRONT, UNDER].find((shape) => shape.test(text));
   let place: ZonePlace;
   if (beside) {
@@ -154,10 +210,22 @@ export function zoneOrder(
       margin: margin?.[1] ? lengthOf(margin[1], margin[2]) : usual,
     };
     text = `${before} ${after.slice(name[0].length)}`;
-  } else if (hit && floor && sized) {
-    const [, w = "", unitW, d = "", unitD] = sized;
-    place = { kind: "here", at: hit, w: lengthOf(w, unitW ?? unitD), d: lengthOf(d, unitD) };
-    text = text.replace(sized[0], " ").replace(HERE, " ");
+  } else if (NEW_ZONE.test(text) && !/\b(?:muros?|pared(?:es)?|cielo)\b/.test(text)) {
+    if (!hit || !floor) {
+      return {
+        kind: "question",
+        text: "¿Dónde va esa zona? Toque el piso y dígalo de nuevo.",
+        options: [],
+      };
+    }
+    const [whole = "", w, unitW, d, unitD] = sized ?? [];
+    place = {
+      kind: "here",
+      at: hit,
+      w: w ? lengthOf(w, unitW ?? unitD) : USUAL_ZONE_MM,
+      d: d ? lengthOf(d, unitD) : USUAL_ZONE_MM,
+    };
+    text = text.replace(whole, " ").replace(NEW_ZONE, " ").replace(HERE, " ");
   } else return undefined;
 
   const { picked: _picked, last: _last, ...rest } = talk;

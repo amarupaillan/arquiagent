@@ -73,7 +73,7 @@ describe("finishes as people ask for them", () => {
   it("asks where when nothing is touched", () => {
     expect(order("pintura gris grafito", { scene: scene() })).toMatchObject({
       kind: "question",
-      options: [],
+      options: [{ label: "En los muros" }, { label: "En el cielo" }],
     });
   });
 

@@ -14,6 +14,7 @@ import { movedTargets } from "../plan-scene.ts";
 import { type Finish, type SceneDoc, targetParts } from "../scene.ts";
 import { planSolids } from "../solids.ts";
 import {
+  BUT,
   CLEAR,
   type FinishTalk,
   finishTalk,
@@ -27,6 +28,7 @@ import {
   surfaceOf,
   swapsPiece,
   UP_DOWN,
+  WHERE,
   otherFinish,
   rankWanted,
   whatIsWanted,
@@ -83,9 +85,41 @@ export function finishOrder(phrase: string, talk: OrderTalk): FinishAnswer | und
     .replace(/\b(?:a|con|de)?\s*(?:\d|una|dos|tres)\s+(?:manos?|capas?)\b/g, " ")
     .replace(/\b(muro|pared)\s+de\s+la\s+esquina\b/g, "$1")
     .replace(/[¿?¡!«»"]/g, " ");
+  // "¿El piso es de porcelanato?" asks: it does not order.
+  if (/[¿?]/.test(phrase) && !ASKS_TO_DO.test(plain)) return undefined;
   const text = plain.replace(CORRECTS, "");
+  const but = BUT.exec(text);
+  if (but !== null) {
+    const answer = without(text, but.index, talk);
+    if (answer !== null) return answer && settled(answer, talk);
+  }
   const answer = eachPart(text, talk) ?? one(text, talk, text !== plain);
   return answer && settled(answer, talk);
+}
+
+/** "¿Puede poner…?", "¿y si fuera…?", "¿cómo se vería…?": a question that asks for a change. */
+const ASKS_TO_DO =
+  /\b(?:pued\w*|podr\w*|podemos|pon\w*|pong\w*|cambi\w*|coloc\w*|coloq\w*|pint[aeo]\w*|saqu\w*|sac[ao]\w*|quit\w*|dej\w*|us[ae]\w*|haga|haz|quier\w*|quisiera|si|veria|quedaria)\b/;
+
+/**
+ * "El piso gris menos alrededor del mesón". Nobody here knows how to leave a part out, so that is what
+ * is said, and what is offered is the rest. `null`: they are walls, and that has its own question.
+ */
+function without(text: string, at: number, talk: OrderTalk): FinishAnswer | undefined | null {
+  const [head, tail] = [text.slice(0, at).trim(), text.slice(at).trim()];
+  const surface = surfaceOf(head);
+  if (surface === "walls" || (surface === undefined && talk.picked?.entity_type === "wall")) {
+    return null;
+  }
+  const answer = one(head, talk, false);
+  if (answer === undefined) return one(text, talk, false) && { kind: "partial", left: [tail] };
+  if (answer.kind === "question") return { kind: "partial", left: [tail] };
+  if (answer.kind === "partial") return { ...answer, left: [...answer.left, tail] };
+  return {
+    kind: "partial",
+    left: [tail],
+    ...(answer.ops.length > 0 ? { best: { label: answer.said, ops: answer.ops } } : {}),
+  };
 }
 
 /** "Piso de porcelanato 20x20 y muros de cerámica blanca": each surface with what was said of it. */
@@ -126,6 +160,7 @@ function one(text: string, talk: OrderTalk, corrects: boolean): FinishAnswer | u
     ...(spec.joint === undefined
       ? {}
       : { joint: { ...spec.joint, ...(jointColour ? { color: jointColour.hex } : {}) } }),
+    ...(spec.joint === undefined && jointColour ? { joint: { color: jointColour.hex } } : {}),
   };
 
   const part = readPart(rest, talk.plan, picked);
@@ -138,10 +173,19 @@ function one(text: string, talk: OrderTalk, corrects: boolean): FinishAnswer | u
   if (tone !== undefined) rest = rest.replace(TONE, " ");
   const wanted = otherFinish(rest) ?? whatIsWanted(rest) ?? rest;
   const colour = findColour(withoutPlace(wanted));
-  const sized = said.tile !== undefined || said.joint !== undefined || said.laying !== undefined;
+  const sized =
+    said.tile !== undefined ||
+    said.joint !== undefined ||
+    said.laying !== undefined ||
+    said.jointSaid !== undefined;
   // "Baldosa" says little by itself: of what it is depends on where it goes.
   const families = rankWanted(wanted.replace(TILE_WORDS, " "));
   const named = (families[0]?.score ?? 0) >= 3;
+  if (said.odd !== undefined) {
+    // "La cocina es de 5 x 4 metros" is about the room.
+    if (!named && !tiles) return undefined;
+    left.push(said.odd);
+  }
   const change: Change = {
     said,
     colour: colour?.hex,
@@ -155,7 +199,13 @@ function one(text: string, talk: OrderTalk, corrects: boolean): FinishAnswer | u
   if (named || CLEAR.test(text) || SAID_WITHOUT.test(text)) {
     const found = finishTalk(rest.replace(families.length > 0 ? TILE_WORDS : /$^/, " "), talk);
     if (found === undefined) return undefined;
-    answer = merged(found, change, talk);
+    const lost = found.kind === "question" && found.text === WHERE;
+    const onLast = !SURFACE.test(rest) && piecesNamed(rest, talk.plan) === undefined;
+    if (named && onLast && talk.last?.length && (lost || corrects)) {
+      answer = onSame(rest, talk.last, change, talk) ?? merged(found, change, talk);
+    } else if (lost && isSurface(families[0]?.key)) {
+      answer = askWhere(change, talk, families[0]?.key);
+    } else answer = merged(found, change, talk);
     material = families[0]?.key;
   } else {
     // "Suba la cenefa blanca 10" moves it.
@@ -184,18 +234,51 @@ function one(text: string, talk: OrderTalk, corrects: boolean): FinishAnswer | u
   );
   left.push(
     ...unknownWords(
-      colour?.rest ?? withoutPlace(wanted),
+      (colour?.rest ?? withoutPlace(wanted)).replace(answer.kind === "question" ? BUT : /$^/, " "),
       talk.plan,
       material,
       heights || answer.kind === "question",
     ),
   );
   if (left.length === 0) return answer;
+  // What was said not to be is never offered.
+  if (left.includes("no")) {
+    const refuses = answer.kind === "question" && answer.options.length === 0;
+    return refuses ? answer : { kind: "partial", left: [text] };
+  }
   const best = answer.kind === "ops" ? { label: answer.said, ops: answer.ops } : undefined;
   return { kind: "partial", left, ...(best === undefined ? {} : { best }) };
 }
 
-type Said = Omit<Spec, "joint"> & { readonly joint?: NonNullable<Finish["joint"]> };
+/** "No, de cerámica": another finish where the last one went. */
+function onSame(
+  rest: string,
+  last: readonly string[],
+  change: Change,
+  talk: OrderTalk,
+): FinishAnswer | undefined {
+  const { picked: _picked, ...far } = talk;
+  void _picked;
+  const found = finishTalk(`${rest} en el piso`, { ...far, space: "*" });
+  if (found === undefined) return undefined;
+  const move = (ops: readonly { op: string }[]) => {
+    const set = (ops as readonly FinishOp[]).find((op) => op.op === "finish.set");
+    return set && "finish" in set
+      ? last.map((target) => ({ op: "finish.set" as const, target, finish: set.finish }))
+      : [];
+  };
+  return merged(
+    found.kind === "ops"
+      ? { kind: "ops", ops: move(found.ops), said: "" }
+      : { ...found, options: found.options.map((o) => ({ ...o, ops: move(o.ops) })) },
+    change,
+    talk,
+  );
+}
+
+type Said = Omit<Spec, "joint"> & {
+  readonly joint?: NonNullable<Finish["joint"]> & Pick<NonNullable<Spec["joint"]>, "step">;
+};
 interface Change {
   readonly said: Said;
   readonly colour: string | undefined;
@@ -206,6 +289,7 @@ interface Change {
   readonly left: string[];
 }
 
+const USUAL_JOINT_MM = 3;
 /** Puts what was said on top of a finish. What its material does not admit is not lost: `left`. */
 function withChange(base: Finish, { said, colour, tone, left }: Change): Finish {
   const can = admits(base.material);
@@ -224,8 +308,12 @@ function withChange(base: Finish, { said, colour, tone, left }: Change): Finish 
     else left.push("palmeta");
   }
   if (said.joint !== undefined) {
-    if (can.joint) out.joint = { ...out.joint, ...said.joint };
-    else if (said.joint.mm !== 0) left.push("junta");
+    const { step, ...joint } = said.joint;
+    if (can.joint) {
+      const now = out.joint?.mm ?? USUAL_JOINT_MM;
+      const mm = step === "wider" ? Math.min(now * 2, 30) : Math.max(now / 2, 1);
+      out.joint = { ...out.joint, ...joint, ...(step === undefined ? {} : { mm }) };
+    } else if (said.joint.mm !== 0) left.push("junta");
   }
   if (said.laying !== undefined) {
     if (can.laying) out.laying = said.laying;
@@ -250,7 +338,7 @@ const hexOf = (finish: Finish): string => {
 function merged(answer: SceneAnswer, change: Change, talk: OrderTalk): FinishAnswer {
   const finishOf = (op: SetOp): Finish => {
     const named = normalFinish(op.finish);
-    const there = currentAt(talk.scene, op.target);
+    const there = currentAt(talk.scene, op.target) ?? zoneFinish(talk.plan, op.target);
     if (there?.material !== named.material) return withChange(named, change);
     // The same material again changes only what was said: "porcelanato gris oscuro" keeps its size.
     const same: Finish = { ...there, ...named };
@@ -333,7 +421,8 @@ function adjust(
   };
   const [first = ""] = keys;
   // "El piso gris claro" may be tiles, resin or cement: only the person knows.
-  if (!tiled && slotOf(first) === "floor" && currentAt(talk.scene, first) === undefined) {
+  const there = currentAt(talk.scene, first) ?? zoneFinish(talk.plan, first);
+  if (!tiled && slotOf(first) === "floor" && there === undefined) {
     if (change.colour === undefined) return undefined;
     return {
       kind: "question",
@@ -379,21 +468,29 @@ function usualFor(
   return plan.equipment[target] ? "pintura-electrostatica" : "pintura-satinada";
 }
 
-function askWhere(change: Change, talk: OrderTalk): FinishAnswer {
+/** The same change in the floor or in the walls. What is there now keeps what was not said. */
+function askWhere(change: Change, talk: OrderTalk, named?: string): FinishAnswer {
   const inside = talk.picked?.spaces[0] ?? talk.space ?? "*";
-  const option = (label: string, target: string, material: string): FinishOption => ({
-    label,
-    ops: [{ op: "finish.set", target, finish: withChange({ material }, change) }],
-  });
+  const option = (label: string, target: string, usual: string): FinishOption => {
+    const now = currentAt(talk.scene, target);
+    const keeps = now !== undefined && (named === undefined || now.material === named);
+    const base = keeps && admits(now.material).tile ? now : { material: named ?? usual };
+    return { label, ops: [{ op: "finish.set", target, finish: withChange(base, change) }] };
+  };
+  const walls = option("En los muros", `${inside}:walls`, "ceramica");
   return {
     kind: "question",
     text: "¿Dónde la pongo?",
-    options: [
-      option("En el piso", `${inside}:floor`, "porcelanato"),
-      option("En los muros", `${inside}:walls`, "ceramica"),
-    ],
+    options:
+      named !== undefined && PAINTED.test(named)
+        ? [walls, option("En el cielo", `${inside}:ceiling`, named)]
+        : [option("En el piso", `${inside}:floor`, "porcelanato"), walls],
   };
 }
+const PAINTED = /^(?:pintura|yeso|cielo|pvc)/;
+const POURED = /^(?:epoxico|microcemento|hormigon|vinilico|goma|piso)/;
+/** Of a room, and not of a piece: copper with nothing touched is not offered for the floor. */
+const isSurface = (id = ""): boolean => admits(id).tile || PAINTED.test(id) || POURED.test(id);
 
 /** The finish goes on a part, and not on the whole piece. */
 function onPart(answer: FinishAnswer, part: SaidPart, talk: OrderTalk): FinishAnswer {
@@ -438,7 +535,7 @@ const FILLER = new Set(
     "coloca coloque colocale coloquele cambia cambie cambiar cambiame cambiele cambialo cambielo por " +
     "da dale de deja deje dejar dejalo dejelo dejame del el ella ellos en entonces era es esa ese eso " +
     "esta este esto favor fuera gracias gusta gustaria ha hace hacer haz haga hay hasta la las le les " +
-    "lo los me mejor mi mismo misma misma muy necesito no nos o ok oiga oye para pero pinta pinte " +
+    "lo los me mejor mi mismo misma misma muy necesito nos o ok oiga oye para pero pinta pinte " +
     "pintar pintalo pintelo pon ponga poner ponle pongale ponerle ponme pongame ponerlo ponlo pongalo " +
     "porfa porfavor podria podrias podemos puede puedes pueden puedo que quede quedar queda queremos " +
     "quiere quiero quisiera sea sean ser si solo son su sus tal tambien tenga tengan tener tiene tipo " +
@@ -446,7 +543,7 @@ const FILLER = new Set(
     "zona parte pieza entero entera completo completa todavia material terminacion terminaciones " +
     "revestimiento revestimientos recubrimiento acabado superficie tono metro metros mts alto altura " +
     "piso pisos suelo muro muros pared paredes cielo cielos techo diferente otro otra nuevo nueva " +
-    "listo perfecto claro bonito bonita lindo linda mm cm m menos excepto salvo media desde entre " +
+    "listo perfecto claro bonito bonita lindo linda mm cm m media desde entre " +
     "arriba tope sobre sube suba subir subale baja baje poco hacia dije digo decia pedi cambiemos " +
     "pongamos pone ponen colocamos usemos sacando saca saque sin"
   ).split(" "),

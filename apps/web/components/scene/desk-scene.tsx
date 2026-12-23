@@ -2,8 +2,9 @@
 
 import type { Hit } from "@arquiagent/plan-contract";
 import { sceneOf } from "@arquiagent/scene-core";
-import { useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
+import { lockedIn } from "../../lib/library/locked";
 import { describePiece } from "../plan/pieces";
 import type { ScenePlace } from "../plan/scene-pane";
 import { Button } from "../ui/button";
@@ -29,7 +30,15 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   const library = useModels(plan, proposal);
   const scene = useMemo(() => sceneOf(shown, planId), [shown, planId]);
   /** Las que este equipo guardó cuando todavía no iban en el plano. */
-  const [older, setOlder] = useState(() => savedFinishes(planId, plan));
+  const [left, setLeft] = useState(false);
+  const saved = useMemo(() => (left ? [] : savedFinishes(planId, plan)), [left, planId, plan]);
+  const older = saved.filter((op) => lockedIn(plan, [op], library.products) === null);
+  const held = saved.length - older.length;
+  // Se olvidan recién cuando ya están todas en el plano: si el cambio no se guarda, siguen acá.
+  const brought = saved.length === 0;
+  useEffect(() => {
+    if (brought) forgetSaved(planId);
+  }, [brought, planId]);
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
   // El render no muestra lo que se tocó antes en la maqueta.
@@ -139,7 +148,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           ) : null}
         </>
       )}
-      {older.length > 0 && place.onBring ? (
+      {older.length > 0 && proposal === null && place.onBring ? (
         <div
           role="status"
           className="glass bg-white/94! absolute inset-x-3 bottom-3 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
@@ -147,26 +156,12 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           <p className="min-w-40 flex-1 text-lg">
             Este equipo tiene {older.length === 1 ? "una terminación" : "terminaciones"} de antes
             que no {older.length === 1 ? "está" : "están"} en el plano.
+            {held > 0 ? " Las de equipos de marca no se pasan: vienen bloqueados." : null}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              if (!place.onBring?.(older)) return;
-              forgetSaved(planId);
-              setOlder([]);
-            }}
-          >
+          <Button type="button" variant="outline" onClick={() => place.onBring?.(older)}>
             Pasarlas al plano
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              forgetSaved(planId);
-              setOlder([]);
-            }}
-          >
+          <Button type="button" variant="ghost" onClick={() => setLeft(true)}>
             No las quiero
           </Button>
         </div>

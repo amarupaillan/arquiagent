@@ -44,9 +44,12 @@ export function readPart(
   picked: string | undefined,
 ): SaidPart | "several" | undefined {
   const found = PARTS.flatMap((word) => {
+    // Both come from PARTS, a fixed list in this file: nothing of what was said is in the pattern.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     const of = new RegExp(
       `\\b(?:(?:el|la|los|las)\\s+)?(?:${word.said})\\s+(?:del\\s+|de\\s+(?:(?:el|la|los|las|este|esta|ese|esa)\\s+)?)(?=${THING.source})`,
     );
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     const alone = new RegExp(`\\b(?:(?:el|la|los|las|su|sus)\\s+)?(?:${word.said})\\b`);
     if (of.test(plain)) return [{ word, rest: plain.replace(of, " el ") }];
     if (!alone.test(plain)) return [];

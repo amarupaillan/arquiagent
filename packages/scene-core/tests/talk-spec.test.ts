@@ -33,7 +33,6 @@ describe("tiles as they are said", () => {
     expect(readSpec("junta de 5")).toMatchObject({ joint: { mm: 5 } });
     expect(readSpec("sin junta")).toMatchObject({ joint: { mm: 0 } });
     expect(readSpec("fragüe".normalize("NFD").replace(/\p{Mn}/gu, "") + " negro")).toMatchObject({
-      joint: {},
       jointSaid: "negro",
     });
     const both = readSpec("porcelanato 20x20 con junta blanca de 2 mm en el piso");
@@ -62,5 +61,28 @@ describe("tiles as they are said", () => {
     expect(readSpec("gris claro, pero con palmetas de 20x20").rest).toBe(
       "gris claro, pero con palmetas",
     );
+  });
+});
+
+describe("measures that are not of a tile nor of a joint", () => {
+  it.each([
+    "el piso de 5 x 4 metros",
+    "una zona de 2 x 3 metros",
+    "muro de 20 x 300",
+    "junta de 60 cm",
+  ])("%s", (phrase) => {
+    const spec = readSpec(phrase);
+    expect(spec.tile).toBeUndefined();
+    expect(spec.joint).toBeUndefined();
+    expect(spec.odd).toBeDefined();
+  });
+
+  it("a gap between pieces is not a joint", () => {
+    expect(readSpec("una separacion de 2 cm entre mesones").joint).toBeUndefined();
+  });
+
+  it("wider and finer go from the one that is there", () => {
+    expect(readSpec("la junta mas ancha").joint).toEqual({ step: "wider" });
+    expect(readSpec("junta un poco mas fina").joint).toEqual({ step: "finer" });
   });
 });

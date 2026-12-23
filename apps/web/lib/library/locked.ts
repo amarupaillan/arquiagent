@@ -24,16 +24,37 @@ export interface LockedPiece {
 const equipmentOf = (op: Op): string | null =>
   op.op === "finish.set" ? (targetParts(op.target).piece.split("/")[0] ?? null) : null;
 
-/** Productos de la librería que estos cambios quieren terminar de otra forma. */
-export const productsTouched = (plan: Pick<PlanDoc, "equipment">, ops: readonly Op[]): string[] => [
-  ...new Set(
-    ops.flatMap((op) => {
-      const id = equipmentOf(op);
-      const product = id === null ? undefined : plan.equipment[id]?.catalog_id;
-      return product === undefined ? [] : [product];
-    }),
-  ),
-];
+type Dressed = Pick<PlanDoc, "equipment" | "finishes">;
+
+/** Lo que una pieza tiene puesto, ella o una parte suya. */
+const wornBy = (plan: Dressed, id: string): string =>
+  JSON.stringify(
+    Object.entries(plan.finishes ?? {})
+      .filter(([key]) => key === id || key.startsWith(`${id}/`))
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+
+/**
+ * Piezas de la librería que quedan con una terminación que antes no tenían así. Se mira cómo queda el
+ * plano, y no las órdenes: también se llega poniendo el producto en una pieza que ya era de cobre.
+ */
+export const newlyDressed = (before: Dressed, after: Dressed): PlanDoc["equipment"][string][] =>
+  Object.values(after.equipment).filter((piece) => {
+    const worn = wornBy(after, piece.id);
+    if (piece.catalog_id === undefined || worn === "[]") return false;
+    const same = before.equipment[piece.id]?.catalog_id === piece.catalog_id;
+    return !same || worn !== wornBy(before, piece.id);
+  });
+
+/** Cómo se nombra una pieza bloqueada, o null si ese producto se puede cambiar. */
+export const lockedPiece = (
+  piece: PlanDoc["equipment"][string] | undefined,
+  products: readonly Product[],
+): LockedPiece | null => {
+  const product = products.find((item) => item.id === piece?.catalog_id);
+  if (!piece || !product || !isLocked(product)) return null;
+  return { id: piece.id, label: piece.label, brand: product.brand ?? "" };
+};
 
 /** La primera pieza bloqueada a la que estos cambios le ponen una terminación. */
 export function lockedIn(
@@ -43,11 +64,8 @@ export function lockedIn(
 ): LockedPiece | null {
   for (const op of ops) {
     const id = equipmentOf(op);
-    const piece = id === null ? undefined : plan.equipment[id];
-    const product = products.find((item) => item.id === piece?.catalog_id);
-    if (piece && product && isLocked(product)) {
-      return { id: piece.id, label: piece.label, brand: product.brand ?? "" };
-    }
+    const locked = id === null ? null : lockedPiece(plan.equipment[id], products);
+    if (locked) return locked;
   }
   return null;
 }
@@ -93,9 +111,12 @@ export function ownCopy(plan: Doc, id: string, ops: readonly Op[], copy: string)
   const known = Object.fromEntries(
     Object.entries({ ...same, attach, build }).filter(([, value]) => value !== undefined),
   ) as typeof same;
-  const moved = ops.map((op): Op => {
-    if (op.op !== "finish.set" || equipmentOf(op) !== id) return op;
-    return { ...op, target: `${copy}${op.target.slice(id.length)}` };
+  const moved = ops.flatMap((op): Op[] => {
+    if (op.op !== "finish.set" && op.op !== "finish.clear") return [op];
+    if (op.target !== id && !op.target.startsWith(`${id}/`)) return [op];
+    // La copia parte sin terminaciones: no hay nada que sacarle.
+    if (op.op === "finish.clear") return [];
+    return [{ ...op, target: `${copy}${op.target.slice(id.length)}` }];
   });
   return [
     { op: "equipment.remove", id },

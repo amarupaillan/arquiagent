@@ -262,6 +262,37 @@ describe("lo que las reglas no entienden completo", () => {
   });
 });
 
+describe("lo que encontró la revisión independiente", () => {
+  const zones = () => Object.values((place.proposal ?? place.plan).zones ?? {});
+
+  it("después de una zona, «no, azul» y «saque la zona» son sobre ella", async () => {
+    const { say } = await open();
+    await say("epóxico rojo alrededor del mesón");
+    expect(zones()).toHaveLength(1);
+    await say("no, azul");
+    expect(zones()).toMatchObject([{ finish: { material: "epoxico", color: hex("azul") } }]);
+    expect(finishes()?.["*:floor"]).toBeUndefined();
+    await say("saque la zona");
+    expect(zones()).toEqual([]);
+  });
+
+  it("«Gracias» no aprueba, y una orden que empieza por «no» se hace", async () => {
+    const { say, calls } = await open();
+    await say("piso de porcelanato gris oscuro");
+    await say("Gracias");
+    expect(calls.some(({ path }) => path === "decidir")).toBe(false);
+    expect(last().answer).toContain("Está propuesto");
+    await say("no cambia el piso, ponga cerámica roja en el piso");
+    expect(revealed).toBe(0);
+  });
+
+  it("preguntar de qué es el piso no lo cambia", async () => {
+    const { say } = await open();
+    await say("¿el piso es de porcelanato?");
+    expect(place.proposal).toBeNull();
+  });
+});
+
 describe("equipos de marca", () => {
   const branded = (): Doc => {
     const plan = doc();

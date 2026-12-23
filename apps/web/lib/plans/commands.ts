@@ -1,13 +1,12 @@
 import "server-only";
 
-import type { Op } from "@arquiagent/ops-schema";
 import type { Command, CommandOption, PlanDoc, View } from "@arquiagent/plan-contract";
 import { canonicalJson, type Doc, resolveCommand } from "@arquiagent/plan-core";
 import { z } from "zod";
 
 import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
-import { lockedIn, lockedText, productsTouched } from "../library/locked";
+import { lockedPiece, lockedText, newlyDressed } from "../library/locked";
 import { listProducts } from "../library/store";
 import { PlanError } from "./errors";
 import { coalesce, continues, type Resolver, runCommands } from "./run-command";
@@ -80,7 +79,7 @@ export function proposeCommand(
       throw new PlanError(422, "CANNOT", ran.said || "Eso ya está así.");
     }
 
-    await refuseBrand(db, member, plan.doc, ran.ops);
+    await refuseBrand(db, member, earlier ? plan.base : plan.doc, ran.doc);
     const revisionId = earlier ? plan.current.id : await acceptPending(db, member, plan);
     const intentId =
       (earlier && ownIntentOf(plan, pending?.intent_id ?? null, member)) ??
@@ -122,11 +121,14 @@ export function proposeCommand(
 }
 
 /** El 3D de un fabricante no cambia de material, lo pida quien lo pida. */
-async function refuseBrand(db: Db, member: Member, doc: Doc, ops: readonly Op[]): Promise<void> {
-  const plan = doc as unknown as PlanDoc;
-  const ids = productsTouched(plan, ops).filter((id) => z.uuid().safeParse(id).success);
+async function refuseBrand(db: Db, member: Member, before: Doc, after: Doc): Promise<void> {
+  const dressed = newlyDressed(before as unknown as PlanDoc, after as unknown as PlanDoc);
+  const ids = [...new Set(dressed.flatMap(({ catalog_id }) => catalog_id ?? []))].filter(
+    (id) => z.uuid().safeParse(id).success,
+  );
   if (ids.length === 0) return;
-  const locked = lockedIn(plan, ops, await listProducts(db, member, { ids }));
+  const products = await listProducts(db, member, { ids });
+  const locked = dressed.map((piece) => lockedPiece(piece, products)).find((found) => found);
   if (locked) throw new PlanError(422, "CANNOT", lockedText(locked));
 }
 

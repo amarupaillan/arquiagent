@@ -224,3 +224,90 @@ describe("what is kept in the plan", () => {
     });
   });
 });
+
+describe("what the independent review found", () => {
+  const RED = { material: "porcelanato", color: hex("gris oscuro"), tile: { w: 600, h: 600 } };
+  const tiled = plan({ finishes: { "*:floor": RED } });
+
+  it.each([
+    ["piso gris de porcelanato menos alrededor del mesón", "menos alrededor del meson"],
+    ["piso de porcelanato gris menos en la cocina", "menos en la cocina"],
+    ["piso de porcelanato gris excepto junto a la puerta", "excepto junto a la puerta"],
+  ])("«%s» says what it leaves out", (phrase, tail) => {
+    const answer = say(phrase);
+    expect(answer).toMatchObject({ kind: "partial", left: [tail] });
+    if (answer?.kind !== "partial") return;
+    expect(answer.best?.ops).toMatchObject([{ op: "finish.set", target: "*:floor" }]);
+    expect(answer.best?.label).toContain("el piso");
+  });
+
+  it.each(["no epóxico", "epóxico no", "piso epóxico no"])("«%s» never offers it", (phrase) => {
+    const answer = say(phrase, { last: ["*:floor"] });
+    expect(answer?.kind).not.toBe("ops");
+    expect(JSON.stringify(answer ?? "")).not.toContain("finish.set");
+  });
+
+  it.each(["ponga porcelanato gris claro", "ponle cerámica blanca", "porcelanato 20x20"])(
+    "«%s» with nothing touched asks where, with places to choose",
+    (phrase) => {
+      const answer = say(phrase);
+      expect(answer).toMatchObject({
+        kind: "question",
+        options: [{ label: "En el piso" }, { label: "En los muros" }],
+      });
+      if (answer?.kind !== "question") return;
+      const [first] = answer.options[0]!.ops;
+      const material = phrase.includes("porcelanato") ? "porcelanato" : "ceramica";
+      expect(first).toMatchObject({ target: "*:floor", finish: { material } });
+    },
+  );
+
+  it("«no, de cerámica azul» goes where the last one went", () => {
+    const zone = {
+      id: "z1",
+      polygon: [P(0, 0), P(1000, 0), P(1000, 1000), P(0, 1000)],
+      finish: { material: "epoxico" },
+    };
+    const doc = plan({ zones: { z1: zone } } as unknown as Partial<PlanDoc>);
+    const talk = { plan: doc, last: ["z1"] };
+    expect(say("no, de cerámica azul", talk)).toMatchObject({
+      kind: "ops",
+      ops: [{ op: "finish.set", target: "z1", finish: { material: "ceramica" } }],
+    });
+    expect(say("no, azul", talk)).toMatchObject({
+      kind: "ops",
+      ops: [{ target: "z1", finish: { material: "epoxico", color: hex("azul") } }],
+    });
+    expect(say("no, 20x20", talk)).toMatchObject({
+      kind: "ops",
+      ops: [{ target: "z1", finish: { tile: TILE } }],
+    });
+  });
+
+  it.each([
+    "el piso de 5 x 4 metros",
+    "la cocina es de 5 x 4 metros en el piso",
+    "muro de 20 x 300",
+    "deme una separación de 60 cm entre mesones",
+    "¿el piso es de porcelanato?",
+  ])("«%s» changes nothing", (phrase) => {
+    expect(say(phrase)).toBeUndefined();
+  });
+
+  it("«¿puede poner el piso de porcelanato?» is an order", () => {
+    expect(say("¿puede poner el piso de porcelanato?")?.kind).toBe("ops");
+  });
+
+  it("a joint or a size alone keeps the rest of what is there", () => {
+    const talk = { plan: tiled, last: ["*:floor"] };
+    expect(say("la junta más ancha", talk)).toMatchObject({
+      kind: "ops",
+      ops: [set("*:floor", { ...RED, joint: { mm: 6 } })],
+    });
+    const asked = say("cambie la palmeta a 20x20", { plan: tiled });
+    expect(asked).toMatchObject({
+      kind: "question",
+      options: [{ ops: [set("*:floor", { ...RED, tile: TILE })] }, {}],
+    });
+  });
+});

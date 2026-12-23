@@ -60,7 +60,11 @@ export const SURFACE = /\b(pisos?|suelo|cielos?|techo|muros?|pared(?:es)?)\b/;
 const NO =
   /\bno\s+(?:(?:le|les|la|lo|las|los|me|se)\s+)*(?:pon\w*|quier\w*|us[ae]\w*|coloq\w*|pint\w*|dej\w*)\b/;
 export const EVERY = /\b(tod[oa]s?|resto|completa?)\b/;
-const BUT = /\b(?:menos|excepto|salvo)\b/;
+/** "Menos el de la puerta", and not "menos ancha" nor "más o menos". */
+export const BUT =
+  /(?<!\bo\s)\b(?:menos|excepto|salvo)\b(?!\s+(?:anch|grues|brill|oscur|clar|intens|fuert)\w*)/;
+/** What is asked when the finish is clear and its place is not. */
+export const WHERE = "¿Dónde la pongo? Toque un muro, el piso o el cielo.";
 const SURFACE_NAMES = "(?:pisos?|suelo|cielos?|techo|muros?|pared(?:es)?)";
 /** Between "piso de porcelanato gris" and "muros de cerámica blanca". */
 export const NEXT_SURFACE = new RegExp(
@@ -168,7 +172,7 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
   if (place === undefined) {
     return {
       kind: "question",
-      text: "¿Dónde la pongo? Toque un muro, el piso o el cielo.",
+      text: WHERE,
       options: [],
     };
   }
@@ -242,10 +246,17 @@ export function finishTalk(phrase: string, talk: FinishTalk): SceneAnswer | unde
     };
   }
   if (place.every && BUT.test(plain)) {
+    // The label comes from where it really goes: the floor is not "los muros".
+    const slot = targetParts(place.key).slot;
+    const label =
+      slot === "floor" ? "En todo el piso" : slot === "ceiling" ? "En todo el cielo" : undefined;
     return {
       kind: "question",
-      text: "Todavía no sé dejar un muro fuera. La pongo en todos y después cambia ese.",
-      options: [{ label: "En todos los muros", ops }],
+      text:
+        label === undefined
+          ? "Todavía no sé dejar un muro fuera. La pongo en todos y después cambia ese."
+          : "Todavía no sé dejar una parte fuera. La pongo entera y después cambia esa parte.",
+      options: [{ label: label ?? "En todos los muros", ops }],
     };
   }
   const until = height === undefined ? "" : ` hasta ${metres(height)}`;
@@ -294,7 +305,12 @@ export function whichPlace(plain: string, talk: FinishTalk): { target?: Target; 
             yes: "Sí, esa",
           },
         }
-      : { doubt: { text: "Toque esa pieza y dígalo de nuevo.", yes: "" } };
+      : {
+          doubt: {
+            text: "No encuentro esa pieza en el plano. Tóquela y dígalo de nuevo.",
+            yes: "",
+          },
+        };
   }
   const target: Target = {
     key: first.id,

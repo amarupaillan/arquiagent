@@ -91,11 +91,31 @@ const opsOf = (message: Told): Op[] =>
     command.verb === "raw" ? command.ops : [],
   );
 
+/**
+ * A qué le ponen terminación estos cambios. Una zona nueva recibe su nombre al aplicarse: se la
+ * encuentra en `plan`, el que ya la tiene, por su contorno.
+ */
+export function finishPlaces(ops: readonly Op[], plan: Pick<PlanDoc, "zones">): string[] {
+  const outline = (polygon: ReadonlyArray<{ x: number; y: number }>): string =>
+    polygon.map(({ x, y }) => `${x},${y}`).join(" ");
+  const zoneOf = (op: Extract<Op, { op: "zone.add" }>): string[] => {
+    const shape = outline(op.polygon);
+    const found = Object.entries(plan.zones ?? {}).findLast(
+      ([, z]) => outline(z.polygon) === shape,
+    );
+    return found ? [found[0]] : [];
+  };
+  const places = ops.flatMap((op) =>
+    op.op === "finish.set" ? [op.target] : op.op === "zone.add" ? zoneOf(op) : [],
+  );
+  return [...new Set(places)];
+}
+
 /** Dónde quedó la última terminación que se puso, si es lo último que cambió. */
-export function lastFinish(messages: readonly Told[]): string[] {
+export function lastFinish(messages: readonly Told[], plan: Pick<PlanDoc, "zones">): string[] {
   const last = messages.findLast((item) => item.reply !== null);
   if (!last || last.reply?.outcome === "undone") return [];
-  return [...new Set(opsOf(last).flatMap((op) => (op.op === "finish.set" ? [op.target] : [])))];
+  return finishPlaces(opsOf(last), plan);
 }
 
 const MOST_TURNS = 6;
@@ -135,10 +155,20 @@ const bare = (said: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** Puras palabras de estar de acuerdo o de cortesía. */
 const YES =
   /^(?:(?:si|ok|okey|oka|ya|dale|bueno|perfecto|listo|claro|eso|esa|ese|esta bien|asi|de acuerdo|por favor|gracias) ?)+$/;
+/** Las que de verdad aceptan: "gracias" o "claro" solos no aprueban nada. */
+const AGREES =
+  /\b(?:si|ok|okey|oka|dale|bueno|perfecto|listo|eso|esa|ese|esta bien|asi|de acuerdo)\b/;
+const NONE = /^(?:no|nop|ninguna?o?|ninguna de (?:esas|estas|las (?:dos|tres|cuatro))|no gracias)$/;
+const NEGATED = /\b(?:no|ni|sin|tampoco|nunca)\b/;
+/**
+ * Dice que no ve el cambio, y nada más: "no se nota la junta, más ancha" es una orden, y "¿dónde está
+ * la puerta?" es otra pregunta.
+ */
 const UNSEEN =
-  /\b(?:no (?:me |se |lo |la |le )*(?:aparece|aparecio|ve|veo|sale|salio|cambio|cambia|paso nada|hizo nada|nota|muestra|funciono|resulto)|sigue igual|no (?:hay|hubo) cambios?|donde esta|donde quedo)\b/;
+  /^(?:(?:pero|y|oiga|todavia|aun|ahora|(?:el|la|los|las) (?:cambios?|pisos?|muros?|pared|paredes|cielo|color|colores|zona|juntas?|palmetas?|ceramica|porcelanato|pintura|terminacion|material)) )*(?:no (?:(?:me|se|lo|la|le) )*(?:aparece|aparecio|ve|veo|sale|salio|cambio|cambia|paso|hizo|nota|muestra|funciono|resulto)|sigue igual|no (?:hay|hubo) cambios?|donde (?:esta|quedo))(?: (?:nada|todavia|aun|aqui|ahi|(?:el|la|los|las) (?:cambios?|pisos?|muros?|pared|paredes|cielo|color|colores|zona|juntas?|palmetas?|ceramica|porcelanato|pintura|terminacion|material)|en (?:la maqueta|el ipad|la pantalla|el piso|los muros)))*$/;
 const ORDINALS: ReadonlyArray<readonly [RegExp, number]> = [
   [/^(?:la |el |lo )?(?:primer[ao]?|1|uno|una)$/, 0],
   [/^(?:la |el |lo )?(?:segund[ao]|2|dos)$/, 1],
@@ -157,6 +187,10 @@ export type Follow =
   | { kind: "unseen" }
   /** Dijo que sí a lo que está propuesto. */
   | { kind: "accept" }
+  /** Fue solo amable, y lo propuesto sigue esperando. */
+  | { kind: "waiting" }
+  /** No quiere ninguna de las que se le ofrecieron. */
+  | { kind: "none" }
   /** Dijo que sí y no había nada pendiente. */
   | { kind: "nothing" };
 
@@ -166,8 +200,11 @@ export function followUp(
   pending: boolean,
 ): Follow | null {
   const text = bare(said);
-  if (UNSEEN.test(text) && text.split(" ").length <= 8) return { kind: "unseen" };
+  if (UNSEEN.test(text)) return { kind: "unseen" };
   if (options.length > 0) {
+    if (NONE.test(text)) return { kind: "none" };
+    // "Epóxico no" nombra una opción para descartarla.
+    if (NEGATED.test(text)) return null;
     const nth = ORDINALS.find(([shape]) => shape.test(text))?.[1];
     if (nth !== undefined) {
       const index = nth < 0 ? options.length - 1 : nth;
@@ -185,12 +222,15 @@ export function followUp(
       return { kind: "choose", index };
     }
     if (YES.test(text)) {
-      return options.length === 1 ? { kind: "choose", index: 0 } : { kind: "which" };
+      return options.length === 1 && AGREES.test(text)
+        ? { kind: "choose", index: 0 }
+        : { kind: "which" };
     }
     return null;
   }
   if (!YES.test(text)) return null;
-  return { kind: pending ? "accept" : "nothing" };
+  if (!pending) return { kind: "nothing" };
+  return { kind: AGREES.test(text) ? "accept" : "waiting" };
 }
 const sameWord = (a: string, b: string): boolean => {
   const stem = (word: string): string => word.replace(/(?:as|os|a|o|s)$/, "");

@@ -51,6 +51,42 @@ describe("respuestas cortas", () => {
     expect(followUp("Ok", [], false)).toEqual({ kind: "nothing" });
   });
 
+  it.each(["no epóxico", "epóxico no", "ni microcemento", "no, la primera no"])(
+    "«%s» no elige la que descarta",
+    (said) => {
+      expect(followUp(said, options, false)).toBeNull();
+    },
+  );
+  it("«no a la pieza entera» no la pone entera", () => {
+    expect(followUp("no a la pieza entera", [{ label: "A la pieza entera" }], false)).toBeNull();
+  });
+  it.each(["no", "ninguna", "no, gracias"])("«%s» deja todo como está", (said) => {
+    expect(followUp(said, options, false)).toEqual({ kind: "none" });
+  });
+
+  it.each([
+    "no cambia el piso, ponga cerámica roja",
+    "no se nota la junta, más ancha",
+    "el piso no se ve bien, más claro",
+    "¿dónde está la puerta?",
+  ])("«%s» es algo más que no verlo", (said) => {
+    expect(followUp(said, [], true)).toBeNull();
+  });
+  it.each(["el piso no cambió", "todavía no se ve nada", "no aparece en la maqueta"])(
+    "«%s» también dice que no lo ve",
+    (said) => {
+      expect(followUp(said, [], true)).toEqual({ kind: "unseen" });
+    },
+  );
+
+  it.each(["Gracias", "ya", "claro", "ya, gracias"])("«%s» no aprueba nada", (said) => {
+    expect(followUp(said, [], true)).toEqual({ kind: "waiting" });
+    expect(followUp(said, options.slice(0, 1), false)).toEqual({ kind: "which" });
+  });
+  it("«ok, gracias» sí", () => {
+    expect(followUp("ok, gracias", [], true)).toEqual({ kind: "accept" });
+  });
+
   it("una orden no es una respuesta corta", () => {
     expect(followUp("ponga porcelanato gris", [], false)).toBeNull();
     expect(followUp("no, que sea el formato 20x20", [], true)).toBeNull();
@@ -61,8 +97,20 @@ describe("la conversación reciente", () => {
   const messages = [told("m1", "croquis", "Leí el plano."), told("m2", "piso", "Listo.", [floor])];
 
   it("sabe dónde quedó la última terminación, y la olvida si después cambió otra cosa", () => {
-    expect(lastFinish(messages)).toEqual(["*:floor"]);
-    expect(lastFinish([...messages, told("m3", "corre la puerta", "Hecho.")])).toEqual([]);
+    expect(lastFinish(messages, {})).toEqual(["*:floor"]);
+    expect(lastFinish([...messages, told("m3", "corre la puerta", "Hecho.")], {})).toEqual([]);
+  });
+
+  it("una zona nueva se encuentra por su contorno", () => {
+    const polygon = [
+      { x: 0, y: 0 },
+      { x: 1000, y: 0 },
+      { x: 1000, y: 1000 },
+    ];
+    const finish = { material: "epoxico" };
+    const added: Command = { verb: "raw", ops: [{ op: "zone.add", polygon, finish }] };
+    const zones = { z4: { id: "z4", polygon, finish } };
+    expect(lastFinish([told("m1", "zona", "Listo.", [added])], { zones })).toEqual(["z4"]);
   });
 
   it("va en orden, con lo que solo se contestó en la pantalla y sus opciones", () => {

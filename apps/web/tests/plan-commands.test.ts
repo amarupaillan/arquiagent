@@ -244,6 +244,39 @@ describe("terminaciones de un equipo de marca", () => {
     expect((await plan()).pendingId).toBeNull();
   });
 
+  it("tampoco llegando por otro lado: el producto en una pieza que queda con terminación", async () => {
+    branded("Rational");
+    const { position, footprint } = kitchen().equipment.e1!;
+    const placed: Command = {
+      verb: "raw",
+      ops: [
+        {
+          op: "equipment.place",
+          id: "nuevo",
+          label: "Horno",
+          position,
+          rotation: 0,
+          footprint,
+          catalog_id: PRODUCT,
+        },
+        { op: "finish.set", target: "nuevo", finish: { material: "cobre" } },
+      ],
+    };
+    const swapped: Command = {
+      verb: "raw",
+      ops: [
+        { op: "finish.set", target: "e2", finish: { material: "cobre" } },
+        { op: "equipment.set", id: "e2", patch: { catalog_id: PRODUCT } },
+      ],
+    };
+    for (const command of [placed, swapped]) {
+      await expect(propose(command, {}, ana, resolveCommand)).rejects.toMatchObject({
+        status: 422,
+        message: expect.stringContaining("equipo de marca (Rational)"),
+      });
+    }
+  });
+
   it("lo propio y el piso sí se cambian", async () => {
     branded(null);
     const answer = await propose(copper("e1"), {}, ana, resolveCommand);
