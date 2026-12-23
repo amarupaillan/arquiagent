@@ -4,6 +4,7 @@ import type { WebResult } from "../firecrawl.ts";
 import type { Page } from "../page.ts";
 import { publicUrl, siteOf } from "../sites.ts";
 import { pageInside } from "./in-page.ts";
+import { scrub, urlCarries } from "./leak.ts";
 import { openTunnel } from "./tunnel.ts";
 import type { Secret } from "./vault.ts";
 
@@ -49,6 +50,8 @@ export interface Session {
   text(url: URL): Promise<string | null>;
   /** Dónde quedó después de ingresar. */
   readonly start: URL | null;
+  /** Se comprobó que la clave sirvió. */
+  readonly proven: boolean;
   close(): Promise<void>;
 }
 export interface SessionOptions {
@@ -57,6 +60,8 @@ export interface SessionOptions {
   signal?: AbortSignal;
   /** Se espera justo antes de mandar la clave: si algo se corta después, queda anotado. */
   onAttempt?: () => Promise<void>;
+  /** La persona dice que la clave es correcta: seguir aunque no se pueda comprobar que entró. */
+  trust?: boolean;
 }
 export type OpenSession = (options: SessionOptions) => Promise<Session>;
 
@@ -79,6 +84,9 @@ const POLL_MS = 250;
 /** Lo que puede tardar en salir algo que una página dejó pendiente al cerrarse. */
 const LEAVE_MS = 500;
 
+/** Un menú puede aparecer un poco después que la página. */
+const LEAVE_LOOK_MS = 2_500;
+
 const PASSWORD = 'input[type="password"]';
 const NOT_SEARCH =
   ':not([type="search"]):not([role="searchbox"]):not([name="q"]):not([name*="search" i]):not([name*="busca" i]):not([id*="search" i]):not([id*="busca" i])';
@@ -99,35 +107,23 @@ const CODE =
   'input[autocomplete="one-time-code"], input[name*="otp" i], input[name*="mfa" i], input[name*="verif" i][type="text"], input[name="code" i]';
 const CAPTCHA =
   'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="captcha"]';
-const LEAVE = /salir|cerrar sesi[oó]n|log ?out|sign ?out|log ?off|abmelden|déconnexion/i;
+const LEAVE =
+  /\bsalir\b|cerrar sesi[oó]n|log ?-?out|sign ?-?out|log ?-?off|abmelden|d[eé]connexion|d[eé]connecter/i;
+const ENTER =
+  /ingresar|entrar|iniciar|acceder|continuar|siguiente|log ?in|sign ?in|continue|next|submit|anmelden|connexion/i;
 
 /** Lo que cambia mientras hay una clave escrita en la página. */
 interface Gate {
   /** Solo se habla con el portal: ni un script ni una redirección pueden llevarse lo escrito. */
   locked: boolean;
   password: string | null;
+  /** La página quiso poner la clave en una dirección. No se dejó. */
   exposed: boolean;
+  /** Lo que salió desde que se apretó el botón: nada, algún pedido, o datos. */
+  sent: "nothing" | "asked" | "data";
 }
-
-/** La clave está a la vista en la dirección. */
-function carries(url: URL, { password }: Gate): boolean {
-  if (!password) return false;
-  const values = [...url.searchParams].flat();
-  if (password.length < 4) return values.includes(password);
-  const plain = (text: string): string => {
-    try {
-      return decodeURIComponent(text);
-    } catch {
-      return text;
-    }
-  };
-  return (
-    values.some((value) => value.includes(password)) ||
-    [url.href, plain(url.href), plain(url.href.replaceAll("+", " "))].some((text) =>
-      text.includes(password),
-    )
-  );
-}
+const carries = (url: URL, { password }: Gate): boolean =>
+  password !== null && urlCarries(url, password);
 
 /** Abre un navegador nuevo, sin historial ni sesiones guardadas, y lo bota al terminar. */
 export function browserSessions({
@@ -135,11 +131,16 @@ export function browserSessions({
   serve,
   answerMs = ANSWER_MS,
 }: { env?: Env; serve?: Serve; answerMs?: number } = {}): OpenSession {
-  return async ({ site, account, signal, onAttempt }) => {
+  return async ({ site, account, signal, onAttempt, trust = false }) => {
     const login = account ? publicUrl(account.login) : null;
     if (account && !login) throw new PortalError("no_form");
     const own = new Set([site, ...(login ? [siteOf(login)] : [])]);
-    const gate: Gate = { locked: false, password: account?.password ?? null, exposed: false };
+    const gate: Gate = {
+      locked: false,
+      password: account?.password ?? null,
+      exposed: false,
+      sent: "nothing",
+    };
     const isOwn = (url: URL | null): url is URL => url !== null && own.has(siteOf(url));
     const tunnel = await openTunnel({
       // Una redirección no pasa por `guard`: aquí sí. Con un portal de mentira no se sale a internet.
@@ -162,28 +163,31 @@ export function browserSessions({
         locale: "es-CL",
         proxy: { server: tunnel.address },
       });
+      // Hablan por su cuenta, sin pasar por el túnel.
+      await context.addInitScript(() => {
+        for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"]) {
+          Object.defineProperty(globalThis, name, { value: undefined });
+        }
+      });
       await context.routeWebSocket(/.*/, (socket) => void socket.close());
       await context.route("**/*", (route) => guard(route, isOwn, gate, context, serve));
       const tab = await context.newPage();
       tab.setDefaultTimeout(OPEN_MS);
       let start: URL | null = null;
       let good: URL | null = null;
+      let proven = false;
       if (account && login) {
-        const lock = (): void => {
-          gate.locked = true;
-          tunnel.cut();
-        };
-        ({ start, good } = await signIn(tab, login, account, {
+        const within = await signIn(tab, login, account, {
           answerMs,
           gate,
-          lock,
+          tunnel,
           isOwn,
           onAttempt,
-        }));
-        // La página que vio la clave se cierra antes de volver a hablar con otros sitios.
-        await tab.goto("about:blank");
-        await tab.waitForTimeout(LEAVE_MS);
-        gate.locked = false;
+        });
+        ({ start } = within);
+        proven = await isInside(tab, login, within);
+        if (!proven && !trust) throw new PortalError("unproven");
+        good = within.leaves ? start : proven ? login : start;
       }
       const asks = async (url: URL): Promise<boolean> => {
         const answer = await tab
@@ -194,6 +198,7 @@ export function browserSessions({
         return shows(tab, PASSWORD);
       };
       return {
+        proven,
         start: start && siteOf(start) === site ? start : null,
         async open(url) {
           const found = await visit(tab, url, gate);
@@ -214,7 +219,8 @@ export function browserSessions({
       };
     } catch (error) {
       await close();
-      if (gate.exposed) throw new PortalError("exposed");
+      // Si también salieron datos, la clave pudo ir ahí: no se puede decir que no se mandó.
+      if (gate.exposed) throw new PortalError(gate.sent === "data" ? "unproven" : "exposed");
       if (error instanceof PortalError) throw error;
       // El error de Playwright puede traer lo que se escribió: no se registra ni se repite.
       throw new PortalError("failed");
@@ -222,13 +228,16 @@ export function browserSessions({
   };
 }
 
+/** Nada de UDP directo: por ahí una página llegaría a la red de la oficina. */
+const ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
+
 async function startBrowser(env: Env): Promise<Browser> {
   const { chromium } = await import("playwright-core");
   try {
     const other = env.ARQUIAGENT_BROWSER_CDP?.trim();
     if (!other) {
       const path = env.ARQUIAGENT_BROWSER_PATH?.trim();
-      return await chromium.launch(path ? { executablePath: path } : {});
+      return await chromium.launch({ args: ARGS, ...(path ? { executablePath: path } : {}) });
     }
     // Otro navegador que hable como Chrome, siempre en este mismo computador: por ahí pasa la clave.
     if (!/^(?:127\.0\.0\.1|localhost)$/.test(new URL(other).hostname)) throw new Error("remoto");
@@ -255,8 +264,14 @@ async function guard(
     return drop();
   }
   const reads = /^(?:GET|HEAD|OPTIONS)$/.test(request.method());
-  // Mandar datos o cambiar de página, solo dentro del portal. Con la clave escrita, nada a otros sitios.
-  if (!isOwn(url) && (gate.locked || !reads || request.isNavigationRequest())) return drop();
+  const type = request.resourceType();
+  // Con una cuenta, de otros sitios solo entran los programas y estilos que arman la página, y nada
+  // mientras la clave está escrita. Mandar datos o cambiar de página, solo dentro del portal.
+  const builds = type === "script" || type === "stylesheet";
+  const outside = gate.password === null ? !request.isNavigationRequest() : builds && !gate.locked;
+  if (!isOwn(url) && !(reads && outside)) return drop();
+  if (gate.locked && !reads) gate.sent = "data";
+  else if (gate.locked && !builds && gate.sent === "nothing") gate.sent = "asked";
   if (!serve) return route.continue().catch(() => undefined);
   const cookie = (await context.cookies(url.href))
     .map(({ name, value }) => `${name}=${value}`)
@@ -293,17 +308,17 @@ async function signIn(
   {
     answerMs,
     gate,
-    lock,
+    tunnel,
     isOwn,
     onAttempt,
   }: {
     answerMs: number;
     gate: Gate;
-    lock: () => void;
+    tunnel: { cut: () => void };
     isOwn: (url: URL | null) => url is URL;
     onAttempt: (() => Promise<void>) | undefined;
   },
-): Promise<{ start: URL; good: URL }> {
+): Promise<Entry> {
   const answer = await tab.goto(login.href, { waitUntil: "domcontentloaded" });
   if (!answer?.ok()) throw new PortalError("failed");
   // El formulario puede depender de un programa que todavía no carga.
@@ -328,7 +343,6 @@ async function signIn(
     });
 
   await waitFor(async () => (await shows(tab, PASSWORD)) || (await userField(tab)) !== null);
-  lock();
   const twoSteps = !(await shows(tab, PASSWORD));
   const user = await userField(tab);
   if (!user) throw new PortalError("no_form");
@@ -339,10 +353,13 @@ async function signIn(
     await waitFor(() => shows(tab, PASSWORD));
   }
   const password = seen(tab, PASSWORD);
+  gate.locked = true;
+  tunnel.cut();
   await type(password, secret.password);
+  // El usuario puede quedar con otra forma: hay páginas que le ponen puntos o mayúsculas.
   const kept =
     (await password.inputValue()) === secret.password &&
-    (twoSteps || (await user.inputValue()) === secret.user);
+    (twoSteps || (await user.inputValue()).trim() !== "");
   if (!kept) throw new PortalError("no_form");
 
   let status = 200;
@@ -352,12 +369,16 @@ async function signIn(
     }
   });
   await onAttempt?.();
+  gate.sent = "nothing";
   // Con el botón del mismo formulario, si tiene. Sin botón, Enter no siempre lo manda.
   const button = formOf(tab)
     .locator('button:not([type="button"]):not([type="reset"]), input[type="submit"]')
     .filter({ visible: true });
+  const named = tab.getByRole("button", { name: ENTER }).filter({ visible: true });
   if ((await button.count()) === 1) await button.click();
-  else await password.press("Enter");
+  else if ((await formOf(tab).count()) === 0 && (await named.count()) > 0) {
+    await named.first().click();
+  } else await password.press("Enter");
 
   let gone = 0;
   const left = await until(tab, answerMs, async () => {
@@ -368,30 +389,79 @@ async function signIn(
     // Varias veces seguidas: al cambiar de página hay un momento sin nada.
     return gone >= 3;
   });
-  if (!left) throw new PortalError((await asksRobot(tab)) ? "captcha" : "rejected");
+  if (!left) {
+    if (await asksRobot(tab)) throw new PortalError("captcha");
+    // Rechazada, solo si de verdad se mandó.
+    const reasons = { nothing: "no_form", asked: "unproven", data: "rejected" } as const;
+    throw new PortalError(reasons[gate.sent]);
+  }
   if (status >= 400) throw new PortalError(status < 500 ? "rejected" : "unproven");
   const landed = publicUrl(tab.url());
-  if (!isOwn(landed)) throw new PortalError("elsewhere");
+  if (!isOwn(landed)) throw new PortalError("unproven");
+  const leaves = await until(tab, LEAVE_LOOK_MS, () => showsLeave(tab));
   // Solo la ruta: lo que va después del "?" puede traer datos del ingreso.
-  const start = new URL(landed.pathname, landed);
-  const inside = await tab
-    .evaluate(() =>
-      [...document.querySelectorAll("a, button")].map((item) => (item.textContent ?? "").trim()),
-    )
-    .then((texts) => texts.some((text) => text.length < 40 && LEAVE.test(text)));
-
-  // Que no pida la clave no alcanza: también es así la página que dice "clave incorrecta".
-  const again = await tab.goto(login.href, { waitUntil: "domcontentloaded" }).catch(() => null);
-  await settle(tab);
-  const closed =
-    again?.ok() === true &&
-    !(await shows(tab, PASSWORD)) &&
-    !(twoSteps && (await userField(tab)) !== null);
-  if (!closed && !inside) throw new PortalError("unproven");
+  const path = new URL(landed.pathname, landed);
   // Contestó en la misma dirección del ingreso: abrirla de nuevo mostraría el formulario.
-  const home = start.href === new URL(login.pathname, login).href ? new URL("/", start) : start;
-  return { start: home, good: closed ? login : home };
+  const same = path.href === new URL(login.pathname, login).href;
+  const start = same || carries(path, gate) ? new URL("/", landed) : path;
+
+  // La página que vio la clave se cierra antes de volver a hablar con otros sitios.
+  await tab.goto("about:blank");
+  await tab.waitForTimeout(LEAVE_MS);
+  gate.locked = false;
+  return { start, leaves, twoSteps };
 }
+
+interface Entry {
+  start: URL;
+  /** Al ingresar se vio un botón para salir. */
+  leaves: boolean;
+  twoSteps: boolean;
+}
+
+/**
+ * Que ya no pida la clave no alcanza: también es así la página que dice "clave incorrecta". Se ve un
+ * botón para salir, o la página de ingreso, abierta de nuevo, ya no pide nada.
+ */
+async function isInside(tab: Tab, login: URL, { leaves, twoSteps }: Entry): Promise<boolean> {
+  if (leaves) return true;
+  const answer = await tab.goto(login.href, { waitUntil: "domcontentloaded" }).catch(() => null);
+  if (!answer?.ok()) return false;
+  await settle(tab);
+  if (await showsLeave(tab)) return true;
+  // El formulario puede demorar en dibujarse, y una página en blanco no prueba nada.
+  const asks = await until(
+    tab,
+    LEAVE_LOOK_MS,
+    async () => (await shows(tab, PASSWORD)) || (twoSteps && (await userField(tab)) !== null),
+  );
+  const text = await tab.evaluate(() => document.body.innerText.trim()).catch(() => "");
+  return !asks && text !== "";
+}
+
+/** Un botón o enlace para cerrar la sesión, que se vea. Muchas plantillas traen uno escondido. */
+const showsLeave = (tab: Tab): Promise<boolean> =>
+  tab
+    .evaluate(
+      ({ source, flags }) => {
+        const leave = new RegExp(source, flags);
+        const controls = 'a, button, [role="button"], input[type="submit"], input[type="button"]';
+        return [...document.querySelectorAll<HTMLElement>(controls)].some((item) => {
+          if (!item.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+            return false;
+          const says = [
+            item.innerText,
+            item instanceof HTMLInputElement ? item.value : "",
+            item.getAttribute("aria-label"),
+            item.title,
+            item instanceof HTMLAnchorElement ? item.pathname : "",
+          ];
+          return says.some((text) => text && text.length < 60 && leave.test(text));
+        });
+      },
+      { source: LEAVE.source, flags: LEAVE.flags },
+    )
+    .catch(() => false);
 
 async function until(tab: Tab, ms: number, ready: () => Promise<boolean>): Promise<boolean> {
   for (let waited = 0; waited <= ms; waited += POLL_MS) {
@@ -437,11 +507,18 @@ async function visit(tab: Tab, url: URL, gate: Gate): Promise<Visit> {
       return link !== null && !carries(link, gate);
     };
     if (!clean(tab.url())) throw new PortalError("failed");
+    const { password } = gate;
+    const text = (raw: string): string => (password === null ? raw : scrub(raw, password));
     return {
-      page: { markdown, title: title || null, image, url: tab.url() },
+      page: {
+        markdown: text(markdown),
+        title: text(title) || null,
+        image: image && clean(image) ? image : null,
+        url: tab.url(),
+      },
       links: links
         .filter((link) => clean(link.url))
-        .map(({ url: to, title: text }) => ({ url: to, title: text })),
+        .map(({ url: to, title: said }) => ({ url: to, title: text(said) })),
     };
   } catch (error) {
     throw error instanceof PortalError ? error : new PortalError("failed");

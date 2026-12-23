@@ -16,7 +16,7 @@ import type { Brought } from "./crawl";
 import { demoPortal } from "./demo";
 import type { RunLimit } from "./limits";
 import { createRuns, type Runs, type RunView } from "./runs";
-import { type AccountView, dataDir, type Vault, vault } from "./vault";
+import { type AccountView, createVault, dataDir, keyFileOf, type Vault } from "./vault";
 
 /** Un proveedor en la pantalla: su cuenta y lo último que se trajo de él. */
 export interface SupplierDesk extends Supplier {
@@ -26,25 +26,28 @@ export interface SupplierDesk extends Supplier {
 
 const KEY = Symbol.for("arquiagent.supplier-runs");
 /** Uno solo por proceso: ahí se ve si hay un recorrido andando. */
-function tools(): { accounts: Vault; runs: Runs } {
-  const accounts = vault();
+function theRuns(): Runs {
   const dir = dataDir();
-  if (!accounts || !dir) {
+  if (!dir) {
     throw new PlanError(
       503,
       "NO_FOLDER",
-      "Este servidor no tiene dónde guardar las cuentas. Funciona en el computador de la oficina.",
+      "Este servidor no puede traer equipos. Funciona en el computador de la oficina.",
     );
   }
   const shared = globalThis as Record<symbol, unknown>;
   shared[KEY] ??= createRuns({
     dir,
-    vault: accounts,
     // En la demostración nunca se sale a internet.
     open: browserSessions(demoMode() ? { serve: demoPortal } : {}),
   });
-  return { accounts, runs: shared[KEY] as Runs };
+  return shared[KEY] as Runs;
 }
+/** Las cuentas son de cada persona: se abren con su sesión. */
+const tools = (db: Db, { userId }: Member): { accounts: Vault; runs: Runs } => ({
+  accounts: createVault({ db, userId, keyFile: keyFileOf() }),
+  runs: theRuns(),
+});
 
 /** Conectar, traer y quitar la misma empresa van de a uno: quitarla no deja nada andando atrás. */
 const inTurn = <T>(member: Member, site: string, act: () => Promise<T>): Promise<T> =>
@@ -61,7 +64,7 @@ export async function deskOf(db: Db, member: Member, site: string): Promise<Supp
   return deskFor(db, member, await supplierOf(db, member, site));
 }
 async function deskFor(db: Db, member: Member, supplier: Supplier): Promise<SupplierDesk> {
-  const { accounts, runs } = tools();
+  const { accounts, runs } = tools(db, member);
   const [account, run] = await Promise.all([
     accounts.view(member.orgId, supplier.site),
     runs.view(member.orgId, supplier.site),
@@ -106,18 +109,17 @@ async function connect(
   input: { user: string; password: string; login: string },
 ): Promise<SupplierDesk> {
   const supplier = await supplierOf(db, member, site);
-  const { accounts, runs } = tools();
+  const { accounts, runs } = tools(db, member);
   const typed = input.login.trim();
   if (/^http:/i.test(typed)) throw badAddress();
   const login = publicUrl(/^https:/i.test(typed) ? typed : `https://${typed}`);
   if (!login) throw badAddress();
   await runs.stop(member.orgId, site);
-  await accounts.connect(
-    member.orgId,
-    site,
-    { user: input.user, password: input.password, login: login.href },
-    member.userId,
-  );
+  await accounts.connect(member.orgId, site, {
+    user: input.user,
+    password: input.password,
+    login: login.href,
+  });
   return deskFor(db, member, supplier);
 }
 
@@ -128,26 +130,18 @@ export async function disconnectAccount(
 ): Promise<SupplierDesk> {
   return inTurn(member, site, async () => {
     const supplier = await supplierOf(db, member, site);
-    const { accounts, runs } = tools();
+    const { accounts, runs } = tools(db, member);
     await runs.stop(member.orgId, site);
     await accounts.disconnect(member.orgId, site);
     return deskFor(db, member, supplier);
   });
 }
 
-/**
- * Saca una empresa de la lista. Primero se borran su clave y lo que no se guardó: si eso falla, la
- * empresa sigue ahí para intentarlo de nuevo.
- */
+/** Saca una empresa de la lista. La base borra con ella las cuentas de todos en ese portal. */
 export function dropSupplier(db: Db, member: Member, site: string): Promise<void> {
   return inTurn(member, site, async () => {
-    // Fuera de la oficina no hay cuentas que borrar.
-    if (dataDir() && publicUrl(`https://${site}`)) {
-      const { accounts, runs } = tools();
-      await runs.forget(member.orgId, site);
-      const { connected } = await accounts.view(member.orgId, site);
-      if (connected) await accounts.disconnect(member.orgId, site);
-    }
+    // Fuera de la oficina no hay nada traído.
+    if (dataDir() && publicUrl(`https://${site}`)) await theRuns().forget(member.orgId, site);
     await removeSupplier(db, member, site);
   });
 }
@@ -174,7 +168,7 @@ export function startRun(
 
 async function begin(db: Db, member: Member, site: string, input: RunInput): Promise<SupplierDesk> {
   const supplier = await supplierOf(db, member, site);
-  const { accounts, runs } = tools();
+  const { accounts, runs } = tools(db, member);
   const now = await accounts.view(member.orgId, site);
   if (!input.allowed && now.termsAt === null) {
     throw new PlanError(409, "TERMS", "Primero confirme que ese sitio permite traer sus fichas.");
@@ -199,16 +193,18 @@ async function begin(db: Db, member: Member, site: string, input: RunInput): Pro
     );
   }
   const reply = await runs.start({
+    vault: accounts,
     orgId: member.orgId,
     site,
     limit: input.limit,
     useAccount: input.useAccount && now.connected,
     fresh: input.fresh,
+    retry: input.retry,
     prepare: () =>
       accounts
         .note(member.orgId, site, {
           catalog: at?.href ?? null,
-          ...(input.allowed ? { termsBy: member.userId } : {}),
+          ...(input.allowed ? { terms: true as const } : {}),
         })
         .then(() => undefined),
   });
@@ -227,12 +223,12 @@ async function begin(db: Db, member: Member, site: string, input: RunInput): Pro
 
 export async function stopRun(db: Db, member: Member, site: string): Promise<SupplierDesk> {
   const supplier = await supplierOf(db, member, site);
-  await tools().runs.stop(member.orgId, site);
+  await theRuns().stop(member.orgId, site);
   return deskFor(db, member, supplier);
 }
 
 async function broughtItem(member: Member, site: string, url: string): Promise<Brought> {
-  const { items } = await tools().runs.view(member.orgId, site);
+  const { items } = await theRuns().view(member.orgId, site);
   const item = items.find((other) => other.url === url);
   if (!item) throw new PlanError(404, "NOT_FOUND", "Ese equipo ya no está en la lista.");
   return item;

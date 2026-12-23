@@ -5,8 +5,9 @@ import { SupplierDesks } from "../../../../../components/library/supplier-desks"
 import { LinkButton, PageHead } from "../../../../../components/menu/parts";
 import { CAN_DRAW } from "../../../../../lib/auth/roles";
 import { requireMember } from "../../../../../lib/auth/session";
-import { allDesks } from "../../../../../lib/library/portal/service";
+import { allDesks, type SupplierDesk } from "../../../../../lib/library/portal/service";
 import { suggestedFor } from "../../../../../lib/library/supplier-store";
+import { PlanError } from "../../../../../lib/plans/errors";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
 
 export const metadata: Metadata = { title: "Proveedores" };
@@ -14,7 +15,14 @@ export const metadata: Metadata = { title: "Proveedores" };
 export default async function SuppliersPage() {
   const member = await requireMember();
   if (!CAN_DRAW.includes(member.role)) redirect("/libreria");
-  const desks = await allDesks(await createServerSupabase(), member);
+  let desks: SupplierDesk[] = [];
+  let problem: string | null = null;
+  try {
+    desks = await allDesks(await createServerSupabase(), member);
+  } catch (error) {
+    if (!(error instanceof PlanError)) throw error;
+    problem = error.message;
+  }
   return (
     <>
       <PageHead
@@ -25,7 +33,11 @@ export default async function SuppliersPage() {
           Librería
         </LinkButton>
       </PageHead>
-      <SupplierDesks first={desks} suggested={suggestedFor(desks)} />
+      {problem ? (
+        <p role="alert">{problem}</p>
+      ) : (
+        <SupplierDesks first={desks} suggested={suggestedFor(desks)} />
+      )}
     </>
   );
 }

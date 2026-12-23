@@ -121,6 +121,14 @@ create table learned_note (
   created_at timestamptz not null default now()
 );
 
+-- Cuentas de portales de proveedores: una por persona, y solo ella la ve. `secret` va cifrado por la app
+-- y la llave no está en la base. Columnas completas en 20261222163000_supplier_account.sql.
+create table supplier_account (
+  org_id uuid, user_id uuid, site text,         -- PK; (org_id, site) → source_allowlist, borra en cascada
+  login text, catalog text, secret jsonb, state text,
+  saved_at timestamptz, used_at timestamptz, terms_at timestamptz
+);
+
 -- Qué se le pidió a la IA, qué entendió y cómo terminó. Contrato: packages/plan-contract/src/corrections.ts.
 -- Vence al año. Columnas completas en supabase/migrations/20261222130000_correction.sql.
 create table correction (

@@ -8,6 +8,7 @@ import { publicUrl } from "../sites.ts";
 import { type OpenSession, PortalError, type PortalReason } from "./browser.ts";
 import { type Brought, crawl, newTrail, type Trail } from "./crawl.ts";
 import type { RunLimit } from "./limits.ts";
+import { textCarries } from "./leak.ts";
 import { readRobots } from "./robots.ts";
 import type { AccountState, Vault } from "./vault.ts";
 
@@ -57,12 +58,16 @@ type Stored = z.infer<typeof Stored>;
 export interface Runs {
   view(orgId: string, site: string): Promise<RunView>;
   start(input: {
+    /** Las cuentas de quien lo pide. */
+    vault: Vault;
     orgId: string;
     site: string;
     limit: RunLimit;
     useAccount: boolean;
     /** Botar lo traído antes y partir de cero. */
     fresh: boolean;
+    /** La persona confirmó que la clave es correcta. */
+    retry?: boolean;
     /** Lo que se anota justo antes de partir, si es que parte. */
     prepare?: () => Promise<void>;
   }): Promise<{ started: true } | { started: false; busy: string }>;
@@ -76,13 +81,11 @@ const PAUSE_MS = 2_000;
 
 export function createRuns({
   dir,
-  vault,
   open,
   pause = () => new Promise((done) => setTimeout(done, PAUSE_MS + Math.random() * PAUSE_MS)),
   now = () => new Date(),
 }: {
   dir: string;
-  vault: Vault;
   open: OpenSession;
   pause?: () => Promise<void>;
   now?: () => Date;
@@ -121,7 +124,16 @@ export function createRuns({
   };
 
   const work = async (
-    { orgId, site, limit, useAccount, fresh, prepare }: Parameters<Runs["start"]>[0],
+    {
+      vault,
+      orgId,
+      site,
+      limit,
+      useAccount,
+      fresh,
+      prepare,
+      retry = false,
+    }: Parameters<Runs["start"]>[0],
     signal: AbortSignal,
     ready: () => void,
   ): Promise<void> => {
@@ -142,7 +154,12 @@ export function createRuns({
       trail: before?.trail ?? { ...newTrail(new URL(`https://${site}/`)), lists: [] },
     };
     const update = async (change: Partial<Stored>): Promise<void> => {
-      run = { ...run, ...change, at: now().toISOString() };
+      const next = { ...run, ...change, at: now().toISOString() };
+      // Última revisión: pase lo que pase en una página, la clave no llega al archivo.
+      if (account && textCarries(JSON.stringify(next.trail), account.password)) {
+        throw new PortalError("failed");
+      }
+      run = next;
       await write(orgId, site, run);
     };
     let session: Awaited<ReturnType<OpenSession>> | null = null;
@@ -156,10 +173,12 @@ export function createRuns({
         site,
         account,
         signal,
+        trust: retry,
         onAttempt: () => vault.note(orgId, site, { state: "tried" }).then(() => undefined),
       });
       signedIn = account !== null;
-      if (account) await vault.note(orgId, site, { state: "ok" });
+      // Sin comprobar, queda anotado como intento: la próxima vez se pregunta de nuevo.
+      if (session.proven) await vault.note(orgId, site, { state: "ok" });
       const start =
         (catalog ? publicUrl(catalog) : null) ?? session.start ?? new URL(`https://${site}/`);
       const left = run.trail.products.length + run.trail.lists.length;
@@ -204,10 +223,13 @@ export function createRuns({
         captcha: "captcha",
         // No salió del navegador: se puede probar otra vez.
         exposed: "new",
+        no_form: "new",
+        elsewhere: "new",
       };
       const state = states[why];
       if (!signal.aborted && account && !signedIn && state)
-        await vault.note(orgId, site, { state });
+        // Si no se alcanza a anotar, queda "se intentó": la próxima vez se pregunta.
+        await vault.note(orgId, site, { state }).catch(() => undefined);
     }
     // Primero se cierra el navegador: cuando la pantalla vea que terminó, ya se puede partir otra vez.
     await session?.close();

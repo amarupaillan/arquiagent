@@ -274,7 +274,7 @@ function AccountForm({
         />
       </label>
       <p className="text-ink-soft text-[0.8125rem]">
-        La clave queda cifrada en el computador de la oficina y no se vuelve a mostrar. Solo la
+        La clave queda cifrada en la base de datos y no se vuelve a mostrar. Es solo suya. Solo la
         escribo en esa página.
       </p>
       <div className="flex flex-wrap gap-2">
@@ -392,7 +392,7 @@ function BringForm({
             onChange={(event) => setRetry(event.target.checked)}
             className="size-5 shrink-0"
           />
-          La clave es correcta: probar una vez más
+          La clave es correcta: probar otra vez, y seguir aunque no quede claro si entró
         </label>
       ) : null}
       {terms.note ? <Notice tone="doubt">{terms.note}</Notice> : null}
