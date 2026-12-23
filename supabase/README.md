@@ -46,27 +46,28 @@ no se aplicó nada a un proyecto remoto. Migración verificada solo en local.
 
 Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue siendo la propuesta de W09.
 
-| Acción                                                                                        | viewer | architect | operator | admin |
-| --------------------------------------------------------------------------------------------- | :----: | :-------: | :------: | :---: |
-| Leer datos de su organización                                                                 |   sí   |    sí     |    sí    |  sí   |
-| Crear proyectos: cada plano es uno (D51)                                                      |   no   |    sí     |    sí    |  sí   |
-| Editar nombre y cliente de un proyecto                                                        |   no   |    no     |    sí    |  sí   |
-| Borrar proyectos de su organización (D34)                                                     |   no   |    no     |    sí    |  sí   |
-| Mandar un plano a la papelera y recuperarlo (`project.trashed_at`, D57)                       |   no   |    sí     |    sí    |  sí   |
-| Fondo y escala del proyecto (solo `project.settings`, D34)                                    |   no   |    sí     |    sí    |  sí   |
-| Crear planos, trazos, intenciones                                                             |   no   |    sí     |    no    |  sí   |
-| Guardar la lectura de un croquis como propuesta pendiente (D51)                               |   no   |    sí     |    no    |  sí   |
-| Aceptar, editar o rechazar propuestas                                                         |   no   |    sí     |    no    |  sí   |
-| Enseñar o borrar una lección (`learned_note`, D51)                                            |   no   |    sí     |    no    |  sí   |
-| Anotar, cerrar u olvidar una corrección (`correction`)                                        |   no   |    sí     |    no    |  sí   |
-| Aprobar revisiones                                                                            |   no   |    sí     |    no    |  sí   |
-| Buscar, guardar y quitar productos en borrador; registrar sus archivos, siempre provisionales |   no   |    sí     |    sí    |  sí   |
-| Permitir, nombrar y quitar sitios del catálogo (D56)                                          |   no   |    sí     |    sí    |  sí   |
-| Medir en Levanta y traer una pieza (esquema `levanta`)                                        |   no   |    sí     |    no    |  sí   |
-| Escanear, pedir la reconstrucción, fijar la escala y confirmar equipos (esquema `levanta`)    |   no   |    sí     |    no    |  sí   |
-| Confirmar archivos, presupuesto, cola de render                                               |   no   |    no     |    sí    |  sí   |
-| Ver costos (vistas y `cost_ledger`, `budget`)                                                 |   no   |    no     |    sí    |  sí   |
-| Gestionar membresías y organización                                                           |   no   |    no     |    no    |  sí   |
+| Acción | viewer | architect | operator | admin |
+|---|:-:|:-:|:-:|:-:|
+| Leer datos de su organización | sí | sí | sí | sí |
+| Crear proyectos: cada plano es uno (D51) | no | sí | sí | sí |
+| Editar nombre y cliente de un proyecto | no | no | sí | sí |
+| Borrar proyectos de su organización (D34) | no | no | sí | sí |
+| Mandar un plano a la papelera y recuperarlo (`project.trashed_at`, D57) | no | sí | sí | sí |
+| Fondo y escala del proyecto (solo `project.settings`, D34) | no | sí | sí | sí |
+| Crear planos, trazos, intenciones | no | sí | no | sí |
+| Guardar la lectura de un croquis como propuesta pendiente (D51) | no | sí | no | sí |
+| Aceptar, editar o rechazar propuestas | no | sí | no | sí |
+| Enseñar o borrar una lección (`learned_note`, D51) | no | sí | no | sí |
+| Anotar, cerrar u olvidar una corrección (`correction`) | no | sí | no | sí |
+| Poner precios y elegir grupo en la cotización de un plano (`quote_line`); los agentes no la leen (D48) | no | sí | sí | sí |
+| Aprobar revisiones | no | sí | no | sí |
+| Buscar, guardar y quitar productos en borrador; registrar sus archivos, siempre provisionales | no | sí | sí | sí |
+| Permitir, nombrar y quitar sitios del catálogo (D56) | no | sí | sí | sí |
+| Medir en Levanta y traer una pieza (esquema `levanta`) | no | sí | no | sí |
+| Escanear, pedir la reconstrucción, fijar la escala y confirmar equipos (esquema `levanta`) | no | sí | no | sí |
+| Confirmar archivos, presupuesto, cola de render | no | no | sí | sí |
+| Ver costos (vistas y `cost_ledger`, `budget`) | no | no | sí | sí |
+| Gestionar membresías y organización | no | no | no | sí |
 
 Cambios de rol propio: nadie puede crear, cambiar ni quitar su propia membresía (disparador
 `membership_guard_own`). Sin sesión de usuario (migraciones, seed, service_role) el disparador no aplica.
@@ -159,7 +160,7 @@ job pendiente, no una política.
 
 ## Escaneos de Levanta v2
 
-Migración `20261222160000_levanta_scan.sql`. El estado de `levanta.scan` va `uploading`, `queued`, `running` y termina en `ready` o `failed`.
+Migración `20261223160000_levanta_scan.sql`. El estado de `levanta.scan` va `uploading`, `queued`, `running` y termina en `ready` o `failed`.
 
 1. La app crea el escaneo (`id`, `org_id`, `survey_id`, `photo_count`) y sube las fotos a `<org>/<pieza>/<escaneo>-<foto>.jpg` del bucket `levanta`.
 2. Con todas arriba llama a `levanta.request_scan(escaneo)`. Es la única forma de crear un trabajo `scan.reconstruct`: ni operator ni admin lo insertan a mano.

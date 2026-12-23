@@ -8,27 +8,41 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
-import { buildPackage, PACKAGE_DIR, PACKAGES } from "./build-package.ts";
+import { buildPackage, type Package, PACKAGE_DIR, PACKAGES } from "./build-package.ts";
 import { SUPABASE_DIR } from "./local-db.ts";
 
 const MIGRATIONS = join(SUPABASE_DIR, "migrations");
 const files = (await readdir(MIGRATIONS)).filter((n) => n.endsWith(".sql")).sort();
-const texts = await Promise.all(
-  PACKAGES.flatMap((p) => [p.apply, p.undo]).map((n) => readFile(join(PACKAGE_DIR, n), "utf8")),
-);
-const [applySql, undoSql, trashSql, untrashSql, scanSql, unscanSql] = texts as [
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-];
-const FIRST_PENDING = PACKAGES[0]!.files[0]!;
-const LAST_APPLIED = files
-  .filter((f) => f < FIRST_PENDING)
-  .at(-1)!
-  .slice(0, 14);
+const sqlOf = (name: string): Promise<string> => readFile(join(PACKAGE_DIR, name), "utf8");
+const applySql = await sqlOf("aplicar.sql");
+const undoSql = await sqlOf("deshacer.sql");
+const trashSql = await sqlOf("papelera-aplicar.sql");
+const untrashSql = await sqlOf("papelera-deshacer.sql");
+const quoteSql = await sqlOf("cotizacion-aplicar.sql");
+const tagsSql = await sqlOf("etiquetas-aplicar.sql");
+const untagsSql = await sqlOf("etiquetas-deshacer.sql");
+const scanSql = await sqlOf("escaneo-aplicar.sql");
+const unscanSql = await sqlOf("escaneo-deshacer.sql");
+const LAST_APPLIED = PACKAGES[0]!.after;
+
+/** Anota y aplica una migración suelta, como lo hace el CLI. */
+async function migrate(c: pg.Client, file: string): Promise<void> {
+  await c.query(await readFile(join(MIGRATIONS, file), "utf8"));
+  await c.query(
+    "insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)",
+    [file.slice(0, 14), file.slice(15, -4)],
+  );
+}
+
+/** Los paquetes en orden, y las migraciones que todavía no tienen uno. */
+async function upToScans(c: pg.Client): Promise<void> {
+  for (const sql of [trashSql, quoteSql, tagsSql]) await c.query(sql);
+  const [tags, scan] = PACKAGES.slice(-2) as [Package, Package];
+  for (const f of files) {
+    const version = f.slice(0, 14);
+    if (version > tags.until && version < scan.until) await migrate(c, f);
+  }
+}
 
 const probe = createServer().listen(0, "127.0.0.1");
 await new Promise((r) => probe.once("listening", r));
@@ -182,12 +196,12 @@ async function trash(db: string, early: string): Promise<void> {
   await Promise.all([c.end(), busy.end()]);
 }
 
-/** Los escaneos de Levanta, encima de los dos paquetes anteriores. */
+/** Los escaneos de Levanta, encima de todo lo anterior. */
 async function scans(db: string): Promise<void> {
   const c = await open(db);
   const tooSoon = await run(c, scanSql);
-  check("escaneos: antes de la papelera se niega", tooSoon.includes("falta aplicar"), tooSoon);
-  await c.query(trashSql);
+  check("escaneos: antes de lo anterior se niega", tooSoon.includes("falta aplicar"), tooSoon);
+  await upToScans(c);
   // Datos de antes: una pieza y un producto, que tienen que quedar igual.
   await c.query(`
     insert into levanta.survey (id, org_id, name) select gen_random_uuid(), id, 'p' from public.org where name = 'A';
@@ -201,14 +215,6 @@ async function scans(db: string): Promise<void> {
   const [before, rows, old] = [await catalog(c), await data(c), await existing()];
   const notYet = await run(c, unscanSql);
   check("escaneos: deshacer sin aplicar se niega", notYet.includes("no están aplicados"), notYet);
-
-  // Con la migración reservada ya escrita en el repo, y sin aplicar en la base.
-  const reserved = "20261222150000_accounts.sql";
-  const dir = join(work, "reserved");
-  await cp(MIGRATIONS, dir, { recursive: true });
-  await writeFile(join(dir, reserved), "select 1;");
-  const early = await run(c, await buildPackage(PACKAGES[2]!, dir));
-  check("escaneos: pide aplicar antes la reservada", early.includes(reserved), early);
 
   const applied = await run(c, scanSql);
   check("escaneos: se aplica entera", applied === "", applied);
@@ -250,6 +256,55 @@ async function scans(db: string): Promise<void> {
   );
   const reapplied = await run(c, scanSql);
   check("  y se puede aplicar de nuevo", reapplied === "", reapplied);
+  await c.end();
+}
+
+/** Las etiquetas de la librería, encima de la papelera ya aplicada. */
+async function tags(db: string): Promise<void> {
+  const c = await open(db);
+  const tooSoon = await run(c, tagsSql);
+  check("etiquetas: antes de la papelera se niega", tooSoon.includes("falta aplicar"), tooSoon);
+  await run(c, trashSql);
+  await run(c, quoteSql);
+  // Lo que ya estaba: uno de marca ya confirmado, y uno sin fuente.
+  await c.query(`insert into public.catalog_item (org_id, category, brand, source_key, source_url)
+    select id, 'horno', 'Unox', 'web:https://www.unox.com/x', 'https://www.unox.com/x' from public.org limit 1`);
+  await c.query(
+    "insert into public.catalog_item (org_id, category) select id, 'otro' from public.org limit 1",
+  );
+  await c.query("alter table public.catalog_item disable trigger user");
+  await c.query(`update public.catalog_item set status = 'confirmed', confirmed_by = (select id from auth.users limit 1)
+    where brand = 'Unox'`);
+  await c.query("alter table public.catalog_item enable trigger user");
+  const [before, rows] = [await catalog(c), await data(c)];
+  const applied = await run(c, tagsSql);
+  check(
+    "etiquetas: se aplican enteras, también con productos confirmados",
+    applied === "",
+    applied,
+  );
+  const after = await catalog(c);
+  check(
+    "  lo que ya existía no cambia",
+    before.every((x) => after.includes(x)),
+  );
+  check("  los planos, personas y archivos quedan iguales", (await data(c)) === rows);
+  const { rows: found } = await c.query<{ category: string; tag: string }>(
+    "select category, tag from public.catalog_item where category in ('horno', 'otro') order by 1",
+  );
+  const seen = found.map(({ category, tag }) => `${category}:${tag}`).join();
+  check("  cada producto recibe la suya", seen === "horno:certified,otro:file", seen);
+  const again = await run(c, tagsSql);
+  check("etiquetas: pegarlas dos veces no hace nada", again.includes("ya están aplicadas"), again);
+  await c.query(`insert into public.catalog_item (org_id, category, name, source_key, dims_mm, component)
+    select id, 'repisa', 'Repisa', 'own:1', '{"w":1,"d":1,"h":1}', '{"parts":{}}' from public.org limit 1`);
+  const loses = await run(c, untagsSql);
+  check("etiquetas: deshacer se niega si se pierden partes", loses.includes("se perderían"), loses);
+  await c.query("delete from public.catalog_item where source_key = 'own:1'");
+  const undone = await run(c, untagsSql);
+  check("etiquetas: se deshacen", undone === "", undone);
+  const back = diff(before, await catalog(c));
+  check("  queda exactamente como antes", back === "", back);
   await c.end();
 }
 
@@ -300,7 +355,7 @@ async function cli(byCli: string, byPackage: string): Promise<void> {
     ]);
   const p = await open(byPackage);
   await run(p, applySql);
-  await run(p, trashSql);
+  await upToScans(p);
   await run(p, scanSql);
   const expected = await catalog(p);
   await p.end();
@@ -327,8 +382,7 @@ try {
       `${p.apply} está al día con las migraciones`,
       (await readFile(join(PACKAGE_DIR, p.apply), "utf8")) === (await buildPackage(p)),
     );
-  const packed = PACKAGES.flatMap((p) => p.files);
-  const rest = files.filter((f) => f >= FIRST_PENDING && !packed.includes(f));
+  const rest = files.filter((f) => f.slice(0, 14) > PACKAGES.at(-1)!.until);
   check("ninguna migración queda fuera de los paquetes", rest.length === 0, rest.join(", "));
   await server.initialise();
   await server.start();
@@ -383,15 +437,17 @@ try {
   const packaged = await open("packaged");
   await packaged.query(applySql);
   await packaged.end();
-  for (const n of ["e", "f"])
-    await root2.query(`create database ${n} template packaged owner postgres`);
+  await root2.query("create database e template packaged owner postgres");
+  await root2.query("create database f template packaged owner postgres");
+  await root2.query("create database g template packaged owner postgres");
   await root2.end();
 
   await Promise.all([
     applyAndUndo("a"),
     interrupted("b"),
     trash("e", "early"),
-    scans("f"),
+    tags("f"),
+    scans("g"),
     process.argv.includes("--cli") ? cli("c", "d") : undefined,
   ]);
 } finally {

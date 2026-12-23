@@ -1,6 +1,6 @@
 # G · Base de datos de Levanta v2
 
-Rama `levanta-v2-base-de-datos`. Área: `supabase/**`. Una migración nueva, `20261222160000_levanta_scan.sql`: después de `20261222150000`, que está reservada para otra parte. **Se escribe y se prueba en local; no se aplica.** Mira `20261222100000_levanta_schema.sql` y sigue sus reglas: solo agrega, permisos por columna, mensajes sin filtrar si algo existe.
+Rama `levanta-v2-base-de-datos`. Área: `supabase/**`. Una migración nueva, `20261223160000_levanta_scan.sql`: después de `20261223120000`. **Se escribe y se prueba en local; no se aplica.** Mira `20261222100000_levanta_schema.sql` y sigue sus reglas: solo agrega, permisos por columna, mensajes sin filtrar si algo existe.
 
 ## Qué guarda
 

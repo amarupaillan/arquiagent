@@ -3,6 +3,7 @@ import type {
   ExtrusionShape,
   HeightProfile,
   PrismShape,
+  SimpleShape,
   Solid,
   TubeShape,
   Vec2,
@@ -46,14 +47,9 @@ function expression({ id, shape }: Solid): string {
     throw new EngineError(`La pieza ${show(id)} trae una medida que no es un número válido.`, [id]);
   }
   try {
-    switch (shape.kind) {
-      case "prism":
-        return prism(shape);
-      case "extrusion":
-        return extrusion(shape);
-      case "tube":
-        return tube(shape);
-    }
+    if (shape.kind !== "group") return simple(shape);
+    if (shape.shapes.length === 0) throw new Unsupported("no tiene partes");
+    return `union([${shape.shapes.map(simple).join(", ")}])`;
   } catch (error) {
     if (error instanceof Unsupported) {
       throw new UnsupportedSolid(`La pieza ${show(id)} no se puede construir: ${error.message}.`, [
@@ -61,6 +57,17 @@ function expression({ id, shape }: Solid): string {
       ]);
     }
     throw error;
+  }
+}
+
+function simple(shape: SimpleShape): string {
+  switch (shape.kind) {
+    case "prism":
+      return prism(shape);
+    case "extrusion":
+      return extrusion(shape);
+    case "tube":
+      return tube(shape);
   }
 }
 

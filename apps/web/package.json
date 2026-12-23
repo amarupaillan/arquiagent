@@ -25,6 +25,7 @@
     "@supabase/supabase-js": "2.120.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "dwgpdf": "1.0.5",
     "next": "16.5.1",
     "pdfjs-dist": "6.5.438",
     "radix-ui": "1.8.4",

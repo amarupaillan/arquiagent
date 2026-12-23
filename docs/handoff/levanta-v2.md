@@ -4,6 +4,8 @@
 
 **En una frase:** las partes están conectadas en `levanta-v2-integracion` y una pieza inventada las recorre todas; nada se ha probado con fotos reales, con COLMAP real, en un teléfono ni contra el Supabase del proyecto.
 
+**2026-12-23, tarde:** `levanta-v2-integracion` quedó al día con `claude/nifty-sagan-v4eh6o` (1e08b94). La migración cambió de número, de `20261222160000` a `20261223160000`, y la decisión de Levanta pasó de D59 a **D61**, porque los dos estaban repetidos. El ensayo de `supabase/scripts/check-package.ts` probaba el paquete de cotización creyendo que era el de etiquetas; ahora los toma por nombre. La guía para el primer celular de verdad está en [`prueba-real.md`](../levanta-v2/prueba-real.md).
+
 ## Las ramas
 
 **Para seguir, partir de `levanta-v2-integracion`**, que une las siete y agrega la conexión. Las siete salen de `main` en `16c03b5`. Están en GitHub sin PR ni merge.
@@ -14,7 +16,7 @@
 | `levanta-v2-escala` | `ed27e09` | `packages/scale-engine` | Revisada y corregida | Medidas de una pieza real |
 | `levanta-v2-formato` | `09aa51f` | Lector v2 en `apps/web` (Levantamientos) | Revisada y corregida | Aviso en el DXF fuera de la hoja «Lámina» |
 | `levanta-v2-sculta` | `5d334ad` | `packages/scan-model`: geometría → Opus 5.6 → Sculta | Revisada y corregida. Una llamada real a Opus con la cocina inventada | Fotos reales; probar una corrección escrita con el modelo real |
-| `levanta-v2-base-de-datos` | `eed338d` | Migración `20261222160000_levanta_scan.sql` | Revisada y corregida. **Sin aplicar** | Permiso para aplicarla; probar contra Storage real la regla que deja subir el GLB |
+| `levanta-v2-base-de-datos` | `eed338d` | Migración `20261223160000_levanta_scan.sql` | Revisada y corregida. **Sin aplicar** | Permiso para aplicarla; probar contra Storage real la regla que deja subir el GLB |
 | `levanta-v2-reconstruccion` | `ed560a9` | `services/model-worker` | Revisada y corregida | COLMAP real y fotos reales; bajar los avisos de más |
 | `levanta-v2-captura` | `7968ab5` | `apps/levanta` (Expo SDK 58). Sale de `levanta-v2-escala` y la incluye | Revisada y corregida. Subida apagada | Abrirla en iPhone y Android; conectar la subida |
 
@@ -54,7 +56,7 @@ Subir estas ramas no aprueba ninguna.
 2. **Fotos e IA:** guardar las fotos y mandarlas a la IA. Propuesta: borrarlas al aprobar el levantamiento, salvo las que él elija. Hasta entonces, solo piezas inventadas o fotos públicas con licencia.
 3. **Lista de 20 a 30 equipos,** marca y modelo: [`equipos-a-sembrar.md`](../levanta-v2/equipos-a-sembrar.md).
 4. **Tocar esquinas dudosas** en las fotos, como paso extra. No está construido; conviene esperar a la primera pieza real.
-5. **Aplicar la migración** `20261222160000`. Va después de `20261222150000`, reservada para otra parte.
+5. **Aplicar la migración** `20261223160000`. Va después de `20261223120000` (planos DWFx y SVG) y, si ya está, de `20261223150000` (cuentas de proveedores).
 
 Tomadas en el camino y que puede cambiar: con tamaño provisional no se pasa a plano; la voz parte prendida; la primera medida pregunta si el muro más largo daría menos de 1 m o más de 20 m.
 

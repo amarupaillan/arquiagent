@@ -27,7 +27,7 @@ interface Answer<T> {
 }
 
 /**
- * The tables of `levanta` (supabase/migrations/20261222160000_levanta_scan.sql), with the person's
+ * The tables of `levanta` (supabase/migrations/20261223160000_levanta_scan.sql), with the person's
  * session: what they may read and write is decided by the database.
  */
 export function scansOf(

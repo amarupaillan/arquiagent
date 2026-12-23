@@ -25,6 +25,11 @@ export const EQUIPMENT_KINDS = [
   "bain_marie",
   "tray_trolley",
   "bin",
+  "blast_chiller",
+  "water_softener",
+  "water_filter",
+  "wire_wall_shelf",
+  "wire_shelving",
   "unknown",
 ] as const;
 
@@ -39,12 +44,42 @@ export const plain = (text: string): string =>
     .replace(/[_\-\s]+/g, " ")
     .trim();
 
+/** Palabras entre medio que siguen hablando de la repisa, y no de lo que tiene abajo o al lado. */
+const GAP =
+  "(?: (?!(?:sobre|encima|arriba|bajo|debajo|junto|al|para|la|el|en|entre|frente)\\b)\\w+){0,3}?";
+/** "Repisa mural de alambre"; no "repisa sobre la rejilla", que es la del piso. */
+const WIRE = `${GAP} (?:rejillas?|alambres?|varillas?|mallas?)\\b`;
+/** De pie, con patas o al piso: es una estantería. */
+const STANDING = `${GAP} (?:de pie|con patas|de piso)\\b`;
+const SHELF = "\\brepisas?\\b";
+const RACK = "\\b(?:estanter(?:ia|ias)|estantes?|racks?)\\b";
+
 /**
  * In Spanish the thing comes first and its details later ("campana sobre cocina", "mesón con
  * lavafondos"), so the match that starts earliest wins. On a tie, the first rule wins: narrow
  * rules go before broad ones.
  */
 const RULES: readonly (readonly [RegExp, EquipmentKind])[] = [
+  [
+    /\babatidor(es|as?)?\b|\bceldas? de abatimiento\b|\b(ultra ?)congelador(es)? (rapidos?|de choque)\b|\bcongelador(es)? (rapidos?|de choque)\b|\bultracongelador(es)?\b|\b(blast|shock) (chillers?|freezers?)\b/,
+    "blast_chiller",
+  ],
+  [
+    /\b(ablandador(es)?|descalcificador(es)?|suavizador(es)?)\b(?! (de )?carnes?\b)|\bwater softeners?\b/,
+    "water_softener",
+  ],
+  [
+    /\bfiltros? (de |para )?(el )?agua\b|\bpurificador(es)?( de)? agua\b|\bosmosis\b|\bwater filters?\b/,
+    "water_filter",
+  ],
+  [
+    new RegExp(
+      `${RACK}${WIRE}|${SHELF}(?:${STANDING}${WIRE}|${WIRE}${STANDING})|\\bwire shelving\\b`,
+    ),
+    "wire_shelving",
+  ],
+  [new RegExp(`${SHELF}${STANDING}`), "shelving"],
+  [new RegExp(`${SHELF}${WIRE}|\\bwire wall shel(?:f|ves)\\b`), "wire_wall_shelf"],
   [/\bhornos? (de )?microondas?\b|\bmicroondas?\b/, "unknown"],
   [/\bcamaras? (de |frigorific)/, "unknown"],
   [

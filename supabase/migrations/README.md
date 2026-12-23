@@ -18,8 +18,11 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 14. `20261222120000_library_fixes.sql`: borrar la cuenta de quien creó un producto confirmado, reglas sin revisar y RLS en `private.agent_org_binding`.
 15. `20261222130000_correction.sql`: qué se pidió, qué entendió la IA y cómo terminó.
 16. `20261222140000_project_trash.sql` (D57): papelera de planos, `project.trashed_at` y `trashed_by`.
-17. `20261222160000_levanta_scan.sql` (D59): escaneos de Levanta v2, versiones de escala, lo que armó la IA y equipos vistos. El trabajo `scan.reconstruct` y las funciones del worker.
+17. `20261222160000_quote_line.sql`: precios puestos a mano en la cotización de cada plano.
+18. `20261222170000_library_tags.sql`: etiquetas de la librería y componentes propios (`tag`, `component` y `build` en `catalog_item`). Lo de marca no se modifica.
+19. `20261223120000_sources_dwfx_svg.sql`: guardar planos DWFx y SVG de CAD.
+20. `20261223160000_levanta_scan.sql` (D61): escaneos de Levanta v2, versiones de escala, lo que armó la IA y equipos vistos. El trabajo `scan.reconstruct` y las funciones del worker.
 
-Hasta la 15 están aplicadas en el proyecto alojado (2026-12-22). La 16 y la 17 **no**: ver `docs/pendientes/migraciones-2026-12-22.md`.
+Hasta la 16 están aplicadas en el proyecto alojado (2026-12-22). De la 17 a la 20 **no**: ver `docs/partes/lista-y-cotizacion.md`, `docs/partes/libreria-etiquetas.md` y `docs/handoff/levanta-v2.md`. `20261223150000` es de las cuentas de proveedores, en otra rama. La fecha `20261222150000` está reservada para las cuentas de proveedores.
 
 Una migración nueva va con marca de tiempo posterior y su prueba en `../tests/`. Ver `../README.md`.

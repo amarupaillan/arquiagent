@@ -1,52 +1,46 @@
+import type { Op } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { docsEqual } from "@arquiagent/plan-core";
-import { applySceneOps, SceneDoc, type SceneOp } from "@arquiagent/scene-core";
+import {
+  finishMaterial,
+  normalFinish,
+  orphansOf,
+  planSolids,
+  SceneDoc,
+  spacesOf,
+} from "@arquiagent/scene-core";
 
-/** Las terminaciones se guardan en este equipo hasta que la base tenga dónde. */
-export const keyOf = (planId: string): string => `maqueta:${planId}`;
+/** Donde se guardaban las terminaciones antes de ir en el plano: solo en ese equipo. */
+const keyOf = (planId: string): string => `maqueta:${planId}`;
 
-/** Lo guardado. null: no hay nada, o no se puede leer. */
-export function savedScene(planId: string): SceneDoc | null {
-  try {
-    const text = window.localStorage.getItem(keyOf(planId));
-    const read = text === null ? null : SceneDoc.safeParse(JSON.parse(text));
-    return read?.success ? read.data : null;
-  } catch {
-    return null;
-  }
-}
-
-/** false: no se pudo guardar. Se ve igual; solo que no queda para la próxima vez. */
-export function saveScene(planId: string, scene: SceneDoc): boolean {
-  try {
-    window.localStorage.setItem(keyOf(planId), JSON.stringify(scene));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-interface Place {
-  plan: PlanDoc;
-  proposal: PlanDoc | null;
-}
-/** Una terminación puesta: cómo se saca, y qué plano había. */
-export interface Step extends Place {
-  inverse: readonly SceneOp[];
-}
-
-const same = (a: PlanDoc | null, b: PlanDoc | null): boolean =>
-  a === b || (a !== null && b !== null && docsEqual(a, b));
+type SetFinish = Extract<Op, { op: "finish.set" }>;
 
 /**
- * ¿Lo último que hizo fue poner esa terminación? Si después cambió el plano, "Deshacer" es del plano.
- * Compara lo dibujado: el mismo plano llega del servidor como otro objeto cada vez.
+ * Las terminaciones que este equipo guardó antes de que fueran parte del plano, listas para proponerlas.
+ * Las de algo que ya no está, y las de un lugar que en el plano ya tiene otra, no se traen.
  */
-export const isLast = (step: Step | undefined, now: Place): step is Step =>
-  step !== undefined && same(step.plan, now.plan) && same(step.proposal, now.proposal);
+export function savedFinishes(planId: string, plan: PlanDoc): SetFinish[] {
+  let read;
+  try {
+    const text = window.localStorage.getItem(keyOf(planId));
+    if (text === null) return [];
+    read = SceneDoc.safeParse(JSON.parse(text));
+  } catch {
+    return [];
+  }
+  if (!read.success) return [];
+  const spaces = spacesOf(plan).map((space) => space.id);
+  const gone = new Set(orphansOf(read.data, planSolids(plan).solids, spaces));
+  return Object.entries(read.data.materials).flatMap(([target, old]): SetFinish[] => {
+    if (gone.has(target) || Object.hasOwn(plan.finishes ?? {}, target)) return [];
+    const finish = normalFinish(old);
+    return finishMaterial(finish) ? [{ op: "finish.set", target, finish }] : [];
+  });
+}
 
-/** Saca solo lo que puso ese paso: lo que se haya puesto desde otra pestaña se queda. */
-export function takeBack(scene: SceneDoc, step: Step): SceneDoc {
-  const result = applySceneOps(scene, step.inverse);
-  return result.ok ? result.scene : scene;
+export function forgetSaved(planId: string): void {
+  try {
+    window.localStorage.removeItem(keyOf(planId));
+  } catch {
+    // Sin permiso para guardar tampoco había nada que olvidar.
+  }
 }

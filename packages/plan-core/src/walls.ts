@@ -384,6 +384,7 @@ export function openingAdd(ctx: Ctx, op: Extract<Op, { op: "opening.add" }>): vo
       type: op.type,
       swing: op.swing,
       hinge: op.hinge,
+      leaf: op.leaf,
       sill: op.sill,
       head: op.head,
       state: op.state,

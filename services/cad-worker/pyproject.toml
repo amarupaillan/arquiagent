@@ -4,12 +4,16 @@ version = "0.0.0"
 description = "ArquiAgent cad-worker: cola de trabajos, exportación DXF (ezdxf) e importación de calcos"
 requires-python = ">=3.12"
 dependencies = [
+    "ezdwg==0.24.0",
     "ezdxf==1.4.5",
     "psycopg[binary]==3.3.10",
     "pdfplumber==0.11.11",
     "pypdfium2==5.15.2",
     "shapely==2.2.0",
     "matplotlib==3.11.2",
+    "pi-heif==1.4.0",
+    "pillow==13.0.0",
+    "svgelements==1.9.6",
 ]
 
 [build-system]

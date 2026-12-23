@@ -1,7 +1,15 @@
 "use client";
 
 import { type Doc, type Drawing, planDrawing } from "@arquiagent/plan-core";
-import { type ReactNode, type Ref, useImperativeHandle, useMemo, useRef } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
 
 import { changedIds } from "../../lib/plans/state";
 import type { DimEdit } from "./dim-target";
@@ -14,6 +22,8 @@ import { MoveLayer } from "./move/move-layer";
 import { useCarry } from "./move/use-carry";
 import type { Mover } from "./move/use-mover";
 import { describePiece, piecesOf } from "./pieces";
+import type { Finding } from "./review";
+import { FindingMarks, framing, markSpots } from "./finding-marks";
 import type { Ghost } from "./place/use-placing";
 import { type Ghosts, type PlanFrame, planFrame, PlanView, viewBoxOf } from "./plan-view";
 import { SelectionLayer, type Tone } from "./selection-layer";
@@ -22,6 +32,8 @@ import { type Zoom, ZoomPane } from "./zoom-pane";
 
 /** Alto mínimo de letra en la pantalla, px. */
 const MIN_TEXT_PX = 14;
+/** Un lápiz que se mueve menos que esto está tocando, px. */
+const PEN_TAP_PX = 6;
 /** Un número se toca a esta distancia, px. */
 const DIM_REACH_PX = 24;
 
@@ -66,12 +78,18 @@ interface PlanCanvasProps {
   onDim: (edit: DimEdit | null, at: Box) => void;
   /** Para tomar lo elegido con la mano. null: solo se mira, o se está dibujando. */
   mover: Mover | null;
+  /** Rodeó algo partiendo de lo elegido o de sus manillas. La vuelta va en mm. */
+  onLasso?: ((loop: readonly Point[], pxPerMm: number) => void) | undefined;
   /** Capa del lápiz. Va sobre el plano y debajo de las tarjetas. */
   overlay?: ((frame: OverlayFrame) => ReactNode) | undefined;
+  /** Lo que va debajo del plano, como el dibujo de donde salió. */
+  underlay?: ((frame: OverlayFrame) => ReactNode) | undefined;
   /** Tarjetas junto a lo elegido. Reciben dónde está la pieza, en px del marco. */
   floating?: ((place: Placing) => ReactNode) | undefined;
   /** Un equipo de la librería que se está poniendo, donde quedaría. */
   ghost?: Ghost | null | undefined;
+  /** Avisos de la revisión: un número sobre cada problema. El elegido se trae al medio. */
+  findings?: { list: readonly Finding[]; picked: number | null; onPick: (index: number) => void };
   handle?: Ref<CanvasHandle>;
 }
 
@@ -93,6 +111,11 @@ export function PlanCanvas(props: PlanCanvasProps) {
   );
   const pieces = useMemo(() => piecesOf(plan.doc, plan.drawing), [plan]);
   const matrix = matrixOf(frame.view, zoom);
+  const over: OverlayFrame = {
+    viewBox: viewBoxOf(frame.view),
+    className: "absolute inset-0 h-full w-full p-3",
+    pxPerMm: matrix.scale,
+  };
   const last = useRef<Tap | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useImperativeHandle(handle, () => ({
@@ -118,6 +141,28 @@ export function PlanCanvas(props: PlanCanvasProps) {
     const after = piecesOf(live.doc, planDrawing(live.doc));
     return { after, ids: new Set([live.id, ...changedIds(plan.doc, live.doc)]) };
   }, [live, plan.doc]);
+
+  const { findings } = props;
+  /** El lápiz siempre dibuja y su "clic" no llega: si solo tocó un número, se abre aquí. */
+  const penOn = useRef<{ index: number; x: number; y: number } | null>(null);
+  const spots = useMemo(
+    () => (findings ? markSpots(findings.list, pieces) : []),
+    [findings, pieces],
+  );
+  const target = findings?.picked ?? null;
+  const measured = zoom.size.width > 0;
+  const bring = useEffectEvent((index: number): void => {
+    const finding = findings?.list[index];
+    const spot = spots.find((item) => item.index === index);
+    if (!finding || !spot) return;
+    const shapes = pieces.filter(({ id }) => finding.ids.slice(0, 2).includes(id));
+    const box = boxOf([spot.at, ...shapes.flatMap((piece) => piece.shapes.flat())]);
+    const next = framing(frame.view, zoom.size, box);
+    zoom.center(next.zoom, next.rx, next.ry);
+  });
+  useEffect(() => {
+    if (target !== null && measured) bring(target);
+  }, [target, measured]);
 
   const { ghost } = props;
   const ghostShapes = useMemo(() => {
@@ -172,6 +217,22 @@ export function PlanCanvas(props: PlanCanvasProps) {
       <ZoomPane label="Plano" attach={zoom.frame} zoom={zoom.zoom} focusable={props.readOnly}>
         <div
           className="absolute inset-0"
+          onPointerDownCapture={(event) => {
+            const mark =
+              event.pointerType === "pen" && event.target instanceof Element
+                ? event.target.closest<HTMLElement>("[data-finding]")
+                : null;
+            penOn.current = mark
+              ? { index: Number(mark.dataset.finding), x: event.clientX, y: event.clientY }
+              : null;
+          }}
+          onPointerUp={(event) => {
+            const from = penOn.current;
+            penOn.current = null;
+            if (!from || event.pointerType !== "pen") return;
+            const moved = Math.hypot(event.clientX - from.x, event.clientY - from.y);
+            if (moved < PEN_TAP_PX) findings?.onPick(from.index);
+          }}
           onClick={(event) => {
             if (props.readOnly || drag.current?.moved) return;
             const box = event.currentTarget.parentElement?.parentElement?.getBoundingClientRect();
@@ -179,6 +240,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
             tap(toPlan(matrix, { x: event.clientX - box.left, y: event.clientY - box.top }));
           }}
         >
+          {props.underlay?.(over)}
           <PlanView
             drawing={drawing}
             changed={props.changed}
@@ -202,11 +264,21 @@ export function PlanCanvas(props: PlanCanvasProps) {
             onPick={(id) => props.onPick(id)}
           />
           {props.spot ? <SpotMark at={toScreen(props.spot)} /> : null}
-          {props.overlay?.({
-            viewBox: viewBoxOf(frame.view),
-            className: "absolute inset-0 h-full w-full p-3",
-            pxPerMm: matrix.scale,
-          })}
+          {props.overlay?.(over)}
+          {findings && measured ? (
+            <FindingMarks
+              // El dibujo ya va corrido por el marco: aquí se cuenta desde su esquina.
+              spots={spots.map((spot) => {
+                const at = toScreen(spot.at);
+                return {
+                  ...spot,
+                  at: { x: at.x + zoom.scroll.left, y: at.y + zoom.scroll.top },
+                };
+              })}
+              picked={target}
+              onPick={findings.onPick}
+            />
+          ) : null}
         </div>
       </ZoomPane>
       {zoom.size.width > 0 && props.mover ? (
@@ -221,6 +293,12 @@ export function PlanCanvas(props: PlanCanvasProps) {
           body={props.selected === null ? [] : shapesOf(props.selected)}
           shapes={going ? [...going.ids].flatMap((id) => shapesOf(id, going.after)) : []}
           onTap={(at) => tap(toPlan(matrix, at))}
+          onLasso={(loop) =>
+            props.onLasso?.(
+              loop.map((at) => toPlan(matrix, at)),
+              matrix.scale,
+            )
+          }
         />
       ) : null}
       {ghost ? (

@@ -6,6 +6,7 @@ import type {
   FaceName,
   HeightProfile,
   PrismShape,
+  SimpleShape,
   Solid,
   SolidMesh,
   TubeShape,
@@ -27,13 +28,46 @@ export function meshSolid(solid: Pick<Solid, "id" | "shape">): SolidMesh {
   const { shape } = solid;
   const known = meshes.get(shape);
   if (known !== undefined) return { ...known, id: solid.id };
+  const mesh =
+    shape.kind === "group"
+      ? merged(solid.id, shape.shapes.map(meshSimple))
+      : { ...meshSimple(shape), id: solid.id };
+  meshes.set(shape, mesh);
+  return mesh;
+}
+
+function meshSimple(shape: SimpleShape): SolidMesh {
   const build = new Builder();
   if (shape.kind === "prism") meshPrism(shape, build);
   else if (shape.kind === "extrusion") meshExtrusion(shape, build);
   else meshTube(shape, build);
-  const mesh = build.finish(solid.id);
-  meshes.set(shape, mesh);
-  return mesh;
+  return build.finish("");
+}
+
+/**
+ * Several closed meshes as one. Each keeps its own vertices, so all stay closed where they touch, and
+ * the same face of all of them is one group: a hundred rods are drawn at once.
+ */
+function merged(id: string, all: readonly SolidMesh[]): SolidMesh {
+  const positions = new Float64Array(all.reduce((n, m) => n + m.positions.length, 0));
+  const faces = new Map<FaceName, number[]>();
+  let first = 0;
+  for (const mesh of all) {
+    positions.set(mesh.positions, first * 3);
+    for (const { face, start, count } of mesh.groups) {
+      const own = faces.get(face) ?? [];
+      faces.set(face, own);
+      for (let i = start; i < start + count; i += 1) own.push(first + (mesh.indices[i] as number));
+    }
+    first += mesh.positions.length / 3;
+  }
+  const indices: number[] = [];
+  const groups = [...faces].map(([face, own]) => {
+    const start = indices.length;
+    for (const i of own) indices.push(i);
+    return { face, start, count: own.length };
+  });
+  return { id, positions, indices: Uint32Array.from(indices), groups };
 }
 
 /** Shapes never change once made, and the check of the plan, the viewer and the photo all ask. */

@@ -6,11 +6,18 @@ import {
   type Doc,
   emptyDoc,
   interiorRooms,
+  partName,
 } from "@arquiagent/plan-core";
 
+import { boundsOf } from "./component/shape.ts";
+import { drawWall, wallMaterial } from "./component/wall.ts";
+import { placeAlong } from "./equipment/kit.ts";
 import { equipmentSolids } from "./equipment.ts";
 import { shortHash } from "./hash.ts";
+import { alongWall, ASSUMED, box, makeSolid } from "./make.ts";
+import { lampSolids, ownLamps } from "./lamps.ts";
 import { meshSolid, meshVolume } from "./mesh.ts";
+import { openingHeights, openingParts } from "./openings.ts";
 import {
   area2,
   cleanPolygon,
@@ -37,8 +44,8 @@ import type {
   FaceName,
   HeightProfile,
   Phase,
-  PrismShape,
   Shape,
+  SimpleShape,
   Solid,
   SolidSet,
   SolidWarning,
@@ -46,19 +53,9 @@ import type {
   Vec2,
   Vec3,
 } from "./types.ts";
+export { ASSUMED, box, makeSolid } from "./make.ts";
 import { subtract } from "./subtract.ts";
 import { SHORTEST, type WallOutline, wallOutlines, wallsThatCross } from "./walls.ts";
-
-export const ASSUMED = {
-  ceilingH: 2400,
-  slab: 100,
-  equipmentH: 900,
-  doorHead: 2000,
-  passHead: 2100,
-  windowSill: 1000,
-  windowHead: 2000,
-  edgeSize: 40,
-} as const;
 
 /** Wall left above an opening that would reach the ceiling. */
 const LINTEL = 50;
@@ -79,35 +76,6 @@ export interface PlanSolidsOptions {
 /** Which pieces are there in each view of the plan. */
 export const inPhase = (state: State, phase: Phase): boolean =>
   phase === "works" || state === "existing" || state === (phase === "today" ? "demolish" : "new");
-
-export function makeSolid(solid: Omit<Solid, "hash">): Solid {
-  return { ...solid, hash: shortHash(solid.shape) };
-}
-
-/** Rectangle on plan with its four faces named. `left` follows the same rule as the walls. */
-export function box(
-  origin: Vec2,
-  dir: Vec2,
-  range: { s0: number; s1: number; k0: number; k1: number; z0: number; z1: number },
-): PrismShape {
-  const n = { x: -dir.y, y: dir.x };
-  const point = (s: number, k: number): Vec2 => ({
-    x: origin.x + dir.x * s + n.x * k,
-    y: origin.y + dir.y * s + n.y * k,
-  });
-  return {
-    kind: "prism",
-    footprint: [
-      point(range.s1, range.k1),
-      point(range.s1, range.k0),
-      point(range.s0, range.k0),
-      point(range.s0, range.k1),
-    ],
-    edge_faces: ["end", "right", "start", "left"],
-    z0: range.z0,
-    z1: range.z1,
-  };
-}
 
 /** The ceiling of a closed space: where it is and how high. */
 interface Cover {
@@ -170,6 +138,13 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
       .flatMap((e) => elementSolids(e, ceilings, warnings)),
     ...byId(plan.equipment).flatMap((e) => equipmentAt(e, phase, options, ceilings, warnings)),
   ];
+  // The lamps are part of the design: today they are not there.
+  if (phase !== "today" && plan.lights !== undefined) {
+    const covers = solids.filter((s) => s.entity_type === "ceiling");
+    solids.push(
+      ...ownLamps(plan, covers, spacesOf(plan, phase)).flatMap((lamp) => lampSolids(lamp)),
+    );
+  }
   lostPieces(plan, warnings);
   if (ceilings.guessed) {
     warnings.unshift({
@@ -190,6 +165,7 @@ const KIND: Readonly<Record<EntityType, string>> = {
   soffit: "Una cenefa",
   equipment: "Un equipo",
   element: "Una pieza",
+  light: "Una luz",
 };
 
 const skipped = (what: string, id: string, why: string): SolidWarning => ({
@@ -292,7 +268,7 @@ const metres = (mm: number): string => `${(mm / 1000).toFixed(2).replace(".", ",
 // --- Spaces and ceilings ------------------------------------------------------------------------
 
 /** Rooms are the ones of the phase: today with the walls that will go, afterwards without them. */
-function phaseDoc(plan: PlanDoc, phase: Phase): Doc {
+export function phaseDoc(plan: PlanDoc, phase: Phase): Doc {
   const walls: Record<string, Wall> = {};
   const there = byId(plan.walls).filter((w) =>
     phase === "today" ? w.kind !== "new" : w.kind !== "demolish",
@@ -665,12 +641,14 @@ function wallSolids(
         const cut = cutOf(o, wall, outline, cover.profile, ceilings, z0, warnings);
         return cut === undefined ? [] : [{ opening: o, cut }];
       });
+    const material = wallMaterial(wall.component);
     const solid = makeSolid({
       id: wall.id,
       entity: wall.id,
       entity_type: "wall",
       state: wall.kind,
       look: "wall",
+      ...(material === undefined ? {} : { material }),
       assumed: cover.assumed,
       shape: {
         kind: "prism",
@@ -683,8 +661,42 @@ function wallSolids(
         ...(own.length > 0 ? { cuts: apart(own.map((o) => o.cut)) } : {}),
       },
     });
-    return [solid, ...own.flatMap((o) => openingParts(o.opening, o.cut, wall))];
+    return [
+      solid,
+      ...own.flatMap((o) => openingParts(o.opening, o.cut, wall)),
+      ...wallExtras(wall, z0, range.min, warnings),
+    ];
   });
+}
+
+/** Drains, vents and whatever else was added to a wall. */
+function wallExtras(wall: Wall, floor: number, top: number, warnings: SolidWarning[]): Solid[] {
+  if (wall.component === undefined) return [];
+  const length = distance(wall.a, wall.b);
+  return drawWall(wall, top - floor).parts.flatMap(({ added, hidden, material, solids, assumed }) =>
+    (added && !hidden ? solids : []).flatMap((part) => {
+      const { x, z } = boundsOf([part.shape]);
+      if (x[0] < -1 || x[1] > length + 1 || z[0] < -1 || z[1] > top - floor + 1) {
+        const name = partName(part.part, { spec: { ...wall.component?.parts[part.part] } });
+        warnings.push(skipped(`En un muro, ${name}`, wall.id, "queda fuera del muro"));
+        return [];
+      }
+      return [
+        makeSolid({
+          id: `${wall.id}/${part.name}`,
+          entity: wall.id,
+          // Not a wall: the paint of the room is not for it.
+          entity_type: "element",
+          state: wall.kind,
+          look: part.look === "steel" ? "steel_dark" : part.look,
+          part: part.part,
+          ...(material === undefined ? {} : { material }),
+          assumed: assumed === true,
+          shape: placeAlong(part.shape, wall.a, alongWall(wall), floor),
+        }),
+      ];
+    }),
+  );
 }
 
 /** Openings that overlap (the old door and the new one) as holes that only touch. */
@@ -710,28 +722,7 @@ function apart(cuts: readonly Cut[]): Cut[] {
   return out;
 }
 
-const alongWall = (wall: Wall): Vec2 => {
-  const len = distance(wall.a, wall.b);
-  return { x: (wall.b.x - wall.a.x) / len, y: (wall.b.y - wall.a.y) / len };
-};
-
 const NAMES = { door: "Una puerta", window: "Una ventana", pass: "Un paso" } as const;
-
-function openingHeights(o: Opening): { sill: number; head: number; assumed: boolean } {
-  const sill = o.sill ?? (o.type === "window" ? ASSUMED.windowSill : 0);
-  const head =
-    o.head ??
-    (o.type === "window"
-      ? Math.max(ASSUMED.windowHead, sill + 600)
-      : o.type === "door"
-        ? ASSUMED.doorHead
-        : ASSUMED.passHead);
-  return {
-    sill,
-    head,
-    assumed: o.head === undefined || (o.type === "window" && o.sill === undefined),
-  };
-}
 
 function cutOf(
   o: Opening,
@@ -789,95 +780,6 @@ function corners(a: Vec2, b: Vec2, thickness: number): Vec2[] {
     { x: b.x + n.x, y: b.y + n.y },
     { x: b.x - n.x, y: b.y - n.y },
     { x: a.x - n.x, y: a.y - n.y },
-  ];
-}
-
-const FRAME = 40;
-const PROUD = 5;
-const LEAF = 40;
-const GAP = 3;
-
-/** Frame, leaf and glass. All of them are picked as the opening, not as the wall. */
-function openingParts(o: Opening, cut: Cut, wall: Wall): Solid[] {
-  if (o.type === "pass") return [];
-  const dir = alongWall(wall);
-  const half = wall.thickness / 2;
-  const { assumed } = openingHeights(o);
-  const part = (
-    name: string,
-    look: string,
-    range: { s0: number; s1: number; k0: number; k1: number; z0: number; z1: number },
-  ): Solid =>
-    makeSolid({
-      id: `${o.id}/${name}`,
-      entity: o.id,
-      entity_type: "opening",
-      state: o.state ?? wall.kind,
-      look,
-      assumed,
-      shape: box(wall.a, dir, range),
-    });
-  const { s0, s1, z0, z1 } = cut;
-
-  if (o.type === "window") {
-    const k = { k0: -30, k1: 30 };
-    const inner = { s0: s0 + FRAME, s1: s1 - FRAME, z0: z0 + FRAME, z1: z1 - FRAME };
-    const middle = (s0 + s1) / 2;
-    return [
-      part("frame_start", "window_frame", { s0, s1: inner.s0, ...k, z0, z1 }),
-      part("frame_end", "window_frame", { s0: inner.s1, s1, ...k, z0, z1 }),
-      part("frame_top", "window_frame", { ...inner, ...k, z0: inner.z1, z1 }),
-      part("frame_bottom", "window_frame", { ...inner, ...k, z0, z1: inner.z0 }),
-      ...(s1 - s0 > 900
-        ? [
-            part("mullion", "window_frame", {
-              ...inner,
-              s0: middle - 20,
-              s1: middle + 20,
-              k0: -20,
-              k1: 20,
-            }),
-          ]
-        : []),
-      part("glass", "glass", { ...inner, k0: -3, k1: 3 }),
-    ];
-  }
-
-  const k = { k0: -half - PROUD, k1: half + PROUD };
-  const sign = o.swing === "right" ? -1 : 1;
-  const leafK = sign > 0 ? { k0: half - LEAF, k1: half } : { k0: -half, k1: -half + LEAF };
-  const inner = { s0: s0 + FRAME + GAP, s1: s1 - FRAME - GAP, z0: z0 + 5, z1: z1 - FRAME - GAP };
-  const hingeAtEnd = (o.hinge ?? (o.swing === "right" ? "end" : "start")) === "end";
-  const middle = (s0 + s1) / 2;
-  const leaves =
-    o.swing === "double"
-      ? [
-          { s0: inner.s0, s1: middle - 1.5, lock: middle - 60 },
-          { s0: middle + 1.5, s1: inner.s1, lock: middle + 60 },
-        ]
-      : [{ s0: inner.s0, s1: inner.s1, lock: hingeAtEnd ? inner.s0 + 60 : inner.s1 - 60 }];
-  const lockZ = Math.min(z0 + 1000, (z0 + z1) / 2);
-  return [
-    // The floor ends at the middle of the wall: this covers the other half.
-    part("threshold", "steel", { s0, s1, k0: -half, k1: half, z0: z0 - 20, z1: z0 + 2 }),
-    part("frame_start", "window_frame", { s0, s1: s0 + FRAME, ...k, z0, z1 }),
-    part("frame_end", "window_frame", { s0: s1 - FRAME, s1, ...k, z0, z1 }),
-    part("frame_top", "window_frame", { s0: s0 + FRAME, s1: s1 - FRAME, ...k, z0: z1 - FRAME, z1 }),
-    ...leaves.flatMap((leaf, i) => {
-      const suffix = leaves.length > 1 ? `_${i + 1}` : "";
-      const grip = { s0: leaf.lock - 10, s1: leaf.lock + 10, z0: lockZ - 70, z1: lockZ + 70 };
-      return [
-        part(`leaf${suffix}`, "door", {
-          s0: leaf.s0,
-          s1: leaf.s1,
-          ...leafK,
-          z0: inner.z0,
-          z1: inner.z1,
-        }),
-        part(`grip_left${suffix}`, "steel", { ...grip, k0: leafK.k1, k1: leafK.k1 + 30 }),
-        part(`grip_right${suffix}`, "steel", { ...grip, k0: leafK.k0 - 30, k1: leafK.k0 }),
-      ];
-    }),
   ];
 }
 
@@ -1195,6 +1097,12 @@ function equipmentAt(
 }
 
 function lifted(shape: Shape, by: number): Shape {
+  return shape.kind === "group"
+    ? { ...shape, shapes: shape.shapes.map((s) => liftedOne(s, by)) }
+    : liftedOne(shape, by);
+}
+
+function liftedOne(shape: SimpleShape, by: number): SimpleShape {
   if (shape.kind !== "prism") {
     const up = (p: Vec3): Vec3 => ({ ...p, z: p.z + by });
     return { ...shape, from: up(shape.from), to: up(shape.to) };
@@ -1245,6 +1153,8 @@ export function equipmentBox(equipment: Equipment): EquipmentParts {
 export interface SpaceInfo {
   readonly id: string;
   readonly name?: string;
+  /** The walls around it. */
+  readonly walls: readonly string[];
   /** Outline along the inner face of its walls. */
   readonly inside: readonly Vec2[];
   /** Its ceiling and the zones of ceiling inside it, by the id of what the plan names. */
@@ -1265,6 +1175,7 @@ export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
     return {
       id,
       ...(name === undefined ? {} : { name }),
+      walls: room.boundary_wall_ids,
       inside,
       ceilings: [
         cover.entity,

@@ -37,7 +37,7 @@ const reply = { output: {}, usage: { inputTokens: 100_000, outputTokens: 5000 } 
 
 let dir: string;
 beforeEach(() => {
-  // Each call is written down with the clock of the computer: it has to be the day of the limit.
+  // Quien mide anota la hora de verdad: con otra fecha en el registro, desde el día siguiente no calzan.
   vi.useFakeTimers({ now: NOON, toFake: ["Date"] });
   dir = mkdtempSync(join(tmpdir(), "arquiagent-costs-"));
 });

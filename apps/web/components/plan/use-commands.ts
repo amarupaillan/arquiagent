@@ -247,6 +247,13 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
     settled,
     dismiss: useCallback(() => setQuestion(null), []),
     clearProblem: useCallback(() => setProblem(null), []),
+    /** El servidor guardó como versión lo que estaba en azul: lo que sigue parte de ahí. */
+    accepted: useCallback((seen: string) => {
+      const { doc } = newest.current.shown;
+      const shown: Shown = { base: doc, doc, said: null, order: null };
+      newest.current = { shown, seen };
+      setLocal({ shown, seen });
+    }, []),
     /** Se aceptó, se deshizo o se volvió atrás: lo azul se queda solo hasta que llegue otro plano. */
     decided: useCallback(
       () => setLocal((before) => before && { ...before, decidedOn: saved }),

@@ -10,7 +10,7 @@ Lo que más conviene saber antes de romperla:
 
 1. **La app no usa Sculta.** La maqueta la dibuja el navegador con three.js y geometría propia. Sculta solo se usa desde un comando y un laboratorio.
 2. **La librería no tiene pantallas.** Existe el servidor. Además, un modelo 3D guardado no aparece en la maqueta: la función que lo ubica (`placeModels`) no la llama nadie.
-3. **Las terminaciones se guardan solo en el navegador.** En otro equipo no aparecen.
+3. **Las terminaciones se guardan solo en el navegador.** En otro equipo no aparecen. (Resuelto en la rama `maqueta-materiales-pisos`.)
 4. **El respaldo de la voz no funciona.** Si el navegador no sabe dictar, el servidor siempre responde error.
 5. **Una cuenta de solo lectura puede bajar el PDF y el DXF** si llama directo a la dirección, aunque el producto dice que no puede.
 6. **Hay seis migraciones sin aplicar** en la base real: tres de Levanta, dos de la librería y una de correcciones.
@@ -475,7 +475,7 @@ Pruebas informadas para `integracion-2d-3d`: 1495 de la web (1 omitida), 503 de 
 
 | ID | Falla | Certeza |
 |---|---|---|
-| T1 | Las terminaciones se pierden en otro equipo o al borrar datos del navegador | **Confirmado en código** |
+| T1 | Las terminaciones se pierden en otro equipo o al borrar datos del navegador (resuelto en `maqueta-materiales-pisos`) | **Confirmado en código** |
 | T2 | Si el navegador no deja guardar, se pierden sin aviso | Confirmado en código |
 | T3 | El render muestra texturas reales solo para roble, madera oscura y aceros. El resto es dibujo | Confirmado en código |
 

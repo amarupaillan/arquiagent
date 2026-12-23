@@ -4,6 +4,8 @@
 |---|---|---|
 | `supabase/paquete/aplicar.sql` | seis migraciones: Levanta, librería, arreglos y correcciones | **aplicado el 2026-12-22** |
 | `supabase/paquete/papelera-aplicar.sql` | la papelera de planos | **aplicado el 2026-12-22** |
+| `supabase/paquete/cotizacion-aplicar.sql` | precios de la cotización | **pendiente**; va antes que las etiquetas |
+| `supabase/paquete/etiquetas-aplicar.sql` | etiquetas de la librería y componentes propios | **pendiente**; ver `docs/partes/libreria-etiquetas.md` |
 
 El primero se comprobó en la base real, solo leyendo:
 
@@ -73,7 +75,7 @@ Con la sesión de la persona, sobre `project`. No hay función ni ruta nueva en 
 
 ## Orden de las que vengan
 
-`20261222140000` es la papelera. La de cuentas de proveedores (librería) va desde `20261222150000`, en su propio paquete, después de la papelera.
+`20261222140000` es la papelera. La de cuentas de proveedores (librería) va desde `20261222150000`, en su propio paquete, después de la papelera. `20261222160000` es la cotización y `20261222170000` son las etiquetas de la librería: si se aplican primero, la de cuentas necesita una fecha posterior.
 
 ## Lo que falta
 

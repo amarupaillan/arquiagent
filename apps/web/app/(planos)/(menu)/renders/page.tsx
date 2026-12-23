@@ -3,11 +3,13 @@ import Link from "next/link";
 
 import { LinkButton, PageHead } from "../../../../components/menu/parts";
 import { PhotoTile } from "../../../../components/renders/photo-tile";
+import { OpenRenders } from "../../../../components/renders/open-renders";
 import { CAN_DRAW } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
 import { photoStore } from "../../../../lib/photos/store";
 import { byLastChange } from "../../../../lib/plans/home";
 import { myPlans } from "../../../../lib/plans/mine";
+import { renderDesk } from "../../../../lib/renders/desk";
 
 export const metadata: Metadata = { title: "Renders" };
 
@@ -57,6 +59,11 @@ export default async function RendersPage({ searchParams }: Props) {
     : [...all.counts.values()].reduce((sum, count) => sum + count, 0);
   const more = new URLSearchParams({ ...(only ? { plano: only.id } : {}), ver: `${max + PAGE}` });
   const now = new Date();
+  const open =
+    (await renderDesk()?.open(
+      member.orgId,
+      (only ? [only] : plans).map((plan) => plan.id),
+    )) ?? [];
   return (
     <>
       <PageHead
@@ -77,6 +84,15 @@ export default async function RendersPage({ searchParams }: Props) {
           ))}
         </nav>
       ) : null}
+      {open.length > 0 ? (
+        <OpenRenders
+          renders={open.map(({ planId, job }) => ({
+            planId,
+            job,
+            name: plans.find((plan) => plan.id === planId)?.name ?? "",
+          }))}
+        />
+      ) : null}
       {photos.length === 0 ? (
         <Empty
           title={only ? "Este plano todavía no tiene fotos" : "Todavía no hay fotos"}
@@ -86,8 +102,8 @@ export default async function RendersPage({ searchParams }: Props) {
             </LinkButton>
           }
         >
-          Abra un plano, pase a Render y toque Foto. Cada una queda guardada aquí con el plano y la
-          maqueta de los que salió.
+          Abra un plano, pase a Render y toque Render realista. Cada foto queda guardada aquí con el
+          plano y la maqueta de los que salió.
         </Empty>
       ) : (
         <ul className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-2 lg:grid-cols-3">

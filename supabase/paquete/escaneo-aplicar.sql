@@ -10,8 +10,8 @@ do $check$
 begin
   if to_regclass('supabase_migrations.schema_migrations') is null
      or (select array_agg(version order by version) from supabase_migrations.schema_migrations)
-        is distinct from array['20261209120000', '20261209120100', '20261209120200', '20261209120300', '20261209120400', '20261211120000', '20261211121000', '20261211220000', '20261211233127', '20261222100000', '20261222100100', '20261222100200', '20261222110000', '20261222120000', '20261222130000', '20261222140000'] then
-    raise exception 'La base no está como se esperaba: falta aplicar antes papelera-aplicar.sql, los escaneos ya están aplicados, o la base tiene una migración que este archivo no conoce y hay que generarlo de nuevo. No se cambió nada.';
+        is distinct from array['20261209120000', '20261209120100', '20261209120200', '20261209120300', '20261209120400', '20261211120000', '20261211121000', '20261211220000', '20261211233127', '20261222100000', '20261222100100', '20261222100200', '20261222110000', '20261222120000', '20261222130000', '20261222140000', '20261222160000', '20261222170000', '20261223120000'] then
+    raise exception 'La base no está como se esperaba: falta aplicar una migración anterior, los escaneos ya están aplicados, o la base tiene una que este archivo no conoce y hay que generarlo de nuevo. No se cambió nada.';
   end if;
   perform set_config('arquiagent.before', (select jsonb_build_object(
     'planos', (select count(*) from public.project),
@@ -23,7 +23,7 @@ begin
 end
 $check$;
 
--- ════ 20261222160000_levanta_scan.sql ════
+-- ════ 20261223160000_levanta_scan.sql ════
 -- Levanta v2 · Escaneos: de las fotos a la geometría, su escala, lo que armó la IA y los equipos vistos.
 -- Encargo: docs/levanta-v2/partes/G-base-de-datos.md. Agrega cuatro tablas al esquema `levanta`.
 -- De lo que ya existía cambia solo esto: `purge_deleted_survey` borra también los escaneos, una persona
@@ -581,7 +581,7 @@ create policy levanta_files_no_model on storage.objects
   );
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261222160000', 'levanta_scan', array[$arq$-- Levanta v2 · Escaneos: de las fotos a la geometría, su escala, lo que armó la IA y los equipos vistos.
+values ('20261223160000', 'levanta_scan', array[$arq$-- Levanta v2 · Escaneos: de las fotos a la geometría, su escala, lo que armó la IA y los equipos vistos.
 -- Encargo: docs/levanta-v2/partes/G-base-de-datos.md. Agrega cuatro tablas al esquema `levanta`.
 -- De lo que ya existía cambia solo esto: `purge_deleted_survey` borra también los escaneos, una persona
 -- no crea a mano un trabajo `scan.reconstruct`, y el bucket `levanta` acepta GLB.

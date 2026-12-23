@@ -1,6 +1,6 @@
 # Levanta v2 · Plan
 
-2026-12-22. Pedido por Amaru por voz (D59). Reemplaza el método de apuntar a las esquinas desde el centro.
+2026-12-22. Pedido por Amaru por voz (D61). Reemplaza el método de apuntar a las esquinas desde el centro.
 
 **En tres frases.** La persona camina por la pieza y el teléfono saca las fotos solo. Un servidor reconstruye la forma con visión clásica, y una sola medida conocida le da el tamaño. Opus 5.6 recibe esa geometría ya calculada, más unas pocas fotos, reconoce qué es cada cosa y arma el modelo limpio en Sculta.
 

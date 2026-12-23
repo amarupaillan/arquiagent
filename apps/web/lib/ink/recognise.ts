@@ -21,6 +21,7 @@ import {
   sub,
   unit,
 } from "./geometry";
+import { enclosed } from "./lasso";
 import {
   type Arrow,
   arrowOf,
@@ -29,6 +30,7 @@ import {
   grade,
   type Line,
   lineOf,
+  type Loop,
   type Shape,
   shapeOf,
   sweep,
@@ -180,7 +182,21 @@ export function readInk(
   }));
   // Un punto en lo vacío no es nada: no se le pregunta a nadie por él.
   const marks = readings.filter((r) => r.result.kind !== "unknown" || isInk(r, options));
-  return holdAnnotated(marks, doc, options);
+  return joinSelections(holdAnnotated(marks, doc, options));
+}
+
+/** Rodeó una cosa y después otra, sin pausa: las eligió todas. */
+function joinSelections(readings: InkReading[]): InkReading[] {
+  const chosen = readings.filter((r) => r.result.kind === "select");
+  if (chosen.length < 2) return readings;
+  const ids = chosen.flatMap((r) => (r.result.kind === "select" ? r.result.ids : []));
+  return [
+    ...readings.filter((r) => r.result.kind !== "select"),
+    {
+      strokes: chosen.flatMap((r) => r.strokes),
+      result: { kind: "select", ids: [...new Set(ids)] },
+    },
+  ];
 }
 
 // ---------- Marcas de varios trazos ----------
@@ -219,7 +235,8 @@ function holdAnnotated(
   const together = new Set<InkReading>();
   for (const one of ink) {
     for (const other of ink) {
-      if (one === other || (one.result.kind === "command" && other.result.kind === "command")) {
+      const { kind } = one.result;
+      if (one === other || (kind === other.result.kind && ["command", "select"].includes(kind))) {
         continue;
       }
       if (boundsGap(boundsOf(one.strokes), boundsOf(other.strokes)) > reach) continue;
@@ -395,12 +412,21 @@ function decide(
 
 function readLoop(context: Context): Reading | null {
   const loops = context.shapes.map((shape) => shape.loop);
-  const [loop] = loops;
-  if (loops.length !== 1 || !loop) return null;
-  const region = convexHull(loop.polygon);
+  if (loops.length === 0 || loops.some((loop) => loop === null)) return null;
+  // Dos lazos que se tocan son dos cosas elegidas. Si a uno no se le entiende qué rodea, a ninguno.
+  const found = loops.map((loop) => loopIds(context, (loop as Loop).polygon));
+  if (found.some((ids) => ids.length === 0)) return null;
+  return { kind: "select", ids: [...new Set(found.flat())] };
+}
+
+function loopIds(context: Context, polygon: readonly Pt[]): string[] {
+  const region = convexHull([...polygon]);
   const middle = centroid(region);
   const { targets } = context.scene;
-  const around = targets.filter((target) => covered(target, region) >= (target.wall ? 0.85 : 0.6));
+  // Con lo que el lazo rodea de verdad: un lazo en L no elige lo que dejó afuera.
+  const around = targets.filter(
+    (target) => enclosed(target.shapes[0] ?? [], polygon) >= (target.wall ? 0.85 : 0.6),
+  );
   // Al rodear una pieza pegada al muro se pasa a llevar su ventana: mandan las piezas, después los
   // vanos, y al final la cenefa y los muros.
   const layers: InkTarget["kind"][][] = [["equipment", "element"], ["opening"], ["soffit", "wall"]];
@@ -409,7 +435,7 @@ function readLoop(context: Context): Reading | null {
       .map((kinds) => around.filter((target) => kinds.includes(target.kind)))
       .find((list) => list.length > 0)
       ?.map((target) => target.id) ?? [];
-  if (ids.length > 0) return { kind: "select", ids };
+  if (ids.length > 0) return ids;
   // Un círculo chico sobre una pieza grande también la elige; en un número o una letra, no.
   const under = targets.filter(
     (target) =>
@@ -418,7 +444,7 @@ function readLoop(context: Context): Reading | null {
       distanceTo(middle, target) < 0 &&
       covered(target, region) >= 0.15,
   );
-  return under.length > 0 ? { kind: "select", ids: under.map((target) => target.id) } : null;
+  return under.map((target) => target.id);
 }
 
 /** Tocar una pieza con el lápiz la elige. */

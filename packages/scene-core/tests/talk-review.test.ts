@@ -2,7 +2,8 @@ import type { PlanDoc } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
 import { emptyScene, type SceneDoc } from "../src/scene.ts";
-import { finishTalk, type Picked, pickedAt, targetAt } from "../src/talk/index.ts";
+import { type Picked, pickedAt, targetAt } from "../src/talk/index.ts";
+import { order, set } from "./talk-helpers.ts";
 import { room } from "./room.ts";
 
 const wall: Picked = { entity_id: "w1", entity_type: "wall", face: "left", spaces: ["r1"] };
@@ -14,17 +15,12 @@ const say = (
   picked: Picked | undefined = wall,
   materials: SceneDoc["materials"] = {},
 ) =>
-  finishTalk(phrase, {
+  order(phrase, {
     scene: { ...emptyScene("x"), materials },
     ...(picked ? { picked } : {}),
     space: "r1",
     facesOf: () => ["w1:left"],
   });
-const set = (target: string, material: string, rest: object = {}) => ({
-  op: "finish.set",
-  target,
-  finish: { material, ...rest },
-});
 
 describe("what was touched", () => {
   const plan: PlanDoc = room();
@@ -45,7 +41,7 @@ describe("what was touched", () => {
     expect(picked && targetAt(picked)).toBe("r1:ceiling");
     expect(say("pintura gris grafito", picked)).toMatchObject({
       ops: [set("r1:ceiling", "pintura_gris_grafito")],
-      said: "Pintura gris grafito en el cielo.",
+      said: "Pintura grafito en el cielo de «Cocina».",
     });
   });
 
@@ -70,11 +66,8 @@ describe("the surface that is named", () => {
     });
   });
 
-  it("asks when one of the two is not clear", () => {
-    expect(say("piso de porcelanato gris y muros de cerámica blanca")).toMatchObject({
-      kind: "question",
-      options: [],
-    });
+  it("does neither when one of the two is not clear", () => {
+    expect(say("piso de porcelanato gris y muros de cerámica con guardas")?.kind).toBe("partial");
   });
 
   it.each([
@@ -136,7 +129,6 @@ describe("heights without «hasta»", () => {
     "cerámica blanca 20x20 a 45 grados",
     "cerámica blanca 20x20",
     "pintura blanca a dos manos",
-    "cerámica blanca 20x20 a tres paredes",
     "cerámica blanca 20x20 del piso al cielo",
   ])("this is not a height: %s", (phrase) => {
     const answer = say(phrase);

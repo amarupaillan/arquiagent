@@ -11,7 +11,7 @@ Memoria, en dos capas:
   comprimida incluida, que es lo que macOS cuenta. La memoria residente (`ru_maxrss`) no sirve
   allí: el compresor saca páginas de la residente y un hijo llegó a 2,6 GB con 639 MiB
   residentes. macOS no aplica `RLIMIT_AS`, así que el vigía es el límite real, y hoy los workers
-  corren en el Mac (D46). En Linux el vigía mide `ru_maxrss`.
+  corren en el Mac (D46). En Linux el vigía mide `VmHWM`.
 
 Tiempo de CPU: `RLIMIT_CPU` lo aplica el núcleo aunque el worker muera y nadie corte al hijo.
 Volcados de memoria (core) apagados: el hijo analiza entrada no confiable.
@@ -44,9 +44,9 @@ _RI_LIFETIME_MAX_PHYS_FOOTPRINT = _RI_UUID_WORDS + 28
 
 
 def _rss_peak_bytes() -> int:
-    """Pico de memoria residente. `ru_maxrss` viene en KiB en Linux y en bytes en macOS."""
-    unit = 1 if sys.platform == "darwin" else 1024
-    return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * unit
+    """Pico de memoria residente. `ru_maxrss` no sirve: se hereda del que lo lanzó."""
+    with open("/proc/self/status", encoding="ascii") as status:
+        return next(int(line.split()[1]) * 1024 for line in status if line.startswith("VmHWM:"))
 
 
 def _footprint_reader() -> Callable[[], int]:

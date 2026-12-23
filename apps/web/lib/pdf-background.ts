@@ -50,3 +50,52 @@ export async function renderPdfFirstPage(
     await task.destroy();
   }
 }
+
+/** Zona de una página, en partes de su ancho y su alto (0 a 1). */
+export interface PageZone {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+const FULL: PageZone = { x0: 0, y0: 0, x1: 1, y1: 1 };
+
+/** Un PDF abierto, para dibujar varias páginas sin leerlo de nuevo. Quien lo abre lo cierra. */
+export interface OpenPdf {
+  /** Dibuja una página (desde 0), o una zona suya, con el lado mayor de `side` píxeles. */
+  draw(canvas: HTMLCanvasElement, page: number, side: number, zone?: PageZone): Promise<void>;
+  close(): void;
+}
+
+export async function openPdf(bytes: ArrayBuffer): Promise<OpenPdf> {
+  ensureWorker();
+  const task = getDocument({ data: bytes });
+  const close = (): void => void task.destroy();
+  try {
+    const document = await task.promise;
+    return {
+      close,
+      async draw(canvas, index, side, zone = FULL) {
+        const page = await document.getPage(index + 1);
+        const base = page.getViewport({ scale: 1 });
+        const width = base.width * (zone.x1 - zone.x0);
+        const height = base.height * (zone.y1 - zone.y0);
+        const scale = side / Math.max(width, height);
+        const viewport = page.getViewport({
+          scale,
+          offsetX: -zone.x0 * base.width * scale,
+          offsetY: -zone.y0 * base.height * scale,
+        });
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("El navegador no permite dibujar el PDF.");
+        await page.render({ canvasContext: context, viewport, canvas }).promise;
+        page.cleanup();
+      },
+    };
+  } catch (error) {
+    close();
+    throw error;
+  }
+}

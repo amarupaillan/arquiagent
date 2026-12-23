@@ -11,10 +11,10 @@ set local lock_timeout = '5s';
 
 do $check$
 begin
-  if not exists (select 1 from supabase_migrations.schema_migrations where version = '20261222160000') then
+  if not exists (select 1 from supabase_migrations.schema_migrations where version = '20261223160000') then
     raise exception 'Los escaneos no están aplicados. No se cambió nada.';
   end if;
-  if exists (select 1 from supabase_migrations.schema_migrations where version > '20261222160000') then
+  if exists (select 1 from supabase_migrations.schema_migrations where version > '20261223160000') then
     raise exception 'Hay migraciones posteriores: se deshacen primero. No se cambió nada.';
   end if;
   -- Nadie escribe entre esta revisión y el borrado. Lo demás cuelga de un escaneo.
@@ -71,7 +71,7 @@ drop function levanta.guard_new_scan();
 revoke usage on schema levanta from service_role;
 alter table public.catalog_item drop constraint catalog_item_id_org_key;
 
-delete from supabase_migrations.schema_migrations where version = '20261222160000';
+delete from supabase_migrations.schema_migrations where version = '20261223160000';
 
 commit;
 

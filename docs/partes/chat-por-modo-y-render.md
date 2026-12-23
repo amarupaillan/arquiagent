@@ -32,4 +32,4 @@ Rama `maqueta-y-render`, desde `integracion-2d-3d`. Pedido del dueño del 2026-1
 
 - Probar en el iPad. La foto buena pide WebGPU (iPadOS 26 o posterior) y una dirección con candado (https); sin eso sale la rápida.
 - Los equipos son piezas con medidas correctas y forma genérica. Los modelos reales vienen de la librería de equipos: la rama `libreria-equipos` (917ed39) ya entrega `placeModels`, con su contrato en `docs/partes/libreria-contrato.md` de esa rama. Falta cargar esos GLB en la maqueta, en el render y en la foto.
-- Las terminaciones siguen guardadas en el navegador (P8).
+- Las terminaciones ya no se guardan en el navegador (P8): van en el plano desde la rama `maqueta-materiales-pisos` (`docs/partes/materiales-y-pisos.md`).

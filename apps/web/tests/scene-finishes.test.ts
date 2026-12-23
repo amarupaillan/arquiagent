@@ -1,52 +1,41 @@
-import { type PlanDoc, readPlan } from "@arquiagent/plan-contract";
-import simple from "@arquiagent/plan-contract/fixtures/cocina-simple.json" with { type: "json" };
-import { applySceneOps, emptyScene, type SceneDoc, type SceneOp } from "@arquiagent/scene-core";
-import { describe, expect, it } from "vitest";
+import { emptyScene } from "@arquiagent/scene-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { isLast, type Step, takeBack } from "../components/scene/finishes.ts";
+import { forgetSaved, savedFinishes } from "../components/scene/finishes.ts";
+import { kitchen } from "./understand/fixture.ts";
 
-const plan = (): PlanDoc => {
-  const read = readPlan(structuredClone(simple));
-  if (!read.ok) throw new Error(read.detail);
-  return read.plan;
+/** Lo que guardaba el equipo antes de que las terminaciones fueran parte del plano. */
+const store = (materials: Record<string, object>): Map<string, string> => {
+  const kept = new Map([["maqueta:p", JSON.stringify({ ...emptyScene("p"), materials })]]);
+  vi.stubGlobal("window", {
+    localStorage: {
+      getItem: (key: string) => kept.get(key) ?? null,
+      removeItem: (key: string) => kept.delete(key),
+    },
+  });
+  return kept;
 };
-const paint = (target: string, material: string) =>
-  ({ op: "finish.set", target, finish: { material } }) as unknown as SceneOp;
-function put(scene: SceneDoc, op: SceneOp): { scene: SceneDoc; step: Step } {
-  const result = applySceneOps(scene, [op]);
-  if (!result.ok) throw new Error(result.message);
-  return { scene: result.scene, step: { inverse: result.inverse, plan: plan(), proposal: null } };
-}
-const FLOOR = paint("space:r1:floor", "porcelanato_gris_60x60");
-const WALL = paint("wall:w1:a", "ceramica_blanca_20x20");
+afterEach(() => vi.unstubAllGlobals());
 
-describe("deshacer terminaciones", () => {
-  it("el mismo plano que llega de nuevo del servidor sigue siendo el mismo", () => {
-    const { step } = put(emptyScene("p"), FLOOR);
-    expect(isLast(step, { plan: plan(), proposal: null })).toBe(true);
+describe("terminaciones que estaban guardadas solo en este equipo", () => {
+  it("se traen con el nombre de hoy, salvo las de algo que ya no está", () => {
+    store({ e2: { material: "acero_inoxidable" }, zz9: { material: "cobre" } });
+    const found = savedFinishes("p", kitchen());
+    expect(found.map((op) => op.target)).toEqual(["e2"]);
+    expect(found[0]?.finish.material).toBe("acero-inox-304");
   });
 
-  it("si después cambió el plano, lo último es del plano", () => {
-    const { step } = put(emptyScene("p"), FLOOR);
-    const other = plan();
-    const wall = Object.values(other.walls)[0]!;
-    wall.thickness += 10;
-    expect(isLast(step, { plan: other, proposal: null })).toBe(false);
-    expect(isLast(step, { plan: plan(), proposal: other })).toBe(false);
-    expect(isLast(undefined, { plan: plan(), proposal: null })).toBe(false);
+  it("no pisan lo que el plano ya tiene", () => {
+    store({ e2: { material: "cobre" } });
+    const plan = { ...kitchen(), finishes: { e2: { material: "laton" } } };
+    expect(savedFinishes("p", plan)).toEqual([]);
   });
 
-  it("se sacan de a una, de la última a la primera", () => {
-    const one = put(emptyScene("p"), FLOOR);
-    const two = put(one.scene, WALL);
-    const back = takeBack(two.scene, two.step);
-    expect(back.materials).toEqual(one.scene.materials);
-    expect(takeBack(back, one.step).materials).toEqual({});
-  });
-
-  it("sacar una no borra la que se puso en otra pestaña", () => {
-    const mine = put(emptyScene("p"), FLOOR);
-    const both = put(mine.scene, WALL).scene;
-    expect(Object.keys(takeBack(both, mine.step).materials)).toEqual(["wall:w1:a"]);
+  it("se olvidan, y algo ilegible no rompe nada", () => {
+    const kept = store({ e2: { material: "cobre" } });
+    forgetSaved("p");
+    expect(kept.size).toBe(0);
+    kept.set("maqueta:p", "{");
+    expect(savedFinishes("p", kitchen())).toEqual([]);
   });
 });
