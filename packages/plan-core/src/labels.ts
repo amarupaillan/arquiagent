@@ -239,6 +239,8 @@ const CELLS = 24;
 /** Cuántas figuras se han mirado. Es una cuenta y no un reloj: el mismo plano da siempre lo mismo. */
 interface Effort {
   spent: number;
+  /** Hasta dónde se busca. */
+  most: number;
 }
 
 interface Entry<T> {
@@ -589,12 +591,16 @@ function textShapes(scene: LabelScene, sizes: LabelSizes): Shape[] {
 }
 
 /** Un nombre para cada equipo, en el mismo orden, sin que ninguno pise a otro ni a nada dibujado. */
-export function placeLabels(scene: LabelScene, sizes: LabelSizes): DrawingLabel[] {
+export function placeLabels(
+  scene: LabelScene,
+  sizes: LabelSizes,
+  most = SCREEN_EFFORT,
+): DrawingLabel[] {
   const equipment = scene.equipment.map((item) => ({ item, shape: shapeOf(item.polygon) }));
   const fixed = fixedShapes(scene, sizes);
   const same = (shape: Shape): Shape => shape;
   const limits = hull([...fixed, ...equipment.map((entry) => entry.shape)]);
-  const effort: Effort = { spent: 0 };
+  const effort: Effort = { spent: 0, most };
   const world: World = {
     equipment,
     near: {
@@ -1075,7 +1081,9 @@ const PLENTY = 12;
  * buscarlo tomaba más de medio minuto: ahí los que faltan quedan sobre su equipo, y al acercar la
  * vista vuelven a caber.
  */
-const EFFORT = 1_500_000;
+const SCREEN_EFFORT = 1_500_000;
+/** Para el papel: ahí nadie se puede acercar, y vale la pena esperar unos segundos. */
+export const PAPER_EFFORT = 15_000_000;
 
 /** Elige un lugar para cada nombre. Los que tienen menos donde ponerse eligen primero. */
 function settle(units: readonly Unit[], world: World): Map<Unit, Spot> {
@@ -1113,7 +1121,7 @@ function settle(units: readonly Unit[], world: World): Map<Unit, Spot> {
     .map((unit, index) => ({ unit, index, room: freedom(unit) }))
     .sort((p, q) => (p.room === q.room ? p.index - q.index : p.room - q.room))
     .map(({ unit }) => unit);
-  const tired = (): boolean => world.effort.spent > EFFORT;
+  const tired = (): boolean => world.effort.spent > world.effort.most;
   const choose = (unit: Unit): Choice | undefined => {
     const own = chosen.get(unit);
     if (tired()) {

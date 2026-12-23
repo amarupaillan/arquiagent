@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { draftDrawing } from "../src/drawing.ts";
-import { type Doc, planDrawing } from "../src/index.ts";
-import { placeLabels } from "../src/labels.ts";
+import { convexOverlap } from "../src/geometry.ts";
+import { type Doc, type Drawing, planDrawing, planSheet } from "../src/index.ts";
+import { placeLabels, textBounds } from "../src/labels.ts";
 import { bigKitchen, crowdedKitchen, randomKitchen } from "./label-helpers.ts";
 
 /** Resumen de dónde quedó cada nombre, a la centésima de milímetro. */
@@ -63,4 +64,17 @@ describe("los nombres de un plano grande", () => {
   it("el mismo plano da siempre lo mismo, aunque no alcance para todos", () => {
     expect(planDrawing(bigKitchen(300))).toEqual(planDrawing(bigKitchen(300)));
   });
+
+  it("en el papel se busca más: quedan muchos menos encimados que en la pantalla", () => {
+    const doc = bigKitchen(240);
+    const onPaper = crowded(planSheet(doc).drawing);
+    expect(onPaper).toBeLessThan(crowded(planDrawing(doc)) / 2);
+  }, 60_000);
 });
+
+/** Cuántos nombres pisan a otro nombre. */
+function crowded({ equipment }: Drawing): number {
+  const boxes = equipment.map(({ text }) => textBounds({ ...text, leader: null }));
+  return boxes.filter((own, i) => boxes.some((other, j) => i !== j && convexOverlap(own, other)))
+    .length;
+}
