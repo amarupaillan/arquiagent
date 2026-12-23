@@ -65,7 +65,7 @@ Mirando de cerca, con 128 solo se pierde algo de detalle en los reflejos del vid
 Pasos, en orden:
 
 1. **128 rayos con limpieza de ruido.** Ya está listo; es un número del paquete. Con esto se llegaría a la meta.
-2. **Borrador antes de la foto:** 640 × 400 y 64 rayos, para aprobar cámara y luz por mucho menos de un centavo.
+2. **Borrador antes de la foto:** 960 píxeles y 64 rayos, para aprobar cámara y luz. Corrección: en Modal ahorra poco. Partir y los 20 s de espera antes de apagarse se pagan igual, así que un borrador cuesta más de la mitad que la foto. Conviene si evita repetir la 4K.
 3. **No repetir:** si plano, materiales, luces y cámara no cambiaron, se devuelve la foto guardada. Si solo cambia la cámara, se reusa la escena, pero eso ahorra apenas unos 2 s: casi todo el tiempo son los rayos.
 4. **Varias cámaras en una misma partida:** se paga una sola vez el encendido.
 5. **Otra tarjeta, solo si conviene.** Con la máquina incluida, una L4 cuesta 1,2 veces lo de una T4 por segundo; una A10, 1,5; una L40S, 2,7 (modal.com/pricing, 2026-12-23). Sale más barata solo si es más rápida que eso. No encontré velocidades confiables: hay que medirlo con una foto en cada una, y necesita el sí de Amaru.
@@ -100,3 +100,7 @@ Si algún día se prueba: pasada suave, equipos tapados para que no los toque, c
 - Los objetos son CC0 de Poly Haven y las bandejas son nuestras. Es decoración y no está en el plano.
 
 **Lo que sigue pareciendo falso:** los mesones y las campanas, que todavía son bloques lisos. Son los puntos 6 y 7, de Maqueta. Para esta prueba no se tocó `scene-core`.
+
+## Pendiente: qué tarjeta usa la app
+
+La app está escrita para una L40S (D45) y aparta USD 0,56 por render, más que el tope de USD 0,20 que puso Amaru. **Recomiendo la T4:** es la única medida y, bajando el máximo de cálculo de 600 a 540 s, lo más que puede costar un pedido queda en USD 0,20. No lo cambié: D45 es una decisión registrada y falta el sí.
