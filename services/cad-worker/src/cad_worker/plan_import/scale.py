@@ -114,6 +114,8 @@ class _LineIndex:
         self.length = np.hypot(d[:, 0], d[:, 1])
         safe = np.where(self.length > 0, self.length, 1)
         self.u = d / safe[:, None]
+        self.x0, self.x1 = np.sort(self.p[:, ::2], axis=1).T
+        self.y0, self.y1 = np.sort(self.p[:, 1::2], axis=1).T
 
     def spans_for(self, label: Label) -> list[Span]:
         """Tramos de la línea de cota que pasa bajo (o a través de) el texto."""
@@ -121,21 +123,20 @@ class _LineIndex:
         ux, uy = math.cos(t), math.sin(t)
         px, py = label.at
         size = max(label.size, 1e-9)
-        a_along = (self.p[:, 0] - px) * ux + (self.p[:, 1] - py) * uy
-        b_along = (self.p[:, 2] - px) * ux + (self.p[:, 3] - py) * uy
         a_off = -(self.p[:, 0] - px) * uy + (self.p[:, 1] - py) * ux
-        -(self.p[:, 2] - px) * uy + (self.p[:, 3] - py) * ux
-        parallel = np.abs(self.u[:, 0] * ux + self.u[:, 1] * uy) > math.cos(math.radians(1.5))
-        near = parallel & (np.abs(a_off) < 3.2 * size) & (self.length > 0.8 * size)
+        # Primero lo barato: en un plano real son cientos de miles de líneas por cada texto.
+        few = np.flatnonzero((np.abs(a_off) < 3.2 * size) & (self.length > 0.8 * size))
+        few = few[np.abs(self.u[few, 0] * ux + self.u[few, 1] * uy) > math.cos(math.radians(1.5))]
+        p, a_off = self.p[few], a_off[few]
+        a_along = (p[:, 0] - px) * ux + (p[:, 1] - py) * uy
+        b_along = (p[:, 2] - px) * ux + (p[:, 3] - py) * uy
         lo, hi = np.minimum(a_along, b_along), np.maximum(a_along, b_along)
         half = max(label.width / 2, 0.4 * size)
         spans: list[tuple[float, float, float]] = []
         # El texto puede ir encima de la línea o debajo; las letras miden `size` de alto.
         for k in np.argsort(np.abs(a_off)):
-            if not near[k]:
-                continue
             off = float(a_off[k])
-            row = near & (np.abs(a_off - off) < 0.12 * size)
+            row = np.abs(a_off - off) < 0.12 * size
             if lo[k] <= 0 <= hi[k]:
                 spans.append((off, float(lo[k]), float(hi[k])))
             else:
@@ -175,11 +176,20 @@ class _LineIndex:
         size: float,
     ) -> list[float]:
         """Dónde cruzan la línea de cota sus rayitas o sus líneas de extensión."""
-        a_along = (self.p[:, 0] - px) * ux + (self.p[:, 1] - py) * uy
-        b_along = (self.p[:, 2] - px) * ux + (self.p[:, 3] - py) * uy
-        a_off = -(self.p[:, 0] - px) * uy + (self.p[:, 1] - py) * ux - off
-        b_off = -(self.p[:, 2] - px) * uy + (self.p[:, 3] - py) * ux - off
-        across = np.abs(self.u[:, 0] * ux + self.u[:, 1] * uy) < 0.8
+        span = self._span(px, py, ux, uy, off, s0, s1)
+        (ax, bx), (ay, by) = sorted((span.a[0], span.b[0])), sorted((span.a[1], span.b[1]))
+        few = np.flatnonzero(
+            (self.x1 >= ax - size)
+            & (self.x0 <= bx + size)
+            & (self.y1 >= ay - size)
+            & (self.y0 <= by + size)
+        )
+        p, u = self.p[few], self.u[few]
+        a_along = (p[:, 0] - px) * ux + (p[:, 1] - py) * uy
+        b_along = (p[:, 2] - px) * ux + (p[:, 3] - py) * uy
+        a_off = -(p[:, 0] - px) * uy + (p[:, 1] - py) * ux - off
+        b_off = -(p[:, 2] - px) * uy + (p[:, 3] - py) * ux - off
+        across = np.abs(u[:, 0] * ux + u[:, 1] * uy) < 0.8
         reach = 0.1 * size
         crossing = (
             across & (np.minimum(a_off, b_off) <= reach) & (np.maximum(a_off, b_off) >= -reach)
@@ -311,29 +321,68 @@ OFFSET_PT = 6.0  # cuánto puede sobrar o faltar, sobre el papel, a la línea de
 OFFSET_TOL_PT = 0.35
 
 
-def _printed_confirmed(dims: Sequence[DimText], printed: Sequence[int]) -> Scale | None:
-    """La escala impresa, si las cotas la confirman descontando un mismo sobrante en todas.
+def _confirmed(dims: Sequence[DimText], ratio: int) -> tuple[str, list[DimText]] | None:
+    """La unidad y las cotas que confirman una escala impresa, descontando un mismo sobrante.
 
     El CAD corta la línea de cota antes de las líneas de extensión, o la pasa un poco: siempre lo
     mismo sobre el papel, mida lo que mida la cota. Sin descontarlo, la escala sale corrida."""
+    scale = ratio * PT_MM
+    best: tuple[str, list[DimText]] | None = None
+    for unit in ("m", "cm", "mm"):
+        sized = [
+            (d, [s.length - d.mm[unit] / scale for s in d.spans[:4]]) for d in dims if unit in d.mm
+        ]
+        for at in sorted({round(e, 1) for _, es in sized for e in es if abs(e) <= OFFSET_PT}):
+            hits = [d for d, es in sized if any(abs(e - at) <= OFFSET_TOL_PT for e in es)]
+            if len(hits) < 5 or (best is not None and len(hits) <= len(best[1])):
+                continue
+            # Con cotas de un solo largo, un sobrante y otra escala se ven iguales.
+            values = [d.mm[unit] for d in hits]
+            if max(values) >= 1.5 * min(values):
+                best = unit, hits
+    return best
+
+
+def _printed_confirmed(dims: Sequence[DimText], printed: Sequence[int]) -> Scale | None:
+    """La escala impresa que confirma al menos la mitad de las cotas."""
     best: Scale | None = None
     for ratio in printed:
-        scale = ratio * PT_MM
-        for unit in ("m", "cm", "mm"):
-            sized = [(d.mm[unit], d.spans[:4]) for d in dims if unit in d.mm]
-            extra = [[s.length - mm / scale for s in spans] for mm, spans in sized]
-            for at in {round(e, 1) for es in extra for e in es if abs(e) <= OFFSET_PT}:
-                hits = [
-                    mm
-                    for (mm, _), es in zip(sized, extra, strict=True)
-                    if any(abs(e - at) <= OFFSET_TOL_PT for e in es)
-                ]
-                # Con cotas de un solo largo, un sobrante y otra escala se ven iguales.
-                if len(hits) < 5 or max(hits) < 1.5 * min(hits) or len(hits) < 0.5 * len(sized):
-                    continue
-                if best is None or len(hits) > best.agree:
-                    best = Scale(scale, "dimensions", unit, len(hits), len(sized))
+        found = _confirmed(dims, ratio)
+        if found is None:
+            continue
+        unit, hits = found
+        total = sum(unit in d.mm for d in dims)
+        if len(hits) >= 0.5 * total and (best is None or len(hits) > best.agree):
+            best = Scale(ratio * PT_MM, "dimensions", unit, len(hits), total)
     return best
+
+
+def of_main_drawing(dims: Sequence[DimText], printed: Sequence[int]) -> list[DimText]:
+    """Las cotas del dibujo principal. Una lámina trae también los números de su grilla y, a otra
+    escala, un detalle o el emplazamiento con sus propias cotas."""
+    if not printed:
+        return list(dims)
+    closest = min(printed) * PT_MM
+
+    def grid(dim: DimText) -> bool:
+        text = dim.text.strip()
+        if not (text.isdigit() and len(text) <= 2):
+            return False
+        return all(s.length > 3 * float(text) * 10 / closest + OFFSET_PT for s in dim.spans)
+
+    ours = [d for d in dims if not grid(d)]
+    drawings = [
+        (sum(d.mm[unit] for d in hits) / ratio, {id(d) for d in hits})
+        for ratio in printed
+        if (found := _confirmed(ours, ratio)) is not None
+        for unit, hits in (found,)
+    ]
+    if len(drawings) < 2:
+        return ours
+    # El principal es el que más mide sobre el papel.
+    drawings.sort(key=lambda d: -d[0])
+    others = set().union(*(ids for _, ids in drawings[1:])) - drawings[0][1]
+    return [d for d in ours if id(d) not in others]
 
 
 def _snap(mm_per_unit: float, pdf: bool) -> float | None:

@@ -186,6 +186,8 @@ def _without_dashes(
     if not 8.0 <= usual <= 400.0 or alike < 0.6 * len(gaps):
         return runs
     lengths = sorted(hi - lo for lo, hi in dashes)
+    if usual < 0.04 * lengths[len(lengths) // 2]:
+        return runs  # tramos largos casi pegados: un muro dibujado por partes, no una segmentada
     top = max(4 * lengths[len(lengths) // 2], 6 * usual)
     return [r for r in runs if r[1] - r[0] > top]
 

@@ -14,6 +14,9 @@ from typing import Any
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as c
+from shapely import prepare
+from shapely.errors import ShapelyError
+from shapely.geometry import LineString, Polygon, box
 
 from cad_worker.pdf_import.extract import MAX_ENTITIES, MAX_PAGES, check_input
 from cad_worker.plan_import.arcs import fit, split_curves
@@ -145,6 +148,92 @@ def _to_screen(page: Any) -> Matrix:
     return (1, 0, 0, -1, -left, top)
 
 
+class Clip:
+    """Zona visible de un trazo. Una referencia recortada en el CAD viaja entera en el PDF: lo que
+    queda afuera no se ve ni se imprime, y no es parte del plano."""
+
+    def __init__(self, shape: Any) -> None:
+        self.shape = shape
+        prepare(shape)
+
+    def has(self, p: Point) -> bool:
+        return bool(self.shape.intersects(box(p[0], p[1], p[0], p[1])))
+
+    def cut(
+        self, points: list[Point], closed: bool, filled: bool, stroked: bool
+    ) -> list[tuple[list[Point], bool]] | None:
+        """Las partes que se ven, como (puntos, relleno). None: se ve entero."""
+        if not points:
+            return []
+        if self.shape.covers(box(*bounds(points))):
+            return None
+        out: list[tuple[list[Point], bool]] = []
+        ring = [*points, points[0]] if closed and points[0] != points[-1] else points
+        try:
+            if filled and len(points) >= 3:
+                seen = Polygon(points).buffer(0).intersection(self.shape)
+                out += [(list(g.exterior.coords), True) for g in _parts(seen, "Polygon")]
+            if stroked and len(ring) >= 2:
+                seen = LineString(ring).intersection(self.shape)
+                out += [(list(g.coords), False) for g in _parts(seen, "LineString")]
+        except ShapelyError:
+            return None
+        return out
+
+
+def _parts(shape: Any, kind: str) -> list[Any]:
+    return [g for g in getattr(shape, "geoms", [shape]) if g.geom_type == kind and not g.is_empty]
+
+
+class _Clips:
+    """Los recortes de la hoja. Miles de trazos comparten el mismo, y leerlo entero es lento."""
+
+    SAMPLES = 8
+
+    def __init__(self) -> None:
+        self.known: dict[tuple[Any, ...], Clip | None] = {}
+
+    def of(self, obj: Any, m: Matrix) -> Clip | None:
+        path = c.FPDFPageObj_GetClipPath(obj)
+        count = c.FPDFClipPath_CountPaths(path) if path else 0
+        if count <= 0:
+            return None
+        sizes = [c.FPDFClipPath_CountPathSegments(path, i) for i in range(count)]
+        key: list[Any] = [m, *sizes]
+        for i, size in enumerate(sizes):
+            step = max(1, size // self.SAMPLES)
+            key.extend(_clip_point(path, i, j)[1] for j in range(0, size, step))
+        found = tuple(key)
+        if found not in self.known:
+            self.known[found] = self._read(path, sizes, m)
+        return self.known[found]
+
+    @staticmethod
+    def _read(path: Any, sizes: list[int], m: Matrix) -> Clip | None:
+        shape: Any = None
+        for i, size in enumerate(sizes):
+            rings: list[list[Point]] = []
+            for j in range(size):
+                kind, (x, y) = _clip_point(path, i, j)
+                if kind == c.FPDF_SEGMENT_MOVETO or not rings:
+                    rings.append([])
+                rings[-1].append(_at(m, x, y))
+            one: Any = Polygon()
+            for ring in rings:
+                if len(ring) >= 3:
+                    one = one.union(Polygon(ring).buffer(0))
+            shape = one if shape is None else shape.intersection(one)
+        # Sin área no se entiende el recorte: mejor mostrar de más que esconder el plano.
+        return Clip(shape) if shape is not None and shape.area > 0 else None
+
+
+def _clip_point(path: Any, i: int, j: int) -> tuple[int, Point]:
+    seg = c.FPDFClipPath_GetPathSegment(path, i, j)
+    x, y = ctypes.c_float(), ctypes.c_float()
+    c.FPDFPathSegment_GetPoint(seg, x, y)
+    return c.FPDFPathSegment_GetType(seg), (x.value, y.value)
+
+
 class Reader:
     """Arma el dibujo de una hoja a partir de sus trazos."""
 
@@ -152,6 +241,7 @@ class Reader:
         self.drawing = drawing
         self.screen = screen
         self.items = 0
+        self.clips = _Clips()
         # Tramos seguidos que vinieron como trazos aparte: un arco puede venir así.
         self.chain: list[Point] = []
         self.chain_layer = ""
@@ -164,7 +254,8 @@ class Reader:
             obj = get(owner, i)
             kind = c.FPDFPageObj_GetType(obj)
             if kind == c.FPDF_PAGEOBJ_PATH:
-                self._path(obj, _times(_matrix(obj), m), _layer(obj) or layer)
+                clip = self.clips.of(obj, m)
+                self._path(obj, _times(_matrix(obj), m), _layer(obj) or layer, clip)
             elif kind == c.FPDF_PAGEOBJ_IMAGE:
                 self.drawing.images += 1
             elif kind == c.FPDF_PAGEOBJ_FORM and depth < MAX_FORM_DEPTH:
@@ -177,7 +268,7 @@ class Reader:
                     depth + 1,
                 )
 
-    def _path(self, obj: Any, m: Matrix, layer: str) -> None:
+    def _path(self, obj: Any, m: Matrix, layer: str, clip: Clip | None) -> None:
         fill, stroke = ctypes.c_int(), ctypes.c_int()
         c.FPDFPath_GetDrawMode(obj, fill, stroke)
         filled = fill.value != 0 and not _is_white(obj, c.FPDFPageObj_GetFillColor)
@@ -186,7 +277,15 @@ class Reader:
             return
         dashed = stroked and c.FPDFPageObj_GetDashCount(obj) > 0
         for points, curves, closed in _subpaths(obj, m):
-            self.add(points, curves, closed, layer, filled, stroked, dashed)
+            if clip is None:
+                self.add(points, curves, closed, layer, filled, stroked, dashed)
+                continue
+            shown = clip.cut(points, closed, filled, stroked)
+            if shown is None:
+                self.add(points, curves, closed, layer, filled, stroked, dashed)
+                continue
+            for part, solid in shown:
+                self.add(part, False, solid, layer, solid, not solid, dashed and not solid)
 
     def add(
         self,
