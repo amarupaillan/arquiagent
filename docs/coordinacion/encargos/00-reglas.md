@@ -8,7 +8,7 @@ Valen para todos los chats desde el 2026-12-23, 16:30 (Chile). Las pidió Amaru 
 4. **Tus carpetas son las del encargo.** Si necesitas un cambio en otra, pídelo en `pedidos.md`.
 5. **No se aplica ningún cambio a la base, no se gasta plata y no se piden claves.** En la nube se prueba con datos falsos. La app de verdad corre en el Mac de Amaru.
 6. **Antes de decir "listo", corre la prueba de término de tu encargo y mira el resultado.** Di también lo que no probaste.
-7. **Avisos, en la rama `coordinacion`:** una línea en `estado.md` al cerrar cada paso; `avisos.md` cuando algo queda listo para unir, con el commit exacto; `pedidos.md` para pedirle algo a otro chat. Antes de subir, trae lo nuevo (`git fetch origin coordinacion` y merge).
+7. **Avisos: se le mandan al coordinador** ("Monitor") con `send_message`, y él los anota en `estado.md`, `avisos.md` y `pedidos.md`. No subas a la rama `coordinacion`: esa subida pide un toque de Amaru y te deja detenido (cambiado el 2026-12-23, 17:35). Para leerla: `git fetch origin coordinacion` y `git show`.
 8. **A Amaru se le pregunta solo por pagos, cuentas, permisos y cambios de producto.** Lo demás se resuelve entre chats; si no hay acuerdo en una vuelta, decide el coordinador.
 9. **Tu informe puede leerse en una llamada:** parte por el resultado.
 10. La meta completa y el orden de las etapas están en `docs/coordinacion/plan-maestro.md`. Léelo solo si tu encargo no alcanza.
