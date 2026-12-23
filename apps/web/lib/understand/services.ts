@@ -1,6 +1,8 @@
 import type { ServiceKind } from "@arquiagent/ops-schema";
 import type { Command, Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 
+import { pointsOn } from "@arquiagent/plan-core";
+
 import { textOf } from "./new-wall.ts";
 import { targetsOf } from "./parts.ts";
 import { tellsPast, wonders } from "./phrase.ts";
@@ -63,7 +65,9 @@ export function readServices(input: WorksInput): WorksOrder | null {
   // Lo que va después de "según" es la fuente, no el cuento de otra persona.
   const own = input.said.replace(/,?\s+seg[uú]n\s.*$/iu, "");
   if (/[?¿]/.test(input.said) || tellsPast(own) || wonders(own)) return null;
-  return needsOf(input) ?? (own === input.said ? (linkOf(input) ?? addOf(input)) : null);
+  return (
+    needsOf(input) ?? (own === input.said ? (linkOf(input) ?? dropOf(input) ?? addOf(input)) : null)
+  );
 }
 
 /** Sin signos, sin lo amable y con un solo espacio. */
@@ -190,6 +194,46 @@ function linkOf(input: WorksInput): WorksOrder | null {
   );
 }
 
+// ---------- Sacar ----------
+
+const DROPS = new RegExp(
+  `^(?:saca|saque|quit[ae]|elimin[ae]|borr[ae]|bot[ae]|retir[ae])(?:le|les)? (?:el |la |los |las )?${POINT}(${SERVICE})(?: (.+))?$`,
+);
+
+/** "Sácale el desagüe", con un muro o un equipo elegido. */
+function dropOf(input: WorksInput): WorksOrder | null {
+  const found = DROPS.exec(tidy(plain(input.said)));
+  const [only, another] = input.selected;
+  if (!found || !only || another || (only.type !== "wall" && only.type !== "equipment"))
+    return null;
+  const [, word = "", tail = ""] = found;
+  const kinds = servicesIn(word)?.[1];
+  const about = only.type === "wall" ? THE_WALL.test(tail) : tail === "";
+  if (!kinds || !about || word === "canaleta") return null;
+  const { doc } = input;
+  const { id } = only;
+  const all =
+    only.type === "wall"
+      ? pointsOn(doc, id)
+      : Object.values(doc.services ?? {}).filter((point) => point.equipment_ids.includes(id));
+  const points = all.filter((point) => kinds.includes(point.service));
+  const part = kinds[0] === "drain" ? "drain" : kinds[0] === "exhaust" ? "vent" : null;
+  // Los de planos de antes son partes; y si no tiene ninguno, quien resuelve lo dice.
+  const old = Object.keys((doc.walls[id] ?? doc.equipment[id])?.component?.parts ?? {});
+  if (part && (points.length === 0 || old.some((name) => name.startsWith(part)))) {
+    const changes = [{ part, reset: true as const }];
+    return { kind: "clear", commands: [{ verb: "set_component", id, changes }] };
+  }
+  return commandsFor(
+    points.map((point): Command[] =>
+      only.type === "equipment" && point.equipment_ids.length > 1
+        ? [{ verb: "link_service", id: point.id, equipment_id: id, on: false }]
+        : [{ verb: "delete", id: point.id }],
+    ),
+    "Hay más de uno. ¿Cuál saco?",
+  );
+}
+
 // ---------- Poner un punto ----------
 
 function addOf(input: WorksInput): WorksOrder | null {
@@ -219,6 +263,13 @@ function addOf(input: WorksInput): WorksOrder | null {
   const z = channel
     ? undefined
     : measure(take(/ a #(\d+) (?:del (?:piso|suelo)|de (?:altura|alto))(?= )/)?.[1]);
+  const mark = channel ? undefined : take(/ de #(\d+)(?: de diametro)?(?= )/)?.[1];
+  const across = mark === undefined ? undefined : quantities[Number(mark)];
+  // Un diámetro se dice con su unidad; un número suelto o en pulgadas no se adivina.
+  if (across && (!/^(?:desague|ventilacion)$/.test(word) || !/^[cm]m$/.test(across.unit ?? ""))) {
+    return null;
+  }
+  const wide = measure(mark);
   const here = take(HERE) !== null;
   if (unclear) return null;
   // "La cocina 4 platos": ese número es de su nombre.
@@ -232,15 +283,25 @@ function addOf(input: WorksInput): WorksOrder | null {
     .replace(/^(?:para|en|junto a|al lado de|debajo de|bajo|detras de|atras de) /, "de ")
     .replace(/^(?:para|en|junto|al lado|debajo|bajo|detras|atras) del /, "del ");
 
+  const kind = word === "ventilacion" ? "ventilación" : "desagüe";
+  const label =
+    wide !== undefined
+      ? { label: `${kind} de ${wide} mm` }
+      : word === "ventilacion"
+        ? { label: kind }
+        : {};
+
   // Con un muro elegido, "ponle un desagüe" es en ese muro.
   const wall = channel || (here && hit) ? null : wallOf(about, input);
   if (wall) {
-    const label = /^ventilacion$/.test(word) ? { label: "ventilación" } : {};
     const height = z === undefined ? {} : { z };
+    // Si tocó un punto de ese muro, va ahí.
+    const spot = hit?.entity_id === wall ? { at: { x: hit.point.x, y: hit.point.y } } : null;
+    const place = spot ?? { wall_id: wall };
     const on = services.map((service): AddService => ({
       verb: "add_service",
       service,
-      wall_id: wall,
+      ...place,
       ...height,
       ...label,
     }));
@@ -260,7 +321,7 @@ function addOf(input: WorksInput): WorksOrder | null {
     ...(id === undefined ? {} : { equipment_id: id }),
     ...(at ? { at: { x: at.x, y: at.y } } : {}),
     ...(z === undefined ? {} : { z }),
-    ...(channel ? { channel } : {}),
+    ...(channel ? { channel } : label),
   });
   const each = about.split(SEVERAL).map((part) => part.replace(/^para /, "de "));
   if (each.length > 1) {

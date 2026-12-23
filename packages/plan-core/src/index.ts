@@ -74,7 +74,7 @@ export { capital, human, nameOf, of as ofName } from "./names.ts";
 export { resolveRef } from "./refs.ts";
 export { pieceCenter, resolveCommand } from "./resolve/index.ts";
 export { pointsOn } from "./resolve/services.ts";
-export { changeComponent } from "./resolve/component.ts";
+export { changeComponent, pointParts } from "./resolve/component.ts";
 export {
   byPart,
   componentWords,

@@ -9,6 +9,7 @@ import { planDrawingOf } from "../../lib/understand/drawing.ts";
 import { componentTalk, type Turn } from "../../lib/understand/component-talk.ts";
 import { planApplier, planResolver } from "../../lib/understand/resolver.ts";
 import { type Answer, understand, type Understood } from "../../lib/understand/route.ts";
+import { readServices } from "../../lib/understand/services.ts";
 import { kitchen, PLAN_VIEW } from "./fixture.ts";
 
 function withPiece(label: string, extra: object = {}): PlanDoc {
@@ -302,6 +303,59 @@ describe("un muro por dentro", () => {
         label: "desagüe de 50 mm",
         host: { on: "wall", wall_id: id, offset: 300, z: 400 },
       },
+    ]);
+  });
+
+  it("lo que la IA inventa para completar la forma no queda como dicho", async () => {
+    const shape = {
+      kind: "tube",
+      axis: "y",
+      x: { at: "start", gap: 300, size: 50 },
+      y: { at: "center" },
+      z: { at: "center", gap: 400, size: 50 },
+    };
+    const approx = "ubicación y medidas supuestas";
+    const { answer, doc } = await wall(
+      "ponle un desagüe de 50 mm, por favor, que atraviese",
+      [id],
+      {
+        id,
+        changes: [{ part: "drain_1", name: "desagüe", shape, approx }],
+      },
+    );
+    if (answer.kind !== "ops") throw new Error(JSON.stringify(answer));
+    const next = planApplier(doc, answer.ops)!;
+    const [point] = Object.values(next.services ?? {});
+    expect(point?.label).toBe("desagüe de 50 mm");
+    expect(point?.host).not.toHaveProperty("z");
+    expect(answer.said).toMatch(/supuesto/);
+  });
+
+  it("poner, ponerle diámetro y sacar no gastan en la IA", async () => {
+    const first = await wall("ponle un desagüe de 50 mm a 40 cm del piso", [id]);
+    if (first.answer.kind !== "ops") throw new Error(JSON.stringify(first.answer));
+    const doc = planApplier(first.doc, first.answer.ops)!;
+    expect(Object.values(doc.services ?? {})).toMatchObject([
+      { label: "desagüe de 50 mm", host: { z: 400 } },
+    ]);
+    const order = (said: string, plan: PlanDoc, hit?: { x: number; y: number }) =>
+      readServices({
+        ...{ said, doc: plan, view: PLAN_VIEW, selected: [{ id, type: "wall" }] },
+        ...(hit ? { hit: { entity_id: id, point: { ...hit, z: 0 } } } : {}),
+      });
+    const [point] = Object.keys(doc.services ?? {});
+    for (const said of ["sácale el desagüe", "elimina el desagüe de este muro"]) {
+      expect(order(said, doc)?.commands).toEqual([{ verb: "delete", id: point }]);
+    }
+    const none = await wall("quítale la ventilación", [id]);
+    expect(none.answer).toMatchObject({
+      kind: "cannot",
+      message: expect.stringMatching(/no tiene ventilación/),
+    });
+    expect(none.calls).toHaveLength(0);
+    // Si tocó un lugar del muro, va en ese lugar.
+    expect(order("pon un desagüe", doc, { x: 1000, y: 0 })?.commands).toMatchObject([
+      { at: { x: 1000, y: 0 } },
     ]);
   });
 

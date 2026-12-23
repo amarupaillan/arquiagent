@@ -1,5 +1,5 @@
 import { AiError } from "@arquiagent/ai-adapter";
-import { groupOf, type PartChange } from "@arquiagent/ops-schema";
+import { groupOf, type PartChange, type PartShape } from "@arquiagent/ops-schema";
 import type { Command, CommandOption, PlanDoc } from "@arquiagent/plan-contract";
 
 import { DailyLimitError } from "../costs/shared.ts";
@@ -145,7 +145,7 @@ function readReply(output: unknown, input: ComponentInput, deps: ComponentDeps):
   }
   const which = whichPiece(edit, input);
   if (which) return { reading: which };
-  const command = withNotes(commandOf(edit), input.doc, deps);
+  const command = withNotes(heardOnly(commandOf(edit), input), input.doc, deps);
   return command ? { reading: { kind: "command", command } } : { problems: [NOTHING] };
 }
 const MOST_NOTES = 6;
@@ -166,7 +166,7 @@ function readQuestion(
   for (const edit of question.options) {
     // Lo que se pregunta es justo lo que la frase no dice: los números no se le exigen.
     if (shapeProblems(edit, input, deps).length > 0) continue;
-    const command = withNotes(commandOf(edit), input.doc, deps);
+    const command = withNotes(heardOnly(commandOf(edit), input), input.doc, deps);
     if (!command) continue;
     const label = labelOf(command, input.doc, input.view);
     options.set(label, { label, command });
@@ -181,15 +181,13 @@ function readQuestion(
 }
 
 /** Dos repisas iguales y ninguna elegida: se pregunta cuál, con el mismo cambio en cada una. */
-function whichPiece(
-  edit: ComponentEdit,
-  { talk, doc, view }: ComponentInput,
-): ComponentReading | null {
+function whichPiece(edit: ComponentEdit, input: ComponentInput): ComponentReading | null {
+  const { talk, doc, view } = input;
   const label = pieceOf(doc, edit.id)?.label;
   const same = talk.ids.filter((id) => pieceOf(doc, id)?.label === label);
   if (!talk.told || same.length < 2) return null;
   const options = same.slice(0, 4).map((id) => {
-    const command = commandOf({ ...edit, id });
+    const command = heardOnly(commandOf({ ...edit, id }), input);
     return { label: labelOf(command, doc, view), command };
   });
   return { kind: "question", text: "Hay más de una. ¿En cuál lo hago?", options };
@@ -201,10 +199,45 @@ const commandOf = ({ size, ...edit }: ComponentEdit): SetComponent => ({
   ...(size && Object.keys(size).length > 0 ? { size } : {}),
 });
 
+const POINT = /^(?:drain|vent)(?:_\d+)?$/;
+
+/**
+ * Un desagüe o una ventilación es un dato de obra: de sus medidas queda solo lo que dijo la persona. Lo
+ * que puso la IA para completar la forma se saca, y el que resuelve lo deja como supuesto.
+ */
+function heardOnly(
+  command: SetComponent,
+  { said, asked, recent = [] }: ComponentInput,
+): SetComponent {
+  const words = [said, asked ?? "", ...recent.map((turn) => turn.said)].join(" . ");
+  const heard = quantities(words).flatMap((q) => (q.unit === "deg" ? [] : readingsMm(q)));
+  const told = (mm: number | undefined): boolean =>
+    mm !== undefined && heard.some((way) => Math.abs(way - mm) < 1);
+  const middle = /\b(?:centro|centrad[oa]|medio|mitad)\b/.test(plain(words));
+  const span = ({ at, gap, size }: PartShape["x"]): PartShape["x"] => ({
+    at: at === "center" && !middle ? "start" : at,
+    ...(told(gap) ? { gap } : {}),
+    ...(told(size) ? { size } : {}),
+  });
+  return {
+    ...command,
+    changes: command.changes.map((change) => {
+      if (!POINT.test(change.part) || !change.shape) return change;
+      const { approx: _guess, shape, ...rest } = change;
+      return { ...rest, shape: { ...shape, x: span(shape.x), z: span(shape.z) } };
+    }),
+  };
+}
+
 /** Suma a la orden lo que el dibujo no puede mostrar tal cual. null: no cambia nada, o no se puede. */
 function withNotes(command: SetComponent, doc: PlanDoc, deps: ComponentDeps): SetComponent | null {
   const after = deps.preview(command);
-  if (!after) return null;
+  if (!after) {
+    // Si solo es un punto y no cabe, quien resuelve dice por qué: insistir con la IA no lo arregla.
+    const { changes, material, size, label } = command;
+    const only = changes.length > 0 && changes.every(({ part }) => POINT.test(part));
+    return only && material === undefined && !size && !label ? command : null;
+  }
   const known = new Set(deps.drawing.notes(doc, command.id));
   const fresh = deps.drawing.notes(after, command.id).filter((note) => !known.has(note));
   if (fresh.length === 0) return command;
@@ -248,7 +281,7 @@ function shapeProblems(
     if (typeof change.count === "number" && part !== group) {
       return [`count va en el grupo "${group}", no en "${part}".`];
     }
-    if (change.shape || Object.hasOwn(stored, part)) return [];
+    if (change.shape || Object.hasOwn(stored, part) || POINT.test(part)) return [];
     const count = counts.get(group);
     if (count !== undefined && part !== group && groups.has(group)) {
       const n = Number(part.slice(group.length + 1));

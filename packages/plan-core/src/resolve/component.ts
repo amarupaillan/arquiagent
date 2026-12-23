@@ -8,6 +8,7 @@ import {
   type PartChange,
   type PartShape,
   type PartSpec,
+  type ServicePoint,
 } from "@arquiagent/ops-schema";
 
 import { apply } from "../apply.ts";
@@ -21,8 +22,16 @@ import { own } from "./body.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { askOwnCopy, setPart } from "./part.ts";
 import { resize } from "./resize.ts";
-import { addService, pointsOn, servicesOf } from "./services.ts";
-import { stop } from "./stop.ts";
+import {
+  addService,
+  freeSpot,
+  innerSide,
+  insideHeight,
+  pointsOn,
+  servicesOf,
+  startsLeft,
+} from "./services.ts";
+import { Stop, stop } from "./stop.ts";
 
 type SetComponent = CommandOf<"set_component">;
 type Field = Exclude<keyof PartChange, "part" | "reset">;
@@ -124,9 +133,10 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
       `${capital(nameOf(doc, id))} no se cambia por partes. Diga qué quiere y lo veo de otra forma.`,
     );
   }
-  const { points, rest } = apartPoints((piece ?? opening ?? wall)?.component, command.changes);
-  if (points.length > 0 && !opening)
-    return withPoints(context, { ...command, changes: rest }, points);
+  const parted = apartPoints(doc, id, (piece ?? opening ?? wall)?.component, command.changes);
+  if (parted.points.length > 0) {
+    return withPoints(context, { ...command, changes: parted.rest }, parted.points);
+  }
   if (piece && isLocked(piece)) {
     askOwnCopy(context, piece, (next) => setComponent(next, command).ops);
   }
@@ -196,60 +206,163 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
 // ---------- Desagües y ventilaciones ----------
 
 const POINT_OF: Readonly<Record<string, "drain" | "exhaust">> = { drain: "drain", vent: "exhaust" };
+const WORD_OF = { drain: "desagüe", exhaust: "ventilación" } as const;
+
+/**
+ * Los desagües y ventilaciones de una pieza, con el nombre que tendrían como parte (`drain_1`). Así los
+ * ve quien edita por partes; el dato es el punto. Se saltan los nombres que ocupa un plano de antes.
+ */
+export function pointParts(doc: Ask["doc"], id: string): { part: string; point: ServicePoint }[] {
+  const old = (own(doc.walls, id) ?? own(doc.equipment, id))?.component?.parts ?? {};
+  const all: ServicePoint[] = own(doc.walls, id)
+    ? pointsOn(doc, id)
+    : Object.values(servicesOf(doc)).filter((point) => point.equipment_ids.includes(id));
+  return Object.entries(POINT_OF).flatMap(([group, service]) => {
+    let n = 0;
+    return all
+      .filter((point) => point.service === service)
+      .map((point) => {
+        do n += 1;
+        while (Object.hasOwn(old, `${group}_${n}`));
+        return { part: `${group}_${n}`, point };
+      });
+  });
+}
 
 /**
  * Un desagüe o una ventilación no es una parte de la pieza: es un punto de la instalación, y ahí vive
  * el dato. Los planos de antes que lo tienen como parte lo siguen teniendo hasta que se saque.
  */
 function apartPoints(
+  doc: Ask["doc"],
+  id: string,
   component: Component | undefined,
   changes: readonly PartChange[],
 ): { points: PartChange[]; rest: PartChange[] } {
-  const isPoint = ({ part }: PartChange): boolean =>
-    Object.hasOwn(POINT_OF, groupOf(part)) &&
-    !Object.keys(component?.parts ?? {}).some((old) => old === part || groupOf(old) === part);
+  const old = Object.keys(component?.parts ?? {});
+  const isPoint = ({ part }: PartChange): boolean => Object.hasOwn(POINT_OF, groupOf(part));
+  const isOld = ({ part }: PartChange): boolean =>
+    old.some((name) => name === part || groupOf(name) === part);
+  const parts = pointParts(doc, id).map(({ part }) => part);
   return {
-    points: changes.filter(isPoint),
-    rest: changes.filter((change) => !isPoint(change)),
+    // "Sin desagües" vale para los dos: los que son parte y los que son punto.
+    points: changes.filter(
+      (change) =>
+        isPoint(change) && (!isOld(change) || parts.some((part) => groupOf(part) === change.part)),
+    ),
+    rest: changes.filter((change) => !isPoint(change) || isOld(change)),
   };
 }
 
 function withPoints(context: Ask, command: SetComponent, points: readonly PartChange[]): Draft {
+  const { doc } = context;
+  const { id, changes, material, size, label } = command;
+  if (own(doc.openings, id)) {
+    stop("Un desagüe o una ventilación va en el muro. Toque el muro y dígamelo de nuevo.");
+  }
   const steps = new Steps(context);
-  for (const change of points) steps.run((now) => pointChange(now, command.id, change));
-  const { changes, material, size, label } = command;
+  const gone = points.filter((change) => change.reset || change.hidden);
+  if (gone.length > 0) steps.run(() => dropPoints(doc, id, gone));
+  // Cuál es "el segundo" se decide con el plano como estaba, no después de cada cambio.
+  const known = new Map(pointParts(doc, id).map(({ part, point }) => [part, point.id]));
+  for (const change of points) {
+    if (!gone.includes(change)) {
+      steps.run((now) => pointChange(now, id, change, known.get(change.part)));
+    }
+  }
   if (changes.length > 0 || material !== undefined || size || label) {
-    steps.run((now) => setComponent(now, command));
+    steps.run((now) => {
+      try {
+        return setComponent(now, command);
+      } catch (error) {
+        throw error instanceof Stop ? carrying(error, steps.ops) : error;
+      }
+    });
   } else if (command.missing?.length) {
     steps.said.push(`No pude: ${command.missing.join("; ")}.`);
   }
   return { ops: steps.ops, said: steps.said.join(" ") };
 }
 
-function pointChange(context: Ask, id: string, change: PartChange): Draft {
+/** Si lo demás termina en una pregunta, la respuesta trae también los puntos. */
+function carrying({ resolved }: Stop, ops: readonly Op[]): Stop {
+  if (resolved.kind !== "question") return new Stop(resolved);
+  const whole = resolved.options.every(({ command }) => command.verb === "raw");
+  if (!whole) {
+    return new Stop({
+      ...resolved,
+      text: `${resolved.text} El desagüe o la ventilación, dígamelo después: va aparte.`,
+    });
+  }
+  const options = resolved.options.map((option) =>
+    option.command.verb === "raw"
+      ? { ...option, command: { ...option.command, ops: [...ops, ...option.command.ops] } }
+      : option,
+  );
+  return new Stop({ ...resolved, options });
+}
+
+function pointChange(
+  context: Ask,
+  id: string,
+  change: PartChange,
+  known: string | undefined,
+): Draft {
   const { doc } = context;
-  const { part, shape, reset, hidden, approx, name } = change;
-  const group = groupOf(part);
-  const service = POINT_OF[group] as "drain" | "exhaust";
-  const wall = own(doc.walls, id);
-  if (reset || hidden) return dropPoints(doc, id, part, service);
+  const { part, shape, approx, name } = change;
+  const service = POINT_OF[groupOf(part)] as "drain" | "exhaust";
+  const point = known === undefined ? undefined : own(servicesOf(doc), known);
   if (!shape) {
     stop(
       `Para cambiar ${service === "drain" ? "un desagüe" : "una ventilación"}, tóquelo primero.`,
     );
   }
-  const { size } = shape.kind === "tube" ? shape.x : {};
-  const plainName = name ?? (service === "drain" ? "desagüe" : "ventilación");
+  // Lo aproximado no es un dato: esas medidas las puso quien lo armó, no la persona.
+  const size = shape.kind === "tube" && !approx ? shape.x.size : undefined;
+  const plainName = name ?? WORD_OF[service];
   // El punto no tiene diámetro propio: si lo dijo, queda en su nombre y no se pierde.
-  const measured = size !== undefined && !approx && !/\d/.test(plainName);
-  const label = measured ? `${plainName} de ${size} mm` : plainName;
+  const label =
+    size !== undefined && !/\d/.test(plainName) ? `${plainName} de ${size} mm` : plainName;
   const named = label === "desagüe" ? {} : { label };
-  if (!wall)
-    return addService(context, { verb: "add_service", service, equipment_id: id, ...named });
+  const wall = own(doc.walls, id);
+  if (!wall) {
+    if (point) stop(`Para cambiar ${nameOf(doc, point.id)}, tóquelo primero.`);
+    const draft = addService(context, { verb: "add_service", service, equipment_id: id, ...named });
+    const placed = !approx && (shape.x.gap !== undefined || shape.z.gap !== undefined);
+    return placed
+      ? { ...draft, said: `${draft.said} No lo pude poner a la distancia que dijo: córralo usted.` }
+      : draft;
+  }
   const length = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
   const height = wall.height ?? doc.level.ceiling_h ?? 2400;
-  const along = distanceOf(shape.x, length);
-  const z = distanceOf(shape.z, height);
+  const side =
+    point?.host.on === "wall" ? point.host.side : innerSide(doc, wall, Math.round(length / 2));
+  const fromLeft = approx ? undefined : distanceOf(shape.x, length);
+  // La izquierda es la de quien mira el muro desde adentro, no la de cómo se dibujó.
+  const along = fromLeft === undefined || startsLeft(side) ? fromLeft : length - fromLeft;
+  const z = approx ? undefined : distanceOf(shape.z, height);
+  if (point?.host.on === "wall") {
+    if (z !== undefined) insideHeight(doc, wall, z);
+    const host = {
+      ...point.host,
+      ...(along === undefined ? {} : { offset: freeSpot(doc, wall, along) }),
+      ...(z === undefined ? {} : { z }),
+    };
+    const key = `${point.id}.host`;
+    return {
+      ops: [
+        {
+          op: "service.set",
+          id: point.id,
+          patch: { host, ...(size === undefined ? {} : { label }) },
+        },
+        ...(along !== undefined && Object.hasOwn(doc.facts, key)
+          ? [{ op: "fact.set", key, fact: null } as const]
+          : []),
+      ],
+      said: `Cambié ${nameOf(doc, point.id)}${z === undefined ? "" : `: queda a ${human(z)} del piso`}.`,
+    };
+  }
   return addService(context, {
     verb: "add_service",
     service,
@@ -260,7 +373,7 @@ function pointChange(context: Ask, id: string, change: PartChange): Draft {
   });
 }
 
-/** Desde la punta, o desde abajo. Sin distancia: no lo dijo. */
+/** Desde la izquierda, o desde abajo. Sin distancia: no lo dijo. */
 function distanceOf({ at, gap }: PartShape["x"], room: number): number | undefined {
   if (at === "center") return room / 2 + (gap ?? 0);
   if (gap === undefined) return undefined;
@@ -270,23 +383,15 @@ function distanceOf({ at, gap }: PartShape["x"], room: number): number | undefin
     : from;
 }
 
-function dropPoints(
-  doc: Ask["doc"],
-  id: string,
-  part: string,
-  service: "drain" | "exhaust",
-): Draft {
-  const all = (
-    own(doc.walls, id)
-      ? pointsOn(doc, id)
-      : Object.values(servicesOf(doc)).filter((point) => point.equipment_ids.includes(id))
-  ).filter((point) => point.service === service);
-  const at = Number(/\d+$/.exec(part)?.[0] ?? 0);
-  const going = at === 0 ? all : all.slice(at - 1, at);
+function dropPoints(doc: Ask["doc"], id: string, gone: readonly PartChange[]): Draft {
+  const going = pointParts(doc, id)
+    .filter(({ part }) =>
+      gone.some((change) => change.part === part || change.part === groupOf(part)),
+    )
+    .map(({ point }) => point);
   if (going.length === 0) {
-    stop(
-      `${capital(nameOf(doc, id))} no tiene ${service === "drain" ? "desagüe" : "ventilación"}.`,
-    );
+    const group = groupOf(gone[0]?.part ?? "drain");
+    stop(`${capital(nameOf(doc, id))} no tiene ${WORD_OF[POINT_OF[group] ?? "drain"]}.`);
   }
   return {
     ops: going.map((point): Op => {

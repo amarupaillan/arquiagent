@@ -6,7 +6,6 @@ import { finishMaterial } from "./materials.ts";
 import { meshSolid } from "./mesh.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
 import { zonesOf } from "./plan-scene.ts";
-import { insidePolygon } from "./polygon.ts";
 import {
   type SpaceInfo,
   spacesOf,
@@ -97,22 +96,28 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
   const orientation = orientationOf(mesh);
   const pieces = mesh.groups.flatMap((group) => {
     const only: SolidMesh = { ...mesh, groups: [group] };
-    if (solid.entity_type === "floor" && group.face === "top") return byZone(ctx, solid, only);
-    if (isRaised(ctx, solid)) return riser(ctx, solid, group.face, only);
+    if (solid.entity_type === "floor" && group.face !== "bottom" && ctx.zones.length > 0) {
+      return byDirection(only).flatMap((part) => byZone(ctx, solid, group.face, part));
+    }
     return bySpace(ctx, solid, group.face, only);
   });
   return pieces.flatMap(({ only, seen, zone }): Patch[] => {
     const group = only.groups[0];
     if (group === undefined) return [];
     const own = zone && finishMaterial(zone.finish);
+    const usual = resolveFinish(scene, solid, group.face, {
+      spacesOf: () => seen,
+      cut: group.cut,
+      outside: looksOut(ctx, solid, group.face, seen),
+    });
+    // What was chosen for that step or platform itself says more than the area it is in.
+    const chosen =
+      isRaised(ctx, solid) &&
+      [":", "/"].some((s) => `${usual.target}:`.startsWith(`${solid.entity}${s}`));
     const found =
-      zone && own
+      zone && own && !chosen
         ? { material: own, finish: zone.finish, assumed: false, target: zone.id }
-        : resolveFinish(scene, solid, group.face, {
-            spacesOf: () => seen,
-            cut: group.cut,
-            outside: looksOut(ctx, solid, group.face, seen),
-          });
+        : usual;
     const floor = (seen[0] === undefined ? undefined : ctx.spaces.get(seen[0])?.floor_z) ?? 0;
     const base = {
       solid,
@@ -167,21 +172,51 @@ interface Piece {
 const isRaised = (ctx: PatchContext, solid: Solid): boolean =>
   solid.entity_type === "floor" && !ctx.spaces.has(solid.entity);
 
-/** The front of a step or a platform goes with the area it belongs to, like its top. */
-function riser(ctx: PatchContext, solid: Solid, face: FaceName, only: SolidMesh): Piece[] {
-  const seen = spacesSeenBy(ctx, solid, face);
-  const footprint = solid.shape.kind === "prism" ? solid.shape.footprint : [];
-  const middle = {
-    x: footprint.reduce((sum, p) => sum + p.x, 0) / footprint.length,
-    y: footprint.reduce((sum, p) => sum + p.y, 0) / footprint.length,
-  };
-  const zone = ctx.zones.find(({ polygon }) => insidePolygon(middle, polygon));
-  return [{ only, seen, ...(zone ? { zone } : {}) }];
+/** How far into the solid a side is looked at: the edge of a step is often the edge of a zone. */
+const INSIDE_MM = 5;
+
+interface Turned {
+  readonly mesh: SolidMesh;
+  /** From a point of a side to one inside the solid. */
+  readonly inward: Vec2;
+}
+
+/** A group in pieces that look the same way: a side has to be cut knowing where its solid is. */
+function byDirection(whole: SolidMesh): Turned[] {
+  const [group] = whole.groups;
+  if (group === undefined) return [];
+  const at = (corner: number, axis: number): number =>
+    whole.positions[(whole.indices[corner] as number) * 3 + axis] as number;
+  const found = new Map<string, { inward: Vec2; indices: number[] }>();
+  for (let c = group.start; c + 2 < group.start + group.count; c += 3) {
+    const [ax, ay, az] = [0, 1, 2].map((k) => at(c + 1, k) - at(c, k)) as [number, number, number];
+    const [bx, by, bz] = [0, 1, 2].map((k) => at(c + 2, k) - at(c, k)) as [number, number, number];
+    const n = { x: ay * bz - az * by, y: az * bx - ax * bz, z: ax * by - ay * bx };
+    const flat = Math.hypot(n.x, n.y);
+    // Plan axes are left-handed: this product points into the solid.
+    const upright = flat > Math.abs(n.z);
+    const inward = upright
+      ? { x: (n.x / flat) * INSIDE_MM, y: (n.y / flat) * INSIDE_MM }
+      : { x: 0, y: 0 };
+    const key = `${inward.x.toFixed(2)} ${inward.y.toFixed(2)}`;
+    const one = found.get(key) ?? { inward, indices: [] };
+    one.indices.push(...whole.indices.subarray(c, c + 3));
+    found.set(key, one);
+  }
+  return [...found.values()].map(({ inward, indices }) => ({
+    inward,
+    mesh: {
+      ...whole,
+      indices: Uint32Array.from(indices),
+      groups: [{ ...group, start: 0, count: indices.length }],
+    },
+  }));
 }
 
 /** A floor, with the areas that have their own finish cut out of it. */
-function byZone(ctx: PatchContext, solid: Solid, whole: SolidMesh): Piece[] {
-  const seen = spacesSeenBy(ctx, solid, "top");
+function byZone(ctx: PatchContext, solid: Solid, face: FaceName, turned: Turned): Piece[] {
+  const { mesh: whole, inward } = turned;
+  const seen = spacesSeenBy(ctx, solid, face);
   const out: Piece[] = [];
   let rest = [whole];
   for (const zone of ctx.zones) {
@@ -189,7 +224,9 @@ function byZone(ctx: PatchContext, solid: Solid, whole: SolidMesh): Piece[] {
     for (const part of rest) {
       let inner = part;
       for (const beyond of outsideOf(zone.polygon)) {
-        const { below, above } = splitMesh(inner, beyond);
+        const { below, above } = splitMesh(inner, (p) =>
+          beyond({ x: p.x + inward.x, y: p.y + inward.y }),
+        );
         if (above.groups.length > 0) left.push(above);
         inner = below;
         if (inner.groups.length === 0) break;

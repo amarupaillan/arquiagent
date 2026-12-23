@@ -6,6 +6,7 @@ import { meshSolid, meshVolume, openEdges } from "../src/mesh.ts";
 import { heightAt } from "../src/profile.ts";
 import { pickedAt, targetAt } from "../src/talk/index.ts";
 import { patchContext, solidPatches } from "../src/patches.ts";
+import { sceneOf } from "../src/plan-scene.ts";
 import { emptyScene } from "../src/scene.ts";
 import { planSolids } from "../src/solids.ts";
 import type { PrismShape, Solid } from "../src/types.ts";
@@ -192,7 +193,9 @@ describe("the finish of a raised floor", () => {
     ["ramp", { kind: "ramp", from_z: 0, to_z: 150, dir_deg: 0 }],
     ["steps", { kind: "steps", from_z: 0, to_z: 300, dir_deg: 0, count: 2 }],
   ])("a %s takes the one of its zone, also on its front", (_name, shape) => {
-    const own = painted(withLevel(shape, { zones })).filter((p) => p.solid.entity === "f1");
+    const own = painted(withLevel(shape, { zones })).filter(
+      (p) => p.solid.entity === "f1" && p.face !== "bottom",
+    );
     expect(own.length).toBeGreaterThan(1);
     expect(new Set(own.map((p) => p.target))).toEqual(new Set(["z1"]));
   });
@@ -205,5 +208,41 @@ describe("the finish of a raised floor", () => {
       (p) => p.solid.entity === "f1" && p.face === "top",
     );
     expect(tops.map((p) => p.target).sort()).toEqual(["z1", undefined]);
+  });
+
+  it("a zone over half of a ramp paints only that half of its side", () => {
+    const half = {
+      z1: { ...zones.z1, polygon: [P(4500, 0), P(6000, 0), P(6000, 4000), P(4500, 4000)] },
+    };
+    const ramp: FloorShape = { kind: "ramp", from_z: 0, to_z: 150, dir_deg: 0 };
+    const xs = (target: string | undefined) =>
+      painted(withLevel(ramp, { zones: half }))
+        .filter((p) => p.solid.entity === "f1" && p.face !== "bottom" && p.target === target)
+        .flatMap((p) => Array.from(p.position).filter((_, i) => i % 3 === 0));
+    expect(Math.min(...xs("z1"))).toBeCloseTo(4.5, 3);
+    expect(Math.max(...xs(undefined))).toBeCloseTo(4.5, 3);
+  });
+
+  it("the drop of a sunken floor goes with the zone of the floor above it", () => {
+    const left = {
+      z1: { ...zones.z1, polygon: [P(0, 0), P(3000, 0), P(3000, 4000), P(0, 4000)] },
+    };
+    const drop = painted(withLevel({ kind: "flat", z: -200 }, { zones: left })).filter(
+      (p) =>
+        p.solid.entity === "r1" &&
+        p.face !== "top" &&
+        p.face !== "bottom" &&
+        Array.from(p.position).every((v, i) => i % 3 !== 0 || Math.abs(v - 3) < 0.001),
+    );
+    expect(drop.length).toBeGreaterThan(0);
+    expect(new Set(drop.map((p) => p.target))).toEqual(new Set(["z1"]));
+  });
+
+  it("what was chosen for the platform itself goes over its zone", () => {
+    const plan = withLevel(RAISED, { zones, finishes: { f1: { material: "cobre" } } });
+    const context = patchContext(plan);
+    const [solid] = all(plan, "f1") as [Solid];
+    const tops = solidPatches(solid, sceneOf(plan), context).filter((p) => p.face === "top");
+    expect(tops.map((p) => p.material.key)).toEqual(["cobre"]);
   });
 });

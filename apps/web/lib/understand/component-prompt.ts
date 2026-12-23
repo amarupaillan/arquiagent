@@ -1,6 +1,6 @@
 import { type Component, Id, MaterialId, PartChange } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { countWords, partName } from "@arquiagent/plan-core";
+import { countWords, partName, pointParts } from "@arquiagent/plan-core";
 import { z } from "zod";
 
 import { kindOf, type Turn } from "./component-talk.ts";
@@ -78,7 +78,7 @@ Puedes pedir cualquier cambio con estos campos; no hay una lista cerrada:
 - shape: para agregar una parte que la pieza no trae (un gancho al costado, una baranda, un estante lateral). Invéntale un id en inglés y ponle name en español. x, y, z dicen dónde va: at start (izquierda, atrás, abajo), center, end (derecha, frente, arriba), before o after (por fuera de ese borde); gap es la distancia y size la medida. axis es hacia dónde corre un tubo; repeat, varias iguales.
 - cut: true, en una shape de tipo box: en vez de poner material lo saca. Es una hendidura o un calado en una cubierta; se llama notch_1.
 - joint: las uniones entre los pilares o patas y los niveles. Se muestran con hidden false.
-- Un muro (tipo muro) tiene core, su construcción; cladding, el revestimiento; paint, la pintura: a cada uno se le da material. Su width es el largo y su depth, el espesor. Un desagüe es drain_1 y una ventilación, vent_1: un tube con axis y, x desde la izquierda, z desde el piso e y con at center. Pon gap y size solo si los dijo: lo que no dijo lo completa el sistema y lo avisa. No uses approx para eso.
+- Un muro (tipo muro) tiene core, su construcción; cladding, el revestimiento; paint, la pintura: a cada uno se le da material. Su width es el largo y su depth, el espesor. Un desagüe es drain_1 y una ventilación, vent_1: un tube con axis y, x desde la izquierda, z desde el piso e y con at center. Pon gap y size solo si los dijo: lo que no dijo lo completa el sistema y lo avisa. No uses approx para eso. Uno que ya tiene se cambia con su mismo id, y otro más lleva el número siguiente.
 - approx: si se puede dibujar parecido pero no igual, dibújalo parecido y di aquí en qué se aparta.
 - reset: true la devuelve a como venía. null en un campo borra ese campo.
 size, en edit, es la medida de toda la pieza en mm: width, depth, height, base_z (altura del piso). label, solo si el nombre deja de ser cierto ("lavafondos 1 taza" que pasa a tener 2).
@@ -270,6 +270,15 @@ function describe({ doc, parts }: ComponentPromptInput, id: string): string {
   return `${JSON.stringify({ id, nombre: piece.label, tipo: kind ?? (doc.walls[id] ? "muro" : "vano"), ...sizeOf(piece) })}
 Partes (grupo: cada parte, ancho×fondo×alto):
 ${lines.join("\n") || "- ninguna con nombre"}
-Ya cambiado: ${piece.component ? JSON.stringify(piece.component) : "nada"}`;
+Ya cambiado: ${piece.component ? JSON.stringify(piece.component) : "nada"}${installed(doc, id)}`;
+}
+
+/** Sus desagües y ventilaciones, que son puntos de la instalación y no partes. */
+function installed(doc: PlanDoc, id: string): string {
+  const lines = pointParts(doc, id).map(({ part, point: { host, label, service } }) => {
+    const height = host.on === "wall" && host.z !== undefined ? `, a ${host.z} mm del piso` : "";
+    return `${part} (${label ?? (service === "drain" ? "desagüe" : "ventilación")}${height})`;
+  });
+  return lines.length > 0 ? `\nYa tiene: ${lines.join("; ")}` : "";
 }
 const MAX_LISTED = 8;

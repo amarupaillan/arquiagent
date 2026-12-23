@@ -75,6 +75,7 @@ export function addService(context: Ask, command: AddService): Draft {
   if (equipment === undefined && at === undefined && wall === undefined) {
     stop(`Toque el lugar donde va ${thing}, o el equipo que lo necesita.`);
   }
+  if (channel && wall) stop("Una canaleta va en el piso: toque el lugar donde va.");
   if (channel && service !== "drain") stop("Una canaleta es solo para el desagüe.");
   const id = nextId(doc, "p" satisfies CounterPrefix, servicesOf(doc));
   const assumed: string[] = [];
@@ -126,6 +127,7 @@ export function addService(context: Ask, command: AddService): Draft {
   }
   if (command.z !== undefined) {
     if (add.host.on !== "wall") stop("La altura se puede dar solo a un punto que va en un muro.");
+    if (wall) insideHeight(doc, wall, command.z);
     add.host = { ...add.host, z: heightOrStop(command.z) };
     where += `, a ${human(command.z)} del piso`;
   }
@@ -150,6 +152,12 @@ function served(doc: Doc, { equipment_id, at }: AddService): Equipment | undefin
     pointInPolygon(at, equipmentPolygon(doc.equipment[item] as Equipment)),
   );
   return id === undefined ? undefined : doc.equipment[id];
+}
+
+/** Un punto no va más arriba que su muro. */
+export function insideHeight(doc: Doc, wall: Doc["walls"][string], z: number): void {
+  const top = wall.height ?? doc.level.ceiling_h;
+  if (top !== undefined && z > top) stop(`El muro mide ${human(top)} de alto: ahí ya no hay muro.`);
 }
 
 function heightOrStop(z: number): number {
@@ -229,9 +237,7 @@ function hostOn(doc: Doc, wall: Doc["walls"][string], along: number | undefined)
     side: innerSide(doc, wall, offset),
   });
   if (along !== undefined) {
-    if (along > length) stop(`El muro mide ${human(length)}: ahí ya no hay muro.`);
-    if (doorAt(doc, wall.id, along)) stop("Ahí hay una puerta: elija otro lugar.");
-    return host(along);
+    return host(freeSpot(doc, wall, along));
   }
   const taken = pointsOn(doc, wall.id).map((point) => point.host.offset);
   const spots: number[] = [];
@@ -244,6 +250,16 @@ function hostOn(doc: Doc, wall: Doc["walls"][string], along: number | undefined)
   return host(spot);
 }
 
+/** Ese lugar del muro, si hay muro y no una puerta. */
+export function freeSpot(doc: Doc, wall: Doc["walls"][string], along: number): number {
+  const length = wallLength(wall);
+  if (along < 0 || along > length) {
+    stop(`El muro mide ${human(length)} de largo: ahí ya no hay muro.`);
+  }
+  if (doorAt(doc, wall.id, along)) stop("Ahí hay una puerta: elija otro lugar.");
+  return along;
+}
+
 type OnWall = ServicePoint & { host: Extract<ServiceHost, { on: "wall" }> };
 
 /** Lo que hay en un muro, de su punta `a` a su punta `b`. Es la única lista: la ficha lee esta. */
@@ -252,8 +268,11 @@ export const pointsOn = (doc: Doc, wallId: string): OnWall[] =>
     .filter((point): point is OnWall => point.host.on === "wall" && point.host.wall_id === wallId)
     .sort((p, q) => p.host.offset - q.host.offset || (p.id < q.id ? -1 : 1));
 
+/** De frente a esa cara, desde el recinto, ¿la punta `a` queda a la izquierda? */
+export const startsLeft = (side: "left" | "right"): boolean => side === "left";
+
 /** La cara del muro que da a un recinto. Entre dos recintos, la del más chico: ahí va el artefacto. */
-function innerSide(doc: Doc, wall: Doc["walls"][string], offset: number): "left" | "right" {
+export function innerSide(doc: Doc, wall: Doc["walls"][string], offset: number): "left" | "right" {
   const dir = unit(sub(wall.b, wall.a));
   const normal = leftNormal(dir);
   const at = addPt(wall.a, scale(dir, offset));

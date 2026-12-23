@@ -529,4 +529,87 @@ describe("un solo dato: lo que lleva un muro son sus puntos", () => {
     expect(next.walls.w1?.component).toBeUndefined();
     expect(only(next)).toEqual([]);
   });
+
+  const drains = (...offsets: number[]): Doc =>
+    offsets.reduce(
+      (doc, along) => run(doc, { verb: "add_service", service: "drain", wall_id: "w1", along }).doc,
+      kitchen(),
+    );
+  const offsetsOf = (doc: Doc) => only(doc).map(({ host }) => (host as { offset: number }).offset);
+
+  it("sacar varios saca los que se nombraron", () => {
+    const doc = drains(500, 1500, 2500);
+    const gone = run(doc, {
+      ...part("w1", [
+        { part: "drain_1", reset: true },
+        { part: "drain_2", hidden: true },
+      ]),
+    });
+    expect(offsetsOf(gone.doc)).toEqual([2500]);
+    expect(only(run(doc, part("w1", [{ part: "drain", reset: true }])).doc)).toEqual([]);
+  });
+
+  it("el mismo nombre de parte corrige el punto que ya está, no agrega otro", () => {
+    const doc = drains(500);
+    const { doc: next, said } = run(
+      doc,
+      part("w1", [{ part: "drain_1", shape: tube({}, { gap: 600 }) }]),
+    );
+    expect(only(next)).toMatchObject([{ host: { offset: 500, z: 600 } }]);
+    expect(said).toMatch(/60 cm/);
+  });
+
+  it("lo aproximado no queda como medida dicha", () => {
+    const shape = tube({ gap: 300, size: 50 }, { gap: 400, size: 50 });
+    const { doc } = run(kitchen(), part("w1", [{ part: "drain_1", shape, approx: "supuesto" }]));
+    const [point] = only(doc);
+    expect(point?.host).not.toHaveProperty("z");
+    expect(point?.label).toBeUndefined();
+    expect(doc.facts[`${point!.id}.host`]?.sure).toBe("assumed");
+  });
+
+  it("la izquierda es la de quien mira el muro desde adentro", () => {
+    // w1 va de izquierda a derecha y w3 al revés: desde adentro, los dos parten por la izquierda.
+    for (const id of ["w1", "w2", "w3", "w4"]) {
+      const { doc } = run(kitchen(), part(id, [{ part: "vent_1", shape: tube({ gap: 700 }, {}) }]));
+      const wall = doc.walls[id]!;
+      const [point] = only(doc);
+      const { at, normal } = servicePlace(doc, point!)!;
+      // Mirando el muro desde adentro, la izquierda queda para este lado.
+      const left = { x: -normal!.y, y: normal!.x };
+      const reach = (p: { x: number; y: number }) => (p.x - at.x) * left.x + (p.y - at.y) * left.y;
+      expect(Math.max(reach(wall.a), reach(wall.b)), id).toBeCloseTo(700, 0);
+    }
+  });
+
+  it("una copia de un producto de marca trae también el desagüe", () => {
+    const doc = structuredClone(kitchen());
+    const [sink] = Object.values(doc.equipment).filter(({ label }) => /lava/i.test(label));
+    sink!.catalog_id = "11111111-1111-4111-8111-111111111111";
+    const changes = [
+      { part: "drain_1", shape: tube({}, {}) },
+      { part: "top", material: "granito" },
+    ];
+    const asked = resolveCommand(doc, part(sink!.id, changes), PLAN);
+    if (asked.kind !== "question") throw new Error(asked.kind);
+    const [copy] = asked.options;
+    if (copy?.command.verb !== "raw") throw new Error("no es una copia");
+    expect(copy.command.ops.map(({ op }) => op)).toContain("service.add");
+    // Solo el punto no cambia el producto: se pone sin preguntar.
+    expect(only(run(doc, part(sink!.id, changes.slice(0, 1))).doc)).toHaveLength(1);
+  });
+
+  it("lo que no cabe se dice con su motivo", () => {
+    const add = { verb: "add_service", service: "drain", wall_id: "w1" } as const;
+    const low = apply(kitchen(), [{ op: "wall.set", id: "w1", patch: { height: 2000 } }]);
+    if (!low.ok) throw new Error(low.error.message);
+    expect(messageOf(low.value, { ...add, z: 2500 })).toMatch(/2,00 m de alto/);
+    expect(messageOf(kitchen(), { ...add, channel: {} })).toMatch(/canaleta va en el piso/);
+    const door = { op: "opening.add", id: "d", wall_id: "w2", type: "door" } as const;
+    const made = apply(kitchen(), [{ ...door, offset: 1500, width: 1000 }]);
+    if (!made.ok) throw new Error(made.error.message);
+    expect(messageOf(made.value, part("d", [{ part: "drain_1", shape: tube({}, {}) }]))).toMatch(
+      /Toque el muro/,
+    );
+  });
 });

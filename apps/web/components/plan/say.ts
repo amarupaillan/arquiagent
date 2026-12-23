@@ -50,7 +50,7 @@ export function saidFor(command: Command, doc: Doc): string {
     case "add_wall":
       return "Agregar un muro";
     case "add_service":
-      return `Poner ${SERVICES[command.service].name}${command.equipment_id ? `: ${name(command.equipment_id)}` : ""}`;
+      return `Poner ${command.label ?? SERVICES[command.service].name}${command.equipment_id ? `: ${name(command.equipment_id)}` : ""}`;
     case "link_service":
       return `${command.on ? "Conectar" : "Desconectar"}: ${name(command.id)} y ${name(command.equipment_id)}`;
     case "set_need":

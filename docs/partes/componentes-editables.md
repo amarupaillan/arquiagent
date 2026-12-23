@@ -78,14 +78,14 @@ Al MacBook le basta con que `materialOf(id)` conozca los ids nuevos: se ven solo
 |---|---|
 | Mesón | cubierta, patas, repisas, respaldo, hendiduras, uniones |
 | Estantería y repisa mural | niveles uno por uno, pilares, soportes, uniones |
-| Lavafondos y lavamanos | tazas, cubierta, llave, respaldo, patas, repisa, desagüe, uniones |
-| Campana | filtros, ducto, ventilación |
-| Muro | construcción, revestimiento, pintura, sus puertas y ventanas, desagüe, ventilación. El espesor está arriba, en Medidas |
-| Cualquier otro equipo, puerta o ventana | las partes que se dibujan, más desagüe y ventilación en los equipos |
+| Lavafondos y lavamanos | tazas, cubierta, llave, respaldo, patas, repisa, uniones |
+| Campana | filtros, ducto |
+| Muro | construcción, revestimiento, pintura, sus puertas y ventanas. El espesor está arriba, en Medidas; el desagüe y la ventilación, en Instalaciones |
+| Cualquier otro equipo, puerta o ventana | las partes que se dibujan |
 
 - **Otros modelos.** Todo equipo ofrece los de su mismo tipo que hay en la librería y caben en su lugar. Se cambia con un toque y la espalda queda donde estaba. En uno de marca es lo único que se puede hacer.
 - **Uniones (`joint`).** Un collar por nivel en cada pilar o pata. No se ven hasta que se marcan, para que la pieza normal siga liviana.
-- **Lo que se agrega** (desagüe, ventilación, hendidura) parte con ubicación y medidas supuestas, y se marca «≈ supuesto» hasta que alguien cambia una de sus medidas.
+- **Lo que se agrega** (hendidura) parte con ubicación y medidas supuestas, y se marca «≈ supuesto» hasta que alguien cambia una de sus medidas.
 
 - **«Toda de cobre»** no alcanza a los vidrios, las perillas ni los quemadores, salvo que se les diga a ellos.
 
