@@ -177,7 +177,7 @@ Más adelante: LiDAR como otra entrada al mismo motor de escala, y voz en vivo, 
 
 ## 10. Cómo quedó (2026-12-22, noche)
 
-Todo está en ramas locales: nada subido, unido ni aplicado en Supabase. Cada parte de código la revisó un agente que no la escribió, y sus hallazgos se corrigieron.
+Todo está en ramas aparte, subidas a GitHub el 2026-12-23: nada unido ni aplicado en Supabase. El traspaso está en [`docs/handoff/levanta-v2.md`](../handoff/levanta-v2.md). Cada parte de código la revisó un agente que no la escribió, y sus hallazgos se corrigieron.
 
 | Parte | Qué se comprobó | Qué falta |
 |---|---|---|
