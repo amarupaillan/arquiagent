@@ -13,8 +13,8 @@ import { useModels } from "../scene/use-models";
 import { Button } from "../ui/button";
 
 export interface ScenePairHandle {
-  /** Lo que se está viendo, como fotos JPEG con sus números. Vacío: no hay nada que mostrar. */
-  pictures: () => string[];
+  /** Lo que se está viendo, como fotos JPEG con sus números, y de qué es cada una. */
+  pictures: () => Array<{ of: Side | "both"; jpeg: string }>;
 }
 
 interface Version {
@@ -35,8 +35,8 @@ const BADGE_PX = 11;
 const PHOTO_PX = 1500;
 
 /**
- * Las dos maquetas mirando desde el mismo lugar: al girar una, gira la otra. Encimadas es una sola, con
- * lo nuevo en azul y lo que se va en rojo.
+ * Las dos maquetas mirando desde el mismo lugar: al girar una, gira la otra. Encimadas es una sola: la
+ * nueva, con lo que se quitó o se movió dibujado tenue donde estaba.
  */
 export function ScenePair({
   before,
@@ -56,14 +56,15 @@ export function ScenePair({
   const library = useModels(before.doc, after.doc);
   const viewers = useRef<Record<Side, Viewer | null>>({ before: null, after: null });
   const shots = useRef<Record<Side, (() => string | null) | null>>({ before: null, after: null });
+  const both = hasPieces(before.doc) && hasPieces(after.doc);
   useImperativeHandle(ref, () => ({
     pictures: () =>
       (["before", "after"] as const).flatMap((side) => {
-        const picture = shots.current[side]?.() ?? null;
-        return picture === null ? [] : [picture];
+        const jpeg = shots.current[side]?.() ?? null;
+        return jpeg === null ? [] : [{ of: over && both ? ("both" as const) : side, jpeg }];
       }),
   }));
-  const pane = (side: Side, proposal: Doc | null) => {
+  const pane = (side: Side, past: Doc | null) => {
     const version = side === "before" ? before : after;
     return (
       <Pane
@@ -71,12 +72,12 @@ export function ScenePair({
         doc={version.doc}
         scene={scenes[side] ?? NO_FINISHES}
         models={library.models}
-        proposal={proposal}
-        entries={proposal ? NONE : entries}
+        past={past}
+        entries={entries}
         side={side}
         label={
-          proposal
-            ? `Maquetas de la ${before.name} y la ${after.name}`
+          past
+            ? `Maqueta de la ${after.name}, con lo que cambió desde la ${before.name}`
             : `Maqueta de la ${version.name}`
         }
         onReady={(viewer, shot) => {
@@ -97,22 +98,21 @@ export function ScenePair({
     const first = viewers.current.after ?? viewers.current.before;
     if (first) act(first);
   };
-  const both = hasPieces(before.doc) && hasPieces(after.doc);
   return (
     <div className="space-y-2">
       <div className={over && both ? "" : "grid gap-3 sm:grid-cols-2"}>
-        {(over && both ? (["before"] as const) : (["before", "after"] as const)).map((side) => {
+        {(over && both ? (["after"] as const) : (["before", "after"] as const)).map((side) => {
           const version = side === "before" ? before : after;
           return (
             <figure key={side} className="bg-sheet shadow-card min-w-0 overflow-hidden rounded-xl">
               <figcaption className="px-4 pt-3 pb-1 font-medium">
                 {over && both
-                  ? "Encimadas: en azul lo nuevo o cambiado, en rojo lo que se va"
+                  ? `${after.name}. Lo tenue es cómo estaba en la ${before.name.toLowerCase()}`
                   : version.name}
               </figcaption>
               <div className={over && both ? "h-[min(34rem,65vh)]" : "h-[min(24rem,50vh)]"}>
                 {hasPieces(version.doc) ? (
-                  pane(side, over && both ? after.doc : null)
+                  pane(side, over && both ? before.doc : null)
                 ) : (
                   <p className="text-ink-soft grid h-full place-content-center">En blanco</p>
                 )}
@@ -136,13 +136,11 @@ export function ScenePair({
   );
 }
 
-const NONE: readonly Entry[] = [];
-
 function Pane({
   doc,
   scene,
   models,
-  proposal,
+  past,
   entries,
   side,
   label,
@@ -152,7 +150,8 @@ function Pane({
   doc: Doc;
   scene: SceneDoc;
   models: ReturnType<typeof useModels>["models"];
-  proposal: Doc | null;
+  /** La versión anterior, para dibujar encima lo que se quitó o se movió. */
+  past: Doc | null;
   entries: readonly Entry[];
   side: Side;
   label: string;
@@ -165,15 +164,21 @@ function Pane({
   const [attempt, setAttempt] = useState(0);
   const [badges, setBadges] = useState<Badge[]>([]);
   // Los cielos y los recintos enteros taparían la maqueta: se cuentan en la lista.
-  const marks = useMemo(
-    () =>
+  const { marks, gone } = useMemo(() => {
+    const on = (version: Doc, from: Side) =>
       entries.flatMap(({ n, kind, ...ids }) =>
-        ids[side]
-          .filter((id) => !Object.hasOwn(doc.spaces, id) && !Object.hasOwn(doc.ceilings, id))
+        ids[from]
+          .filter(
+            (id) => !Object.hasOwn(version.spaces, id) && !Object.hasOwn(version.ceilings, id),
+          )
           .map((id) => ({ n, kind, id })),
-      ),
-    [entries, side, doc],
-  );
+      );
+    const gone = past
+      ? on(past, "before").filter(({ kind }) => kind === "removed" || kind === "moved")
+      : [];
+    // El número de lo movido va donde quedó; el de lo quitado, donde estaba.
+    return { marks: [...on(doc, side), ...gone.filter(({ kind }) => kind === "removed")], gone };
+  }, [entries, side, doc, past]);
   const latest = useRef({ onReady, onView, marks });
   useEffect(() => {
     latest.current = { onReady, onView, marks };
@@ -215,13 +220,13 @@ function Pane({
 
   useEffect(() => {
     viewer?.show(doc, scene);
-    viewer?.propose(proposal ?? undefined);
-  }, [viewer, doc, scene, proposal]);
+    viewer?.echo(past ?? undefined, coloursOf(gone));
+  }, [viewer, doc, scene, past, gone]);
   useEffect(() => {
     if (models) viewer?.useModels(models);
   }, [viewer, models]);
   useEffect(() => {
-    viewer?.highlight(new Map(marks.map(({ id, kind }) => [id, colourNumber(kind)])));
+    viewer?.highlight(coloursOf(marks));
   }, [viewer, marks]);
 
   return (
@@ -263,6 +268,9 @@ function Pane({
     </div>
   );
 }
+
+const coloursOf = (marks: ReadonlyArray<Pick<Badge, "kind" | "id">>): Map<string, number> =>
+  new Map(marks.map(({ id, kind }) => [id, colourNumber(kind)]));
 
 /** Al medio de lo que se ve de la pieza. Nada si está fuera de la vista. */
 function badgeOf(viewer: Viewer, mark: Pick<Badge, "n" | "kind" | "id">): Badge[] {

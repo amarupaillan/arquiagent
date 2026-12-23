@@ -45,17 +45,23 @@ export const SheetForm = z.object({
   terminaciones: Json.pipe(
     z.object({ before: SceneDoc.nullable(), after: SceneDoc.nullable() }),
   ).optional(),
-  /** Dos, una por versión, o una sola con las dos encimadas. */
-  fotos: z.array(Picture).max(2),
+  /** La maqueta de cada versión, o una sola con las dos encimadas. */
+  fotoAntes: Picture.optional(),
+  fotoDespues: Picture.optional(),
+  fotoEncimadas: Picture.optional(),
 });
 export type SheetForm = z.infer<typeof SheetForm>;
 
 export function readSheetForm(form: FormData): SheetForm | null {
+  // Vacía es como no mandarla.
+  const picture = (name: string): unknown => form.get(name) || undefined;
   const read = SheetForm.safeParse({
     antes: form.get("antes"),
     despues: form.get("despues"),
     terminaciones: form.get("terminaciones") ?? undefined,
-    fotos: form.getAll("fotos").filter((value) => value !== ""),
+    fotoAntes: picture("fotoAntes"),
+    fotoDespues: picture("fotoDespues"),
+    fotoEncimadas: picture("fotoEncimadas"),
   });
   return read.success ? read.data : null;
 }
@@ -81,7 +87,7 @@ export function comparePayload(input: {
   before: SheetSide;
   after: SheetSide;
   scenes: Scenes;
-  pictures: readonly string[];
+  pictures: Pick<SheetForm, "fotoAntes" | "fotoDespues" | "fotoEncimadas">;
 }): string {
   const { before, after, pictures } = input;
   const comparison: Comparison = comparisonOf(before.doc, after.doc, input.scenes);
@@ -116,17 +122,30 @@ export function comparePayload(input: {
         drawing,
         elements,
         rooms,
-        marks: marksOf(doc, drawing, comparison.entries, side, BADGE_MM * scale),
+        marks: marksOf(
+          doc,
+          drawing,
+          comparison.entries,
+          side,
+          BADGE_MM * scale,
+          rooms,
+          drawing.text_mm,
+        ),
       };
     }),
     changes: comparison.entries.map(({ n, kind, text }) => ({ n, kind, text })),
-    pictures: pictures.map((jpeg, index) => ({
-      caption:
-        pictures.length === 1
-          ? `${caption(before)} y ${caption(after)}, encimadas`
-          : caption(index === 0 ? before : after),
-      jpeg,
-    })),
+    pictures: (pictures.fotoEncimadas
+      ? [
+          {
+            caption: `${caption(after)}. Lo tenue es cómo estaba en la versión ${before.seq}`,
+            jpeg: pictures.fotoEncimadas,
+          },
+        ]
+      : [
+          { caption: caption(before), jpeg: pictures.fotoAntes },
+          { caption: caption(after), jpeg: pictures.fotoDespues },
+        ]
+    ).filter(({ jpeg }) => jpeg !== undefined),
   });
 }
 

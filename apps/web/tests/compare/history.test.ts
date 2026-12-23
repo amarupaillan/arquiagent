@@ -1,7 +1,14 @@
 import { emptyScene, type SceneDoc } from "@arquiagent/scene-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { recordScene, savedHistory, savedScene, sceneAt } from "../../components/scene/finishes";
+import {
+  recordSaved,
+  recordScene,
+  savedHistory,
+  savedScene,
+  saveScene,
+  sceneAt,
+} from "../../components/scene/finishes";
 
 const scene = (material: string): SceneDoc => ({
   ...emptyScene("p"),
@@ -29,11 +36,11 @@ afterEach(() => vi.unstubAllGlobals());
 const at = (seq: number): SceneDoc | null => sceneAt(savedHistory("p"), versions, seq);
 
 describe("las terminaciones de cada versión", () => {
-  it("usa las suyas o las de la anterior más cercana, nunca las de una posterior", () => {
+  it("usa solo las suyas: no le presta las de otra versión", () => {
     recordScene("p", "v2", scene("rojo"));
     expect(at(1)).toBeNull();
     expect(at(2)).toEqual(scene("rojo"));
-    expect(at(3)).toEqual(scene("rojo"));
+    expect(at(3)).toBeNull();
     recordScene("p", "v3", scene("gris"));
     expect(at(2)).toEqual(scene("rojo"));
     expect(at(3)).toEqual(scene("gris"));
@@ -43,6 +50,15 @@ describe("las terminaciones de cada versión", () => {
     recordScene("p", "v1", scene("rojo"));
     recordScene("p", "v1", scene("gris"));
     expect(at(1)).toEqual(scene("gris"));
+  });
+
+  it("al aceptar una versión, guarda las que hay puestas", () => {
+    recordSaved("p", "v1");
+    expect(at(1)).toEqual(emptyScene("p"));
+    saveScene("p", scene("rojo"));
+    recordSaved("p", "v2");
+    expect(at(2)).toEqual(scene("rojo"));
+    expect(at(1)).toEqual(emptyScene("p"));
   });
 
   it("no toca las terminaciones vigentes ni las de otro plano", () => {

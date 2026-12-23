@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
-import { comparisonOf, type Scenes } from "../../lib/compare/comparison";
+import { comparisonOf, NO_SCENES, type Scenes } from "../../lib/compare/comparison";
 import type { PlanVersion } from "../../lib/plans/state";
 import { ShareButton } from "../menu/share-button";
 import { timeOf, titleOf } from "../plan/history";
@@ -31,6 +31,12 @@ interface Props {
   /** Bajar archivos es de quien dibuja. */
   canDownload: boolean;
 }
+
+const PICTURE_FIELDS = {
+  before: "fotoAntes",
+  after: "fotoDespues",
+  both: "fotoEncimadas",
+} as const;
 
 /** Otra pestaña con la maqueta abierta también guarda terminaciones. */
 const onStorage = (listen: () => void): (() => void) => {
@@ -84,7 +90,10 @@ export function CompareView({ plan, versions, before, after, canDownload }: Prop
   /** Lo que el servidor no tiene: las terminaciones y cómo se ve la maqueta ahora. */
   const extras = (): Array<[string, string]> => [
     ["terminaciones", JSON.stringify(scenes)],
-    ...(scene.current?.pictures() ?? []).map((picture): [string, string] => ["fotos", picture]),
+    ...(scene.current?.pictures() ?? []).map(({ of, jpeg }): [string, string] => [
+      PICTURE_FIELDS[of],
+      jpeg,
+    ]),
   ];
 
   return (
@@ -188,7 +197,8 @@ export function CompareView({ plan, versions, before, after, canDownload }: Prop
                 key={`${before.id} ${after.id} ${attempt}`}
                 ref={scene}
                 {...sides}
-                scenes={scenes}
+                // Con las de una sola, el dibujo mostraría un cambio de material que no se sabe.
+                scenes={scenes.before && scenes.after ? scenes : NO_SCENES}
                 entries={comparison.entries}
                 over={over}
               />

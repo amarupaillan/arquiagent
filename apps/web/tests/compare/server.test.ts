@@ -93,11 +93,11 @@ describe("cargar las dos versiones", () => {
     expect(pair?.before.doc).toEqual(kitchen());
   });
 
-  it("se salta la que se deshizo", async () => {
-    // La 4 vuelve a la 2: la 3 quedó deshecha.
+  it("al deshacer, se salta la deshecha y también la original de la copia", async () => {
+    // La 4 es copia de la 2: compararlas no mostraría nada.
     save(PLAN, 4, kitchen(), { parent_id: ids[2], based_on: { plan: ids[1] } });
     const pair = (await loadComparison(db(), "org", PLAN))?.pair;
-    expect([pair?.before.version.seq, pair?.after.version.seq]).toEqual([2, 4]);
+    expect([pair?.before.version.seq, pair?.after.version.seq]).toEqual([1, 4]);
   });
 
   it("respeta las elegidas, en el orden en que se eligieron", async () => {
@@ -143,7 +143,7 @@ describe("pedir el PDF", () => {
   const pair = () => ({ antes: ids[1] as string, despues: ids[2] as string });
 
   it("lo hace con lo guardado en la base y las fotos de la pantalla", async () => {
-    const response = await ask({ ...pair(), fotos: [JPEG, JPEG] });
+    const response = await ask({ ...pair(), fotoAntes: JPEG, fotoDespues: JPEG });
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("application/pdf");
     expect(response.headers.get("Content-Disposition")).toBe(
@@ -181,9 +181,8 @@ describe("pedir el PDF", () => {
   it("rechaza datos con otra forma", async () => {
     const bad = [
       { antes: "1", despues: ids[2] as string },
-      { ...pair(), fotos: "data:image/png;base64,iVBORw0KGgo=" },
-      { ...pair(), fotos: `${JPEG}<script>` },
-      { ...pair(), fotos: [JPEG, JPEG, JPEG] },
+      { ...pair(), fotoAntes: "data:image/png;base64,iVBORw0KGgo=" },
+      { ...pair(), fotoEncimadas: `${JPEG}<script>` },
       { ...pair(), terminaciones: "{roto" },
       { ...pair(), terminaciones: JSON.stringify({ before: { a: 1 }, after: null }) },
     ];
@@ -209,7 +208,7 @@ describe("lo que se manda a dibujar", () => {
           before: side(1),
           after: side(2),
           scenes: { before, after: painted },
-          pictures: [],
+          pictures: {},
         }),
       ).legend;
     expect(kinds(null)).toEqual([]);
@@ -220,7 +219,27 @@ describe("lo que se manda a dibujar", () => {
     const form = new FormData();
     form.append("antes", PLAN);
     form.append("despues", OTHER);
-    form.append("fotos", "");
-    expect(readSheetForm(form)?.fotos).toEqual([]);
+    form.append("fotoAntes", "");
+    expect(readSheetForm(form)?.fotoAntes).toBeUndefined();
+  });
+
+  it("cada foto dice de qué versión es, aunque venga una sola", () => {
+    const side = (seq: number) => ({ seq, at: null, doc: kitchen() });
+    const captions = (pictures: Parameters<typeof comparePayload>[0]["pictures"]) =>
+      JSON.parse(
+        comparePayload({
+          company: "",
+          name: "x",
+          before: side(1),
+          after: side(2),
+          scenes: { before: null, after: null },
+          pictures,
+        }),
+      ).pictures.map(({ caption }: { caption: string }) => caption);
+    expect(captions({ fotoDespues: "a" })).toEqual(["Versión 2"]);
+    expect(captions({ fotoAntes: "a", fotoDespues: "b" })).toEqual(["Versión 1", "Versión 2"]);
+    expect(captions({ fotoEncimadas: "a" })).toEqual([
+      "Versión 2. Lo tenue es cómo estaba en la versión 1",
+    ]);
   });
 });

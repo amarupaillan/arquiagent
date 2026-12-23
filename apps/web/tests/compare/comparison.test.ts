@@ -2,6 +2,7 @@ import { type Doc, emptyDoc, planDrawing } from "@arquiagent/plan-core";
 import { emptyScene, type SceneDoc, spacesOf } from "@arquiagent/scene-core";
 import { describe, expect, it } from "vitest";
 
+import { planExtras } from "../../components/plan/extras";
 import { compareFinishes } from "../../lib/compare/finishes";
 import { comparisonOf, NO_SCENES } from "../../lib/compare/comparison";
 import { marksOf, movesOf } from "../../lib/compare/marks";
@@ -100,8 +101,8 @@ describe("la comparación entera", () => {
   it("pone cada marca en la versión donde está la pieza, sin encimar números", () => {
     const { entries } = comparisonOf(kitchen(), after, NO_SCENES);
     const radius = 100;
-    const old = marksOf(kitchen(), planDrawing(kitchen()), entries, "before", radius);
-    const now = marksOf(after, planDrawing(after), entries, "after", radius);
+    const old = marksOf(kitchen(), planDrawing(kitchen()), entries, "before", radius, [], 100);
+    const now = marksOf(after, planDrawing(after), entries, "after", radius, [], 100);
     expect(old.map(({ n, id }) => [n, id])).toEqual([
       [1, "e3"],
       [2, "e1"],
@@ -114,12 +115,30 @@ describe("la comparación entera", () => {
       ],
     ]);
     const all = comparisonOf(emptyDoc(), kitchen(), NO_SCENES).entries;
-    const marks = marksOf(kitchen(), planDrawing(kitchen()), all, "after", radius);
+    const marks = marksOf(kitchen(), planDrawing(kitchen()), all, "after", radius, [], 100);
     expect(marks).toHaveLength(8);
     marks.forEach((a, i) =>
       marks.slice(i + 1).forEach((b) => {
         expect(Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y)).toBeGreaterThanOrEqual(radius * 2);
       }),
     );
+  });
+
+  it("el número de un recinto va al lado de su nombre, sin taparlo", () => {
+    const doc = named();
+    const drawing = planDrawing(doc);
+    const { entries } = comparisonOf(emptyDoc(), doc, NO_SCENES);
+    const [name] = planExtras(doc, drawing).rooms;
+    if (!name) throw new Error("la cocina de prueba no tiene recinto");
+    const text = 200;
+    const radius = 100;
+    // Dos cambios del mismo recinto: superficie y piso, por ejemplo.
+    const twice = [...entries, ...entries.map((entry) => ({ ...entry, n: entry.n + 100 }))];
+    const marks = marksOf(doc, drawing, twice, "after", radius, [name], text).filter(
+      ({ id }) => id === name.id,
+    );
+    expect(marks).toHaveLength(2);
+    const edge = name.at.x - (name.name.length * 0.62 * text) / 2 - radius;
+    for (const { at } of marks) expect(at.x).toBeLessThan(edge);
   });
 });

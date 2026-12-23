@@ -51,12 +51,18 @@ export function PlanPair({
     const frames = [planFrame(drawings[0], minText), planFrame(drawings[1], minText)] as const;
     const view = joined(frames[0].view, frames[1].view);
     const radius = span / (over ? 62 : 42);
-    const side = (index: 0 | 1, doc: Doc) => ({
-      drawing: drawings[index],
-      frame: { ...frames[index], view },
-      extras: planExtras(doc, drawings[index], frames[index], minText),
-      marks: marksOf(doc, drawings[index], entries, index === 0 ? "before" : "after", radius),
-    });
+    const side = (index: 0 | 1, doc: Doc) => {
+      const drawing = drawings[index];
+      const extras = planExtras(doc, drawing, frames[index], minText);
+      const text = Math.max(drawing.text_mm, minText);
+      const from = index === 0 ? "before" : "after";
+      return {
+        drawing,
+        frame: { ...frames[index], view },
+        extras,
+        marks: marksOf(doc, drawing, entries, from, radius, extras.rooms, text),
+      };
+    };
     return { minText, view, radius, old: side(0, before.doc), now: side(1, after.doc) };
   }, [before.doc, after.doc, entries, over]);
 

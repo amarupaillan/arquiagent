@@ -1,6 +1,6 @@
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import { docsEqual } from "@arquiagent/plan-core";
-import { applySceneOps, SceneDoc, type SceneOp } from "@arquiagent/scene-core";
+import { applySceneOps, emptyScene, SceneDoc, type SceneOp } from "@arquiagent/scene-core";
 import { z } from "zod";
 
 /** Las terminaciones se guardan en este equipo hasta que la base tenga dónde. */
@@ -61,19 +61,18 @@ export function recordScene(planId: string, revision: string, scene: SceneDoc): 
   }
 }
 
-/**
- * Las terminaciones que tenía una versión: las suyas o, si no se abrió la maqueta con ella, las de la
- * anterior más cercana. null: de esa época no hay nada guardado en este equipo.
- */
+/** Lo mismo, con las que hay puestas ahora. */
+export const recordSaved = (planId: string, revision: string): void =>
+  recordScene(planId, revision, savedScene(planId) ?? emptyScene(planId));
+
+/** Las que tenía una versión. null: no se guardaron en este equipo, y no se supone cuáles eran. */
 export function sceneAt(
   history: string | null,
   versions: ReadonlyArray<{ id: string; seq: number }>,
   seq: number,
 ): SceneDoc | null {
   const saved = readHistory(history);
-  const known = versions
-    .filter((version) => version.seq <= seq && Object.hasOwn(saved, version.id))
-    .sort((a, b) => b.seq - a.seq)[0];
+  const known = versions.find((item) => item.seq === seq && Object.hasOwn(saved, item.id));
   return known ? (saved[known.id] ?? null) : null;
 }
 

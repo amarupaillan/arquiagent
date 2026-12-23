@@ -109,6 +109,7 @@ describe("comparar dos versiones de un plano", () => {
     expect(told.changes).toEqual([
       { kind: "moved", before: ["w1"], after: ["w1"], text: "El muro se movió 50 cm hacia arriba" },
     ]);
+    expect(told.minor).toBe(false);
   });
 
   it("un muro que se alarga por su cuenta sí se cuenta", () => {
@@ -132,6 +133,55 @@ describe("comparar dos versiones de un plano", () => {
     expect(texts(kitchen(), after)).toEqual([
       "La puerta se movió 1,05 m hacia la derecha y ahora mide 1,00 m de ancho (antes 90 cm)",
     ]);
+  });
+
+  it("una puerta abre de otra forma solo si se ve distinta", () => {
+    const hung = (more: object, back = false): Doc =>
+      edit(kitchen(), (doc) => {
+        const wall = at(doc.walls, "w1");
+        const long = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
+        if (back) [wall.a, wall.b] = [wall.b, wall.a];
+        Object.assign(at(doc.openings, "o1"), back ? { offset: long - 1400 } : {}, more);
+      });
+    const left = hung({ swing: "left" });
+    expect(texts(left, hung({ swing: "left", hinge: "start" }))).toEqual([]);
+    expect(texts(left, hung({ swing: "right", hinge: "end" }, true))).toEqual([]);
+    expect(texts(left, hung({ swing: "left", hinge: "end" }))).toEqual([
+      "La puerta abre de otra forma",
+    ]);
+  });
+
+  it("si se pierde un dato lo dice, y no pone cero", () => {
+    const window = (more: object): Doc =>
+      edit(kitchen(), (doc) => {
+        Object.assign(at(doc.openings, "o1"), { type: "window", ...more });
+      });
+    expect(texts(window({ sill: 900, head: 2100 }), window({}))).toEqual([
+      "La ventana quedó sin altura de partida definida y quedó sin altura superior definida",
+    ]);
+  });
+
+  it("una cenefa, un cielo o un ducto releídos son los mismos", () => {
+    const corners = [pt(0, 0), pt(1000, 0), pt(1000, 500), pt(0, 500)];
+    const turned = [...corners.slice(2), ...corners.slice(0, 2)];
+    const read = (n: number, polygon: typeof corners): Doc =>
+      edit(kitchen(), (doc) => {
+        doc.spaces[`r${n}`] = { id: `r${n}`, name: "Cocina", anchor: pt(1500, 1500) };
+        doc.soffits[`s${n}`] = { id: `s${n}`, polygon, drop: 300 };
+        doc.ceilings[`c${n}`] = {
+          id: `c${n}`,
+          space_id: `r${n}`,
+          shape: { kind: "flat", h: 2400 },
+        };
+        doc.elements[`d${n}`] = {
+          id: `d${n}`,
+          type: "duct",
+          path: [pt(0, 0), pt(0, 900)],
+          section: { kind: "round", diameter: 300 },
+          base_z: 2000,
+        };
+      });
+    expect(comparePlans(read(1, corners), read(2, turned)).changes).toEqual([]);
   });
 
   it("la misma pieza con otro id no se quitó ni se agregó", () => {

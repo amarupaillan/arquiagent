@@ -89,8 +89,13 @@ export function comparePlans(first: Doc, second: Doc): PlanComparison {
   const shifts = wallShifts(from, to, pairs);
   for (const pair of pairs) {
     const told = isMinor(pair.collection) ? null : describe(from, to, pair, shifts);
-    if (told === null) minor = true;
-    else changes.push({ ...told, before: [pair.before], after: [pair.after] });
+    // Un muro estirado por su vecino cambió, pero no es una cota ni un dato interno.
+    if (told === null) {
+      minor ||=
+        isMinor(pair.collection) ||
+        pair.collection === "notes" ||
+        pair.fields.some((field) => INTERNAL.has(field));
+    } else changes.push({ ...told, before: [pair.before], after: [pair.after] });
   }
   if (diff.level.includes("ceiling_h")) {
     const now = to.level.ceiling_h;
@@ -183,18 +188,19 @@ function fieldsThatDiffer(before: object, after: object): string[] {
 }
 
 const spot = (p: Point): string => `${Math.round(p.x)},${Math.round(p.y)}`;
-const both = (p: Point, q: Point): string => [spot(p), spot(q)].sort().join(" ");
+/** Las mismas puntas son el mismo lugar, se parta por donde se parta. */
+const spots = (points: readonly Point[]): string => points.map(spot).sort().join(" ");
 
 /** Qué es y dónde está, sin su id. Dos piezas con lo mismo son la misma. */
 function placeOf(doc: Doc, ref: Ref): string {
   const { collection, id } = ref;
   if (collection === "walls") {
     const wall = doc.walls[id] as Wall;
-    return both(wall.a, wall.b);
+    return spots([wall.a, wall.b]);
   }
   if (collection === "openings") {
     const ends = openingEnds(doc, doc.openings[id] as Opening);
-    return ends ? `${doc.openings[id]?.type} ${both(...ends)}` : id;
+    return ends ? `${doc.openings[id]?.type} ${spots(ends)}` : id;
   }
   if (collection === "equipment") {
     const item = doc.equipment[id] as Equipment;
@@ -202,7 +208,19 @@ function placeOf(doc: Doc, ref: Ref): string {
   }
   if (collection === "spaces") return plain(doc.spaces[id]?.name ?? "");
   if (collection === "notes") return plain(doc.notes[id]?.text ?? "");
+  if (collection === "soffits") return spots(doc.soffits[id]?.polygon ?? []);
+  if (collection === "ceilings") return coverOf(doc, doc.ceilings[id] as Ceiling);
+  if (collection === "elements") {
+    const { type, path } = doc.elements[id] as Element;
+    return `${type} ${spots(path)}`;
+  }
   return JSON.stringify({ ...entity(doc, ref), id: "" });
+}
+
+/** Qué cubre un cielo: su contorno o el recinto, por su nombre. */
+function coverOf(doc: Doc, { polygon, space_id }: Ceiling): string {
+  if (polygon) return spots(polygon);
+  return space_id === undefined ? "" : plain(doc.spaces[space_id]?.name ?? space_id);
 }
 
 /** Vanos que quedaron en otro lugar sin que cambiara su ficha: su muro se estiró por el lado del que se miden. */
@@ -382,7 +400,12 @@ function describe(
       soffit(told, old as Soffit, now as Soffit);
       break;
     case "ceilings":
-      ceiling(told, old as Ceiling, now as Ceiling);
+      ceiling(
+        told,
+        old as Ceiling,
+        now as Ceiling,
+        coverOf(from, old as Ceiling) !== coverOf(to, now as Ceiling),
+      );
       break;
     case "elements":
       element(told, old as Element, now as Element);
@@ -426,7 +449,7 @@ function directions(by: Vector): string {
 
 const STATES = {
   existing: ["queda como existente", "quedan como existentes"],
-  new: ["queda como nuevo", "quedan como nuevos"],
+  new: ["queda entre lo nuevo", "quedan entre lo nuevo"],
   demolish: ["queda por retirar", "quedan por retirar"],
 } as const satisfies Record<State, readonly [string, string]>;
 
@@ -488,7 +511,7 @@ function equipment(told: Told, old: Equipment, now: Equipment): void {
     } else told.say("ahora es de otro modelo", "ahora son de otro modelo");
   }
   if (told.on("build")) build(told, old.build ?? {}, now.build ?? {});
-  if (told.on("mount")) told.say("va montado de otra forma", "van montados de otra forma");
+  if (told.on("mount")) told.say("se monta de otra forma", "se montan de otra forma");
   state(told, now.state);
 }
 
@@ -499,9 +522,9 @@ function build(
 ): void {
   if (old.stand !== now.stand) {
     if (now.stand === "wall")
-      told.say("va sin patas, afirmado al muro", "van sin patas, afirmados al muro");
+      told.say("se afirma al muro, sin patas", "se afirman al muro, sin patas");
     else if (now.stand === "base")
-      told.say("va cerrado hasta el piso", "van cerrados hasta el piso");
+      told.say("llega hasta el piso, sin patas", "llegan hasta el piso, sin patas");
     else told.say("va con patas", "van con patas");
   }
   // Sin decirlo, un mesón va con repisa y sin respaldo.
@@ -587,17 +610,39 @@ function opening(
   if (told.on("type")) {
     told.say(`ahora es ${OPENINGS[now.type][0]}`);
   }
-  if (told.on("swing", "hinge") && now.type === "door") told.say("abre de otra forma");
-  if (told.on("sill")) {
-    told.say(`ahora parte a ${human(now.sill ?? 0)} del piso${was(old.sill)}`);
+  if (told.on("swing", "hinge") && now.type === "door" && old.type === "door") {
+    const flipped = runsBackwards(from.walls[old.wall_id], to.walls[now.wall_id]);
+    if (leafOf(old, false) !== leafOf(now, flipped)) told.say("abre de otra forma");
   }
-  if (told.on("head") && now.head !== undefined) {
-    told.say(`ahora llega a ${human(now.head)} de altura${was(old.head)}`);
+  if (told.on("sill")) {
+    if (now.sill === undefined) told.say("quedó sin altura de partida definida");
+    else told.say(`ahora parte a ${human(now.sill)} del piso${was(old.sill)}`);
+  }
+  if (told.on("head")) {
+    if (now.head === undefined) told.say("quedó sin altura superior definida");
+    else told.say(`ahora llega a ${human(now.head)} de altura${was(old.head)}`);
   }
   state(told, now.state);
 }
 
+/** ¿El mismo muro, dibujado partiendo de la otra punta? */
+const runsBackwards = (a: Wall | undefined, b: Wall | undefined): boolean =>
+  a !== undefined &&
+  b !== undefined &&
+  (a.b.x - a.a.x) * (b.b.x - b.a.x) + (a.b.y - a.a.y) * (b.b.y - b.a.y) < 0;
+
+/**
+ * En qué punta tiene la bisagra y hacia qué lado abre, como lo dibuja `drawing.ts`. Las dos cosas se
+ * miden según el sentido del muro: `flipped` las cuenta en el sentido contrario.
+ */
+function leafOf({ swing, hinge }: Opening, flipped: boolean): string {
+  const atEnd = (hinge ?? (swing === "right" ? "end" : "start")) === "end";
+  const side = (swing === "right") !== flipped ? "right" : "left";
+  return swing === "double" ? `double ${side}` : `${atEnd !== flipped ? "end" : "start"} ${side}`;
+}
+
 function outline(told: Told, before: readonly Point[], after: readonly Point[]): void {
+  if (spots(before) === spots(after)) return;
   const shift = shiftOf(before, after);
   if (shift) told.shift(shift);
   else told.say("cambió de forma");
@@ -610,13 +655,13 @@ function soffit(told: Told, old: Soffit, now: Soffit): void {
   state(told, now.state);
 }
 
-function ceiling(told: Told, old: Ceiling, now: Ceiling): void {
+function ceiling(told: Told, old: Ceiling, now: Ceiling, elsewhere: boolean): void {
   if (told.on("shape")) {
     if (old.shape.kind === "flat" && now.shape.kind === "flat") {
       told.say(`ahora está a ${human(now.shape.h)}${was(old.shape.h)}`);
     } else told.say("cambió de forma");
   }
-  if (told.on("polygon", "space_id")) told.say("cubre otra zona");
+  if (told.on("polygon", "space_id") && elsewhere) told.say("cubre otra zona");
   state(told, now.state);
 }
 

@@ -840,6 +840,16 @@ export function Workspace(props: WorkspaceProps) {
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
+  // Al aceptar un cambio sin abrir la maqueta, la versión nueva también queda con sus terminaciones.
+  const currentId = plan.versions.find((version) => version.current)?.id ?? null;
+  useEffect(() => {
+    if (proposed || currentId === null) return;
+    // Aparte: la maqueta y lo suyo no se bajan con el plano.
+    void import("../scene/finishes")
+      .then(({ recordSaved }) => recordSaved(plan.id, currentId))
+      .catch(() => undefined);
+  }, [plan.id, currentId, proposed]);
+
   // ---------- La pantalla ----------
 
   const photo = plan.messages.findLast((message) => message.hasPhoto);
@@ -1111,7 +1121,7 @@ export function Workspace(props: WorkspaceProps) {
                         props.scene?.({
                           planId: plan.id,
                           mode: space === "render" ? "render" : "maqueta",
-                          revision: plan.versions.find((version) => version.current)?.id ?? null,
+                          revision: currentId,
                           settled: !proposed,
                           photoAsked: photoAsked !== null,
                           onPhotoAnswer: (answer) => {

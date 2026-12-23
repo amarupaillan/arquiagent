@@ -54,6 +54,8 @@ export interface ViewerOptions {
 export interface Stance {
   readonly pose: Pose;
   readonly fov: number;
+  /** The space where the person stands. */
+  readonly space: string | undefined;
 }
 
 export interface Viewer {
@@ -72,6 +74,11 @@ export interface Viewer {
    * It stays when another plan is shown: what is not there is not drawn.
    */
   highlight(colours: ReadonlyMap<string, number>): void;
+  /**
+   * Draws pieces of another plan faintly over this one, each in its colour: how they were before.
+   * `undefined` takes them away. `boxOf` finds them when this plan does not have them.
+   */
+  echo(plan: PlanDoc | undefined, colours?: ReadonlyMap<string, number>): void;
   /**
    * Looks from the same place as another viewer. Does nothing when it already does, so two viewers
    * can follow each other from `onView`.
@@ -165,7 +172,8 @@ export function createViewer(options: ViewerOptions): Viewer {
   const ghost = new THREE.Group();
   const marks = new THREE.Group();
   const tints = new THREE.Group();
-  world.add(sun, sun.target, lamps, model, ghost, marks, tints);
+  const past = new THREE.Group();
+  world.add(sun, sun.target, lamps, model, ghost, marks, tints, past);
 
   const pieces = new Map<string, Piece>();
   const materials = new MaterialShelf(THREE, renderer, options.textureSize ?? 512);
@@ -175,8 +183,11 @@ export function createViewer(options: ViewerOptions): Viewer {
   let pose: Pose | undefined;
   /** The last whole view given. While the person does not move it, it follows the size of the screen. */
   let whole: Pose | undefined;
+  /** It was told from where to look before having a plan: the first one does not change that. */
+  let led = false;
   let selected: string | undefined;
   let tinted: ReadonlyMap<string, number> = new Map();
+  let echoes: Piece[] = [];
   let proposed = new Set<string>();
   /** What is drawn for the proposal: in blue what would be there, in red what would go. */
   let ghosts: Piece[] = [];
@@ -255,6 +266,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       const own = pieces.get(mark.name);
       if (own !== undefined) mark.visible = own.mesh.visible || stands.has(own.solid.entity);
     }
+    for (const { solid, mesh } of echoes) mesh.visible = !(outside && inTheWay(solid, eye));
     // A wall that steps aside stops making shadow.
     if (now !== hidden) renderer.shadowMap.needsUpdate = true;
     hidden = now;
@@ -364,8 +376,9 @@ export function createViewer(options: ViewerOptions): Viewer {
     stats.lastShowMs = performance.now() - started;
     if (standing !== undefined) standing = spaces.find((s) => s.id === standing?.id);
     // With nothing drawn before, the person was looking at nowhere.
-    if (empty || pose === undefined) home();
+    if (pose === undefined || (empty && !led)) home();
     else light();
+    led = false;
     tint();
     select(selected !== undefined && entityPieces(selected).length > 0 ? selected : undefined);
     redraw();
@@ -607,6 +620,40 @@ export function createViewer(options: ViewerOptions): Viewer {
       if (stand !== undefined) line(stand.outline);
     }
   };
+  const clearEcho = (): void => {
+    for (const piece of echoes) {
+      for (const paint of piece.mesh.material) paint.dispose();
+      piece.edges.material.dispose();
+      drop(piece);
+    }
+    echoes = [];
+  };
+  const echo: Viewer["echo"] = (plan, colours = new Map()) => {
+    clearEcho();
+    if (plan !== undefined && shown !== undefined) {
+      const { scene, phase } = shown;
+      const context = patchContext(plan, phase);
+      for (const solid of planSolids(plan, { phase }).solids) {
+        const colour = colours.get(solid.entity);
+        if (colour === undefined) continue;
+        const skin = new THREE.MeshBasicMaterial({
+          color: colour,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+        });
+        const piece = build(solid, solidPatches(solid, scene, context), skin);
+        piece.edges.material = new THREE.LineBasicMaterial({
+          color: colour,
+          transparent: true,
+          opacity: 0.6,
+        });
+        past.add(piece.mesh, piece.edges);
+        echoes.push(piece);
+      }
+    }
+    redraw();
+  };
   const select = (entity: string | undefined): void => {
     selected = entity;
     marks.clear();
@@ -797,16 +844,22 @@ export function createViewer(options: ViewerOptions): Viewer {
       tint();
       redraw();
     },
+    echo,
     follow: ({ stance }) => {
       if (stance === undefined || stance.pose === pose) return;
       pose = stance.pose;
       whole = undefined;
+      led = pieces.size === 0;
+      if (standing?.id !== stance.space) {
+        standing = spaces.find((space) => space.id === stance.space);
+        if (shown !== undefined) light();
+      }
       camera.fov = stance.fov;
       camera.updateProjectionMatrix();
       redraw();
     },
     get stance() {
-      return pose === undefined ? undefined : { pose, fov: camera.fov };
+      return pose === undefined ? undefined : { pose, fov: camera.fov, space: standing?.id };
     },
     home,
     enter,
@@ -824,7 +877,9 @@ export function createViewer(options: ViewerOptions): Viewer {
     pickAt,
     boxOf: (entity) => {
       const around = new THREE.Box3();
-      for (const { mesh } of entityPieces(entity)) around.expandByObject(mesh);
+      const here = entityPieces(entity);
+      const seen = here.length > 0 ? here : echoes.filter(({ solid }) => solid.entity === entity);
+      for (const { mesh } of seen) around.expandByObject(mesh);
       if (around.isEmpty() || pose === undefined) return null;
       const { clientWidth: width, clientHeight: height } = container;
       return screenBox(around, { ...eyeOf(pose), fov_deg: camera.fov, width, height });
@@ -859,6 +914,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       unwatch();
       clearProposal();
       clearTints();
+      clearEcho();
       clearStands(stands);
       stock.dispose();
       for (const piece of pieces.values()) drop(piece);

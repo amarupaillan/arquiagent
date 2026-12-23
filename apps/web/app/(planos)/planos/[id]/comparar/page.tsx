@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { type ComparedSide, CompareView } from "../../../../../components/compare/compare-view";
 import { PageHeader } from "../../../../../components/plan/page-header";
@@ -48,6 +48,11 @@ export default async function ComparePage({ params, searchParams }: Props) {
       />
     );
   }
+  const { before, after } = loaded.pair;
+  // La dirección dice cuáles son: el enlace guardado sigue mostrando lo mismo mañana.
+  if (one(antes) === undefined || one(despues) === undefined) {
+    redirect(`/planos/${id}/comparar?antes=${before.version.id}&despues=${after.version.id}`);
+  }
   const side = ({ version, doc }: ComparedVersion): ComparedSide => ({
     id: version.id,
     seq: version.seq,
@@ -57,8 +62,8 @@ export default async function ComparePage({ params, searchParams }: Props) {
     <CompareView
       plan={loaded.plan}
       versions={loaded.versions}
-      before={side(loaded.pair.before)}
-      after={side(loaded.pair.after)}
+      before={side(before)}
+      after={side(after)}
       canDownload={CAN_DRAW.includes(member.role)}
     />
   );

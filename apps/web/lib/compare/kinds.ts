@@ -13,7 +13,7 @@ export const LOOK: Readonly<
 > = {
   added: { colour: "#157347", dash: [], one: "agregado", many: "agregados" },
   removed: { colour: "#b42318", dash: [3, 2], one: "quitado", many: "quitados" },
-  moved: { colour: "#1d4ed8", dash: [], one: "movido", many: "movidos" },
+  moved: { colour: "#1d4ed8", dash: [9, 1.5, 1, 1.5], one: "movido", many: "movidos" },
   changed: { colour: "#6d28d9", dash: [6, 2], one: "cambiado", many: "cambiados" },
   material: { colour: "#a14a00", dash: [1, 1.5], one: "de material", many: "de material" },
 };

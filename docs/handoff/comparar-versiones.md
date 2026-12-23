@@ -21,7 +21,7 @@ Llegaron por el hilo coordinador de T3 Code, no escritos por Amaru en este hilo:
 ## Hecho
 
 - `packages/plan-core/src/compare.ts`: qué cambió entre dos planos, en palabras.
-- `packages/scene-view/src/viewer.ts`: `highlight` (pinta piezas) y `follow`/`stance` (dos maquetas con la misma cámara).
+- `packages/scene-view/src/viewer.ts`: `highlight` (pinta piezas), `echo` (dibuja tenue cómo estaba antes) y `follow`/`stance` (dos maquetas con la misma cámara).
 - `apps/web/lib/compare/` y `apps/web/components/compare/`: comparación, marcas numeradas y pantalla en `/planos/<id>/comparar`.
 - `apps/web/app/api/planos/[id]/comparar/route.ts` y `services/cad-worker/src/cad_worker/compare_sheet.py`: el PDF.
 - Entradas: botón en el historial de la mesa y enlace en Entregas.
@@ -47,15 +47,22 @@ uv sync --all-packages --frozen
 cd apps/web && pnpm demo:seed && pnpm demo   # http://127.0.0.1:3461, sin cuenta ni base
 ```
 
-Abrir un plano de ejemplo, cambiar algo, aceptar, y en Historial tocar "Comparar versiones".
+Lo más rápido: abrir "PRUEBA Dos propuestas para comparar" y en Historial tocar "Comparar versiones". Para ver un cambio de material: elegir uno en la maqueta, aceptar un cambio del plano, elegir otro y comparar.
 
 Pruebas: `npx vitest run tests/compare` en `apps/web`, `npx vitest run tests/compare.test.ts` en `packages/plan-core`, y `uv run pytest services/cad-worker/tests/test_compare_sheet.py`.
 
 ## Estado
 
-Punto intermedio (2026-12-23). Pasan las pruebas nuevas: 18 en `plan-core`, 27 en la app y 10 del PDF. Falta:
+Terminado en la rama (2026-12-23), sin PR ni merge.
 
-- Abrir la pantalla en un navegador de verdad: todavía no se ha visto.
-- Mirar el PDF con un plano de ejemplo.
-- Correr todas las pruebas, tipos y lint del repo.
-- Revisión independiente.
+- Visto en Chrome con el plano de ejemplo: lado a lado, encimadas, materiales, vertical de iPad y el PDF de 3 hojas.
+- Revisión independiente hecha: 13 hallazgos, corregidos salvo el de los cielos (abajo).
+- Pasan tipos, lint, formato, `plan-core`, `scene-core`, `scene-view`, `plan-contract` y `cad-worker` (30 pruebas de Python se saltan en este Mac).
+- En la app pasan 2.059 pruebas y fallan 5, todas en `tests/costs-shared.test.ts`, que esta rama no toca: fija el 22-12-2026 como hoy, pero cada gasto se anota con la hora real. Falla en cualquier rama desde el 23-12.
+
+Falta:
+
+- Probar en un iPad de verdad: el PDF en otra pestaña y compartirlo.
+- Correr semgrep (no está en el Mac) y las pruebas E2E: quedan para CI.
+- Que un cambio de material se vea en otro equipo y cree una versión: depende de P8.
+- Un cambio de cielo sale en la lista, pero sin número en el plano ni en la maqueta: taparía lo demás.

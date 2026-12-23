@@ -58,11 +58,20 @@ export async function loadComparison(
   return { ...loaded, pair: { before: read(before), after: read(after) } };
 }
 
-/** La anterior que no se deshizo; si no queda ninguna, cualquiera anterior. */
+/**
+ * La anterior que no se deshizo; si no queda ninguna, cualquiera anterior. Al deshacer se guarda una
+ * copia: la original dice lo mismo, y comparar con ella no muestra nada.
+ */
 function previousTo(
   versions: readonly PlanVersion[],
   after: PlanVersion | undefined,
 ): PlanVersion | undefined {
-  const older = versions.filter((item) => after !== undefined && item.seq < after.seq);
+  const original = (version: PlanVersion): string => {
+    const from = versions.find(({ id, seq }) => id === version.copyOf && seq < version.seq);
+    return from ? original(from) : version.id;
+  };
+  const older = versions.filter(
+    (item) => after !== undefined && item.seq < after.seq && original(item) !== original(after),
+  );
   return older.find((item) => item.standing) ?? older[0] ?? versions.find((v) => v !== after);
 }

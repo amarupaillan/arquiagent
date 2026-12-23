@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { emptyPlan } from "@arquiagent/plan-contract";
+import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
 import { apply } from "@arquiagent/plan-core";
 
 import type { SketchReply } from "../sketch/reply.ts";
@@ -19,7 +19,12 @@ import {
 const id = (n: number): string => `de300000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 /** Planos de ejemplo. El id no cambia: sirve para abrirlos directo en `/planos/<id>`. */
-export const SEEDED = { simple: id(101), corner: id(102), question: id(103) } as const;
+export const SEEDED = {
+  simple: id(101),
+  corner: id(102),
+  question: id(103),
+  versions: id(104),
+} as const;
 
 /** Crea los planos de ejemplo. Si ya estaban, los deja como nuevos; los demás no se tocan. */
 export function seedDemo(store: DemoStore): void {
@@ -32,6 +37,7 @@ export function seedDemo(store: DemoStore): void {
     savedPlan(tables, SEEDED.simple, "PRUEBA Cocina simple", "cocina-simple");
     savedPlan(tables, SEEDED.corner, "PRUEBA Cocina en L", "cocina-en-l");
     openConversation(tables);
+    twoProposals(tables);
   });
 }
 
@@ -111,7 +117,7 @@ function accept(tables: DemoTables, planId: string, proposal: DemoRow, doc: unkn
   return revisionId;
 }
 
-function savedPlan(tables: DemoTables, planId: string, name: string, fixture: string): void {
+function savedPlan(tables: DemoTables, planId: string, name: string, fixture: string): string {
   const file = new URL(
     `../../../../packages/plan-contract/fixtures/${fixture}.json`,
     import.meta.url,
@@ -126,7 +132,34 @@ function savedPlan(tables: DemoTables, planId: string, name: string, fixture: st
     questions: [],
     lessons: [],
   });
-  accept(tables, planId, proposal, doc);
+  return accept(tables, planId, proposal, doc);
+}
+
+/** Dos versiones distintas de la misma cocina, para probar `/planos/<id>/comparar`. */
+function twoProposals(tables: DemoTables): void {
+  const planId = SEEDED.versions;
+  const first = savedPlan(tables, planId, "PRUEBA Dos propuestas para comparar", "cocina-simple");
+  const row = tables.revision.find(({ id: revision }) => revision === first);
+  const doc = structuredClone(row?.doc) as PlanDoc;
+  const { w1, w2, w4 } = doc.walls;
+  const { e1, e2, e3 } = doc.equipment;
+  const { p1 } = doc.openings;
+  if (!w1 || !w2 || !w4 || !e1 || !e2 || !e3 || !p1) throw new Error("Cambió el plano de ejemplo");
+  // El muro de arriba se corre un metro, con su ventana y el lavaplatos.
+  for (const point of [w1.a, w1.b, w2.a, w4.a]) point.y -= 1000;
+  e1.position.y -= 1000;
+  e1.footprint = { w: 1800, d: 700 };
+  e2.position.y += 1200;
+  p1.offset += 1500;
+  delete doc.equipment.e3;
+  doc.equipment.e4 = {
+    ...e1,
+    id: "e4",
+    label: "mesón de trabajo",
+    footprint: { w: 1600, d: 700 },
+    position: { x: 2300, y: 2200 },
+  };
+  add(tables, "revision", { project_id: planId, seq: 3, parent_id: first, doc });
 }
 
 /** Una lectura aceptada y, encima, una propuesta en azul con una pregunta abierta. */

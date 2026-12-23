@@ -55,7 +55,7 @@ export async function POST(
       before: sideOf(before),
       after: sideOf(after),
       scenes: form.terminaciones ?? NO_SCENES,
-      pictures: form.fotos,
+      pictures: form,
     });
     try {
       const file = await renderSheet(payload, process.env, "compare_sheet");
