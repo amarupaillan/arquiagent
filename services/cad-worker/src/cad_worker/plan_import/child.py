@@ -1,0 +1,35 @@
+"""Proceso hijo que analiza el archivo, con memoria y tiempo acotados (`bootstrap.py`)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import sys
+from pathlib import Path
+
+from cad_worker.plan_import.model import Refused
+from cad_worker.plan_import.photo import to_jpeg
+from cad_worker.plan_import.read import answer
+
+BROKEN = "Ese archivo trae datos que no pude leer. Guárdelo de nuevo en su CAD y vuelva a subirlo."
+
+
+def main() -> int:
+    logging.disable(logging.CRITICAL)
+    try:
+        request = json.loads(sys.stdin.buffer.read())
+        body = to_jpeg(Path(request["path"])) if request["kind"] == "photo" else answer(request)
+        out = json.dumps(body, ensure_ascii=False, allow_nan=False)
+        code = 0
+    except Refused as exc:
+        out, code = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), 2
+    except (ValueError, ArithmeticError):
+        out, code = json.dumps({"ok": False, "error": BROKEN}, ensure_ascii=False), 2
+    # Un DXF antiguo puede traer letras mal codificadas: se pierde esa letra y no el plano.
+    sys.stdout.buffer.write(out.encode("utf-8", "replace"))
+    sys.stdout.buffer.flush()
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

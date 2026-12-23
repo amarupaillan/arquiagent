@@ -66,5 +66,7 @@ function cornersOf(shape: Shape): Spot[] {
         ),
       );
     }
+    case "group":
+      return shape.shapes.flatMap(cornersOf);
   }
 }

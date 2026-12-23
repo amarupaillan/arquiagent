@@ -1,6 +1,8 @@
 /** Prepara la foto en el navegador: la endereza, la achica y la deja siempre en JPEG. */
 
-const MAX_SIDE = 2200;
+import { fileKind, HEAD_BYTES } from "../../lib/imports/file-kind";
+
+export const MAX_SIDE = 2200;
 const QUALITY = 0.86;
 
 export interface PreparedPhoto {
@@ -9,13 +11,23 @@ export interface PreparedPhoto {
   url: string;
 }
 
+export const PHOTO_FAILED = "No pude abrir esa foto. Pruebe con otra.";
+/** El motivo, escrito para la persona. */
+export class PhotoError extends Error {}
+
 export const PHOTO_ACCEPT = "image/*,application/pdf";
 
-export async function preparePhoto(file: File): Promise<PreparedPhoto> {
+/** `page`: qué página de un PDF, desde 0. */
+export async function preparePhoto(file: File, page = 0): Promise<PreparedPhoto> {
   const canvas = document.createElement("canvas");
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
-    const { renderPdfFirstPage } = await import("../../lib/pdf-background");
-    await renderPdfFirstPage(canvas, await file.arrayBuffer(), MAX_SIDE);
+    const { openPdf } = await import("../../lib/pdf-background");
+    const pdf = await openPdf(await file.arrayBuffer());
+    try {
+      await pdf.draw(canvas, page, MAX_SIDE);
+    } finally {
+      pdf.close();
+    }
   } else {
     const source = await decode(file);
     const scale = Math.min(1, MAX_SIDE / Math.max(source.width, source.height));
@@ -29,11 +41,16 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
     context.drawImage(source, 0, 0, canvas.width, canvas.height);
     if ("close" in source) source.close();
   }
+  const blob = await toJpeg(canvas);
+  return { blob, url: URL.createObjectURL(blob) };
+}
+
+export async function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", QUALITY),
   );
   if (!blob) throw new Error("jpeg");
-  return { blob, url: URL.createObjectURL(blob) };
+  return blob;
 }
 
 async function decode(file: File): Promise<ImageBitmap | HTMLImageElement> {
@@ -47,8 +64,24 @@ async function decode(file: File): Promise<ImageBitmap | HTMLImageElement> {
       image.src = url;
       await image.decode();
       return image;
+    } catch (error) {
+      // HEIC y TIFF: Safari los abre, los demás no. Los convierte el servidor.
+      const jpeg = await convertedPhoto(file);
+      if (jpeg === null) throw error;
+      return await createImageBitmap(jpeg);
     } finally {
       URL.revokeObjectURL(url);
     }
   }
+}
+
+async function convertedPhoto(file: File): Promise<Blob | null> {
+  const kind = fileKind(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()));
+  if (kind !== "heic" && kind !== "tiff") return null;
+  const form = new FormData();
+  form.set("file", file, file.name);
+  const response = await fetch("/api/planos/importar/foto", { method: "POST", body: form });
+  if (response.ok) return await response.blob();
+  const said = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+  throw new PhotoError(said?.error?.message ?? PHOTO_FAILED);
 }

@@ -244,3 +244,34 @@ describe("lo que no entiende entero no lo da por claro", () => {
     expect(draftOf({ ...input, said, hitId: "e1" })).toBeNull();
   });
 });
+
+describe("con varias elegidas", () => {
+  const both = ["e1", "e2"];
+  it("lo mismo a cada una, primero la que va adelante", () => {
+    expect(draft(SIMPLE, "bórralas", both)).toEqual({
+      kind: "clear",
+      commands: [
+        { verb: "delete", id: "e1" },
+        { verb: "delete", id: "e2" },
+      ],
+    });
+    expect(draft(SIMPLE, "córrelas 20 a la izquierda", both)).toEqual({
+      kind: "clear",
+      commands: [move("e1", "left", 200), move("e2", "left", 200)],
+    });
+    expect(draft(SIMPLE, "córrelas 20 a la derecha", both)).toEqual({
+      kind: "clear",
+      commands: [move("e2", "right", 200), move("e1", "right", 200)],
+    });
+  });
+
+  it("si nombra otra cosa, no es para las elegidas", () => {
+    const read = draft(SIMPLE, "borra la campana", both);
+    expect(read).toEqual({ kind: "clear", commands: [{ verb: "delete", id: "e3" }] });
+  });
+
+  it("lo que no quiere hacer no se hace", () => {
+    expect(draft(SIMPLE, "no las borres", both)).toBeNull();
+    expect(draft(SIMPLE, "no quiero borrarlas", both)).toBeNull();
+  });
+});

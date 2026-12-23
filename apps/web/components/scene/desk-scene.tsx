@@ -1,67 +1,41 @@
 "use client";
 
-import type { Hit } from "@arquiagent/plan-contract";
-import {
-  applySceneOps,
-  emptyScene,
-  finishTalk,
-  pickedAt,
-  type SceneAnswer,
-  type SceneDoc,
-  type SceneOp,
-  spacesOf,
-  targetParts,
-  wallSpaces,
-} from "@arquiagent/scene-core";
-import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
+import type { Hit, PlanDoc } from "@arquiagent/plan-contract";
+import { insidePolygon, sceneOf, spacesOf } from "@arquiagent/scene-core";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
-import { saysUndo } from "../../lib/understand/quick";
-import { talkFinish } from "../../lib/understand/solve/tiles";
+import { lockedIn } from "../../lib/library/locked";
 import { hiddenIds, layeredDoc, touchedIds } from "../plan/left-bar/layers";
 import { describePiece } from "../plan/pieces";
-import type { ChosenFinish, ScenePlace } from "../plan/scene-pane";
+import type { ScenePlace } from "../plan/scene-pane";
+import { RenderStatus } from "../renders/render-status";
+import { useRenders } from "../renders/use-renders";
 import { Button } from "../ui/button";
-import { askedPiece } from "./about";
-import { isLast, keyOf, savedScene, saveScene, type Step, takeBack } from "./finishes";
+import { forgetSaved, savedFinishes } from "./finishes";
 import { Maqueta, type MaquetaHandle } from "./maqueta";
 import { type RenderHandle, RenderView } from "./render-view";
 import { useModels } from "./use-models";
 import { readWarnings, type Warned } from "./warnings";
 
-interface Note {
-  text: string;
-  options: Array<{ label: string; ops: readonly SceneOp[] }>;
-  /** Acaba de poner una terminación: se puede deshacer aquí mismo. */
-  finished?: boolean;
-}
-
-/** Ya elegida, sobra en qué se diferenciaba: "(mismo color, de 30 × 60)". */
-const bare = (label: string): string => label.replace(/ \([^()]*\)$/, "");
-
 /**
- * La maqueta y el render dentro de la mesa: tocar, y poner terminaciones por voz o por escrito. Los
- * dos muestran el mismo plano con las mismas terminaciones.
+ * La maqueta y el render dentro de la mesa. Los dos muestran el mismo plano, con las terminaciones que
+ * ese plano tiene guardadas.
  */
 export function DeskScene({ place }: { place: ScenePlace }) {
   const { planId, mode, plan, proposal, selected, onPick } = place;
   const model = useRef<MaquetaHandle>(null);
   const render = useRef<RenderHandle>(null);
-  const [scene, setScene] = useState(() => savedScene(planId) ?? emptyScene(planId));
-  const stored = useRef(true);
   const [hit, setHit] = useState<Hit | null>(null);
-  const [note, setNote] = useState<Note | null>(null);
   const [warnings, setWarnings] = useState<Warned[]>([]);
   const [warningsOpen, setWarningsOpen] = useState(false);
-  /** Las terminaciones puestas en esta visita, para sacarlas de a una. */
-  const [done, setDone] = useState<Step[]>([]);
-  /** Lo último que se puso: de eso habla "que sea de 20x20". */
-  const [last, setLast] = useState<{ ops: readonly SceneOp[]; said: string } | null>(null);
   /** Lo que se toca es lo que se ve: con una propuesta, también lo azul. */
   const shown = proposal ?? plan;
   const library = useModels(plan, proposal);
+  const scene = useMemo(() => sceneOf(shown, planId), [shown, planId]);
   const goneKey = [
     ...hiddenIds(plan, place.hidden, [
       ...(selected === null ? [] : [selected]),
+      ...place.marked,
       ...(proposal ? touchedIds(plan, proposal) : []),
     ]),
   ].join("|");
@@ -71,123 +45,35 @@ export function DeskScene({ place }: { place: ScenePlace }) {
     () => (proposal === null ? null : layeredDoc(proposal, gone)),
     [proposal, gone],
   );
+  /** Las que este equipo guardó cuando todavía no iban en el plano. */
+  const [left, setLeft] = useState(false);
+  const saved = useMemo(() => (left ? [] : savedFinishes(planId, plan)), [left, planId, plan]);
+  const older = saved.filter((op) => lockedIn(plan, [op], library.products) === null);
+  const held = saved.length - older.length;
+  // Se olvidan recién cuando ya están todas en el plano: si el cambio no se guarda, siguen acá.
+  const brought = saved.length === 0;
+  useEffect(() => {
+    if (brought) forgetSaved(planId);
+  }, [brought, planId]);
+  const renders = useRenders(planId);
+  const [ceiling, setCeiling] = useState(false);
+  /** Dibujó una vuelta y adentro no había nada. */
+  const [missed, setMissed] = useState(false);
+  const offering = older.length > 0 && proposal === null && place.onBring !== undefined;
   // El piso y el cielo no son piezas del plano, pero sí se les pone terminación.
   const surface = hit !== null && describePiece(shown, hit.entity_id) === null;
   // El render no muestra lo que se tocó antes en la maqueta.
   const touched =
     mode === "maqueta" && hit !== null && (surface || hit.entity_id === selected) ? hit : null;
 
-  // Otra pestaña con el mismo plano también pone terminaciones.
-  useEffect(() => {
-    const follow = (event: StorageEvent): void => {
-      if (event.key === keyOf(planId)) setScene(savedScene(planId) ?? emptyScene(planId));
-    };
-    window.addEventListener("storage", follow);
-    return () => window.removeEventListener("storage", follow);
-  }, [planId]);
-
-  const keep = (next: SceneDoc): void => {
-    setScene(next);
-    stored.current = saveScene(planId, next);
-  };
-  /** Con lo que puso otra pestaña. Si aquí no se puede guardar, vale lo que se ve. */
-  const latest = (): SceneDoc => (stored.current ? savedScene(planId) : null) ?? scene;
-  const change = (ops: readonly SceneOp[], said: string): { ok: boolean; said: string } => {
-    const result = applySceneOps(latest(), ops);
-    if (!result.ok) {
-      setNote({ text: result.message, options: [] });
-      return { ok: false, said: result.message };
-    }
-    setNote({ text: said, options: [], finished: true });
-    setDone([...done, { inverse: result.inverse, plan, proposal }]);
-    setLast({ ops, said });
-    keep(result.scene);
-    return { ok: true, said };
-  };
-  const undoFinish = (): void => {
-    const step = done.at(-1);
-    if (!step) return;
-    keep(takeBack(latest(), step));
-    setDone(done.slice(0, -1));
-    setLast(null);
-    setNote(null);
-  };
-  const undo = (): boolean => {
-    if (!isLast(done.at(-1), { plan, proposal })) return false;
-    undoFinish();
-    return true;
-  };
-  const spaceNow = (): string | undefined =>
-    pickedAt(shown, touched ?? undefined)?.spaces[0] ?? spacesOf(shown)[0]?.id;
-  const read = (said: string): SceneAnswer | undefined => {
-    const picked = pickedAt(shown, touched ?? undefined);
-    const faces = wallSpaces(shown);
-    const space = spaceNow();
-    const talk = {
-      plan: shown,
-      scene,
-      ...(picked ? { picked } : {}),
-      ...(space ? { space } : {}),
-      facesOf: (id: string) =>
-        [...faces].filter(([, seen]) => seen.includes(id)).map(([key]) => key),
-    };
-    return talkFinish(said, {
-      last: last?.ops ?? null,
-      read: (phrase) => finishTalk(phrase, talk),
-    });
-  };
-  /** Lo que contesta, si la frase era una terminación. */
-  const attend = (said: string): string | null => {
-    if (saysUndo(said) && undo()) return "Saqué esa terminación.";
-    const answer = read(said);
-    if (!answer) {
-      setNote(null);
-      return null;
-    }
-    if (answer.kind === "ops") return change(answer.ops, answer.said).said;
-    const about = askedPiece(shown, answer);
-    const text = about === null ? answer.text : `${about}: ${answer.text}`;
-    setNote({ text, options: [...answer.options] });
-    return text;
-  };
-
-  // Lo dijo en el plano: al abrir la maqueta ya queda puesto.
-  const { toSay } = place;
-  const arrive = useEffectEvent((what: string | ChosenFinish): void =>
-    place.onSaid(typeof what === "string" ? attend(what) : change(what.ops, bare(what.said)).said),
-  );
-  useEffect(() => {
-    if (toSay === null) return;
-    const soon = setTimeout(() => arrive(toSay), 0);
-    return () => clearTimeout(soon);
-  }, [toSay]);
-
   useImperativeHandle(place.handle, () => ({
     view: () => {
       const view = (mode === "render" ? render : model).current?.view() ?? null;
       return view?.kind === "scene" && touched ? { ...view, hit: touched } : view;
     },
-    undo,
     pointAt: (x, y) => model.current?.pointAt(x, y) ?? null,
-    say: attend,
-    put: change,
-    yes: (sure) => {
-      if (!note || note.options.length === 0) return null;
-      const [only, another] = note.options;
-      return another || !only || !sure
-        ? "Toque una de las opciones, o dígame cuál prefiere."
-        : change(only.ops, bare(only.label)).said;
-    },
-    context: () => {
-      const target = last?.ops.map((op) => ("target" in op ? op.target : null)).at(-1);
-      const piece = target ? targetParts(target).piece : null;
-      return {
-        finishes: latest().materials,
-        space: spaceNow() ?? null,
-        last: last && { said: last.said, piece },
-      };
-    },
-    home: () => model.current?.home(),
+    products: () => library.products,
+    reveal: () => model.current?.home(),
   }));
 
   return (
@@ -199,6 +85,8 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           plan={shown}
           scene={scene}
           library={library}
+          renders={renders}
+          onFix={place.onFix}
           revision={proposal === null ? place.revision : null}
           photoAsked={place.photoAsked}
           onPhotoAnswer={place.onPhotoAnswer}
@@ -209,22 +97,34 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             ref={model}
             plan={seenPlan}
             gone={gone}
-            scene={scene}
             models={library.models}
             selectedId={selected ?? (surface ? hit.entity_id : null)}
+            marked={place.marked}
+            drawing={place.drawing}
+            onLasso={({ ids, hit: found }) => {
+              setWarningsOpen(false);
+              const pieces = ids.filter((id) => describePiece(shown, id) !== null);
+              setHit(found ?? null);
+              setMissed(ids.length === 0);
+              if (ids.length > 0) place.onLasso(pieces);
+            }}
             proposal={seenProposal}
             mover={place.mover}
             misfit={place.misfit}
             onWarnings={(found) => setWarnings(readWarnings(found))}
+            onCeiling={setCeiling}
             onSelect={(id, found) => {
-              setNote(null);
               setWarningsOpen(false);
+              setMissed(false);
               setHit(found ?? null);
-              if (id === null || describePiece(shown, id) === null) onPick(null);
+              // Una luz se cambia en su recinto.
+              const lit = id === null ? null : spaceOfLight(shown, id);
+              if (lit !== null) onPick(lit);
+              else if (id === null || describePiece(shown, id) === null) onPick(null);
               else onPick(id, model.current?.boxOf(id));
             }}
           />
-          <div className="absolute top-3 left-3 flex gap-2">
+          <div className="absolute top-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
             <Button
               type="button"
               variant="ghost"
@@ -241,6 +141,15 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             >
               Entrar
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="glass"
+              aria-pressed={ceiling}
+              onClick={() => model.current?.showCeiling(!ceiling)}
+            >
+              {ceiling ? "Ocultar techo" : "Mostrar techo"}
+            </Button>
             <Button type="button" onClick={place.onRender}>
               Renderizar
             </Button>
@@ -255,6 +164,15 @@ export function DeskScene({ place }: { place: ScenePlace }) {
                 {warnings.length === 1 ? "1 aviso" : `${warnings.length} avisos`}
               </Button>
             ) : null}
+          </div>
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center *:pointer-events-auto">
+            {missed ? (
+              <p role="status" className="glass bg-white/94! rounded-xl px-3.5 py-2.5 text-lg">
+                No quedó nada adentro. Rodee la pieza completa.
+              </p>
+            ) : offering ? null : (
+              <RenderStatus planId={planId} renders={renders} />
+            )}
           </div>
           {warningsOpen && warnings.length > 0 ? (
             <ul className="glass bg-white/94! absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-2">
@@ -286,32 +204,32 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           ) : null}
         </>
       )}
-      {note ? (
+      {offering ? (
         <div
           role="status"
           className="glass bg-white/94! absolute inset-x-3 bottom-3 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
         >
-          <p className="min-w-40 flex-1 text-lg">{note.text}</p>
-          {note.options.map((option) => (
-            <Button
-              key={option.label}
-              type="button"
-              variant="outline"
-              onClick={() => change(option.ops, bare(option.label))}
-            >
-              {option.label}
-            </Button>
-          ))}
-          {note.finished && done.length > 0 ? (
-            <Button type="button" variant="outline" onClick={undoFinish}>
-              Deshacer terminación
-            </Button>
-          ) : null}
-          <Button type="button" variant="ghost" onClick={() => setNote(null)}>
-            Cerrar
+          <p className="min-w-40 flex-1 text-lg">
+            Este equipo tiene {older.length === 1 ? "una terminación" : "terminaciones"} de antes
+            que no {older.length === 1 ? "está" : "están"} en el plano.
+            {held > 0 ? " Las de equipos de marca no se pasan: vienen bloqueados." : null}
+          </p>
+          <Button type="button" variant="outline" onClick={() => place.onBring?.(older)}>
+            Pasarlas al plano
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setLeft(true)}>
+            No las quiero
           </Button>
         </div>
       ) : null}
     </div>
   );
+}
+
+/** El recinto donde está esa luz del plano, si se puede elegir. null: no es una luz, o no se puede. */
+function spaceOfLight(plan: PlanDoc, id: string): string | null {
+  const light = Object.hasOwn(plan.lights ?? {}, id) ? plan.lights?.[id] : undefined;
+  if (!light) return null;
+  const space = spacesOf(plan).find((item) => insidePolygon(light.position, item.inside));
+  return space && Object.hasOwn(plan.spaces, space.id) ? space.id : null;
 }

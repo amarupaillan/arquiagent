@@ -25,6 +25,11 @@ export const LABELS = {
   bain_marie: "baño maría",
   tray_trolley: "carro bandejero",
   bin: "basurero",
+  blast_chiller: "abatidor",
+  water_softener: "ablandador de agua",
+  water_filter: "filtro de agua",
+  wire_wall_shelf: "repisa de rejilla",
+  wire_shelving: "estantería de rejilla",
   unknown: "caja",
 } as const;
 
@@ -40,6 +45,7 @@ export const equipment = (label: string, over: Partial<Equipment> = {}): Equipme
 
 /** Corner points of a shape; a tube gives the corners of its box in the frame of the piece. */
 export function points(shape: Shape): Vec3[] {
+  if (shape.kind === "group") return shape.shapes.flatMap(points);
   if (shape.kind === "prism") {
     return shape.footprint.flatMap((p) => [
       { ...p, z: shape.z0 },
@@ -72,6 +78,7 @@ export function localPoints(shape: Shape, eq: Equipment): Vec3[] {
     const y = p.y - eq.position.y;
     return { x: x * cos + y * sin, y: -x * sin + y * cos, z: p.z };
   };
+  if (shape.kind === "group") return shape.shapes.flatMap((s) => localPoints(s, eq));
   if (shape.kind !== "tube") return points(shape).map(back);
   const a = back(shape.from);
   const b = back(shape.to);

@@ -51,7 +51,9 @@ const SIZE =
   /^(?:(?:dej[ea]|haz|haga|pon|ponga)l[ao] )?(?:(?:de|con) |que (?:tenga|mida) )?# de (ancho|fondo|profundidad|alto|altura|largo|espesor|grosor|antepecho)$/;
 const TURN = /^(?:gir|rot)[ea](?:l[ao])? (?:en )?#(?: (?:a|hacia) la (derecha|izquierda))?$/;
 const ERASE = /^(?:borr|elimin)[ea](?:l[ao]| est[aeo])$/;
-const KNOCK_DOWN = /^bot[ea]lo$/;
+const KNOCK_DOWN = /^bot[ea](?:l[ao]| est[aeo])$/;
+/** "Bota esta pared", con un muro elegido, es "bota esta". */
+const THIS_WALL = /^((?:bot|borr|elimin)[ea] est[ea]) (?:muro|pared|muralla|tabique)$/;
 const UNDO = /^(?:deshaz|deshaga|deshacer|deshazlo|deshagalo)(?: lo ultimo)?$/;
 const YES = /^(?:si|ok|dale|perfecto|(?:asi )?esta bien)(?: (?:asi )?esta bien)?$/;
 
@@ -108,6 +110,10 @@ export function quickCommand(said: string, context: QuickContext): Quick {
     }
   }
 
+  const [only, another] = context.selected;
+  if (only?.type === "wall" && !another && THIS_WALL.test(shape)) {
+    return order(shape.replace(THIS_WALL, "$1"), quantity, only, context);
+  }
   const named = byName(shape, quantity, context);
   if (named === "unclear") return UNSURE;
   return named

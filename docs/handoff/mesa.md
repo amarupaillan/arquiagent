@@ -1,8 +1,6 @@
 # Entrega: mesa (trabajo F del plan nocturno)
 
-Rama `claude/blissful-mayer-xtxlrn`, desde `main` (`16c03b5`). Fecha: 2026-12-23. No hay PR, merges, migraciones ni gasto en IA.
-
-> El plan pedía partir de la "base 2" de `integracion-nocturna`. Amaru pidió partir de `main`, así que los choques con las otras ramas están abajo, en "Para integrar".
+Rama `claude/blissful-mayer-xtxlrn`, al día con la integración (`claude/nifty-sagan-v4eh6o`, `a69a8d0`). Fecha: 2026-12-23. No hay PR, migraciones ni gasto en IA.
 
 ## Hecho
 
@@ -35,43 +33,38 @@ Botón **Todo junto**: plano a la izquierda; maqueta (o último render) y croqui
 
 Ninguna frase termina ya en "No le entendí". El orden es:
 
-1. **Reglas, sin costo.** "Ok" y "No aparece" se contestan al tiro. "Que sea de 20x20" conserva color, lugar y altura de lo último que se puso. Si la combinación no existe, ofrece las parecidas y dice en qué cambian.
+1. **Reglas, sin costo.** Las terminaciones las leen las reglas de la integración, que ya arman palmetas de cualquier color y medida. "Ok", "No aparece" y "la segunda" se contestan al tiro.
 2. **Si no cabe,** calcula cuánto sí cabe y lo ofrece, sin IA.
 3. **Modelo chico** (`AI_MODEL_COMMAND`) y, si duda, **el grande** (`AI_MODEL_SOLVE`, por defecto `claude-opus-5-5`), con el plano y lo conversado.
 4. **Si nada sirve,** o se llegó al tope del día, opciones concretas para tocar. Con el tope, lo dice.
 
-Lo que contesta la IA se revisa con el mismo cálculo de siempre: van todos los pasos o ninguno. Solo se hace directo lo que él dijo con sus palabras; lo demás se pregunta. Lo del plano queda en azul, por aceptar. La IA no tiene ninguna orden para aprobar, publicar, enviar ni renderizar.
+Lo que contesta la IA se revisa con el mismo cálculo de siempre: van todos los pasos o ninguno. Solo se propone directo lo que él dijo con sus palabras; lo demás se pregunta. Todo queda en azul, por aceptar, también las terminaciones. La IA no tiene ninguna orden para aprobar, publicar, enviar ni renderizar.
 
 ![Asistente, horizontal](mesa/asistente-1180.jpg)
 ![Asistente, vertical](mesa/asistente-820.jpg)
 
 ## Medición: 30 frases
 
-En `apps/web/evals/resolver.json`: las 4 que le fallaron al papá de Amaru y 26 inventadas por un agente. **Sin IA**, solo reglas.
+En `apps/web/evals/resolver.json`, cada una con lo que debería pasar: 12 simples, 10 con intención y 8 ambiguas. Son las 4 que le fallaron al papá y 26 inventadas por un agente. **Sin IA**, solo reglas:
 
-| Resultado | Antes | Ahora |
-|---|---|---|
-| Lo hizo como se esperaba | 3 | 7 |
-| Preguntó, con opciones para tocar | 3 | 20 |
-| Pasó a la IA que lee el plano entero (no medido) | 3 | 3 |
-| "No le entendí", con el botón "Que lo vea la IA" | 10 | 0 |
-| Un aviso, sin nada que tocar | 6 | 0 |
-| Contestó otra cosa | 4 | 0 |
-| Cambió algo que no se pidió | 1 | 0 |
+| Resultado | Simples | Con intención | Ambiguas |
+|---|---|---|---|
+| Hizo o preguntó lo que debía | 10 | 2 | 1 |
+| Dejó algo que tocar, pero le falta la IA | 0 | 2 | 1 |
+| Pasó al lector grande (no medido) | 2 | 6 | 6 |
+| Sin salida, o cambió algo que no se pidió | 0 | 0 | 0 |
 
-Son 27 de 30 resueltas o preguntadas, que era la meta, y ninguna a medias. De esas 27, 20 son preguntas: con la IA prendida deberían bajar, pero falta medirlo.
+- Tiempo de las 11 que no necesitan IA: 3 ms la del medio y 22 ms la más lenta. Es solo entender la frase, sin red, base ni dibujo.
+- Reemplazan a las 30 de la primera entrega, así que los números no se comparan entre sí.
+- **Costo estimado** de las 19 que llegan a la IA: USD 0,0007 por frase si alcanza la primera llamada y USD 0,009 si se hacen todas. No cuenta al lector grande.
+- **La IA de verdad no se probó.** En el Mac: `node --conditions=react-server apps/web/evals/resolver.ts --ia` (usa la suscripción, tope de 40 llamadas). Mide el tiempo de cada frase.
+- Al correrlas apareció que "bote esta pared" se iba al lector grande. Ya lo entienden las reglas.
 
-
-- En 8 de las frases que debían terminar en pregunta vale cualquier pregunta con opciones. La prueba copia el camino de la pantalla; la pantalla misma se prueba aparte, en `tests/desk`.
-- Las expectativas de 3 frases se corrigieron después de la primera corrida: suponían que la app no podía y sí podía ("corre la ventana 9 metros" ya la corre hasta el tope y lo dice).
-- Las frases y las reglas las escribió el mismo agente. El número muestra que no quedan callejones sin salida, no qué tan bien le va a ir al papá.
-- **La IA de verdad no se probó**: en la nube no hay claves. Se probó con respuestas de mentira. En el Mac: `node --conditions=react-server apps/web/evals/resolver.ts --ia` (usa la suscripción, máximo 40 llamadas).
-
-**Costo por frase** (calculado por el largo del pedido y la tabla de precios, no medido): USD 0,0006 si alcanza el modelo chico y USD 0,026 si sigue al grande. De las 30 frases llegarían 9; las demás no cuestan. No incluye los reintentos. El tope diario de USD 5 cuenta todo.
+El paso siguiente está diseñado, sin construir, en `docs/partes/asistente-general.md`.
 
 ## Revisión independiente
 
-La hizo un agente que no escribió el código: 11 hallazgos, todos corregidos. Los nuevos casos de frases y de pantalla tienen prueba; el del render en "Todo junto" (10) se corrigió sin una prueba propia. Lo corregido no pasó por una segunda revisión.
+La hizo un agente que no escribió el código: 11 hallazgos, todos corregidos. Los nuevos casos de frases y de pantalla tienen prueba; el del render en "Todo junto" (10) se corrigió sin una prueba propia. Lo corregido no pasó por una segunda revisión, y la unión con la integración tampoco.
 
 Los más serios eran terminaciones puestas sin preguntar: "cámbiela de 30x60 a 20x20" dejaba la de 30x60, y "no le ponga cerámica" la podía poner si la IA se equivocaba. Ahora una terminación de la IA se pone directo solo si la frase dice el material, el lugar y la altura, y no lleva un "no".
 
@@ -79,12 +72,11 @@ Los más serios eran terminaciones puestas sin preguntar: "cámbiela de 30x60 a 
 
 - Probar en el iPad con el dedo y el lápiz. Aquí se probó en Chromium con pantalla táctil simulada.
 - Medir las 30 frases con la IA de verdad, y cambiarlas por frases reales del papá.
-- Las terminaciones y el calce del croquis se guardan solo en ese equipo, porque la base no tiene dónde.
+- El calce del croquis se guarda solo en ese equipo, porque la base no tiene dónde.
 - Las pruebas e2e no se corrieron: necesitan Supabase.
 
 ## Decisiones
 
-- El catálogo no tiene cerámica gris de 20 × 20. No se inventó: se ofrecen las parecidas.
 - Un color pedido en el plano ofrece ir a la maqueta, porque el plano no dibuja colores.
 - "Está bien" solo acepta un cambio con un sí claro ("sí", "ok", "dale"). Con "gracias" o "ya" pide tocar el botón.
 - El plan de fases recomienda no sumar funciones mientras el papá prueba. Esto se hizo porque Amaru lo pidió; conviene mostrárselo cuando termine esa prueba.
@@ -103,24 +95,19 @@ pnpm demo     # http://127.0.0.1:3461/planos/de300000-0000-4000-8000-00000000010
 
 La demostración no usa IA: contestan las reglas.
 
-## Para integrar
+## Unión con la integración
 
-| Rama | Qué choca | Qué hacer |
-|---|---|---|
-| `maqueta-materiales-pisos` | Tiene su propio "que sea de 20x20", "no aparece" y "ok" en la maqueta | Que manden los suyos, que guardan en el plano. De aquí queda `lib/understand/solve/`, llamado cuando los suyos no contestan. Si esa rama arma palmetas de cualquier medida y color, sobra `tiles.ts` |
-| `maqueta-edicion-libre` | Contesta frases sobre partes de una pieza, y un "ok" | Primero lo suyo y después `solveIt`. Sus órdenes se pueden sumar al esquema de `solve/reply.ts` |
-| Instalaciones (trabajo E) | Capas nuevas | Agregarlas a `LAYERS` en `left-bar/layers.ts` |
-| `lapiz-marcar-seleccion` | Usa el lápiz en la maqueta | Prender ahí el botón **Lápiz** de la barra |
-| `lista-equipos-cotizacion` | Botón en el encabezado | Van los dos |
-| `render-modal-realista`, `claude/focused-gates-4lw8ev` | `plan-view.tsx` y las vistas | Revisar **Todo junto** después de unir |
-
-`SceneHandle` (en `scene-pane.tsx`) tiene cuatro funciones nuevas: `put`, `yes`, `context` y `home`.
+- **Terminaciones:** manda lo de la integración: viven en el plano y quedan en azul. Se borraron `tiles.ts` y las funciones que esta rama había puesto en la maqueta.
+- **Lo que nadie entiende:** donde la integración decía "En la maqueta puede…", ahora se busca cómo resolver.
+- **Propiedades:** sin pieza elegida ya no repite la lista. Está a la izquierda, en Piezas.
+- **Lápiz:** el botón de la barra sirve también en la maqueta, para rodear piezas.
+- **Capas nuevas** (instalaciones): se agregan a `LAYERS`, en `left-bar/layers.ts`.
 
 ## Últimos resultados
 
-- Tipos y eslint de `apps/web`: sin errores.
-- Pruebas de `apps/web`: 2173 pasan y 5 fallan. Las 5 son de `tests/costs-shared.test.ts`, que usa una fecha fija y falla igual en `main`.
-- `plan-core`: 448 pasan. `scene-view`: 63 pasan. `scene-core`: 482 pasan y 1 falla porque aquí no está instalado Sculta; esta rama no toca ese paquete.
-- semgrep, con las reglas generales y de TypeScript, sobre lo tocado en la app: 0 hallazgos.
-- `pnpm build` de la app: compila.
-- Las 4 frases que fallaban se probaron en la app a 1180 × 820 y 820 × 1180.
+- `apps/web`: tipos y eslint sin errores, 2.669 pruebas pasan y 1 se salta, `pnpm build` compila.
+- `scene-core` 916, `plan-core` 578, `ops-schema` 172, `scene-view` 76, `ai-adapter` 58, `scene-render` 43 y `plan-contract` 12: todas pasan. En `scene-core` se saltan 41.
+- semgrep, con las reglas del CI y sobre lo que cambió: 1 hallazgo que bloquea, en `packages/scene-core/tests/component/equipment.test.ts:17`. Viene de la integración.
+- En la app, a 1180 × 820 y 820 × 1180: las 4 frases que fallaban, elegir "la segunda", Capas y Todo junto. Rodear piezas, solo a 1180 × 820.
+- Sin probar: iPad, IA de verdad, pruebas e2e con Supabase y los servicios de Python.
+- Las fotos de arriba son de antes de la unión.

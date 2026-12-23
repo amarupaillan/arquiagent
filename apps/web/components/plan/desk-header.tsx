@@ -19,6 +19,7 @@ export function DeskHeader({
   space,
   onSpace,
   onPanel,
+  quote,
   children,
 }: {
   name: string;
@@ -28,6 +29,8 @@ export function DeskHeader({
   onSpace: ((space: Space) => void) | null;
   /** El panel del lado está escondido: botón para traerlo de vuelta. */
   onPanel: (() => void) | null;
+  /** Dónde está su lista de equipos con precios. null: todavía no hay plano. */
+  quote: string | null;
   children: ReactNode;
 }) {
   return (
@@ -71,6 +74,15 @@ export function DeskHeader({
         ))}
       </div>
       <div className="flex items-center justify-end gap-1.5 sm:flex-1">
+        {quote ? (
+          <Link
+            href={quote}
+            title="Lista de equipos y cotización"
+            className="hover:bg-ink/6 flex min-h-12 items-center rounded-lg px-2.5 font-medium"
+          >
+            Cotizar
+          </Link>
+        ) : null}
         {children}
         {onPanel ? (
           <button

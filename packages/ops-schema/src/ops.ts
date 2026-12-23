@@ -7,10 +7,14 @@ import {
   Equipment,
   Fact,
   FactKey,
+  Finish,
+  FloorZone,
+  Luminaire,
   Note,
   Opening,
   Soffit,
   Space,
+  TargetKey,
   Wall,
 } from "./entities.ts";
 import { LIMITS } from "./limits.ts";
@@ -47,6 +51,7 @@ export const WallPatch = nonEmpty(
     thickness: Wall.shape.thickness.optional(),
     height: clearable(Wall.shape.height),
     kind: WallKind.optional(),
+    component: clearable(Wall.shape.component),
   }),
 );
 
@@ -58,9 +63,11 @@ export const OpeningPatch = nonEmpty(
     type: OpeningType.optional(),
     swing: clearable(Opening.shape.swing),
     hinge: clearable(Opening.shape.hinge),
+    leaf: clearable(Opening.shape.leaf),
     sill: clearable(Opening.shape.sill),
     head: clearable(Opening.shape.head),
     state: clearable(Opening.shape.state),
+    component: clearable(Opening.shape.component),
   }),
 );
 
@@ -89,6 +96,8 @@ export const EquipmentPatch = nonEmpty(
     moved_from: clearable(Equipment.shape.moved_from),
     attach: clearable(Equipment.shape.attach),
     build: clearable(Equipment.shape.build),
+    component: clearable(Equipment.shape.component),
+    library_id: clearable(Equipment.shape.library_id),
   }),
 );
 
@@ -164,6 +173,7 @@ export const OpeningAddOp = z.strictObject({
   type: OpeningType,
   swing: Swing.optional(),
   hinge: Hinge.optional(),
+  leaf: Opening.shape.leaf,
   sill: Opening.shape.sill,
   head: Opening.shape.head,
   state: Opening.shape.state,
@@ -224,6 +234,8 @@ export const EquipmentPlaceOp = z.strictObject({
   moved_from: Equipment.shape.moved_from,
   attach: Equipment.shape.attach,
   build: Equipment.shape.build,
+  component: Equipment.shape.component,
+  library_id: Equipment.shape.library_id,
 });
 
 export const EquipmentSetOp = z.strictObject({
@@ -325,6 +337,28 @@ export const ElementSetOp = z.strictObject({
 });
 export const ElementDeleteOp = z.strictObject({ op: z.literal("element.delete"), id: Id });
 
+// ---------- Luces ----------
+
+export const LuminairePatch = nonEmpty(
+  z.strictObject({
+    kind: Luminaire.shape.kind.optional(),
+    position: Luminaire.shape.position.optional(),
+    z: clearable(Luminaire.shape.z),
+    rotation: clearable(Luminaire.shape.rotation),
+    size: clearable(Luminaire.shape.size),
+    kelvin: Luminaire.shape.kelvin.optional(),
+    lumens: clearable(Luminaire.shape.lumens),
+    off: clearable(Luminaire.shape.off),
+  }),
+);
+export const LightAddOp = Luminaire.partial({ id: true }).extend({ op: z.literal("light.add") });
+export const LightSetOp = z.strictObject({
+  op: z.literal("light.set"),
+  id: Id,
+  patch: LuminairePatch,
+});
+export const LightDeleteOp = z.strictObject({ op: z.literal("light.delete"), id: Id });
+
 // ---------- Origen de los datos ----------
 
 /** Anota de dónde salió un dato, o borra la anotación con `null`. */
@@ -333,6 +367,25 @@ export const FactSetOp = z.strictObject({
   key: FactKey,
   fact: Fact.nullable(),
 });
+
+// ---------- Terminaciones ----------
+
+/** Pone una terminación, o cambia la de una zona del piso si `target` es su id. */
+export const FinishSetOp = z.strictObject({
+  op: z.literal("finish.set"),
+  target: TargetKey,
+  finish: Finish,
+});
+/** Vuelve al aspecto de siempre. */
+export const FinishClearOp = z.strictObject({ op: z.literal("finish.clear"), target: TargetKey });
+
+export const ZoneAddOp = z.strictObject({
+  op: z.literal("zone.add"),
+  id: Id.optional(),
+  polygon: FloorZone.shape.polygon,
+  finish: Finish,
+});
+export const ZoneDeleteOp = z.strictObject({ op: z.literal("zone.delete"), id: Id });
 
 /**
  * Unión de operaciones (`Op`). Discriminador `op`. Cada variante es estricta:
@@ -375,6 +428,13 @@ export const Op = z.discriminatedUnion("op", [
   ElementSetOp,
   ElementDeleteOp,
   FactSetOp,
+  FinishSetOp,
+  FinishClearOp,
+  ZoneAddOp,
+  ZoneDeleteOp,
+  LightAddOp,
+  LightSetOp,
+  LightDeleteOp,
 ]);
 
 /** Lista cerrada de nombres de operación, en el orden de la unión. */
@@ -411,6 +471,13 @@ export const OP_NAMES = [
   "element.set",
   "element.delete",
   "fact.set",
+  "finish.set",
+  "finish.clear",
+  "zone.add",
+  "zone.delete",
+  "light.add",
+  "light.set",
+  "light.delete",
 ] as const;
 
 export type Op = z.infer<typeof Op>;

@@ -1,5 +1,12 @@
 import type { Command, PlanDoc, View } from "@arquiagent/plan-contract";
-import { materialOf, rankMaterials, type SceneOp, spacesOf } from "@arquiagent/scene-core";
+import {
+  type FinishOp,
+  finishName,
+  normalFinish,
+  planOps,
+  rankMaterials,
+  spacesOf,
+} from "@arquiagent/scene-core";
 
 import { tellsPast } from "../phrase.ts";
 import { humanMm } from "../labels.ts";
@@ -86,12 +93,11 @@ export function nearest(input: NearInput, resolve: Resolver): { text: string; op
   const text = plain(input.said);
   const space = input.space ?? spacesOf(doc)[0]?.id;
   const finish = (slot: Slot, key: string): Way[] => {
-    const name = materialOf(key)?.name;
-    if (!name || space === undefined || !inScene) return [];
-    const ops: SceneOp[] = [
-      { op: "finish.set", target: `${space}:${slot}`, finish: { material: key } },
-    ];
-    return [{ label: `${name} en ${WHERE[slot]}`, ops }];
+    if (space === undefined || !inScene) return [];
+    const finish = normalFinish({ material: key });
+    const ops: FinishOp[] = [{ op: "finish.set", target: `${space}:${slot}`, finish }];
+    const command: Command = { verb: "raw", ops: planOps(doc, ops) };
+    return [{ label: `${finishName(finish)} en ${WHERE[slot]}`, command }];
   };
 
   if (OUTWARD.test(text)) {

@@ -70,7 +70,6 @@ const scene = (given: ScenePlace): ReactNode => {
   place = given;
   given.handle.current = sceneHandle({
     view: () => SCENE_VIEW as View,
-    say: (said) => (said.includes("azulejo") ? "Puse azulejo blanco." : null),
   });
   return null;
 };
@@ -129,12 +128,12 @@ describe("todo junto", () => {
     expect(again[0]!.body.view.kind).toBe("scene");
   });
 
-  it("una terminación la atiende la maqueta aunque haya tocado el plano", async () => {
-    const calls = server(quiet);
+  it("una terminación se propone al tiro, sin IA, aunque haya tocado el plano", async () => {
+    const calls = server({ ...quiet, cambio: proposed });
     await open();
-    await does(() => seen.talk!.onText("los muros con azulejo blanco"));
-    expect(calls).toEqual([]);
-    expect(seen.chat!.asides).toMatchObject([{ answer: "Puse azulejo blanco." }]);
+    await does(() => seen.talk!.onText("los muros con cerámica blanca"));
+    expect(calls.map(({ path }) => path)).toEqual(["cambio"]);
+    expect(place.proposal?.finishes).toMatchObject({ "*:walls": { material: "ceramica" } });
   });
 
   it("el lápiz sigue disponible, y al volver al plano lo elegido se mantiene", async () => {

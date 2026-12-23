@@ -19,6 +19,8 @@ describe("diffDocs", () => {
       changed: [],
       level: [],
       facts: [],
+      finishes: [],
+      lights: [],
     });
   });
 
@@ -38,6 +40,8 @@ describe("diffDocs", () => {
       changed: [{ collection: "equipment", id: "e1", fields: ["position"] }],
       level: ["ceiling_h"],
       facts: expect.arrayContaining(["v1.width"]) as unknown,
+      finishes: [],
+      lights: [],
     });
   });
 });

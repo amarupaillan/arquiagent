@@ -1,23 +1,16 @@
-import { Id } from "@arquiagent/ops-schema";
-import { TargetKey } from "@arquiagent/scene-core";
 import { z } from "zod";
 
+import { FinishReply } from "../../finishes/model.ts";
 import { ModelCommand } from "../reply.ts";
 
 /**
  * Lo que contesta la IA cuando hay que buscar cómo resolver. No existe ninguna forma de pedir desde
  * aquí un render, publicar, aprobar ni mandar algo: lo que no está en el esquema no se puede hacer.
  */
-const FinishStep = z.strictObject({
-  kind: z.literal("finish"),
-  target: TargetKey,
-  material: Id,
-  up_to_mm: z.number().finite().min(100).max(10_000).optional(),
-});
 const Step = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("plan"), command: ModelCommand }),
-  FinishStep,
-  z.strictObject({ kind: z.literal("clear"), target: TargetKey }),
+  /** El mismo cambio que lee quien solo sabe de terminaciones. */
+  z.strictObject({ kind: z.literal("finish"), change: FinishReply.shape.changes.element }),
 ]);
 export type Step = z.infer<typeof Step>;
 

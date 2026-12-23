@@ -2,6 +2,7 @@ import { type Doc, planDrawing } from "@arquiagent/plan-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dimEdit } from "../../components/plan/dim-target.ts";
+import casinoFile from "../../../../packages/plan-contract/fixtures/casino-isla.json";
 import { kitchen } from "../understand/fixture.ts";
 import {
   does,
@@ -108,6 +109,31 @@ describe("la mesa de verdad, sin navegador", () => {
     expect(seen.panel!.tab).toBe("propiedades");
     await does(() => seen.panel!.onTab("historial"));
     expect(seen.cards!.strip).toBe("always");
+  });
+
+  it("con una pieza elegida, rodear otras partiendo de sus manillas las elige", async () => {
+    server(quiet);
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    // El mesón y la campana, de una vuelta.
+    const loop = [
+      [200, -40],
+      [3500, -40],
+      [3500, 1000],
+      [200, 1000],
+      [200, -20],
+    ].map(([x, y]) => ({ x: x!, y: y! }));
+    const path = loop.flatMap((at, i) => {
+      const from = loop[i - 1] ?? at;
+      return Array.from({ length: 40 }, (_, k) => ({
+        x: from.x + ((at.x - from.x) * k) / 40,
+        y: from.y + ((at.y - from.y) * k) / 40,
+      }));
+    });
+    await does(() => seen.canvas!.onLasso(path, 0.1));
+    const about = (seen.chat!.about as Array<{ id: string }>).map(({ id }) => id);
+    expect(about).toEqual(expect.arrayContaining(["e2", "e3"]));
+    expect(about).not.toContain("v1");
   });
 
   it("una flecha se ve al tiro y va al servidor con lo que había en pantalla", async () => {
@@ -424,5 +450,27 @@ describe("la pieza elegida es de lo que se habla", () => {
     expect(seen.chat!.quote(["nada"])).toEqual([
       { id: "nada", name: "Algo que ya no está", size: "" },
     ]);
+  });
+});
+
+describe("los avisos de la revisión", () => {
+  const casino = (): Doc => structuredClone(casinoFile) as unknown as Doc;
+  const chosen = () => seen.canvas?.findings as Record<string, any> | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it("se cuentan solos, y tocar la marca abre la lista en ese aviso", async () => {
+    server(quiet);
+    await open(planOf(casino()));
+    expect(seen.sheet?.found).toBe(chosen()?.list.length);
+    expect(seen.panel?.reviewing).toBe(false);
+    await does(() => chosen()?.onPick(1));
+    expect(seen.panel).toMatchObject({ reviewing: true, tab: "revision" });
+    expect(chosen()?.picked).toBe(1);
+    expect(seen.canvas?.marked).toEqual(chosen()?.list[1].ids);
+  });
+  it("con una pieza elegida los números no estorban", async () => {
+    server(quiet);
+    await open(planOf(casino()));
+    await does(() => seen.canvas?.onPick("e1"));
+    expect(chosen()).toBeUndefined();
   });
 });

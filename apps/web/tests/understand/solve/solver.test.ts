@@ -1,5 +1,4 @@
 import { AiError, type ObjectRequest } from "@arquiagent/ai-adapter";
-import { emptyScene } from "@arquiagent/scene-core";
 import { describe, expect, it } from "vitest";
 
 import { DailyLimitError } from "../../../lib/costs/shared.ts";
@@ -20,7 +19,6 @@ const input = (said: string, more: Partial<SolveInput> = {}): SolveInput => ({
   selected: [],
   mode: "maqueta",
   space: "r1",
-  scene: emptyScene("p"),
   turns: [],
   lessons: [],
   ...more,
@@ -61,20 +59,23 @@ const move = (mm: number, id = "e2") => ({
   kind: "plan",
   command: { verb: "move_by", id, direction: "right", mm },
 });
-const floor = (material: string) => ({ kind: "finish", target: "r1:floor", material });
+const floor = (material: string, color?: string) => ({
+  kind: "finish",
+  change: { target: "r1:floor", material, ...(color ? { color } : {}) },
+});
 
 describe("buscar cómo resolver", () => {
   it("combina varias órdenes que él dijo, y las hace juntas", async () => {
-    const { ladder } = rungs([reply({ steps: [move(200), floor("porcelanato_gris_60x60")] })]);
+    const { ladder } = rungs([reply({ steps: [move(200), floor("porcelanato", "gris")] })]);
     const got = await run(
       input("corre el mesón 20 a la derecha y piso de porcelanato gris"),
       ladder,
     );
     expect(got).toMatchObject({ kind: "do", by: "ai", differs: null });
     if (got.kind !== "do") throw new Error();
-    expect(got.commands).toHaveLength(1);
-    expect(got.ops).toEqual([
-      { op: "finish.set", target: "r1:floor", finish: { material: "porcelanato_gris_60x60" } },
+    expect(got.commands).toMatchObject([
+      { verb: "move_by" },
+      { verb: "raw", ops: [{ op: "finish.set", target: "r1:floor" }] },
     ]);
   });
 
@@ -90,18 +91,18 @@ describe("buscar cómo resolver", () => {
 
   it("lo parecido se ofrece con la diferencia, y el botón dice lo que hace de verdad", async () => {
     const { ladder } = rungs([
-      reply({ steps: [floor("pintura_gris_claro")], differs: "Pidió celeste y no hay." }),
+      reply({ steps: [floor("pintura", "gris claro")], differs: "Pidió celeste y no hay." }),
     ]);
     const got = await run(input("piso celeste clarito"), ladder);
     expect(got).toMatchObject({
       kind: "ask",
       text: "Pidió celeste y no hay.",
-      options: [{ label: expect.stringMatching(/^Pintura gris claro en el piso/) }],
+      options: [{ label: expect.stringMatching(/^Pintura gris claro en el piso/i) }],
     });
   });
 
   it("aunque la IA diga que es exacto, un material que él no nombró se pregunta", async () => {
-    const { ladder } = rungs([reply({ steps: [floor("granito_negro")] })]);
+    const { ladder } = rungs([reply({ steps: [floor("granito-negro")] })]);
     expect((await run(input("cambia esto por algo mejor"), ladder)).kind).toBe("ask");
   });
 
@@ -119,7 +120,7 @@ describe("buscar cómo resolver", () => {
         question: {
           text: "¿Qué cambio?",
           options: [
-            floor("terrazo_blanco"),
+            floor("terrazo"),
             floor("no_existe"),
             { kind: "say", say: "agrega un mesón de 1,50" },
           ],
@@ -129,15 +130,15 @@ describe("buscar cómo resolver", () => {
     const got = await run(input("cámbialo"), ladder);
     if (got.kind !== "ask") throw new Error();
     expect(got.options.map(({ label }) => label)).toEqual([
-      "Terrazo blanco en el piso de «Cocina»",
+      "Terrazo gris claro en el piso de «Cocina»",
       "agrega un mesón de 1,50",
     ]);
   });
 
   it("si el chico duda, pregunta al grande, que recibe el plano y lo conversado", async () => {
     const { ladder, asked } = rungs(
-      [reply({ steps: [floor("terrazo_blanco")], confidence: 0.4 })],
-      [reply({ question: { text: "¿Cuál?", options: [floor("terrazo_blanco")] } })],
+      [reply({ steps: [floor("terrazo")], confidence: 0.4 })],
+      [reply({ question: { text: "¿Cuál?", options: [floor("terrazo")] } })],
     );
     const turns = [{ said: "piso gris", answer: "Porcelanato gris en el piso." }];
     const got = await run(input("mejor el otro", { turns }), ladder);
@@ -173,7 +174,7 @@ describe("buscar cómo resolver", () => {
   });
 
   it("en el plano no pone terminaciones, que ahí no se ven", async () => {
-    const wrong = reply({ steps: [floor("terrazo_blanco")] });
+    const wrong = reply({ steps: [floor("terrazo")] });
     const { ladder } = rungs([wrong], [wrong, wrong]);
     const got = await run(input("piso de terrazo", { mode: "plano", view: PLAN_VIEW }), ladder);
     expect(JSON.stringify(got)).not.toContain("finish.set");
@@ -224,9 +225,7 @@ describe("lo más que cabe", () => {
 describe("lo que la IA entendió mal no se pone solo", () => {
   const walls = (more = {}) => ({
     kind: "finish",
-    target: "r1:walls",
-    material: "ceramica_blanca_20x20",
-    ...more,
+    change: { target: "r1:walls", material: "ceramica", tile_mm: { w: 200, h: 200 }, ...more },
   });
   const sure = (step: object) => rungs([reply({ steps: [step] }), reply({ steps: [step] })]).ladder;
 
@@ -237,11 +236,11 @@ describe("lo que la IA entendió mal no se pone solo", () => {
 
   it.each([
     ["no le ponga cerámica blanca 20x20 a los muros", walls()],
-    ["el piso con porcelanato gris 60x60", walls({ material: "porcelanato_gris_60x60" })],
+    ["el piso con porcelanato gris 60x60", walls({ material: "porcelanato" })],
     ["los muros con cerámica blanca 20x20", walls({ up_to_mm: 1200 })],
     ["los muros con cerámica blanca 20x20 hasta la mitad", walls()],
-    ["no me gusta el piso así, sino más claro", { kind: "clear", target: "r1:walls" }],
-    ["saque la terminación del piso", { kind: "clear", target: "r1:walls" }],
+    ["no me gusta el piso así, sino más claro", walls({ material: "pintura", tile_mm: undefined })],
+    ["saque la terminación del piso", walls({ clear: true, material: undefined })],
   ])("pregunta en vez de hacerlo: %s", async (said, step) => {
     const got = await run(input(said), sure(step));
     expect(got.kind).toBe("ask");

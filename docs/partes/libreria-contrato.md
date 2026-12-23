@@ -13,7 +13,7 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 | `POST /libreria/buscar/[id]/leer`             | `{ option }`: posición en `candidates`                                                                                       | `{ candidate }`. Deja permitido ese sitio y lee su página                                                                     |
 | `GET /libreria/buscar/[id]/foto/[n]`          | posición en `candidates`                                                                                                     | la foto de esa opción, si `candidate.photo` no es null                                                                        |
 | `POST /libreria/guardar`                      | `{ search, option, name?, category?, dims? }`                                                                                | `{ product, repeated, missing }`. `missing`: `photo` o `model` que no se pudo bajar; guardar de nuevo lo reintenta            |
-| `PATCH /libreria/[id]`                        | `{ name?, dims?, confirmed?: true }`                                                                                         | `{ product }`. Confirmado ya no se cambia (409)                                                                               |
+| `PATCH /libreria/[id]`                        | `{ name?, dims?, confirmed?: true }`                                                                                         | `{ product }`. Confirmado ya no se cambia (409). 409 `LOCKED`: es de marca. 409 `VARIANT`: otra medida de uno propio se hace en un plano                                                                               |
 | `DELETE /libreria/[id]`                       |                                                                                                                              | 204. Lo que está en un plano no cambia                                                                                        |
 | `GET /libreria/[id]/archivo/foto` o `/modelo` |                                                                                                                              | el archivo                                                                                                                    |
 | `POST /planos/[id]/equipo`                    | `{ product, at: {x, y}, rotation?, id?, view, seen, selected? }`; `at` es el centro, en mm del plano; `id`, el de la pieza nueva                              | lo mismo que `/cambio`, más `piece` (id de la pieza nueva). 422 `NO_SIZE`: faltan medidas; 422 `TOO_BIG`: más de 5 m por lado |
@@ -28,6 +28,14 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 - `ready` o `model3d.ready`: hay archivo 3D para la maqueta. Sin él se dibuja la forma genérica con las medidas reales.
 - `attribution` y `source` se muestran siempre: Poly Haven pide el crédito visible.
 
+## Etiquetas
+
+`product.tag` dice de dónde salió: `certified`, `file`, `own`, `ai` o `base`. Reglas en `docs/partes/libreria-etiquetas.md`.
+
+- `certified` se muestra con candado y su marca, y no se ofrecen cambios. Solo se completan las medidas si `dims` es null.
+- `own` y `ai` traen `component` y `build` cuando se apartan de lo normal; la ficha los muestra en palabras. En el plano van con `library_id`, nunca con `catalog_id`.
+- Para saber si un plano usa un producto hay que mirar los dos campos.
+
 ## Empresas donde se busca
 
 - `suppliers` en una búsqueda dice cómo le fue a cada una: `ok` (con `found` opciones), `nothing` (se buscó y no tiene), `limit`, `failed`. Con `nothing` hay que decirlo: "Unox no tiene abatidores en su sitio".
@@ -41,7 +49,7 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 
 ## Hablarle al plano
 
-"Pon un horno combi contra el muro de la derecha" entra por `POST /planos/[id]/orden`, como cualquier orden, y contesta en el mismo formato: propuesta, pregunta con opciones o aviso. Para "acá", la pantalla tiene que mandar `hit` con el punto tocado; sin él, pregunta dónde. Lo guardado en la librería va antes que las piezas genéricas.
+"Pon un horno combi contra el muro de la derecha" entra por `POST /planos/[id]/orden`, como cualquier orden, y contesta en el mismo formato: propuesta, pregunta con opciones o aviso. Para "acá", la pantalla tiene que mandar `hit` con el punto tocado; sin él, pregunta dónde. Lo guardado en la librería va antes que las piezas genéricas, y cuando se usa, la propuesta dice "Usé «X» de su librería".
 
 ## Arrastrar
 
@@ -49,7 +57,7 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 
 ## Archivos 3D en la maqueta
 
-`placeModels(plan, solids, models)` en `@arquiagent/scene-core` devuelve `{ entity, url, matrix }` por pieza. `matrix` va directo a `matrix.fromArray` (metros, Y arriba, 16 números por columnas), con `matrixAutoUpdate = false`. Mientras el archivo carga, o si falla, se dejan los sólidos de esa pieza. `models` se arma con `GET /libreria?ids=` y los productos con `model3d.ready`: clave el id del producto, valor `{ url, bounds }`.
+`placeModels(plan, solids, models)` en `@arquiagent/scene-core` devuelve `{ entity, url, matrix }` por pieza. `matrix` va directo a `matrix.fromArray` (metros, Y arriba, 16 números por columnas), con `matrixAutoUpdate = false`. Mientras el archivo carga, o si falla, se dejan los sólidos de esa pieza. `models` se arma con `GET /libreria?ids=` y los productos con `model3d.ready`: clave el id del producto, valor `{ url, bounds }`. Un componente propio no tiene archivo: se dibuja con sus partes.
 
 ## Variables del servidor
 

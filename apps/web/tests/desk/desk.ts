@@ -66,13 +66,9 @@ const version = (id: string, seq: number, current: boolean) => ({
 /** Una maqueta de mentira: no contesta nada, salvo lo que se le ponga. */
 export const sceneHandle = (more: Partial<SceneHandle> = {}): SceneHandle => ({
   view: () => null,
-  say: () => null,
-  put: (_ops, said) => ({ ok: true, said }),
-  yes: () => null,
-  context: () => ({ finishes: {}, space: "r1", last: null }),
-  home: () => undefined,
-  undo: () => false,
   pointAt: () => null,
+  products: () => [],
+  reveal: () => undefined,
   ...more,
 });
 

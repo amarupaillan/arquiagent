@@ -43,6 +43,8 @@ export interface PlanExtras {
   elements: Array<{ id: string; shapes: Point[][]; state: "existing" | "new" | "demolish" | null }>;
   /** Recintos con nombre que ninguna nota nombra. */
   rooms: Array<{ id: string; name: string; at: Point; area_m2?: number }>;
+  /** Luces, con el número que tienen en Propiedades de su recinto. */
+  lights: Array<{ id: string; at: Point; number: number; off: boolean }>;
   /** Piezas con un dato supuesto: van en naranja y con ≈. */
   assumed: ReadonlySet<string>;
   /** Cotas (por su lugar en `drawing.dims`) que dependen de un dato supuesto. */
@@ -254,6 +256,27 @@ export function PlanView({
                 </tspan>
               )}
             </text>
+          ))}
+          {(extras?.lights ?? []).map((light) => (
+            <g key={light.id} opacity={light.off ? 0.4 : 0.9} pointerEvents="none">
+              <circle
+                cx={light.at.x}
+                cy={light.at.y}
+                r={text * 0.85}
+                fill="#fff6d6"
+                stroke="#a16207"
+                strokeWidth={text * 0.08}
+              />
+              <text
+                x={light.at.x}
+                y={light.at.y + text * 0.3}
+                fontSize={text * 0.85}
+                textAnchor="middle"
+                fill="#713f12"
+              >
+                {light.number}
+              </text>
+            </g>
           ))}
           {(extras?.rooms ?? []).map((room) => (
             <text

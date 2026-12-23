@@ -1,42 +1,41 @@
 import { describe, expect, it } from "vitest";
 
-import { after, before, CASES, judgeCase, type Verdict } from "../../../evals/resolver-run.ts";
-import { kitchen } from "../fixture.ts";
+import { CASES, judgeCase, runCase, type Verdict } from "../../../evals/resolver-run.ts";
 
-const tally = (verdicts: Verdict[]): Partial<Record<Verdict, number>> =>
-  Object.fromEntries(
-    [...new Set(verdicts)].map((one) => [one, verdicts.filter((v) => v === one).length]),
-  );
-
-describe("30 frases, sin gastar en IA", () => {
-  it("trae 30 y entre ellas las 4 que le fallaron al arquitecto", () => {
-    expect(CASES).toHaveLength(30);
-    expect(CASES.slice(0, 4).map(({ said }) => said)).toEqual([
+describe("30 frases como las diría el arquitecto, sin gastar en IA", () => {
+  it("trae 30 distintas, de los tres tipos, y las 4 que le fallaron", () => {
+    expect(new Set(CASES.map((one) => JSON.stringify([one.said, one.selected]))).size).toBe(30);
+    expect(new Set(CASES.map(({ group }) => group)).size).toBe(3);
+    const said = CASES.map((one) => one.said);
+    for (const failed of [
       "Gris claro, pero con palmetas de 20x20",
       "No aparece",
       "No, que sea el formato 20x20",
       "Ok",
-    ]);
+    ])
+      expect(said).toContain(failed);
   });
 
   it.each(CASES)("«$said» ($mode)", async (item) => {
-    const { got, spent } = await after(item, kitchen());
-    expect(["resolved", "asked", "reader"], JSON.stringify(got)).toContain(judgeCase(item, got));
-    expect(spent).toEqual([]);
+    const got = await runCase(item);
+    const allowed: Verdict[] = item.ai ? ["good", "waits", "reader"] : ["good", "reader"];
+    expect(allowed, JSON.stringify(got)).toContain(judgeCase(item, got));
   });
 
-  it("antes la mitad quedaba sin salida; ahora ninguna, y nada cambia sin pedirlo", async () => {
-    const old = await Promise.all(
-      CASES.map(async (item) => judgeCase(item, await before(item, kitchen()))),
+  it("lo simple que no necesita IA sale solo", async () => {
+    const simple = CASES.filter((one) => one.group === "simple" && !one.ai);
+    const verdicts = await Promise.all(
+      simple.map(async (one) => judgeCase(one, await runCase(one))),
     );
-    const now = await Promise.all(
-      CASES.map(async (item) => judgeCase(item, (await after(item, kitchen())).got)),
+    expect(verdicts.filter((one) => one !== "good")).toEqual([]);
+  });
+
+  it("una opción de siempre no cuenta como entendida", () => {
+    const item = CASES.find((one) => one.said.startsWith("este lavavajillas"))!;
+    const got = { kind: "asked" as const, text: "", options: ["Marcar: puerta"] };
+    expect(judgeCase(item, got, true)).toBe("wrong");
+    expect(judgeCase(item, { ...got, options: ["Ensanchar la puerta a 1,10 m"] }, true)).toBe(
+      "good",
     );
-    console.info("antes", tally(old), "ahora", tally(now));
-    expect(old.filter((one) => one === "dead" || one === "button").length).toBeGreaterThanOrEqual(
-      15,
-    );
-    expect(now.filter((one) => one === "dead" || one === "wrong" || one === "other")).toEqual([]);
-    expect(now.filter((one) => one !== "reader").length).toBeGreaterThanOrEqual(26);
   });
 });

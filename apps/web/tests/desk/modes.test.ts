@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { InHand } from "../../components/plan/move/use-mover.ts";
-import type { SceneHandle, ScenePlace } from "../../components/plan/scene-pane.tsx";
+import type { ScenePlace } from "../../components/plan/scene-pane.tsx";
 import { kitchen, SCENE_VIEW } from "../understand/fixture.ts";
 import {
   does,
@@ -25,6 +25,11 @@ vi.mock("../../components/plan/export-button.tsx", () => ({ ExportButton: () => 
 vi.mock("../../components/plan/action-bar.tsx", () => ({
   ActionBar: stub("bar", (props) => [props.talk, props.pencil]),
   BarButton: () => null,
+}));
+vi.mock("../../components/plan/left-bar/left-bar.tsx", () => ({ LeftBar: stub("left") }));
+vi.mock("../../components/plan/left-bar/left-section.tsx", () => ({
+  LeftSection: stub("section"),
+  LayerList: stub("layers"),
 }));
 vi.mock("../../components/plan/voice/talk-button.tsx", () => ({ TalkButton: stub("talk") }));
 vi.mock("../../components/plan/chat-panel.tsx", () => ({
@@ -53,18 +58,11 @@ vi.mock("../../components/plan/piece-cards.tsx", () => ({ PieceCards: () => null
 
 const doc = kitchen() as unknown as Doc;
 const quiet = { estado: () => ({ marker: "k0", job: null }), versiones: () => ({ versions: [] }) };
-/** La única frase de la maqueta de mentira que es una terminación. */
-const FINISH = "los muros con azulejo blanco";
 let place: ScenePlace;
-/** Lo que una prueba le cambia a la maqueta de mentira: se rehace en cada dibujo. */
-let scenery: Partial<SceneHandle> = {};
+const reveal = vi.fn();
 const scene = (given: ScenePlace): ReactNode => {
   place = given;
-  given.handle.current = sceneHandle({
-    view: () => SCENE_VIEW as View,
-    say: (said) => (said === FINISH ? "Puse azulejo blanco." : null),
-    ...scenery,
-  });
+  given.handle.current = sceneHandle({ view: () => SCENE_VIEW as View, reveal });
   return null;
 };
 
@@ -78,7 +76,7 @@ const open = async (mode: "plano" | "maqueta" | "render", plan = planOf(doc)) =>
 afterEach(async () => {
   await close?.();
   close = null;
-  scenery = {};
+  reveal.mockClear();
   vi.unstubAllGlobals();
 });
 const say = (said: string) => does(() => seen.talk!.onText(said));
@@ -86,17 +84,19 @@ const mode = (): unknown => seen.header!.space;
 const answers = (): string[] =>
   (seen.chat!.asides as Array<{ answer: string }>).map((item) => item.answer);
 const escalates = () => ({ kind: "escalate", reason: "ai_unavailable" });
-const beige = [
-  { op: "finish.set", target: "r1:floor", finish: { material: "porcelanato_beige_60x60" } },
-];
+const beige = {
+  verb: "raw",
+  ops: [{ op: "finish.set", target: "r1:floor", finish: { material: "porcelanato" } }],
+};
 const offers = () => ({
   kind: "ask",
   text: "¿Cuál de estos?",
   options: [
-    { label: "Porcelanato beige en el piso", ops: beige },
+    { label: "Porcelanato en el piso", command: beige },
     { label: "Ver el render", go: "render" },
   ],
 });
+const proposed = () => ({ kind: "proposed", said: "", seen: "r2|n1" });
 /** La franja de abajo, con su pregunta y sus opciones. */
 const strip = () => {
   const { props } = seen.sheet!.footer as { props: Record<string, unknown> };
@@ -107,6 +107,49 @@ const strip = () => {
   };
 };
 const choose = (at: number) => does(() => strip().onChoose(strip().options[at]));
+
+describe("rodear en la maqueta", () => {
+  it("el lápiz de la barra se prende también ahí, y en el render no está", async () => {
+    server(quiet);
+    await open("maqueta");
+    await does(() => seen.left!.pencil.set(true));
+    expect(place.drawing).toBe(true);
+    await does(() => seen.header!.onSpace("render"));
+    expect(seen.left!.pencil).toBeNull();
+  });
+
+  it("lo rodeado queda elegido, citado en el chat, y va con lo que diga", async () => {
+    const calls = server({ ...quiet, orden: escalates });
+    await open("maqueta");
+    await does(() => place.onLasso(["e2", "e3"]));
+    expect(place.marked).toEqual(["e2", "e3"]);
+    expect(mode()).toBe("maqueta");
+    expect(seen.chat!.about).toMatchObject([{ id: "e2" }, { id: "e3" }]);
+    await say("hazlas más bajas");
+    expect(calls.find(({ path }) => path === "orden")?.body.selected).toEqual(["e2", "e3"]);
+  });
+
+  it("«en acero inoxidable» es para todo lo rodeado", async () => {
+    const calls = server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+    });
+    await open("maqueta");
+    await does(() => place.onLasso(["e2", "e3"]));
+    await say("en acero negro");
+    expect(calls.map((call) => call.path)).toEqual(["cambio"]);
+    const steel = { material: "acero-negro" };
+    expect(place.proposal?.finishes).toMatchObject({ e2: steel, e3: steel });
+  });
+
+  it("rodear una sola la elige igual que tocarla", async () => {
+    server(quiet);
+    await open("maqueta");
+    await does(() => place.onLasso(["e2"]));
+    expect(place.selected).toBe("e2");
+    expect(seen.panel!.tab).toBe("propiedades");
+  });
+});
 
 describe("el chat según el modo", () => {
   it("un muro pedido en la maqueta va al servidor con la vista 3D y queda propuesto en el plano", async () => {
@@ -165,12 +208,15 @@ describe("el chat según el modo", () => {
     expect(answers().join()).toContain("aceptar o deshacer");
   });
 
-  it("una terminación la contesta la maqueta y queda en la conversación", async () => {
-    const calls = server(quiet);
+  it("una terminación queda propuesta en el plano, sin IA", async () => {
+    const calls = server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+    });
     await open("maqueta");
-    await say(FINISH);
-    expect(calls).toEqual([]);
-    expect(seen.chat!.asides).toMatchObject([{ said: FINISH, answer: "Puse azulejo blanco." }]);
+    await say("los muros con cerámica blanca");
+    expect(calls.map((call) => call.path)).toEqual(["cambio"]);
+    expect(place.proposal?.finishes).toMatchObject({ "*:walls": { material: "ceramica" } });
   });
 
   it.each(["maqueta", "render"] as const)(
@@ -180,7 +226,7 @@ describe("el chat según el modo", () => {
       await open(space);
       await say("que se vea más acogedor");
       expect(calls.map((call) => call.path)).toEqual(["orden", "resolver"]);
-      expect(calls[1]!.body).toMatchObject({ mode: space, space: "r1", view: { kind: "scene" } });
+      expect(calls[1]!.body).toMatchObject({ mode: space, view: { kind: "scene" } });
       expect(answers()).toEqual(["¿Cuál de estos?"]);
       expect(strip().options).toHaveLength(2);
     },
@@ -201,7 +247,6 @@ describe("el chat según el modo", () => {
     await open("maqueta", planOf(doc, { messages: [asked] }));
     await say("que se vea más acogedor todo");
     expect(calls.map((call) => call.path)).toEqual(["resolver"]);
-    expect(answers()).toEqual(["¿Cuál de estos?"]);
     calls.length = 0;
     // Algo corto todavía puede ser la respuesta.
     await say("la cocina");
@@ -238,16 +283,12 @@ describe("el chat según el modo", () => {
     ]);
   });
 
-  it("pedir una foto que nombra una terminación no la saca de la maqueta", async () => {
-    server(quiet);
+  it("pedir una foto que nombra una terminación no la cambia", async () => {
+    const calls = server(quiet);
     await open("maqueta");
-    let finishes = 0;
-    place.handle.current!.say = () => {
-      finishes += 1;
-      return "Saqué esa terminación.";
-    };
     await say("saca una foto del piso de porcelanato");
-    expect(finishes).toBe(0);
+    expect(calls).toEqual([]);
+    expect(place.proposal).toBeNull();
     expect(place).toMatchObject({ mode: "render", photoAsked: true });
   });
 
@@ -273,53 +314,37 @@ describe("el chat según el modo", () => {
 });
 
 describe("busca cómo resolverlo", () => {
-  it("tocar una opción pone la terminación y la cuenta", async () => {
-    server({ ...quiet, orden: escalates, resolver: offers });
+  it("tocar una opción la propone en azul, y nada más", async () => {
+    const calls = server({ ...quiet, orden: escalates, resolver: offers, cambio: proposed });
     await open("maqueta");
-    const put = vi.fn((_ops: unknown, said: string) => ({ ok: true, said }));
-    scenery = { put };
     await say("que se vea más acogedor");
     await choose(0);
-    expect(put).toHaveBeenCalledWith(beige, "Porcelanato beige en el piso");
-    expect(answers().at(-1)).toBe("Porcelanato beige en el piso");
+    expect(calls.map(({ path }) => path)).toEqual(["orden", "resolver", "cambio"]);
+    expect(calls[2]!.body.command).toEqual(beige);
   });
 
-  it("«Ok» no llama a nadie; con una sola opción la elige, con varias pide tocar", async () => {
-    const calls = server({ ...quiet, orden: escalates, resolver: offers });
+  it("«ok» con varias opciones pide elegir, y «la primera» la elige", async () => {
+    const calls = server({ ...quiet, orden: escalates, resolver: offers, cambio: proposed });
     await open("maqueta");
-    await say("Ok");
-    expect(calls).toEqual([]);
-    expect(answers()).toEqual(["Perfecto, queda así."]);
     await say("que se vea más acogedor");
-    await say("Ok");
-    expect(answers().at(-1)).toContain("Toque una de las opciones");
+    await say("ok");
+    expect(calls).toHaveLength(2);
     expect(strip().options).toHaveLength(2);
-    scenery = { yes: () => "Cerámica blanca." };
-    await does(() => (seen.sheet!.footer.props as { onClose: () => void }).onClose());
-    await say("sí");
-    expect(answers().at(-1)).toBe("Cerámica blanca.");
+    await say("la primera");
+    expect(calls.at(-1)).toMatchObject({ path: "cambio", body: { command: beige } });
   });
 
-  it("«No aparece» dice qué fue lo último y ofrece mostrarlo, sin llamar a nadie", async () => {
+  it("«no aparece» con una capa escondida lo dice y la muestra, sin llamar a nadie", async () => {
     const calls = server(quiet);
-    scenery = {
-      context: () => ({
-        finishes: {},
-        space: "r1",
-        last: { said: "Azulejo en este muro.", piece: "w1" },
-      }),
-    };
     await open("maqueta");
-    await say("No aparece");
+    await does(() => seen.left!.onSection("capas"));
+    await does(() => seen.layers!.onToggle("equipment"));
+    await say("no aparece");
     expect(calls).toEqual([]);
-    expect(strip().text).toContain("Azulejo en este muro");
-    expect(strip().options.map(({ label }) => label)).toEqual([
-      "Marcar dónde está",
-      "Ver todo",
-      "Ver la lista de piezas",
-    ]);
+    expect(strip().text).toContain("capas escondidas");
     await choose(0);
-    expect(place.selected).toBe("w1");
+    expect(reveal).toHaveBeenCalled();
+    expect(place.hidden.size).toBe(0);
   });
 
   it("si no cabe, pregunta con lo que se había intentado", async () => {
@@ -332,7 +357,7 @@ describe("busca cómo resolverlo", () => {
         text: "No cabe. Lo más que cabe es 35 cm.",
         options: [{ label: "Correr 35", command: { ...commands[0], mm: 350 } }],
       }),
-      cambio: () => ({ kind: "proposed", said: "Corrí.", seen: "r2|n1" }),
+      cambio: proposed,
     });
     await open("plano");
     await say("corre la ventana 50 a la derecha");
@@ -355,67 +380,22 @@ describe("busca cómo resolverlo", () => {
     expect(strip().options).toHaveLength(2);
   });
 
-  it("dos cosas a la vez: pone la terminación y avisa que lo del plano falta aceptarlo", async () => {
-    server({
-      ...quiet,
-      orden: escalates,
-      resolver: () => ({
-        kind: "done",
-        ops: beige,
-        said: "Corrí el mesón. Porcelanato beige.",
-        differs: null,
-        proposed: true,
-      }),
-    });
+  it("si el servidor falla, no propuso nada y la frase vuelve a la caja", async () => {
+    const calls = server({ ...quiet, orden: escalates });
     await open("maqueta");
     await say("otra onda");
-    expect(answers().at(-1)).toContain("falta aceptarlo");
-  });
-
-  it("si el servidor falla, no puso nada y la frase vuelve a la caja", async () => {
-    server({ ...quiet, orden: escalates });
-    await open("maqueta");
-    const put = vi.fn();
-    scenery = { put };
-    await say("otra onda");
-    expect(put).not.toHaveBeenCalled();
+    expect(calls.map(({ path }) => path)).toEqual(["orden", "resolver"]);
     expect(seen.chat!.unsent.text).toBe("otra onda");
   });
 
-  it("con un cambio en azul, «ok» no pone la terminación que quedó ofrecida", async () => {
-    server(quiet);
-    const yes = vi.fn((sure: boolean) => (sure ? "La puse." : "Toque una."));
-    scenery = { yes };
-    await open("maqueta", planOf(doc, { pendingId: "n1", seen: "r2|n1" }));
-    await say("ok");
-    await say("gracias");
-    expect(yes.mock.calls).toEqual([[false], [false]]);
-  });
-
-  it("una opción que se toca ya en el plano abre la maqueta y queda puesta", async () => {
-    server({ ...quiet, orden: escalates, resolver: offers });
-    await open("maqueta");
-    await say("que se vea más acogedor");
-    await does(() => (seen.header!.onSpace as (to: string) => void)("plano"));
-    // Al salir de la maqueta de verdad, React la desarma y su mango queda en null.
-    place.handle.current = null;
-    await choose(0);
-    expect(place).toMatchObject({
-      mode: "maqueta",
-      toSay: { ops: beige, said: "Porcelanato beige en el piso" },
-    });
-  });
-
-  it("un color pedido en el plano se lleva a la maqueta, y ella lo atiende", async () => {
-    const calls = server(quiet);
+  it("un color pedido en el plano se lleva a la maqueta y queda propuesto", async () => {
+    const calls = server({ ...quiet, cambio: proposed });
     await open("plano");
-    await say(FINISH);
+    await say("los muros con cerámica blanca");
     expect(calls).toEqual([]);
     await choose(0);
-    expect(place).toMatchObject({ mode: "maqueta", toSay: FINISH });
-    await does(() => place.onSaid("Puse azulejo blanco."));
-    expect(place.toSay).toBeNull();
-    expect(answers().at(-1)).toBe("Puse azulejo blanco.");
+    expect(mode()).toBe("maqueta");
+    expect(calls.map(({ path }) => path)).toEqual(["cambio"]);
   });
 });
 

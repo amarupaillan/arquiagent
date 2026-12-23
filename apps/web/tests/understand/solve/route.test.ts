@@ -82,7 +82,6 @@ const order = async (said: string, more: object = {}, id = PLAN) => {
         selected: ["e2"],
         view: { kind: "plan", rotation_deg: 0 },
         mode: "maqueta",
-        space: "r1",
         seen: viewOf(null, null),
         ...more,
       }),
@@ -102,7 +101,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-const floor = { kind: "finish", target: "r1:floor", material: "porcelanato_gris_60x60" };
+const floor = {
+  kind: "finish",
+  change: { target: "r1:floor", material: "porcelanato", color: "gris" },
+};
 const move = { kind: "plan", command: { verb: "move_by", id: "e2", direction: "right", mm: 200 } };
 const solution = (over: object) => ({
   steps: [],
@@ -113,14 +115,17 @@ const solution = (over: object) => ({
 });
 
 describe("POST /api/planos/[id]/resolver", () => {
-  it("lo del plano queda propuesto y la terminación vuelve a la pantalla", async () => {
+  it("lo del plano y la terminación quedan propuestos juntos, en una sola orden", async () => {
     fake.output = solution({ steps: [move, floor] });
     const { status, body } = await order("córrelo 20 a la derecha y piso de porcelanato gris");
     expect(status).toBe(200);
-    expect(body).toMatchObject({ kind: "done", proposed: true, differs: null });
-    expect(body.ops).toHaveLength(1);
+    expect(body).toMatchObject({ kind: "done", differs: null });
     expect(fake.proposed).toEqual([
-      expect.objectContaining({ id: PLAN, source: "phrase", commands: [move.command] }),
+      expect.objectContaining({
+        id: PLAN,
+        source: "phrase",
+        commands: [move.command, expect.objectContaining({ verb: "raw" })],
+      }),
     ]);
   });
 
@@ -163,7 +168,7 @@ describe("POST /api/planos/[id]/resolver", () => {
   it("si el plano cambió, o el pedido viene mal, no hace nada", async () => {
     expect((await order("x", { seen: "otra|" })).body).toMatchObject({ error: { code: "STALE" } });
     expect((await order("x", { mode: "otro" })).status).toBe(400);
-    expect((await order("x", { finishes: { "r1:floor": { material: 3 } } })).status).toBe(400);
+    expect((await order("x", { finishes: {} })).status).toBe(400);
     expect(fake.calls).toBe(0);
   });
 });

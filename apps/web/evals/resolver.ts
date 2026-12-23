@@ -1,14 +1,16 @@
 /**
- * Las 30 frases de `resolver.json`, antes y después del paso que busca cómo resolver:
+ * Las 30 frases de `resolver.json`, como las diría el arquitecto: qué hizo la app con cada una y cuánto
+ * demoró.
  *
  *   node --conditions=react-server apps/web/evals/resolver.ts [--ia] [--max-calls 40]
  *
- * `dead`: "No le entendí" o "no cabe" sin nada que tocar. `button`: "No le entendí" con el botón
- * "Que lo vea la IA", que cuesta una lectura completa.
+ * Sin `--ia` no llama a nadie: mide lo que contestan las reglas y calcula cuánto costaría lo que llega
+ * a la IA, por el largo del pedido (4 letras por token) y la tabla de precios. Con `--ia` pregunta de
+ * verdad, con la suscripción de la CLI `claude`, y mide el tiempo y los tokens reales. Se corre en el
+ * Mac del dueño. Llegado el tope de llamadas, lo que falta sale como `sin medir`.
  *
- * Sin `--ia` no llama a nadie: mide lo que se resuelve con reglas y calcula cuánto costaría cada
- * frase que llega a la IA, por el largo del pedido (4 letras por token) y la tabla de precios. Con
- * `--ia` pregunta de verdad, con la suscripción de la CLI `claude`, y cuenta los tokens reales.
+ * El tiempo es solo el de entender: no cuenta la red, la base ni el dibujo. Con la CLI se suma lo que
+ * demora en partir, que con la API no está.
  */
 import { parseArgs } from "node:util";
 
@@ -19,12 +21,9 @@ import {
   estimateUsd,
   type ObjectRequest,
 } from "@arquiagent/ai-adapter";
-import { readPlan } from "@arquiagent/plan-contract";
-import raw from "@arquiagent/plan-contract/fixtures/cocina-en-l.json" with { type: "json" };
 
 import type { Rung } from "../lib/understand/solve/solver.ts";
-import type { PlanDoc } from "../lib/understand/types.ts";
-import { after, before, CASES, judgeCase, type Verdict } from "./resolver-run.ts";
+import { CASES, judgeCase, runCase } from "./resolver-run.ts";
 
 const { values } = parseArgs({
   options: {
@@ -34,78 +33,102 @@ const { values } = parseArgs({
     "max-calls": { type: "string", default: "40" },
   },
 });
+const limit = Number(values["max-calls"]);
+if (!Number.isInteger(limit) || limit < 0) throw new Error("--max-calls lleva un número entero.");
 
-/** La cocina en L, con un mesón: es el plano de las pruebas. */
-function plan(): PlanDoc {
-  const read = readPlan(structuredClone(raw));
-  if (!read.ok) throw new Error(read.detail);
-  read.plan.equipment.e2 = {
-    id: "e2",
-    label: "mesón",
-    footprint: { w: 1800, d: 700 },
-    position: { x: 1200, y: 350 },
-    rotation: 0,
-    provisional: true,
-  };
-  return read.plan;
-}
-
+/** Metas propuestas en docs/partes/asistente-general.md. */
+const GOAL_MS = { rules: 2000, ai: 6000 };
 const LETTERS_PER_TOKEN = 4;
 /** Una respuesta con una pregunta y cuatro opciones. */
 const REPLY_TOKENS = 250;
-const provider = values.ia ? createClaudeCliProvider({ timeoutMs: 60_000 }) : null;
-let calls = 0;
-const sizes: Array<{ model: string; inputTokens: number }> = [];
-const rung = (model: string): Rung => ({
-  model,
-  ai: {
-    async generateObject(request: ObjectRequest) {
-      const letters = `${request.system}${request.prompt}${JSON.stringify(request.schema)}`.length;
-      sizes.push({ model, inputTokens: Math.round(letters / LETTERS_PER_TOKEN) });
-      if (!provider || calls >= Number(values["max-calls"])) {
-        throw new AiError("UPSTREAM", "Sin IA en esta medición.");
-      }
-      calls += 1;
-      return provider.generateObject(request);
-    },
-  },
-});
 
+const provider = values.ia ? createClaudeCliProvider({ timeoutMs: 60_000 }) : null;
 const usdOf = (model: string, inputTokens: number, outputTokens: number): number => {
   const price = ANTHROPIC_PRICES[model];
   return price ? estimateUsd(price, { inputTokens, outputTokens }) : Number.NaN;
 };
-const total: Record<"antes" | "ahora", Partial<Record<Verdict, number>>> = { antes: {}, ahora: {} };
-const costs: Array<{ small: number; both: number }> = [];
+let calls = 0;
+let capped = false;
+let asked: number[] = [];
+const rung = (model: string): Rung => ({
+  model,
+  ai: {
+    async generateObject(request: ObjectRequest) {
+      if (!provider) {
+        const letters = `${request.system}${request.prompt}${JSON.stringify(request.schema)}`;
+        const tokens = Math.round(letters.length / LETTERS_PER_TOKEN);
+        asked.push(usdOf(model, tokens, REPLY_TOKENS));
+        throw new AiError("UPSTREAM", "Sin IA en esta medición.");
+      }
+      if (calls >= limit) {
+        capped = true;
+        throw new AiError("UPSTREAM", "Se llegó al tope de llamadas.");
+      }
+      calls += 1;
+      const at = asked.push(0) - 1;
+      const response = await provider.generateObject(request);
+      asked[at] = usdOf(model, response.usage.inputTokens, response.usage.outputTokens);
+      return response;
+    },
+  },
+});
+const ladder = [rung(values.small), rung(values.big)];
+
+const totals = new Map<string, Record<string, number>>();
+const times: Record<"rules" | "ai", number[]> = { rules: [], ai: [] };
+let first = 0;
+let all = 0;
+let reached = 0;
+// La primera vez carga módulos: se corre una antes, sin contarla ni llamar a la IA.
+if (CASES[0]) await runCase(CASES[0]);
 for (const item of CASES) {
-  const old = judgeCase(item, await before(item, plan()));
-  sizes.length = 0;
-  const { got, spent } = await after(item, plan(), [rung(values.small), rung(values.big)]);
-  const now = judgeCase(item, got);
-  total.antes[old] = (total.antes[old] ?? 0) + 1;
-  total.ahora[now] = (total.ahora[now] ?? 0) + 1;
-  let usd = 0;
-  if (provider) {
-    usd = spent.reduce(
-      (sum, one) => sum + usdOf(one.model, one.input_tokens, one.output_tokens),
-      0,
-    );
-    if (spent.length > 0) costs.push({ small: usd, both: usd });
-  } else if (sizes.length > 0) {
-    const [small = 0, big = 0] = sizes.map((one) =>
-      usdOf(one.model, one.inputTokens, REPLY_TOKENS),
-    );
-    costs.push({ small, both: small + big });
+  asked = [];
+  capped = false;
+  const start = performance.now();
+  const got = await runCase(item, ladder);
+  const ms = performance.now() - start;
+  const verdict = capped ? "sin medir" : judgeCase(item, got, provider !== null);
+  const path = asked.length > 0 ? "ai" : "rules";
+  if (!capped) times[path].push(ms);
+  if (asked.length > 0) {
+    reached += 1;
+    first += asked[0] ?? 0;
+    all += asked.reduce((sum, usd) => sum + usd, 0);
   }
+  const total = totals.get(item.group) ?? {};
+  total[verdict] = (total[verdict] ?? 0) + 1;
+  totals.set(item.group, total);
   const text =
-    got.kind === "asked" ? `${got.text} [${got.options.join(" | ")}]` : JSON.stringify(got);
-  console.log(`${old.padEnd(8)} → ${now.padEnd(8)} «${item.said}»\n    ${text.slice(0, 220)}`);
+    got.kind === "asked"
+      ? `${got.text} [${got.options.join(" | ")}]`
+      : got.kind === "did"
+        ? `${got.commands.map(({ verb }) => verb).join(", ")}: ${got.said}`
+        : got.kind;
+  // Sin IA de verdad, lo que habría demorado con ella no se sabe.
+  const time = path === "ai" && !provider ? `con IA ×${asked.length}` : `${ms.toFixed(0)} ms`;
+  const slow = (path === "rules" || provider) && ms > GOAL_MS[path] ? " LENTO" : "";
+  console.log(
+    `${verdict.padEnd(9)} ${time.padStart(9)}${slow}  «${item.said}» (${item.group}, ${item.mode})\n` +
+      `    debía: ${item.should}\n    hizo:  ${text.slice(0, 240)}`,
+  );
 }
-const mean = (list: number[]): string =>
-  (list.reduce((sum, one) => sum + one, 0) / Math.max(1, list.length)).toFixed(4);
-console.log("\nantes", total.antes, "\nahora", total.ahora);
-console.log(
-  provider
-    ? `Llamadas ${calls}. A precio de API: USD ${mean(costs.map((one) => one.both))} por frase que llegó a la IA (${costs.length} de ${CASES.length}).`
-    : `Llegarían a la IA ${costs.length} de ${CASES.length}. Estimado por frase: USD ${mean(costs.map((one) => one.small))} si alcanza el chico, USD ${mean(costs.map((one) => one.both))} si sigue al grande.`,
-);
+
+const spread = (list: number[]): string => {
+  const sorted = [...list].sort((a, b) => a - b);
+  const at = (part: number) => sorted[Math.ceil(part * sorted.length) - 1] ?? 0;
+  return `mediana ${at(0.5).toFixed(0)} ms, la más lenta ${at(1).toFixed(0)} ms (${list.length} frases)`;
+};
+console.log();
+for (const [group, total] of totals) console.log(group.padEnd(10), total);
+if (times.rules.length > 0) console.log(`Sin IA: ${spread(times.rules)}`);
+const mean = (usd: number): string => (usd / Math.max(1, reached)).toFixed(4);
+if (provider) {
+  if (times.ai.length > 0) console.log(`Con IA: ${spread(times.ai)}`);
+  console.log(
+    `Llamadas: ${calls} de ${limit}. A precio de API: USD ${mean(all)} por frase con IA.`,
+  );
+} else {
+  console.log(
+    `Llegan a la IA ${reached} de ${CASES.length}. Estimado por frase: USD ${mean(first)} si alcanza la primera llamada, USD ${mean(all)} si se hacen todas.`,
+  );
+}

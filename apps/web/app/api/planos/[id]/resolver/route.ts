@@ -1,5 +1,5 @@
 import { type PlanDoc, readPlan } from "@arquiagent/plan-contract";
-import { emptyScene } from "@arquiagent/scene-core";
+import { pickedAt, spacesOf } from "@arquiagent/scene-core";
 
 import type { Member } from "../../../../../lib/auth/session";
 import { jsonError } from "../../../../../lib/http";
@@ -27,8 +27,7 @@ const busy = (): Response =>
 
 /**
  * Busca cómo resolver lo que las reglas no entendieron, o lo que no se pudo hacer. Contesta siempre
- * con algo hecho o con opciones para tocar. Lo del plano queda propuesto en azul; las terminaciones
- * viajan de vuelta, porque se guardan en el equipo. Nunca aprueba, publica ni manda a renderizar.
+ * con algo propuesto en azul o con opciones para tocar. Nunca aprueba, publica ni manda a renderizar.
  */
 export async function POST(
   request: Request,
@@ -55,11 +54,13 @@ async function answer(id: string, body: SolveBody, db: Db, member: Member): Prom
   if (!read.ok) {
     return jsonError(409, "UNREADABLE", "No pude abrir este plano. Avise antes de seguir.");
   }
-  const { seen, finishes, selected, ...rest } = body;
+  const { seen, selected, ...rest } = body;
+  const hit = body.hit ?? (body.view.kind === "scene" ? body.view.hit : undefined);
   const input: SolveInput = {
     ...rest,
     doc: read.plan,
-    scene: { ...emptyScene(id), materials: finishes },
+    hit,
+    space: pickedAt(read.plan, hit)?.spaces[0] ?? spacesOf(read.plan)[0]?.id,
     selected: chosen(read.plan, selected),
     lessons: await learnedNotes(db, member.orgId),
   };
@@ -74,10 +75,7 @@ async function answer(id: string, body: SolveBody, db: Db, member: Member): Prom
     const { text, options, limited } = solved;
     return Response.json({ kind: "ask", text, options, limited });
   }
-  const { commands, ops, said, differs } = solved;
-  if (commands.length === 0) {
-    return Response.json({ kind: "done", ops, said, differs, proposed: false });
-  }
+  const { commands, said, differs } = solved;
   try {
     const proposed = await proposeCommand(db, member, id, {
       commands,
@@ -87,7 +85,6 @@ async function answer(id: string, body: SolveBody, db: Db, member: Member): Prom
       selected,
       source: "phrase",
     });
-    // Con una pregunta no se guardó nada: las terminaciones tampoco se ponen.
     if (proposed.kind === "question") {
       const { text, options } = proposed;
       return Response.json({ kind: "ask", text, options, limited: false });
@@ -98,7 +95,7 @@ async function answer(id: string, body: SolveBody, db: Db, member: Member): Prom
     if (near.kind !== "ask") throw error;
     return Response.json({ kind: "ask", text: near.text, options: near.options, limited: false });
   }
-  return Response.json({ kind: "done", ops, said, differs, proposed: true });
+  return Response.json({ kind: "done", said, differs });
 }
 
 function chosen(doc: PlanDoc, ids: readonly string[]): Selected[] {

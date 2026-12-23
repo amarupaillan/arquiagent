@@ -1,6 +1,7 @@
 import { AiError, type ImageInput, type ObjectRequest } from "@arquiagent/ai-adapter";
 import type { Op } from "@arquiagent/ops-schema";
 import {
+  alteredProduct,
   apply,
   canonicalJson,
   checkMeasure,
@@ -11,6 +12,7 @@ import {
   type MeasureCheck,
   validate,
   wrongDimensions,
+  sweeps,
 } from "@arquiagent/plan-core";
 
 import {
@@ -230,6 +232,8 @@ function checkReply(base: Doc, output: unknown, model: string): CheckResult {
     return { kind: "invalid", problems: [`${where}${applied.error.message}`] };
   }
   const doc = applied.value;
+  const altered = alteredProduct(base, doc);
+  if (altered !== null) return { kind: "invalid", problems: [altered] };
   const standing = reply.measurements.filter((measurement) => measurement.crossed !== true);
   const measurements = standing.map((measurement) => ({
     ...measurement,
@@ -301,6 +305,9 @@ function doorDoubts(base: Doc, doc: Doc, asked: readonly Question[]): Question[]
     (opening) =>
       opening.type === "door" &&
       opening.swing === undefined &&
+      // Una corredera, un vaivén o una cortina de lamas no abren hacia un solo lado.
+      sweeps(opening) &&
+      opening.leaf !== "swing" &&
       !(base.openings[opening.id]?.type === "door" && !base.openings[opening.id]?.swing),
   );
   const [first] = doors;

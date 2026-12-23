@@ -1,16 +1,16 @@
 import { AiError, type ObjectRequest, type ObjectResponse } from "@arquiagent/ai-adapter";
 import type { Command, Hit } from "@arquiagent/plan-contract";
 import {
-  applySceneOps,
-  materialOf,
+  type FinishOp,
+  finishesSaid,
   rankMaterials,
-  type SceneDoc,
-  type SceneOp,
   spacesOf,
   targetParts,
 } from "@arquiagent/scene-core";
 
 import { DailyLimitError } from "../../costs/shared.ts";
+import { checkReply, placesOf } from "../../finishes/model.ts";
+import { talkOf, type Turn } from "../../finishes/talk.ts";
 import { type CheckInput, fitsAsOption, judge } from "../check.ts";
 import type { Spent } from "../interpret.ts";
 import { labelOf } from "../labels.ts";
@@ -24,12 +24,11 @@ import type { Applier, Resolver } from "../types.ts";
 import { closestWay, nearest, type NearInput } from "./nearest.ts";
 import { buildSolvePrompt, SOLVE_SYSTEM } from "./prompt.ts";
 import { SOLVE_JSON_SCHEMA, SolveReply, type Step } from "./reply.ts";
-import type { Solved, Turn, Way } from "./types.ts";
+import type { Solved, Way } from "./types.ts";
 
 export interface SolveInput extends Omit<NearInput, "inScene"> {
   mode: "plano" | "maqueta" | "render";
   hit?: Hit | undefined;
-  scene: SceneDoc;
   turns: readonly Turn[];
   lessons: readonly string[];
   similar?: readonly Example[];
@@ -199,17 +198,9 @@ export function readSolution(
     const text = differs ?? "¿Es esto lo que quiere?";
     return { ok: true, value: { kind: "ask", text, options: [wayOf(done, input)] } };
   }
-  // Varias órdenes del plano quedan juntas en azul: aceptarlas ya es decidir. Con terminaciones, que
-  // se ponen al tiro, tiene que ser lo que pidió.
-  if (done.ops.length === 0) {
-    const said = differs ?? "Es lo más parecido que encontré. Revíselo antes de aceptar.";
-    return { ok: true, value: { ...done, differs: said } };
-  }
-  if (done.commands.length === 0) {
-    const text = differs ?? "¿Es esto lo que quiere?";
-    return { ok: true, value: { kind: "ask", text, options: [wayOf(done, input)] } };
-  }
-  return bad("Junta solo lo que él pidió con sus palabras, o pregunta con opciones.");
+  // Varias órdenes quedan juntas en azul: aceptarlas ya es decidir.
+  const said = differs ?? "Es lo más parecido que encontré. Revíselo antes de aceptar.";
+  return { ok: true, value: { ...done, differs: said } };
 }
 
 type Done = Extract<Solved, { kind: "do" }>;
@@ -220,31 +211,31 @@ function readSteps(
   input: SolveInput,
   deps: Pick<SolveDeps, "resolve" | "apply">,
 ): Read {
-  const { doc, view, scene, mode } = input;
+  const { doc, view, hit, mode } = input;
   const said = plain([...input.turns.map((turn) => turn.said), input.said].join(" . "));
   const commands: Command[] = [];
-  const ops: SceneOp[] = [];
+  const ops: FinishOp[] = [];
   const problems: string[] = [];
-  const known = targetsOf(input);
+  const selected = input.selected.map(({ id }) => id);
+  const talk = talkOf({ plan: doc, view, hit, selected, last: [] });
   for (const step of steps) {
     if (step.kind === "plan") {
-      const read = toCommand(step.command, said, input.hit);
+      const read = toCommand(step.command, said, hit);
       if (!read.ok) problems.push(read.problem);
       else if (missing(read.command, input))
         problems.push(`No hay ninguna pieza "${missing(read.command, input)}".`);
       else commands.push(read.command);
       continue;
     }
-    if (mode === "plano") problems.push("En el plano no se ven las terminaciones.");
-    else if (!known(step.target)) problems.push(`No existe el target "${step.target}".`);
-    else if (step.kind === "clear") ops.push({ op: "finish.clear", target: step.target });
-    else if (!materialOf(step.material) || step.material === "sin_definir") {
-      problems.push(`No existe el material "${step.material}".`);
-    } else {
-      const { target, material, up_to_mm } = step;
-      const finish = { material, ...(up_to_mm === undefined ? {} : { up_to_z: up_to_mm }) };
-      ops.push({ op: "finish.set", target, finish });
+    if (mode === "plano") {
+      problems.push("En el plano no se ven las terminaciones.");
+      continue;
     }
+    const changes = { about: "finish", changes: [step.change], question: null, not_done: [] };
+    const read = checkReply(changes, { said, talk, turns: [], at: hit?.point }, placesOf(doc));
+    if ("problems" in read) problems.push(...read.problems);
+    else if (read.kind === "ops") ops.push(...read.ops);
+    else problems.push("Ese cambio de terminación no se entiende.");
   }
   if (problems.length > 0) return bad(...problems);
 
@@ -261,12 +252,18 @@ function readSteps(
   }
   if (ops.length > 0) {
     if (NO_FINISH.test(plain(input.said))) return bad("Dijo que no: pregúntale qué quiere.");
-    const applied = applySceneOps(scene, ops);
-    if (!applied.ok) return bad(applied.message);
-    text.push(...ops.map((op) => finishText(op, input)));
+    commands.push({ verb: "raw", ops });
+    // Todo junto: una terminación puede ir en algo que otro paso acaba de cambiar.
+    const got = carryOut(commands, "interpret", { doc, view }, deps);
+    if (got.kind !== "ops") return bad("Esos pasos no calzan juntos.");
+    text.push(finishesSaid(doc, ops) ?? "");
   }
-  return { ok: true, value: { kind: "do", commands, ops, said: text.join(" "), differs: null } };
+  return { ok: true, value: { kind: "do", commands, said: text.join(" "), differs: null } };
 }
+
+/** Las terminaciones van en una sola orden, al final. */
+const finishesOf = (commands: readonly Command[]): FinishOp[] =>
+  commands.flatMap((command) => (command.verb === "raw" ? (command.ops as FinishOp[]) : []));
 
 const checkOf = (input: SolveInput): CheckInput => ({
   doc: input.doc,
@@ -281,6 +278,7 @@ const checkOf = (input: SolveInput): CheckInput => ({
 const refuses = (commands: readonly Command[], input: SolveInput): boolean =>
   commands.some(
     (command) =>
+      command.verb !== "raw" &&
       (command.verb === "delete" ||
         NEGATED.test(plain(input.said)) ||
         (input.turns.length === 0 && /^\s*no\b/.test(plain(input.said)))) &&
@@ -294,8 +292,10 @@ const NO_FINISH =
   /\b(?:no|tampoco|nunca) (?:(?:le|les|la|lo|las|los|me|se) )*(?:pon|quier|us[ae]|coloq|pint|dej|vay|sac|saqu|quit|cambi)/;
 
 /** true: cada paso sale de sus palabras. Solo eso se hace sin preguntar. */
-function isLiteral({ commands, ops }: Done, input: SolveInput): boolean {
-  if (commands.length > 0 && judge(commands, checkOf(input)).problems.length > 0) return false;
+function isLiteral({ commands }: Done, input: SolveInput): boolean {
+  const ops = finishesOf(commands);
+  const moves = commands.filter(({ verb }) => verb !== "raw");
+  if (moves.length > 0 && judge(moves, checkOf(input)).problems.length > 0) return false;
   if (ops.length === 0) return true;
   const text = plain(input.said);
   // Con un "no" de por medio hay que confirmar qué es lo que sí quiere.
@@ -326,6 +326,7 @@ const NAMED: Readonly<Record<string, RegExp>> = {
 function saidWhere(target: string, text: string, input: SolveInput): boolean {
   const { piece, slot } = targetParts(target);
   const surface = slot === undefined ? undefined : NAMED[slot];
+  if (surface && piece === "*") return surface.test(text);
   if (surface) {
     const spaces = spacesOf(input.doc);
     const name = spaces.find(({ id }) => id === piece)?.name;
@@ -348,49 +349,12 @@ function missing(command: Command, { doc }: SolveInput): string | null {
   return null;
 }
 
-function targetsOf({ doc }: SolveInput): (target: string) => boolean {
-  const spaces = new Set(spacesOf(doc).map((space) => space.id));
-  const pieces = new Set(
-    piecesOf(doc)
-      .filter(({ type }) => type !== "space" && type !== "note")
-      .map(({ id }) => id),
-  );
-  return (target) => {
-    if (pieces.has(target)) return true;
-    const { piece, slot } = targetParts(target);
-    if (slot === "floor" || slot === "walls" || slot === "ceiling") return spaces.has(piece);
-    return slot !== undefined && doc.walls[piece] !== undefined;
-  };
-}
-
-const SLOT: Readonly<Record<string, string>> = {
-  floor: "el piso",
-  walls: "los muros",
-  ceiling: "el cielo",
-};
-function finishText(op: SceneOp, { doc }: SolveInput): string {
-  if (op.op !== "finish.set" && op.op !== "finish.clear") return "";
-  const { piece, slot } = targetParts(op.target);
-  const named = piecesOf(doc).find(({ id }) => id === piece)?.name;
-  const room = doc.spaces[piece]?.name;
-  const several = Object.keys(doc.spaces).length > 1;
-  const where =
-    slot !== undefined && SLOT[slot]
-      ? `${SLOT[slot]}${room && several ? ` de «${room}»` : ""}`
-      : `«${named ?? "la pieza"}»`;
-  if (op.op === "finish.clear") return `Sin terminación en ${where}.`;
-  const { material, up_to_z } = op.finish;
-  const until =
-    up_to_z === undefined ? "" : ` hasta ${(up_to_z / 1000).toFixed(2).replace(".", ",")} m`;
-  return `${materialOf(material)?.name ?? material} en ${where}${until}.`;
-}
-
 /** El texto del botón sale de lo que hace, nunca de lo que escribió la IA. */
-function wayOf({ commands, ops }: Done, input: SolveInput): Way {
-  const [command] = commands;
-  if (command) return { label: labelOf(command, input.doc, input.view), command };
-  const label = ops.map((op) => finishText(op, input).replace(/\.$/, "")).join(" y ");
-  return { label, ops };
+function wayOf({ commands }: Done, input: SolveInput): Way {
+  const [command] = commands as [Command];
+  if (command.verb !== "raw") return { label: labelOf(command, input.doc, input.view), command };
+  const label = (finishesSaid(input.doc, command.ops) ?? "").replace(/\.$/, "");
+  return { label, command };
 }
 
 const distinct = (ways: readonly Way[]): Way[] => [

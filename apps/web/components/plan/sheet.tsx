@@ -19,6 +19,10 @@ interface SheetProps {
   /** null: no hay un antes que mostrar. */
   before: { showing: boolean; show: (on: boolean) => void } | null;
   onReview: (() => void) | null;
+  /** Cuántas cosas marcó la revisión en el plano. */
+  found?: number;
+  /** Hay un aviso elegido: el plano tiene que estar a la vista. */
+  pointing?: boolean;
   /** Lo del lápiz: va en la barra, fuera del dibujo. */
   tools?: ReactNode;
   /** Avisos sobre el plano: qué versión se está mirando, qué hay que tocar. */
@@ -51,7 +55,8 @@ export function Sheet(props: SheetProps) {
       : props.compare
         ? "ambos"
         : "plano";
-  const view: View = picked === null || !drawn || photo === null ? fallback : picked;
+  const asked: View = picked === null || !drawn || photo === null ? fallback : picked;
+  const view: View = asked === "foto" && drawn && props.pointing ? "plano" : asked;
   const showPhoto = photo !== null && view !== "plano";
   const showPlan = drawn && view !== "foto";
   const plan = (
@@ -97,6 +102,14 @@ export function Sheet(props: SheetProps) {
               <Button type="button" variant="ghost" className="px-3" onClick={props.onReview}>
                 <ReviewIcon />
                 Revíselo
+                {props.found ? (
+                  <span
+                    aria-label={props.found === 1 ? "1 aviso" : `${props.found} avisos`}
+                    className="bg-doubt flex h-5.5 min-w-5.5 items-center justify-center rounded-full px-1.5 text-sm font-semibold text-white tabular-nums"
+                  >
+                    {props.found}
+                  </span>
+                ) : null}
               </Button>
             ) : null}
             {showPlan && before ? <BeforeButton {...before} /> : null}

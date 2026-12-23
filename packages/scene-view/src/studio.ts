@@ -1,8 +1,17 @@
 import type { PlanDoc, View } from "@arquiagent/plan-contract";
 import {
-  ceilingPanels,
+  CHROME,
+  GLOW,
+  insidePolygon,
+  type Lamp,
+  LAMP_KINDS,
+  lampArea,
+  lampRadiance,
+  lampRect,
+  lampSolids,
   patchContext,
   type Phase,
+  placedLamps,
   planSolids,
   type SceneDoc,
   type Solid,
@@ -29,7 +38,7 @@ import {
   type Thing,
 } from "./photographer.ts";
 import { RealMaterials } from "./real-materials.ts";
-import { type Models, placedCopy, Stock } from "./stock.ts";
+import { type Models, Paints, placedCopy, Stock } from "./stock.ts";
 
 /**
  * The plan as it will look: real materials, the light of a cloudy patio through the windows and the
@@ -89,7 +98,6 @@ export interface Still {
 /** How much brighter than the photograph of the sky the day is, next to the panels of the ceiling. */
 const SKY = 7;
 const SHADOWS = 4;
-const TAP = /\/(faucet|tap)_/;
 const MOST_LAMPS = 8;
 
 export function createStudio(options: StudioOptions): Studio {
@@ -234,31 +242,63 @@ export function createStudio(options: StudioOptions): Studio {
     return rooms.find((room) => roomy(anchor, room.outline, 0)) ?? rooms[0];
   };
 
-  const frameOfLamp = new THREE.MeshStandardMaterial({ color: 0xe8e8e6, roughness: 0.6 });
+  /** The side of a lamp that shines, one for each brightness and colour. */
+  const glows = new Map<string, THREE.Material>();
+  const glowOf = (lamp: Lamp): THREE.Material => {
+    const [r, g, b] = lampRadiance(lamp);
+    const key = [r, g, b].map((c) => c.toFixed(2)).join(" ");
+    const known = glows.get(key);
+    if (known !== undefined) return known;
+    const on = lamp.lumens > 0;
+    const made = new THREE.MeshStandardMaterial({
+      color: on ? 0x000000 : 0xe8e8e6,
+      emissive: new THREE.Color(r, g, b),
+      roughness: 0.5,
+    });
+    glows.set(key, made);
+    return made;
+  };
   const hangLamps = (solids: readonly Solid[]): void => {
-    for (const child of [...lamps.children]) (child as THREE.Mesh).geometry.dispose();
-    for (const child of bulbs.children) (child as THREE.SpotLight).dispose();
-    lamps.clear();
+    empty(lamps);
+    for (const child of bulbs.children) (child as THREE.SpotLight).dispose?.();
     bulbs.clear();
+    if (shown === undefined) return;
+    const { plan, scene, phase } = shown;
     const from = pose?.anchor ?? middleOf(rooms[0] ?? NOWHERE);
-    const panels = ceilingPanels(solids, spaces, { x: from.x * 1000, y: from.z * 1000 });
-    panels.forEach((panel, i) => {
-      const [side] = panel.u;
-      const [x, y, z] = panel.center;
-      const [r, g, b] = panel.radiance;
-      const casing = new THREE.Mesh(
-        new THREE.BoxGeometry(side + 0.03, 0.014, side + 0.03),
-        frameOfLamp,
+    const eye = { x: from.x * 1000, y: from.z * 1000 };
+    const here = spaces.find((s) => insidePolygon(eye, s.inside))?.id;
+    const away = (lamp: Lamp): number => (lamp.space === here ? 0 : 1);
+    const placed = placedLamps(plan, solids, spaces, eye).sort((a, b) => away(a) - away(b));
+    const context = patchContext(plan, phase);
+    placed.forEach((lamp, i) => {
+      for (const solid of lampSolids(lamp, lamp.id ?? `lamp-${i}`)) {
+        const glow = solid.id.endsWith(GLOW);
+        const mesh = meshOf(solid, solidPatches(solid, scene, context), (m) =>
+          glow ? glowOf(lamp) : materials.get(m),
+        );
+        mesh.castShadow = false;
+        lamps.add(mesh);
+      }
+    });
+    const lit = placed.filter((lamp) => lamp.lumens > 0);
+    const flux = (all: readonly Lamp[]): number => all.reduce((sum, l) => sum + l.lumens, 0);
+    // The ones that do not fit lend their light to the ones that do.
+    const share = flux(lit) / (flux(lit.slice(0, MOST_LAMPS)) || 1);
+    lit.slice(0, MOST_LAMPS).forEach((lamp, i) => {
+      const { center } = lampRect(lamp);
+      const [x, y, z] = center;
+      const half = (LAMP_KINDS[lamp.kind].spread_deg * Math.PI) / 360;
+      const bulb = new THREE.SpotLight(
+        new THREE.Color(...lampRadiance(lamp)),
+        // The same light in a narrower beam is stronger in the middle.
+        (lampArea(lamp) * share) / Math.sin(half) ** 2,
+        0,
+        Math.min(1.35, half),
+        1,
+        2,
       );
-      casing.position.set(x, y + 0.008, z);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(side, side), glowing);
-      face.rotation.x = Math.PI / 2;
-      face.position.set(x, y - 0.001, z);
-      lamps.add(casing, face);
-      if (i >= MOST_LAMPS) return;
-      const bulb = new THREE.SpotLight(new THREE.Color(r, g, b), side * side, 0, 1.35, 1, 2);
       bulb.position.set(x, y - 0.03, z);
-      bulb.target.position.set(x, 0, z);
+      bulb.target.position.set(x, y - 2, z);
       bulb.castShadow = i < SHADOWS;
       bulb.shadow.mapSize.set(1024, 1024);
       bulb.shadow.bias = -0.0006;
@@ -267,14 +307,10 @@ export function createStudio(options: StudioOptions): Studio {
       bulbs.add(bulb, bulb.target);
     });
   };
-  const glowing = new THREE.MeshStandardMaterial({
-    color: 0x000000,
-    emissive: new THREE.Color(10.4, 10, 9.3),
-    roughness: 0.5,
-  });
 
   // --- The plan ---
 
+  const paints = new Paints((material) => materials.get(material));
   const stock = new Stock(() => {
     if (shown !== undefined) draw();
   });
@@ -290,8 +326,10 @@ export function createStudio(options: StudioOptions): Studio {
     const standing = stock.stand(plan, solids);
     const own = new Set(standing.map(({ entity }) => entity));
     for (const solid of solids) {
+      // The lamps go apart: they are the ones that shine.
+      if (solid.entity_type === "light") continue;
       const mesh = meshOf(solid, solidPatches(solid, scene, context), (m) =>
-        TAP.test(solid.id) ? materials.chrome() : materials.get(m),
+        m.key === CHROME.key ? materials.chrome() : materials.get(m),
       );
       if (solid.entity_type === "equipment") {
         const box = things.get(solid.entity) ?? new THREE.Box3();
@@ -300,7 +338,7 @@ export function createStudio(options: StudioOptions): Studio {
       if (own.has(solid.entity)) mesh.geometry.dispose();
       else model.add(mesh);
     }
-    for (const item of standing) brought.add(placedCopy(item));
+    for (const item of standing) brought.add(placedCopy(item, paints.of(scene, item.entity), true));
     relight();
     return things;
   };
@@ -494,10 +532,10 @@ export function createStudio(options: StudioOptions): Studio {
       empty(model);
       brought.clear();
       stock.dispose();
-      for (const child of lamps.children) (child as THREE.Mesh).geometry.dispose();
+      empty(lamps);
       for (const child of bulbs.children) (child as THREE.SpotLight).dispose?.();
-      glowing.dispose();
-      frameOfLamp.dispose();
+      for (const glow of glows.values()) glow.dispose();
+      paints.dispose();
       materials.dispose();
       probe?.dispose();
       sky?.dispose();

@@ -110,6 +110,10 @@ describe("lo que se entiende sin IA", () => {
       command: { verb: "set_state", id: "w1", state: "demolish" },
     });
     expect(ask("bótalo", [piece("w7", "wall")])).toEqual(UNSURE);
+    for (const said of ["bote esta pared", "bota este muro", "bótela"]) {
+      expect(ask(said, [WALL]), said).toEqual(ask("bótalo", [WALL]));
+    }
+    expect(ask("bote esta pared", [TABLE])).toEqual(UNSURE);
     expect(ask("bótala", [TABLE])).toEqual(UNSURE);
   });
 });
