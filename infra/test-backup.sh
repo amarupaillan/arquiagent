@@ -60,7 +60,6 @@ quiet as postgres -c "create schema supabase_migrations" \
   -c "insert into levanta.\"Pieza Rara\" (n) values ('ÑANDÚ'), ('ñandú')" \
   -c "alter table public.project add column probe extensions.citext default 'Ñ'" \
   -c "alter table public.org alter column id set default extensions.gen_random_uuid()"
-
 count=0
 ok() { count=$((count + 1)); echo "bien: $*"; }
 bad() { echo "MAL: $*"; sed 's/^/    /' "$top/out"; exit 1; }
@@ -76,6 +75,14 @@ fake_dump() {
   ln -s "$PG_BIN"/* "$top/bin/" && rm "$top/bin/pg_dump"
   printf '#!/bin/bash\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = --file ] && out="$a"; prev="$a"; done\n%s\n' "$1" >"$top/bin/pg_dump"
   chmod +x "$top/bin/pg_dump"
+}
+# Un pg_restore que cambia el texto que entrega, con lo demás igual.
+fake_restore() {
+  rm -rf "$top/bin" && mkdir "$top/bin"
+  ln -s "$PG_BIN"/* "$top/bin/" && rm "$top/bin/pg_restore"
+  printf '#!/bin/bash\nset -o pipefail\ncase " $* " in\n  *" -f - "*) "%s" "$@" | %s ;;\n  *) exec "%s" "$@" ;;\nesac\n' \
+    "$PG_BIN/pg_restore" "$1" "$PG_BIN/pg_restore" >"$top/bin/pg_restore"
+  chmod +x "$top/bin/pg_restore"
 }
 
 # 1. Con alguien usando la app, y con una carpeta temporal de ruta larga.
@@ -94,6 +101,34 @@ ok "saca, restaura y compara, con la app en uso"
 if grep -rqF "$SECRET" "$top/out" "$BACKUP_DIR"; then bad "la contraseña quedó escrita"; fi
 ok "la contraseña no queda en ninguna parte, y el respaldo solo lo lee su dueño"
 
+# Un Supabase al día anota pg_attver en cada columna (CVE-2026-6460). Un PostgreSQL anterior no conoce esa
+# marca: su pg_dump la copia y su servidor la rechaza. Pasó con la base real el 2026-12-23.
+old="$PG_BIN"
+if grep -q pg_attver "$PG_BIN/postgres"; then
+  # Este ya la conoce: se usa una copia a la que se le cambia el nombre de la marca, y queda como el anterior.
+  old=""
+  if [ "$(uname)" = Linux ]; then
+    old="$top/old" && mkdir "$old" && cp -L "$PG_BIN"/* "$old/"
+    sed -i 's/pg_attver/pg_attvXX/g' "$old/postgres" "$old/pg_dump"
+  fi
+else
+  quiet as supabase_admin -c "update pg_attribute set attoptions = '{pg_attver=3}' where attnum > 0 and attrelid in
+    (select oid from pg_class where relkind = 'r' and relnamespace::regnamespace::text in ('public', 'private', 'levanta', 'auth'))"
+fi
+if [ -n "$old" ]; then
+  PG_BIN="$old" backup || bad "no pudo comprobar una copia con las marcas pg_attver de Supabase"
+  marked="$(only '*.dump' | sort | tail -1)"
+  marks="$("$PG_BIN/pg_restore" --section=pre-data -f - "$marked" | grep -c '(pg_attver=')"
+  [ "$marked" != "$good" ] && [ "$marks" -gt 100 ] || bad "la copia de prueba no trae las marcas pg_attver"
+  sql="$("$PG_BIN/pg_restore" --section=pre-data -f - "$marked")"
+  ( . "$HERE/db-common.sh"; without_marks <<<"$sql" ) | diff <(echo "$sql") - | grep '^[<>]' >"$top/out" || true
+  [ "$(grep -c '^< ALTER TABLE ONLY .*(pg_attver=[0-9]*);$' "$top/out")" = "$(wc -l <"$top/out" | tr -d ' ')" ] &&
+    [ "$(wc -l <"$top/out" | tr -d ' ')" = "$marks" ] || bad "sacó algo más que las marcas"
+  ok "con un PostgreSQL anterior al de Supabase también se comprueba ($marks marcas pg_attver)"
+else
+  echo "SALTADA: la copia de un Supabase más nuevo. Este PostgreSQL ya conoce pg_attver; corre en Linux."
+fi
+
 # 2. Nada que falle queda como bueno.
 before="$(only '*.dump' | wc -l)"
 same_good() { [ "$(only '*.dump' | wc -l)" = "$before" ] && [ -z "$(only '*.parcial')" ]; }
@@ -104,11 +139,19 @@ ok "una copia cortada se bota"
 fake_dump "'$real/pg_dump' \"\$@\" && head -c 60000 \"\$out\" >\"\$out.x\" && mv \"\$out.x\" \"\$out\""
 if PG_BIN="$top/bin" backup || ! same_good; then bad "un archivo dañado pasó por bueno"; fi
 [ -n "$(only '*.sin-comprobar')" ] || bad "no guardó aparte la copia sin comprobar"
-ok "un archivo dañado queda aparte, sin comprobar"
+aside="$(only '*.sin-comprobar' | head -1)"
+grep -q '^public.revision|40|' "$aside.huella" || bad "no guardó las huellas de la copia sin comprobar"
+[ -s "$aside.piezas" ] && [ -s "$aside.log" ] || bad "no guardó cómo comprobarla después"
+ok "un archivo dañado queda aparte, sin comprobar, con sus huellas y sus mensajes"
 fake_dump "'$real/pg_dump' \"\$@\" --exclude-table-data=public.revision"
 if PG_BIN="$top/bin" backup || ! same_good; then bad "una tabla vacía pasó por buena"; fi
 grep -q "public.revision|40" "$top/out" || bad "no dijo qué tabla falta"
 ok "si a una tabla le faltan filas, dice cuál"
+# Un parámetro que nadie esperaba: la copia igual se abre, y si algo falta se ve el mensaje.
+fake_restore "sed 's/^CREATE TABLE levanta\.survey (/CREATE TABLE levanta.survey (nada tipo_raro,/'"
+if PG_BIN="$top/bin" backup || ! same_good; then bad "sin una tabla pasó por buena"; fi
+grep -q 'type "tipo_raro" does not exist' "$top/out" || bad "no mostró el mensaje de PostgreSQL"
+ok "si una tabla no se puede crear, muestra el mensaje de PostgreSQL"
 fake_dump "'$real/pg_dump' \"\$@\" --section=pre-data --section=data"
 if PG_BIN="$top/bin" backup || ! same_good; then bad "sin reglas de acceso pasó por buena"; fi
 ok "si faltan reglas de acceso o índices, no pasa"
