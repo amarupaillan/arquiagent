@@ -25,6 +25,11 @@ export const LABELS = {
   bain_marie: "baño maría",
   tray_trolley: "carro bandejero",
   bin: "basurero",
+  blast_chiller: "abatidor",
+  water_softener: "ablandador de agua",
+  water_filter: "filtro de agua",
+  wire_wall_shelf: "repisa de rejilla",
+  wire_shelving: "estantería de rejilla",
   unknown: "caja",
 } as const;
 

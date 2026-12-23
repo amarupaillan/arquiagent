@@ -1,3 +1,4 @@
+import { doorParts } from "./doors.ts";
 import type { Ceiling, Element, Equipment, Opening, Soffit, Wall } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import {
@@ -842,6 +843,9 @@ function openingParts(o: Opening, cut: Cut, wall: Wall): Solid[] {
       part("glass", "glass", { ...inner, k0: -3, k1: 3 }),
     ];
   }
+
+  const special = doorParts(o, cut, wall, part);
+  if (special) return special;
 
   const k = { k0: -half - PROUD, k1: half + PROUD };
   const sign = o.swing === "right" ? -1 : 1;

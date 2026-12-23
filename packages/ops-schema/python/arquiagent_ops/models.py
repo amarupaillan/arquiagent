@@ -85,6 +85,7 @@ class OpeningPatch(BaseModel):
     type: OpeningType | None = None
     swing: Swing | None = None
     hinge: Literal["start", "end"] | None = None
+    leaf: Literal["hinged", "swing", "sliding", "strip", "cold_room"] | None = None
     sill: Sill | None = None
     head: Head | None = None
     state: WallKind | None = None
@@ -532,6 +533,7 @@ class OpeningAddOp(BaseModel):
     type: OpeningType
     swing: Swing | None = None
     hinge: Literal["start", "end"] | None = None
+    leaf: Literal["hinged", "swing", "sliding", "strip", "cold_room"] | None = None
     sill: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
     head: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
     state: WallKind | None = None

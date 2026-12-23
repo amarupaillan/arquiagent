@@ -16,14 +16,14 @@ export interface SayInput extends AddInput {
   said: string;
 }
 
-type Where =
+export type Where =
   | Exclude<Place, { kind: "wall" | "beside" | "over" }>
   | { kind: "this_wall" }
   | { kind: "beside"; side: "left" | "right" | null; name: string }
   | { kind: "over"; name: string };
 
 /** "Un" o "otro": lo que falta en el plano. "Pon la campana…" mueve la que ya está. */
-const ASKS =
+export const ASKS =
   /^(?:por favor )?(?:ahora |y )?(?:pon|ponme|ponga|pongame|pongamos|poner|agrega|agregame|agregue|agreguemos|agregar|coloca|colocame|coloque|colocar|mete|anade|suma|quiero|necesito|dibuja|dibujame)(?: (?:poner|agregar|colocar))? (?:un|una|otro|otra) (.+?)(?: por favor)?$/;
 const WALL = "(?:muro|pared|muralla|tabique)";
 const AGAINST = "(?:en|contra|pegad[oa] a|pegad[oa] contra|apoyad[oa] en|junto a|al)";
@@ -109,7 +109,7 @@ const BY_WALL = /\b(?:muro|pared|muralla|tabique)(?: del?)?(?: la| el)? [a-z]+$/
  * "En la bodega" o "el muro de abajo de la bodega": el recinto, y la frase sin él. null: hay varios que
  * se llaman así y ninguno es del que habla.
  */
-function inRoom(
+export function inRoom(
   said: string,
   { doc, space: here }: SayInput,
 ): { text: string; space: string | undefined } | null {
@@ -130,7 +130,7 @@ function inRoom(
   return { text: said, space: undefined };
 }
 
-function split(asked: string): { what: string; where: Where } {
+export function split(asked: string): { what: string; where: Where } {
   for (const [pattern, read] of PLACES) {
     const match = pattern.exec(` ${asked}`);
     if (match) return { what: ` ${asked}`.slice(0, match.index).trim(), where: read(match) };
@@ -139,7 +139,7 @@ function split(asked: string): { what: string; where: Where } {
 }
 
 /** null: habla de algo que no está o que no se sabe cuál es. */
-function placeOf({ doc, selected, hit }: SayInput, where: Where): Place | null {
+export function placeOf({ doc, selected, hit }: SayInput, where: Where): Place | null {
   // Un recinto elegido es donde está todo: no dice cuál ni al lado de qué.
   const pieces = selected.filter((id) => !doc.spaces[id]);
   const [only, ...others] = pieces;

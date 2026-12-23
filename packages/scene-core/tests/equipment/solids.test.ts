@@ -41,6 +41,9 @@ const variants = [
   "congelador horizontal",
   "mesa refrigerada 4 puertas",
   "freidora 9 cubas",
+  "abatidor 3 puertas",
+  "filtro de agua 1 cartucho",
+  "filtro de agua 9 cartuchos",
 ];
 const anyPiece = fc
   .record({

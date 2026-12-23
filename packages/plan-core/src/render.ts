@@ -1,3 +1,4 @@
+import { doorSymbol } from "./doors.ts";
 import type {
   Dimension,
   Equipment,
@@ -128,6 +129,18 @@ function openingSvg(doc: Doc, opening: Opening | undefined): string | undefined 
   }
   if (opening.type === "pass") {
     return `${gap}\n  <polygon class="vano-paso" points="${toPoints(span)}" fill="none" stroke="#1d1d1d" stroke-width="${LINE_STROKE}" stroke-dasharray="60 40"/>`;
+  }
+  const symbol = doorSymbol(opening, { start, end, u, n, thickness: wall.thickness });
+  if (symbol !== undefined) {
+    const lines = symbol.lines.map(
+      ([a, b]) =>
+        `  <line class="vano-puerta-hoja" x1="${fmt(a.x)}" y1="${fmt(a.y)}" x2="${fmt(b.x)}" y2="${fmt(b.y)}" stroke="#1d1d1d" stroke-width="${LINE_STROKE}"/>`,
+    );
+    const arcs = symbol.arcs.map(({ center, from, to, radius }) => {
+      const turn = cross(sub(from, center), sub(to, center)) > 0 ? 1 : 0;
+      return `  <path class="vano-puerta-arco" d="M ${fmt(from.x)} ${fmt(from.y)} A ${fmt(radius)} ${fmt(radius)} 0 0 ${turn} ${fmt(to.x)} ${fmt(to.y)}" fill="none" stroke="#5a5a5a" stroke-width="${LINE_STROKE / 2}" stroke-dasharray="40 30"/>`;
+    });
+    return [gap, ...lines, ...arcs].join("\n");
   }
   // Puerta: hoja perpendicular en la bisagra y arco de barrido.
   const hingeAtEnd = (opening.hinge ?? (opening.swing === "right" ? "end" : "start")) === "end";

@@ -2,6 +2,8 @@ import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-co
 import type { Op } from "@arquiagent/ops-schema";
 import { apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
 
+import { doorName } from "./door-name.ts";
+
 /** `resolveCommand` de plan-core. Se inyecta para poder probar sin él. */
 export type Resolver = (doc: Doc, command: Command, view: View) => Resolved;
 
@@ -59,6 +61,13 @@ function drawnText(command: Command): string | null {
   }
   const [op, ...others] = changes;
   if (others.length > 0) return null;
+  if (op?.op === "opening.add" && op.type === "door" && facts(command.ops, op.id)) {
+    const width = `${metres(op.width)} m${assumed(command.ops, `${op.id}.width`) ? " de ancho supuesto" : ""}`;
+    return `Agregué una ${doorName(op.leaf)} de ${width}.`;
+  }
+  if (op?.op === "opening.set" && op.patch.leaf !== undefined) {
+    return `Ahora es una ${doorName(op.patch.leaf ?? undefined)}.`;
+  }
   switch (op?.op) {
     case "wall.add":
       return "Agregué el muro.";
@@ -69,15 +78,18 @@ function drawnText(command: Command): string | null {
   }
 }
 
+/** Solo una puerta pedida hablando trae anotado de dónde salió su ancho. */
+const facts = (ops: readonly Op[], id: string | undefined): boolean =>
+  ops.some((item) => item.op === "fact.set" && item.key === `${id}.width`);
+const assumed = (ops: readonly Op[], key: string): boolean =>
+  ops.some((item) => item.op === "fact.set" && item.key === key && item.fact?.sure === "assumed");
+
 type Placed = Extract<Op, { op: "equipment.place" }>;
 
 /** "mesón (1,50 × 0,70 m, medidas supuestas)": lo que no se sabe de verdad se dice. */
 function placedText(place: Placed, ops: readonly Op[]): string {
   const { id, label, footprint } = place;
-  const guessed = ops.some(
-    (item) =>
-      item.op === "fact.set" && item.key === `${id}.footprint` && item.fact?.sure === "assumed",
-  );
+  const guessed = assumed(ops, `${id}.footprint`);
   const boxed = !place.catalog_id && footprint && classifyEquipment(place) === "unknown";
   const notes = [
     footprint ? `${metres(footprint.w)} × ${metres(footprint.d)} m` : null,

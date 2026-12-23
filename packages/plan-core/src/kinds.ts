@@ -25,6 +25,11 @@ export const EQUIPMENT_KINDS = [
   "bain_marie",
   "tray_trolley",
   "bin",
+  "blast_chiller",
+  "water_softener",
+  "water_filter",
+  "wire_wall_shelf",
+  "wire_shelving",
   "unknown",
 ] as const;
 
@@ -39,12 +44,37 @@ export const plain = (text: string): string =>
     .replace(/[_\-\s]+/g, " ")
     .trim();
 
+/** "Repisa de rejilla", "repisa mural de alambre"; no "repisa sobre la rejilla", que es la del piso. */
+const WIRE =
+  "(?: (?!sobre\\b|junto\\b|al\\b|bajo\\b|la\\b)\\w+){0,3}? (?:rejillas?|alambres?|varillas?|mallas?)\\b";
+const SHELF = "\\b(?:repisas?|estantes?)\\b";
+const RACK = "\\b(?:estanter(?:ia|ias)|racks?)\\b";
+/** De pie, con patas o al piso: es una estantería. */
+const STANDING = `${SHELF}(?: \\w+){0,3}? (?:de pie|con patas|de piso)\\b`;
+
 /**
  * In Spanish the thing comes first and its details later ("campana sobre cocina", "mesón con
  * lavafondos"), so the match that starts earliest wins. On a tie, the first rule wins: narrow
  * rules go before broad ones.
  */
 const RULES: readonly (readonly [RegExp, EquipmentKind])[] = [
+  [
+    /\babatidor(es|as?)?\b|\bceldas? de abatimiento\b|\b(ultra ?)congelador(es)? (rapidos?|de choque)\b|\bcongelador(es)? (rapidos?|de choque)\b|\bultracongelador(es)?\b|\b(blast|shock) (chillers?|freezers?)\b/,
+    "blast_chiller",
+  ],
+  [
+    /\b(ablandador(es)?|descalcificador(es)?|suavizador(es)?)\b|\bwater softeners?\b/,
+    "water_softener",
+  ],
+  [
+    /\bfiltros? (de |para )?(el )?agua\b|\bpurificador(es)?( de)? agua\b|\bosmosis\b|\bwater filters?\b/,
+    "water_filter",
+  ],
+  [new RegExp(`${STANDING}(?=.*\\b(?:rejilla|alambre|varilla|malla))`), "wire_shelving"],
+  [new RegExp(`${RACK}${WIRE}|\\bwire shelving\\b`), "wire_shelving"],
+  [new RegExp(`${SHELF}${WIRE}(?=.* (?:de pie|con patas|de piso)\\b)`), "wire_shelving"],
+  [new RegExp(STANDING), "shelving"],
+  [new RegExp(`${SHELF}${WIRE}|\\bwire wall shel(?:f|ves)\\b`), "wire_wall_shelf"],
   [/\bhornos? (de )?microondas?\b|\bmicroondas?\b/, "unknown"],
   [/\bcamaras? (de |frigorific)/, "unknown"],
   [

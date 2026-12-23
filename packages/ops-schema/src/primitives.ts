@@ -36,6 +36,12 @@ export const OpeningType = z.enum(["door", "window", "pass"]);
 export const Swing = z.enum(["left", "right", "double"]);
 /** Extremo del vano donde va la bisagra de una puerta: `start` es el más cercano a `a` del muro. */
 export const Hinge = z.enum(["start", "end"]);
+/**
+ * Qué hoja lleva una puerta: `hinged` batiente (es la normal: sin dato, es esta), `swing` vaivén, abre
+ * hacia los dos lados; `sliding` corredera, por fuera del muro; `strip` cortina de lamas; `cold_room`
+ * la hoja gruesa de una cámara de frío.
+ */
+export const DoorLeaf = z.enum(["hinged", "swing", "sliding", "strip", "cold_room"]);
 export const WallEnd = z.enum(["a", "b"]);
 export const OpeningEdge = z.enum(["start", "end"]);
 export const DimensionAnchor = z.enum(["from", "to", "center"]);

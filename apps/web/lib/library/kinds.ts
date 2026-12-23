@@ -39,6 +39,11 @@ const EQUIPMENT: ReadonlyArray<readonly [EquipmentKind, string, number, number]>
   ["mixer", "Batidora", 600, 700],
   ["tray_trolley", "Carro bandejero", 600, 700],
   ["bin", "Basurero", 450, 450],
+  ["blast_chiller", "Abatidor", 800, 800],
+  ["water_softener", "Ablandador de agua", 600, 450],
+  ["water_filter", "Filtro de agua", 400, 200],
+  ["wire_wall_shelf", "Repisa de rejilla", 1200, 350],
+  ["wire_shelving", "Estantería de rejilla", 1200, 500],
 ];
 
 export const GENERIC: readonly Product[] = EQUIPMENT.map(([kind, name, w, d]) => {
@@ -156,6 +161,35 @@ export function kindOf(text: string): Kind | null {
   const { category, family, mount, haven } = interior;
   return { category, family, mount, haven };
 }
+
+/** Otras formas de pedir una pieza genérica. Solo si es todo lo que dijo: "abatidor Irinox" no es esta. */
+const ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^repisas?( lisas?)?( (de|al) muro| murales?| mural)?$/, "Repisa de muro"],
+  [
+    /^repisas? ((de |al )?muro |mural )?(de )?(rejilla|alambre)( (de|al) muro| mural)?$/,
+    "Repisa de rejilla",
+  ],
+  [
+    /^(repisas?|estantes?) (lisas? )?(de pie|de piso)( lisas?)?$|^estanter(ia|ias) lisas?$/,
+    "Estantería",
+  ],
+  [
+    /^((repisas?|estantes?) de pie|estanter(ia|ias)|racks?) (de )?(rejilla|alambre)$|^(repisas?|estantes?) (de )?(rejilla|alambre) de pie$/,
+    "Estantería de rejilla",
+  ],
+  [
+    /^(abatidor de temperatura|celda de abatimiento|congelador rapido|ultracongelador)$/,
+    "Abatidor",
+  ],
+  [/^(ablandador|descalcificador|suavizador)( (de|para) agua)?$/, "Ablandador de agua"],
+  [/^(filtro (de|para) agua|purificador( de agua)?)$/, "Filtro de agua"],
+];
+
+/** El nombre con que está la pieza genérica, si la pidió de otra manera. */
+export const canonical = (text: string): string => {
+  const words = plain(text);
+  return ALIASES.find(([pattern]) => pattern.test(words))?.[1] ?? text;
+};
 
 /** Todas las palabras de lo buscado están en el producto, en cualquier orden y aunque vayan a medias. */
 export function matches(product: Product, text: string): boolean {

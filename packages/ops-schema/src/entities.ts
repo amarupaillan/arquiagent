@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LIMITS } from "./limits.ts";
 import {
   boundedMm,
+  DoorLeaf,
   Hinge,
   Id,
   OpeningType,
@@ -61,6 +62,7 @@ export const Opening = z.strictObject({
   type: OpeningType,
   swing: Swing.optional(),
   hinge: Hinge.optional(),
+  leaf: DoorLeaf.optional(),
   sill: sillHead.optional(),
   head: sillHead.optional(),
   /** Sin dato, sigue el estado de su muro. */
