@@ -132,6 +132,12 @@ create table levanta.item (
   name text not null check (length(btrim(name)) between 1 and 80),
   brand text check (length(btrim(brand)) between 1 and 80),
   model text check (length(btrim(model)) between 1 and 80),
+  -- De la placa. Apagados: ninguna función los escribe y la app no puede, hasta que Amaru decida.
+  serial_number text check (length(btrim(serial_number)) between 1 and 80),
+  made_year int check (made_year between 1950 and 2100),
+  year_source text check (
+    year_source = 'plate' or (year_source ~ '^https://[^[:space:]]+$' and length(year_source) <= 500)
+  ),
   confirmed_by uuid references auth.users on delete set null,
   confirmed_at timestamptz,
   catalog_item_id uuid,
@@ -140,7 +146,8 @@ create table levanta.item (
   foreign key (scan_id, org_id) references levanta.scan (id, org_id) on delete cascade,
   constraint item_catalog_item_fkey foreign key (catalog_item_id, org_id)
     references public.catalog_item (id, org_id) on delete set null (catalog_item_id),
-  constraint item_product_needs_person check (catalog_item_id is null or confirmed_at is not null)
+  constraint item_product_needs_person check (catalog_item_id is null or confirmed_at is not null),
+  constraint item_year_needs_source check ((made_year is null) = (year_source is null))
 );
 
 create index item_scan_idx on levanta.item (scan_id);
@@ -689,6 +696,12 @@ create table levanta.item (
   name text not null check (length(btrim(name)) between 1 and 80),
   brand text check (length(btrim(brand)) between 1 and 80),
   model text check (length(btrim(model)) between 1 and 80),
+  -- De la placa. Apagados: ninguna función los escribe y la app no puede, hasta que Amaru decida.
+  serial_number text check (length(btrim(serial_number)) between 1 and 80),
+  made_year int check (made_year between 1950 and 2100),
+  year_source text check (
+    year_source = 'plate' or (year_source ~ '^https://[^[:space:]]+$' and length(year_source) <= 500)
+  ),
   confirmed_by uuid references auth.users on delete set null,
   confirmed_at timestamptz,
   catalog_item_id uuid,
@@ -697,7 +710,8 @@ create table levanta.item (
   foreign key (scan_id, org_id) references levanta.scan (id, org_id) on delete cascade,
   constraint item_catalog_item_fkey foreign key (catalog_item_id, org_id)
     references public.catalog_item (id, org_id) on delete set null (catalog_item_id),
-  constraint item_product_needs_person check (catalog_item_id is null or confirmed_at is not null)
+  constraint item_product_needs_person check (catalog_item_id is null or confirmed_at is not null),
+  constraint item_year_needs_source check ((made_year is null) = (year_source is null))
 );
 
 create index item_scan_idx on levanta.item (scan_id);

@@ -10,7 +10,7 @@ Diseño de L3 y L4 del plan maestro. 2026-12-23. **Nada de esto está construido
 |---|---|---|
 | Opus nombra cada equipo, y tiene orden de no escribir marca ni modelo si no los lee | `scan-model/src/prompt.ts` | Una foto de cerca de la placa: las fotos al caminar son para la forma |
 | Comparar las proporciones de un equipo con las de su ficha, sin saber la escala | `scale-engine/src/proportions.ts` | Buscar en toda la librería, no contra un solo producto |
-| Marca, modelo, producto de la librería y quién lo confirmó | tabla `levanta.item` y `confirm_item` (migración sin aplicar); `EquipmentV2` | La pantalla para confirmar. **Año y número de serie no tienen campo** |
+| Marca, modelo, producto de la librería y quién lo confirmó | tabla `levanta.item` y `confirm_item` (migración sin aplicar); `EquipmentV2` | La pantalla para confirmar. Año, número de serie y fuente ya tienen columna, apagada |
 | Levanta pasa a plano, con el error de cada medida | `apps/web/lib/surveys/convert.ts` | Ponerlo sobre un plano que ya existe |
 | Comparar dos versiones de un mismo plano, en palabras | `plan-core/src/compare.ts` | Empareja por número de pieza. Entre Levanta y un plano ajeno no calza ninguno: hay que emparejar por posición |
 
@@ -103,7 +103,7 @@ Cada diferencia aceptada se vuelve una operación que ya existe (`wall.move`, `o
 
 **Los pasos 1 y 2 no dependen de nadie:** ni de la librería, ni de fotos, ni de permisos, y se prueban con planos inventados. El 3 necesita permiso para mandar fotos a la IA. El 4 necesita la librería con equipos.
 
-**Dónde iría.** Los pasos 1 y 2, en un paquete nuevo, `packages/plan-match`, que usa `plan-core` sin cambiarlo. La pantalla, en Levantamientos. **Cambios a la base y al formato:** año, serie y fuente de cada dato, en `levanta.item` y en `EquipmentV2`. Como la migración de Levanta todavía no se aplica, conviene agregarlos ahí antes de aplicarla.
+**Dónde iría.** Los pasos 1 y 2, en un paquete nuevo, `packages/plan-match`, que usa `plan-core` sin cambiarlo. La pantalla, en Levantamientos. **Base y formato:** `levanta.item` ya tiene año, serie y fuente del año en la migración, que todavía no se aplica. Están apagados: la app no puede escribirlos hasta que Amaru decida. Un año sin fuente no entra. Falta sumarlos a `EquipmentV2`.
 
 # Lo que decide Amaru
 

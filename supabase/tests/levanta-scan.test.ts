@@ -779,6 +779,43 @@ describe("AC-G5 · confirmar un equipo", () => {
     expect(forced.error?.code).toBe(CHECK_VIOLATION);
   });
 
+  it("año, serie y fuente están apagados: la app no los escribe, y un año sin fuente no entra", async () => {
+    const item = await itemOfA();
+    const { scan } = await readyScan();
+    await assume(c, user(w.users.architect));
+    for (const [column, value] of [
+      ["serial_number", "E11SH"],
+      ["made_year", 2019],
+      ["year_source", "plate"],
+    ] as const) {
+      const added = await attempt(
+        c,
+        `insert into levanta.item (id, org_id, scan_id, kind, name, ${column}) values ($1, $2, $3, 'equipment', 'x', $4)`,
+        [uid(), w.orgA, scan, value],
+      );
+      expect(added.error?.code, column).toBe(INSUFFICIENT_PRIVILEGE);
+      const changed = await attempt(c, `update levanta.item set ${column} = $1`, [value]);
+      expect(changed.error?.code, column).toBe(INSUFFICIENT_PRIVILEGE);
+    }
+    await assume(c, { as: "superuser" });
+    const put = (year: number | null, source: string | null): Promise<Outcome> =>
+      attempt(c, "update levanta.item set made_year = $1, year_source = $2 where id = $3", [
+        year,
+        source,
+        item,
+      ]);
+    for (const [year, source] of [
+      [2019, null],
+      [null, "plate"],
+      [2019, "por la forma"],
+      [1200, "plate"],
+    ] as const) {
+      expect((await put(year, source)).error?.code, `${year} ${source}`).toBe(CHECK_VIOLATION);
+    }
+    expect((await put(2019, "plate")).error).toBeUndefined();
+    expect((await put(2019, "https://ejemplo.cl/series")).error).toBeUndefined();
+  });
+
   it("borrar la cuenta o el producto en borrador no se traba ni borra el equipo", async () => {
     const item = await itemOfA();
     const p = await product(w.orgA);
