@@ -89,3 +89,67 @@ describe("color y formato", () => {
     ]);
   });
 });
+
+describe("lo que no es de la última cerámica", () => {
+  const last = [put("r1:walls", "ceramica_blanca_30x60")];
+
+  it.each([
+    "cámbiela de 30x60 a 20x20",
+    "no de 30x60, de 20x20",
+    "que sea de 20x20 en vez de 30x60",
+  ])("con dos medidas vale la nueva: %s", (said) => {
+    expect(talk(said, last)).toMatchObject({
+      kind: "ops",
+      ops: [{ finish: { material: "ceramica_blanca_20x20" } }],
+    });
+  });
+
+  it.each(["cerámica de 30x60 no, de 20x20", "cambia la cerámica de 20x20 por una de 30x60"])(
+    "con dos medidas nunca pone la que se cambia: %s",
+    (said) => {
+      const was = said.includes("por una") ? "ceramica_blanca_20x20" : "ceramica_blanca_30x60";
+      const got = talk(said, [put("r1:walls", was)]);
+      if (got?.kind === "ops") expect(JSON.stringify(got.ops)).not.toContain(was);
+    },
+  );
+
+  it.each([
+    "un muro de 20 x 20",
+    "un tablero de 30x60",
+    "agregue un muro de 15x300",
+    "una freidora de 40x60",
+    "agrega un sillón de 60x60",
+    "un basurero de 20x20",
+  ])("una medida de otra cosa no es una palmeta: %s", (said) => {
+    expect(talk(said, last)).toBeUndefined();
+  });
+
+  it("un material dicho manda sobre «que se vea»", () => {
+    const got = finishTalk("mesón de acero inoxidable", {
+      plan: doc,
+      scene: emptyScene("p"),
+      space: "r1",
+    });
+    expect(talk("mesón de acero inoxidable, que se vea limpio")?.kind).toBe(got?.kind);
+  });
+});
+
+describe("en el plano", () => {
+  it.each([
+    "pon un mesón de granito de 2 metros en el muro de arriba",
+    "saca el muro blanco",
+    "haga un vano de 90 en el muro gris",
+    "abra una ventana en el muro blanco",
+    "ponga un lavamanos blanco en el muro de la izquierda",
+    "acepte el muro azul",
+  ])("es una orden, no un color: %s", (said) => {
+    expect(aboutFinish(said) && !ordersPlan(said)).toBe(false);
+  });
+
+  it.each(["los muros blancos", "pon cerámica en un muro", "pon un tono gris en los muros"])(
+    "es un color: %s",
+    (said) => {
+      expect(aboutFinish(said) && !ordersPlan(said)).toBe(true);
+    },
+  );
+});

@@ -220,3 +220,45 @@ describe("lo más que cabe", () => {
     expect(got.options.every(({ command }) => command === undefined)).toBe(true);
   });
 });
+
+describe("lo que la IA entendió mal no se pone solo", () => {
+  const walls = (more = {}) => ({
+    kind: "finish",
+    target: "r1:walls",
+    material: "ceramica_blanca_20x20",
+    ...more,
+  });
+  const sure = (step: object) => rungs([reply({ steps: [step] }), reply({ steps: [step] })]).ladder;
+
+  it("lo que sí dijo, con su lugar y su altura, se pone", async () => {
+    const said = "los muros con cerámica blanca 20x20 hasta 1,20 metros";
+    expect(await run(input(said), sure(walls({ up_to_mm: 1200 })))).toMatchObject({ kind: "do" });
+  });
+
+  it.each([
+    ["no le ponga cerámica blanca 20x20 a los muros", walls()],
+    ["el piso con porcelanato gris 60x60", walls({ material: "porcelanato_gris_60x60" })],
+    ["los muros con cerámica blanca 20x20", walls({ up_to_mm: 1200 })],
+    ["los muros con cerámica blanca 20x20 hasta la mitad", walls()],
+    ["no me gusta el piso así, sino más claro", { kind: "clear", target: "r1:walls" }],
+    ["saque la terminación del piso", { kind: "clear", target: "r1:walls" }],
+  ])("pregunta en vez de hacerlo: %s", async (said, step) => {
+    const got = await run(input(said), sure(step));
+    expect(got.kind).toBe("ask");
+    expect(got.kind === "ask" && got.options.length).toBeGreaterThan(0);
+  });
+
+  it("un material que solo salió antes en la conversación no se vuelve a poner solo", async () => {
+    const turns = [{ said: "los muros con cerámica blanca 20x20", answer: "Puse la cerámica." }];
+    const got = await run(input("no me convence", { turns }), sure(walls()));
+    expect(got.kind).toBe("ask");
+  });
+
+  it("«no corra el mesón» no ofrece correrlo, aunque ya se haya conversado", async () => {
+    const turns = [{ said: "hola", answer: "Dígame." }];
+    const said = "no corra el mesón 20 a la derecha";
+    const got = await run(input(said, { turns }), sure(move(200)));
+    expect(got.kind).toBe("ask");
+    expect(JSON.stringify(got)).not.toContain('a la derecha"');
+  });
+});

@@ -42,7 +42,15 @@ export function AllInOne({
           <button type="button" aria-pressed={!last} onClick={() => setLast(false)}>
             Maqueta
           </button>
-          <button type="button" aria-pressed={last} onClick={() => setLast(true)}>
+          <button
+            type="button"
+            aria-pressed={last}
+            onClick={() => {
+              setLast(true);
+              // La maqueta queda tapada: los botones de la pieza vuelven al plano.
+              onFront("plano");
+            }}
+          >
             Último render
           </button>
         </div>

@@ -14,10 +14,10 @@ import { DailyLimitError } from "../../costs/shared.ts";
 import { type CheckInput, fitsAsOption, judge } from "../check.ts";
 import type { Spent } from "../interpret.ts";
 import { labelOf } from "../labels.ts";
-import { piecesOf } from "../pieces.ts";
+import { mentioned, piecesOf } from "../pieces.ts";
 import type { Example } from "../prompt.ts";
 import { buildCommandRetry } from "../prompt.ts";
-import { plain } from "../quantities.ts";
+import { plain, readingsMm, tokenize } from "../quantities.ts";
 import { toCommand } from "../reply.ts";
 import { carryOut } from "../route.ts";
 import type { Applier, Resolver } from "../types.ts";
@@ -260,6 +260,7 @@ function readSteps(
     text.push(got.said);
   }
   if (ops.length > 0) {
+    if (NO_FINISH.test(plain(input.said))) return bad("Dijo que no: pregúntale qué quiere.");
     const applied = applySceneOps(scene, ops);
     if (!applied.ok) return bad(applied.message);
     text.push(...ops.map((op) => finishText(op, input)));
@@ -278,24 +279,62 @@ const checkOf = (input: SolveInput): CheckInput => ({
 
 /** Lo contrario de lo que pidió: "no borre la puerta" no se vuelve borrarla. */
 const refuses = (commands: readonly Command[], input: SolveInput): boolean =>
-  commands.some((command) => command.verb === "delete" && !fitsAsOption(command, checkOf(input))) ||
-  (/^\s*no\b/.test(plain(input.said)) && input.turns.length === 0
-    ? commands.some((command) => !fitsAsOption(command, checkOf(input)))
-    : false);
+  commands.some(
+    (command) =>
+      (command.verb === "delete" ||
+        NEGATED.test(plain(input.said)) ||
+        (input.turns.length === 0 && /^\s*no\b/.test(plain(input.said)))) &&
+      !fitsAsOption(command, checkOf(input)),
+  );
+/** "No corra el mesón". "No, más a la derecha" corrige, y eso sí pide algo. */
+const NEGATED =
+  /\b(?:no|tampoco|nunca) (?:(?:le|les|la|lo|las|los|me|se) )*(?:corr|muev|mov|gir|rot|bot|borr|elimin|sac|saqu|quit|agreg|agregu|pon|cambi|hag|achi|agrand|acerc|acerq|alej|sub|baj|duplic|copi|toc|toq)/;
+/** "No le ponga cerámica a los muros". */
+const NO_FINISH =
+  /\b(?:no|tampoco|nunca) (?:(?:le|les|la|lo|las|los|me|se) )*(?:pon|quier|us[ae]|coloq|pint|dej|vay|sac|saqu|quit|cambi)/;
 
 /** true: cada paso sale de sus palabras. Solo eso se hace sin preguntar. */
 function isLiteral({ commands, ops }: Done, input: SolveInput): boolean {
   if (commands.length > 0 && judge(commands, checkOf(input)).problems.length > 0) return false;
-  const words = [...input.turns.map((turn) => turn.said), input.said].join(" ");
-  const heard = rankMaterials(words);
+  if (ops.length === 0) return true;
+  const text = plain(input.said);
+  // Con un "no" de por medio hay que confirmar qué es lo que sí quiere.
+  if (/\b(?:no|tampoco|sino|menos|excepto|salvo)\b/.test(text)) return false;
+  const heard = rankMaterials(input.said);
   const top = heard[0]?.score ?? 0;
+  const heights = tokenize(input.said).flatMap((token) =>
+    token.kind === "quantity" ? readingsMm(token) : [],
+  );
   return ops.every((op) => {
-    if (op.op === "finish.clear") return /\b(?:sac|saqu|quit|retir|sin)/.test(plain(input.said));
-    if (op.op !== "finish.set") return false;
+    if (op.op !== "finish.clear" && op.op !== "finish.set") return false;
+    if (!saidWhere(op.target, text, input)) return false;
+    if (op.op === "finish.clear") return /\b(?:sac|saqu|quit|retir)\w*|\bsin\b/.test(text);
+    const { up_to_z } = op.finish;
+    if (up_to_z === undefined ? /\bhasta\b/.test(text) : !heights.includes(up_to_z)) return false;
     // Con el puntaje más alto y ningún otro igual: es el que nombró.
     const same = heard.filter(({ score }) => score === top);
     return top >= 3 && same.length === 1 && same[0]?.key === op.finish.material;
   });
+}
+
+const NAMED: Readonly<Record<string, RegExp>> = {
+  floor: /\b(?:pisos?|suelo)\b/,
+  walls: /\b(?:muros|paredes)\b/,
+  ceiling: /\b(?:cielos?|techo)\b/,
+};
+/** Nombró esa superficie y está en ese recinto, o la pieza es la que eligió o la única que nombró. */
+function saidWhere(target: string, text: string, input: SolveInput): boolean {
+  const { piece, slot } = targetParts(target);
+  const surface = slot === undefined ? undefined : NAMED[slot];
+  if (surface) {
+    const spaces = spacesOf(input.doc);
+    const name = spaces.find(({ id }) => id === piece)?.name;
+    const here = piece === input.space || spaces.length === 1;
+    return surface.test(text) && (here || (name !== undefined && text.includes(plain(name))));
+  }
+  if (input.selected.length === 1 && input.selected[0]?.id === piece) return true;
+  const named = mentioned(piecesOf(input.doc), input.said);
+  return named.length === 1 && named[0]?.id === piece;
 }
 
 /** Ids de la orden que no están en el plano. */

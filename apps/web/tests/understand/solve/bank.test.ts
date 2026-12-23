@@ -33,7 +33,9 @@ describe("30 frases, sin gastar en IA", () => {
       CASES.map(async (item) => judgeCase(item, (await after(item, kitchen())).got)),
     );
     console.info("antes", tally(old), "ahora", tally(now));
-    expect(old.filter((one) => one === "dead").length).toBeGreaterThanOrEqual(15);
+    expect(old.filter((one) => one === "dead" || one === "button").length).toBeGreaterThanOrEqual(
+      15,
+    );
     expect(now.filter((one) => one === "dead" || one === "wrong" || one === "other")).toEqual([]);
     expect(now.filter((one) => one !== "reader").length).toBeGreaterThanOrEqual(26);
   });

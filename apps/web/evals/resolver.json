@@ -1,5 +1,5 @@
 {
-  "about": "30 frases para el paso que busca cómo resolver. Las 4 primeras son las que le fallaron al arquitecto; las demás son SINTÉTICAS, escritas por un agente. `last`: la terminación que se puso justo antes. `expect`: does (lo hace), asks (pregunta con opciones; `offers` son textos que tienen que estar), keeps (no cambia nada y lo dice). `reader`: también vale que lo lea la IA grande del plano, que ya existía.",
+  "about": "30 frases para el paso que busca cómo resolver. Las 4 primeras son las que le fallaron al arquitecto; las demás son SINTÉTICAS, escritas por un agente. `last`: la terminación que se puso justo antes. `expect`: finishes o commands (lo hace), asks (pregunta con opciones; los textos de la lista tienen que estar), keeps (no cambia nada y lo dice). `reader`: también vale que lo lea la IA grande del plano, que ya existía.",
   "cases": [
     {
       "said": "Gris claro, pero con palmetas de 20x20",

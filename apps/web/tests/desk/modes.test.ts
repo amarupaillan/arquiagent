@@ -382,6 +382,30 @@ describe("busca cómo resolverlo", () => {
     expect(seen.chat!.unsent.text).toBe("otra onda");
   });
 
+  it("con un cambio en azul, «ok» no pone la terminación que quedó ofrecida", async () => {
+    server(quiet);
+    const yes = vi.fn((sure: boolean) => (sure ? "La puse." : "Toque una."));
+    scenery = { yes };
+    await open("maqueta", planOf(doc, { pendingId: "n1", seen: "r2|n1" }));
+    await say("ok");
+    await say("gracias");
+    expect(yes.mock.calls).toEqual([[false], [false]]);
+  });
+
+  it("una opción que se toca ya en el plano abre la maqueta y queda puesta", async () => {
+    server({ ...quiet, orden: escalates, resolver: offers });
+    await open("maqueta");
+    await say("que se vea más acogedor");
+    await does(() => (seen.header!.onSpace as (to: string) => void)("plano"));
+    // Al salir de la maqueta de verdad, React la desarma y su mango queda en null.
+    place.handle.current = null;
+    await choose(0);
+    expect(place).toMatchObject({
+      mode: "maqueta",
+      toSay: { ops: beige, said: "Porcelanato beige en el piso" },
+    });
+  });
+
   it("un color pedido en el plano se lleva a la maqueta, y ella lo atiende", async () => {
     const calls = server(quiet);
     await open("plano");

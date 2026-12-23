@@ -36,9 +36,10 @@ export type Got =
   | { kind: "asked"; text: string; options: string[] }
   | { kind: "kept" }
   | { kind: "reader" }
-  | { kind: "dead"; text: string };
+  /** `button`: no se entendió, pero quedaba el botón "Que lo vea la IA". */
+  | { kind: "dead"; text: string; button?: boolean };
 /** `asked`: preguntó con opciones donde se esperaba. `wrong`: cambió algo que no pidió. */
-export type Verdict = "resolved" | "asked" | "reader" | "dead" | "wrong" | "other";
+export type Verdict = "resolved" | "asked" | "reader" | "dead" | "button" | "wrong" | "other";
 
 const PLAN: View = { kind: "plan", rotation_deg: 0 };
 const SCENE: View = {
@@ -104,7 +105,7 @@ export async function before(item: Case, doc: PlanDoc): Promise<Got> {
   if (got.kind === "control") return { kind: "kept" };
   return mode === "plano" || aboutPlan(said, selected.length > 0)
     ? { kind: "reader" }
-    : { kind: "dead", text: "No le entendí." };
+    : { kind: "dead", text: "No le entendí.", button: true };
 }
 
 /** Como es ahora. `ladder` vacía: sin IA, como en la demostración o con el tope del día usado. */
@@ -172,7 +173,7 @@ const turnsOf = ({ last }: Case) =>
   last ? [{ said: "ponle una terminación", answer: `Puse ${last[1]} en ${last[0]}.` }] : [];
 
 export function judgeCase({ expect, reader }: Case, got: Got): Verdict {
-  if (got.kind === "dead") return "dead";
+  if (got.kind === "dead") return got.button ? "button" : "dead";
   if (got.kind === "reader") return reader ? "reader" : "other";
   if (got.kind === "kept") return expect === "keeps" ? "resolved" : "other";
   if (got.kind === "did") {

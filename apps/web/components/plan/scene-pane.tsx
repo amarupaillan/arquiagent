@@ -30,7 +30,7 @@ export interface SceneHandle {
   /** Pone terminaciones que ya vienen decididas, todas o ninguna. Lo que contesta queda a la vista. */
   put: (ops: readonly SceneOp[], said: string) => { ok: boolean; said: string };
   /** "Sí", "ok": elige la única opción que ofreció. null: no estaba ofreciendo nada. */
-  yes: () => string | null;
+  yes: (sure: boolean) => string | null;
   /** Lo que hace falta para buscar cómo resolver una frase. */
   context: () => SceneContext;
   /** Vuelve a mostrar la maqueta entera. */
@@ -42,6 +42,11 @@ export interface SceneHandle {
 }
 
 /** Lo que la mesa le pasa a la maqueta. */
+/** Terminaciones ya elegidas, que esperan a que se abra la maqueta. */
+export interface ChosenFinish {
+  ops: readonly SceneOp[];
+  said: string;
+}
 export interface ScenePlace {
   planId: string;
   /** La maqueta para trabajar, o el render: el mismo modelo, como va a quedar. */
@@ -53,7 +58,7 @@ export interface ScenePlace {
   onPhotoAnswer: (answer: string) => void;
   onRender: () => void;
   /** Lo dijo en el plano y era de la maqueta: se atiende al abrirla. */
-  toSay: string | null;
+  toSay: string | ChosenFinish | null;
   /** null: tampoco era de la maqueta. */
   onSaid: (answer: string | null) => void;
   /** El plano guardado. */

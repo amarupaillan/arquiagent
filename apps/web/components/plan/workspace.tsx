@@ -70,7 +70,7 @@ import { quotesOf, SPOT } from "./quote";
 import { reviewPlan } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
-import { type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
+import { type ChosenFinish, type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
 import { atGap, gapLabel } from "./move/hand";
 import { AROUND_PX } from "./move/layout";
 import { useMover } from "./move/use-mover";
@@ -150,6 +150,8 @@ interface Doubt {
   correction?: string | undefined;
   /** No se hizo tal cual lo dijo: lo que siga es una frase nueva, y no la respuesta a una pregunta. */
   cannot?: boolean;
+  /** Solo ayuda a encontrar algo: un "ok" la cierra. */
+  help?: boolean;
   /** Rectángulo dibujado al que le falta el nombre. */
   place?: Place;
   /** Trazos que siguen a la vista hasta que se aclare. */
@@ -230,7 +232,7 @@ export function Workspace(props: WorkspaceProps) {
   const inScene = space === "todo" ? front === "maqueta" : showsScene;
   const [asides, setAsides] = useState<readonly Aside[]>([]);
   /** Lo que dijo en el plano y le toca a la maqueta, hasta que ella lo atiende. */
-  const [toSay, setToSay] = useState<string | null>(null);
+  const [toSay, setToSay] = useState<string | ChosenFinish | null>(null);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
   const [photoAsked, setPhotoAsked] = useState<string | null>(null);
   const online = useOnline();
@@ -696,9 +698,9 @@ export function Workspace(props: WorkspaceProps) {
       return true;
     }
     const { ops, differs, proposed } = answer;
-    const put = ops.length > 0 ? scene.current?.put(ops, answer.said) : undefined;
+    const put = ops.length > 0 ? putFinish({ ops, said: answer.said }) : null;
     const told = [
-      ops.length === 0 ? null : (put?.said ?? "Abra la maqueta y dígalo de nuevo."),
+      put,
       differs,
       ops.length > 0 && proposed ? "Lo del plano quedó en azul: falta aceptarlo." : null,
     ].filter((text) => text !== null);
@@ -713,11 +715,25 @@ export function Workspace(props: WorkspaceProps) {
     return true;
   };
 
+  /** Si la maqueta no está abierta, la abre y ahí queda puesto. null: lo cuenta al abrirse. */
+  const putFinish = (finish: ChosenFinish): string | null => {
+    const put = scene.current?.put(finish.ops, finish.said);
+    if (put) return put.ok ? put.said : `No quedó puesta la terminación: ${put.said}`;
+    if (!go("maqueta")) return "No quedó puesta la terminación: no pude abrir la maqueta.";
+    setToSay(finish);
+    return null;
+  };
+
   /** "Ok", "ya, perfecto": está conforme. null: es la respuesta a otra cosa. */
   const agree = (said: string): boolean | null => {
     if (!agrees(said) || openQuestion(plan.messages) !== null) return null;
-    const open = commands.question?.options ?? doubt?.options ?? [];
-    const answer = open.length > 0 ? null : showsScene ? (scene.current?.yes() ?? null) : null;
+    const open = commands.question?.options ?? (doubt?.help ? [] : doubt?.options) ?? [];
+    const answer =
+      open.length > 0
+        ? null
+        : showsScene
+          ? (scene.current?.yes(saysYes(said) && !pending) ?? null)
+          : null;
     if (answer !== null) {
       note(said, answer);
       return true;
@@ -730,7 +746,7 @@ export function Workspace(props: WorkspaceProps) {
     }
     if (pending) {
       if (saysYes(said)) return null;
-      note(said, "El cambio está en azul. Si está bien, toque «Aceptar».");
+      note(said, "El cambio está en azul. Si le gusta, toque «Está bien».");
       return true;
     }
     quiet();
@@ -764,7 +780,7 @@ export function Workspace(props: WorkspaceProps) {
             ? `Lo último que puse fue: ${last.said.replace(/\.$/, "")}. Si no es eso, dígame qué falta.`
             : "¿Qué es lo que no aparece? Búsquelo aquí, o dígame el nombre.";
     quiet();
-    setDoubt({ text, options, ids: [], heard: said, cannot: true });
+    setDoubt({ text, options, ids: [], heard: said, cannot: true, help: true });
     note(said, text);
     return true;
   };
@@ -898,9 +914,10 @@ export function Workspace(props: WorkspaceProps) {
     if (next) return setDoubt({ ...doubt, ...next });
     clearDoubt();
     if (option.reader && heard) void say(heard, toReader);
-    else if (ops)
-      note(option.label, scene.current?.put(ops, option.label).said ?? "Abra la maqueta.");
-    else if (phrase) void say(phrase);
+    else if (ops) {
+      const put = putFinish({ ops, said: option.label });
+      if (put !== null) note(option.label, put);
+    } else if (phrase) void say(phrase);
     else if (where && go(where) && where === "maqueta") setToSay(heard ?? null);
     else if (show === "pieces") {
       leftBar.setOpen(true);
@@ -1443,7 +1460,8 @@ export function Workspace(props: WorkspaceProps) {
                           onSaid: (answer) => {
                             setToSay(null);
                             if (toSay === null) return;
-                            if (answer === null) void solveIt(toSay, []);
+                            if (typeof toSay !== "string") note(toSay.said, answer ?? "");
+                            else if (answer === null) void solveIt(toSay, []);
                             else note(toSay, answer);
                           },
                           photoAsked: photoAsked !== null,

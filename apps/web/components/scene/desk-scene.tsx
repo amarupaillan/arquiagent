@@ -19,7 +19,7 @@ import { saysUndo } from "../../lib/understand/quick";
 import { talkFinish } from "../../lib/understand/solve/tiles";
 import { hiddenIds, layeredDoc, touchedIds } from "../plan/left-bar/layers";
 import { describePiece } from "../plan/pieces";
-import type { ScenePlace } from "../plan/scene-pane";
+import type { ChosenFinish, ScenePlace } from "../plan/scene-pane";
 import { Button } from "../ui/button";
 import { askedPiece } from "./about";
 import { isLast, keyOf, savedScene, saveScene, type Step, takeBack } from "./finishes";
@@ -34,6 +34,9 @@ interface Note {
   /** Acaba de poner una terminación: se puede deshacer aquí mismo. */
   finished?: boolean;
 }
+
+/** Ya elegida, sobra en qué se diferenciaba: "(mismo color, de 30 × 60)". */
+const bare = (label: string): string => label.replace(/ \([^()]*\)$/, "");
 
 /**
  * La maqueta y el render dentro de la mesa: tocar, y poner terminaciones por voz o por escrito. Los
@@ -150,7 +153,9 @@ export function DeskScene({ place }: { place: ScenePlace }) {
 
   // Lo dijo en el plano: al abrir la maqueta ya queda puesto.
   const { toSay } = place;
-  const arrive = useEffectEvent((said: string): void => place.onSaid(attend(said)));
+  const arrive = useEffectEvent((what: string | ChosenFinish): void =>
+    place.onSaid(typeof what === "string" ? attend(what) : change(what.ops, bare(what.said)).said),
+  );
   useEffect(() => {
     if (toSay === null) return;
     const soon = setTimeout(() => arrive(toSay), 0);
@@ -166,12 +171,12 @@ export function DeskScene({ place }: { place: ScenePlace }) {
     pointAt: (x, y) => model.current?.pointAt(x, y) ?? null,
     say: attend,
     put: change,
-    yes: () => {
+    yes: (sure) => {
       if (!note || note.options.length === 0) return null;
       const [only, another] = note.options;
-      return another || !only
+      return another || !only || !sure
         ? "Toque una de las opciones, o dígame cuál prefiere."
-        : change(only.ops, only.label).said;
+        : change(only.ops, bare(only.label)).said;
     },
     context: () => {
       const target = last?.ops.map((op) => ("target" in op ? op.target : null)).at(-1);
@@ -292,7 +297,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
               key={option.label}
               type="button"
               variant="outline"
-              onClick={() => change(option.ops, option.label)}
+              onClick={() => change(option.ops, bare(option.label))}
             >
               {option.label}
             </Button>

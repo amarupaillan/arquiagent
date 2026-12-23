@@ -3,6 +3,9 @@
  *
  *   node --conditions=react-server apps/web/evals/resolver.ts [--ia] [--max-calls 40]
  *
+ * `dead`: "No le entendí" o "no cabe" sin nada que tocar. `button`: "No le entendí" con el botón
+ * "Que lo vea la IA", que cuesta una lectura completa.
+ *
  * Sin `--ia` no llama a nadie: mide lo que se resuelve con reglas y calcula cuánto costaría cada
  * frase que llega a la IA, por el largo del pedido (4 letras por token) y la tabla de precios. Con
  * `--ia` pregunta de verdad, con la suscripción de la CLI `claude`, y cuenta los tokens reales.

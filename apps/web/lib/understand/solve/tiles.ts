@@ -8,7 +8,7 @@ import {
 } from "@arquiagent/scene-core";
 
 import { plain } from "../quantities.ts";
-import { aboutFeeling } from "./small-talk.ts";
+import { aboutFinish, aboutFeeling } from "./small-talk.ts";
 
 /**
  * "Gris claro, pero con palmetas de 20x20": pide un color y un formato a la vez, o cambia uno de los
@@ -40,11 +40,41 @@ type Colour = keyof typeof COLOURS;
 
 const TILE = /\b(?:palmetas?|ceramicas?|azulejos?|baldosas?|porcelanatos?|gres|formatos?)\b/;
 const SIZE = /\b(\d+(?:[.,]\d+)?)\s*(?:cm|mm)?\s*(?:x|×|por)\s*(\d+(?:[.,]\d+)?)\b/;
-/** Lo que mide 20x20 puede ser un pilar: sin decir que es una palmeta, eso es del plano. */
+/** Con una pieza en la frase, la medida puede ser de ella. */
 const THING =
   /\b(?:pilar|column|viga|duct|shaft|meson|mesa|isla|cocina|horno|campana|refri|lava|estante|repisa|mueble|equipo|puerta|ventan|vano)/;
-/** Una frase corta después de poner una terminación sigue hablando de ella. */
-const SHORT = 9;
+/** Pide algo nuevo o mueve algo: es del plano, aunque nombre una cerámica. */
+const PLAN_ORDER = /\b(?:agreg|anad|constru|levant|muev|mover|corr[aei]|borr|elimin|demol|bot[ae])/;
+/**
+ * Lo único que puede traer "que sea de 20x20" para que hable de lo último que se puso. Con cualquier
+ * otra palabra ("un muro de 20x20") habla de otra cosa.
+ */
+const ONLY =
+  /\b(?:(?:en|a|para) (?:el |la |los |las )?(?:muros?|pared(?:es)?|pisos?|suelo|cielos?)|al (?:muro|piso|cielo)|no|ok|ya|si|y|pero|mejor|ahora|que|sean?|fuera|el|la|los|las|lo|del?|a|por|en|con|mism[oa]s?|igual(?:es)?|formato|medida|tamano|quiero|prefiero|cambi[ae]l[aeo]s?|ponl[ao]s?|pongal[ao]s?|dej[ae]l[ao]s?|sino|cm|mm|colou?r|clar[oa]s?|oscur[oa]s?)\b/g;
+/** "No de 30x60", "en vez de 30x60", "de 30x60 no": la medida que NO quiere. */
+const SIZE_TEXT = String.raw`\d+(?:[.,]\d+)?\s*(?:cm|mm)?\s*(?:x|×|por)\s*\d+(?:[.,]\d+)?`;
+const UNWANTED = new RegExp(
+  String.raw`\b(?:no|en (?:vez|lugar) de)\s+(?:(?:de|la|las|el|los)\s+)*${SIZE_TEXT}|${SIZE_TEXT}\s+no\b`,
+  "g",
+);
+
+/** La medida que pide. Con dos, la que viene después de "a", "por" o "sino". null: no está claro. */
+function sizeSaid(text: string): readonly [string, string] | null {
+  const all = [...text.replace(UNWANTED, " ").matchAll(new RegExp(SIZE.source, "g"))];
+  const last = all.at(-1);
+  if (!last) return null;
+  const same = all.every((one) => one[1] === last[1] && one[2] === last[2]);
+  const before = text.slice(0, text.lastIndexOf(last[0]));
+  const changed = /\b(?:a|por|sino|mejor)\s+(?:(?:de|del|la|las|el|los|una|unas|un|formato)\s+)*$/;
+  return same || changed.test(before) ? [last[1] as string, last[2] as string] : null;
+}
+
+/** No queda ninguna palabra que hable de otra cosa. */
+function onlyTile(text: string): boolean {
+  let rest = text.replace(UNWANTED, " ").replace(new RegExp(SIZE_TEXT, "g"), " ");
+  for (const words of Object.values(COLOURS)) rest = rest.replace(new RegExp(words, "g"), " ");
+  return !/[a-z]/.test(rest.replace(ONLY, " "));
+}
 
 interface Tile {
   material: Material;
@@ -81,14 +111,19 @@ const SURFACES = [
 
 function tileTalk(said: string, { last, read }: TileTalk): SceneAnswer | null {
   const text = plain(said);
-  const found = SIZE.exec(text);
+  const found = sizeSaid(text);
   if (!found) return null;
   const tiled = TILE.test(text);
   const before = lastSet(last);
-  if (!tiled && (!before || THING.test(text) || text.split(/\s+/).length > SHORT)) return null;
+  if (!tiled && (!before || !onlyTile(text))) return null;
   // "Un lavafondos con cerámica de 20x20 detrás" trae más de lo que aquí se sabe leer.
-  if (THING.test(text) || /\bhasta\b|\bno (?:quier|pong|me gust)/.test(text)) return null;
-  const size: Tile["size"] = [mmOf(found[1] as string), mmOf(found[2] as string)];
+  if (
+    THING.test(text) ||
+    PLAN_ORDER.test(text) ||
+    /\bhasta\b|\bno (?:quier|pong|me gust)/.test(text)
+  )
+    return null;
+  const size: Tile["size"] = [mmOf(found[0]), mmOf(found[1])];
 
   const named = SURFACES.filter(([words]) => words.test(text));
   if (named.length > 1) return null;
@@ -226,7 +261,15 @@ function withColour(said: string, answer: SceneAnswer | undefined): SceneAnswer 
  * Una frase sobre terminaciones, en la maqueta: lo que ya se sabía leer, más seguir lo último que se
  * puso, ofrecer lo parecido cuando no existe y preguntar con opciones dónde va.
  */
-export const talkFinish = (said: string, talk: TileTalk): SceneAnswer | undefined =>
-  aboutFeeling(said)
-    ? undefined
-    : (tileTalk(said, talk) ?? withColour(said, withPlaces(said, talk.read(said), talk.read)));
+export function talkFinish(said: string, talk: TileTalk): SceneAnswer | undefined {
+  const tile = tileTalk(said, talk);
+  if (tile) return tile;
+  const answer = talk.read(said);
+  // "Un basurero de 20x20": la medida no es de ninguna terminación que haya nombrado.
+  if (sizeSaid(plain(said)) && !aboutFinish(said) && answer?.kind === "question") return undefined;
+  // "Algo más claro" no nombra ningún material: se busca aparte. Si nombró uno, vale ese.
+  if (aboutFeeling(said) && answer?.kind === "question" && answer.options.length === 0) {
+    return undefined;
+  }
+  return withColour(said, withPlaces(said, answer, talk.read));
+}
