@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Levanta",
+    "slug": "levanta",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0F3D73",
+    "platforms": ["ios", "android", "web"],
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Levanta saca fotos de la pieza mientras caminas, para armar su 3D.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-secure-store",
+      "expo-font"
+    ]
+  }
+}
