@@ -75,7 +75,7 @@ export function DeskHeader({
             title="Lista de equipos y cotización"
             className="hover:bg-ink/6 flex min-h-12 items-center rounded-lg px-2.5 font-medium"
           >
-            Equipos
+            Cotizar
           </Link>
         ) : null}
         {children}

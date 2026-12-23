@@ -10,8 +10,8 @@ Rama `lista-equipos-cotizacion`, desde `main`. Aprobado por el dueño el 2026-12
 
 - Q-1 La lista sale de una versión guardada, la última si no se elige otra. Una propuesta sin aceptar no entra, y se avisa.
 - Q-2 Mover o girar un equipo no cambia la lista ni el total. Agregarlo, quitarlo o cambiar su modelo sí, sin que nadie toque la cotización.
-- Q-3 Cambiar la medida de una pieza a fabricar la deja "sin precio": el precio era de la otra medida. Si vuelve a la medida anterior, vuelve su precio.
-- Q-4 El precio es el de la librería si está en pesos. Una persona puede escribir otro para este plano, y borrarlo devuelve el de la librería. En otra moneda se muestra, pero no se suma.
+- Q-3 Cambiar la medida de una pieza la deja "sin precio": el precio era de la otra medida. Si vuelve a la medida anterior, vuelve su precio.
+- Q-4 El precio es el de la librería si está en pesos y la pieza mide lo que dice su ficha. Una persona puede escribir otro para este plano, y borrarlo devuelve el de la librería. En otra moneda se muestra, pero no se suma.
 - Q-5 Mientras falte un precio, el total dice "Total parcial" y cuántos faltan, también en el PDF y el Excel. Nunca se inventa un precio.
 - Q-6 Lo que ya está en el local y lo que se retira aparece aparte y no suma.
 - Q-7 Se ve qué cambió respecto de la versión anterior, o de la que se elija, y cuánto cambia el neto.
@@ -28,10 +28,10 @@ Se compra lo que viene de la librería y todo equipo con motor, frío o fuego. S
 
 ## De dónde sale cada dato
 
-| Dato | Origen |
-|---|---|
-| Pieza, medida y cantidad | la versión del plano (`revision.doc`) |
-| Marca, modelo y precio de librería | `catalog_item` |
+| Dato                                 | Origen                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------- |
+| Pieza, medida y cantidad             | la versión del plano (`revision.doc`)                                           |
+| Marca, modelo y precio de librería   | `catalog_item`                                                                  |
 | Precio puesto a mano y grupo elegido | `quote_line`, uno por plano y línea (migración `20261222160000_quote_line.sql`) |
 
 Los precios no van en `project.settings` porque los agentes leen esa columna.

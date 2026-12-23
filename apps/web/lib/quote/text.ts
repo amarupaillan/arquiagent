@@ -14,8 +14,9 @@ export const missingText = (missing: number): string =>
 export const totalLabel = ({ missing }: Quote): string => (missing > 0 ? "Total parcial" : "Total");
 
 /** Lo que hay que saber de un precio antes de confiar en él. */
-export function priceNote({ manual, library, unit }: QuoteLine): string {
+export function priceNote({ manual, library, unit, resized }: QuoteLine): string {
   if (library === null || (manual !== null && library.currency === "CLP")) return "";
+  if (resized) return "El precio de la librería es de otra medida";
   if (library.currency !== "CLP") {
     return `En la librería: ${library.currency} ${library.amount.toLocaleString("es-CL")}`;
   }

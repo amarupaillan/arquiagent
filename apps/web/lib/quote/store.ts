@@ -3,9 +3,11 @@ import "server-only";
 import { z } from "zod";
 
 import type { Member } from "../auth/session";
+import { DimsInput } from "../library/store";
 import { docOrEmpty } from "../plans/doc";
 import { inTrash, PlanError } from "../plans/errors";
-import { type Db, unavailable } from "../plans/store";
+import { pendingProposal, type ProposalRow } from "../plans/state";
+import { type Db, SKETCH_SOURCE, unavailable } from "../plans/store";
 import { updatedExactlyOne } from "../projects/updates";
 import { type QuoteChange, quoteChanges } from "./changes";
 import {
@@ -38,6 +40,8 @@ export interface QuoteView {
   quote: Quote;
   before: Quote | null;
   changes: QuoteChange[];
+  /** El plano tiene una propuesta sin aceptar: no está en ninguna versión. */
+  pending: boolean;
   /** false: falta la tabla de precios en la base. La lista sirve igual. */
   canSave: boolean;
 }
@@ -74,11 +78,20 @@ export async function loadQuote(
   const against = older.find(({ id }) => id === wanted.against) ?? older[0] ?? null;
 
   const ids = [version.id, ...(against ? [against.id] : [])];
-  const [docs, saved] = await Promise.all([
+  const [docs, saved, proposals] = await Promise.all([
     db.from("revision").select("id, doc").eq("project_id", planId).in("id", ids),
     savedLines(db, planId),
+    db
+      .from("proposal")
+      .select(
+        "id, intent_id, revision_id, resulting_revision_id, status, ops, reading, details, created_at",
+      )
+      .eq("project_id", planId)
+      .eq("source", SKETCH_SOURCE)
+      .order("created_at", { ascending: false })
+      .limit(1),
   ]);
-  if (docs.error) throw unavailable();
+  if (docs.error || proposals.error) throw unavailable();
   const itemsIn = (id: string) => {
     const row = docs.data.find((doc) => doc.id === id);
     if (!row) throw unavailable();
@@ -97,6 +110,7 @@ export async function loadQuote(
     quote: quoteOf(items, catalog, lines),
     before: old && quoteOf(old, catalog, lines),
     changes: old ? quoteChanges(old, items, catalog, lines) : [],
+    pending: pendingProposal(versions[0]?.id ?? null, proposals.data as ProposalRow[]) !== null,
     canSave: saved !== null,
   };
 }
@@ -169,7 +183,7 @@ async function catalogOf(
     chunks.map((chunk) =>
       db
         .from("catalog_item")
-        .select("id, name, brand, model, category, price")
+        .select("id, name, brand, model, category, dims_mm, price")
         .eq("org_id", member.orgId)
         .in("id", chunk),
     ),
@@ -183,6 +197,7 @@ async function catalogOf(
           name: row.name ?? ([row.brand, row.model].filter(Boolean).join(" ") || row.category),
           brand: row.brand,
           model: row.model,
+          dims: DimsInput.safeParse(row.dims_mm).data ?? null,
           price: readPrice(row.price),
         },
       ]);

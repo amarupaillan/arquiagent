@@ -1,7 +1,9 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
+
+import { readPesos } from "../../lib/quote/money";
 
 /** Precio neto de una unidad. Se guarda al salir del campo o con Enter; Escape deja lo que había. */
 export function PriceField({
@@ -17,17 +19,19 @@ export function PriceField({
   save: (text: string) => Promise<string | null>;
 }) {
   const id = useId();
-  const sent = useRef(saved);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, startTransition] = useTransition();
 
-  const submit = (text: string) => {
-    if (text.trim() === sent.current) return setProblem(null);
+  const submit = (input: HTMLInputElement) => {
+    const text = input.value;
+    // Se compara el monto con lo guardado ahora: solo mirar el campo no pisa lo que puso otra persona.
+    if (readPesos(text) === readPesos(saved)) {
+      input.value = saved;
+      return setProblem(null);
+    }
     startTransition(async () => {
       try {
-        const answer = await save(text);
-        if (answer === null) sent.current = text.trim();
-        setProblem(answer);
+        setProblem(await save(text));
       } catch (error) {
         unstable_rethrow(error);
         setProblem("No pude guardarlo. Revise la conexión y pruebe de nuevo.");
@@ -49,7 +53,7 @@ export function PriceField({
         aria-busy={busy}
         defaultValue={saved}
         placeholder={placeholder}
-        onBlur={(event) => submit(event.currentTarget.value)}
+        onBlur={(event) => submit(event.currentTarget)}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
           if (event.key === "Escape") {

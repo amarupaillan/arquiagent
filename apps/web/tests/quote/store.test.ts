@@ -76,6 +76,15 @@ describe("cotización de un plano guardado", () => {
     expect(old.quote.net).toBe(700_000);
   });
 
+  it("avisa si hay una propuesta sin aceptar, y no la suma", async () => {
+    const view = await loadQuote(demoClient(), member, SEEDED.question);
+    expect(view.pending).toBe(true);
+    // La versión aceptada tiene un mesón; el que propone la IA todavía no cuenta.
+    const lines = view.quote.groups.flatMap((group) => group.lines);
+    expect(lines).toMatchObject([{ quantity: 1, detail: "2,60 × 0,70 m" }]);
+    expect((await load()).pending).toBe(false);
+  });
+
   it("precio y grupo se guardan sin pisarse, y vaciar el precio lo quita", async () => {
     const { key } = await lineOf("Campana");
     await saveLine(demoClient(), member, plan, key, { price: 700_000 });

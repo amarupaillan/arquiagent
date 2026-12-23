@@ -1,4 +1,4 @@
-import type { Element, Equipment } from "@arquiagent/ops-schema";
+import { type Element, type Equipment, LIMITS } from "@arquiagent/ops-schema";
 import { classifyEquipment, type Doc, type EquipmentKind, plain } from "@arquiagent/plan-core";
 
 import { metres } from "../../components/plan/format";
@@ -19,6 +19,8 @@ export interface CatalogEntry {
   name: string;
   brand: string | null;
   model: string | null;
+  /** Medidas de la ficha: su precio es el de ese tamaño. null: no se saben. */
+  dims: { w: number; d: number; h: number } | null;
   price: LibraryPrice | null;
 }
 export type Catalog = ReadonlyMap<string, CatalogEntry>;
@@ -35,13 +37,15 @@ export type SavedLines = ReadonlyMap<string, SavedLine>;
 export interface Item {
   id: string;
   /**
-   * Qué es, para juntar iguales y recordar su precio: el producto, o el nombre con sus medidas. No
+   * Qué es, para juntar iguales y recordar su precio: el producto o el nombre, con sus medidas. No
    * lleva la posición, así moverla no cambia nada; y al cambiar de medida deja de tener el precio.
    */
   key: string;
   name: string;
   detail: string;
   catalogId: string | null;
+  /** Ancho, fondo y, si se sabe, alto. */
+  size: readonly number[];
   group: Group;
   /** Ya está en el local o se retira: no se cotiza. */
   stays: "existing" | "demolish" | null;
@@ -87,10 +91,15 @@ function equipmentItem(doc: Doc, piece: Equipment): Item {
   );
   return {
     id,
-    key: catalogId ? `producto:${catalogId}` : ["pieza", plain(label), ...size, ...parts].join("|"),
+    key: [
+      ...(catalogId ? ["producto", catalogId] : ["pieza", plain(label)]),
+      ...size,
+      ...parts,
+    ].join("|"),
     name: sentence(label),
     detail: [sizeText(size), ...parts].join(" · "),
     catalogId,
+    size,
     group: catalogId === null && MADE.has(classifyEquipment(piece)) ? "make" : "buy",
     stays: staysOf(piece.state),
     assumed,
@@ -121,6 +130,7 @@ function elementItem(piece: Element): Item[] {
       name: sentence(name),
       detail,
       catalogId: null,
+      size: [],
       group: "make",
       stays: staysOf(piece.state),
       assumed: false,
@@ -156,6 +166,8 @@ export interface QuoteLine {
   /** Lo puso una persona en este plano. */
   manual: number | null;
   library: LibraryPrice | null;
+  /** La pieza no mide lo que dice la ficha: el precio de la librería es de otro tamaño. */
+  resized: boolean;
   total: number | null;
   assumed: boolean;
 }
@@ -178,11 +190,24 @@ export interface Quote {
   missing: number;
 }
 
-/** Precio neto de una unidad. Manda lo que puso la persona; si no, el de la librería en pesos. */
+/** Al poner un producto muy chico en el plano se dibuja con el mínimo: no cuenta como otra medida. */
+function resizedFrom(product: CatalogEntry | undefined, { size }: Item): boolean {
+  if (!product?.dims) return false;
+  const { min } = LIMITS.equipmentSideMm;
+  const { w, d, h } = product.dims;
+  const sheet = [Math.max(w, min), Math.max(d, min), h];
+  return size.some((side, i) => Math.abs(side - (sheet[i] ?? side)) > 1);
+}
+
+/**
+ * Precio neto de una unidad. Manda lo que puso la persona; si no, el de la librería, si está en pesos
+ * y la pieza mide lo que dice la ficha.
+ */
 export function unitPrice(item: Item, catalog: Catalog, saved: SavedLines): number | null {
   const manual = saved.get(item.key)?.price ?? null;
   if (manual !== null) return manual;
-  const price = catalog.get(item.catalogId ?? "")?.price;
+  const product = catalog.get(item.catalogId ?? "");
+  const price = resizedFrom(product, item) ? null : product?.price;
   return price?.currency === "CLP" ? Math.round(price.amount) : null;
 }
 
@@ -203,10 +228,11 @@ export function quoteOf(items: readonly Item[], catalog: Catalog, saved: SavedLi
       quantity,
       name: product?.name ?? item.name,
       maker: [product?.brand, product?.model].filter(Boolean).join(" "),
-      detail: line?.detail ?? item.detail,
+      detail: item.detail,
       unit,
       manual: saved.get(item.key)?.price ?? null,
       library: product?.price ?? null,
+      resized: resizedFrom(product, item),
       total: unit === null ? null : unit * quantity,
       assumed: item.assumed || (line?.assumed ?? false),
     });

@@ -14,7 +14,6 @@ import { Button } from "../../../../../components/ui/button";
 import { CAN_QUOTE } from "../../../../../lib/auth/roles";
 import { requireMember } from "../../../../../lib/auth/session";
 import { PlanError } from "../../../../../lib/plans/errors";
-import { myPlans } from "../../../../../lib/plans/mine";
 import { when } from "../../../../../lib/plans/when";
 import { parseProjectId } from "../../../../../lib/project-id";
 import { QUOTE_TYPES, type QuoteFormat, quoteHref } from "../../../../../lib/quote/file";
@@ -39,16 +38,13 @@ export default async function QuotePage({
   const id = parseProjectId((await params).id);
   if (id === null) notFound();
   const { version, contra } = await searchParams;
-  const [view, plans] = await Promise.all([
-    loadQuote(await createServerSupabase(), member, id, {
-      version: one(version),
-      against: one(contra),
-    }).catch((error: unknown) => {
-      if (error instanceof PlanError) return error;
-      throw error;
-    }),
-    myPlans().catch(() => []),
-  ]);
+  const view = await loadQuote(await createServerSupabase(), member, id, {
+    version: one(version),
+    against: one(contra),
+  }).catch((error: unknown) => {
+    if (error instanceof PlanError) return error;
+    throw error;
+  });
   if (view instanceof PlanError) {
     if (view.status === 404) notFound();
     return (
@@ -64,7 +60,6 @@ export default async function QuotePage({
       ? { price: savePrice.bind(null, id), group: saveGroup.bind(null, id) }
       : null;
   const isLast = view.version.id === view.versions[0]?.id;
-  const pending = plans.find((plan) => plan.id === id)?.pending ?? false;
   return (
     <>
       <PageHead
@@ -77,7 +72,7 @@ export default async function QuotePage({
         </LinkButton>
       </PageHead>
       <div className="space-y-3.5">
-        {pending ? (
+        {view.pending ? (
           <Notice>
             Hay una propuesta por aceptar en el plano. Todavía no está en esta lista: entra al
             aceptarla.
@@ -122,7 +117,7 @@ const FORMATS: ReadonlyArray<readonly [QuoteFormat, string]> = [
   ["xlsx", "Excel"],
 ];
 
-function Files({ view: { planId, name, version, against } }: { view: QuoteView }) {
+function Files({ view: { planId, name, version, against, quote } }: { view: QuoteView }) {
   return (
     <section aria-label="Archivos" className="grid gap-2 sm:grid-cols-2">
       {FORMATS.map(([format, title]) => {
@@ -143,6 +138,8 @@ function Files({ view: { planId, name, version, against } }: { view: QuoteView }
               </a>
             </Button>
             <ShareButton
+              // Un archivo ya hecho se bota si cambió un precio mientras esperaba el segundo toque.
+              key={JSON.stringify(quote.groups)}
               href={href}
               label={`Compartir la cotización de ${name} en ${title}`}
               type={QUOTE_TYPES[format]}

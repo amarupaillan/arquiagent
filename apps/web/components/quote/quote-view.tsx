@@ -39,11 +39,13 @@ export function Totals({ view: { quote, before } }: { view: QuoteView }) {
           {pesos(quote.total)}
         </p>
         {quote.missing > 0 ? (
-          <p className="text-doubt mt-1">{missingText(quote.missing)}: no están sumados.</p>
+          <p className="text-doubt mt-1">
+            {missingText(quote.missing)}. El total no {quote.missing === 1 ? "lo" : "los"} incluye.
+          </p>
         ) : null}
         {complete && quote.net !== before.net ? (
           <p className="text-ink-soft mt-1">
-            {change(quote.total - before.total)} respecto de la versión comparada
+            {change(quote.net - before.net)} neto respecto de la versión comparada
           </p>
         ) : null}
       </div>
@@ -103,7 +105,8 @@ function LineRow({ line, actions }: { line: QuoteLine; actions: QuoteActions | n
   const other: Group = line.group === "buy" ? "make" : "buy";
   const verb = other === "make" ? "Pasar a fabricar" : "Pasar a comprar";
   const note = priceNote(line);
-  const library = line.library?.currency === "CLP" ? pesos(line.library.amount) : "Sin precio";
+  const library =
+    line.library?.currency === "CLP" && !line.resized ? pesos(line.library.amount) : "Sin precio";
   return (
     <li className={`${GRID} border-line/70 items-start border-t px-3.5 py-2.5`}>
       <span className="pt-2.5 font-semibold">
@@ -125,6 +128,8 @@ function LineRow({ line, actions }: { line: QuoteLine; actions: QuoteActions | n
       <div className="min-w-0 max-sm:col-start-2">
         {actions ? (
           <PriceField
+            // Un precio nuevo en la base rehace el campo: lo escrito antes ya no vale.
+            key={line.manual}
             label={`Precio neto de ${line.name}, ${line.detail}`}
             saved={line.manual === null ? "" : pesos(line.manual)}
             placeholder={library}

@@ -19,15 +19,15 @@ Llegaron por mensajes de T3 Code, que los citaban así:
 
 ## Hecho
 
-- `/entregas/[id]`: lista, precios editables, IVA, comparación entre versiones, PDF y Excel. Se abre desde cada tarjeta de Entregas y desde "Equipos" en la mesa.
+- `/entregas/[id]`: lista, precios editables, IVA, comparación entre versiones, PDF y Excel. Se abre desde cada tarjeta de Entregas y desde "Cotizar" en la mesa.
 - Cálculo en `apps/web/lib/quote/`; PDF en `services/cad-worker/src/cad_worker/quote_sheet.py`; descarga en `/api/planos/[id]/cotizacion`.
 - Migración `20261222160000_quote_line.sql`, con su paquete para aplicar y deshacer en `supabase/paquete/`.
 - Pruebas nuevas de cálculo, Excel, guardado, permisos de la base y PDF.
+- Revisión independiente hecha: seis fallas medias, corregidas.
 
 ## Falta
 
-- Revisión independiente del cambio (la fábrica en nivel 1 la pide) y corregir lo que encuentre.
-- Repetir todas las pruebas juntas después de los últimos retoques. En la última corrida completa, `tests/costs-shared.test.ts` falló en 5 casos: usa la fecha fija 2026-12-22 y el reloj ya estaba en el 23. Esta rama no toca ese archivo ni el código de costos.
+- `tests/costs-shared.test.ts` falla en 5 casos desde el 2026-12-23: usa la fecha fija 2026-12-22 y el reloj ya estaba en el 23. Esta rama no toca ese archivo ni el código de costos.
 - Aplicar la migración, con el sí del dueño: `papelera-aplicar.sql` y después `cotizacion-aplicar.sql`. Sin ella la lista funciona con los precios de la librería, pero no se pueden escribir precios.
 - Probar en el iPad y abrir el Excel en Excel de verdad.
 - La librería todavía no tiene dónde escribir el precio de un producto: hoy casi todo se pone en cada plano.
@@ -35,7 +35,7 @@ Llegaron por mensajes de T3 Code, que los citaban así:
 ## Decisiones tomadas al construir
 
 - La lista no se guarda; solo se guarda lo que escribe una persona, en `quote_line`. No va en `project.settings` porque los agentes leen esa columna (D48).
-- El precio sigue al producto, o al nombre con sus medidas. Si una pieza a fabricar cambia de medida queda "sin precio".
+- El precio sigue al producto, o al nombre con sus medidas. Si una pieza cambia de medida queda "sin precio", también un producto de la librería que ya no mide lo que dice su ficha.
 - Precios netos; el IVA (19%) se suma al final. Otra moneda se muestra y no se suma.
 - Se supone que mesones, lavafondos, campanas, repisas y estanterías que no vienen de la librería se fabrican. Cada línea se puede pasar al otro grupo.
 - Lo existente y lo que se retira no se cotiza.

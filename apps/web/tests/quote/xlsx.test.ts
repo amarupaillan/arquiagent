@@ -33,6 +33,7 @@ const item = (id: string, name: string, group: "buy" | "make"): Item => ({
   name,
   detail: "1,50 × 0,70 m",
   catalogId: null,
+  size: [],
   group,
   stays: null,
   assumed: false,

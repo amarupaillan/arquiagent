@@ -35,6 +35,7 @@ const catalog: Catalog = new Map([
       name: "Horno combi",
       brand: "Unox",
       model: "XEVC",
+      dims: { w: 1500, d: 700, h: 900 },
       price: { amount: 5_000_000, currency: "CLP", kind: "estimado" },
     },
   ],
@@ -44,6 +45,7 @@ const catalog: Catalog = new Map([
       name: "Freidora",
       brand: "Pitco",
       model: null,
+      dims: null,
       price: { amount: 2_000, currency: "USD", kind: null },
     },
   ],
@@ -185,6 +187,26 @@ describe("qué cambió", () => {
 
   it("la misma pieza con otro id no aparece como quitada y agregada", () => {
     expect(compare(docWith(oven("e1")), docWith(oven("e9")))).toEqual([]);
+  });
+
+  it("si una lectura nueva reparte los ids de otra forma, la lista es la misma", () => {
+    const before = docWith(piece("e1", "Mesón"), piece("e2", "Refrigerador"));
+    const after = docWith(piece("e1", "Refrigerador"), piece("e2", "Mesón"));
+    expect(compare(before, after)).toEqual([]);
+  });
+
+  it("un producto con otra medida va aparte y no usa el precio de la ficha", () => {
+    const before = docWith(oven("e1"), oven("e2"));
+    const after = docWith(oven("e1"), oven("e2", { footprint: { w: 1800, d: 700 } }));
+    const result = quote(after);
+    expect(result).toMatchObject({ net: 5_000_000, missing: 1 });
+    expect(result.groups[0]?.lines.map(({ quantity, resized }) => [quantity, resized])).toEqual(
+      expect.arrayContaining([
+        [1, false],
+        [1, true],
+      ]),
+    );
+    expect(compare(before, after)).toMatchObject([{ kind: "changed", delta: null }]);
   });
 
   it("dejarla como existente la saca de la cotización y lo dice", () => {

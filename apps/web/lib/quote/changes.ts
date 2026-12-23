@@ -21,26 +21,27 @@ export function quoteChanges(
   catalog: Catalog,
   saved: SavedLines,
 ): QuoteChange[] {
-  const old = new Map(quoted(before).map((item) => [item.id, item]));
-  const now = new Map(quoted(after).map((item) => [item.id, item]));
+  const old = new Set(quoted(before));
+  const now = new Set(quoted(after));
   const pairs: Array<[Item | null, Item | null]> = [];
-  for (const [id, item] of now) {
-    const same = old.get(id);
-    if (!same) continue;
-    pairs.push([same, item]);
-    old.delete(id);
-    now.delete(id);
+  // Primero lo que sigue igual. Una lectura nueva reparte los ids de otra forma, así que la misma
+  // pieza con otro id va antes que otra pieza con el mismo id.
+  const rules: Array<(from: Item, to: Item) => boolean> = [
+    (from, to) => from.id === to.id && from.key === to.key,
+    (from, to) => from.key === to.key,
+    (from, to) => from.id === to.id,
+  ];
+  for (const same of rules) {
+    for (const item of now) {
+      const twin = [...old].find((candidate) => same(candidate, item));
+      if (!twin) continue;
+      pairs.push([twin, item]);
+      old.delete(twin);
+      now.delete(item);
+    }
   }
-  // Una lectura nueva puede cambiarle el id a la misma pieza: no es una que salió y otra que entró.
-  for (const [id, item] of now) {
-    const twin = [...old.values()].find((candidate) => candidate.key === item.key);
-    if (!twin) continue;
-    pairs.push([twin, item]);
-    old.delete(twin.id);
-    now.delete(id);
-  }
-  for (const item of now.values()) pairs.push([null, item]);
-  for (const item of old.values()) pairs.push([item, null]);
+  for (const item of now) pairs.push([null, item]);
+  for (const item of old) pairs.push([item, null]);
 
   const nameOf = (item: Item): string => catalog.get(item.catalogId ?? "")?.name ?? item.name;
   const price = (item: Item | null): number | null =>
