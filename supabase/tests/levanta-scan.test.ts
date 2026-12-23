@@ -19,7 +19,8 @@ const WRONG_STATE = "55000";
 const BAD_ARGUMENT = "22023";
 
 const GEOMETRY = '{"version": 1, "units": "scan"}';
-const REFERENCES = '[{"id": "r1", "kind": "known", "label": "el mesón", "real_mm": 2400}]';
+const REFERENCES =
+  '[{"id": "r1", "kind": "known", "status": "active", "label": "el mesón", "real_mm": 2400}]';
 
 let c: pg.Client;
 let w: World;
@@ -55,15 +56,31 @@ const addScan = (id: string, org: string, survey: string, photos = 80): Promise<
   );
 const request = (scan: string): Promise<Outcome> =>
   attempt(c, "select levanta.request_scan($1) as job", [scan]);
-const start = (scan: string): Promise<Outcome> =>
-  attempt(c, "select * from levanta.start_scan($1)", [scan]);
+/** El turno de un worker: qué trabajo tomó y en qué intento. */
+interface Turn {
+  job: string;
+  attempt: number;
+}
+/** El último turno de cada escaneo, el que usan start y finish si no se les pasa otro. */
+const turns = new Map<string, Turn>();
+const NO_TURN: Turn = { job: uid(), attempt: 1 };
+const start = (scan: string, turn: Turn = turns.get(scan) ?? NO_TURN): Promise<Outcome> =>
+  attempt(c, "select * from levanta.start_scan($1, $2, $3)", [scan, turn.job, turn.attempt]);
 const finish = (
   scan: string,
   geometry: string | null = GEOMETRY,
   error: string | null = null,
   engine: string | null = "colmap 4.1.0",
+  turn: Turn = turns.get(scan) ?? NO_TURN,
 ): Promise<Outcome> =>
-  attempt(c, "select levanta.finish_scan($1, $2, $3, $4)", [scan, geometry, engine, error]);
+  attempt(c, "select levanta.finish_scan($1, $2, $3, $4, $5, $6)", [
+    scan,
+    turn.job,
+    turn.attempt,
+    geometry,
+    engine,
+    error,
+  ]);
 const addScale = (
   org: string,
   scan: string,
@@ -92,6 +109,8 @@ const saveModel = (scan: string, key = "k1", built = '{"pieces": []}'): Promise<
     key,
     built,
   ]);
+const loadModel = (scan: string, key = "k1"): Promise<Outcome> =>
+  attempt(c, "select * from levanta.load_scan_model($1, $2)", [scan, key]);
 const addItem = (id: string, org: string, scan: string): Promise<Outcome> =>
   attempt(
     c,
@@ -102,13 +121,19 @@ const addItem = (id: string, org: string, scan: string): Promise<Outcome> =>
 const confirm = (item: string, product: string | null = null, name = "horno"): Promise<Outcome> =>
   attempt(c, "select levanta.confirm_item($1, $2, 'Marca', 'M-10', $3)", [item, name, product]);
 
-/** Lo que hace la cola de cad-worker al tomar y cerrar un trabajo. */
-const setJob = (scan: string, status: string): Promise<unknown> =>
-  admin(
-    `update public.job set status = $2::public.job_status
-     where id = (select job_id from levanta.scan where id = $1)`,
+/** Lo que hace la cola de cad-worker al tomar un trabajo (cada toma suma un intento) y al cerrarlo. */
+async function setJob(scan: string, status: string): Promise<Turn> {
+  const [row] = await admin(
+    `update public.job
+     set status = $2::public.job_status, attempts = attempts + ($2 = 'running')::int
+     where id = (select job_id from levanta.scan where id = $1)
+     returning id, attempts`,
     [scan, status],
   );
+  const turn = { job: row?.id as string, attempt: row?.attempts as number };
+  turns.set(scan, turn);
+  return turn;
+}
 const scanRow = async (scan: string): Promise<Record<string, unknown> | undefined> =>
   (await admin("select * from levanta.scan where id = $1", [scan]))[0];
 
@@ -246,22 +271,19 @@ describe("AC-G1 · quién ve y quién escribe", () => {
     }
   });
 
-  it("el costo lo ven solo operator y admin", async () => {
+  it("nadie lee el costo desde la app", async () => {
     await full();
-    const read = "select cost_usd from levanta.scan_model_costs";
-    for (const [who, rows] of [
-      [w.users.operator, 1],
-      [w.users.admin, 1],
-      [w.users.architect, 0],
-      [w.users.viewer, 0],
-      [w.users.adminB, 0],
-    ] as const) {
+    for (const who of Object.values(w.users)) {
       await assume(c, user(who));
-      expect((await attempt(c, "select cost_usd from levanta.scan_model")).error?.code).toBe(
-        INSUFFICIENT_PRIVILEGE,
-      );
-      expect((await attempt(c, read)).rowCount).toBe(rows);
+      for (const columns of ["cost_usd", "*"]) {
+        const r = await attempt(c, `select ${columns} from levanta.scan_model`);
+        expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+      }
     }
+    const views = await admin(
+      "select table_name from information_schema.views where table_schema = 'levanta'",
+    );
+    expect(views).toEqual([]);
   });
 });
 
@@ -446,6 +468,7 @@ describe("AC-G3 · solo el worker reconstruye", () => {
         await start(scan),
         await finish(scan),
         await saveModel(scan),
+        await loadModel(scan),
         await attempt(c, "update levanta.scan set geometry = $1", [GEOMETRY]),
         await attempt(c, "update levanta.scan set status = 'ready'"),
         await attempt(c, "update levanta.scan set photo_count = 1"),
@@ -464,6 +487,7 @@ describe("AC-G3 · solo el worker reconstruye", () => {
       await assume(c, nobody);
       expect((await start(scan)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
       expect((await finish(scan)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+      expect((await loadModel(scan)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
       expect((await request(scan)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
     }
   });
@@ -488,18 +512,72 @@ describe("AC-G3 · solo el worker reconstruye", () => {
     await assume(c, worker);
     expect((await start(scan)).error?.code).toBe(WRONG_STATE);
     await assume(c, user(w.users.architect));
-    await request(scan);
+    const job = (await request(scan)).rows[0]?.job as string;
     await assume(c, worker);
-    expect((await start(scan)).error?.code).toBe(WRONG_STATE); // en cola, nadie lo tomó
-    await setJob(scan, "running");
+    expect((await start(scan, { job, attempt: 0 })).error?.code).toBe(WRONG_STATE); // nadie lo tomó
+    const turn = await setJob(scan, "running");
     await assume(c, worker);
     expect((await finish(scan)).error?.code).toBe(WRONG_STATE); // tomado, sin partir
+    for (const wrong of [
+      { ...turn, job: uid() },
+      { ...turn, attempt: turn.attempt + 1 },
+      { job: null, attempt: null } as unknown as Turn,
+    ]) {
+      expect((await start(scan, wrong)).error?.code).toBe(WRONG_STATE);
+    }
     expect((await start(scan)).error).toBeUndefined();
     await setJob(scan, "queued"); // la cola lo devolvió para reintentar
     await assume(c, worker);
     expect((await finish(scan)).error?.code).toBe(WRONG_STATE);
     expect((await start(uid())).error?.code).toBe(GONE);
     expect((await finish(uid())).error?.code).toBe(GONE);
+  });
+
+  const liveJobs = async (): Promise<number> =>
+    (
+      await admin(
+        `select 1 from public.job
+         where org_id = $1 and type = 'scan.reconstruct' and status in ('queued', 'running')`,
+        [w.orgA],
+      )
+    ).length;
+
+  it("si otro worker retomó el trabajo, el atrasado no lo cierra ni pierde lo bueno", async () => {
+    const { scan } = await claimedScan();
+    const late = turns.get(scan);
+    await setJob(scan, "running"); // venció el plazo y otro lo tomó: segundo intento
+    await assume(c, worker);
+    expect((await start(scan)).error).toBeUndefined();
+    expect((await start(scan, late)).error?.code).toBe(WRONG_STATE);
+    expect((await finish(scan, null, "FEW_PHOTOS", null, late)).error?.code).toBe(WRONG_STATE);
+    expect((await finish(scan, GEOMETRY, null, "viejo", late)).error?.code).toBe(WRONG_STATE);
+    // Pedirlo de nuevo sigue dando el mismo trabajo, y el resultado bueno entra.
+    await assume(c, user(w.users.architect));
+    await request(scan);
+    expect(await liveJobs()).toBe(1);
+    await assume(c, worker);
+    expect((await finish(scan)).error).toBeUndefined();
+    expect((await finish(scan, null, "FEW_PHOTOS", null, late)).error?.code).toBe(WRONG_STATE);
+    expect(await scanRow(scan)).toMatchObject({ status: "ready", engine: "colmap 4.1.0" });
+  });
+
+  it("si se canceló y se pidió de nuevo, el worker del trabajo viejo no toca el nuevo", async () => {
+    const { scan } = await claimedScan();
+    const late = turns.get(scan);
+    await setJob(scan, "cancelled");
+    await assume(c, user(w.users.architect));
+    expect((await request(scan)).error).toBeUndefined();
+    const turn = await setJob(scan, "running");
+    expect(turn.job).not.toBe(late?.job);
+    expect(turn.attempt).toBe(late?.attempt); // mismo número de intento: decide el trabajo
+    await assume(c, worker);
+    expect((await start(scan)).error).toBeUndefined();
+    expect((await start(scan, late)).error?.code).toBe(WRONG_STATE);
+    expect((await finish(scan, null, "FEW_PHOTOS", null, late)).error?.code).toBe(WRONG_STATE);
+    expect(await liveJobs()).toBe(1);
+    await assume(c, worker);
+    expect((await finish(scan)).error).toBeUndefined();
+    expect((await scanRow(scan))?.status).toBe("ready");
   });
 
   it("termina con geometría o con un código, no con los dos ni con ninguno", async () => {
@@ -554,8 +632,20 @@ describe("AC-G4 · topes, y lo guardado no cambia", () => {
     expect(r.rows).toEqual([{ model: "claude-opus-5-6", built: { pieces: [1] } }]);
   });
 
+  it("el worker lee la geometría y lo ya armado, así un reintento no paga de nuevo", async () => {
+    const { scan } = await readyScan();
+    const geometry = { version: 1, units: "scan" };
+    await assume(c, worker);
+    expect((await loadModel(scan)).rows).toEqual([{ geometry, built: null }]);
+    await saveModel(scan, "k1", '{"pieces": [1]}');
+    expect((await loadModel(scan)).rows).toEqual([{ geometry, built: { pieces: [1] } }]);
+    expect((await loadModel(scan, "k2")).rows).toEqual([{ geometry, built: null }]);
+  });
+
   it("no hay modelo sin geometría", async () => {
     const { scan } = await claimedScan();
+    expect((await loadModel(scan)).error?.code).toBe(WRONG_STATE);
+    expect((await loadModel(uid())).error?.code).toBe(GONE);
     expect((await saveModel(scan)).error?.code).toBe(WRONG_STATE);
     expect((await saveModel(uid())).error?.code).toBe(GONE);
   });
@@ -582,7 +672,8 @@ describe("AC-G4 · topes, y lo guardado no cambia", () => {
 
   it("la escala trae números posibles, y sin una referencia real es provisional", async () => {
     const { scan } = await readyScan();
-    const only = (kind: string): string => JSON.stringify([{ id: "r", kind }]);
+    const only = (kind?: string, status = "active"): string =>
+      JSON.stringify([{ id: "r", kind, status }]);
     for (const over of [
       { mm: "0" },
       { mm: "NaN" },
@@ -593,12 +684,23 @@ describe("AC-G4 · topes, y lo guardado no cambia", () => {
       { refs: "[]" },
       { refs: only("typical") },
       { refs: only("ceiling") },
+      { refs: only("inventada") },
+      { refs: only() },
+      { refs: only("laser", "proposed") },
+      { refs: only("laser", "rejected") },
       { refs: JSON.stringify([{ id: "r", kind: "known", label: "a".repeat(70_000) }]) },
     ]) {
       const r = await addScale(w.orgA, scan, 1, over);
       expect(r.error?.code, JSON.stringify(over).slice(0, 80)).toBe(CHECK_VIOLATION);
     }
-    const ok = await addScale(w.orgA, scan, 1, { refs: only("typical"), provisional: true });
+    const real = ["laser", "tape", "lidar", "known", "spec_sheet", "marker_sheet"];
+    for (const [i, kind] of real.entries()) {
+      expect(
+        (await addScale(w.orgA, scan, i + 1, { refs: only(kind) })).error,
+        kind,
+      ).toBeUndefined();
+    }
+    const ok = await addScale(w.orgA, scan, 7, { refs: only("typical"), provisional: true });
     expect(ok.error).toBeUndefined();
   });
 

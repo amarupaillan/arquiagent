@@ -8,12 +8,13 @@
 --   23503  no existe, fue borrado o es de otra organización: responde igual en los tres casos
 --   23505  ese número ya está
 --   23514  un dato no cumple una regla, o el número se salta uno
---   55000  el escaneo no está en el estado que hace falta
+--   55000  el escaneo no está en el estado que hace falta, o el turno del worker ya no vale
 --   22023  faltan argumentos o se contradicen
 --
 -- Orden de los bloqueos, igual en todas las funciones: pieza, trabajo, escaneo.
 
--- Bloqueo breve sobre public.job, public.catalog_item y auth.users. Si la app está ocupada, falla y se repite.
+-- Bloqueo breve sobre public.job, public.catalog_item, auth.users y storage.objects (la política nueva
+-- frena un instante las subidas de todos los buckets). Si la app está ocupada, falla y se repite.
 set local lock_timeout = '5s';
 
 -- Para que un equipo apunte solo a productos de su organización.
@@ -64,10 +65,15 @@ create table levanta.scale_version (
   unique (scan_id, seq),
   foreign key (scan_id, org_id) references levanta.scan (id, org_id) on delete cascade,
   check (jsonb_typeof(scale_references) = 'array' and octet_length(scale_references::text) <= 65536),
-  -- Un tamaño típico y el cielo no dan una escala de verdad (`givesScale` en scan-contract).
+  -- Lista cerrada: solo una referencia en uso y medida de verdad da la escala (`givesScale` en
+  -- scan-contract). Un tipo nuevo se agrega aquí con su migración.
   constraint scale_version_real_reference check (
     provisional
-    or jsonb_path_exists(scale_references, '$[*] ? (@.kind != "typical" && @.kind != "ceiling")')
+    or jsonb_path_exists(
+      scale_references,
+      '$[*] ? (@.status == "active" && (@.kind == "laser" || @.kind == "tape" || @.kind == "lidar"
+        || @.kind == "known" || @.kind == "spec_sheet" || @.kind == "marker_sheet"))'
+    )
   )
 );
 
@@ -81,7 +87,7 @@ create table levanta.scan_model (
   scan_id uuid not null,
   cache_key text not null check (length(cache_key) between 1 and 200),
   model text not null check (length(model) between 1 and 80),
-  cost_usd numeric(10,5) not null check (cost_usd >= 0 and cost_usd < 'Infinity'),
+  cost_usd numeric(10,5) not null check (cost_usd >= 0 and cost_usd < 'Infinity'),  -- la app no lo lee
   built jsonb not null,
   created_at timestamptz not null default now(),
   unique (scan_id, cache_key),
@@ -236,9 +242,26 @@ create policy job_scan_only_by_request on public.job
   with check (type <> 'scan.reconstruct');
 
 -- ── Worker ───────────────────────────────────────────────────
--- Primero toma el trabajo de la cola (queda 'running') y después llama a start_scan. Si responde
--- status = 'ready', otro intento ya lo guardó y no hay nada que hacer.
-create function levanta.start_scan(p_scan uuid)
+-- El turno de un worker es el trabajo y el número de intento que recibió al tomarlo de la cola: el mismo
+-- par con que la cola decide quién puede cerrarlo. Si el plazo venció y otro lo tomó, o si se canceló y se
+-- pidió de nuevo, el atrasado recibe 55000 y no toca nada.
+create function levanta.has_turn(p_scan levanta.scan, p_job uuid, p_attempt int)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.job j
+    where j.id = p_job
+      and j.id = p_scan.job_id
+      and j.status = 'running'
+      and j.attempts = p_attempt
+  )
+$$;
+
+-- Si responde status = 'ready', un intento anterior ya lo guardó y solo falta cerrar el trabajo.
+create function levanta.start_scan(p_scan uuid, p_job uuid, p_attempt int)
 returns table (org_id uuid, survey_id uuid, photo_count int, status text)
 language plpgsql
 security definer
@@ -251,13 +274,10 @@ begin
   if not found then
     raise exception 'el escaneo % no existe o fue borrado', p_scan using errcode = '23503';
   end if;
+  if v_scan.status = 'failed' or not levanta.has_turn(v_scan, p_job, p_attempt) then
+    raise exception 'el turno para el escaneo % ya no vale', p_scan using errcode = '55000';
+  end if;
   if v_scan.status <> 'ready' then
-    if v_scan.status not in ('queued', 'running')
-       or not exists (
-         select 1 from public.job j where j.id = v_scan.job_id and j.status = 'running'
-       ) then
-      raise exception 'el escaneo % no tiene un trabajo en curso', p_scan using errcode = '55000';
-    end if;
     update levanta.scan s set status = 'running' where s.id = p_scan;
     v_scan.status := 'running';
   end if;
@@ -265,9 +285,10 @@ begin
 end
 $$;
 
--- Con geometría queda 'ready'; con un código, 'failed'. Lo ya listo no se pisa: repetir no hace nada.
+-- Con geometría queda 'ready'; con un código, 'failed', y es definitivo: un error pasajero se le deja a la
+-- cola, que reintenta. Lo ya listo no se pisa: repetir en el mismo turno no hace nada.
 create function levanta.finish_scan(
-  p_scan uuid, p_geometry jsonb, p_engine text, p_error_code text
+  p_scan uuid, p_job uuid, p_attempt int, p_geometry jsonb, p_engine text, p_error_code text
 )
 returns void
 language plpgsql
@@ -285,14 +306,12 @@ begin
   if not found then
     raise exception 'el escaneo % no existe o fue borrado', p_scan using errcode = '23503';
   end if;
+  if v_scan.status not in ('running', 'ready')
+     or not levanta.has_turn(v_scan, p_job, p_attempt) then
+    raise exception 'el turno para el escaneo % ya no vale', p_scan using errcode = '55000';
+  end if;
   if v_scan.status = 'ready' then
     return;
-  end if;
-  if v_scan.status <> 'running'
-     or not exists (
-       select 1 from public.job j where j.id = v_scan.job_id and j.status = 'running'
-     ) then
-    raise exception 'el escaneo % no tiene un trabajo en curso', p_scan using errcode = '55000';
   end if;
   update levanta.scan
   set status = case when p_geometry is null then 'failed' else 'ready' end,
@@ -331,6 +350,32 @@ create trigger job_close_scan
   for each row
   when (new.type = 'scan.reconstruct' and new.status in ('done', 'failed', 'cancelled'))
   execute function levanta.close_scan_of_job();
+
+-- Lo que se necesita para armar el modelo: la geometría, y lo ya armado con esa clave si lo hay. Con
+-- `built` no se llama a la IA: solo se paga cuando viene nulo.
+create function levanta.load_scan_model(p_scan uuid, p_cache_key text)
+returns table (geometry jsonb, built jsonb)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_scan levanta.scan;
+begin
+  select * into v_scan from levanta.scan s where s.id = p_scan;
+  if not found then
+    raise exception 'el escaneo % no existe o fue borrado', p_scan using errcode = '23503';
+  end if;
+  if v_scan.status <> 'ready' then
+    raise exception 'el escaneo % todavía no tiene geometría', p_scan using errcode = '55000';
+  end if;
+  return query select v_scan.geometry, (
+    select m.built from levanta.scan_model m
+    where m.scan_id = p_scan and m.cache_key = p_cache_key
+  );
+end
+$$;
 
 -- Guarda lo que respondió la IA. La misma clave dos veces deja lo primero y devuelve su id.
 create function levanta.save_scan_model(
@@ -417,7 +462,7 @@ end
 $$;
 
 -- ── Permisos ─────────────────────────────────────────────────
--- service_role es el rol de los workers (services/cad-worker). Entra al esquema solo por sus tres
+-- service_role es el rol de los workers (services/cad-worker). Entra al esquema solo por sus cuatro
 -- funciones: no tiene permiso sobre ninguna tabla.
 grant usage on schema levanta to service_role;
 
@@ -425,10 +470,12 @@ revoke all on function
   levanta.guard_new_scan(),
   levanta.guard_new_scale(),
   levanta.close_scan_of_job(),
+  levanta.has_turn(levanta.scan, uuid, int),
   levanta.request_scan(uuid),
   levanta.confirm_item(uuid, text, text, text, uuid),
-  levanta.start_scan(uuid),
-  levanta.finish_scan(uuid, jsonb, text, text),
+  levanta.start_scan(uuid, uuid, int),
+  levanta.finish_scan(uuid, uuid, int, jsonb, text, text),
+  levanta.load_scan_model(uuid, text),
   levanta.save_scan_model(uuid, text, text, numeric, jsonb)
 from public, anon, authenticated, service_role;
 
@@ -438,8 +485,9 @@ grant execute on function
 to authenticated;
 
 grant execute on function
-  levanta.start_scan(uuid),
-  levanta.finish_scan(uuid, jsonb, text, text),
+  levanta.start_scan(uuid, uuid, int),
+  levanta.finish_scan(uuid, uuid, int, jsonb, text, text),
+  levanta.load_scan_model(uuid, text),
   levanta.save_scan_model(uuid, text, text, numeric, jsonb)
 to service_role;
 
@@ -488,15 +536,6 @@ create policy item_insert on levanta.item
 create policy item_delete on levanta.item
   for delete to authenticated
   using (private.has_role(org_id, array['architect', 'admin']));
-
--- El costo, como los demás costos (20261209120200_rls.sql): solo operator y admin, por una vista.
-create view levanta.scan_model_costs with (security_barrier = true) as
-  select m.id, m.org_id, m.scan_id, m.cost_usd
-  from levanta.scan_model m
-  where private.has_role(m.org_id, array['operator', 'admin']);
-
-revoke all on levanta.scan_model_costs from anon, authenticated, agent_role, service_role;
-grant select on levanta.scan_model_costs to authenticated;
 
 -- ── Archivos ─────────────────────────────────────────────────
 -- El bucket acepta GLB, pero el modelo lo sube el servidor: una persona sigue subiendo solo lo de antes.

@@ -6,14 +6,14 @@ Fuente del esquema: `docs/DATA_MODEL.md`. Reglas de acceso: `docs/PLAN.md` A1 y 
 
 ## Contenido
 
-| Ruta | Qué es |
-|---|---|
-| `migrations/` | Migraciones en orden. Todo el esquema inicial de DATA_MODEL, disparadores, RLS, rol de agente y Storage |
-| `seed.sql` | Una organización y un proyecto de ejemplo. Idempotente. Sin datos reales ni secretos |
+| Ruta          | Qué es                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `migrations/` | Migraciones en orden. Todo el esquema inicial de DATA_MODEL, disparadores, RLS, rol de agente y Storage           |
+| `seed.sql`    | Una organización y un proyecto de ejemplo. Idempotente. Sin datos reales ni secretos                              |
 | `config.toml` | Auth con email y contraseña, registro deshabilitado, contraseña mínima de 12; Storage local con 50 MB por archivo |
-| `tests/` | Pruebas Vitest de cada política (positiva y negativa), disparadores, semilla y tipos |
-| `paquete/` | Archivos para pegar en Supabase, uno por entrega, y cómo deshacer cada uno |
-| `scripts/` | Arranque de PostgreSQL local y generador de tipos TypeScript |
+| `tests/`      | Pruebas Vitest de cada política (positiva y negativa), disparadores, semilla y tipos                              |
+| `paquete/`    | Archivos para pegar en Supabase, uno por entrega, y cómo deshacer cada uno                                        |
+| `scripts/`    | Arranque de PostgreSQL local y generador de tipos TypeScript                                                      |
 
 Tipos generados para la web: `apps/web/lib/database.types.ts` (no editar a mano).
 
@@ -35,38 +35,38 @@ no se aplicó nada a un proyecto remoto. Migración verificada solo en local.
 
 ## Roles de base de datos
 
-| Rol | Quién lo usa | Notas |
-|---|---|---|
-| `anon` | Visitantes sin sesión | Sin ningún privilegio en `public`. Nada se lee |
-| `authenticated` | Navegador, con sesión de Supabase Auth | Lo que permite RLS según `membership.role` |
-| `service_role` | Servidor de Next.js y workers | Tiene BYPASSRLS. Nunca llega al navegador ni a una migración |
-| `agent_role` | `arquiagent-mcp` | NOLOGIN, sin superusuario, sin BYPASSRLS. Ver abajo |
+| Rol             | Quién lo usa                           | Notas                                                        |
+| --------------- | -------------------------------------- | ------------------------------------------------------------ |
+| `anon`          | Visitantes sin sesión                  | Sin ningún privilegio en `public`. Nada se lee               |
+| `authenticated` | Navegador, con sesión de Supabase Auth | Lo que permite RLS según `membership.role`                   |
+| `service_role`  | Servidor de Next.js y workers          | Tiene BYPASSRLS. Nunca llega al navegador ni a una migración |
+| `agent_role`    | `arquiagent-mcp`                       | NOLOGIN, sin superusuario, sin BYPASSRLS. Ver abajo          |
 
 ## Matriz de permisos
 
 Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue siendo la propuesta de W09.
 
-| Acción | viewer | architect | operator | admin |
-|---|:-:|:-:|:-:|:-:|
-| Leer datos de su organización | sí | sí | sí | sí |
-| Crear proyectos: cada plano es uno (D51) | no | sí | sí | sí |
-| Editar nombre y cliente de un proyecto | no | no | sí | sí |
-| Borrar proyectos de su organización (D34) | no | no | sí | sí |
-| Mandar un plano a la papelera y recuperarlo (`project.trashed_at`, D57) | no | sí | sí | sí |
-| Fondo y escala del proyecto (solo `project.settings`, D34) | no | sí | sí | sí |
-| Crear planos, trazos, intenciones | no | sí | no | sí |
-| Guardar la lectura de un croquis como propuesta pendiente (D51) | no | sí | no | sí |
-| Aceptar, editar o rechazar propuestas | no | sí | no | sí |
-| Enseñar o borrar una lección (`learned_note`, D51) | no | sí | no | sí |
-| Anotar, cerrar u olvidar una corrección (`correction`) | no | sí | no | sí |
-| Aprobar revisiones | no | sí | no | sí |
-| Buscar, guardar y quitar productos en borrador; registrar sus archivos, siempre provisionales | no | sí | sí | sí |
-| Permitir, nombrar y quitar sitios del catálogo (D56) | no | sí | sí | sí |
-| Medir en Levanta y traer una pieza (esquema `levanta`) | no | sí | no | sí |
-| Escanear, pedir la reconstrucción, fijar la escala y confirmar equipos (esquema `levanta`) | no | sí | no | sí |
-| Confirmar archivos, presupuesto, cola de render | no | no | sí | sí |
-| Ver costos (vistas y `cost_ledger`, `budget`) | no | no | sí | sí |
-| Gestionar membresías y organización | no | no | no | sí |
+| Acción                                                                                        | viewer | architect | operator | admin |
+| --------------------------------------------------------------------------------------------- | :----: | :-------: | :------: | :---: |
+| Leer datos de su organización                                                                 |   sí   |    sí     |    sí    |  sí   |
+| Crear proyectos: cada plano es uno (D51)                                                      |   no   |    sí     |    sí    |  sí   |
+| Editar nombre y cliente de un proyecto                                                        |   no   |    no     |    sí    |  sí   |
+| Borrar proyectos de su organización (D34)                                                     |   no   |    no     |    sí    |  sí   |
+| Mandar un plano a la papelera y recuperarlo (`project.trashed_at`, D57)                       |   no   |    sí     |    sí    |  sí   |
+| Fondo y escala del proyecto (solo `project.settings`, D34)                                    |   no   |    sí     |    sí    |  sí   |
+| Crear planos, trazos, intenciones                                                             |   no   |    sí     |    no    |  sí   |
+| Guardar la lectura de un croquis como propuesta pendiente (D51)                               |   no   |    sí     |    no    |  sí   |
+| Aceptar, editar o rechazar propuestas                                                         |   no   |    sí     |    no    |  sí   |
+| Enseñar o borrar una lección (`learned_note`, D51)                                            |   no   |    sí     |    no    |  sí   |
+| Anotar, cerrar u olvidar una corrección (`correction`)                                        |   no   |    sí     |    no    |  sí   |
+| Aprobar revisiones                                                                            |   no   |    sí     |    no    |  sí   |
+| Buscar, guardar y quitar productos en borrador; registrar sus archivos, siempre provisionales |   no   |    sí     |    sí    |  sí   |
+| Permitir, nombrar y quitar sitios del catálogo (D56)                                          |   no   |    sí     |    sí    |  sí   |
+| Medir en Levanta y traer una pieza (esquema `levanta`)                                        |   no   |    sí     |    no    |  sí   |
+| Escanear, pedir la reconstrucción, fijar la escala y confirmar equipos (esquema `levanta`)    |   no   |    sí     |    no    |  sí   |
+| Confirmar archivos, presupuesto, cola de render                                               |   no   |    no     |    sí    |  sí   |
+| Ver costos (vistas y `cost_ledger`, `budget`)                                                 |   no   |    no     |    sí    |  sí   |
+| Gestionar membresías y organización                                                           |   no   |    no     |    no    |  sí   |
 
 Cambios de rol propio: nadie puede crear, cambiar ni quitar su propia membresía (disparador
 `membership_guard_own`). Sin sesión de usuario (migraciones, seed, service_role) el disparador no aplica.
@@ -135,6 +135,7 @@ values ('arquiagent_mcp_<org_corto>', '<org uuid>');
 ```
 
 Límites que quedan:
+
 - Quien tenga la contraseña de un login obtiene **su** organización y no puede cambiarla (no escribe la tabla ni cambia de login).
 - Un login comprometido compromete su organización: rotar la contraseña y, si hace falta, quitar la fila del vínculo.
 - `set_config` sigue concedido como siempre (PostgREST lo usa en `authenticated`). No es frontera y las políticas no lo leen.
@@ -145,13 +146,13 @@ Límites que quedan:
 Buckets privados (`sources`, `exports`, `scenes`, `renders`, `assets`, `snapshots`). Ruta obligatoria:
 `<org_uuid>/<...>`. La organización sale del prefijo y se valida contra `membership`.
 
-| Bucket | Lee | Escribe |
-|---|---|---|
+| Bucket           | Lee      | Escribe                                                                                                       |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
 | sources, exports | miembros | architect, operator, admin (sources y exports). `sources`: 50 MB y solo PDF, PNG, JPEG, WEBP, DXF y DWG (D35) |
-| scenes | miembros | architect, admin |
-| assets | miembros | operator, admin |
-| renders | miembros | nadie (lo escribe el worker de render) |
-| snapshots | nadie | nadie (lo escribe el servidor) |
+| scenes           | miembros | architect, admin                                                                                              |
+| assets           | miembros | operator, admin                                                                                               |
+| renders          | miembros | nadie (lo escribe el worker de render)                                                                        |
+| snapshots        | nadie    | nadie (lo escribe el servidor)                                                                                |
 
 No hay UPDATE ni DELETE para usuarios. La retención (30 días de `snapshots`, últimas 10 escenas) es un
 job pendiente, no una política.
@@ -162,11 +163,17 @@ Migración `20261222160000_levanta_scan.sql`. El estado de `levanta.scan` va `up
 
 1. La app crea el escaneo (`id`, `org_id`, `survey_id`, `photo_count`) y sube las fotos a `<org>/<pieza>/<escaneo>-<foto>.jpg` del bucket `levanta`.
 2. Con todas arriba llama a `levanta.request_scan(escaneo)`. Es la única forma de crear un trabajo `scan.reconstruct`: ni operator ni admin lo insertan a mano.
-3. El worker toma el trabajo de la cola y llama a `start_scan`. Usa la organización, la pieza y la cantidad de fotos que le responde, no las del `payload`. Si responde `ready`, ya estaba hecho y solo cierra el trabajo.
-4. Termina con `finish_scan`, con la geometría o con un código de error, y después cierra el trabajo. Lo ya listo no se pisa.
+3. El worker toma el trabajo de la cola y llama a `start_scan` con el id del trabajo y su número de intento (`attempts`). Usa la organización, la pieza y la cantidad de fotos que le responde, no las del `payload`. Si responde `ready`, ya estaba hecho y solo cierra el trabajo.
+4. Termina con `finish_scan`, con el mismo trabajo e intento, y con la geometría o un código de error; después cierra el trabajo. Lo ya listo no se pisa.
+   - **Un error en `finish_scan` es definitivo**: el escaneo queda `failed`, y el trabajo se cierra como fallido y sin reintento. Un error pasajero (red, memoria, un servicio caído) no se manda ahí: se le deja a la cola, que reintenta.
+   - Si responde `55000`, el turno ya no vale: otro worker tomó el trabajo, o se canceló y se pidió de nuevo. Se descarta lo hecho.
 5. Si la cola cierra el trabajo sin resultado, el escaneo queda `failed` con `JOB_FAILED`, `JOB_CANCELLED` o `JOB_WITHOUT_RESULT`, y se puede pedir de nuevo.
 
-`service_role` llama a `start_scan`, `finish_scan` y `save_scan_model`, y no tiene permiso sobre ninguna tabla de `levanta`. El modelo GLB lo sube solo el servidor. El costo de la IA se lee por `levanta.scan_model_costs` (operator y admin).
+Para armar el modelo, primero `load_scan_model(escaneo, clave)`: trae la geometría y lo ya armado con esa clave. Solo si `built` viene nulo se llama a la IA, y se guarda con `save_scan_model`.
+
+`service_role` entra por esas cuatro funciones y no tiene permiso sobre ninguna tabla de `levanta`. La app no puede leer `scan_model.cost_usd`: pide las columnas por su nombre, porque `select *` falla.
+
+**Pendiente contra Storage real:** el modelo GLB lo sube solo el servidor. La regla mira el nombre del archivo y `metadata ->> 'mimetype'`, y lo segundo depende de que Storage entregue `metadata` al revisar el permiso. Así está en su código, pero aquí solo se probó con la simulación. Antes de usarlo, probar en el proyecto real que una persona no puede subir un GLB con nombre `.jpg`.
 
 La base no comprueba que las fotos hayan llegado: el worker las cuenta contra `photo_count`. Tampoco revisa la geometría por dentro, solo que sea un objeto de hasta 2 MB: quien la escribe la valida con `packages/scan-contract`.
 
