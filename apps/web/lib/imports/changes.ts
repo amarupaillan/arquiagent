@@ -1,10 +1,20 @@
 import type { Op } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
+import { answered } from "./answers";
 import type { ImportPiece, Reading } from "./contract";
 
 /** Lo que la persona corrigió en la vista previa. Es lo único que el servidor le cree al navegador. */
 const id = z.string().min(1).max(64);
+const Answer = z.strictObject({
+  /** De qué pregunta: ver `questionKey`. */
+  question: z.string().min(1).max(100),
+  /** `piece`: es de estos equipos. `missing`: es un equipo que falta. `note`: se deja escrito. */
+  as: z.enum(["piece", "missing", "note", "nothing"]),
+  ids: z.array(id).max(500).default([]),
+  name: z.string().trim().min(1).max(120).nullable().default(null),
+});
+export type Answer = z.infer<typeof Answer>;
 export const Changes = z.strictObject({
   removed: z.array(id).max(20_000).default([]),
   names: z
@@ -24,6 +34,8 @@ export const Changes = z.strictObject({
     .default([]),
   /** Piezas dudosas que la persona miró y dio por buenas. */
   checked: z.array(id).max(20_000).default([]),
+  /** Lo que contestó sobre lo escrito que no se pudo unir a una pieza. */
+  answers: z.array(Answer).max(2_000).default([]),
   /** Milímetros por unidad que la persona dio por buenos cuando el lector no estaba seguro. */
   scale_ok: z.number().finite().positive().nullable().default(null),
 });
@@ -35,6 +47,7 @@ export const NO_CHANGES: Changes = {
   names: [],
   openings: [],
   checked: [],
+  answers: [],
   scale_ok: null,
 };
 
@@ -48,9 +61,10 @@ const isOpening = (kind: ImportPiece["kind"]): boolean =>
 
 /** Aplica las correcciones sobre lo leído. Lo que ya no existe se salta: una corrección no inventa. */
 export function corrected(
-  { ops, pieces }: Pick<Reading, "ops" | "pieces">,
+  reading: Pick<Reading, "ops" | "pieces" | "questions" | "scale">,
   changes: Changes,
 ): Pick<Reading, "ops" | "pieces"> {
+  const { ops, pieces } = answered(reading, changes.answers);
   const gone = new Set(changes.removed);
   // Un muro se lleva sus puertas y ventanas.
   for (const op of ops) {

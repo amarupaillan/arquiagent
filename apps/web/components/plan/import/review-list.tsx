@@ -6,7 +6,7 @@ import type { Reading } from "../../../lib/imports/contract";
 import { countOf, kindName, wrongDims } from "../../../lib/imports/tell";
 import { Button } from "../../ui/button";
 import { ask } from "../request";
-import { type NameQuestion, nameQuestions, type Preview, totalSize } from "./edits";
+import { doubtGroups, type NameQuestion, nameQuestions, type Preview, totalSize } from "./edits";
 
 const FEW = 8;
 
@@ -36,7 +36,8 @@ export function ReviewList({
         : []),
     ]),
   ];
-  const shown = all ? doubts : doubts.slice(0, FEW);
+  const groups = doubtGroups(doubts);
+  const shown = all ? groups : groups.slice(0, FEW);
   const questions = nameQuestions(preview);
 
   return (
@@ -67,7 +68,7 @@ export function ReviewList({
               : `De estas ${doubts.length} cosas no estoy seguro`}
           </p>
           <ul className="space-y-1.5">
-            {shown.map((piece) => (
+            {shown.map(({ piece, count }) => (
               <li key={piece.id}>
                 <button
                   type="button"
@@ -79,33 +80,22 @@ export function ReviewList({
                       : "border-line hover:bg-paper-deep"
                   }`}
                 >
-                  <span className="block font-medium">{piece.name || kindName(piece.kind)}</span>
+                  <span className="block font-medium">
+                    {piece.name || kindName(piece.kind)}
+                    {count > 1 ? ` · hay ${count}` : ""}
+                  </span>
                   {piece.why ? <span className="text-ink-soft block">{piece.why}</span> : null}
                 </button>
               </li>
             ))}
           </ul>
-          {doubts.length > FEW ? (
+          {groups.length > FEW ? (
             <Button type="button" variant="ghost" onClick={() => setAll(!all)}>
-              {all ? "Ver menos" : `Ver las ${doubts.length}`}
+              {all ? "Ver menos" : `Ver las ${groups.length}`}
             </Button>
           ) : null}
           <NamesButton questions={questions} onNames={onNames} />
         </div>
-      ) : null}
-      {reading.questions.length > 0 ? (
-        <details className="text-base">
-          <summary className="min-h-12 cursor-pointer py-3 font-semibold">
-            {reading.questions.length === 1
-              ? "Hay un texto que no supe a qué pieza unir"
-              : `Hay ${reading.questions.length} textos que no supe a qué pieza unir`}
-          </summary>
-          <ul className="max-h-56 list-disc space-y-1 overflow-y-auto pl-5">
-            {reading.questions.map(({ text, at }) => (
-              <li key={text}>{at.length > 1 ? `${text} (está ${at.length} veces)` : text}</li>
-            ))}
-          </ul>
-        </details>
       ) : null}
     </div>
   );

@@ -292,6 +292,10 @@ def test_what_cannot_be_joined_is_asked_and_not_lost() -> None:
         "No encontré la pieza del código K200. ¿Cuál es?": 1,
         "¿A qué se refiere “SUBE”?": 2,
     }
+    assert {(q["kind"], q["subject"]) for q in out["questions"]} == {
+        ("code", "K200"),
+        ("text", "SUBE"),
+    }
 
 
 def test_the_list_of_the_sheet_gives_the_name() -> None:

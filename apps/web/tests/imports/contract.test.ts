@@ -113,7 +113,14 @@ describe("lo que se cuenta", () => {
   });
 
   it("lo escrito que no se pudo unir a nada se avisa, y un lector antiguo no trae la lista", () => {
-    const questions = [{ text: "¿A qué se refiere “SUBE”?", at: [[10, 20] as [number, number]] }];
+    const questions = [
+      {
+        kind: "text" as const,
+        subject: "SUBE",
+        text: "¿A qué se refiere “SUBE”?",
+        at: [[10, 20] as [number, number]],
+      },
+    ];
     expect(detailsOf(reading({ questions, dims: [] }), []).warnings).toEqual([questions[0]!.text]);
     const old: Partial<Reading> = reading();
     delete old.questions;

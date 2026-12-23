@@ -7,6 +7,7 @@ import type { ImportPiece } from "../../../lib/imports/contract";
 import { kindName } from "../../../lib/imports/tell";
 import { Button } from "../../ui/button";
 import { CloseIcon } from "../icons";
+import { NameChips } from "./name-chips";
 import { FIELD } from "./scale-panel";
 
 const OPENINGS: ReadonlyArray<readonly [OpeningKind, string]> = [
@@ -21,6 +22,7 @@ export function PieceCard({
   size,
   doubtful,
   alike,
+  names,
   onName,
   onType,
   onCheck,
@@ -33,6 +35,8 @@ export function PieceCard({
   doubtful: boolean;
   /** Cuántas otras piezas llevan su mismo código: el nombre les sirve a todas. */
   alike: number;
+  /** Nombres para elegir de un toque. */
+  names: readonly string[];
   onName: (name: string) => void;
   onType: (type: OpeningKind) => void;
   onCheck: () => void;
@@ -103,6 +107,7 @@ export function PieceCard({
           ) : null}
         </form>
       ) : null}
+      {doubtful && piece.kind === "equipment" ? <NameChips names={names} onPick={onName} /> : null}
       {opening ? (
         <div role="group" aria-label="Qué es" className="flex flex-wrap gap-2">
           {OPENINGS.map(([type, label]) => (

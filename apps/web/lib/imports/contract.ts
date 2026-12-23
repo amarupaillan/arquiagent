@@ -88,7 +88,15 @@ const WrittenDim = z.strictObject({
 });
 
 /** Algo escrito en la planta que no se pudo unir a una pieza. `at`: dónde está, en el trazo. */
-const LooseText = z.strictObject({ text: z.string().min(1).max(300), at: z.array(Pair).min(1) });
+const LooseText = z.strictObject({
+  /** Un código de equipo sin su pieza, o cualquier otro texto. */
+  kind: z.enum(["code", "text"]),
+  /** Lo que está escrito. Con `kind`, dice qué pregunta es: no se repite. */
+  subject: z.string().min(1).max(80),
+  text: z.string().min(1).max(300),
+  at: z.array(Pair).min(1),
+});
+export type LooseText = z.infer<typeof LooseText>;
 
 export const Reading = z
   .strictObject({

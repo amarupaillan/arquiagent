@@ -748,16 +748,21 @@ def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
 
 def _questions(found: Found, k: float) -> list[dict[str, Any]]:
     """Lo escrito en la planta que no se pudo unir a nada. Lo repetido se pregunta una vez."""
-    asked: dict[str, list[Label]] = {}
+    asked: dict[tuple[str, str], list[Label]] = {}
     for mark in found.loose_codes:
-        asked.setdefault(f"No encontré la pieza del código {mark.text}. ¿Cuál es?", []).append(
-            mark.label
-        )
+        asked.setdefault(("code", mark.text), []).append(mark.label)
     for label in found.unused:
-        asked.setdefault(f"¿A qué se refiere “{label.text[:80]}”?", []).append(label)
+        asked.setdefault(("text", label.text[:80]), []).append(label)
     return [
-        {"text": text, "at": [[round(v / k, 3) for v in t.at] for t in labels]}
-        for text, labels in asked.items()
+        {
+            "kind": kind,
+            "subject": subject,
+            "text": f"No encontré la pieza del código {subject}. ¿Cuál es?"
+            if kind == "code"
+            else f"¿A qué se refiere “{subject}”?",
+            "at": [[round(v / k, 3) for v in t.at] for t in labels],
+        }
+        for (kind, subject), labels in asked.items()
     ]
 
 

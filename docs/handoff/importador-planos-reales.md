@@ -2,11 +2,11 @@
 
 2026-12-23. Rama `claude/focused-shannon-ujd3jr`, sobre `claude/nifty-sagan-v4eh6o`. Solo toca `services/cad-worker` (`plan_import`) y sus pruebas.
 
-| Hoja completa, sin elegir zona | Antes (612c550) | Ahora |
-|---|---|---|
-| FVDM | Pedía la escala | 1:75 (12 de 15 cotas); 93 muros, 30 puertas, 19 ventanas, 12 pasos, 18 pilares, 248 equipos |
-| SANAGUS | 1:75, solo el ala izquierda | 1:75 (52 de 60 cotas); 138 muros, 28 puertas, 37 ventanas, 18 pasos, 18 pilares, 206 equipos |
-| Tiempo del proceso acotado, en la nube | FVDM 31 s | 22 a 25 s cada uno (tope: 110 s) |
+| Hoja completa, sin elegir zona         | Antes (612c550)             | Ahora                                                                                        |
+| -------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
+| FVDM                                   | Pedía la escala             | 1:75 (12 de 15 cotas); 93 muros, 30 puertas, 19 ventanas, 12 pasos, 18 pilares, 248 equipos  |
+| SANAGUS                                | 1:75, solo el ala izquierda | 1:75 (52 de 60 cotas); 138 muros, 28 puertas, 37 ventanas, 18 pasos, 18 pilares, 206 equipos |
+| Tiempo del proceso acotado, en la nube | FVDM 31 s                   | 22 a 25 s cada uno (tope: 110 s)                                                             |
 
 `proposedFrom` acepta las dos lecturas: el plano se puede crear. No se probó en el iPad ni contra Supabase.
 
@@ -24,10 +24,10 @@
 
 Se anotó a mano, mirando cada PDF, dónde hay muros, vanos y pilares. Los equipos se cuentan por los códigos escritos en la hoja: cada código debe quedar en una pieza a menos de 50 cm.
 
-| | Muros | Vanos | Pilares | Equipos con su código |
-|---|---|---|---|---|
-| FVDM | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9 | 236 de 260 (91 %) |
-| SANAGUS | 74 de 80 (92 %) | 32 de 35 (91 %) | 1 de 1 | 186 de 202 (92 %) |
+|         | Muros           | Vanos           | Pilares | Equipos con su código |
+| ------- | --------------- | --------------- | ------- | --------------------- |
+| FVDM    | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9  | 236 de 260 (91 %)     |
+| SANAGUS | 74 de 80 (92 %) | 32 de 35 (91 %) | 1 de 1  | 186 de 202 (92 %)     |
 
 Antes de los arreglos de vidrios, puertas y pasos: muros 85 % y 79 %, vanos 73 % y 58 %.
 
@@ -41,6 +41,18 @@ Nuevo en el lector: fachadas y mamparas de vidrio, muro con forro, muros diagona
 ## Traba para usarlo: el dibujo tarda más de medio minuto
 
 `planDrawing` (`packages/plan-core`) tarda 34 s con SANAGUS y unos 70 s con FVDM, en la nube. La pantalla de revisión lo llama en cada corrección. El 99 % se va en `placeLabels` (`labels.ts`, `cheapest` y `hits`), que compara todos los textos con todos. Leer el archivo toma 25 a 31 s; aplicar las piezas, 0,01 s. Pedido hecho en `coordinacion/pedidos.md`.
+
+## Las preguntas se contestan en la misma pantalla
+
+Lo escrito que el lector no pudo unir a una pieza sale de a una pregunta, bajo el plano. El plano se acerca al texto, lo encierra en un círculo y pinta el equipo que ofrece. Las respuestas posibles:
+
+- **Es el equipo de al lado**, o **es otro equipo** y se toca en el plano. Un texto le da el nombre; un código se suma a sus pistas y el equipo sigue por revisar.
+- **Es un equipo que falta.** Se pone en cada lugar donde está escrito, de 60 × 60 cm. Esa medida es inventada: queda por revisar.
+- **Dejarlo escrito en el plano** (solo textos) o **no hace falta**.
+
+Una respuesta vale para todas las veces que está ese texto. Lo que no se contesta queda en los avisos de la propuesta: nada se pierde. Las respuestas viajan en `Changes.answers` y las aplica `answered` (`lib/imports/answers.ts`), igual en la vista previa y en el servidor.
+
+Los equipos con el mismo código aparecen una sola vez en la lista ("Equipo M5 · hay 8"), con nombres para elegir de un toque. Si ya nombró otro con el mismo número, ese nombre sale primero, pero no se pone solo.
 
 ## Lo que falta en el lector
 

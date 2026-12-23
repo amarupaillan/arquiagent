@@ -1,6 +1,8 @@
 import { apply, type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagent/plan-core";
 
+import { questionKey } from "../../../lib/imports/answers";
 import {
+  type Answer,
   type Changes,
   corrected,
   doubtOps,
@@ -9,7 +11,7 @@ import {
   toReview,
   UNNAMED,
 } from "../../../lib/imports/changes";
-import type { ImportPiece, Reading } from "../../../lib/imports/contract";
+import type { ImportPiece, LooseText, Reading } from "../../../lib/imports/contract";
 import { metres } from "../format";
 import { boxOf, inside, type Point } from "../geometry";
 import { readMeasure, type TypedMeasure } from "../measure-input";
@@ -82,6 +84,110 @@ export interface Preview {
   /** Lo que no se pudo armar, en palabras simples. */
   problem: string | null;
 }
+
+/** Contesta una pregunta. Volver a contestarla cambia la respuesta. */
+export function answering(changes: Changes, question: LooseText, answer: Reply): Changes {
+  const key = questionKey(question);
+  const { ids = [], name = null } = answer;
+  const tied = new Set(ids);
+  return {
+    ...changes,
+    // Lo que acaba de decir manda sobre un nombre anterior del mismo equipo.
+    names:
+      question.kind === "text" || name !== null
+        ? changes.names.filter((item) => !tied.has(item.id))
+        : changes.names,
+    answers: [
+      ...changes.answers.filter((item) => item.question !== key),
+      { question: key, as: answer.as, ids: [...ids], name: name?.trim().slice(0, 120) || null },
+    ],
+  };
+}
+export interface Reply {
+  as: Answer["as"];
+  ids?: readonly string[];
+  name?: string | null;
+}
+
+const NEAR_MM = 1500;
+
+/** El equipo más cercano a cada lugar donde está el texto. Vacío si en alguno no hay ninguno cerca. */
+export function besideOf(
+  { doc, pieces }: Pick<Preview, "doc" | "pieces">,
+  question: LooseText,
+  mmPerUnit: number,
+): ImportPiece[] {
+  const usable = pieces.filter(
+    (piece) => piece.kind === "equipment" && (question.kind === "text" || codesOf(piece) === ""),
+  );
+  const found = question.at.map(([x, y]) => {
+    let best: { piece: ImportPiece; far: number } | null = null;
+    for (const piece of usable) {
+      const item = Object.hasOwn(doc.equipment, piece.id) ? doc.equipment[piece.id] : undefined;
+      if (!item) continue;
+      const turn = (-item.rotation * Math.PI) / 180;
+      const dx = x * mmPerUnit - item.position.x;
+      const dy = y * mmPerUnit - item.position.y;
+      const along = Math.abs(dx * Math.cos(turn) - dy * Math.sin(turn)) - item.footprint.w / 2;
+      const across = Math.abs(dx * Math.sin(turn) + dy * Math.cos(turn)) - item.footprint.d / 2;
+      const far = Math.hypot(Math.max(0, along), Math.max(0, across));
+      if (far <= NEAR_MM && (best === null || far < best.far)) best = { piece, far };
+    }
+    return best;
+  });
+  const near = found.flatMap((item) => (item ? [item.piece] : []));
+  return near.length === question.at.length ? [...new Set(near)] : [];
+}
+
+/** Lo dudoso, con los equipos del mismo código juntos: se pregunta una vez por código. */
+export function doubtGroups(
+  doubts: readonly ImportPiece[],
+): Array<{ piece: ImportPiece; count: number }> {
+  const groups = new Map<string, { piece: ImportPiece; count: number }>();
+  for (const piece of doubts) {
+    const key = codesOf(piece) || piece.id;
+    const group = groups.get(key);
+    if (group) group.count += 1;
+    else groups.set(key, { piece, count: 1 });
+  }
+  return [...groups.values()];
+}
+
+const USUAL = [
+  "Mesón",
+  "Repisa",
+  "Estante",
+  "Lavamanos",
+  "Lavadero",
+  "Basurero",
+  "Carro",
+  "Refrigerador",
+  "Cocina",
+  "Horno",
+  "Campana",
+];
+
+/**
+ * Nombres para elegir de un toque. Primero lo que la persona ya le puso a otro con el mismo número:
+ * suele ser lo mismo en otra zona, pero no siempre, así que se ofrece y no se pone solo.
+ */
+export function suggestedNames(
+  clues: readonly string[],
+  pieces: readonly ImportPiece[],
+  changes: Changes,
+): string[] {
+  const numbers = new Set(clues.filter((clue) => CODE.test(clue)).map(numberOf));
+  const said = new Map(
+    changes.names.filter((item) => !item.ai).map((item) => [item.id, item.name]),
+  );
+  const same = pieces.flatMap((piece) => {
+    const name = said.get(piece.id);
+    const alike = piece.clues.some((clue) => CODE.test(clue) && numbers.has(numberOf(clue)));
+    return name !== undefined && alike ? [name] : [];
+  });
+  return [...new Set([...same.slice(-2).reverse(), ...USUAL])];
+}
+const numberOf = (code: string): string => code.replace(/^[A-Z]+/, "");
 
 /** El plano como quedaría. Usa lo mismo que el servidor al crearlo. */
 export function previewOf(reading: Reading, changes: Changes): Preview {

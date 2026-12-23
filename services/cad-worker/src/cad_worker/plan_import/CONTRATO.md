@@ -8,11 +8,11 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 
 ```jsonc
 {
-  "path": "/tmp/…/plano.pdf",      // archivo temporal que escribió la app
-  "kind": "pdf",                    // "pdf" | "dxf" | "dwg" | "dwfx" | "svg" | "photo"
-  "page": null,                     // página desde 0; null: la elige el lector (la que tiene más dibujo)
-  "area": null,                     // [x0, y0, x1, y1] en unidades del trazo: leer solo esa zona
-  "scale": null                     // null: deducirla. O una de estas:
+  "path": "/tmp/…/plano.pdf", // archivo temporal que escribió la app
+  "kind": "pdf", // "pdf" | "dxf" | "dwg" | "dwfx" | "svg" | "photo"
+  "page": null, // página desde 0; null: la elige el lector (la que tiene más dibujo)
+  "area": null, // [x0, y0, x1, y1] en unidades del trazo: leer solo esa zona
+  "scale": null, // null: deducirla. O una de estas:
   // { "kind": "measure", "a": [x, y], "b": [x, y], "mm": 3200 }  puntos en unidades del trazo
   // { "kind": "ratio", "n": 50 }                                  solo si scale_by es "ratio": impreso a 1:50
   // { "kind": "unit", "unit": "mm" | "cm" | "m" | "in" | "ft" }   solo si scale_by es "unit"
@@ -65,7 +65,8 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
     { "text": "3,20", "mm": 3200, "measured": 3200, "ok": true, "a": [x, y], "b": [x, y] }
   ],
   "questions": [                    // lo escrito en la planta que no se pudo unir a una pieza
-    { "text": "No encontré la pieza del código K200. ¿Cuál es?", "at": [[x, y]] }  // unidades del trazo
+    // kind: code | text. `subject` es lo escrito; con `kind` identifica la pregunta. `at`: en el trazo.
+    { "kind": "code", "subject": "K200", "text": "No encontré la pieza del código K200. ¿Cuál es?", "at": [[x, y]] }
   ],
   "notes": ["texto en español para mostrar"]
 }

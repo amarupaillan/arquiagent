@@ -59,7 +59,12 @@ function capped(items: readonly string[]): string[] {
   return [...all.slice(0, LIST_MAX - 1), `Y ${all.length - LIST_MAX + 1} cosas más.`];
 }
 
-export function detailsOf(reading: Reading, doubts: readonly ImportPiece[]): ReplyDetails {
+/** `open`: lo escrito que nadie contestó todavía. */
+export function detailsOf(
+  reading: Reading,
+  doubts: readonly ImportPiece[],
+  open: Reading["questions"] = reading.questions,
+): ReplyDetails {
   const dims = reading.dims.filter((dim) => dim.mm > 0 && dim.text.trim() !== "");
   return {
     measurements: [...dims]
@@ -79,7 +84,7 @@ export function detailsOf(reading: Reading, doubts: readonly ImportPiece[]): Rep
     warnings: capped([
       ...wrongDims(reading),
       ...reading.notes,
-      ...reading.questions.map((question) => question.text),
+      ...open.map((question) => question.text),
     ]),
     lessons: [],
   };
