@@ -57,6 +57,13 @@ forget_address() {
 # -w: si falta la clave, falla en vez de pedirla por su cuenta.
 query() { "$BIN/psql" -wXAtq -v ON_ERROR_STOP=1 "$@"; }
 
+# Saca `ALTER TABLE ONLY x ALTER COLUMN y SET (pg_attver=N);` y nada más. Es una marca interna de PostgreSQL
+# (CVE-2026-6460): cada servidor pone la suya, y uno que no la conoce no crea la tabla. Solo para la
+# estructura: nunca pasar los datos por aquí.
+without_marks() {
+  LC_ALL=C grep -vE "^ALTER TABLE ONLY .+ ALTER COLUMN .+ SET \(pg_attver='?[0-9]+'?\);\$" || true
+}
+
 # Un texto igual en cualquier computador para los mismos datos.
 SAME_FORMAT="set timezone = 'UTC'; set datestyle = 'ISO, YMD'; set intervalstyle = 'postgres';
 set extra_float_digits = 1; set bytea_output = 'hex'; set search_path = '';"

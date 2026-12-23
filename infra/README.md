@@ -37,7 +37,7 @@ Docker Compose del VPS (Caddy, Raven, workers, arquiagent-mcp, raven-bridge) y d
 | Archivo | Qué es |
 |---|---|
 | `.dump` y `.huella` | Respaldo comprobado. Van juntos: guarde los dos |
-| `.sin-comprobar` | La copia salió, pero la prueba falló. **No es un respaldo** |
+| `.sin-comprobar` | La copia salió, pero la prueba falló. **No es un respaldo**. Al lado quedan sus huellas (`.huella`, `.piezas`) y los mensajes (`.log`), para comprobarla después |
 
 Tiene datos de clientes: no lo suba a git ni lo mande por correo.
 
