@@ -456,7 +456,7 @@ async function markSaved(
   return candidates.map((item, i) => ({ ...item, saved: saved[i] ?? null }));
 }
 
-async function savedAs(db: Db, member: Member, key: string): Promise<string | null> {
+export async function savedAs(db: Db, member: Member, key: string): Promise<string | null> {
   const { data, error } = await db
     .from("catalog_item")
     .select("id")
@@ -888,10 +888,10 @@ export function addFromPortal(
 /** "iCombi Pro 6-1/1" y "ICOMBI PRO 6 1/1" son el mismo. */
 const codeOf = (text: string): string => plain(text).replace(/ /g, "");
 
-async function sameProduct(
+export async function sameProduct(
   db: Db,
   member: Member,
-  item: PortalItem,
+  item: Pick<PortalItem, "page" | "model" | "title">,
   brand: string,
 ): Promise<string | null> {
   const { data, error } = await db

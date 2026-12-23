@@ -7,7 +7,11 @@ import { PlanError } from "../../../plans/errors";
 import type { Db } from "../../../plans/store";
 import type { Supplier } from "../../suppliers";
 import type { Vault } from "../vault";
-import { type BringDeps, bringFromPortal, type BringStep, type Brought } from "./bring";
+import { fetchFile } from "../../fetch-file";
+import { textCarries } from "../leak";
+import { type BringDeps, bringFromPortal, type BringStep, type Brought, inPortal } from "./bring";
+import { newTour, tour, type Tour, type TourLimits } from "./tour";
+import { writeTour } from "./tour-store";
 
 /**
  * Visitas a portales en curso. Demoran minutos y a veces piden un código: corren en el servidor y la
@@ -18,15 +22,21 @@ export interface ModelsRun {
   id: string;
   site: string;
   said: string;
-  step: BringStep | "code" | "done" | "failed";
+  /** Recorre todo el portal, y no lo de un pedido. */
+  whole: boolean;
+  /** `stopped`: lo detuvo la persona. */
+  step: BringStep | "code" | "done" | "stopped" | "failed";
   /** Hasta cuándo se espera el código, si se está esperando. */
   codeUntil: string | null;
   result: Brought | null;
+  /** Quedó algo por mirar. */
+  more: boolean;
   problem: { code: string; message: string } | null;
 }
 
 interface Run extends ModelsRun {
-  answer: ((code: string) => void) | null;
+  answer: ((code: string | null) => void) | null;
+  halt: AbortController;
 }
 
 export const CODE_MS = 3 * 60_000;
@@ -35,15 +45,28 @@ const KEY = Symbol.for("arquiagent.portal-runs");
 const runs = ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map()) as Map<string, Run>;
 /** De cada persona: la cuenta es suya, y el código le llega a ella. */
 const keyOf = ({ orgId, userId }: Member, site: string): string => `${orgId} ${userId} ${site}`;
-const isOver = ({ step }: Run): boolean => step === "done" || step === "failed";
+const isOver = ({ step }: Run): boolean =>
+  step === "done" || step === "stopped" || step === "failed";
 
-const view = ({ id, site, said, step, codeUntil, result, problem }: Run): ModelsRun => ({
+const view = ({
   id,
   site,
   said,
+  whole,
   step,
   codeUntil,
   result,
+  more,
+  problem,
+}: Run): ModelsRun => ({
+  id,
+  site,
+  said,
+  whole,
+  step,
+  codeUntil,
+  result,
+  more,
   problem,
 });
 
@@ -67,11 +90,82 @@ const visits = ((globalThis as Record<symbol, unknown>)[VISITS] ??= new Map()) a
   number[]
 >;
 
-export function startRun(
-  who: { db: Db; member: Member; supplier: Supplier; vault: Vault },
+type Who = { db: Db; member: Member; supplier: Supplier; vault: Vault };
+type How = Parameters<typeof bringFromPortal>[2] & { signal: AbortSignal };
+
+/** Busca los 3D de lo que se pidió. */
+export const startRun = (
+  who: Who,
   said: string,
   deps: BringDeps = {},
   codeMs = CODE_MS,
+): ModelsRun =>
+  begin(
+    who,
+    { said, whole: false },
+    async (how) => ({ result: await bringFromPortal(who, said, how, deps) }),
+    codeMs,
+  );
+
+export interface TourDeps extends BringDeps {
+  limits?: TourLimits;
+  robots?: (url: URL) => Promise<string | null>;
+}
+
+/** Recorre el portal entero, o sigue donde quedó. */
+export const startTour = (
+  who: Who,
+  now: Tour | null,
+  permission: string,
+  deps: TourDeps = {},
+  codeMs = CODE_MS,
+): ModelsRun =>
+  begin(
+    who,
+    { said: "", whole: true },
+    async (how) => {
+      const { member, supplier } = who;
+      const { more } = await inPortal(who, how, deps, async ({ recipe, password, ...inside }) => {
+        const start = recipe.start.flatMap((url) => inside.reach.open(url)?.href ?? []);
+        const at = now ? { ...now, permission } : newTour([...new Set(start)], permission);
+        return tour(
+          who,
+          {
+            ...inside,
+            recipe,
+            signal: how.signal,
+            robots: deps.robots ?? robotsAt,
+            save: async (next) => {
+              // Pase lo que pase en una página, la clave no llega al archivo.
+              if (textCarries(JSON.stringify(next), password)) {
+                throw new PlanError(
+                  502,
+                  "PORTAL",
+                  "El portal mostró su clave en una página. Paré.",
+                );
+              }
+              await writeTour(member, supplier.site, next);
+            },
+          },
+          at,
+          deps.limits,
+        );
+      });
+      return { more };
+    },
+    codeMs,
+  );
+
+const robotsAt = async (url: URL): Promise<string | null> => {
+  const bytes = await fetchFile(url.href, { max: 500_000 });
+  return bytes && new TextDecoder().decode(bytes);
+};
+
+function begin(
+  who: Who,
+  about: Pick<ModelsRun, "said" | "whole">,
+  work: (how: How) => Promise<Partial<Pick<ModelsRun, "result" | "more">>>,
+  codeMs: number,
 ): ModelsRun {
   const { site } = who.supplier;
   const key = keyOf(who.member, site);
@@ -87,12 +181,14 @@ export function startRun(
   const run: Run = {
     id: randomUUID(),
     site,
-    said,
+    ...about,
+    more: false,
     step: "opening",
     codeUntil: null,
     result: null,
     problem: null,
     answer: null,
+    halt: new AbortController(),
   };
   runs.set(key, run);
 
@@ -113,9 +209,13 @@ export function startRun(
   const onStep = (step: BringStep): void => {
     run.step = step;
   };
-  void bringFromPortal(who, said, { askCode, onStep }, deps).then(
-    (result) => Object.assign(run, { step: "done", result }),
+  void work({ askCode, onStep, signal: run.halt.signal }).then(
+    (end) => Object.assign(run, { step: "done", ...end }),
     (error: unknown) => {
+      if (run.halt.signal.aborted) {
+        Object.assign(run, { step: "stopped", codeUntil: null, answer: null });
+        return;
+      }
       const known = error instanceof PlanError;
       if (!known) {
         // Solo el tipo: el mensaje puede traer algo del portal.
@@ -129,6 +229,15 @@ export function startRun(
     },
   );
   return view(run);
+}
+
+/** Lo detiene. Lo que alcanzó a guardar queda en la librería. */
+export function haltRun(member: Member, site: string): void {
+  const run = runs.get(keyOf(member, site));
+  if (!run || isOver(run)) return;
+  run.halt.abort();
+  // Si estaba esperando un código, no lo espera más.
+  run.answer?.(null);
 }
 
 /** El código que le llegó a la persona. Se usa una vez y no se guarda. */

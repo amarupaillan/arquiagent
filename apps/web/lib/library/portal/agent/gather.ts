@@ -42,12 +42,12 @@ const MAX_TEXT = 200_000;
 const MAX_LINKS = 1_500;
 
 /** Enlaces que hacen algo o que no llevan a una ficha. Solo se mira: no se compra ni se cambia nada. */
-const NEVER =
+export const NEVER =
   /\b(?:log ?out|sign ?out|log-?off|abmeld|cerrar sesion|salir|delete|remove|borrar|eliminar|unsubscribe|cart|basket|checkout|order|pedido|bestell|compra|buy|quote|cotiza|profile|perfil|account|settings|password|contact|privacy|cookie|imprint|legal|career|news|event|training|webinar)/;
 /** Partes del portal donde suelen estar los archivos. */
-const SECTION =
+export const SECTION =
   /\b(?:cad|bim|revit|3d|dwg|drawings?|planos?|planning|planificacion|downloads?|descargas?)\b/;
-const CATALOG =
+export const CATALOG =
   /\b(?:products?|productos?|produkte|equipment|equipos?|catalog\w*|documents?|media|library)\b/;
 
 interface Stop {
@@ -114,7 +114,7 @@ export async function gather(
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const rank = ({ file }: PortalItem): number => FORMATS.indexOf(file.format);
 
-const decoded = (url: URL): string => {
+export const decoded = (url: URL): string => {
   try {
     return decodeURIComponent(`${url.pathname}${url.search}`);
   } catch {
@@ -123,7 +123,7 @@ const decoded = (url: URL): string => {
 };
 
 /** null: no abrió, o terminó fuera del portal. Una página que falla no corta la visita. */
-async function visit(page: PortalPage, url: URL, reach: Reach): Promise<Snapshot | null> {
+export async function visit(page: PortalPage, url: URL, reach: Reach): Promise<Snapshot | null> {
   try {
     await page.goto(url.href);
     // Muchos portales dibujan la página después de cargar.
@@ -173,7 +173,7 @@ export function fileOf(link: PageLink, url: URL): Format3d | null {
 /** Palabras de un botón, que no son parte del nombre del equipo. */
 const BUTTON =
   /\b(?:download|descargar?|bajar|herunterladen|file|archivo|glb|step|stp|dwg|dxf|rfa|revit|bim|skp|sketchup|fbx|obj|zip|pdf|cad|[23] ?-?d|kb|mb|preview|ver|view)\b/giu;
-const nameIn = (text: string): string =>
+export const nameIn = (text: string): string =>
   text
     .replace(/\d+(?:[.,]\d+)?\s*[KM]B\b/gi, " ")
     .replace(BUTTON, " ")
@@ -238,7 +238,7 @@ function itemsOn(
   return [...best.values()];
 }
 
-const asPage = ({ markdown, title, image, href }: Snapshot): Page => ({
+export const asPage = ({ markdown, title, image, href }: Snapshot): Page => ({
   markdown,
   title,
   image,

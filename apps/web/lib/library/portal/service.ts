@@ -17,11 +17,16 @@ import {
   isRunning,
   type ModelsRun,
   runOf,
+  haltRun,
   startRun as startModels,
+  startTour,
 } from "./agent/runs";
 import { browserSessions } from "./browser";
 import type { Brought } from "./crawl";
-import { demoPortal } from "./demo";
+import { DEMO_PORTAL, demoPortal } from "./demo";
+import { demoTour } from "./agent/demo";
+import { forgetTour, readTour } from "./agent/tour-store";
+import type { Tour } from "./agent/tour";
 import type { RunLimit } from "./limits";
 import { createRuns, type Runs, type RunView } from "./runs";
 import { type AccountView, dataDir, type Vault } from "./vault";
@@ -33,6 +38,12 @@ export interface SupplierDesk extends Supplier {
   run: RunView;
   /** La última vez que se entró a buscar archivos 3D. */
   models: ModelsRun | null;
+  /** Hasta dónde se ha recorrido el portal entero. null: nunca. */
+  tour: TourView | null;
+}
+export interface TourView extends Pick<Tour, "items" | "problems" | "opened" | "at"> {
+  /** Páginas que faltan por mirar, de las que se conocen. */
+  left: number;
 }
 
 const KEY = Symbol.for("arquiagent.supplier-runs");
@@ -87,7 +98,15 @@ async function deskFor(db: Db, member: Member, supplier: Supplier): Promise<Supp
     saved: saved?.get(`${item.origin}:${item.url}`) ?? null,
   }));
   const models = runOf(member, supplier.site);
-  return { ...supplier, account, run: { ...run, items }, models };
+  const trail = await readTour(member, supplier.site);
+  const tour = trail && {
+    items: trail.items,
+    problems: trail.problems,
+    opened: trail.opened,
+    at: trail.at,
+    left: trail.queue.length,
+  };
+  return { ...supplier, account, run: { ...run, items }, models, tour };
 }
 
 export async function allDesks(db: Db, member: Member): Promise<SupplierDesk[]> {
@@ -153,6 +172,8 @@ export function dropSupplier(db: Db, member: Member, site: string): Promise<void
   return inTurn(member, site, async () => {
     // Fuera de la oficina no hay nada traído.
     if (dataDir() && publicUrl(`https://${site}`)) await theRuns().forget(member.orgId, site);
+    haltRun(member, site);
+    await forgetTour(member, site);
     await removeSupplier(db, member, site);
   });
 }
@@ -276,6 +297,51 @@ export function findModels(
     startModels({ db, member, supplier, vault: accounts }, input.said);
     return deskFor(db, member, supplier);
   });
+}
+
+/** Recorre el portal entero con la cuenta y guarda cada equipo con su ficha, sus fotos y su 3D. */
+export function tourPortal(
+  db: Db,
+  member: Member,
+  site: string,
+  input: Pick<RunInput, "allowed" | "permission" | "retry"> & { fresh: boolean },
+): Promise<SupplierDesk> {
+  return inTurn(member, site, async () => {
+    const supplier = await supplierOf(db, member, site);
+    const { accounts, runs } = tools(db, member);
+    const [now, run] = await Promise.all([
+      accounts.view(member.orgId, site),
+      runs.view(member.orgId, site),
+    ]);
+    const terms = termsOf(now, input);
+    // Se trae todo: de cualquier marca queda escrito quién lo permitió.
+    const permission = terms.permission ?? now.permission;
+    if (!permission || permission.length < MIN_PERMISSION) {
+      throw new PlanError(
+        409,
+        "WRITTEN",
+        "Anote quién de la marca dio el permiso y con qué fecha.",
+      );
+    }
+    if (run.state === "signing" || run.state === "reading") throw busyHere();
+    if (!input.retry && (now.state === "tried" || now.state === "captcha")) throw unsure();
+    if (terms.terms) await accounts.note(member.orgId, site, terms);
+    const before = input.fresh ? null : await readTour(member, site);
+    startTour(
+      { db, member, supplier, vault: accounts },
+      before && before.queue.length > 0 ? before : null,
+      permission,
+      demoMode() && site === DEMO_PORTAL.site ? demoTour() : {},
+    );
+    return deskFor(db, member, supplier);
+  });
+}
+
+/** Detiene la visita con la cuenta. Lo guardado queda, y el recorrido se puede seguir. */
+export async function haltModels(db: Db, member: Member, site: string): Promise<SupplierDesk> {
+  const supplier = await supplierOf(db, member, site);
+  haltRun(member, site);
+  return deskFor(db, member, supplier);
 }
 
 export async function giveCode(

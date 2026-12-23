@@ -64,7 +64,7 @@ const STATE: Partial<Record<SignIn, AccountState>> = {
   moved: "new",
 };
 
-const stop = (code: string, message: string): PlanError => new PlanError(409, code, message);
+export const stop = (code: string, message: string): PlanError => new PlanError(409, code, message);
 
 /** La clave, la receta y por dónde se puede andar, si se puede entrar. */
 async function prepare(member: Member, supplier: Supplier, vault: Vault, deps: BringDeps) {
@@ -88,16 +88,29 @@ async function prepare(member: Member, supplier: Supplier, vault: Vault, deps: B
   return { login, recipe, reach: deps.reach ?? reachOf(site, account.login) };
 }
 
-/**
- * Entra al portal, junta los 3D de lo que se pidió y los deja en la librería, sin repetir. Los que entran
- * quedan "por confirmar": que una persona los pida es lo que autoriza a guardarlos.
- */
-export async function bringFromPortal(
-  { db, member, supplier, vault }: { db: Db; member: Member; supplier: Supplier; vault: Vault },
-  said: string,
+interface Inside {
+  page: PortalPage;
+  recipe: Recipe;
+  reach: Reach;
+  /** Baja un archivo con la sesión abierta. null: no se pudo. */
+  download: (url: string) => Promise<Uint8Array | null>;
+  /** La clave, para revisar que no se asome en lo que se anota. */
+  password: string;
+}
+export interface Who {
+  db: Db;
+  member: Member;
+  supplier: Supplier;
+  vault: Vault;
+}
+
+/** Entra al portal, hace lo pedido con la sesión abierta, y cierra el navegador pase lo que pase. */
+export async function inPortal<T>(
+  { member, supplier, vault }: Who,
   { askCode, onStep }: Pick<SignInOptions, "askCode"> & { onStep: (step: BringStep) => void },
-  deps: BringDeps = {},
-): Promise<Brought> {
+  deps: BringDeps,
+  work: (inside: Inside) => Promise<T>,
+): Promise<T> {
   const launch = deps.launch ?? launcher(deps.env);
   const { login, recipe, reach } = await prepare(member, supplier, vault, deps);
   let browser: PortalBrowser | null = null;
@@ -120,10 +133,14 @@ export async function bringFromPortal(
     if (state) await vault.note(member.orgId, supplier.site, { state });
     if (result !== "in") throw stop(result.toUpperCase(), WHY[result]);
     onStep("looking");
-    const { items } = await gather(page, recipe, said, reach, deps.gather);
-    onStep("saving");
     const download = deps.download ?? downloaderFor(reach);
-    return await keep(db, member, recipe, items, (url) => download(url, page));
+    return await work({
+      page,
+      recipe,
+      reach,
+      password: login.password,
+      download: (url) => download(url, page),
+    });
   } catch (error) {
     if (!(error instanceof BrowserError)) throw error;
     console.error(JSON.stringify({ event: "portal_browser_failed", reason: error.reason }));
@@ -133,6 +150,23 @@ export async function bringFromPortal(
   } finally {
     await browser?.close().catch(() => undefined);
   }
+}
+
+/**
+ * Entra al portal, junta los 3D de lo que se pidió y los deja en la librería, sin repetir. Los que entran
+ * quedan "por confirmar": que una persona los pida es lo que autoriza a guardarlos.
+ */
+export function bringFromPortal(
+  who: Who,
+  said: string,
+  how: Pick<SignInOptions, "askCode"> & { onStep: (step: BringStep) => void },
+  deps: BringDeps = {},
+): Promise<Brought> {
+  return inPortal(who, how, deps, async ({ page, recipe, reach, download }) => {
+    const { items } = await gather(page, recipe, said, reach, deps.gather);
+    how.onStep("saving");
+    return keep(who.db, who.member, recipe, items, download);
+  });
 }
 
 const noBrowser = (): PlanError =>

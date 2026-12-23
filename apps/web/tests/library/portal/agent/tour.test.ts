@@ -1,0 +1,245 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import type { Member } from "../../../../lib/auth/session";
+import { demoClient } from "../../../../lib/demo/client";
+import { DEMO_ORG, DEMO_USER, demoStore } from "../../../../lib/demo/store";
+import { filesFor } from "../../../../lib/library/intake/keep";
+import { accountsOf } from "../../../../lib/library/portal/accounts";
+import { demoTour } from "../../../../lib/library/portal/agent/demo";
+import { equipmentOn } from "../../../../lib/library/portal/agent/equipment";
+import type { Snapshot } from "../../../../lib/library/portal/agent/page-scripts";
+import {
+  haltRun,
+  runOf,
+  startTour,
+  type TourDeps,
+} from "../../../../lib/library/portal/agent/runs";
+import { readTour } from "../../../../lib/library/portal/agent/tour-store";
+import type { Vault } from "../../../../lib/library/portal/vault";
+import { listProducts } from "../../../../lib/library/store";
+import type { Db } from "../../../../lib/plans/store";
+import { zipOf } from "../../intake/zip";
+import { AT, reach } from "./tour-page";
+import { GLB } from "./fake-portal";
+
+const SITE = "example.com";
+const member = { userId: DEMO_USER.id, orgId: DEMO_ORG.id, role: "architect" } as Member;
+const permission = "Ana Soto, por correo, 5 de enero";
+let dir: string;
+let db: Db;
+let vault: Vault;
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), "recorrido-"));
+  vi.stubEnv("ARQUIAGENT_DEMO", "1");
+  vi.stubEnv("ARQUIAGENT_DEMO_DIR", dir);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  for (const name of ["visits", "runs"]) {
+    (globalThis as Record<symbol, Map<string, unknown>>)[
+      Symbol.for(`arquiagent.portal-${name}`)
+    ]?.clear();
+  }
+  db = demoClient() as Db;
+  vault = accountsOf(db, member);
+  await db
+    .from("source_allowlist")
+    .insert({ org_id: member.orgId, domain: SITE, purpose: "catalog" });
+  const login = `${AT}/ingreso`;
+  await vault.connect(member.orgId, SITE, { user: "prueba", password: "prueba", login });
+  await vault.note(member.orgId, SITE, { terms: true, permission });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const go = async (deps: TourDeps) => {
+  const supplier = { site: SITE, name: "Portal de prueba" };
+  startTour({ db, member, supplier, vault }, await readTour(member, SITE), permission, deps);
+};
+const over = async () => {
+  await vi.waitFor(
+    () => expect(["done", "stopped", "failed"]).toContain(runOf(member, SITE)?.step),
+    { timeout: 10_000 },
+  );
+  return runOf(member, SITE);
+};
+const own = async () => (await listProducts(db, member)).filter(({ generic }) => !generic);
+
+describe("recorrer un portal entero", () => {
+  it("guarda cada equipo con ficha, fotos y el mejor 3D, y dice qué queda a mano", async () => {
+    const hits: string[] = [];
+    await go(demoTour({ restMs: 0, hits }));
+    expect(await over()).toMatchObject({ step: "done", more: false, problem: null });
+
+    const products = await own();
+    expect(products.map(({ model }) => model).sort()).toEqual([
+      "PB-100",
+      "PB-200",
+      "PB-300",
+      "PB-400",
+    ]);
+    const oven = products.find(({ model }) => model === "PB-100");
+    expect(oven).toMatchObject({
+      brand: "Prueba",
+      tag: "certified",
+      confirmed: false,
+      dims: { w: 850, d: 842, h: 1014 },
+      model3d: { format: "glb", ready: true },
+    });
+    expect(oven?.facts).toMatchObject([{ type: "power" }, { type: "drain" }]);
+    const files = await filesFor(db, member, oven?.id ?? "");
+    expect(files.map(({ kind, file }) => [kind, file]).sort()).toEqual([
+      ["datasheet", "pb-100-ficha-tecnica.pdf"],
+      ["model", "pb-100.glb"],
+      ["photo", "pb-100-frente.jpg"],
+      ["photo", "pb-100-placa.jpg"],
+    ]);
+    expect(files.every((file) => file.permission === permission)).toBe(true);
+    // Con el GLB basta: no se baja el Revit ni el DWG, ni el manual.
+    expect(hits).not.toContain("/cad/pb-100.rfa");
+    expect(hits).not.toContain("/docs/pb-100-manual.pdf");
+    // No hace pedidos, no cierra la sesión, no sale del portal ni entra donde el sitio pide que no.
+    expect(hits.join(" ")).not.toMatch(/salir|pedido|privado|horno-9/);
+
+    const { problems } = (await readTour(member, SITE))!;
+    expect(problems.map(({ title }) => title)).toEqual([
+      "Horno combi PB-200",
+      "Abatidor PB-400 (STEP)",
+    ]);
+  });
+
+  it("se detiene, y al seguir no repite páginas ni descargas", async () => {
+    const hits: string[] = [];
+    const halt = (path: string) => {
+      if (path === "/productos/horno-pb-200") haltRun(member, SITE);
+      return undefined;
+    };
+    await go(demoTour({ restMs: 0, hits, onOpen: halt }));
+    expect(await over()).toMatchObject({ step: "stopped" });
+    const before = await own();
+    expect(before.length).toBeLessThan(4);
+    expect((await readTour(member, SITE))!.queue.length).toBeGreaterThan(0);
+
+    await go(demoTour({ restMs: 0, hits }));
+    expect(await over()).toMatchObject({ step: "done", more: false });
+    expect(await own()).toHaveLength(4);
+    const files = hits.filter((path) => /^\/(?:cad|docs|fotos)/.test(path));
+    expect(files).toEqual([...new Set(files)]);
+    // A lo más se abre de nuevo la página en que se cortó.
+    const pages = hits.filter((path) => path.startsWith("/productos/horno-pb"));
+    expect(pages.filter((path) => path === "/productos/horno-pb-100")).toHaveLength(1);
+  });
+
+  it("para por tope de páginas y sigue después", async () => {
+    await go({ ...demoTour(), limits: { restMs: 0, maxPages: 2 } });
+    expect(await over()).toMatchObject({ step: "done", more: true });
+    await go(demoTour({ restMs: 0 }));
+    expect(await over()).toMatchObject({ step: "done", more: false });
+    expect(await own()).toHaveLength(4);
+  });
+
+  it.each([
+    ["pide un captcha", { captcha: true }, "CAPTCHA"],
+    ["cierra la sesión", { password: true }, "SIGNED_OUT"],
+    ["frena al programa", { title: "429 Too Many Requests" }, "REFUSED"],
+  ])("si el portal %s, para y no insiste", async (_, change, code) => {
+    const hits: string[] = [];
+    const onOpen = (path: string) => (path === "/productos/frio" ? change : undefined);
+    await go(demoTour({ restMs: 0, hits, onOpen }));
+    expect(await over()).toMatchObject({ step: "failed", problem: { code } });
+    expect(hits.at(-1)).toBe("/productos/frio");
+    // La página donde paró queda pendiente.
+    const { queue } = (await readTour(member, SITE)) ?? { queue: [] };
+    expect(queue.some(({ url }) => url.endsWith("/productos/frio"))).toBe(true);
+  });
+
+  it("si los archivos dejan de bajar, para", async () => {
+    await go({ ...demoTour({ restMs: 0 }), download: async () => null });
+    expect(await over()).toMatchObject({ step: "failed", problem: { code: "REFUSED" } });
+  });
+
+  it("abre un ZIP del portal y se queda con el 3D que sirve", async () => {
+    const zip = zipOf([
+      { path: "a/equipo.rfa", data: Buffer.from([0xd0, 0xcf, 0x11, 0xe0]) },
+      { path: "a/equipo.glb", data: Buffer.from(GLB) },
+    ]);
+    const bytes = new Uint8Array(await zip.arrayBuffer());
+    const base = demoTour({ restMs: 0 });
+    await go({
+      ...base,
+      download: async (url, page) =>
+        url.endsWith(".rfa") ? bytes : ((await base.download?.(url, page)) ?? null),
+    });
+    await over();
+    const oven = (await own()).find(({ model }) => model === "PB-200");
+    expect(oven?.model3d).toMatchObject({ format: "glb", ready: true });
+  });
+
+  it("lo que anota no lleva la clave, y es de una sola persona", async () => {
+    await go(demoTour({ restMs: 0 }));
+    await over();
+    const folder = join(dir, "suppliers", member.orgId.toLowerCase());
+    const [file, ...others] = readdirSync(folder).filter((name) => name.endsWith(".tour.json"));
+    expect(others).toEqual([]);
+    expect(file).toContain(member.userId);
+    expect(readFileSync(join(folder, file!), "utf8")).not.toMatch(/"password"|clave/);
+    expect(await readTour({ ...member, userId: DEMO_ORG.id }, SITE)).toBeNull();
+  });
+
+  it("completa al que ya estaba con su ficha en vez de hacer otro", async () => {
+    await db.from("catalog_item").insert({
+      org_id: member.orgId,
+      name: "Horno del catálogo",
+      category: "horno",
+      brand: "Prueba",
+      model: "PB-100",
+      source_key: "sheet:prueba-pb-100",
+      dims_mm: { w: 1, d: 2, h: 3 },
+    });
+    await go(demoTour({ restMs: 0 }));
+    await over();
+    expect(await own()).toHaveLength(4);
+    const oven = (await own()).find(({ name }) => name === "Horno del catálogo");
+    expect(oven).toMatchObject({ dims: { w: 1, d: 2, h: 3 }, model3d: { ready: true } });
+    expect(demoStore().read().asset.length).toBeGreaterThan(3);
+  });
+});
+
+describe("qué equipos hay en una página", () => {
+  const shot = (over: Partial<Snapshot>): Snapshot => ({
+    href: `${AT}/x`,
+    title: "Descargas",
+    image: null,
+    markdown: "",
+    links: [],
+    ...over,
+  });
+  const link = (path: string, text: string, near = text) => ({ href: `${AT}${path}`, text, near });
+
+  it("una lista: cada fila con sus formatos, del que mejor se abre al que menos", () => {
+    const row = (model: string) => [
+      link(`/${model}.rfa`, "Revit", `Horno ${model} Revit STEP`),
+      link(`/${model}.step`, "STEP", `Horno ${model} Revit STEP`),
+    ];
+    const found = equipmentOn(shot({ links: [...row("HX-10"), ...row("HX-20")] }), reach);
+    expect(found.map(({ model, models }) => [model, models.map(({ format }) => format)])).toEqual([
+      ["HX-10", ["step", "rfa"]],
+      ["HX-20", ["step", "rfa"]],
+    ]);
+    expect(new Set(found.map(({ part }) => part)).size).toBe(2);
+  });
+  it("una portada, una lista de fichas o un archivo sin nombre no son un equipo", () => {
+    expect(equipmentOn(shot({ images: [`${AT}/portada.jpg`] }), reach)).toEqual([]);
+    expect(equipmentOn(shot({ links: [link("/a.glb", "Download GLB 3D", "")] }), reach)).toEqual(
+      [],
+    );
+  });
+});

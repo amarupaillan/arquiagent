@@ -18,6 +18,8 @@ import {
   TermsCheck,
   type TermsAnswer,
   termsReady,
+  TourForm,
+  TourStatus,
 } from "./supplier-models";
 import {
   accountTag,
@@ -72,7 +74,7 @@ export function SupplierDesks({
 
 function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: SupplierDesk) => void }) {
   const { site, name, account, run } = desk;
-  const [open, setOpen] = useState<"account" | "bring" | "models" | null>(null);
+  const [open, setOpen] = useState<"account" | "bring" | "models" | "tour" | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const finding = isFinding(desk.models);
@@ -120,8 +122,11 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
           <p className="text-ink-soft text-[0.8125rem]">{site}</p>
         </div>
         <Tags tags={[accountTag(account)]} label="Cuenta" />
-        {finding ? null : working ? (
-          <ActButton disabled={busy} onClick={() => void send("traer", { method: "DELETE" })}>
+        {working ? (
+          <ActButton
+            disabled={busy}
+            onClick={() => void send(finding ? "modelos" : "traer", { method: "DELETE" })}
+          >
             Detener
           </ActButton>
         ) : (
@@ -133,15 +138,24 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
               {account.connected ? "Cuenta" : "Conectar cuenta"}
             </ActButton>
             {account.connected && account.state !== "rejected" ? (
-              <ActButton
-                aria-expanded={open === "models"}
-                onClick={() => setOpen(open === "models" ? null : "models")}
-              >
-                Buscar 3D
-              </ActButton>
+              <>
+                <ActButton
+                  aria-expanded={open === "models"}
+                  onClick={() => setOpen(open === "models" ? null : "models")}
+                >
+                  Buscar 3D
+                </ActButton>
+                <ActButton
+                  look="dark"
+                  aria-expanded={open === "tour"}
+                  onClick={() => setOpen(open === "tour" ? null : "tour")}
+                >
+                  Recorrer el portal
+                </ActButton>
+              </>
             ) : null}
             <ActButton
-              look="dark"
+              look={account.connected ? "light" : "dark"}
               aria-expanded={open === "bring"}
               onClick={() => setOpen(open === "bring" ? null : "bring")}
             >
@@ -192,6 +206,16 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
           }}
         />
       ) : null}
+      {!working && open === "tour" ? (
+        <TourForm
+          desk={desk}
+          busy={busy}
+          onTour={async (wanted) => {
+            const body = JSON.stringify(wanted);
+            if (await send("modelos", { method: "POST", headers: JSON_BODY, body })) setOpen(null);
+          }}
+        />
+      ) : null}
       {desk.models ? (
         <ModelsStatus
           key={desk.models.id}
@@ -205,6 +229,9 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
             })
           }
         />
+      ) : null}
+      {desk.tour ? (
+        <TourStatus tour={desk.tour} working={finding && desk.models?.whole === true} />
       ) : null}
       {text ? (
         // El contador cambia a cada rato: solo se anuncia cómo terminó.

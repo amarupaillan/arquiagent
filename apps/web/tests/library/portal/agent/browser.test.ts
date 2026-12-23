@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { cookieHeader, type PortalBrowser } from "../../../../lib/library/portal/agent/browser";
 import { type BrowserSetup, launchBrowser } from "../../../../lib/library/portal/agent/cdp";
-import { gather } from "../../../../lib/library/portal/agent/gather";
+import { equipmentOn } from "../../../../lib/library/portal/agent/equipment";
+import { gather, visit } from "../../../../lib/library/portal/agent/gather";
 import { signIn, type SignInOptions } from "../../../../lib/library/portal/agent/sign-in";
 import { CODE, type FakePortal, fakePortal, type Mode, PASSWORD, USER } from "./fake-portal";
 
@@ -125,6 +126,33 @@ for (const setup of ENGINES) {
         expect(cookieHeader(cookies, new URL("https://otro.example.com/"))).toBeNull();
         // Otra página parte sin la sesión.
         expect(await (await browser.page()).cookies()).toEqual([]);
+      },
+    );
+
+    it.concurrent(
+      "de la página de un equipo saca su ficha, sus fotos y su 3D, y nada de otros",
+      { timeout: 60_000 },
+      async ({ expect }) => {
+        const { page, portal } = await enter("plain");
+        const at = new URL("/products/classic", portal.origin);
+        const shot = await visit(page, at, portal.reach);
+        const [item, ...others] = shot ? equipmentOn(shot, portal.reach) : [];
+        expect(others).toEqual([]);
+        const path = (url: string): string => new URL(url).pathname;
+        expect({
+          dims: item?.dims,
+          models: item?.models.map(({ url }) => path(url)),
+          sheets: item?.sheets.map(path),
+        }).toEqual({
+          dims: { w: 850, d: 775, h: 804 },
+          models: ["/files/classic.glb"],
+          sheets: ["/docs/classic-data-sheet.pdf"],
+        });
+        const photos = item?.photos.map(path) ?? [];
+        // Obscura no dibuja, y no sabe el tamaño de una foto: ahí decide el nombre.
+        if (setup.engine === "chrome") expect(photos).toContain("/photo/front-640.svg");
+        expect(photos).toContain("/photo/lazy.jpg");
+        expect(photos.join()).not.toMatch(/icon|other|logo/);
       },
     );
   });

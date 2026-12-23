@@ -15,9 +15,20 @@ import { isSame } from "../goal";
 import { kindOf, plain } from "../kinds";
 import { codesOf } from "../model-code";
 import { NEEDS, readNeeds } from "../portal/needs";
+import { keyOfItem } from "../portal/agent/gather";
 import { MIN_PERMISSION } from "../portal/written";
 import { ROWS } from "../sheets";
-import { FileMeta, getProduct, listProducts, MODEL_MAX, PHOTO_MAX, sha256, upload } from "../store";
+import {
+  FileMeta,
+  getProduct,
+  listProducts,
+  MODEL_MAX,
+  PHOTO_MAX,
+  sha256,
+  upload,
+  savedAs,
+  sameProduct,
+} from "../store";
 import type { Product } from "../types";
 
 /** Un archivo que trae la persona, y para qué equipo es. */
@@ -46,6 +57,8 @@ export interface Kept {
   kind: "model" | "photo" | "datasheet";
   /** Ese archivo ya estaba en ese equipo. */
   repeated: boolean;
+  /** Es un 3D y la maqueta lo abre. */
+  ready: boolean;
   /** Algo que la persona tiene que saber. */
   note: string | null;
 }
@@ -122,6 +135,8 @@ export async function openItemFile(
 
 interface Deps {
   convert?: typeof convertFile;
+  /** Si no lo trajo la persona: la página donde estaba y de dónde se bajó. */
+  from?: { page: string; url: string };
 }
 
 const unavailable = (): PlanError =>
@@ -134,7 +149,7 @@ export async function keepFile(
   member: Member,
   bytes: Uint8Array,
   { target, permission, path, text }: IntakeRequest,
-  { convert = convertFile }: Deps = {},
+  { convert = convertFile, from }: Deps = {},
 ): Promise<Kept> {
   const { kind, format } = kindOfBytes(bytes, path);
   const product = await oneAtATime("libreria:guardar", () => productFor(db, member, target));
@@ -150,7 +165,7 @@ export async function keepFile(
       id: solid ? before.id : null,
       ready: before.ready,
     });
-    return { product: about, kind, repeated: true, note: null };
+    return { product: about, kind, repeated: true, ready: before.ready, note: null };
   }
 
   const original = await upload(db, member, bytes, format);
@@ -166,6 +181,7 @@ export async function keepFile(
       name: product.name,
       license: "manufacturer",
       attribution: product.brand,
+      ...(from ? { source_url: from.page } : {}),
       storage_path: converted ?? original,
       sha256: converted && glb ? sha256(glb) : hash,
       meta: {
@@ -174,6 +190,7 @@ export async function keepFile(
         ...(converted ? { original: { format, path: original, sha256: hash } } : {}),
         item: product.id,
         file: path.slice(-200),
+        ...(from ? { from: from.url } : {}),
         permission: { said: permission, by: member.userId, at: new Date().toISOString() },
       } as unknown as Json,
       provisional: true,
@@ -189,7 +206,13 @@ export async function keepFile(
     ready,
     facts: text ? factsIn(text, product, path) : null,
   });
-  return { product: about, kind, repeated: false, note: noteOf(kind, format, ready, product) };
+  return {
+    product: about,
+    kind,
+    repeated: false,
+    ready,
+    note: noteOf(kind, format, ready, product),
+  };
 }
 const EMPTY = new Uint8Array();
 
@@ -317,7 +340,7 @@ function freshRow({ brand, model, name }: Extract<IntakeRequest["target"], { bra
   };
 }
 
-interface Facts {
+export interface Facts {
   dims: Product["dims"];
   dimsSource: string | null;
   needs: Array<{ type: string; spec: string; source: string }>;
@@ -339,7 +362,7 @@ function factsIn(text: string, { model, name }: Product, path: string): Facts | 
 }
 
 /** Anota el archivo en el equipo, si le faltaba. Lo que ya tiene no se reemplaza por algo peor. */
-async function link(
+export async function link(
   db: Db,
   member: Member,
   id: string,
@@ -378,4 +401,81 @@ async function link(
       .eq("status", "draft");
     if (error) throw unavailable();
   });
+}
+
+/** Lo que se sabe de un equipo por su página en el portal de la marca. */
+export interface FromPage extends Facts {
+  page: string;
+  part: string | null;
+  title: string;
+  model: string | null;
+  category: string;
+  family: Product["family"];
+  mount: Product["mount"];
+}
+
+/** El equipo de una página del portal: el que ya estaba, con los datos que le faltaban, o uno nuevo. */
+export async function productOfPage(
+  db: Db,
+  member: Member,
+  item: FromPage,
+  brand: string,
+): Promise<Product> {
+  const key = keyOfItem(item);
+  const id = await oneAtATime("libreria:guardar", async () => {
+    const find = () => savedAs(db, member, key);
+    const before = (await find()) ?? (await sameProduct(db, member, item, brand));
+    if (before) return before;
+    const { model, title } = item;
+    // Con su ficha ya guardada, el portal la completa en vez de hacer otra.
+    const listed =
+      model === null
+        ? undefined
+        : (await listProducts(db, member)).find((other) => isSame({ brand, model }, other));
+    if (listed) return listed.id;
+    const { error } = await db.from("catalog_item").insert({
+      org_id: member.orgId,
+      name: title,
+      category: item.category,
+      family: item.family,
+      mount: item.mount,
+      brand,
+      model,
+      dims_mm: item.dims as unknown as Json,
+      dims_source: item.dimsSource,
+      requirements: item.needs as unknown as Json,
+      source_url: item.page,
+      source_key: key,
+    });
+    if (error && error.code !== "23505") throw unavailable();
+    return find();
+  });
+  if (!id) throw unavailable();
+  await link(db, member, id, { kind: "photo", id: null, facts: item });
+  return getProduct(db, member, id);
+}
+
+/** Lo que ya se bajó para ese equipo: no se baja de nuevo. */
+export async function broughtFor(
+  db: Db,
+  member: Member,
+  item: string,
+): Promise<Map<string, { kind: Kept["kind"]; ready: boolean }>> {
+  const { data, error } = await db
+    .from("asset")
+    .select("kind, meta")
+    .eq("org_id", member.orgId)
+    .eq("meta->>item", item)
+    .limit(200);
+  if (error) throw unavailable();
+  const From = z.object({ from: z.string() });
+  return new Map(
+    data.flatMap(({ kind, meta }) => {
+      const said = From.safeParse(meta);
+      const file = FileMeta.safeParse(meta);
+      if (!said.success) return [];
+      const ready = file.success && file.data.bounds !== null;
+      return [[said.data.from, { kind: kind as Kept["kind"], ready }] as const];
+    }),
+  );
 }
