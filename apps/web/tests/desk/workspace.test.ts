@@ -2,6 +2,7 @@ import { type Doc, planDrawing } from "@arquiagent/plan-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dimEdit } from "../../components/plan/dim-target.ts";
+import casinoFile from "../../../../packages/plan-contract/fixtures/casino-isla.json";
 import { kitchen } from "../understand/fixture.ts";
 import {
   does,
@@ -449,5 +450,27 @@ describe("la pieza elegida es de lo que se habla", () => {
     expect(seen.chat!.quote(["nada"])).toEqual([
       { id: "nada", name: "Algo que ya no está", size: "" },
     ]);
+  });
+});
+
+describe("los avisos de la revisión", () => {
+  const casino = (): Doc => structuredClone(casinoFile) as unknown as Doc;
+  const chosen = () => seen.canvas?.findings as Record<string, any> | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it("se cuentan solos, y tocar la marca abre la lista en ese aviso", async () => {
+    server(quiet);
+    await open(planOf(casino()));
+    expect(seen.sheet?.found).toBe(chosen()?.list.length);
+    expect(seen.panel?.reviewing).toBe(false);
+    await does(() => chosen()?.onPick(1));
+    expect(seen.panel).toMatchObject({ reviewing: true, tab: "revision" });
+    expect(chosen()?.picked).toBe(1);
+    expect(seen.canvas?.marked).toEqual(chosen()?.list[1].ids);
+  });
+  it("con una pieza elegida los números no estorban", async () => {
+    server(quiet);
+    await open(planOf(casino()));
+    await does(() => seen.canvas?.onPick("e1"));
+    expect(chosen()).toBeUndefined();
   });
 });

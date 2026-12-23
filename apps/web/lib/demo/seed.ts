@@ -24,6 +24,7 @@ export const SEEDED = {
   corner: id(102),
   question: id(103),
   versions: id(104),
+  casino: id(105),
 } as const;
 
 /** Crea los planos de ejemplo. Si ya estaban, los deja como nuevos; los demás no se tocan. */
@@ -36,6 +37,7 @@ export function seedDemo(store: DemoStore): void {
     tables.project = tables.project.filter((row) => !seeded.includes(row.id));
     savedPlan(tables, SEEDED.simple, "PRUEBA Cocina simple", "cocina-simple");
     savedPlan(tables, SEEDED.corner, "PRUEBA Cocina en L", "cocina-en-l");
+    savedPlan(tables, SEEDED.casino, "PRUEBA Casino con isla", "casino-isla");
     openConversation(tables);
     twoProposals(tables);
   });

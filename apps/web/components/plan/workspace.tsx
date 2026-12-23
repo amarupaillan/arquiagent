@@ -65,7 +65,7 @@ import { squareMetres } from "./format";
 import { ask, messageForm } from "./request";
 import type { Point } from "./geometry";
 import { quotesOf, SPOT } from "./quote";
-import { reviewPlan } from "./review";
+import { type Finding, isMarked, reviewPlan, sameFinding } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
 import { type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
@@ -188,7 +188,7 @@ export function Workspace(props: WorkspaceProps) {
   /** Propuesta que acaba de sacar con "No era eso": falta que diga qué estaba mal. */
   const [asking, setAsking] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
-  const [finding, setFinding] = useState<number | null>(null);
+  const [finding, setFinding] = useState<Finding | null>(null);
   const [tab, setTab] = useState<Tab>("conversacion");
   const [panel, setPanel] = useState<PanelState>("auto");
   const [writing, setWriting] = useState(0);
@@ -307,11 +307,13 @@ export function Workspace(props: WorkspaceProps) {
 
   const written = plan.messages.findLast((item) => item.reply?.details.measurements.length)?.reply
     ?.details.measurements;
-  const findings = useMemo(
-    () => (reviewing ? reviewPlan(shown.doc, written) : []),
-    [reviewing, shown.doc, written],
-  );
-  const pointed = finding === null ? null : (findings[finding] ?? null);
+  // Se revisa solo, con cada cambio: son cuentas de pocos milisegundos y sin IA.
+  const findings = useMemo(() => reviewPlan(shown.doc, written), [shown.doc, written]);
+  const found = now ? findings.filter(isMarked).length : 0;
+  // Si el plano cambió, se sigue al mismo aviso; si ya no está, se suelta.
+  const at = finding === null ? -1 : findings.findIndex((item) => sameFinding(item, finding));
+  const pointed = findings[at] ?? null;
+  const pointedAt = pointed ? at : null;
   // Lo que ya no está en el plano se suelta solo.
   const held = picked.filter((id) => describePiece(shown.doc, id) !== null);
   const spot = space === "plano" && looking === null ? touched : null;
@@ -1319,6 +1321,8 @@ export function Workspace(props: WorkspaceProps) {
                     }
                   : null
               }
+              found={looking === null ? found : 0}
+              pointing={pointed !== null}
               tools={
                 strokes > 0 && !plain ? (
                   <EraseStrokeButton count={strokes} onErase={() => ink.current?.undo()} />
@@ -1391,6 +1395,20 @@ export function Workspace(props: WorkspaceProps) {
                       traces={plain ? [] : change.traces}
                       selected={plain ? null : chosen}
                       marked={plain ? [] : marked}
+                      // Con algo en la mano o a medio dibujar, los números estorban.
+                      {...(plain || drawing || aiming || placing.product || held.length > 0
+                        ? {}
+                        : {
+                            findings: {
+                              list: findings,
+                              picked: pointedAt,
+                              onPick: (index: number) => {
+                                setReviewing(true);
+                                openPanel("revision");
+                                setFinding(findings[index] ?? null);
+                              },
+                            },
+                          })}
                       tone={
                         pointed?.level === "fix"
                           ? "fix"
@@ -1564,12 +1582,17 @@ export function Workspace(props: WorkspaceProps) {
             ) : (
               <ReviewPanel
                 findings={findings}
-                picked={finding}
+                picked={pointedAt}
                 onPick={(index) => {
+                  // Todo lo que esconde los números se suelta: tocar la lista siempre lleva al problema.
+                  if (ink.current?.finish()) return;
                   setSpace("plano");
                   letGo();
+                  placing.stop();
+                  setDrawing(false);
+                  setBefore(false);
                   setLooking(null);
-                  setFinding(index === finding ? null : index);
+                  setFinding(index === pointedAt ? null : (findings[index] ?? null));
                 }}
               />
             )}

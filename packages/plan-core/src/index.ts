@@ -68,3 +68,16 @@ export {
   type WarningCode,
 } from "./validate.ts";
 export const PACKAGE_NAME = "@arquiagent/plan-core" as const;
+export { hoodsWithoutHeight, reviewNorms } from "./norms/index.ts";
+export type { NormIssue } from "./norms/issue.ts";
+export type { Side } from "./norms/pieces.ts";
+export {
+  KITCHEN_RULES,
+  readRules,
+  type Rule,
+  RULE_IDS,
+  RULE_PROBLEMS,
+  type RuleId,
+  type Rules,
+  type RuleSource,
+} from "./norms/rules.ts";
