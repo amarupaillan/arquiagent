@@ -34,7 +34,7 @@ El paquete de `pycolmap` se revisó para Mac con Apple Silicon (M1 en adelante).
 
 ## Prueba 2: de fotos reales a medidas (45 minutos)
 
-1. **Mida 10 cosas** y anótelas: los muros, el alto del cielo, puertas y ventanas.
+1. **Mida 10 cosas** con huincha o láser y anótelas: los muros, el alto del cielo, puertas y ventanas. Si no alcanza, por lo menos cuatro: **los dos muros más largos, el alto del cielo y una puerta.** Sin esas medidas la prueba no sirve, porque no se sabe cuánto se equivoca el celular.
 2. **Saque de 60 a 120 fotos** con la cámara normal, en 1x y siempre con el celular en la misma posición. Camine pegado a los muros mirando hacia el centro y el muro del frente. Cada foto repite más de la mitad de la anterior. Termine donde empezó. Tienen que verse el piso, el cielo y las esquinas.
 3. **Páselas al Mac** por AirDrop o cable, a una carpeta solo con esas fotos.
 4. **Pídale a Claude en el Mac:** "corre la prueba 0B de `services/model-worker/README.md` con esta carpeta". Ahí están los comandos exactos.
@@ -55,6 +55,8 @@ Ordene las 10 diferencias con la huincha, de menor a mayor. La del medio es la "
 
 El criterio es el del plan: se sigue si pasa en **2 de 3 piezas**. Avisar de más es esperable: con piezas inventadas pasó en 1 de cada 4 buenas, y en casi todas las que tenían espejos.
 
+**Para qué más sirve ese número.** Decide si se puede comparar con el plano real. En cocinas inventadas, un muro corrido 20 cm se encontró siempre con hasta 2,5 cm de error, en 2 de cada 3 casos con 5 cm y en 1 de cada 5 con 10 cm. Con 5 cm o más, la comparación solo sirve para diferencias grandes.
+
 ## Qué guardar
 
 Las 10 medidas, las que calculó, cuántas fotos calzaron, cuánto se demoró y los avisos. **Las fotos se quedan en el Mac**, no van a GitHub.
@@ -63,4 +65,4 @@ Las 10 medidas, las que calculó, cuántas fotos calzaron, cuánto se demoró y 
 
 1. **Subir las fotos desde la app:** aplicar `20261223160000_levanta_scan.sql` a la base y aprobar que se guarden fotos.
 2. **Reconocer los equipos:** aprobar que las fotos vayan a la IA, y tener la lista de 20 a 30 equipos (`equipos-a-sembrar.md`). Saber el **año exacto** de un equipo todavía no está construido.
-3. **Comparar con el plano real:** tampoco está construido. Conviene partir cuando las medidas ya sean confiables.
+3. **Comparar con el plano real:** el cálculo está hecho y probado con cocinas inventadas (`packages/plan-match`, rama `plan-match`). Falta la pantalla, y conviene hacerla cuando esta prueba diga cuánto se equivoca el celular.
