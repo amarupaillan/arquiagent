@@ -58,8 +58,6 @@ type Stored = z.infer<typeof Stored>;
 export interface Runs {
   view(orgId: string, site: string): Promise<RunView>;
   start(input: {
-    /** Las cuentas de quien lo pide. */
-    vault: Vault;
     orgId: string;
     site: string;
     limit: RunLimit;
@@ -81,11 +79,13 @@ const PAUSE_MS = 2_000;
 
 export function createRuns({
   dir,
+  vault,
   open,
   pause = () => new Promise((done) => setTimeout(done, PAUSE_MS + Math.random() * PAUSE_MS)),
   now = () => new Date(),
 }: {
   dir: string;
+  vault: Vault;
   open: OpenSession;
   pause?: () => Promise<void>;
   now?: () => Date;
@@ -124,16 +124,7 @@ export function createRuns({
   };
 
   const work = async (
-    {
-      vault,
-      orgId,
-      site,
-      limit,
-      useAccount,
-      fresh,
-      prepare,
-      retry = false,
-    }: Parameters<Runs["start"]>[0],
+    { orgId, site, limit, useAccount, fresh, prepare, retry = false }: Parameters<Runs["start"]>[0],
     signal: AbortSignal,
     ready: () => void,
   ): Promise<void> => {

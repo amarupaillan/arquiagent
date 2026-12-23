@@ -6,21 +6,16 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("server-only", () => ({}));
-
-import { demoClient } from "../../../lib/demo/client";
-import { DEMO_ORG, DEMO_USER } from "../../../lib/demo/store";
 import { type Brought, crawl, newTrail } from "../../../lib/library/portal/crawl";
 import { browserSessions, type Serve } from "../../../lib/library/portal/browser";
 import { DEMO_PORTAL, demoPortal } from "../../../lib/library/portal/demo";
 import { createRuns, type RunView } from "../../../lib/library/portal/runs";
 import { createVault } from "../../../lib/library/portal/vault";
-import type { Db } from "../../../lib/plans/store";
 
 // Con el navegador de verdad y un portal de mentira: no sale nada a internet. Donde no hay navegador
 // se saltan; se instala con `pnpm --filter @arquiagent/web exec playwright-core install chromium-headless-shell`.
 const browser = existsSync(process.env.ARQUIAGENT_BROWSER_PATH || chromium.executablePath());
-const ORG = DEMO_ORG.id;
+const ORG = "11111111-1111-4111-8111-111111111111";
 const { site, user, login } = DEMO_PORTAL;
 const SECRET = "clave-que-no-debe-aparecer";
 let root = "";
@@ -28,21 +23,11 @@ let asked: Array<{ url: string; method: string; body: string }> = [];
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "runs-"));
   asked = [];
-  vi.stubEnv("ARQUIAGENT_DEMO", "1");
-  vi.stubEnv("ARQUIAGENT_DEMO_DIR", root);
-  await demoClient().from("source_allowlist").insert({ org_id: ORG, domain: site });
 });
-afterEach(async () => {
-  vi.unstubAllEnvs();
-  await rm(root, { recursive: true });
-});
+afterEach(() => rm(root, { recursive: true }));
 
 function desk(serve: Serve = demoPortal, pause = async () => undefined) {
-  const vault = createVault({
-    db: demoClient() as Db,
-    userId: DEMO_USER.id,
-    keyFile: join(root, "accounts.key"),
-  });
+  const vault = createVault({ dir: root, keyFile: join(root, "accounts.key") });
   const open = browserSessions({
     answerMs: 1500,
     serve: (request) => {
@@ -50,9 +35,9 @@ function desk(serve: Serve = demoPortal, pause = async () => undefined) {
       return serve(request);
     },
   });
-  const runs = createRuns({ dir: root, open, pause: async () => void (await pause()) });
+  const runs = createRuns({ dir: root, vault, open, pause: async () => void (await pause()) });
   const go = (more: Partial<Parameters<typeof runs.start>[0]> = {}) =>
-    runs.start({ vault, orgId: ORG, site, limit: 5, useAccount: true, fresh: false, ...more });
+    runs.start({ orgId: ORG, site, limit: 5, useAccount: true, fresh: false, ...more });
   const ended = async (): Promise<RunView> => {
     let view = await runs.view(ORG, site);
     await vi.waitFor(
@@ -65,7 +50,7 @@ function desk(serve: Serve = demoPortal, pause = async () => undefined) {
     return view;
   };
   const connect = (password = DEMO_PORTAL.password, at = login) =>
-    vault.connect(ORG, site, { user, password, login: at });
+    vault.connect(ORG, site, { user, password, login: at }, "ana");
   return { vault, runs, go, ended, connect };
 }
 

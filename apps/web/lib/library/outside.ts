@@ -5,7 +5,6 @@ import { fakeAi } from "../demo/flag";
 import { demoIdentify, demoWeb } from "./demo";
 import { firecrawl } from "./firecrawl";
 import { photoReader } from "./identify";
-import { browserWeb } from "./portal/web";
 import { searchPolyHaven } from "./polyhaven";
 import type { Outside } from "./store";
 
@@ -20,12 +19,7 @@ export function outside(
 ): Outside {
   const pretend = env.ARQUIAGENT_DEMO === "1" && env.ARQUIAGENT_DEMO_FIND !== "real";
   return {
-    // Con navegador propio, Firecrawl queda solo para encontrar sitios nuevos.
-    web: pretend
-      ? demoWeb
-      : env.ARQUIAGENT_FIND_BROWSER === "1"
-        ? browserWeb({ fallback: firecrawl(orgId, env), env })
-        : firecrawl(orgId, env),
+    web: pretend ? demoWeb : firecrawl(orgId, env),
     identify: fakeAi(env) ? demoIdentify : photoReader(orgId, env),
     haven: (kind) => searchPolyHaven(kind),
   };

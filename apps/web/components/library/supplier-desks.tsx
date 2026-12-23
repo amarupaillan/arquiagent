@@ -274,7 +274,7 @@ function AccountForm({
         />
       </label>
       <p className="text-ink-soft text-[0.8125rem]">
-        La clave queda cifrada en la base de datos y no se vuelve a mostrar. Es solo suya. Solo la
+        La clave queda cifrada en el computador de la oficina y no se vuelve a mostrar. Solo la
         escribo en esa página.
       </p>
       <div className="flex flex-wrap gap-2">

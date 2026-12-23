@@ -59,7 +59,6 @@ Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue 
 | Aceptar, editar o rechazar propuestas | no | sí | no | sí |
 | Enseñar o borrar una lección (`learned_note`, D51) | no | sí | no | sí |
 | Anotar, cerrar u olvidar una corrección (`correction`) | no | sí | no | sí |
-| Guardar, usar o borrar **su propia** cuenta de un portal (`supplier_account`) | no | sí | no | sí |
 | Aprobar revisiones | no | sí | no | sí |
 | Buscar, guardar y quitar productos en borrador; registrar sus archivos, siempre provisionales | no | sí | sí | sí |
 | Permitir, nombrar y quitar sitios del catálogo (D56) | no | sí | sí | sí |
