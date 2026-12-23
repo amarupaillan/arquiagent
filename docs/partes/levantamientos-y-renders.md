@@ -14,6 +14,9 @@ Encargo del dueño del 2026-12-22: "las pantallas de toda la app". Rama `pantall
 | Cada muro del plano devuelve su medida interior, con 1 mm de holgura; si no, no se crea nada | `lib/surveys/convert.ts` |
 | Una puerta o ventana que no cabe queda fuera, y la pantalla dice cuál | `lib/surveys/convert.ts` |
 | Una medida de cámara (`estimada`) nunca queda comprobada: va con ≈ y su error, y en el plano es un supuesto | `lib/surveys/words.ts`, `convert.ts` |
+| Un plano con medidas de cámara lo dice en su lámina, en el PDF y en el DXF | `lib/plans/sheet-file.ts`, `services/cad-worker` |
+| Con la escala provisional no se pasa a plano: falta una medida real. Decisión segura del orquestador; el dueño la puede cambiar | `lib/surveys/store.ts` |
+| Con más de 25 equipos el dibujo va sin sus nombres, para que no se trabe | `lib/surveys/facts.ts` |
 | Los equipos de la versión 2 pasan al plano como existentes; el que nadie confirmó, como supuesto y con su nombre entre signos de pregunta | `lib/surveys/convert.ts`, `facts.ts` |
 | Las instalaciones no caben todavía en el plano: la pantalla las nombra una por una | `lib/surveys/convert.ts` |
 | Ven todos los miembros; pasan a plano solo `architect` y `admin` (también lo exige la base) | `levantamientos/actions.ts` |
