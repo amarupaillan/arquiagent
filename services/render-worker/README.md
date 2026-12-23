@@ -9,6 +9,7 @@ El render realista: recibe una escena, la calcula con Blender Cycles y devuelve 
 | `src/render_worker/scene.py` | Arma la escena en Blender, mide la luz y saca la foto |
 | `src/render_worker/door.py` | La puerta web: recibe pedidos y dice cómo van. No conoce Modal, así se prueba sin cuenta |
 | `src/render_worker/cli.py` | La misma foto, en este computador |
+| `tools/equipment.py` | Dibuja equipos genéricos desde sus medidas (`tools/README.md`) |
 | `modal_app.py` | Lo que se publica en Modal: tarjeta, límites y llave |
 
 Tiene su propio entorno (Python 3.13), porque cada versión de Blender como módulo sirve para una sola versión de Python.
