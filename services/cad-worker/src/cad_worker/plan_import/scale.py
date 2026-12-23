@@ -28,7 +28,7 @@ POSSIBLE_MM = (1100.0, 60_000.0)  # raro, pero puede ser
 ENDORSED = 1.5  # lo que declara el archivo o la viñeta vale por una cota y media
 
 _NUMBER = re.compile(
-    r"^(?:[+±]|L\s*=\s*)?(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(mm|cm|mts?|m)?\.?$", re.I
+    r"^(?:L\s*=\s*)?(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(mm|cm|mts?|m)?\.?$", re.I
 )
 _PRINTED = re.compile(r"(?<![\d.,/])1\s*[:/]\s*(\d{1,4})(?![\d/])")
 
@@ -222,6 +222,8 @@ def from_dims(
 ) -> Scale | None:
     """La escala en que más cotas concuerdan, si son suficientes. `partial`: es un trozo del
     dibujo, y su cota más larga no dice de qué porte es el local."""
+    if pdf and (known := _printed_confirmed(dims, printed)) is not None:
+        return known
     best: tuple[float, Scale] | None = None
     tried: list[tuple[Scale, float]] = []
     for unit in ("m", "cm", "mm"):
@@ -241,6 +243,10 @@ def from_dims(
             total = sum(counts(d, unit) for d in dims)
             longest = max(mm for _, mm in close)
             score = agree + (0.4 if snapped else 0) + _likely(scale, pdf)
+            # En milímetros, los 6 mm de redondeo perdonan más que en centímetros: una lámina a
+            # 1:7,5 no le gana por unas pocas cotas a la misma lámina a 1:75.
+            if pdf and not 18 <= scale / PT_MM <= 210:
+                score -= 0.25 * agree
             # "1500" puede ser milímetros o centímetros: se elige lo que da el porte de un local.
             score -= _odd_size(longest)
             score += ENDORSED if _endorsed(scale, printed, declared) else 0.0
@@ -299,6 +305,35 @@ def _odd_size(longest: float) -> float:
         return max(0.0, 0.1 * math.log10(longest / 10_000.0))
     off = math.log10(low / longest if longest < low else longest / high)
     return min(2.5, 0.3 + 4 * off)
+
+
+OFFSET_PT = 6.0  # cuánto puede sobrar o faltar, sobre el papel, a la línea de una cota
+OFFSET_TOL_PT = 0.35
+
+
+def _printed_confirmed(dims: Sequence[DimText], printed: Sequence[int]) -> Scale | None:
+    """La escala impresa, si las cotas la confirman descontando un mismo sobrante en todas.
+
+    El CAD corta la línea de cota antes de las líneas de extensión, o la pasa un poco: siempre lo
+    mismo sobre el papel, mida lo que mida la cota. Sin descontarlo, la escala sale corrida."""
+    best: Scale | None = None
+    for ratio in printed:
+        scale = ratio * PT_MM
+        for unit in ("m", "cm", "mm"):
+            sized = [(d.mm[unit], d.spans[:4]) for d in dims if unit in d.mm]
+            extra = [[s.length - mm / scale for s in spans] for mm, spans in sized]
+            for at in {round(e, 1) for es in extra for e in es if abs(e) <= OFFSET_PT}:
+                hits = [
+                    mm
+                    for (mm, _), es in zip(sized, extra, strict=True)
+                    if any(abs(e - at) <= OFFSET_TOL_PT for e in es)
+                ]
+                # Con cotas de un solo largo, un sobrante y otra escala se ven iguales.
+                if len(hits) < 5 or max(hits) < 1.5 * min(hits) or len(hits) < 0.5 * len(sized):
+                    continue
+                if best is None or len(hits) > best.agree:
+                    best = Scale(scale, "dimensions", unit, len(hits), len(sized))
+    return best
 
 
 def _snap(mm_per_unit: float, pdf: bool) -> float | None:

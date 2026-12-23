@@ -26,7 +26,8 @@ _LAYER_RULES = [(kind, re.compile(rule)) for kind, rule in _LAYERS.items()]
 
 
 def layer_kind(layer: str) -> str:
-    name = plain(layer)
+    # "planta piso 1|A-WALL": lo de antes es el nombre del archivo referido, no de la capa.
+    name = plain(layer.rsplit("|", 1)[-1])
     return next((kind for kind, rule in _LAYER_RULES if rule.search(name)), "")
 
 

@@ -179,9 +179,18 @@ def _from_outlines(drawing: Drawing, plan: Polygon, bodies: Polygon) -> list[Pie
             area = piece.polygon.area
             if piece.kind != "column" and piece.polygon.intersection(bodies).area > 0.2 * area:
                 continue
-            if small and _squarish(piece) and _crossed(piece, slanted):
+            # Un lavafondos girado también tiene diagonales: un pilar va derecho.
+            straight = min(piece.angle % 90, 90 - piece.angle % 90) < 1.0
+            if small and straight and _squarish(piece) and _crossed(piece, slanted):
                 piece.kind = "column"
             found.append(piece)
+    pillars = [p.polygon for p in found if p.kind == "column"]
+    found = [
+        p
+        for p in found
+        if p.kind == "column"
+        or not any(p.polygon.intersection(c).area > 0.7 * p.polygon.area for c in pillars)
+    ]
     found = _without_tiles(found)
     for circle in drawing.circles:
         if circle.block >= 0 or not 200.0 <= circle.radius <= 1500.0 or not _useful(circle.layer):
@@ -444,7 +453,7 @@ def _by_leader(
     rest: list[Label] = []
     waiting = [i for i, p in enumerate(pieces) if not p.name and p.kind == "equipment"]
     known = [i for i, p in enumerate(pieces) if p.kind == "equipment"]
-    guides = [ln for ln in lines if ln.block < 0 and ln.length <= 4000]
+    guides = _Guides([ln for ln in lines if ln.block < 0 and ln.length <= 4000])
     for label in _paragraphs(labels):
         if ROOMS.fullmatch(plain(label.text)):
             rest.append(label)
@@ -473,18 +482,44 @@ def _by_leader(
     return rest
 
 
+class _Guides:
+    """Líneas por sus puntas: en un plano real son cientos de miles y se busca una por texto."""
+
+    CELL = 500.0
+
+    def __init__(self, lines: Sequence[Line]) -> None:
+        self.lines = lines
+        self.cells: dict[tuple[int, int], list[int]] = {}
+        for i, ln in enumerate(lines):
+            for x, y in (ln.a, ln.b):
+                self.cells.setdefault((int(x // self.CELL), int(y // self.CELL)), []).append(i)
+
+    def touching(self, x0: float, y0: float, x1: float, y1: float) -> list[Line]:
+        """Las que tienen una punta en la caja, en el orden del dibujo."""
+        found = {
+            i
+            for cx in range(int(x0 // self.CELL), int(x1 // self.CELL) + 1)
+            for cy in range(int(y0 // self.CELL), int(y1 // self.CELL) + 1)
+            for i in self.cells.get((cx, cy), ())
+            if any(
+                x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for p in (self.lines[i].a, self.lines[i].b)
+            )
+        }
+        return [self.lines[i] for i in sorted(found)]
+
+
 def _pointed(
-    near: Polygon, guides: Sequence[Line], shapes: Sequence[Polygon], waiting: Sequence[int]
+    near: Polygon, guides: _Guides, shapes: Sequence[Polygon], waiting: Sequence[int]
 ) -> int | None:
     """La pieza donde termina la línea guía que sale del texto. Puede traer un quiebre."""
     x0, y0, x1, y1 = near.bounds
-    for ln in guides:
+    for ln in guides.touching(x0, y0, x1, y1):
         for start, tip in ((ln.a, ln.b), (ln.b, ln.a)):
             if not (x0 <= start[0] <= x1 and y0 <= start[1] <= y1):
                 continue
             ends = [
                 q
-                for other in guides
+                for other in guides.touching(tip[0] - 5, tip[1] - 5, tip[0] + 5, tip[1] + 5)
                 if other is not ln
                 for p, q in ((other.a, other.b), (other.b, other.a))
                 if math.dist(p, tip) <= 5 and math.dist(q, start) > 5
