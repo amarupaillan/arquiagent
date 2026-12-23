@@ -6,7 +6,7 @@ Rama `respaldo-base`, desde `main` (`16c03b5`). Sin PR y sin merge. **No se toc�
 
 - `infra/backup-db.sh`: saca la copia, la restaura en una base temporal y compara todas las tablas fila por fila, más columnas, reglas de acceso, funciones, disparadores, restricciones, permisos e índices.
 - `infra/restore-db.sh` (nuevo): vuelve los datos a un respaldo comprobado, todo de una vez o nada.
-- `infra/test-backup.sh` (nuevo): 14 pruebas contra un Supabase falso.
+- `infra/test-backup.sh` (nuevo): 16 pruebas contra un Supabase falso.
 
 ## Por qué fallaba
 
@@ -17,6 +17,15 @@ El error exacto que dio en el Mac no quedó escrito, así que **esa causa no est
 3. Una carpeta temporal de ruta muy larga: la base de prueba no encendía.
 
 Además solo comparaba 4 tablas: podía dar por buena una copia sin catálogo o sin levantamientos.
+
+## La falla del 2026-12-23 en el Mac de Amaru
+
+Con la base real la copia quedó `.sin-comprobar`: `unrecognized parameter "pg_attver"`. Es una marca interna que ponen las versiones nuevas de PostgreSQL (CVE-2026-6460), y el PostgreSQL 17 del Mac es anterior. Aquí se reprodujo con la base falsa y dio lo mismo: ninguna tabla.
+
+- `backup-db.sh` saca esas líneas solo de la estructura. Los datos nunca pasan por ese filtro.
+- Al fallar muestra primero la causa, y guarda junto a la copia sus huellas y los mensajes.
+- `restore-db.sh` no tenía el problema: solo usa los datos.
+- **Conviene actualizar:** `brew upgrade postgresql@17`. No es obligatorio para que el respaldo funcione.
 
 ## Falta
 
@@ -31,5 +40,5 @@ Otra sesión revisó el código y encontró 8 fallas. Todas quedaron corregidas,
 ## Cómo probar
 
 ```sh
-PG_BIN=/opt/homebrew/opt/postgresql@17/bin infra/test-backup.sh   # 14 pruebas, menos de 1 minuto
+PG_BIN=/opt/homebrew/opt/postgresql@17/bin infra/test-backup.sh   # 16 pruebas, menos de 1 minuto
 ```
