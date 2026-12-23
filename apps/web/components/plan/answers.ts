@@ -1,9 +1,4 @@
-import type { PlanDoc, View } from "@arquiagent/plan-contract";
-
-import { asksWall } from "../../lib/understand/new-wall";
-import { piecesOf } from "../../lib/understand/pieces";
-import { quickCommand } from "../../lib/understand/quick";
-import { ordersPiece } from "../../lib/understand/render-talk";
+import { ordersNew } from "../../lib/understand/new-order";
 
 interface Asked {
   reply: {
@@ -47,20 +42,15 @@ export function answersOpen(
 /**
  * ¿Es un pedido nuevo, aunque haya una pregunta abierta? Entonces da por buena la propuesta que está en
  * pantalla (D53); la respuesta a la pregunta, no. Casi todo croquis deja una abierta ("¿hacia dónde abre
- * la puerta?"), así que no basta con que la haya. Es nuevo si manda algo sobre una pieza que nombra, o
- * si con la pieza elegida ya es una orden completa. "Hacia afuera" o "córrela más" siguen respondiendo.
+ * la puerta?"), así que no basta con que la haya: decide `ordersNew`. `picked`: hay una pieza elegida.
  */
 export function startsNew(
   said: string,
   messages: Parameters<typeof answersOpen>[1],
-  { doc, view, picked }: { doc: PlanDoc; view: View; picked: readonly string[] },
+  picked = false,
 ): boolean {
   if (openQuestion(messages) === null) return true;
-  if (answersOpen(said, messages)) return false;
-  if (asksWall(said) || ordersPiece(said)) return true;
-  if (picked.length !== 1 || !ordersPiece(said, true)) return false;
-  const selected = piecesOf(doc).filter((piece) => piece.id === picked[0]);
-  return quickCommand(said, { selected, doc, view, awaiting: "question" }).kind === "command";
+  return !answersOpen(said, messages) && ordersNew(said, picked);
 }
 
 /**

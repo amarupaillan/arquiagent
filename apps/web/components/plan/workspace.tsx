@@ -468,11 +468,7 @@ export function Workspace(props: WorkspaceProps) {
   const about = (): string[] => (held.length > 0 ? held : (doubt?.ids ?? []));
 
   const isNew = (said: string, ids: readonly string[]): boolean =>
-    startsNew(said, plan.messages, {
-      doc: shown.doc as unknown as PlanDoc,
-      view: lookFrom(),
-      picked: ids,
-    });
+    startsNew(said, plan.messages, ids.length === 1);
 
   /** La frase la lee la IA completa, con la conversación. */
   const toReader = async (
@@ -518,6 +514,8 @@ export function Workspace(props: WorkspaceProps) {
     const from = lookFrom();
     const here = spot;
     const asked = doubt?.heard && !doubt.cannot ? `${doubt.heard}. ${doubt.text}` : undefined;
+    // Quien lee la frase completa no vio la pregunta: va con ella.
+    const whole = asked ? `${asked} ${said}`.slice(0, 2000) : said;
     quiet();
     setLooking(null);
     setDraft({ said, photo: null, about: ids });
@@ -542,7 +540,7 @@ export function Workspace(props: WorkspaceProps) {
     });
     if (!reply.ok) {
       if (reply.code === "ORDERS_NOT_READY" || reply.code === "UNKNOWN_PIECE") {
-        return toReader(said, null, ids);
+        return toReader(whole, null, ids);
       }
       setDraft(null);
       setProblem(reply.message);
@@ -562,7 +560,7 @@ export function Workspace(props: WorkspaceProps) {
         // Quien lee el plano solo sabe del plano: lo demás lo contesta la maqueta.
         return space !== "plano" && !aboutPlan(said, ids.length > 0)
           ? notUnderstood(said, space, ids)
-          : toReader(said, null, ids);
+          : toReader(whole, null, ids);
       case "control":
         setDraft(null);
         return decide(answer.action === "accept" ? "aceptar" : "deshacer");
@@ -795,7 +793,9 @@ export function Workspace(props: WorkspaceProps) {
     setFinding(null);
     // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
     // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
-    const free = photo === null && !answersOpen(said, plan.messages);
+    // Un "sí" a lo que se le preguntó recién sobre su frase tampoco es para la pregunta de antes.
+    const replying = doubt?.heard !== undefined && !doubt.cannot;
+    const free = photo === null && (replying || !answersOpen(said, plan.messages));
     // "Saca una foto del piso de porcelanato" no saca el porcelanato.
     const wanted = free && props.scene && now ? askRender(said) : null;
     if (wanted) return render(said, wanted);
@@ -810,8 +810,6 @@ export function Workspace(props: WorkspaceProps) {
     }
     const open = openQuestion(plan.messages) !== null;
     // Un pedido nuevo va por su camino y la pregunta queda atrás.
-    // Tampoco la contesta quien está respondiendo lo que se le preguntó recién sobre su frase.
-    const replying = doubt?.heard !== undefined && !doubt.cannot;
     if (free && now && open && (replying || isNew(said, about()))) return order(said);
     if (free && now && space !== "plano" && open) {
       // Quien contesta la pregunta no sabe desde dónde se mira la maqueta.
