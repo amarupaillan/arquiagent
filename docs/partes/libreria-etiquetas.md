@@ -56,7 +56,7 @@ Al **aceptar** una propuesta: con "Está bien", al seguir corrigiendo o al expor
 `20261222170000_library_tags.sql` agrega `tag`, `component` y `build` a `catalog_item`, pone la etiqueta a lo guardado y hace que la base cuide el bloqueo. **No está aplicada.** Sin ella la app funciona: la etiqueta se calcula, y los componentes propios no se guardan (en consola, `library_not_migrated`).
 
 1. Tiene que estar aplicada la papelera (`20261222140000`).
-2. Abrir el SQL Editor de Supabase, pegar entero `supabase/paquete/etiquetas-aplicar.sql` y tocar **Run**, una sola vez.
+2. Abrir el SQL Editor de Supabase, pegar entero `supabase/paquete/etapa-0-aplicar.sql` y tocar **Run**. Trae también la cotización.
 3. Tiene que responder `LISTO: 17 migraciones aplicadas`.
 
 Es todo o nada. Para volver atrás, `supabase/paquete/etiquetas-deshacer.sql`; se niega si ya hay componentes guardados.

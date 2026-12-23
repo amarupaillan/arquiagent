@@ -85,6 +85,8 @@ Formato: `- AAAA-MM-DD · área · qué pasó · regla para la próxima vez`.
 - 2026-12-23 · integración · Dos ramas crearon una migración con la misma hora, que es lo que las identifica, y ninguna rama lo notaba por separado · antes de unir, `ls supabase/migrations | cut -d_ -f1 | sort | uniq -d` no debe mostrar nada.
 - 2026-12-23 · integración · Dos sesiones unieron las mismas ramas por separado y resolvieron distinto los mismos choques · una sola sesión une; antes de partir, mirar qué ramas de integración se movieron hoy.
 - 2026-12-23 · lectura de CAD · SANAGUS daba «listo», escala segura y 35 muros, pero faltaba casi toda la cocina · mirar el plano leído al lado del original antes de decir que importa bien; los conteos no lo muestran.
+- 2026-12-23 · infra · El respaldo se comprobaba contando 4 tablas, y la restauración fallaba por cosas ajenas a la copia: extensiones y roles que Supabase trae puestos, alguien usando la app entre la cuenta y la copia, o una ruta temporal de más de 103 letras · contar y copiar sobre la misma foto (`pg_export_snapshot`), crear antes roles y extensiones, y comparar todas las tablas. Lo prueba `infra/test-backup.sh`.
+- 2026-12-23 · lectura de CAD · Un PDF trae entero lo que el CAD recortó, y un plano grande casi nunca tiene todos sus muros tocándose: se leían muros invisibles y faltaban alas completas, con todas las pruebas en verde · dibujar lo leído encima de la hoja y mirarlo; las cifras solas no muestran lo que falta.
 
 ## Un navegador manejado por código (2026-12-23, `scraper-catalogos`)
 

@@ -29,7 +29,7 @@ describe("renderStill", () => {
   it("reports progress and stops when cancelled", async () => {
     const stop = new AbortController();
     let calls = 0;
-    const started = performance.now();
+    let stopped = Infinity;
     const job = renderStill(demoScene(), {
       width: 640,
       height: 400,
@@ -37,11 +37,16 @@ describe("renderStill", () => {
       signal: stop.signal,
       onProgress: ({ done }) => {
         expect(done).toBeGreaterThan(0);
-        if (++calls === 3) stop.abort();
+        if (++calls !== 3) return;
+        stopped = performance.now();
+        stop.abort();
       },
     });
     await expect(job).rejects.toMatchObject({ name: "AbortError" });
-    expect(performance.now() - started).toBeLessThan(5000);
+    // From the moment it is cancelled: getting ready takes as long as the machine is busy.
+    const took = performance.now() - stopped;
+    expect(took).toBeGreaterThanOrEqual(0);
+    expect(took).toBeLessThan(5000);
     const late = AbortSignal.abort();
     await expect(renderStill(demoScene(), { ...small, signal: late })).rejects.toMatchObject({
       name: "AbortError",
