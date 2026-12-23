@@ -10,6 +10,7 @@ import {
 
 import { equipmentSolids } from "./equipment.ts";
 import { shortHash } from "./hash.ts";
+import { lampSolids, ownLamps } from "./lamps.ts";
 import { meshSolid, meshVolume } from "./mesh.ts";
 import {
   area2,
@@ -170,6 +171,13 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
       .flatMap((e) => elementSolids(e, ceilings, warnings)),
     ...byId(plan.equipment).flatMap((e) => equipmentAt(e, phase, options, ceilings, warnings)),
   ];
+  // The lamps are part of the design: today they are not there.
+  if (phase !== "today" && plan.lights !== undefined) {
+    const covers = solids.filter((s) => s.entity_type === "ceiling");
+    solids.push(
+      ...ownLamps(plan, covers, spacesOf(plan, phase)).flatMap((lamp) => lampSolids(lamp)),
+    );
+  }
   lostPieces(plan, warnings);
   if (ceilings.guessed) {
     warnings.unshift({
@@ -190,6 +198,7 @@ const KIND: Readonly<Record<EntityType, string>> = {
   soffit: "Una cenefa",
   equipment: "Un equipo",
   element: "Una pieza",
+  light: "Una luz",
 };
 
 const skipped = (what: string, id: string, why: string): SolidWarning => ({

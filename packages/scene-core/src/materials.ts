@@ -238,6 +238,10 @@ export const DEFAULT_LOOKS: Readonly<Record<string, string>> = {
   rubber: "goma_negra",
   burner: "fierro_fundido",
   white_appliance: "esmalte_blanco",
+  lamp: "aluminio_blanco",
+  lamp_dark: "aluminio_negro",
+  // The ones who draw it make it shine.
+  lamp_glow: "esmalte_blanco",
   unknown: "sin_definir",
 };
 
