@@ -185,7 +185,7 @@ export function Workspace(props: WorkspaceProps) {
   /** La lista de equipos, al lado del plano. */
   const [shelf, setShelf] = useState(false);
   const inScene = space !== "plano";
-  /** Terminaciones elegidas en Propiedades mirando el plano: se deshacen antes que el plano. */
+  /** Terminaciones puestas, en el plano o en la maqueta: se deshacen antes que el plano. */
   const [finished, setFinished] = useState<readonly Step[]>([]);
   const [asides, setAsides] = useState<readonly Aside[]>([]);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
@@ -1152,6 +1152,8 @@ export function Workspace(props: WorkspaceProps) {
                             ? { ...mover, hold: null, can: () => false }
                             : mover,
                           onPick,
+                          steps: finished,
+                          onSteps: setFinished,
                           handle: scene,
                         })
                       }

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -45,13 +45,17 @@ const finished = (material: string): SceneDoc => ({
 
 /** Un motor de mentira: dice lo que se le ponga en `says`, en orden, y repite lo último. */
 function engine(more: Partial<RenderEngine> = {}, says: Array<Progress | Error> = [done]) {
-  const calls = { started: 0, cancelled: [] as string[] };
+  const calls = { started: 0, cancelled: [] as string[], tickets: [] as string[] };
   const fake: RenderEngine = {
     name: "modal",
     most: { normal: 0.4, grande: 0.4 },
     biggest: 3840,
     samples: 64,
-    start: async () => `fc-${(calls.started += 1)}`,
+    cost: (seconds) => 0.01 + seconds * 0.001,
+    start: async (_bundle, ticket) => {
+      calls.tickets.push(ticket);
+      return `fc-${(calls.started += 1)}`;
+    },
     check: async () => {
       const next = says.length > 1 ? says.shift() : says[0];
       if (next instanceof Error) throw next;
@@ -196,7 +200,7 @@ describe("el tope de gasto", () => {
   it("si no llegó a mandarse no cuesta; si no se sabe, cuenta lo más caro", async () => {
     const cases: Array<[Error, number, RegExp]> = [
       [new EngineError(401), 0, /llave/],
-      [new EngineError(422), 0, /No pude mandar/],
+      [new EngineError(422), 0, /no aceptó esta escena/],
       [new EngineError(502), 0.4, /No pude mandar/],
       [new TypeError("fetch failed"), 0.4, /No pude mandar/],
     ];
@@ -235,7 +239,7 @@ describe("el tope de gasto", () => {
 });
 
 describe("cancelar", () => {
-  it("lo detiene allá, cuenta lo más caro y no vuelve aunque la foto llegue", async () => {
+  it("lo detiene allá, cuenta lo que alcanzó a correr y no vuelve aunque la foto llegue", async () => {
     let release: (seen: Progress) => void = () => undefined;
     const { fake, calls } = engine({
       check: () => new Promise<Progress>((resolve) => (release = resolve)),
@@ -253,6 +257,20 @@ describe("cancelar", () => {
     expect(await mine.list(place)).toMatchObject([{ state: "cancelled" }]);
     expect(await createPhotoStore(root).list(place)).toEqual([]);
     expect(calls.cancelled).toEqual(["fc-1"]);
+    // Corrió menos de un segundo: no se lleva lo más caro del tope.
+    expect(await spent()).toBeCloseTo(0.01, 1);
+    expect(await spent()).toBeGreaterThan(0);
+  });
+
+  it("si no se sabe si se detuvo, cuenta lo más caro", async () => {
+    const { fake } = engine({ cancel: async () => Promise.reject(new Error("x")) }, [
+      { state: "rendering" },
+    ]);
+    const mine = desk(fake);
+    const { job } = await mine.order(place, asked());
+    await until(async () => (await mine.list(place))[0]?.state === "rendering");
+    expect(await mine.cancel(place, job.id)).toMatchObject({ state: "cancelled" });
+    await mine.settled();
     expect(await spent()).toBeCloseTo(0.4);
   });
 
@@ -277,7 +295,121 @@ describe("cancelar", () => {
   });
 });
 
+describe("lo que se revisa antes de pagar", () => {
+  it("si no cabe otra foto, no lo manda", async () => {
+    const { fake, calls } = engine();
+    const photos = createPhotoStore(root);
+    const full = { ...photos, list: async () => Array(200).fill({}) as never };
+    const refused = desk(fake, { photos: full }).order(place, asked());
+    await expect(refused).rejects.toMatchObject({ code: "FULL" });
+    expect([calls.started, await spent()]).toEqual([0, 0]);
+  });
+
+  it("si falta el 3D de un producto no se manda, y lo apartado se devuelve", async () => {
+    const { fake, calls } = engine();
+    const mine = desk(fake);
+    const models = async (): Promise<never> => {
+      // Primero se aparta la plata y después se baja lo pesado.
+      expect(await spent()).toBeCloseTo(0.4);
+      throw new RenderRefused("MODEL_MISSING", "falta");
+    };
+    await expect(mine.order(place, { ...asked(), models })).rejects.toMatchObject({
+      code: "MODEL_MISSING",
+    });
+    expect([calls.started, await spent(), await mine.list(place)]).toEqual([0, 0, []]);
+  });
+
+  it("los pedidos solo los lee la cuenta de la app", async () => {
+    const { fake } = engine({}, [{ state: "rendering" }]);
+    const mine = desk(fake);
+    const { job } = await mine.order(place, asked());
+    const folder = join(root, "trabajos-render", ORG, PLAN, job.id);
+    const modes = [folder, join(folder, "pedido.json"), join(folder, "estado.json")].map(
+      (path) => statSync(path).mode & 0o077,
+    );
+    expect(modes).toEqual([0, 0, 0]);
+    await mine.cancel(place, job.id);
+    await mine.settled();
+  });
+});
+
 describe("si algo se corta", () => {
+  it("si se pierde la respuesta al mandar, insiste con el mismo nombre: no se paga dos veces", async () => {
+    const { fake, calls } = engine();
+    const { start } = fake;
+    let lost = 2;
+    const mine = desk({
+      ...fake,
+      start: async (bundle, ticket) => {
+        const call = await start(bundle, ticket);
+        if ((lost -= 1) >= 0) throw new TypeError("fetch failed");
+        return call;
+      },
+    });
+    const { job } = await mine.order(place, asked());
+    await mine.settled();
+    expect(await mine.list(place)).toMatchObject([{ state: "ready" }]);
+    expect(calls.tickets).toEqual([job.id, job.id, job.id]);
+  });
+
+  it("si igual se rinde, el próximo igual sigue con ese nombre; uno que sí falló parte de nuevo", async () => {
+    const { fake, calls } = engine({}, [{ state: "failed", reason: "x" }]);
+    const { start } = fake;
+    let lost = 3;
+    const mine = desk({
+      ...fake,
+      start: async (bundle, ticket) => {
+        const call = await start(bundle, ticket);
+        if ((lost -= 1) >= 0) throw new TypeError("fetch failed");
+        return call;
+      },
+    });
+    const { job } = await mine.order(place, asked());
+    await mine.settled();
+    await mine.order(place, asked());
+    await mine.settled();
+    expect(calls.tickets).toEqual(Array(4).fill(job.id));
+    const third = await mine.order(place, asked());
+    await mine.settled();
+    expect(calls.tickets.at(-1)).toBe(third.job.id);
+  });
+
+  it("despierta al otro día sin internet: espera, y no bota la foto que ya estaba lista", async () => {
+    let time = Date.parse("2026-12-23T03:00:00Z");
+    const { fake } = engine({
+      check: async () => {
+        time += 9 * 60 * 60_000;
+        if (time < Date.parse("2026-12-23T22:00:00Z")) throw new TypeError("fetch failed");
+        return done;
+      },
+    });
+    const mine = desk(fake, { now: () => new Date(time) });
+    await mine.order(place, asked());
+    await mine.settled();
+    expect(await mine.list(place)).toMatchObject([{ state: "ready" }]);
+  });
+
+  it("la espera en la cola no cuenta como demora, y con el motor mudo no espera para siempre", async () => {
+    let time = Date.now();
+    const says: Progress[] = [{ state: "queued" }, { state: "queued" }, { state: "rendering" }];
+    const { fake } = engine({
+      check: async () => {
+        time += 90;
+        return says.shift() ?? done;
+      },
+    });
+    const mine = desk(fake, { now: () => new Date(time), patience: 100 });
+    await mine.order(place, asked());
+    await mine.settled();
+    expect(await mine.list(place)).toMatchObject([{ state: "ready" }]);
+
+    const mute = engine({}, [new TypeError("fetch failed")]);
+    const other = desk(mute.fake, { silence: 20 });
+    await other.order(place, asked({ aspect: 1 }));
+    await other.settled();
+    expect((await other.list(place))[0]?.message).toMatch(/no contesta/);
+  });
+
   it("sin internet por un rato, sigue preguntando", async () => {
     const { fake } = engine({}, [new TypeError("x"), new EngineError(503), done]);
     const mine = desk(fake);

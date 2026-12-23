@@ -474,12 +474,17 @@ export function RenderView(props: Props) {
           {...review}
           models={new Set(models?.keys())}
           offer={renders.offer}
-          onConfirm={async (size) => {
+          onConfirm={async (size, plain) => {
             if (revision !== review.revision || scene !== review.scene) {
-              return "El plano cambió mientras lo revisaba. Cierre y vuelva a abrir la lista.";
+              const message =
+                "El plano cambió mientras lo revisaba. Cierre y vuelva a abrir la lista.";
+              return { message, plain: false };
             }
             const { camera, aspect } = review;
-            const refused = await renders.send({ revision, scene, camera, aspect, size });
+            const refused = await renders.send({
+              ...{ revision, scene, camera, aspect, size },
+              ...(plain ? { plain_models: true } : {}),
+            });
             if (refused === null) closeReview();
             return refused;
           }}

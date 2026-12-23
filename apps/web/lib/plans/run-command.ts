@@ -74,6 +74,9 @@ function drawnText(command: Command): string | null {
       return "Puse una luz.";
     case "light.set":
       return "Cambié la luz.";
+    case "ceiling.add":
+    case "ceiling.set":
+      return "Cambié la forma del cielo.";
     case "light.delete":
       return "Saqué la luz.";
     default:

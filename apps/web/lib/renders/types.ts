@@ -18,6 +18,8 @@ export const RenderOrder = z.strictObject({
   size: z.enum(["normal", "grande"]),
   /** Ancho dividido por alto de lo que tenía en pantalla. */
   aspect: z.number().min(0.4).max(3),
+  /** Aceptó que un producto cuyo 3D no llega salga con su forma simple. */
+  plain_models: z.literal(true).optional(),
 });
 export type RenderOrder = z.infer<typeof RenderOrder>;
 
@@ -75,16 +77,24 @@ export interface RenderOffer {
   most: Record<SizeKey, number>;
 }
 
+/** `MOST_PIXELS` de `services/render-worker`: una vista casi cuadrada en 4K se pasaría. */
+const MOST_PIXELS = 3840 * 2880;
+
 export function pixelsOf(
   size: SizeKey,
   aspect: number,
   biggest: number,
 ): { width: number; height: number } {
   const wanted = SIZES.find((item) => item.key === size)?.side ?? SIZES[0].side;
-  const side = Math.min(wanted, biggest);
+  const long = aspect >= 1 ? aspect : 1 / aspect;
   // Pares: los programas que después abren la foto lo agradecen.
   const even = (n: number): number => Math.round(n / 2) * 2;
-  return aspect >= 1
-    ? { width: side, height: even(side / aspect) }
-    : { width: even(side * aspect), height: side };
+  const sized = (side: number): { width: number; height: number } =>
+    aspect >= 1
+      ? { width: side, height: even(side / aspect) }
+      : { width: even(side * aspect), height: side };
+  const side = Math.min(wanted, biggest, Math.floor(Math.sqrt(MOST_PIXELS * long) / 2) * 2);
+  const { width, height } = sized(side);
+  // El redondeo puede pasarse por una línea.
+  return width * height <= MOST_PIXELS ? { width, height } : sized(side - 2);
 }

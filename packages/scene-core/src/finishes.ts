@@ -15,6 +15,8 @@ export interface ResolvedFinish {
   readonly finish?: Finish;
   /** Nobody chose this: it is only the default look. */
   readonly assumed: boolean;
+  /** What the person put it on: the key of `scene.materials` that won. */
+  readonly target?: string;
 }
 
 /** Exact face > part > whole piece > space > default look. */
@@ -36,7 +38,7 @@ export function resolveFinish(
   for (const target of targets) {
     const finish = Object.hasOwn(scene.materials, target) ? scene.materials[target] : undefined;
     const material = finish && materialOf(finish.material);
-    if (material) return { material, finish, assumed: false };
+    if (material) return { material, finish, assumed: false, target };
   }
   return { material: usualMaterial(solid), assumed: true };
 }

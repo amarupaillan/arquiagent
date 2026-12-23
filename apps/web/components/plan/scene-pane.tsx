@@ -5,6 +5,7 @@ import type { Doc } from "@arquiagent/plan-core";
 import type { SceneOp } from "@arquiagent/scene-core";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
+import type { Step } from "../scene/finishes";
 import { cardSpot, type ScreenRect } from "./card-spot";
 import type { Point } from "./geometry";
 import type { Mover } from "./move/use-mover";
@@ -51,6 +52,12 @@ export interface ScenePlace {
   mover: Mover;
   /** `seen`: dónde se ve la pieza dentro de la maqueta, en píxeles. Sin él, manda el dedo. */
   onPick: PickInScene;
+  /**
+   * Las terminaciones puestas en esta visita, también las de Propiedades mirando el plano. Es una
+   * sola lista: "Deshacer" saca la última, esté abierta la vista que esté.
+   */
+  steps: readonly Step[];
+  onSteps: (steps: readonly Step[]) => void;
   handle: RefObject<SceneHandle | null>;
 }
 

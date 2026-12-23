@@ -225,6 +225,22 @@ describe("el chat según el modo", () => {
     expect(place.photoAsked).toBe(true);
   });
 
+  it("«Deshacer» en el plano saca la terminación puesta en la maqueta, y no un cambio del plano", async () => {
+    const calls = server(quiet);
+    await open("maqueta");
+    const step = { inverse: [], plan: place.plan, proposal: place.proposal };
+    await does(() => place.onSteps([step]));
+    // Sigue ahí al ir y volver.
+    await does(() => seen.header!.onSpace("plano"));
+    await does(() => seen.header!.onSpace("maqueta"));
+    expect(place.steps).toEqual([step]);
+    await does(() => seen.header!.onSpace("plano"));
+    await does(() => seen.bar!.onUndo());
+    expect(calls).toEqual([]);
+    await does(() => seen.header!.onSpace("maqueta"));
+    expect(place.steps).toEqual([]);
+  });
+
   it("al pasar al render nada queda elegido: una tecla no mueve lo que no se ve", async () => {
     server(quiet);
     await open("plano");

@@ -6,7 +6,7 @@ import { readPlan } from "@arquiagent/plan-contract";
 import { canonicalJson, type Doc } from "@arquiagent/plan-core";
 import { z } from "zod";
 
-import { type PhotoPlace, PhotosFull, type PhotoStore } from "../photos/store.ts";
+import { MAX_PHOTOS, type PhotoPlace, PhotosFull, type PhotoStore } from "../photos/store.ts";
 import { PhotoFacts } from "../photos/types.ts";
 import type { RenderBudget } from "./budget.ts";
 import type { BundleOrder } from "./bundle.ts";
@@ -47,7 +47,8 @@ export interface NewRender {
 
 /** No se manda. El código es para la pantalla y el mensaje para la persona. */
 export class RenderRefused extends Error {
-  readonly code: "OVER_BUDGET" | "TOO_MANY" | "FULL";
+  /** `MODEL_MISSING`: se puede mandar igual, si acepta la forma simple (`plain_models`). */
+  readonly code: "OVER_BUDGET" | "TOO_MANY" | "FULL" | "MODEL_MISSING" | "TOO_BIG";
   constructor(code: RenderRefused["code"], message: string) {
     super(message);
     this.name = "RenderRefused";
@@ -61,6 +62,14 @@ const Stored = RenderJob.extend({
   /** Con qué se pregunta por él. Falta mientras no se ha mandado. */
   call: z.string().optional(),
   most: z.number(),
+  /** Con qué nombre lo conoce el motor: el mismo nombre no se calcula dos veces. */
+  ticket: z.string().optional(),
+  /** Terminó sin que se supiera si el motor lo recibió. El próximo igual usa su mismo nombre. */
+  unsure: z.boolean().optional(),
+  /** Cuándo se mandó. */
+  sent: z.string().optional(),
+  /** Desde cuándo está como está. */
+  since: z.string().optional(),
 });
 type Stored = z.infer<typeof Stored>;
 
@@ -71,7 +80,11 @@ const JOB_ID = /^\d{8}T\d{6}-[0-9a-f]{8}$/;
 const MOST_ACTIVE = 3;
 /** Los que se muestran y se guardan de cada plano. */
 const KEPT = 20;
-const MAX_PHOTOS_MESSAGE = "Este plano ya tiene 200 fotos guardadas. Borre alguna.";
+const FULL_MESSAGE = `Este plano ya tiene ${MAX_PHOTOS} fotos, que es lo más que se guarda. Avísele a Amaru.`;
+/** Cuántas veces se manda antes de darlo por perdido. */
+const TRIES = 3;
+/** Sin una sola respuesta en este tiempo, se da por perdido. */
+const SILENCE_MS = 24 * 60 * 60_000;
 
 export interface DeskParts {
   root: string;
@@ -83,8 +96,10 @@ export interface DeskParts {
   now?: () => Date;
   /** Cada cuánto se pregunta cómo va. */
   every?: number;
-  /** Cuánto se lo espera antes de darlo por perdido. */
+  /** Cuánto puede llevar calculándose. En cola espera seis veces eso. */
   patience?: number;
+  /** Cuánto se espera al motor si no contesta nada. */
+  silence?: number;
 }
 
 /** Los que este proceso está siguiendo. Los demás activos quedaron de antes de un reinicio. */
@@ -97,7 +112,12 @@ const following = (): Map<string, Promise<void>> => {
 
 export function createRenderDesk(parts: DeskParts): RenderDesk {
   const { root, engine, photos, budget, capUsd, bundle } = parts;
-  const { now = () => new Date(), every = 5_000, patience = 60 * 60_000 } = parts;
+  const {
+    now = () => new Date(),
+    every = 5_000,
+    patience = 60 * 60_000,
+    silence = SILENCE_MS,
+  } = parts;
 
   const folderOf = ({ orgId, planId }: PhotoPlace): string => {
     if (!UUID.test(orgId) || !UUID.test(planId)) throw new Error("render place is not an id");
@@ -113,15 +133,21 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
   };
   const write = async (place: PhotoPlace, job: Stored): Promise<Stored> => {
     const file = fileOf(place, job.id, "estado.json");
-    await writeFile(`${file}.next`, JSON.stringify(job, null, 1));
+    await writeFile(`${file}.next`, JSON.stringify(job, null, 1), PRIVATE);
     await rename(`${file}.next`, file);
     return job;
   };
-  /** Lo cambia solo si sigue en curso: lo que se canceló no vuelve. */
+  /**
+   * Lo cambia solo si sigue en curso: lo que se canceló no vuelve. Devuelve cómo estaba, leído en el
+   * mismo turno.
+   */
   const update = (place: PhotoPlace, id: string, change: Partial<Stored>): Promise<Stored | null> =>
     alone(`${place.planId} ${id}`, async () => {
       const job = await read(place, id);
-      return job && isActive(job) ? write(place, { ...job, ...change }) : null;
+      if (!job || !isActive(job)) return null;
+      const moved = change.state !== undefined && change.state !== job.state;
+      await write(place, { ...job, ...(moved ? { since: now().toISOString() } : {}), ...change });
+      return job;
     });
   const all = async (place: PhotoPlace): Promise<Stored[]> => {
     const names = await readdir(folderOf(place)).catch((error: NodeJS.ErrnoException) => {
@@ -138,10 +164,12 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
     place: PhotoPlace,
     job: Stored,
     change: Pick<Stored, "state"> & Partial<Stored>,
-    usd: number,
+    /** Puede depender de cómo iba al terminar. */
+    cost: number | ((was: Stored) => number | Promise<number>),
   ): Promise<void> => {
-    const ended = await update(place, job.id, change);
-    if (!ended) return;
+    const was = await update(place, job.id, change);
+    if (!was) return;
+    const usd = typeof cost === "number" ? cost : await cost(was);
     await budget.settle({ job: job.id, org: place.orgId, plan: place.planId, usd });
     // Lo que se pidió ya quedó con la foto, o ya no sirve.
     await rm(fileOf(place, job.id, "pedido.json"), { force: true });
@@ -169,12 +197,14 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
       await fail(place, job, "No pude preparar la escena de este plano.", 0);
       return null;
     }
-    for (;;) {
+    const ticket = job.ticket ?? job.id;
+    for (let tries = 1; ;) {
       // Se canceló mientras se preparaba: no se manda.
       if (!(await update(place, job.id, { state: "queued" }))) return null;
+      const sent = now().toISOString();
       try {
-        const call = await engine.start(block);
-        if (await update(place, job.id, { call })) return call;
+        const call = await engine.start(block, ticket);
+        if (await update(place, job.id, { call, sent })) return call;
         await engine.cancel(call);
         return null;
       } catch (error) {
@@ -183,20 +213,27 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
           continue;
         }
         report("render_send_failed", error);
-        const refused = error instanceof EngineError && error.status < 500;
-        const message =
-          refused && (error.status === 401 || error.status === 403)
-            ? "Modal no aceptó la llave. Avísele a Amaru."
-            : "No pude mandar el render. Revise internet y vuelva a intentarlo.";
-        // Si no se sabe si llegó, cuenta como si hubiera costado lo más que puede.
-        await fail(place, job, message, refused ? 0 : job.most);
+        if (error instanceof EngineError && error.status < 500) {
+          const key = error.status === 401 || error.status === 403;
+          const what = key ? "Modal no aceptó la llave." : "Modal no aceptó esta escena.";
+          await fail(place, job, `${what} Avísele a Amaru.`, 0);
+          return null;
+        }
+        // Se puede haber perdido solo la respuesta. Con el mismo nombre, no se calcula dos veces.
+        if ((tries += 1) <= TRIES) {
+          await pause(every);
+          continue;
+        }
+        const message = "No pude mandar el render. Revise internet y vuelva a intentarlo.";
+        // No se sabe si llegó: cuenta como si hubiera costado lo más que puede.
+        await end(place, job, { state: "failed", message, unsure: true }, job.most);
         return null;
       }
     }
   };
 
   const follow = async (place: PhotoPlace, job: Stored, call: string): Promise<void> => {
-    const deadline = Date.parse(job.at) + patience;
+    let silent: number | null = null;
     for (;;) {
       const current = await read(place, job.id);
       if (!current || !isActive(current)) return;
@@ -204,14 +241,22 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
         const seen = await engine.check(call);
         if (seen.state === "failed") return await fail(place, job, seen.reason, job.most);
         if (seen.state === "ready") return await keep(place, job, seen);
+        silent = null;
         if (seen.state !== current.state) await update(place, job.id, { state: seen.state });
+        else {
+          const waited = now().getTime() - Date.parse(current.since ?? current.at);
+          if (waited > patience * (seen.state === "queued" ? 6 : 1)) {
+            await engine.cancel(call).catch(() => undefined);
+            return await fail(place, job, "Demoró demasiado y lo detuve.", job.most);
+          }
+        }
       } catch (error) {
-        // Sin internet por un rato: el render sigue allá.
+        // Sin internet por un rato: el render sigue allá, y puede que ya esté pagado y listo.
         report("render_check_failed", error);
-      }
-      if (now().getTime() > deadline) {
-        await engine.cancel(call).catch(() => undefined);
-        return fail(place, job, "Demoró demasiado y lo detuve.", job.most);
+        silent ??= now().getTime();
+        if (now().getTime() - silent > silence) {
+          return fail(place, job, "Hace un día que Modal no contesta. Avísele a Amaru.", job.most);
+        }
       }
       await pause(every);
     }
@@ -239,7 +284,7 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
     } catch (error) {
       report("render_save_failed", error);
       const full = error instanceof PhotosFull;
-      await fail(place, job, full ? MAX_PHOTOS_MESSAGE : "No pude guardar la foto.", usd);
+      await fail(place, job, full ? FULL_MESSAGE : "No pude guardar la foto.", usd);
     }
   };
 
@@ -259,10 +304,14 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
       track(place, job, () =>
         call === undefined
           ? // Se apagó antes de saber si había salido.
-            fail(
+            end(
               place,
               job,
-              "La app se reinició mientras lo mandaba. Pídalo de nuevo.",
+              {
+                state: "failed",
+                message: "La app se reinició mientras lo mandaba. Pídalo de nuevo.",
+                unsure: job.state !== "preparing",
+              },
               job.state === "preparing" ? 0 : job.most,
             )
           : follow(place, job, call),
@@ -279,9 +328,9 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
         const { revision, scene, camera, size } = order;
         const { width, height } = pixelsOf(size, order.aspect, engine.biggest);
         const { materials } = scene;
-        const key = createHash("sha256")
-          .update(canonicalJson({ revision, materials, camera, width, height, by: engine.name }))
-          .digest("hex");
+        const plain = order.plain_models ? { plain: true } : {};
+        const same = { revision, materials, camera, width, height, by: engine.name, ...plain };
+        const key = createHash("sha256").update(canonicalJson(same)).digest("hex");
         for (const old of before) {
           if (old.key !== key) continue;
           const there = old.photo !== undefined && (await photos.image(place, old.photo)) !== null;
@@ -292,32 +341,43 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
         if (before.filter(isActive).length >= MOST_ACTIVE) {
           throw new RenderRefused("TOO_MANY", "Ya hay tres renders en camino. Espere uno.");
         }
+        // Antes de pagar: una foto que no cabe se perdería.
+        if ((await photos.list(place)).length + before.filter(isActive).length >= MAX_PHOTOS) {
+          throw new RenderRefused("FULL", FULL_MESSAGE);
+        }
         const at = now();
         const stamp = at.toISOString().replace(/[-:]/g, "").slice(0, 15);
+        const id = `${stamp}-${randomBytes(4).toString("hex")}`;
+        const lost = before.find((old) => old.key === key);
         const job: Stored = {
-          id: `${stamp}-${randomBytes(4).toString("hex")}`,
+          id,
           at: at.toISOString(),
           state: "preparing",
           engine: engine.name,
           ...{ revision, version, width, height, key },
           most: engine.most[size],
+          ticket: (lost?.unsure ? lost.ticket : undefined) ?? id,
         };
         const folder = join(folderOf(place), job.id);
-        await mkdir(join(folder, "modelos"), { recursive: true });
+        await mkdir(join(folder, "modelos"), { recursive: true, mode: 0o700 });
+        const entry = { job: job.id, org: place.orgId, plan: place.planId, usd: job.most };
+        let reserved = false;
         let models: BundleOrder["models"];
         try {
-          models = await asked.models(join(folder, "modelos"));
-          await writeFile(join(folder, "pedido.json"), JSON.stringify({ order, plan }));
-          const entry = { job: job.id, org: place.orgId, plan: place.planId, usd: job.most };
-          if (!(await budget.reserve(entry))) {
+          reserved = await budget.reserve(entry);
+          if (!reserved) {
             throw new RenderRefused(
               "OVER_BUDGET",
               `Con este render se podría pasar el tope de USD ${capUsd} al mes. No lo mandé.`,
             );
           }
+          models = await asked.models(join(folder, "modelos"));
+          const file = join(folder, "pedido.json");
+          await writeFile(file, JSON.stringify({ order, plan }), PRIVATE);
           await write(place, job);
         } catch (error) {
           await rm(folder, { recursive: true, force: true });
+          if (reserved) await budget.settle({ ...entry, usd: 0 });
           throw error;
         }
         track(place, job, async () => {
@@ -352,16 +412,20 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
     async cancel(place, id) {
       const job = await read(place, id);
       if (!job) return null;
-      if (isActive(job)) {
-        // Lo que alcanzó a correr se paga y no se sabe cuánto fue: cuenta lo más que puede costar.
-        const sent = job.state !== "preparing";
-        await end(place, job, { state: "cancelled" }, sent ? job.most : 0);
-        if (job.call !== undefined) {
-          await engine.cancel(job.call).catch((error: unknown) => {
-            report("render_cancel_failed", error);
-          });
+      await end(place, job, { state: "cancelled" }, async (was) => {
+        if (was.state === "preparing") return 0;
+        // Va saliendo: no se sabe si llegó.
+        if (was.call === undefined || was.sent === undefined) return was.most;
+        try {
+          await engine.cancel(was.call);
+        } catch (error) {
+          report("render_cancel_failed", error);
+          return was.most;
         }
-      }
+        // No puede haber corrido más que lo que pasó desde que se mandó.
+        const seconds = Math.max(0, now().getTime() - Date.parse(was.sent)) / 1000;
+        return Math.min(was.most, engine.cost(seconds));
+      });
       const after = await read(place, id);
       return after && shown(after);
     },
@@ -376,6 +440,9 @@ const newestFirst = (a: Pick<RenderJob, "at">, b: Pick<RenderJob, "at">): number
   a.at === b.at ? 0 : a.at < b.at ? 1 : -1;
 const round = (usd: number): number => Math.round(usd * 10_000) / 10_000;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/** El pedido lleva el plano entero: solo lo lee la cuenta que corre la app. */
+const PRIVATE = { mode: 0o600 } as const;
 
 /** Sin nada del plano ni de la llave: solo qué falló. */
 function report(event: string, error: unknown): void {

@@ -100,26 +100,28 @@ function PieceSheet({
       </div>
       {/* En el iPad vertical el panel es ancho y bajo: las secciones van de a dos. */}
       <div className="sm:max-lg:grid sm:max-lg:grid-cols-2 sm:max-lg:gap-x-5">
-        <Section title={info.kind === "space" ? "Cielo" : "Medidas"}>
-          <div className="grid grid-cols-2 gap-1.5">
-            {info.measures.map((measure) => (
-              <NumberField
-                key={measure.name}
-                label={measure.label}
-                mm={measure.mm}
-                assumed={measure.assumed}
-                disabled={disabled}
-                onChange={(mm) =>
-                  onCommand(
-                    measure.name === "ceiling"
-                      ? { verb: "set_ceiling", space_id: id, h: mm }
-                      : { verb: "resize", id, dimension: measure.name, mm },
-                  )
-                }
-              />
-            ))}
-          </div>
-        </Section>
+        {info.measures.length > 0 ? (
+          <Section title={info.kind === "space" ? "Cielo" : "Medidas"}>
+            <div className="grid grid-cols-2 gap-1.5">
+              {info.measures.map((measure) => (
+                <NumberField
+                  key={measure.name}
+                  label={measure.label}
+                  mm={measure.mm}
+                  assumed={measure.assumed}
+                  disabled={disabled}
+                  onChange={(mm) =>
+                    onCommand(
+                      measure.name === "ceiling"
+                        ? { verb: "set_ceiling", space_id: id, h: mm }
+                        : { verb: "resize", id, dimension: measure.name, mm },
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </Section>
+        ) : null}
         <Suspense fallback={null}>
           <Made
             planId={planId}

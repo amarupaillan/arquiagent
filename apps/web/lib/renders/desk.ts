@@ -6,13 +6,14 @@ import { join } from "node:path";
 import type { Doc } from "@arquiagent/plan-core";
 
 import type { Member } from "../auth/session";
+import { readyBounds } from "../library/glb";
 import { listProducts, openFile } from "../library/store";
 import { dataRoot, photoStore } from "../photos/store";
 import type { Db } from "../plans/store";
 import { createRenderBudget, monthlyCapUsd } from "./budget";
 import { type BundleOrder, sceneBundle } from "./bundle";
 import { renderEngine } from "./engine";
-import { createRenderDesk, type RenderDesk } from "./jobs";
+import { createRenderDesk, type RenderDesk, RenderRefused } from "./jobs";
 import type { RenderOffer } from "./types";
 
 /** La mesa de renders de este servidor. null: no tiene con qué calcularlos o dónde guardarlos. */
@@ -44,12 +45,19 @@ export async function renderOffer(): Promise<RenderOffer> {
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** Los 3D de los productos del plano, a una carpeta. Uno que no llega sale con su forma simple. */
+/** Con la escena, cabe en lo que recibe el motor (200 MB). */
+const MOST_MODELS = 150 * 1024 * 1024;
+
+/**
+ * Los 3D de los productos del plano, a una carpeta. Si uno no llega se dice cuál, y no se manda: la
+ * lista que confirmó dice que sale con su 3D. Con `plain` aceptó que salga con su forma simple.
+ */
 export async function fetchModels(
   db: Db,
   member: Member,
   plan: Doc,
   folder: string,
+  plain: boolean,
 ): Promise<BundleOrder["models"]> {
   const ids = [
     ...new Set(
@@ -61,16 +69,33 @@ export async function fetchModels(
   if (ids.length === 0) return [];
   const products = await listProducts(db, member, { text: "", family: undefined, ids });
   const found: BundleOrder["models"] = [];
-  for (const { id, model3d } of products) {
+  let total = 0;
+  for (const { id, name, model3d } of products) {
     if (!model3d?.ready || !model3d.bounds) continue;
-    try {
-      const { blob } = await openFile(db, member, id, "modelo");
-      const path = join(folder, `${id}.glb`);
-      await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
-      found.push({ id, path, bounds: model3d.bounds });
-    } catch {
+    const bytes = await openFile(db, member, id, "modelo").then(
+      async ({ blob }) => new Uint8Array(await blob.arrayBuffer()),
+      () => null,
+    );
+    // Se mira el archivo mismo, no lo que dice la base: quien escribe ahí puede no ser la app.
+    const bounds = bytes && readyBounds(bytes);
+    if (!bytes || !bounds) {
       console.error(JSON.stringify({ event: "render_model_missing" }));
+      if (plain) continue;
+      throw new RenderRefused(
+        "MODEL_MISSING",
+        `No pude traer el 3D de «${name}». Inténtelo de nuevo, o mándelo con su forma simple.`,
+      );
     }
+    total += bytes.length;
+    if (total > MOST_MODELS) {
+      throw new RenderRefused(
+        "TOO_BIG",
+        "Los 3D de los productos de este plano pesan demasiado para un solo render.",
+      );
+    }
+    const path = join(folder, `${id}.glb`);
+    await writeFile(path, bytes);
+    found.push({ id, path, bounds });
   }
   return found;
 }

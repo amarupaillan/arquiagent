@@ -10,11 +10,13 @@ import {
   MATERIALS,
   type SceneDoc,
   type SceneOp,
+  placedLamps,
   suggestLights,
 } from "@arquiagent/scene-core";
 import { describe, expect, it } from "vitest";
 
 import {
+  ceilingForm,
   choicesFor,
   cornerOf,
   lampsIn,
@@ -23,6 +25,7 @@ import {
   oneMore,
   putOn,
   putOnAll,
+  setCeilingForm,
   sceneSheet,
   takeOff,
 } from "../components/scene/made.ts";
@@ -46,6 +49,7 @@ const changed = (doc: PlanDoc, ops: Op[]): PlanDoc => {
   return result.value;
 };
 const EMPTY = emptyScene("p");
+const EYE = { x: 1000, y: 1000 };
 
 describe("de qué es cada parte", () => {
   const doc = plan();
@@ -108,6 +112,58 @@ describe("de qué es cada parte", () => {
   });
 });
 
+it("un muro con terminación propia se cambia y se saca también desde el recinto", () => {
+  const doc = plan();
+  const room = describePlan(doc, EMPTY).spaces[0]!;
+  const [wall] = Object.keys(doc.walls) as [string];
+  const face = describePlan(doc, EMPTY)
+    .finishesOf(wall)
+    .find((row) => row.part.startsWith("Lado de") && row.part !== "Lado de afuera")!;
+  const scene = done(EMPTY, [
+    { op: "finish.set", target: `${room.id}:walls`, finish: { material: "pintura_blanca" } },
+    { op: "finish.set", target: face.targets[0]!, finish: { material: "azulejo_metro_blanco" } },
+  ]);
+  const walls = (now: SceneDoc) =>
+    describePlan(doc, now)
+      .finishesOf(room.id)
+      .filter((row) => row.part === "Muros");
+  const tiled = walls(scene).find((row) => row.material.key === "azulejo_metro_blanco")!;
+  expect(walls(scene)).toHaveLength(2);
+  const next = walls(done(scene, putOn(scene, tiled, "acero_inoxidable")));
+  expect(next.map((row) => row.material.key).sort()).toEqual([
+    "acero_inoxidable",
+    "pintura_blanca",
+  ]);
+  const back = walls(done(scene, takeOff(scene, room.id, tiled)));
+  expect(back.map((row) => row.material.key)).toEqual(["pintura_blanca"]);
+});
+
+describe("la forma del cielo", () => {
+  it("se inclina hacia cualquier lado, se corrige y vuelve a ser plano", () => {
+    let doc = plan();
+    const space = () => describePlan(doc, EMPTY).spaces[0]!;
+    const flat = ceilingForm(doc, space());
+    expect(flat).toMatchObject({ kind: "flat", h: space().height });
+    for (const deg of [0, 90, 180, 270]) {
+      const form = { kind: "slope", from: 2400, to: 3000, deg } as const;
+      doc = changed(doc, setCeilingForm(doc, space(), form));
+      expect(ceilingForm(doc, space())).toEqual(form);
+      const [ceiling] = Object.values(doc.ceilings);
+      const shape = ceiling!.shape;
+      if (shape.kind !== "profile") throw new Error("no quedó inclinado");
+      // Llega justo a la pared de enfrente.
+      const across = space().inside.map((p) => (deg % 180 === 0 ? p.x : p.y));
+      expect(shape.points[1]!.u).toBeCloseTo(Math.max(...across) - Math.min(...across), -1);
+      expect(space().height).toBe(2400);
+      const { lines } = sceneSheet(doc, describePlan(doc, EMPTY), new Set(), EYE).spaces[0]!;
+      expect(lines[2]?.name).toMatch(/^Cielo inclinado, de 2,40 m a 3/);
+    }
+    expect(Object.keys(doc.ceilings)).toHaveLength(1);
+    doc = changed(doc, setCeilingForm(doc, space(), { kind: "flat", h: 2700 }));
+    expect(ceilingForm(doc, space())).toEqual({ kind: "flat", h: 2700 });
+  });
+});
+
 describe("luces de un recinto", () => {
   it("las supuestas se ponen en el plano y ahí ya son de la persona", () => {
     const doc = plan();
@@ -163,7 +219,7 @@ describe("luces de un recinto", () => {
 describe("lo que se confirma antes del render", () => {
   it("trae cada pieza con sus materiales, el techo y las luces, y dice qué es supuesto", () => {
     const doc = plan();
-    const sheet = sceneSheet(doc, describePlan(doc, EMPTY), new Set());
+    const sheet = sceneSheet(doc, describePlan(doc, EMPTY), new Set(), EYE);
     for (const { lines } of sheet.spaces) {
       expect(lines.map((line) => line.name)).toEqual([
         "Piso",
@@ -181,14 +237,47 @@ describe("lo que se confirma antes del render", () => {
 
   it("lo elegido deja de contarse como supuesto", () => {
     const doc = plan();
-    const before = sceneSheet(doc, describePlan(doc, EMPTY), new Set());
+    const before = sceneSheet(doc, describePlan(doc, EMPTY), new Set(), EYE);
     const [id] = Object.keys(doc.equipment) as [string];
     const scene = done(EMPTY, [{ op: "finish.set", target: id, finish: { material: "roble" } }]);
-    const after = sceneSheet(doc, describePlan(doc, scene), new Set());
+    const after = sceneSheet(doc, describePlan(doc, scene), new Set(), EYE);
     expect(after.assumed).toBe(before.assumed - 1);
     const line = after.pieces.find((piece) => piece.id === id);
     expect(line?.assumed).toBe(false);
     expect(JSON.stringify(line?.parts)).toMatch(/Madera de roble claro/);
+  });
+
+  it("las luces supuestas son las que va a usar el render desde esa cámara", () => {
+    // Dos recintos grandes: juntos pasan del máximo de luces supuestas.
+    let doc = changed(plan(), []);
+    doc = structuredClone(doc);
+    for (const wall of Object.values(doc.walls)) {
+      wall.a = { x: wall.a.x * 4, y: wall.a.y * 4 };
+      wall.b = { x: wall.b.x * 4, y: wall.b.y * 4 };
+    }
+    for (const space of Object.values(doc.spaces)) {
+      space.anchor = { x: space.anchor.x * 4, y: space.anchor.y * 4 };
+    }
+    const described = describePlan(doc, EMPTY);
+    for (const eye of [EYE, { x: 19_000, y: 15_000 }]) {
+      const drawn = placedLamps(doc, described.solids, described.spaces, eye);
+      const sheet = sceneSheet(doc, described, new Set(), eye);
+      const said = sheet.spaces.flatMap(
+        ({ lines }) => /^(\d+) ×/.exec(lines.at(-1)!.parts[0]!.text)?.[1] ?? 0,
+      );
+      expect(said.reduce((sum: number, n) => sum + Number(n), 0)).toBe(drawn.length);
+    }
+  });
+
+  it("una luz que quedó fuera de los muros también se dice", () => {
+    const doc = changed(plan(), [
+      { op: "light.add", kind: "panel", position: { x: -3000, y: -3000 }, kelvin: 4000 },
+    ]);
+    const sheet = sceneSheet(doc, describePlan(doc, EMPTY), new Set(), EYE);
+    expect(sheet.spaces.at(-1)).toMatchObject({
+      name: "Fuera de los recintos",
+      lines: [{ name: "Luces", parts: [{ text: expect.stringMatching(/^1 luz/) as string }] }],
+    });
   });
 
   it("lo que se bota no sale, y un producto con 3D sale con el suyo", () => {
@@ -201,6 +290,7 @@ describe("lo que se confirma antes del render", () => {
       other,
       describePlan(other, EMPTY),
       new Set(["77777777-7777-4777-8777-777777777777"]),
+      EYE,
     );
     expect(sheet.pieces.some((piece) => piece.id === a)).toBe(false);
     expect(sheet.pieces.find((piece) => piece.id === b)?.parts).toEqual([

@@ -22,8 +22,13 @@ export interface RenderEngine {
   readonly biggest: number;
   /** Rayos por punto. */
   readonly samples: number;
-  /** Deja el pedido andando. Lo que devuelve sirve para preguntar por él, también mañana. */
-  start(bundle: Uint8Array): Promise<string>;
+  /** Más o menos cuánto cuesta uno que corrió ese tiempo, USD. */
+  cost(seconds: number): number;
+  /**
+   * Deja el pedido andando. Lo que devuelve sirve para preguntar por él, también mañana. Mandado dos
+   * veces con el mismo `ticket`, se calcula una sola.
+   */
+  start(bundle: Uint8Array, ticket: string): Promise<string>;
   /** Lanza si no hubo respuesta: no se sabe cómo va, y hay que volver a preguntar. */
   check(id: string): Promise<Progress>;
   cancel(id: string): Promise<void>;
@@ -36,10 +41,10 @@ export interface RenderEngine {
  * tarjeta en `modal_app.py`, cambia aquí.
  */
 export const MODAL_USD_PER_SECOND = 0.000553 + 4 * 0.0000131 + 16 * 0.00000222;
-/** Partir, cargar Blender y esperar un poco antes de apagarse también se paga. */
+/** Partir, cargar Blender y esperar un poco antes de apagarse también se paga. Es un aproximado. */
 const AROUND_SECONDS = 60;
-/** `MOST_SECONDS` de `modal_app.py`, y lo de alrededor. */
-export const MODAL_MOST_USD = roundUp((600 + AROUND_SECONDS) * MODAL_USD_PER_SECOND);
+/** `START_SECONDS`, `MOST_SECONDS` e `IDLE_SECONDS` de `modal_app.py`: más que eso no puede correr. */
+export const MODAL_MOST_USD = roundUp((240 + 600 + 20) * MODAL_USD_PER_SECOND);
 
 const SEND_MS = 120_000;
 const ASK_MS = 60_000;
@@ -62,17 +67,20 @@ export function modalEngine(
     if (!CALL.test(id)) throw new Error("not a call");
     return id;
   };
+  const cost = (seconds: number): number =>
+    Math.min(MODAL_MOST_USD, (seconds + AROUND_SECONDS) * MODAL_USD_PER_SECOND);
   return {
     name: "modal",
+    cost,
     most: { normal: MODAL_MOST_USD, grande: MODAL_MOST_USD },
     biggest: 3840,
     samples: 1024,
-    async start(bundle) {
+    async start(bundle, ticket) {
       const reply = await ask(
         "/renders",
         {
           method: "POST",
-          headers: { "Content-Type": "application/octet-stream" },
+          headers: { "Content-Type": "application/octet-stream", "X-Render-Order": ticket },
           body: new Uint8Array(bundle),
         },
         SEND_MS,
@@ -94,8 +102,7 @@ export function modalEngine(
           return { state: "failed", reason: "La foto llegó dañada." };
         }
         const seconds = Math.max(0, Number(reply.headers.get("x-render-seconds")) || 0);
-        const usd = Math.min(MODAL_MOST_USD, (seconds + AROUND_SECONDS) * MODAL_USD_PER_SECOND);
-        return { state: "ready", image, seconds, usd };
+        return { state: "ready", image, seconds, usd: cost(seconds) };
       }
       const { state } = (await reply.json()) as { state?: unknown };
       if (state === "queued" || state === "rendering") return { state };
@@ -149,6 +156,7 @@ export interface LocalPlace {
 export function localEngine({ worker, sky }: LocalPlace, device = "cpu"): RenderEngine {
   return {
     name: "local",
+    cost: () => 0,
     most: { normal: 0, grande: 0 },
     // Con lo que hay en un MacBook, una 4K no termina.
     biggest: 1280,
@@ -173,6 +181,8 @@ export function localEngine({ worker, sky }: LocalPlace, device = "cpu"): Render
             HOME: process.env.HOME,
             PYTHONPATH: join(worker, "src"),
             NODE_ENV: "production",
+            // Al cortarlo no alcanza a borrar lo suyo: queda en la carpeta que se borra aquí.
+            TMPDIR: folder,
           },
           stdio: "ignore",
           timeout: LOCAL_MOST_MS,

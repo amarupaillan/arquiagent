@@ -21,6 +21,8 @@ export interface Patch {
   readonly material: Material;
   /** Nobody chose this finish. */
   readonly assumed: boolean;
+  /** What the finish was put on. Missing: nobody put one. */
+  readonly target?: string;
   readonly position: Float32Array;
   readonly normal: Float32Array;
   readonly uv: Float32Array;
@@ -75,6 +77,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
       face: group.face,
       ...(group.cut === undefined ? {} : { cut: group.cut }),
     };
+    const target = found.target === undefined ? {} : { target: found.target };
     const make = (
       part: SolidMesh,
       material: Material,
@@ -94,6 +97,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
           ...base,
           material,
           assumed,
+          ...(assumed ? {} : target),
           ...corners(part, own.start, own.count),
           uv: uv.slice(own.start * 2, (own.start + own.count) * 2),
         },

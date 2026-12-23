@@ -83,6 +83,9 @@ function drawn(op: Extract<Command, { verb: "raw" }>["ops"][number] | undefined)
       return "Vano dibujado con el lápiz";
     case "equipment.place":
       return `Poner: ${op.label}`;
+    case "ceiling.add":
+    case "ceiling.set":
+      return "Cambiar la forma del cielo";
     default:
       return "Cambio dibujado con el lápiz";
   }

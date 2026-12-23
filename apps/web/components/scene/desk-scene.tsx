@@ -22,7 +22,7 @@ import { RenderStatus } from "../renders/render-status";
 import { useRenders } from "../renders/use-renders";
 import { Button } from "../ui/button";
 import { askedPiece } from "./about";
-import { isLast, keyOf, savedScene, saveScene, type Step, takeBack } from "./finishes";
+import { isLast, keyOf, savedScene, saveScene, takeBack } from "./finishes";
 import { Maqueta, type MaquetaHandle } from "./maqueta";
 import { type RenderHandle, RenderView } from "./render-view";
 import { useModels } from "./use-models";
@@ -40,7 +40,7 @@ interface Note {
  * dos muestran el mismo plano con las mismas terminaciones.
  */
 export function DeskScene({ place }: { place: ScenePlace }) {
-  const { planId, mode, plan, proposal, selected, onPick } = place;
+  const { planId, mode, plan, proposal, selected, onPick, steps, onSteps } = place;
   const model = useRef<MaquetaHandle>(null);
   const render = useRef<RenderHandle>(null);
   const [scene, setScene] = useState(() => savedScene(planId) ?? emptyScene(planId));
@@ -49,8 +49,6 @@ export function DeskScene({ place }: { place: ScenePlace }) {
   const [note, setNote] = useState<Note | null>(null);
   const [warnings, setWarnings] = useState<Warned[]>([]);
   const [warningsOpen, setWarningsOpen] = useState(false);
-  /** Las terminaciones puestas en esta visita, para sacarlas de a una. */
-  const [done, setDone] = useState<Step[]>([]);
   /** Lo que se toca es lo que se ve: con una propuesta, también lo azul. */
   const shown = proposal ?? plan;
   const library = useModels(plan, proposal);
@@ -85,19 +83,19 @@ export function DeskScene({ place }: { place: ScenePlace }) {
       return result.message;
     }
     setNote({ text: said, options: [], finished: true });
-    setDone([...done, { inverse: result.inverse, plan, proposal }]);
+    onSteps([...steps, { inverse: result.inverse, plan, proposal }]);
     keep(result.scene);
     return said;
   };
   const undoFinish = (): void => {
-    const step = done.at(-1);
+    const step = steps.at(-1);
     if (!step) return;
     keep(takeBack(latest(), step));
-    setDone(done.slice(0, -1));
+    onSteps(steps.slice(0, -1));
     setNote(null);
   };
   const undo = (): boolean => {
-    if (!isLast(done.at(-1), { plan, proposal })) return false;
+    if (!isLast(steps.at(-1), { plan, proposal })) return false;
     undoFinish();
     return true;
   };
@@ -266,7 +264,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
               {option.label}
             </Button>
           ))}
-          {note.finished && done.length > 0 ? (
+          {note.finished && steps.length > 0 ? (
             <Button type="button" variant="outline" onClick={undoFinish}>
               Deshacer terminación
             </Button>

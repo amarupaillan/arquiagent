@@ -15,6 +15,15 @@ export interface NewRender {
   camera: PhotoFacts["camera"];
   size: SizeKey;
   aspect: number;
+  /** Acepta que un producto cuyo 3D no llega salga con su forma simple. */
+  plain_models?: true;
+}
+
+/** Por qué no quedó pedido. */
+export interface Refused {
+  message: string;
+  /** Se puede mandar igual, con la forma simple de ese producto. */
+  plain: boolean;
 }
 
 export interface Renders {
@@ -25,7 +34,7 @@ export interface Renders {
   /** Cuántos quedaron listos mirando: cambia cuando hay una foto nueva. */
   ready: number;
   /** null: quedó pedido. Si no, por qué no. */
-  send: (order: NewRender) => Promise<string | null>;
+  send: (order: NewRender) => Promise<Refused | null>;
   cancel: (id: string) => Promise<void>;
   /** Ya vio cómo terminó. */
   forget: () => void;
@@ -95,7 +104,7 @@ export function useRenders(planId: string): Renders {
         },
         SEND_MS,
       );
-      if (!reply.ok) return reply.message;
+      if (!reply.ok) return { message: reply.message, plain: reply.code === "MODEL_MISSING" };
       const { job } = reply.data;
       setSeen((before) => new Set([...before, job.id]));
       setState((before) => ({

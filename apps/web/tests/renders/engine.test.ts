@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { monthlyCapUsd } from "../../lib/renders/budget.ts";
@@ -5,6 +7,7 @@ import {
   EngineError,
   localEngine,
   MODAL_MOST_USD,
+  MODAL_USD_PER_SECOND,
   modalEngine,
   renderEngine,
 } from "../../lib/renders/engine.ts";
@@ -22,11 +25,15 @@ const engineThat = (answer: () => Response) => {
 describe("Modal", () => {
   it("manda la escena con la llave, y no la sigue a otra dirección", async () => {
     const { send, engine } = engineThat(() => Response.json({ id: CALL }, { status: 202 }));
-    expect(await engine.start(new Uint8Array([1, 2]))).toBe(CALL);
+    expect(await engine.start(new Uint8Array([1, 2]), "pedido-1")).toBe(CALL);
     const [url, init] = send.mock.calls[0] ?? [];
     expect(url).toBe(`${URL_}/renders`);
     expect(init).toMatchObject({ method: "POST", redirect: "error" });
-    expect(init?.headers).toMatchObject({ "Modal-Key": "wk-1", "Modal-Secret": "ws-1" });
+    expect(init?.headers).toMatchObject({
+      "Modal-Key": "wk-1",
+      "Modal-Secret": "ws-1",
+      "X-Render-Order": "pedido-1",
+    });
   });
 
   it("dice cómo va, y trae la foto con lo que costó", async () => {
@@ -52,7 +59,7 @@ describe("Modal", () => {
 
   it("un nombre que no es de Modal no llega a la dirección", async () => {
     const { send, engine } = engineThat(() => Response.json({ id: "../x" }));
-    await expect(engine.start(JPEG)).rejects.toThrow();
+    await expect(engine.start(JPEG, "pedido-1")).rejects.toThrow();
     await expect(engine.check("../../otra")).rejects.toThrow();
     await expect(engine.cancel("fc-1/../x")).rejects.toThrow();
     expect(send).toHaveBeenCalledTimes(1);
@@ -112,7 +119,7 @@ describe("este computador", () => {
 
   it("si Blender no parte, lo dice", async () => {
     const engine = localEngine({ worker: "/no/existe", sky: "/no/existe.hdr" });
-    const id = await engine.start(JPEG);
+    const id = await engine.start(JPEG, "pedido-1");
     await vi.waitFor(async () => {
       expect(await engine.check(id)).toMatchObject({ state: "failed" });
     });
@@ -123,4 +130,30 @@ it("el tamaño sigue la forma de lo que se veía", () => {
   expect(pixelsOf("normal", 1.5, 3840)).toEqual({ width: 1920, height: 1280 });
   expect(pixelsOf("grande", 0.75, 3840)).toEqual({ width: 2880, height: 3840 });
   expect(pixelsOf("grande", 4 / 3, 1280)).toEqual({ width: 1280, height: 960 });
+});
+
+it("en 4K ninguna forma pasa de lo que recibe el worker", () => {
+  // `MOST_SIDE` y `MOST_PIXELS` de `services/render-worker/src/render_worker/bundle.py`.
+  for (let aspect = 0.4; aspect <= 3; aspect += 0.01) {
+    const { width, height } = pixelsOf("grande", aspect, 3840);
+    expect(width * height).toBeLessThanOrEqual(3840 * 2880);
+    expect(Math.max(width, height)).toBeLessThanOrEqual(3840);
+    expect(width / height).toBeCloseTo(aspect, 2);
+    expect([width % 2, height % 2]).toEqual([0, 0]);
+  }
+  // La vista del iPad con el panel abierto.
+  expect(pixelsOf("grande", 1.28, 3840).width).toBeGreaterThan(3700);
+});
+
+it("lo más caro cuenta el arranque, el render y la espera que dice modal_app.py", () => {
+  const app = readFileSync(
+    new URL("../../../../services/render-worker/modal_app.py", import.meta.url),
+    "utf8",
+  );
+  const seconds = ["START", "MOST", "IDLE"].map((name) =>
+    Number(new RegExp(`^${name}_SECONDS = (\\d+)$`, "m").exec(app)?.[1]),
+  );
+  const total = seconds.reduce((a, b) => a + b);
+  expect(MODAL_MOST_USD).toBeGreaterThanOrEqual(total * MODAL_USD_PER_SECOND);
+  expect(MODAL_MOST_USD).toBeLessThan(total * MODAL_USD_PER_SECOND + 0.011);
 });

@@ -85,6 +85,82 @@ export function takeOff(scene: SceneDoc, id: string, row: PartFinish): SceneOp[]
   return (own.length > 0 ? own : whole).map((target) => ({ op: "finish.clear", target }));
 }
 
+// ---------- Forma del cielo ----------
+
+/** Hacia dónde sube o baja, como se ve el plano: `dir_deg` de `Ceiling`. */
+export const SLOPES = [
+  { deg: 180, name: "Izq." },
+  { deg: 0, name: "Der." },
+  { deg: 270, name: "Arriba" },
+  { deg: 90, name: "Abajo" },
+] as const;
+
+export type CeilingForm =
+  | { kind: "flat"; h: number }
+  | { kind: "slope"; from: number; to: number; deg: number }
+  /** Con más quiebres: se cambia diciéndolo. */
+  | { kind: "other" };
+
+const coverOf = (plan: PlanDoc, space: string) =>
+  Object.values(plan.ceilings).find((c) => c.space_id === space && c.polygon === undefined);
+
+export function ceilingForm(plan: PlanDoc, space: SpaceInfo): CeilingForm {
+  const shape = coverOf(plan, space.id)?.shape;
+  if (shape === undefined) return { kind: "flat", h: space.height + space.floor_z };
+  if (shape.kind === "flat") return shape;
+  const [from, to] = shape.points;
+  const deg = ((shape.dir_deg % 360) + 360) % 360;
+  const known = SLOPES.some((slope) => slope.deg === deg);
+  return from && to && shape.points.length === 2 && known
+    ? { kind: "slope", from: from.h, to: to.h, deg }
+    : { kind: "other" };
+}
+
+/** "Cielo a 2,40 m", o de cuánto a cuánto va si es inclinado. */
+function ceilingText(plan: PlanDoc, space: SpaceInfo): string {
+  const form = ceilingForm(plan, space);
+  if (form.kind === "slope") {
+    const [from, to] = [form.from - space.floor_z, form.to - space.floor_z].map(distanceText);
+    return `Cielo inclinado, de ${from} a ${to}`;
+  }
+  const height = distanceText(space.height);
+  return form.kind === "other" ? `Cielo desde ${height}` : `Cielo a ${height}`;
+}
+
+/** Deja el cielo de un recinto con esa forma. Uno inclinado va de una pared a la de enfrente. */
+export function setCeilingForm(
+  plan: PlanDoc,
+  space: SpaceInfo,
+  form: Exclude<CeilingForm, { kind: "other" }>,
+): Op[] {
+  const shape = form.kind === "flat" ? form : slopeOf(space, form);
+  const old = coverOf(plan, space.id);
+  return [
+    old === undefined
+      ? { op: "ceiling.add", space_id: space.id, shape }
+      : { op: "ceiling.set", id: old.id, patch: { shape } },
+  ];
+}
+
+function slopeOf(space: SpaceInfo, { from, to, deg }: { from: number; to: number; deg: number }) {
+  const dir = {
+    x: Math.round(Math.cos((deg * Math.PI) / 180)),
+    y: deg === 90 ? 1 : deg === 270 ? -1 : 0,
+  };
+  const along = (p: { x: number; y: number }): number => p.x * dir.x + p.y * dir.y;
+  const origin = space.inside.reduce((best, p) => (along(p) < along(best) ? p : best));
+  const span = Math.max(...space.inside.map((p) => along(p) - along(origin)));
+  return {
+    kind: "profile" as const,
+    origin: { x: origin.x, y: origin.y },
+    dir_deg: deg,
+    points: [
+      { u: 0, h: from },
+      { u: Math.round(span), h: to },
+    ],
+  };
+}
+
 // ---------- Luces ----------
 
 /** Temperaturas que se eligen con un toque. */
@@ -99,6 +175,12 @@ export const lightsIn = (plan: PlanDoc, space: SpaceInfo): Luminaire[] =>
   Object.values(plan.lights ?? {})
     .filter((light) => insidePolygon(light.position, space.inside))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+
+/** Las que quedaron fuera de todo recinto: alumbran igual. */
+export const looseLights = (plan: PlanDoc, spaces: readonly SpaceInfo[]): Luminaire[] =>
+  Object.values(plan.lights ?? {}).filter(
+    (light) => !spaces.some((space) => insidePolygon(light.position, space.inside)),
+  );
 
 /** La esquina de arriba a la izquierda del recinto: desde ahí se mide dónde va una luz. */
 export const cornerOf = ({ inside }: SpaceInfo): { x: number; y: number } => ({
@@ -153,8 +235,13 @@ function toSegment(p: P, a: P, b: P): number {
 }
 
 /** Las que alumbran un recinto, puestas o supuestas. */
-export function lampsIn(plan: PlanDoc, described: Described, space: SpaceInfo): Lamp[] {
-  const eye = space.inside[0];
+export function lampsIn(
+  plan: PlanDoc,
+  described: Described,
+  space: SpaceInfo,
+  /** Desde dónde se mira, en mm: las supuestas tienen un máximo y parten por ahí. */
+  eye: { x: number; y: number } | undefined = space.inside[0],
+): Lamp[] {
   if (!eye) return [];
   return placedLamps(plan, described.solids, described.spaces, eye).filter(
     (lamp) => lamp.space === space.id,
@@ -198,6 +285,8 @@ export function sceneSheet(
   described: Described,
   /** Productos que salen con su propio 3D, y no con estas terminaciones. */
   models: ReadonlySet<string>,
+  /** Desde dónde se saca la foto, en mm del plano: las luces supuestas dependen de eso. */
+  eye: { x: number; y: number },
 ): SceneSheet {
   const partsOf = (rows: readonly PartFinish[]): Line["parts"] =>
     rows.map(({ part, material, assumed }) => {
@@ -206,7 +295,7 @@ export function sceneSheet(
     });
   const spaces = described.spaces.map((space) => {
     const id = Object.hasOwn(plan.spaces, space.id) ? space.id : null;
-    const lamps = lampsIn(plan, described, space);
+    const lamps = lampsIn(plan, described, space, eye);
     const supposed = lamps.some((lamp) => lamp.id === undefined);
     const rows = described.finishesOf(space.id);
     const surfaces = ["Piso", "Muros", "Cielo"].flatMap((part): Line[] => {
@@ -215,7 +304,7 @@ export function sceneSheet(
       return [
         {
           id,
-          name: part === "Cielo" ? `Cielo a ${distanceText(space.height)}` : part,
+          name: part === "Cielo" ? ceilingText(plan, space) : part,
           parts: partsOf(mine.map((row) => ({ ...row, part: "" }))),
           assumed: mine.some((row) => row.assumed),
         },
@@ -237,6 +326,16 @@ export function sceneSheet(
     };
     return { id: space.id, name: space.name ?? "Recinto sin nombre", lines: [...surfaces, lights] };
   });
+
+  const loose = looseLights(plan, described.spaces);
+  if (loose.length > 0) {
+    const text = loose.length === 1 ? "1 luz" : `${loose.length} luces`;
+    const parts = [
+      { text: `${text}. Para sacarlas: Propiedades, sin nada elegido`, assumed: false },
+    ];
+    const line: Line = { id: null, name: "Luces", parts, assumed: false };
+    spaces.push({ id: "loose", name: "Fuera de los recintos", lines: [line] });
+  }
 
   const entities = [plan.equipment, plan.elements, plan.soffits, plan.openings];
   const pieces = entities

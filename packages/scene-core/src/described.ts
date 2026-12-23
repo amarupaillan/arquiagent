@@ -125,7 +125,11 @@ export function describePlan(plan: PlanDoc, scene: SceneDoc, phase: Phase = "des
 
   const finishesOf = (id: string): PartFinish[] => {
     const found = new Map<string, { row: PartFinish; targets: Set<string> }>();
-    const add = (part: string, patch: Patch, target: string): void => {
+    const space = spaces.find((s) => s.id === id);
+    const add = (part: string, patch: Patch, usual: string): void => {
+      // A finish put on something smaller wins over the usual target: to change it, it has to be there.
+      const smaller = space !== undefined || patch.target?.includes(":");
+      const target = (smaller ? patch.target : undefined) ?? usual;
       const key = `${part}|${patch.material.key}|${patch.material.name}|${patch.assumed}`;
       const old = found.get(key);
       const targets = (old?.targets ?? new Set<string>()).add(target);
@@ -133,7 +137,6 @@ export function describePlan(plan: PlanDoc, scene: SceneDoc, phase: Phase = "des
       const row = { part, material: patch.material, assumed: patch.assumed, area, targets: [] };
       found.set(key, { row, targets });
     };
-    const space = spaces.find((s) => s.id === id);
     for (const solid of solids) {
       const sides = solid.entity_type === "wall" || solid.entity_type === "ceiling";
       if (solid.entity !== id && !sides && space === undefined) continue;

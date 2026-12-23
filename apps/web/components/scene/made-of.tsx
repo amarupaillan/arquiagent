@@ -19,14 +19,19 @@ import { TrashIcon } from "../plan/icons";
 import { describedOf } from "./described";
 import { useFinishes } from "./finishes";
 import {
+  type CeilingForm,
+  ceilingForm,
   choicesFor,
   cornerOf,
   lampsIn,
   lampsText,
   lightsIn,
+  looseLights,
   oneMore,
   putOn,
   putOnAll,
+  setCeilingForm,
+  SLOPES,
   takeOff,
   TONES,
 } from "./made";
@@ -47,6 +52,7 @@ export function MadeOf({ id, space, ...props }: Props & { id: string; space: boo
   const room = space ? described.spaces.find((item) => item.id === id) : undefined;
   return (
     <>
+      {room ? <Ceiling {...props} space={room} /> : null}
       <Materials {...props} id={id} scene={scene} rows={described.finishesOf(id)} />
       {room ? <Lights {...props} described={described} space={room} /> : null}
     </>
@@ -59,22 +65,140 @@ export function NamelessSpaces(props: Props) {
   const scene = useFinishes(planId);
   const described = describedOf(doc, scene);
   const rooms = described.spaces.filter((space) => !Object.hasOwn(doc.spaces, space.id));
-  return rooms.map((space, index) => (
-    <details key={space.id} open={rooms.length === 1} className="border-ink/8 mt-3 border-t">
-      <summary className="flex min-h-12 cursor-pointer items-center font-semibold">
-        {rooms.length === 1 ? "Recinto sin nombre" : `Recinto sin nombre ${index + 1}`}
-      </summary>
-      <Materials
-        {...props}
-        id={space.id}
-        scene={scene}
-        rows={described.finishesOf(space.id)}
-        title="Piso, muros y cielo"
-      />
-      <Lights {...props} described={described} space={space} />
-    </details>
-  ));
+  const loose = looseLights(doc, described.spaces);
+  return (
+    <>
+      {rooms.length > 0 ? <WholeCeiling {...props} rooms={rooms} /> : null}
+      {rooms.map((space, index) => (
+        <details key={space.id} open={rooms.length === 1} className="border-ink/8 mt-3 border-t">
+          <summary className="flex min-h-12 cursor-pointer items-center font-semibold">
+            {rooms.length === 1 ? "Recinto sin nombre" : `Recinto sin nombre ${index + 1}`}
+          </summary>
+          <Materials
+            {...props}
+            id={space.id}
+            scene={scene}
+            rows={described.finishesOf(space.id)}
+            title="Piso, muros y cielo"
+          />
+          <Lights {...props} described={described} space={space} />
+        </details>
+      ))}
+      {loose.length > 0 ? (
+        <Section title="Luces fuera de los recintos">
+          <p className="pb-2">
+            {loose.length === 1 ? "Hay una luz" : `Hay ${loose.length} luces`} fuera de todo
+            recinto. Alumbra igual en el render.
+          </p>
+          <button
+            type="button"
+            disabled={props.disabled}
+            className={BUTTON}
+            onClick={() =>
+              props.onCommand({
+                verb: "raw",
+                ops: loose.map(({ id }) => ({ op: "light.delete", id })),
+              })
+            }
+          >
+            {loose.length === 1 ? "Sacarla" : "Sacarlas"}
+          </button>
+        </Section>
+      ) : null}
+    </>
+  );
 }
+
+/** Un recinto sin nombre no tiene cielo propio: usa la altura de todo el plano. */
+function WholeCeiling({ doc, disabled, onCommand, rooms }: Props & { rooms: SpaceInfo[] }) {
+  return (
+    <Section title="Cielo de todo el plano">
+      <NumberField
+        label="Alto"
+        name="Alto del cielo de todo el plano"
+        mm={doc.level.ceiling_h ?? rooms[0]?.height ?? null}
+        assumed={doc.level.ceiling_h === undefined}
+        disabled={disabled}
+        onChange={(h) => onCommand({ verb: "set_ceiling", h })}
+      />
+      <p className="text-ink-soft pt-1.5 text-sm">
+        Para inclinar el techo de un recinto, primero póngale nombre.
+      </p>
+    </Section>
+  );
+}
+
+/** Plano o inclinado. La altura de uno plano se cambia arriba, en Cielo. */
+function Ceiling({ doc, space, disabled, onCommand }: Props & { space: SpaceInfo }) {
+  const form = ceilingForm(doc, space);
+  const set = (next: Exclude<CeilingForm, { kind: "other" }>): void =>
+    onCommand({ verb: "raw", ops: setCeilingForm(doc, space, next) });
+  const high = space.height + space.floor_z;
+  return (
+    <Section title="Forma del cielo">
+      <div role="group" aria-label="Forma del cielo" className="seg">
+        <button
+          type="button"
+          aria-pressed={form.kind === "flat"}
+          disabled={disabled}
+          onClick={() => form.kind !== "flat" && set({ kind: "flat", h: high })}
+          className="flex-1 disabled:opacity-50"
+        >
+          Plano
+        </button>
+        <button
+          type="button"
+          aria-pressed={form.kind === "slope"}
+          disabled={disabled}
+          onClick={() =>
+            form.kind !== "slope" && set({ kind: "slope", from: high, to: high + RISE, deg: 0 })
+          }
+          className="flex-1 disabled:opacity-50"
+        >
+          Inclinado
+        </button>
+      </div>
+      {form.kind === "other" ? (
+        <p className="pt-1.5">Tiene otra forma, con más quiebres. Para cambiarla, dígala.</p>
+      ) : null}
+      {form.kind === "slope" ? (
+        <div className="space-y-1.5 pt-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
+            <NumberField
+              label="Parte a"
+              mm={form.from}
+              disabled={disabled}
+              onChange={(from) => set({ ...form, from })}
+            />
+            <NumberField
+              label="Llega a"
+              mm={form.to}
+              disabled={disabled}
+              onChange={(to) => set({ ...form, to })}
+            />
+          </div>
+          <div role="group" aria-label="Hacia dónde llega, mirando el plano" className="seg">
+            {SLOPES.map(({ deg, name }) => (
+              <button
+                key={deg}
+                type="button"
+                aria-pressed={form.deg === deg}
+                disabled={disabled}
+                onClick={() => form.deg !== deg && set({ ...form, deg })}
+                className="flex-1 disabled:opacity-50"
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+/** Cuánto sube uno que se acaba de inclinar, mm: después se corrige. */
+const RISE = 300;
 
 const AS_IT_COMES = "";
 const SELECT =

@@ -10,6 +10,7 @@ import { pixelsOf, type RenderOffer, SIZES, type SizeKey } from "../../lib/rende
 import { describedOf } from "../scene/described";
 import { type Line, sceneSheet } from "../scene/made";
 import { Button } from "../ui/button";
+import type { Refused } from "./use-renders";
 
 interface Props {
   plan: PlanDoc;
@@ -24,7 +25,7 @@ interface Props {
   preview: string | null;
   offer: RenderOffer | null;
   /** null: quedó pedido. Si no, por qué no. */
-  onConfirm: (size: SizeKey) => Promise<string | null>;
+  onConfirm: (size: SizeKey, plain: boolean) => Promise<Refused | null>;
   onFix: (id: string | null) => void;
   onClose: () => void;
 }
@@ -38,11 +39,12 @@ export function RenderReview(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [size, setSize] = useState<SizeKey>("normal");
   const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const sheet = useMemo(
-    () => sceneSheet(plan, describedOf(plan, scene), models),
-    [plan, scene, models],
-  );
+  const [problem, setProblem] = useState<Refused | null>(null);
+  const sheet = useMemo(() => {
+    // La cámara va en metros y con la altura en `y`; el plano, en milímetros.
+    const eye = { x: camera.position.x * 1000, y: camera.position.z * 1000 };
+    return sceneSheet(plan, describedOf(plan, scene), models, eye);
+  }, [plan, scene, models, camera]);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -55,10 +57,10 @@ export function RenderReview(props: Props) {
   const most = offer?.most[size] ?? 0;
   const budget = offer?.budget;
   const over = budget !== undefined && budget.spent + most > budget.cap + 1e-9;
-  const confirm = async (): Promise<void> => {
+  const confirm = async (plain: boolean): Promise<void> => {
     setSending(true);
     setProblem(null);
-    const refused = await props.onConfirm(size);
+    const refused = await props.onConfirm(size, plain);
     setSending(false);
     setProblem(refused);
   };
@@ -180,16 +182,26 @@ export function RenderReview(props: Props) {
         <footer className="border-ink/10 flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
           {problem || missing || over ? (
             <p role="alert" className="text-redline min-w-60 flex-1 text-lg">
-              {problem ?? missing ?? "Con este render se podría pasar el tope del mes."}
+              {problem?.message ?? missing ?? "Con este render se podría pasar el tope del mes."}
             </p>
           ) : null}
           <Button type="button" variant="outline" onClick={onClose}>
             Volver a corregir
           </Button>
+          {problem?.plain ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={sending}
+              onClick={() => void confirm(true)}
+            >
+              Mandar con forma simple
+            </Button>
+          ) : null}
           <Button
             type="button"
             disabled={sending || offer === null || engine === null || over}
-            onClick={() => void confirm()}
+            onClick={() => void confirm(false)}
           >
             {sending ? "Mandando…" : "Confirmar y mandar"}
           </Button>
