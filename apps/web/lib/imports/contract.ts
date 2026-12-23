@@ -87,6 +87,9 @@ const WrittenDim = z.strictObject({
   b: Pair,
 });
 
+/** Algo escrito en la planta que no se pudo unir a una pieza. `at`: dónde está, en el trazo. */
+const LooseText = z.strictObject({ text: z.string().min(1).max(300), at: z.array(Pair).min(1) });
+
 export const Reading = z
   .strictObject({
     version: z.literal(1),
@@ -101,6 +104,7 @@ export const Reading = z
     ops: z.array(Op),
     pieces: z.array(ImportPiece),
     dims: z.array(WrittenDim),
+    questions: z.array(LooseText).default([]),
     notes: z.array(z.string()),
   })
   .refine((reading) => reading.status !== "ready" || reading.scale !== null, {

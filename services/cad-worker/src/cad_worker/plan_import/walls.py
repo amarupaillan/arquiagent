@@ -24,6 +24,8 @@ OPENING_MM = (300.0, 6000.0)
 PLAIN_GAP_MM = 1800.0  # un corte sin nada adentro más ancho que esto separa dos muros
 LEAF_MM = (400.0, 1500.0)
 PATTERN_COUNT = 5
+RAIL_COUNT = 4  # el riel para deslizar bandejas: cuatro líneas a la misma distancia, muy juntas
+RAIL_MM = 110.0
 HATCH_COUNT = 12  # líneas inclinadas, cortas y paralelas: con tantas, es el achurado de un corte
 HATCH_LENGTH_MM = 900.0
 Vec = tuple[float, float]
@@ -127,9 +129,8 @@ def _groups(lines: Sequence[Line], tol: float) -> list[_Group]:
     cluster: list[tuple[float, Line]] = []
     for item in [*rest, (999.0, None)]:
         if cluster and (item[1] is None or item[0] - cluster[-1][0] > 0.4):
-            short = [c for c in cluster if c[1].length <= HATCH_LENGTH_MM]
-            if len(short) >= HATCH_COUNT:
-                cluster = [c for c in cluster if c[1].length > HATCH_LENGTH_MM]
+            hatch = _hatch([ln for _, ln in cluster])
+            cluster = [c for k, c in enumerate(cluster) if k not in hatch]
             weight = sum(ln.length for _, ln in cluster)
             if weight >= 600.0:
                 mean = sum(a * ln.length for a, ln in cluster) / weight
@@ -142,6 +143,24 @@ def _groups(lines: Sequence[Line], tol: float) -> list[_Group]:
         for angle, members in sorted(buckets.items())
         if (faces := _faces(members, u := _direction(angle), tol))
     ]
+
+
+def _hatch(lines: Sequence[Line]) -> set[int]:
+    """Las del achurado de un corte: cortas, paralelas y juntas. Repartidas por la hoja son
+    las caras de muros diagonales."""
+    cells: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for k, ln in enumerate(lines):
+        if ln.length <= HATCH_LENGTH_MM:
+            x, y = (ln.a[0] + ln.b[0]) / 2, (ln.a[1] + ln.b[1]) / 2
+            cells[int(x // HATCH_LENGTH_MM), int(y // HATCH_LENGTH_MM)].append(k)
+    out: set[int] = set()
+    for (cx, cy), own in cells.items():
+        around = [
+            k for i in (-1, 0, 1) for j in (-1, 0, 1) for k in cells.get((cx + i, cy + j), ())
+        ]
+        if len(around) >= HATCH_COUNT:
+            out.update(own)
+    return out
 
 
 def _direction(angle: float) -> Vec:
@@ -225,7 +244,8 @@ def _without_pattern(group: _Group) -> _Group:
                 if k >= len(offsets) or offsets[k] > want + slack or k <= chain[-1]:
                     break
                 chain.append(k)
-            if len(chain) >= PATTERN_COUNT and _shared(faces, chain):
+            enough = RAIL_COUNT if step <= RAIL_MM else PATTERN_COUNT
+            if len(chain) >= enough and _shared(faces, chain):
                 dropped.update(chain)
     return _Group(group.u, [f for k, f in enumerate(faces) if k not in dropped])
 

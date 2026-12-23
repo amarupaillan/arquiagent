@@ -4,11 +4,14 @@ Los planos son de clientes y no están aquí: cada falla se repite con un dibujo
 
 from __future__ import annotations
 
+import itertools
 import math
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from cad_worker.plan_import.model import Arc, Drawing, Line, Shape
+from cad_worker.plan_import.codes import split_codes
+from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Shape
 from cad_worker.plan_import.names import layer_kind
 from cad_worker.plan_import.pdf_source import _spaced, read_pdf
 from cad_worker.plan_import.pieces import _Guides
@@ -210,3 +213,110 @@ def test_an_open_leaf_does_not_stretch_the_wall_beside_it() -> None:
     walls = find_walls(faces, [swing], 4.0)
     assert _doors(walls) == 1
     assert max(p[1] for w in walls for p in (w.a, w.b)) <= 100
+
+
+# ---------- Códigos de equipo, muros diagonales y riel de bandejas ----------
+
+EQ = "A-EQUIPOS"
+
+
+def _box(x: float, y: float, w: float, d: float, layer: str = EQ) -> list[Line]:
+    corners = [(x, y), (x + w, y), (x + w, y + d), (x, y + d), (x, y)]
+    return [Line(a, b, layer) for a, b in itertools.pairwise(corners)]
+
+
+def _bin(x: float, y: float) -> list[Line]:
+    """Un basurero: ocho lados, no es un rectángulo."""
+    points = [(150, 0), (350, 0), (500, 90), (500, 210), (350, 300), (150, 300), (0, 210), (0, 90)]
+    ring = [(x + p, y + q) for p, q in (*points, points[0])]
+    return [Line(a, b, EQ) for a, b in itertools.pairwise(ring)]
+
+
+def _coded(labels: list[tuple[str, float, float]], lines: list[Line]) -> dict[str, Any]:
+    texts = [Label(t, (x, y), 98.0, width=60.0 * len(t)) for t, x, y in labels]
+    drawing = Drawing(
+        width=20000.0,
+        height=20000.0,
+        lines=[*_room(0, 0, 9000, 6000), *lines],
+        labels=texts,
+        unit_mm=1.0,
+    )
+    out: dict[str, Any] = {"kind": "dxf", "ops": [], "pieces": [], "notes": []}
+    _recognise(drawing, Scale(1.0, "ratio"), out)
+    return out
+
+
+def _equipment(out: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {p["name"]: p for p in out["pieces"] if p["kind"] == "equipment"}
+
+
+ZONE = ("K.- COCINA CALIENTE", 4500.0, 5000.0)
+
+
+def test_a_code_names_its_piece_and_the_type_is_asked() -> None:
+    out = _coded([ZONE, ("K23", 1500, 1300)], _box(1000, 1000, 1400, 700))
+    piece = _equipment(out)["Equipo K23"]
+    assert (piece["sure"], piece["clues"][0]) == ("assumed", "K23")
+    assert "¿Qué es?" in piece["why"]
+    assert [p["name"] for p in out["pieces"] if p["kind"] == "room"] == ["K.- cocina caliente"]
+    assert out["questions"] == []
+
+
+def test_a_small_piece_that_is_not_a_rectangle_appears_with_its_code() -> None:
+    out = _coded([ZONE, ("K0", 1650, 1150)], _bin(1000, 1000))
+    assert "Equipo K0" in _equipment(out)
+    [op] = [o for o in out["ops"] if o["op"] == "equipment.place"]
+    assert op["position"] == {"x": 1250.0, "y": 1150.0}
+    assert "Equipo K0" not in _equipment(_coded([ZONE], _bin(1000, 1000)))
+
+
+def test_two_codes_in_one_text_are_two_pieces() -> None:
+    text = Label("K0 K10", (2000.0, 1500.0), 98.0, width=1200.0)
+    left, right = split_codes([text])
+    assert [(t.text, t.at[0]) for t in (left, right)] == [("K0", 1700.0), ("K10", 2300.0)]
+    assert split_codes([replace(text, text="K0 LAVAMANOS")])[0].text == "K0 LAVAMANOS"
+
+
+def test_a_letter_without_a_zone_is_an_axis() -> None:
+    out = _coded([ZONE, ("B4", 1500, 1300)], _box(1000, 1000, 1400, 700))
+    assert list(_equipment(out)) == ["Equipo"]
+
+
+def test_what_cannot_be_joined_is_asked_and_not_lost() -> None:
+    labels = [ZONE, ("K200", 7000, 2000), ("SUBE", 7000, 4000), ("SUBE", 3000, 4000)]
+    out = _coded([*labels, ("+0.19", 2000, 4000)], [])
+    asked = {q["text"]: len(q["at"]) for q in out["questions"]}
+    assert asked == {
+        "No encontré la pieza del código K200. ¿Cuál es?": 1,
+        "¿A qué se refiere “SUBE”?": 2,
+    }
+
+
+def test_the_list_of_the_sheet_gives_the_name() -> None:
+    rows = [("K23", "MESON REFRIGERADO"), ("K24", "HORNO COMBI"), ("K25", "FREIDORA")]
+    table = [
+        (text, x, 1000.0 + 300 * i)
+        for i, row in enumerate(rows)
+        for text, x in zip(row, (12000.0, 13000.0), strict=True)
+    ]
+    out = _coded([ZONE, ("K23", 1500, 1300), *table], _box(1000, 1000, 1400, 700))
+    assert _equipment(out)["Meson refrigerado"]["sure"] == "read"
+
+
+def _slanted(x: float, y: float, length: float) -> list[Line]:
+    """Las dos caras de un muro de 100 mm a 45 grados."""
+    k, n = length * math.sqrt(0.5), 100 * math.sqrt(0.5)
+    return [Line((x, y), (x + k, y + k)), Line((x - n, y + n), (x + k - n, y + k + n))]
+
+
+def test_short_slanted_walls_far_apart_are_not_a_hatch() -> None:
+    spread = [ln for i in range(8) for ln in _slanted(4000.0 * i, 0.0, 850.0)]
+    assert len(find_walls(spread, [], 4.0)) == 8
+    hatch = [Line((60.0 * i, 0.0), (60.0 * i + 600, 600.0)) for i in range(30)]
+    assert find_walls(hatch, [], 4.0) == []
+
+
+def test_a_tray_rail_is_not_two_thin_walls() -> None:
+    rail = [Line((0.0, 95.0 * i), (3000.0, 95.0 * i)) for i in range(4)]
+    assert find_walls(rail, [], 4.0) == []
+    assert len(find_walls(rail[:2], [], 4.0)) == 1

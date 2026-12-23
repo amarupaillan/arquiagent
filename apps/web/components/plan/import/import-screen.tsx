@@ -12,10 +12,11 @@ import { ask } from "../request";
 import {
   blockedBy,
   checking,
-  naming,
+  namingAll,
   previewOf,
   removing,
   retyping,
+  sameCode,
   withProposedNames,
 } from "./edits";
 import { Notice, Problem, Waiting } from "./notices";
@@ -242,7 +243,8 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             piece={piece}
             size={(preview && describePiece(preview.doc, piece.id)?.size) ?? null}
             doubtful={preview?.doubts.some((item) => item.id === piece.id) ?? false}
-            onName={(next) => change(naming(changes, piece.id, next))}
+            alike={sameCode(piece, preview?.doubts ?? []).length}
+            onName={(next) => change(namingAll(changes, piece, preview?.doubts ?? [], next))}
             onType={(type) => change(retyping(changes, piece.id, type))}
             onCheck={() => change(checking(changes, piece.id))}
             onRemove={() => {

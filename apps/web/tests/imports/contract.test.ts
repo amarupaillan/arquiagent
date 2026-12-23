@@ -112,6 +112,13 @@ describe("lo que se cuenta", () => {
     expect(details.assumptions).toEqual(["Equipo: no encontré su nombre."]);
   });
 
+  it("lo escrito que no se pudo unir a nada se avisa, y un lector antiguo no trae la lista", () => {
+    const questions = [{ text: "¿A qué se refiere “SUBE”?", at: [[10, 20] as [number, number]] }];
+    expect(detailsOf(reading({ questions, dims: [] }), []).warnings).toEqual([questions[0]!.text]);
+    const { questions: _, ...old } = reading();
+    expect(Reading.parse(old).questions).toEqual([]);
+  });
+
   it("una lista larga se corta y lo dice", () => {
     const notes = Array.from({ length: 100 }, (_, index) => `Aviso ${index}`);
     const { warnings } = detailsOf(reading({ notes, dims: [] }), []);

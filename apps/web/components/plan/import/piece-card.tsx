@@ -20,6 +20,7 @@ export function PieceCard({
   piece,
   size,
   doubtful,
+  alike,
   onName,
   onType,
   onCheck,
@@ -30,6 +31,8 @@ export function PieceCard({
   size: string | null;
   /** Falta que la persona lo mire. */
   doubtful: boolean;
+  /** Cuántas otras piezas llevan su mismo código: el nombre les sirve a todas. */
+  alike: number;
   onName: (name: string) => void;
   onType: (type: OpeningKind) => void;
   onCheck: () => void;
@@ -91,6 +94,13 @@ export function PieceCard({
           <Button type="submit" disabled={!fresh}>
             Cambiar nombre
           </Button>
+          {alike > 0 ? (
+            <p className="text-ink-soft w-full">
+              {alike === 1
+                ? "Hay otro equipo con el mismo código: le pondré el mismo nombre."
+                : `Hay otros ${alike} equipos con el mismo código: les pondré el mismo nombre.`}
+            </p>
+          ) : null}
         </form>
       ) : null}
       {opening ? (

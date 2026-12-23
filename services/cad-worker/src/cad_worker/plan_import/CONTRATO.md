@@ -64,6 +64,9 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
   "dims": [                         // cotas escritas en el plano, contra lo medido en el dibujo
     { "text": "3,20", "mm": 3200, "measured": 3200, "ok": true, "a": [x, y], "b": [x, y] }
   ],
+  "questions": [                    // lo escrito en la planta que no se pudo unir a una pieza
+    { "text": "No encontré la pieza del código K200. ¿Cuál es?", "at": [[x, y]] }  // unidades del trazo
+  ],
   "notes": ["texto en español para mostrar"]
 }
 ```
@@ -72,6 +75,8 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 - Un PDF con `arquiagent-dwf` en su Creator viene de un DWF: el tamaño de la hoja no es el real y la
   escala impresa no se usa.
 - `unknown`: un equipo sin nombre sale con `name: "Equipo"`, `sure: "assumed"`.
+- Códigos de la oficina («K23»: zona y número): van primero en `clues`. Sin listado en la hoja el equipo
+  sale como «Equipo K23», `assumed`; el tipo no se deduce del número.
 - Quitar una pieza: se sacan las ops con ese `id`; si es un muro, también sus `opening.add` (`wall_id`).
 - Cambiar un nombre: `label` del `equipment.place`, o `text` del `note.add` si es un recinto.
 - El mismo archivo con el mismo pedido da siempre la misma respuesta (los ids no cambian).

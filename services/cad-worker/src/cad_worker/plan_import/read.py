@@ -14,7 +14,7 @@ from shapely.geometry.base import BaseGeometry
 
 from cad_worker.plan_import import pdf_source
 from cad_worker.plan_import.arcs import fit
-from cad_worker.plan_import.model import Arc, Drawing, Line, Point, Refused
+from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Point, Refused
 from cad_worker.plan_import.names import block_kind, layer_kind
 from cad_worker.plan_import.pieces import Found, find_pieces
 from cad_worker.plan_import.scale import (
@@ -78,6 +78,7 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
         "ops": [],
         "pieces": [],
         "dims": [],
+        "questions": [],
         "notes": list(drawing.notes),
     }
     if pages[page]["content"] != "vector":
@@ -545,6 +546,7 @@ def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
     used = _opening_blocks(drawing, walls)
     found = find_pieces(drawing, walls, used)
     _write(walls, found, out)
+    out["questions"] = _questions(found, k)
 
 
 SAME_PLAN_MM = 2500.0  # un pasillo o un pilar separa muros de un mismo dibujo; más, puede ser otro
@@ -719,9 +721,21 @@ def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
         say(f"n{number}", "room", room.name)
     if found.skipped:
         notes.append(f"No puse {found.skipped} figuras chicas sin nombre.")
-    if found.unused:
-        some = ", ".join(f"“{t[:40]}”" for t in dict.fromkeys(found.unused[:5]))
-        notes.append(f"Textos del plano que no usé: {some}.")
+
+
+def _questions(found: Found, k: float) -> list[dict[str, Any]]:
+    """Lo escrito en la planta que no se pudo unir a nada. Lo repetido se pregunta una vez."""
+    asked: dict[str, list[Label]] = {}
+    for mark in found.loose_codes:
+        asked.setdefault(f"No encontré la pieza del código {mark.text}. ¿Cuál es?", []).append(
+            mark.label
+        )
+    for label in found.unused:
+        asked.setdefault(f"¿A qué se refiere “{label.text[:80]}”?", []).append(label)
+    return [
+        {"text": text, "at": [[round(v / k, 3) for v in t.at] for t in labels]}
+        for text, labels in asked.items()
+    ]
 
 
 def _thickness(mm: float) -> float:

@@ -76,7 +76,11 @@ export function detailsOf(reading: Reading, doubts: readonly ImportPiece[]): Rep
       })),
     assumptions: capped(doubts.map(doubtText)),
     questions: [],
-    warnings: capped([...wrongDims(reading), ...reading.notes]),
+    warnings: capped([
+      ...wrongDims(reading),
+      ...reading.notes,
+      ...reading.questions.map((question) => question.text),
+    ]),
     lessons: [],
   };
 }

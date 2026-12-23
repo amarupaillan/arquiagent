@@ -26,6 +26,25 @@ export const naming = (changes: Changes, id: string, name: string): Changes => (
   ...changes,
   names: [...others(changes.names, id), { id, name: name.trim().slice(0, 120) }],
 });
+const CODE = /^[A-Z]{1,2}\d{1,3}[a-z]?$/;
+/** Los códigos que la oficina escribe sobre un equipo ("K23"): el lector los deja entre las pistas. */
+const codesOf = ({ kind, clues }: ImportPiece): string =>
+  kind === "equipment" ? clues.filter((clue) => CODE.test(clue)).join("+") : "";
+
+/** Los demás equipos con el mismo código que siguen por revisar: son lo mismo. */
+export function sameCode(piece: ImportPiece, doubts: readonly ImportPiece[]): ImportPiece[] {
+  const code = codesOf(piece);
+  if (code === "") return [];
+  return doubts.filter((other) => other.id !== piece.id && codesOf(other) === code);
+}
+/** Le pone nombre a una pieza y a las que llevan su mismo código. */
+export const namingAll = (
+  changes: Changes,
+  piece: ImportPiece,
+  doubts: readonly ImportPiece[],
+  name: string,
+): Changes =>
+  [piece, ...sameCode(piece, doubts)].reduce((now, { id }) => naming(now, id, name), changes);
 export const retyping = (changes: Changes, id: string, type: OpeningKind): Changes => ({
   ...changes,
   openings: [...others(changes.openings, id), { id, type }],

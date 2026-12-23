@@ -10,12 +10,22 @@ from shapely import STRtree, unary_union
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import polygonize
 
+from cad_worker.plan_import.codes import (
+    Code,
+    code_text,
+    find_codes,
+    pair,
+    split_codes,
+    symbols,
+    zone_name,
+)
 from cad_worker.plan_import.model import Drawing, Label, Line, Point
 from cad_worker.plan_import.names import (
     ROOMS,
     block_kind,
     code_of,
     equipment_name,
+    is_mark,
     is_readable,
     layer_kind,
     plain,
@@ -68,7 +78,8 @@ class Room:
 class Found:
     pieces: list[Piece]
     rooms: list[Room]
-    unused: list[str]
+    unused: list[Label]
+    loose_codes: list[Code] = field(default_factory=list)  # sin una pieza a la que unirlos
     skipped: int = 0
 
 
@@ -99,7 +110,17 @@ def find_pieces(drawing: Drawing, walls: Sequence[Wall], used_blocks: set[int]) 
     ]
     pieces += [p for p in loose if not _repeated(p, pieces)]
     codes = _table(drawing.labels, plan)
-    left = _name(pieces, [t for t in drawing.labels if t.block < 0], drawing.lines, codes, plan)
+    labels = split_codes([t for t in drawing.labels if t.block < 0])
+    marks = find_codes(labels, plan)
+    marked = {id(c.label) for c in marks}
+    left = _name(pieces, [t for t in labels if id(t) not in marked], drawing.lines, codes, plan)
+    # Lo que trae su nombre escrito y ningún contorno: una cortina de aire, un evaporador.
+    named = [t for t in left if equipment_name(t.text) and not ROOMS.search(plain(t.text))]
+    lost = _by_code(pieces, [*marks, *(Code(t.text, t) for t in named)], drawing, codes, bodies)
+    loose_codes = [c for c in lost if code_text(c.text)]
+    lost_labels = {id(c.label) for c in lost}
+    asked = {id(t) for t in named}
+    left = [t for t in left if id(t) not in asked or id(t) in lost_labels]
     kept = [p for p in pieces if p.name or p.kind == "column" or max(p.w, p.d) >= 450.0]
     for piece in kept:
         if piece.kind == "column":
@@ -109,7 +130,7 @@ def find_pieces(drawing: Drawing, walls: Sequence[Wall], used_blocks: set[int]) 
             piece.why = "No tiene un nombre que yo entienda."
         _turn_to_wall(piece, walls)
     rooms, unused = _rooms(left)
-    return Found(kept, rooms, unused, len(pieces) - len(kept))
+    return Found(kept, rooms, unused, loose_codes, len(pieces) - len(kept))
 
 
 def _from_blocks(drawing: Drawing, plan: Polygon, used: set[int]) -> list[Piece]:
@@ -383,7 +404,7 @@ def _table(labels: Sequence[Label], plan: Polygon) -> dict[str, str]:
     ]
     rows: dict[str, tuple[Label, str]] = {}
     for label in outside:
-        code = code_of(label.text)
+        code = code_of(label.text) or code_text(label.text)
         if code is None or code in rows:
             continue
         beside = [
@@ -394,6 +415,7 @@ def _table(labels: Sequence[Label], plan: Polygon) -> dict[str, str]:
             and t.at[0] > label.at[0]
             and len(plain(t.text)) >= 3
             and code_of(t.text) is None
+            and code_text(t.text) is None
             and not parse_dim(t.text)
         ]
         if beside:
@@ -433,6 +455,64 @@ def _name(
     for index, texts in inside.items():
         _call_by(pieces[index], texts, codes)
     return _by_leader(pieces, shapes, left, lines, codes)
+
+
+def _by_code(
+    pieces: list[Piece],
+    marks: Sequence[Code],
+    drawing: Drawing,
+    table: dict[str, str],
+    bodies: Polygon,
+) -> list[Code]:
+    """Une cada código a su pieza, agrega las piezas chicas que solo el código delata y devuelve los
+    códigos que no se pudieron unir."""
+    held: dict[int, list[Code]] = {}
+    waiting: list[Code] = []
+    machines = [i for i, p in enumerate(pieces) if p.kind == "equipment"]
+    shapes = {i: pieces[i].polygon for i in machines}
+    for mark in marks:
+        holders = [i for i in machines if shapes[i].contains(mark.at)]
+        if holders:
+            held.setdefault(min(holders, key=lambda i: shapes[i].area), []).append(mark)
+        else:
+            waiting.append(mark)
+    drawn = [
+        s
+        for s in symbols(drawing, waiting, list(shapes.values()))
+        if s.intersection(bodies).area <= 0.2 * s.area
+        and not any(s.intersection(p).area > 0.5 * min(s.area, p.area) for p in shapes.values())
+    ]
+    # Un código al lado de un rectángulo sin código también es suyo.
+    free = [i for i in machines if i not in held]
+    found = pair(waiting, [*drawn, *(shapes[i] for i in free)])
+    for number, mark in enumerate(waiting):
+        if number not in found:
+            continue
+        target = found[number]
+        if target < len(drawn):
+            pieces.append(_as_piece(_tight(drawn[target])))
+            held[len(pieces) - 1] = [mark]
+        else:
+            held[free[target - len(drawn)]] = [mark]
+    for index, own in held.items():
+        _mark(pieces[index], sorted(own, key=lambda c: (c.label.at[1], c.label.at[0])), table)
+    return [mark for number, mark in enumerate(waiting) if number not in found]
+
+
+def _mark(piece: Piece, marks: Sequence[Code], table: dict[str, str]) -> None:
+    texts = list(dict.fromkeys(c.text for c in marks if code_text(c.text)))
+    written = [c.text for c in marks if not code_text(c.text)]
+    piece.clues = [*texts, *written, *piece.clues]
+    if written:
+        _call(piece, " ".join(dict.fromkeys(written)))
+        return
+    listed = [table[t] for t in texts if t in table]
+    if listed and len(listed) == len(texts):
+        piece.name, piece.sure, piece.why = tidy(" + ".join(listed)), True, ""
+        piece.clues += listed
+    elif not piece.name or piece.name == UNNAMED:
+        piece.name, piece.sure = f"{UNNAMED} {' + '.join(texts)}", False
+        piece.why = f"El plano dice {' y '.join(texts)}, pero no trae el listado. ¿Qué es?"
 
 
 def _owner(label: Label, pieces: Sequence[Piece], shapes: Sequence[Polygon]) -> int | None:
@@ -582,19 +662,22 @@ def _paragraphs(labels: Sequence[Label]) -> list[Label]:
     return out
 
 
-def _rooms(labels: Sequence[Label]) -> tuple[list[Room], list[str]]:
+def _rooms(labels: Sequence[Label]) -> tuple[list[Room], list[Label]]:
     rooms: list[Room] = []
-    unused: list[str] = []
+    unused: list[Label] = []
     for label in labels:
+        if is_mark(label.text):
+            continue
+        zone = zone_name(label.text)
         words = plain(label.text)
         machine = any(ch.isdigit() for ch in words) and equipment_name(label.text)
-        if ROOMS.search(words) and len(words) <= 40 and not machine:
+        if zone or (ROOMS.search(words) and len(words) <= 40 and not machine):
             if not any(
                 r.name == tidy(label.text) and math.dist(r.at, label.at) < 500 for r in rooms
             ):
                 rooms.append(Room(tidy(label.text), label.at))
         elif len(words) >= 3 and code_of(label.text) is None:
-            unused.append(label.text)
+            unused.append(label)
     return rooms, unused
 
 

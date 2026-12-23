@@ -93,6 +93,20 @@ export function ReviewList({
           <NamesButton questions={questions} onNames={onNames} />
         </div>
       ) : null}
+      {reading.questions.length > 0 ? (
+        <details className="text-base">
+          <summary className="min-h-12 cursor-pointer py-3 font-semibold">
+            {reading.questions.length === 1
+              ? "Hay un texto que no supe a qué pieza unir"
+              : `Hay ${reading.questions.length} textos que no supe a qué pieza unir`}
+          </summary>
+          <ul className="max-h-56 list-disc space-y-1 overflow-y-auto pl-5">
+            {reading.questions.map(({ text, at }) => (
+              <li key={text}>{at.length > 1 ? `${text} (está ${at.length} veces)` : text}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </div>
   );
 }
