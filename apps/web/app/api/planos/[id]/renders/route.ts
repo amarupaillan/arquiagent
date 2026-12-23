@@ -41,7 +41,8 @@ export async function POST(request: Request, context: Context): Promise<Response
             order: order.data,
             plan: doc,
             version,
-            models: (folder) => fetchModels(db, member, doc, folder, order.data.plain_models === true),
+            models: (folder) =>
+              fetchModels(db, member, doc, folder, order.data.plain_models === true),
           },
         );
         return Response.json({ job, again }, { status: again ? 200 : 202 });

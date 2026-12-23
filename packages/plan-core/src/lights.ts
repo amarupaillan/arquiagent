@@ -10,7 +10,9 @@ type Patch = Extract<Op, { op: "light.set" }>["patch"];
 
 const gone = () => fail("NOT_FOUND", "Esa luz ya no está en el plano.");
 
-export function lightAdd({ doc }: Ctx, { op: _op, ...light }: Add): void {
+export function lightAdd({ doc }: Ctx, add: Add): void {
+  const { op, ...light } = add;
+  void op;
   const lights = doc.lights ?? {};
   const id = light.id ?? takeId(doc, "l", lights);
   if (hasId(lights, id)) throw fail("ID_EXISTS", `Ya existe una luz con id "${id}".`);

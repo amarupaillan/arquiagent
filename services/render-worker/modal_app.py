@@ -43,7 +43,9 @@ blender = (
     .add_local_python_source("render_worker")
     .add_local_file(HERE / "../../apps/web/public/estudio/patio.hdr", "/assets/patio.hdr")
 )
-door = base.uv_pip_install("fastapi==0.128.0").add_local_python_source("render_worker")
+door = base.uv_pip_install("fastapi==0.168.1", "starlette==1.10.0").add_local_python_source(
+    "render_worker"
+)
 
 
 @app.function(

@@ -1,6 +1,6 @@
 # Traspaso: render-modal-realista
 
-Estado al 2026-12-23, 00:05 (Chile). Parte de `main` en `16c03b5`. El encargo con sus criterios (AC-1 a AC-9) está en `docs/partes/render-realista.md`.
+Estado al 2026-12-23, 00:50 (Chile). Parte de `main` en `16c03b5`. El encargo con sus criterios (AC-1 a AC-9) está en `docs/partes/render-realista.md`.
 
 ## Pedidos de Amaru (por voz, 2026-12-22, 23:35 a 23:38, retransmitidos por T3 Code)
 
@@ -32,34 +32,44 @@ Decidió no comprar equipos y usar Modal. El 2026-12-23 decidió seguir en Claud
 
 | Qué | Dónde | Comprobado |
 |---|---|---|
-| Luces en el plano: `Luminaire`, `light.add`, `light.set`, `light.delete`, deshacer y diferencias | `packages/ops-schema`, `plan-contract`, `plan-core/src/lights.ts` | Pruebas y tipos en verde |
-| Luminarias: tipos, color por temperatura, luz real en lúmenes, las supuestas cuando nadie puso, y pasarlas al plano | `packages/scene-core/src/lamps.ts` | Pruebas en verde |
-| De qué es cada parte, con nombre en español y dónde se cambia | `packages/scene-core/src/described.ts` | Pruebas en verde |
-| Visor: `showCeiling`, luminarias encendidas con su color. Vista en vivo y foto rápida con las mismas luces | `packages/scene-view/src/viewer.ts`, `studio.ts` | Tipos, lint y pruebas; falta mirarlo en un navegador |
-| Exportador de la escena (GLB, texturas, luces, cámara) | `packages/scene-render/src/bundle.ts`, `glb.ts`, `bundle-cli.ts` | Usado en renders de verdad; faltan sus pruebas |
-| Programa de render con Blender Cycles 5.3.1 | `services/render-worker/src/render_worker` | 33 pruebas de lo que recibe; dos fotos en el procesador del MacBook |
-| Publicación en Modal, con llave, tope de tiempo, sin reintentos y una tarjeta a la vez | `services/render-worker/modal_app.py` | Solo que carga. **Nunca se ha publicado ni corrido en Modal** |
-| Servidor: pedidos, seguimiento, tope mensual, motores Modal y local, rutas | `apps/web/lib/renders`, `apps/web/app/api/planos/[id]/renders` | **Recién escrito: sin tipos, pruebas ni uso** |
+| Luces en el plano, con deshacer | `packages/ops-schema`, `plan-contract`, `plan-core/src/lights.ts` | Pruebas |
+| Luminarias, luz real y las supuestas | `packages/scene-core/src/lamps.ts` | Pruebas |
+| De qué es cada parte, y dónde se cambia | `packages/scene-core/src/described.ts` | Pruebas |
+| Propiedades: materiales, forma del techo y luces | `apps/web/components/scene/made.ts`, `made-of.tsx` | Pruebas y navegador |
+| Techo que se muestra y se esconde | `components/scene/desk-scene.tsx`, `packages/scene-view` | Navegador |
+| Lista para confirmar, estado y pantalla Renders | `components/renders`, `render-view.tsx` | Navegador, también en tamaño de iPad |
+| Pedidos, tope, motores y rutas | `apps/web/lib/renders`, `app/api/planos/[id]/renders` | Pruebas; un render completo desde la app |
+| Exportador de la escena | `packages/scene-render/src/bundle.ts`, `glb.ts` | Pruebas y renders |
+| Render con Blender Cycles 5.3.1 | `services/render-worker/src/render_worker` | Pruebas y fotos en el MacBook |
+| Publicación en Modal | `services/render-worker/modal_app.py`, `door.py` | La puerta, con pruebas y sin Modal. **Nunca se ha publicado** |
 
-Mediciones en el MacBook M2, solo con el procesador y con otros trabajos corriendo a la vez: cocina completa de 720 × 480 en 107 s, cortada por tiempo, con 866 MB de memoria. Preparar la escena demora entre 4 y 10 s y pesa 11 MB. No hay medición en Modal.
+Render de punta a punta en el MacBook M2, solo con el procesador: 1280 × 1042 en 6 min 9 s.
+
+Hubo una revisión independiente y otra de seguridad. Lo que encontraron está corregido. Quedan dos cosas aceptadas: el tope supone una sola app andando, y una cuenta puede usar todo el tope del mes.
 
 ## Falta
 
-1. Servidor: revisar tipos y lint; probar pedido, repetido, dos a la vez, tope, cancelar, reinicio, otra organización, sin sesión y sin permiso. El patrón está en `apps/web/tests/photos/photos.test.ts`.
-2. Pantallas: materiales, techo y luces en `components/plan/properties.tsx`; botón "Mostrar techo" en `desk-scene.tsx` (hay que exponerlo en `MaquetaHandle`); confirmación y estado en `render-view.tsx`; renders en curso en la página Renders. Dejar "Foto" como "Foto rápida". "Saca una foto" por voz abre la confirmación si hay motor.
-3. Las terminaciones viven en `localStorage` (`components/scene/finishes.ts`). Propiedades y la confirmación tienen que leerlas por un solo punto, para cambiarlo por `sceneOf(plan)` cuando llegue la rama de materiales.
-4. Pruebas de `bundle.ts` y `glb.ts`; una de la maqueta con productos de la librería.
-5. Mirar más fotos: con ventana, luces cálidas, vidrio y un 3D de la librería. Comparar el brillo (`MIDDLE`, recién bajado de 0,62 a 0,57).
-6. La tarjeta gráfica del Mac (Metal): el primer uso pasó más de 3 minutos compilando y no se ha visto terminar. Por eso el respaldo usa el procesador.
-7. Documentos: `RENDER_GPU.md` (dice que Runpod es el principal; D45 ya eligió Modal), `DECISIONS.md` (decisión nueva, propuesta), `ESTADO.md`, `versions.lock.md`, README de `render-worker`, y las variables de abajo.
-8. Lint, tipos, pruebas, `build`, el semgrep de `Security`, un recorrido en modo demostración en otro puerto y con su propia carpeta, y las dos revisiones.
+1. Conectar Modal y mandar el primer render: medir costo y tiempo reales, comprobar el 401 sin llave y que cancelar corta el cobro.
+2. Probar en el iPad de verdad.
+3. Que el dueño apruebe D60.
+4. Más fotos: vidrio de cerca y un 3D real de la librería.
+5. La tarjeta gráfica del Mac (Metal): pasó más de 3 minutos compilando y no se ha visto terminar.
+
+## Al unir con `maqueta-materiales-pisos`
+
+Esa rama guarda las terminaciones en el plano (`plan.finishes`, `plan.zones`) y las lee con `sceneOf(plan)`. Va a chocar en `workspace.tsx`, `desk-scene.tsx`, `finishes.ts` y `materials.ts`.
+
+- `useFinishes(planId)` pasa a ser `sceneOf(plan)`. Se usa en `made-of.tsx`.
+- `putFinish`, `takeFinish` y `SceneHandle.finish` pasan a ser una orden del plano con `finish.set`. La lista `steps` sobra: el deshacer es el del plano.
+- El servidor puede leer `sceneOf(plan)` en vez de recibir `scene`: así tampoco las terminaciones vienen de la pantalla.
+- El exportador ya lee cualquier id de material en texto. Si un material nuevo tiene fotografía, se agrega en `PHOTOGRAPHED` (`bundle.ts`).
 
 ## Decisiones tomadas
 
 - **Motor: Blender Cycles**, el mismo programa en Modal y en el computador. Sigue la luz de forma física, acepta los GLB de la librería y no cobra licencia. Curva AgX sin estilo encima: sin LUTs.
 - **La escena se arma en el servidor, no en el iPad.** El iPad manda versión, terminaciones, cámara y tamaño; el plano sale de la base. Es menos trabajo para el iPad y nadie puede mandar otro plano. Se aparta de la letra del pedido ("el iPad exporta la escena"): hay que decírselo a Amaru.
 - **No se pasa solo de Modal al computador**: uno cuesta y el otro lo deja lento.
-- **El tope aparta lo más caro posible antes de mandar** y después lo cambia por el costo aproximado. USD 10 al mes si no se dice otro. Si la app se cae, cuenta lo más caro.
+- **El tope aparta lo más caro posible antes de mandar** y después lo cambia por el costo aproximado. USD 10 al mes si no se dice otro. Si la app se cae, cuenta lo más caro; si se cancela, el tiempo desde que se mandó.
 - **Luces en el plano**, no en la maqueta: tienen versión y deshacer. Un plano sin luces no lleva el campo. Uno con luces no lo abre una versión anterior de la app.
 - Un recinto con una luz propia, aunque esté apagada, ya no tiene luces supuestas.
 - El vacío sobre un cielo falso no se modela, y las luces no salen en el PDF ni en el DXF.
@@ -80,8 +90,4 @@ PYTHONPATH=src uv run python -m render_worker.cli escena.bundle --out foto.jpg \
 
 ## Lo que se le pide a Amaru
 
-1. Una cuenta en modal.com con medio de pago.
-2. El tope de la cuenta (*workspace budget*) en modal.com/settings/usage, por ejemplo USD 10. Es el que corta de verdad; el de la app es el primero.
-3. `modal deploy modal_app.py` desde `services/render-worker`, que entrega una dirección `https://….modal.run`.
-4. Un *proxy auth token* en modal.com/settings/proxy-auth-tokens.
-5. En `apps/web/.env.local`, nunca en git: `RENDER_ENGINE=modal`, `MODAL_RENDER_URL`, `MODAL_KEY`, `MODAL_SECRET` y, si quiere otro tope, `RENDER_MONTHLY_CAP_USD`.
+Paso a paso en `services/render-worker/README.md`: cuenta en modal.com, tope de la cuenta, publicar, llave y las variables en `apps/web/.env.local`.

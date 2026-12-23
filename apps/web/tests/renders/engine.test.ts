@@ -150,9 +150,10 @@ it("lo más caro cuenta el arranque, el render y la espera que dice modal_app.py
     new URL("../../../../services/render-worker/modal_app.py", import.meta.url),
     "utf8",
   );
-  const seconds = ["START", "MOST", "IDLE"].map((name) =>
-    Number(new RegExp(`^${name}_SECONDS = (\\d+)$`, "m").exec(app)?.[1]),
+  const seconds = [...app.matchAll(/^(START|MOST|IDLE)_SECONDS = (\d+)$/gm)].map((found) =>
+    Number(found[2]),
   );
+  expect(seconds).toHaveLength(3);
   const total = seconds.reduce((a, b) => a + b);
   expect(MODAL_MOST_USD).toBeGreaterThanOrEqual(total * MODAL_USD_PER_SECOND);
   expect(MODAL_MOST_USD).toBeLessThan(total * MODAL_USD_PER_SECOND + 0.011);

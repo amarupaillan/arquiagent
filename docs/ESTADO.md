@@ -24,3 +24,12 @@ Unida en `integracion-final`, con el sí del dueño para publicarla (D58). Trae 
 - **Dónde corre:** en el Mac del dueño, con `infra/local-app.sh start`, y se abre por la red privada con `tailscale serve`.
 - **Sin probar todavía:** el lápiz y el micrófono en el iPad de verdad, y los recorridos de Playwright con la base local.
 - **Qué falta decidir:** `docs/pendientes/decisiones-2d-3d.md` y `docs/pendientes/libreria.md`.
+
+## Render realista (2026-12-23)
+
+En la rama `render-modal-realista`, sin unir. Propiedades dice y cambia el material de cada parte, la forma del techo y las luces; "Render realista" muestra todo para confirmar y recién ahí manda. La foto se calcula fuera del iPad y vuelve a Renders.
+
+- **Probado:** de punta a punta en el Mac, con el respaldo en el procesador.
+- **Sin probar:** Modal (falta la cuenta) y el iPad de verdad.
+- **Falta del dueño:** la cuenta de Modal, su tope y la llave (`services/render-worker/README.md`), y aprobar D60.
+- **Al unirla:** choca con `maqueta-materiales-pisos`, que guarda las terminaciones en el plano (`docs/handoff/render-modal-realista.md`). Un plano con luces no lo abre la versión anterior de la app.

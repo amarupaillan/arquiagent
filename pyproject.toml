@@ -60,3 +60,5 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["services", "packages/ops-schema/python/tests"]
+# render-worker tiene su propio entorno; lo que no necesita Blender se prueba también desde aquí.
+pythonpath = ["services/render-worker/src"]
