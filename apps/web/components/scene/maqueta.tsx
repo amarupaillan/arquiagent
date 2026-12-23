@@ -1,7 +1,7 @@
 "use client";
 
 import type { Hit, PlanDoc, View } from "@arquiagent/plan-contract";
-import { emptyScene, type Phase, type SceneDoc, type SolidWarning } from "@arquiagent/scene-core";
+import { type Phase, type SceneDoc, sceneOf, type SolidWarning } from "@arquiagent/scene-core";
 import { createViewer, type Models, type ScreenBox, type Viewer } from "@arquiagent/scene-view";
 import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
@@ -24,6 +24,7 @@ export interface MaquetaHandle {
 
 interface Props {
   plan: PlanDoc;
+  /** Las terminaciones, si no son las del plano: una foto de antes las trae aparte. */
   scene?: SceneDoc | undefined;
   /** Los 3D de la librería, por producto. */
   models?: Models | null | undefined;
@@ -41,12 +42,16 @@ interface Props {
   ref?: Ref<MaquetaHandle>;
 }
 
-const NO_FINISHES = emptyScene("plan");
+/** Muestra encima cómo quedaría, con sus terminaciones, o lo saca. */
+const offer = (viewer: Viewer, proposal: PlanDoc | null | undefined): void => {
+  if (proposal) viewer.propose(proposal, sceneOf(proposal));
+  else viewer.propose(undefined);
+};
 
 /** El plano, levantado. Se crea una vez y después solo recibe cambios. */
 export function Maqueta({
   plan,
-  scene = NO_FINISHES,
+  scene,
   models,
   phase = "design",
   selectedId,
@@ -68,9 +73,9 @@ export function Maqueta({
   const [, setDrawn] = useState(0);
   const show = useCallback(
     (live: Live | null): void => {
-      if (live) return void viewer?.propose(live.doc);
+      if (live) return void viewer?.propose(live.doc, sceneOf(live.doc));
       viewer?.dropCarry();
-      viewer?.propose(proposal ?? undefined);
+      if (viewer) offer(viewer, proposal);
     },
     [viewer, proposal],
   );
@@ -126,7 +131,7 @@ export function Maqueta({
 
   useEffect(() => {
     if (viewer) {
-      const warnings = viewer.show(plan, scene, { phase });
+      const warnings = viewer.show(plan, scene ?? sceneOf(plan), { phase });
       warn.current?.(warnings);
     }
   }, [viewer, plan, scene, phase]);
@@ -135,8 +140,8 @@ export function Maqueta({
   }, [viewer, models]);
   // Después de `show`, que borra la propuesta anterior.
   useEffect(() => {
-    viewer?.propose(proposal ?? undefined);
-  }, [viewer, proposal, plan, scene, phase]);
+    if (viewer) offer(viewer, proposal);
+  }, [viewer, proposal, plan, phase]);
   useEffect(() => {
     viewer?.select(selectedId ?? undefined);
   }, [viewer, selectedId]);

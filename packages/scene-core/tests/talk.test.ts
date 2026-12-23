@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { emptyScene, type SceneDoc } from "../src/scene.ts";
-import { finishTalk, heightIn, type Picked } from "../src/talk/index.ts";
+import { heightIn, type Picked } from "../src/talk/index.ts";
+import { order, set } from "./talk-helpers.ts";
 
 const wall: Picked = { entity_id: "w1", entity_type: "wall", face: "left", spaces: ["r1"] };
 const scene = (materials: SceneDoc["materials"] = {}): SceneDoc => ({
@@ -9,7 +10,7 @@ const scene = (materials: SceneDoc["materials"] = {}): SceneDoc => ({
   materials,
 });
 const say = (phrase: string, picked: Picked | undefined = wall, doc = scene()) =>
-  finishTalk(phrase, {
+  order(phrase, {
     scene: doc,
     ...(picked ? { picked } : {}),
     space: "r1",
@@ -45,7 +46,7 @@ describe("finishes as people ask for them", () => {
       "ceramica_blanca_30x60",
       { up_to_z: 2100 },
     ],
-    ["todos los muros con azulejo metro verde", "r1:walls", "azulejo_metro_verde", {}],
+    ["todos los muros con azulejo metro verde inglés", "r1:walls", "azulejo_metro_verde", {}],
     ["el piso de porcelanato gris", "r1:floor", "porcelanato_gris_60x60", {}],
     [
       "quiero el piso de porcelanato gris en diagonal",
@@ -59,23 +60,20 @@ describe("finishes as people ask for them", () => {
     const answer = say(phrase);
     expect(answer?.kind).toBe("ops");
     if (answer?.kind !== "ops") return;
-    expect(answer.ops).toEqual([{ op: "finish.set", target, finish: { material, ...rest } }]);
+    expect(answer.ops).toEqual([set(target, material, rest)]);
   });
 
-  it("asks when two finishes fit the same", () => {
-    const answer = say("ponle cerámica blanca");
-    expect(answer?.kind).toBe("question");
-    if (answer?.kind !== "question") return;
-    expect(answer.options.map((o) => o.label)).toEqual([
-      "Cerámica blanca 20 × 20",
-      "Cerámica blanca 30 × 60",
-    ]);
+  it("without a size it takes the usual one and says it", () => {
+    expect(say("ponle cerámica blanca")).toMatchObject({
+      kind: "ops",
+      said: "Cerámica blanca 20 × 20 en ese muro.",
+    });
   });
 
   it("asks where when nothing is touched", () => {
-    expect(finishTalk("pintura gris grafito", { scene: scene() })).toMatchObject({
+    expect(order("pintura gris grafito", { scene: scene() })).toMatchObject({
       kind: "question",
-      options: [],
+      options: [{ label: "En los muros" }, { label: "En el cielo" }],
     });
   });
 

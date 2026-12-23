@@ -154,7 +154,7 @@ def test_el_json_schema_commiteado_describe_la_union_op() -> None:
 
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     assert schema["title"] == "Op"
-    assert len(schema["oneOf"]) == 32
+    assert len(schema["oneOf"]) == 36
 
 
 def test_archivo_de_modelos_existe() -> None:

@@ -21,7 +21,7 @@ import { eyeOf, pan, type Pose, rotate, roomy, type Vec, zoom } from "./orbit.ts
 export type { Lens, Shot } from "./photographer.ts";
 import { fovOf, type Lens, type Room, type Shot, shotsOf, type Thing } from "./photographer.ts";
 import { RealMaterials } from "./real-materials.ts";
-import { type Models, placedCopy, Stock } from "./stock.ts";
+import { type Models, Paints, placedCopy, Stock } from "./stock.ts";
 
 /**
  * The plan as it will look: real materials, the light of a cloudy patio through the windows and the
@@ -269,6 +269,7 @@ export function createStudio(options: StudioOptions): Studio {
 
   // --- The plan ---
 
+  const paints = new Paints((material) => materials.get(material));
   const stock = new Stock(() => {
     if (shown !== undefined) draw();
   });
@@ -294,7 +295,7 @@ export function createStudio(options: StudioOptions): Studio {
       if (own.has(solid.entity)) mesh.geometry.dispose();
       else model.add(mesh);
     }
-    for (const item of standing) brought.add(placedCopy(item));
+    for (const item of standing) brought.add(placedCopy(item, paints.of(scene, item.entity), true));
     relight();
     return things;
   };
@@ -492,6 +493,7 @@ export function createStudio(options: StudioOptions): Studio {
       for (const child of bulbs.children) (child as THREE.SpotLight).dispose?.();
       glowing.dispose();
       frameOfLamp.dispose();
+      paints.dispose();
       materials.dispose();
       probe?.dispose();
       sky?.dispose();

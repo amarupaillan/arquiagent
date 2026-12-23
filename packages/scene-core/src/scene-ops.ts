@@ -1,3 +1,4 @@
+import { partNames } from "./finishes.ts";
 import { findMaterials, materialOf } from "./materials.ts";
 import { SceneOp, type SceneDoc, targetParts } from "./scene.ts";
 import type { Solid } from "./types.ts";
@@ -126,9 +127,10 @@ export function orphansOf(
   solids: readonly Solid[],
   spaces?: Iterable<string>,
 ): string[] {
-  const alive = new Set<string>(spaces);
+  const alive = new Set<string>(spaces).add("*");
   for (const solid of solids) {
-    alive.add(solid.id).add(solid.entity);
+    alive.add(solid.entity);
+    for (const name of partNames(solid.id)) alive.add(name);
     if (solid.shape.kind === "prism") for (const cut of solid.shape.cuts ?? []) alive.add(cut.id);
   }
   return Object.keys(scene.materials).filter((target) => {

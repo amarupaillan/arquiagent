@@ -246,6 +246,52 @@ export const Underlay = z.strictObject({
   opacity: boundedMm(LIMITS.underlayOpacity.min, LIMITS.underlayOpacity.max),
 });
 
+/** Color sRGB, en minúsculas: "#c3c5c4". */
+export const Colour = z.string().regex(/^#[0-9a-f]{6}$/, "se espera un color #rrggbb");
+
+const tileSide = boundedMm(LIMITS.tileSideMm.min, LIMITS.tileSideMm.max);
+
+/**
+ * Terminación: un material del catálogo de `scene-core` y lo que se eligió de él. El tamaño de la
+ * palmeta, la junta y el tono son libres; sin dato vale lo normal de ese material.
+ */
+export const Finish = z.strictObject({
+  /** Id de texto del catálogo: "porcelanato", "cobre", "acero-inox-304". */
+  material: Id,
+  color: Colour.optional(),
+  /** Palmeta o tabla, mm: ancho por alto. */
+  tile: z.strictObject({ w: tileSide, h: tileSide }).optional(),
+  joint: z
+    .strictObject({
+      mm: boundedMm(LIMITS.jointMm.min, LIMITS.jointMm.max).optional(),
+      color: Colour.optional(),
+    })
+    .optional(),
+  /** Cómo se colocan: en cuadrícula, trabadas como ladrillo o en espiga. */
+  laying: z.enum(["grid", "brick", "herringbone"]).optional(),
+  /** Giro del dibujo sobre la cara, en grados. */
+  rotation: Rotation.optional(),
+  /** Solo hasta esta altura sobre el piso, mm. Más arriba, lo que había. */
+  up_to_z: boundedMm(1, LIMITS.ceilingHeightMm.max).optional(),
+});
+
+/**
+ * Dónde va una terminación: "w3:left" una cara de un muro, "r1:floor" el piso de un recinto,
+ * "*:floor" todos los pisos, "e2" una pieza entera, "e2/top" o "e2/shelf" una parte suya.
+ */
+export const TargetKey = z
+  .string()
+  .max(200)
+  .regex(/\S/)
+  .refine((value) => value !== "__proto__", "no puede ser __proto__");
+
+/** Zona del piso con otra terminación. `polygon` es convexo; donde se cruzan dos, manda la última. */
+export const FloorZone = z.strictObject({
+  id: Id,
+  polygon: z.array(Pt).min(LIMITS.floorZoneVertices.min).max(LIMITS.floorZoneVertices.max),
+  finish: Finish,
+});
+
 /** De dónde salió un dato y cuánto se le puede creer. */
 export const Fact = z.strictObject({
   source: z.enum(["sketch", "survey", "pen", "voice", "typed", "catalog", "import", "default"]),
@@ -264,6 +310,9 @@ export const FactKey = z
   .regex(/^[^.\s]+\.[a-z_]+(\.[a-z_]+)*$/, "se espera <id>.<campo>");
 
 export type Fact = z.infer<typeof Fact>;
+export type Finish = z.infer<typeof Finish>;
+export type TargetKey = z.infer<typeof TargetKey>;
+export type FloorZone = z.infer<typeof FloorZone>;
 export type Attach = z.infer<typeof Attach>;
 export type Space = z.infer<typeof Space>;
 export type ProfilePoint = z.infer<typeof ProfilePoint>;

@@ -13,7 +13,8 @@ import { insidePolygon } from "../src/polygon.ts";
 import { applySceneOps } from "../src/scene-ops.ts";
 import { emptyScene, targetParts } from "../src/scene.ts";
 import { planSolids, spacesAt, spacesOf } from "../src/solids.ts";
-import { finishTalk, heightIn, type Picked, pickedAt } from "../src/talk/index.ts";
+import { heightIn, type Picked, pickedAt } from "../src/talk/index.ts";
+import { order, set } from "./talk-helpers.ts";
 import type { Vec2 } from "../src/types.ts";
 import { NO_SCULTA } from "./engine/samples.ts";
 
@@ -192,12 +193,12 @@ describe("a wall that runs past two spaces", () => {
     const patches = solidPatches(north, scene, patchContext(p)).filter((x) => x.face === "left");
     const span = (key: string) => {
       const xs = patches
-        .filter((x) => x.material.key === key)
+        .filter((x) => x.material.key.split(/[^a-z-]/)[0] === key)
         .flatMap((x) => [...x.position.filter((_, i) => i % 3 === 0)]);
       return [Math.min(...xs), Math.max(...xs)];
     };
-    expect(span("azulejo_metro_verde")[1]).toBeCloseTo(3, 5);
-    expect(span("ceramica_blanca_20x20")[0]).toBeCloseTo(3, 5);
+    expect(span("azulejo-metro")[1]).toBeCloseTo(3, 5);
+    expect(span("ceramica")[0]).toBeCloseTo(3, 5);
   });
 
   it("says which space is the one that was touched", () => {
@@ -229,7 +230,7 @@ describe("what people say", () => {
     materials: { "w1:left": { material: "ceramica_gris_30x60" } },
   };
   const say = (phrase: string, picked: Picked = touched, scene = emptyScene("x")) =>
-    finishTalk(phrase, { scene, picked, space: "r1" });
+    order(phrase, { scene, picked, space: "r1" });
 
   it.each([
     "ponga un mesón de acero inoxidable acá",
@@ -255,7 +256,7 @@ describe("what people say", () => {
     ["no quiero cerámica, ponga pintura blanca", "w1:left", "pintura_blanca"],
   ])("%s", (phrase, target, material) => {
     const answer = say(phrase);
-    expect(answer).toMatchObject({ kind: "ops", ops: [{ target, finish: { material } }] });
+    expect(answer).toMatchObject({ kind: "ops", ops: [set(target, material)] });
     expect(answer?.kind === "ops" && answer.ops[0]).not.toHaveProperty("finish.up_to_z");
   });
 
@@ -277,10 +278,10 @@ describe("what people say", () => {
 
   it("moves the edge of the finish that is there", () => {
     expect(say("súbale la cerámica hasta 2,40", touched, tiled)).toMatchObject({
-      ops: [{ target: "w1:left", finish: { material: "ceramica_gris_30x60", up_to_z: 2400 } }],
+      ops: [set("w1:left", "ceramica_gris_30x60", { up_to_z: 2400 })],
     });
     expect(say("súbale la cerámica blanca 20x20 hasta 2,40")).toMatchObject({
-      ops: [{ finish: { material: "ceramica_blanca_20x20", up_to_z: 2400 } }],
+      ops: [set("w1:left", "ceramica_blanca_20x20", { up_to_z: 2400 })],
     });
   });
 

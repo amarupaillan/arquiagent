@@ -1,6 +1,7 @@
-import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-contract";
+import type { Command, CommandOption, PlanDoc, Resolved, View } from "@arquiagent/plan-contract";
 import type { Op } from "@arquiagent/ops-schema";
 import { apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
+import { finishesSaid } from "@arquiagent/scene-core";
 
 /** `resolveCommand` de plan-core. Se inyecta para poder probar sin él. */
 export type Resolver = (doc: Doc, command: Command, view: View) => Resolved;
@@ -41,12 +42,16 @@ export function runCommands(
     if (resolved.kind !== "ops") return resolved;
     const applied = apply(current, resolved.ops);
     if (!applied.ok) return { kind: "error", message: applied.error.message };
+    said.push(finishText(current, command) ?? drawnText(command) ?? resolved.said);
     current = applied.value;
     ops.push(...resolved.ops);
-    said.push(drawnText(command) ?? resolved.said);
   }
   return { kind: "ops", ops, doc: current, said: said.join(" ") };
 }
+
+/** Las terminaciones se dicen por lo que son y dónde van. */
+const finishText = (doc: Doc, command: Command): string | null =>
+  command.verb === "raw" ? finishesSaid(doc as unknown as PlanDoc, command.ops) : null;
 
 /** Lo dibujado con el lápiz llega ya con sus medidas: se dice qué se agregó. */
 function drawnText(command: Command): string | null {

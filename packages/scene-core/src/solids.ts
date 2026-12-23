@@ -1245,6 +1245,8 @@ export function equipmentBox(equipment: Equipment): EquipmentParts {
 export interface SpaceInfo {
   readonly id: string;
   readonly name?: string;
+  /** The walls around it. */
+  readonly walls: readonly string[];
   /** Outline along the inner face of its walls. */
   readonly inside: readonly Vec2[];
   /** Its ceiling and the zones of ceiling inside it, by the id of what the plan names. */
@@ -1265,6 +1267,7 @@ export function spacesOf(plan: PlanDoc, phase: Phase = "design"): SpaceInfo[] {
     return {
       id,
       ...(name === undefined ? {} : { name }),
+      walls: room.boundary_wall_ids,
       inside,
       ceilings: [
         cover.entity,

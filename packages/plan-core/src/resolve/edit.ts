@@ -49,7 +49,13 @@ export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
   if (own(doc.equipment, id)) {
     const patch = { label, catalog_id: catalog_id ?? null, category: null, build: null };
-    return { ops: [{ op: "equipment.set", id, patch }], said };
+    // Un producto de la librería viene con sus materiales: los que se le pusieron eran de la anterior.
+    const worn =
+      catalog_id === undefined
+        ? []
+        : Object.keys(doc.finishes ?? {}).filter((key) => key === id || key.startsWith(`${id}/`));
+    const cleared = worn.map((target): Op => ({ op: "finish.clear", target }));
+    return { ops: [...cleared, { op: "equipment.set", id, patch }], said };
   }
   if (own(doc.elements, id) && catalog_id === undefined) {
     return { ops: [{ op: "element.set", id, patch: { label } }], said };

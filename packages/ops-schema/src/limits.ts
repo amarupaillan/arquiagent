@@ -44,4 +44,8 @@ export const LIMITS = {
   edgeSizeMm: { min: 1, max: 1000 },
   attachGapMm: { min: 0, max: 20_000 },
   profileOffsetAbsMm: 1_000_000,
+  /** Lado de una palmeta o una tabla: de un mosaico a una lámina entera. */
+  tileSideMm: { min: 10, max: 3600 },
+  jointMm: { min: 0, max: 30 },
+  floorZoneVertices: { min: 3, max: 8 },
 } as const;

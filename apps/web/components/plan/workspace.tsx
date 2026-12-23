@@ -1,5 +1,6 @@
 "use client";
 
+import type { Op } from "@arquiagent/ops-schema";
 import type { Command, PlanDoc, View } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
 import { useRouter } from "next/navigation";
@@ -16,11 +17,16 @@ import {
 
 import { type Place, placeCommand, type Reading } from "../../lib/ink/recognise";
 import type { Stroke } from "../../lib/ink/strokes";
+import type { FinishReading } from "../../lib/finishes/model";
+import { leftText, readByRules } from "../../lib/finishes/rules";
+import { finishPlaces, followUp, lastFinish, talkOf, turnsOf } from "../../lib/finishes/talk";
 import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
 import { FLOOR_ID } from "../../lib/understand/floor";
+import { asksWall } from "../../lib/understand/new-wall";
+import { saysUndo } from "../../lib/understand/quick";
 import {
   aboutLight,
   aboutPlan,
@@ -30,6 +36,7 @@ import {
   type RenderAsk,
   sceneHelp,
 } from "../../lib/understand/render-talk";
+import { lockedIn, lockedText, ownCopy, wholeOnly } from "../../lib/library/locked";
 import { placedText, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { LibraryPanel } from "../library/library-panel";
@@ -124,7 +131,9 @@ interface WorkspaceProps {
 interface Doubt {
   text: string;
   /** Sin orden: la respuesta es que no era eso. */
-  options: Array<{ label: string; command?: Command; pick?: string }>;
+  options: Array<{ label: string; command?: Command; pick?: string; shelf?: true }>;
+  /** Respuesta de la conversación donde también se puede elegir. */
+  aside?: number;
   ids: string[];
   /** Frase de la que salió, y su anotación. */
   heard?: string;
@@ -188,6 +197,7 @@ export function Workspace(props: WorkspaceProps) {
   /** La lista de equipos, al lado del plano. */
   const [shelf, setShelf] = useState(false);
   const inScene = space !== "plano";
+  const asideCount = useRef(0);
   const [asides, setAsides] = useState<readonly Aside[]>([]);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
   const [photoAsked, setPhotoAsked] = useState<string | null>(null);
@@ -572,11 +582,171 @@ export function Workspace(props: WorkspaceProps) {
   };
 
   /** Lo que contesta la maqueta o el render queda también en la conversación. */
-  const note = (said: string, answer: string): void =>
-    setAsides((before) => [
-      ...before,
-      { id: before.length, after: plan.messages.at(-1)?.id ?? null, said, answer },
+  const note = (said: string, answer: string, options: Doubt["options"] = []): number => {
+    const id = asideCount.current;
+    asideCount.current += 1;
+    const after = plan.messages.at(-1)?.id ?? null;
+    setAsides((before) => [...before, { id, after, said, answer, options }]);
+    return id;
+  };
+  /** Pregunta en la franja y en la conversación, con las mismas opciones para tocar. */
+  const wonder = (said: string, text: string, options: Doubt["options"], heard = said): true => {
+    setDraft(null);
+    setDoubt({ text, options, ids: about(), heard, aside: note(said, text, options) });
+    return true;
+  };
+
+  /** Propone terminaciones. Un equipo de marca no se toca: se ofrece cambiarlo o copiarlo. */
+  const proposeFinish = (said: string, ops: readonly Op[]): boolean => {
+    const doc = shown.doc as unknown as PlanDoc;
+    const products = scene.current?.products() ?? [];
+    const brand = lockedIn(doc, ops, products);
+    const whole = brand ? null : wholeOnly(doc, ops, products);
+    if (whole) {
+      const text = `El 3D de «${whole.label}» viene de una sola pieza: no puedo cambiar solo esa parte. ¿Se lo pongo entero?`;
+      return wonder(said, text, finishOptions([{ label: "A la pieza entera", ops: whole.ops }]));
+    }
+    if (!brand) return run({ verb: "raw", ops: [...ops] }, said);
+    const copy = `e-${crypto.randomUUID().slice(0, 8)}`;
+    return wonder(said, lockedText(brand), [
+      { label: "Elegir otro modelo", pick: brand.id, shelf: true },
+      {
+        label: "Hacer una copia propia",
+        command: { verb: "raw", ops: ownCopy(shown.doc, brand.id, ops, copy) },
+      },
     ]);
+  };
+  const finishOptions = (
+    options: ReadonlyArray<{ label: string; ops: readonly Op[] }>,
+  ): Doubt["options"] =>
+    options.map(({ label, ops }) => ({ label, command: { verb: "raw", ops: [...ops] } }));
+
+  /** Una respuesta corta a lo que se acaba de decir. null: no lo es. */
+  const followFinish = (said: string): boolean | Promise<boolean> | null => {
+    const open = doubt && !doubt.cannot && !doubt.strokes && !doubt.place ? doubt : null;
+    const options = open?.options ?? [];
+    const follow = followUp(said, options, pending);
+    if (!follow) return null;
+    switch (follow.kind) {
+      case "choose": {
+        const option = options[follow.index];
+        if (option) clearUp(option);
+        return true;
+      }
+      case "which":
+        return wonder(said, `¿Cuál prefiere? ${open?.text ?? ""}`.trim(), options, open?.heard);
+      case "unseen": {
+        if (options.length > 0) {
+          return wonder(
+            said,
+            "Todavía no lo pongo: falta que elija una de estas.",
+            options,
+            open?.heard,
+          );
+        }
+        const last = lastFinish(plan.messages, shown.doc as unknown as PlanDoc);
+        const finishes = shown.order?.commands.some(
+          (command) =>
+            command.verb === "raw" && command.ops.some((op) => /^(?:finish|zone)\./.test(op.op)),
+        );
+        if (pending ? !finishes : last.length === 0) return null;
+        quiet();
+        scene.current?.reveal();
+        const what = pending ? shown.said : plan.messages.at(-1)?.reply?.understood;
+        note(
+          said,
+          `${pending ? "Está propuesto, y falta que lo acepte" : "Ya está puesto"}: ${what ?? ""} Le muestro la maqueta entera para que lo vea. Si no es eso, dígame qué parte es.`,
+        );
+        return true;
+      }
+      case "accept":
+        return decide("aceptar");
+      case "waiting":
+        note(said, "Está propuesto. Si le gusta, diga «ok» o toque «Está bien».");
+        return true;
+      case "none":
+        quiet();
+        note(said, "Bien, no cambié nada.");
+        return true;
+      case "nothing":
+        quiet();
+        note(said, "Bien. No queda nada por aceptar: está todo guardado.");
+        return true;
+    }
+  };
+
+  /** Una frase sobre terminaciones. null: habla de otra cosa. */
+  const finish = async (said: string): Promise<boolean | null> => {
+    const from = lookFrom();
+    const hit = from.kind === "scene" ? from.hit : undefined;
+    const last = lastFinish(plan.messages, shown.doc as unknown as PlanDoc);
+    const around = {
+      plan: shown.doc as unknown as PlanDoc,
+      view: from,
+      hit,
+      selected: held,
+      last:
+        commands.ahead || pending
+          ? finishTargets(shown.order?.commands, shown.doc as unknown as PlanDoc)
+          : last,
+    };
+    const answer = readByRules(said, talkOf(around), hit);
+    const turns = turnsOf(plan.messages, asides);
+    if (!answer) {
+      // "Un poco más cálido" después de una terminación todavía habla de ella.
+      const follows =
+        (around.last.length > 0 || (doubt?.aside !== undefined && !doubt.cannot)) &&
+        said.trim().split(/\s+/).length <= 8 &&
+        !asksWall(said) &&
+        !ordersPiece(said, chosen !== null) &&
+        !/\d.*\b(?:derecha|izquierda)\b/.test(said);
+      if (!follows || saysUndo(said)) return null;
+    } else if (answer.kind === "ops") {
+      if (answer.ops.length > 0) return proposeFinish(said, answer.ops);
+      quiet();
+      note(said, answer.said);
+      return true;
+    } else if (answer.kind === "question") {
+      quiet();
+      return wonder(said, answer.text, finishOptions(answer.options));
+    }
+
+    // Las reglas entendieron una parte, o nada: lo lee completo la IA chica.
+    const partial = answer;
+    quiet();
+    setDraft({ said, photo: null, about: about() });
+    const seen = await commands.settled();
+    if (seen === null) {
+      setDraft(null);
+      return false;
+    }
+    const { view, hit: touchedAt, selected, last: before } = around;
+    const reply = await ask<FinishReading>(`/api/planos/${plan.id}/terminacion`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        said: said.slice(0, 600),
+        seen,
+        view,
+        selected,
+        last: before.slice(0, 20),
+        turns,
+        ...(touchedAt ? { hit: touchedAt } : {}),
+      }),
+    });
+    setDraft(null);
+    if (!reply.ok) {
+      setProblem(reply.message);
+      if (reply.code === "STALE") refresh();
+      return false;
+    }
+    const read = reply.data;
+    if (read.kind === "ops") return proposeFinish(said, read.ops);
+    if (read.kind === "question") return wonder(said, read.text, finishOptions(read.options));
+    if (!partial || read.kind === "other") return null;
+    const best = partial.best && partial.best.ops.length > 0 ? [partial.best] : [];
+    return wonder(said, leftText(partial.left, best.length > 0), finishOptions(best));
+  };
 
   /** La maqueta o el render no lo entendió. Con un toque se lo puede mandar igual a la IA. */
   const notUnderstood = (
@@ -622,14 +792,14 @@ export function Workspace(props: WorkspaceProps) {
     // "Saca una foto del piso de porcelanato" no saca el porcelanato.
     const wanted = free && props.scene && now ? askRender(said) : null;
     if (wanted) return render(said, wanted);
-    const answer =
-      free && inScene && !aboutLight(said) && !asksPhoto(said)
-        ? (scene.current?.say(said) ?? null)
-        : null;
-    if (answer !== null) {
-      quiet();
-      note(said, answer);
-      return true;
+    if (free && inScene && now && !locked) {
+      // Con una pregunta del plano abierta, un "ok" es para ella.
+      const followed = openQuestion(plan.messages) === null ? followFinish(said) : null;
+      if (followed !== null) return followed;
+      if (!aboutLight(said) && !asksPhoto(said)) {
+        const finished = await finish(said);
+        if (finished !== null) return finished;
+      }
     }
     const open = openQuestion(plan.messages) !== null;
     // Un pedido nuevo va por su camino y la pregunta queda atrás.
@@ -705,6 +875,7 @@ export function Workspace(props: WorkspaceProps) {
         setPicked([option.pick]);
         showPiece();
       }
+      if (option.shelf) setShelf(true);
     }
   };
 
@@ -815,8 +986,7 @@ export function Workspace(props: WorkspaceProps) {
     if (doubt?.strokes) clearDoubt();
     else if (strokes === 0 || !ink.current?.undo()) {
       setStrokes(0);
-      if (inScene && scene.current?.undo()) quiet();
-      else if (pending || plan.canUndo) void decide("deshacer");
+      if (pending || plan.canUndo) void decide("deshacer");
     }
   };
   const escape = (): void => {
@@ -1140,6 +1310,11 @@ export function Workspace(props: WorkspaceProps) {
                             setPhotoAsked(null);
                           },
                           onRender: () => go("render"),
+                          onBring:
+                            canDraw && !locked
+                              ? (ops) =>
+                                  run({ verb: "raw", ops }, "Terminaciones que tenía este equipo")
+                              : undefined,
                           plan: shown.base,
                           proposal: placing.ghost?.doc ?? (pending ? shown.doc : null),
                           misfit: placing.ghost?.doc === null ? placing.ghost.outline : null,
@@ -1288,6 +1463,11 @@ export function Workspace(props: WorkspaceProps) {
             planId={plan.id}
             messages={plan.messages}
             asides={asides}
+            open={locked ? null : (doubt?.aside ?? null)}
+            onChoose={(index) => {
+              const option = doubt?.options[index];
+              if (option) clearUp(option);
+            }}
             draft={draft}
             working={working}
             job={job}
@@ -1350,6 +1530,13 @@ export function Workspace(props: WorkspaceProps) {
     </main>
   );
 }
+
+/** Dónde pone terminaciones una propuesta que todavía no está en la conversación. */
+const finishTargets = (commands: readonly Command[] = [], doc: PlanDoc): string[] =>
+  finishPlaces(
+    commands.flatMap((command) => (command.verb === "raw" ? command.ops : [])),
+    doc,
+  );
 
 /** Más angosto que esto, la lista de equipos tapa el plano. */
 const PHONE_PX = 640;

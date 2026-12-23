@@ -7,6 +7,7 @@ import { cloneDoc, completeDoc, type Doc, hasId, removeEntity, takeId } from "./
 import { dimensionAdd, dimensionDelete, dimensionSet } from "./dimensions.ts";
 import { fail, ok, PlanFailure, type PlanError, type PlanNotice, type Result } from "./errors.ts";
 import { capital, nameOf } from "./names.ts";
+import { finishClear, finishSet, zoneAdd, zoneDelete } from "./finishes.ts";
 import {
   equipmentPlace,
   equipmentRemove,
@@ -208,6 +209,14 @@ function applyOne(ctx: Ctx, op: Op): void {
       return elementDelete(ctx, op.id);
     case "fact.set":
       return factSet(ctx, op.key, op.fact);
+    case "finish.set":
+      return finishSet(ctx, op.target, op.finish);
+    case "finish.clear":
+      return finishClear(ctx, op.target);
+    case "zone.add":
+      return zoneAdd(ctx, op);
+    case "zone.delete":
+      return zoneDelete(ctx, op.id);
     case "dim.add":
       return dimensionAdd(ctx, op);
     case "dim.set":

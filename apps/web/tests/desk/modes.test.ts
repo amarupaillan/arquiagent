@@ -42,16 +42,14 @@ vi.mock("../../components/plan/piece-cards.tsx", () => ({ PieceCards: () => null
 
 const doc = kitchen() as unknown as Doc;
 const quiet = { estado: () => ({ marker: "k0", job: null }), versiones: () => ({ versions: [] }) };
-/** La única frase de la maqueta de mentira que es una terminación. */
-const FINISH = "los muros con azulejo blanco";
 let place: ScenePlace;
 const scene = (given: ScenePlace): ReactNode => {
   place = given;
   given.handle.current = {
     pointAt: () => null,
     view: () => SCENE_VIEW as View,
-    undo: () => false,
-    say: (said) => (said === FINISH ? "Puse azulejo blanco." : null),
+    products: () => [],
+    reveal: () => undefined,
   };
   return null;
 };
@@ -131,12 +129,15 @@ describe("el chat según el modo", () => {
     expect(answers().join()).toContain("aceptar o deshacer");
   });
 
-  it("una terminación la contesta la maqueta y queda en la conversación", async () => {
-    const calls = server(quiet);
+  it("una terminación queda propuesta en el plano, sin IA", async () => {
+    const calls = server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+    });
     await open("maqueta");
-    await say(FINISH);
-    expect(calls).toEqual([]);
-    expect(seen.chat!.asides).toMatchObject([{ said: FINISH, answer: "Puse azulejo blanco." }]);
+    await say("los muros con cerámica blanca");
+    expect(calls.map((call) => call.path)).toEqual(["cambio"]);
+    expect(place.proposal?.finishes).toMatchObject({ "*:walls": { material: "ceramica" } });
   });
 
   it.each(["maqueta", "render"] as const)(
@@ -201,16 +202,12 @@ describe("el chat según el modo", () => {
     ]);
   });
 
-  it("pedir una foto que nombra una terminación no la saca de la maqueta", async () => {
-    server(quiet);
+  it("pedir una foto que nombra una terminación no la cambia", async () => {
+    const calls = server(quiet);
     await open("maqueta");
-    let finishes = 0;
-    place.handle.current!.say = () => {
-      finishes += 1;
-      return "Saqué esa terminación.";
-    };
     await say("saca una foto del piso de porcelanato");
-    expect(finishes).toBe(0);
+    expect(calls).toEqual([]);
+    expect(place.proposal).toBeNull();
     expect(place).toMatchObject({ mode: "render", photoAsked: true });
   });
 
