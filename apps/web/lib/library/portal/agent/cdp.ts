@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { openTunnel } from "../tunnel.ts";
 import { BrowserError, type PortalBrowser, type PortalCookie, type PortalPage } from "./browser.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -244,6 +245,8 @@ export async function launchBrowser(setup: BrowserSetup): Promise<PortalBrowser>
   const home = await mkdtemp(join(tmpdir(), "portal-"));
   // Obscura exige este código para conectarse: otro programa del computador no entra a la sesión.
   const token = engine === "obscura" ? randomBytes(24).toString("hex") : null;
+  // Obscura no abre direcciones privadas. Chrome sí: sale por un túnel que solo llega a internet.
+  const tunnel = engine === "chrome" && !localNetwork ? await openTunnel() : null;
   const args =
     engine === "obscura"
       ? [
@@ -253,6 +256,9 @@ export async function launchBrowser(setup: BrowserSetup): Promise<PortalBrowser>
       : [
           ...["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${home}`],
           ...["--no-first-run", "--no-default-browser-check", "--disable-sync", "about:blank"],
+          ...(tunnel
+            ? [`--proxy-server=${tunnel.address}`, "--proxy-bypass-list=<-loopback>"]
+            : []),
           // En un contenedor el proceso es root y Chrome no parte con su caja de arena.
           ...(localNetwork && process.getuid?.() === 0 ? ["--no-sandbox"] : []),
         ];
@@ -278,6 +284,7 @@ export async function launchBrowser(setup: BrowserSetup): Promise<PortalBrowser>
   });
   const stop = async (): Promise<void> => {
     await kill(child, ended, () => gone);
+    tunnel?.close();
     await rm(home, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined);
   };
   const until = Date.now() + START_MS;

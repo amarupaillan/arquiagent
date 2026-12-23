@@ -1,15 +1,18 @@
 import "server-only";
 
-import type { Member } from "../auth/session";
-import { fetchFile, openHttps } from "../library/fetch-file";
-import { addFromPortal, MODEL_MAX } from "../library/store";
-import { PlanError } from "../plans/errors";
-import type { Db } from "../plans/store";
-import { type AdminSource, beginVisit } from "./accounts";
+import type { Member } from "../../../auth/session";
+import { fetchFile, openHttps } from "../../fetch-file";
+import { addFromPortal, MODEL_MAX } from "../../store";
+import { demoMode } from "../../../demo/flag";
+import { PlanError } from "../../../plans/errors";
+import type { Db } from "../../../plans/store";
+import type { Supplier } from "../../suppliers";
+import type { AccountState, Vault } from "../vault";
+import { needsWritten } from "../written";
 import { BrowserError, cookieHeader, type PortalBrowser, type PortalPage } from "./browser";
 import { browserSetup, launchBrowser } from "./cdp";
 import { gather, type GatherOptions, type PortalItem } from "./gather";
-import { type Reach, reachOf, type Recipe, recipeFor } from "./recipes";
+import { type Reach, reachOf, type Recipe, recipeOf } from "./recipes";
 import { signIn, type SignIn, type SignInOptions } from "./sign-in";
 
 export interface Brought {
@@ -28,7 +31,6 @@ export type BringStep = "opening" | "signing_in" | "looking" | "saving";
 export interface BringDeps {
   /** Enciende el navegador. Se cambia en las pruebas. */
   launch?: () => Promise<PortalBrowser>;
-  admin?: AdminSource;
   recipe?: Recipe;
   reach?: Reach;
   /** Baja un archivo con la sesión abierta. */
@@ -42,53 +44,72 @@ const WHY: Record<Exclude<SignIn, "in">, string> = {
   rejected:
     "El portal no aceptó el usuario o la clave. No volví a probar, para no bloquear la cuenta.",
   captcha: "El portal pide demostrar que hay una persona. Ahí me detengo: baje el archivo a mano.",
-  moved: "El portal pide ingresar en una dirección que no conozco. No escribí la clave ahí.",
+  moved:
+    "El portal pide ingresar en una dirección que no es la que usted indicó. No escribí la clave ahí.",
   no_form: "No encontré dónde ingresar: el portal cambió su página.",
   code_missed:
     "Faltó el código de verificación, o no sirvió. Pídalo de nuevo cuando lo tenga a mano.",
 };
+
+/** Cómo queda la cuenta según lo que pasó al ingresar. Lo demás no dice nada de la clave. */
+const STATE: Partial<Record<SignIn, AccountState>> = {
+  in: "ok",
+  rejected: "rejected",
+  captcha: "captcha",
+  code_missed: "code",
+};
+
+const stop = (code: string, message: string): PlanError => new PlanError(409, code, message);
+
+/** La clave, la receta y por dónde se puede andar, si se puede entrar. */
+async function prepare(member: Member, supplier: Supplier, vault: Vault, deps: BringDeps) {
+  const { site } = supplier;
+  const account = await vault.view(member.orgId, site);
+  if (!account.connected) throw stop("NO_ACCOUNT", "Primero conecte la cuenta de esa empresa.");
+  if (account.termsAt === null || (needsWritten(site) && !account.permission)) {
+    throw stop("TERMS", "Primero confirme que ese sitio permite traer sus archivos.");
+  }
+  if (account.state === "rejected") {
+    throw stop(
+      "REJECTED",
+      "El portal no aceptó esa clave. Cámbiela antes de probar otra vez, para que no bloquee la cuenta.",
+    );
+  }
+  const login = await vault.secret(member.orgId, site);
+  const recipe = deps.recipe ?? recipeOf(supplier, account);
+  if (!login || !recipe) {
+    throw stop("UNREADABLE", "No pude abrir la clave guardada. Escríbala de nuevo.");
+  }
+  return { login, recipe, reach: deps.reach ?? reachOf(site, account.login) };
+}
 
 /**
  * Entra al portal, junta los 3D de lo que se pidió y los deja en la librería, sin repetir. Los que entran
  * quedan "por confirmar": que una persona los pida es lo que autoriza a guardarlos.
  */
 export async function bringFromPortal(
-  db: Db,
-  member: Member,
-  site: string,
+  { db, member, supplier, vault }: { db: Db; member: Member; supplier: Supplier; vault: Vault },
   said: string,
   { askCode, onStep }: Pick<SignInOptions, "askCode"> & { onStep: (step: BringStep) => void },
   deps: BringDeps = {},
 ): Promise<Brought> {
-  const recipe = deps.recipe ?? recipeFor(site);
-  if (!recipe)
-    throw new PlanError(404, "NO_PORTAL", "Todavía no sé entrar al portal de esa empresa.");
-  const reach = deps.reach ?? reachOf(site);
   const launch = deps.launch ?? launcher(deps.env);
-  const visit = await beginVisit(db, member, site, deps.admin, deps.env);
-  let ended = false;
-  const end: typeof visit.end = async (event) => {
-    ended = true;
-    await visit.end(event);
-  };
+  const { login, recipe, reach } = await prepare(member, supplier, vault, deps);
   let browser: PortalBrowser | null = null;
   try {
     onStep("opening");
     browser = await launch();
     const page = await browser.page();
     onStep("signing_in");
-    const result = await signIn(page, recipe, visit.login, reach, { ...deps.signIn, askCode });
-    if (result !== "in") {
-      await end(result === "moved" || result === "no_form" ? "failed" : result);
-      throw new PlanError(409, result.toUpperCase(), WHY[result]);
-    }
+    const result = await signIn(page, recipe, login, reach, { ...deps.signIn, askCode });
+    const state = STATE[result];
+    if (state) await vault.note(member.orgId, supplier.site, { state });
+    if (result !== "in") throw stop(result.toUpperCase(), WHY[result]);
     onStep("looking");
     const { items } = await gather(page, recipe, said, reach, deps.gather);
     onStep("saving");
     const download = deps.download ?? downloaderFor(reach);
-    const brought = await keep(db, member, recipe, items, (url) => download(url, page));
-    await end("signed_in");
-    return brought;
+    return await keep(db, member, recipe, items, (url) => download(url, page));
   } catch (error) {
     if (!(error instanceof BrowserError)) throw error;
     console.error(JSON.stringify({ event: "portal_browser_failed", reason: error.reason }));
@@ -96,7 +117,6 @@ export async function bringFromPortal(
       ? noBrowser()
       : new PlanError(502, "PORTAL", "El portal no contestó. Pruebe otra vez en un rato.");
   } finally {
-    if (!ended) await visit.end("failed").catch(() => undefined);
     await browser?.close().catch(() => undefined);
   }
 }
@@ -108,8 +128,9 @@ const noBrowser = (): PlanError =>
     "Falta el navegador que entra a los portales (PORTAL_BROWSER_BIN en el servidor).",
   );
 
-/** Se revisa antes de apartar la cuenta: sin navegador no hay visita. */
+/** Se revisa antes de abrir la clave: sin navegador no hay visita. */
 function launcher(env: BringDeps["env"]): () => Promise<PortalBrowser> {
+  if (demoMode()) throw stop("DEMO", "En la demostración no se entra a portales de verdad.");
   const setup = browserSetup(env);
   if (!setup) throw noBrowser();
   return () => launchBrowser(setup);

@@ -1,4 +1,4 @@
-import { plain } from "../library/kinds.ts";
+import { plain } from "../../kinds.ts";
 import {
   type Format3d,
   format3d,
@@ -7,11 +7,11 @@ import {
   type Page,
   readPage,
   titleOf,
-} from "../library/page.ts";
-import { readDims } from "../library/dims.ts";
-import { siteOf } from "../library/sites.ts";
-import { wantedOf } from "../library/suppliers.ts";
-import type { Dims, Family, Mount } from "../library/types.ts";
+} from "../../page.ts";
+import { readDims } from "../../dims.ts";
+import { siteOf } from "../../sites.ts";
+import { wantedOf } from "../../suppliers.ts";
+import type { Dims, Family, Mount } from "../../types.ts";
 import { BrowserError, type PortalPage } from "./browser.ts";
 import { COUNT_LINKS, type PageLink, type Snapshot, SNAPSHOT } from "./page-scripts.ts";
 import type { Reach, Recipe } from "./recipes.ts";

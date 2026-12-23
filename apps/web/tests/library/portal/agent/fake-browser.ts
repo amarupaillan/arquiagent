@@ -1,4 +1,4 @@
-import type { PortalBrowser } from "../../lib/portal/browser";
+import type { PortalBrowser } from "../../../../lib/library/portal/agent/browser";
 import {
   COUNT_LINKS,
   FILL_CODE,
@@ -7,19 +7,16 @@ import {
   type Look,
   SNAPSHOT,
   type Snapshot,
-} from "../../lib/portal/page-scripts";
-import type { Reach, Recipe } from "../../lib/portal/recipes";
+} from "../../../../lib/library/portal/agent/page-scripts";
+import type { Reach, Recipe } from "../../../../lib/library/portal/agent/recipes";
 
 export const SITE = "rational-online.com";
 const AT = `https://portal.${SITE}`;
 export const recipe: Recipe = {
-  site: SITE,
-  name: "Rational",
   brand: "Rational",
   login: `${AT}/login`,
   origins: [AT],
   start: [`${AT}/cad`],
-  proven: false,
 };
 export const reach: Reach = {
   open: (raw, base) => {

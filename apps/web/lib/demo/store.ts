@@ -107,14 +107,15 @@ const DEFAULTS = {
   supplier_account: {
     org_id: null,
     site: "",
-    status: "missing",
-    terms: "unreviewed",
-    terms_url: null,
+    state: "new",
+    login_url: null,
+    catalog_url: null,
+    terms_by: null,
+    terms_at: null,
     permission_note: null,
-    last_used_at: null,
-    busy_since: null,
+    used_at: null,
   },
-  supplier_account_secret: { account_id: null, sealed: "", key_id: "", updated_at: null },
+  supplier_account_secret: { account_id: null, sealed: "", updated_at: null },
   supplier_account_log: { org_id: null, site: "", event: "", user_id: null },
 } satisfies Record<string, DemoRow>;
 

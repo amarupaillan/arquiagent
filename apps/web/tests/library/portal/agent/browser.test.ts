@@ -1,11 +1,13 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { cookieHeader, type PortalBrowser } from "../../lib/portal/browser";
-import { type BrowserSetup, launchBrowser } from "../../lib/portal/cdp";
-import { gather } from "../../lib/portal/gather";
-import { signIn, type SignInOptions } from "../../lib/portal/sign-in";
+import { cookieHeader, type PortalBrowser } from "../../../../lib/library/portal/agent/browser";
+import { type BrowserSetup, launchBrowser } from "../../../../lib/library/portal/agent/cdp";
+import { gather } from "../../../../lib/library/portal/agent/gather";
+import { signIn, type SignInOptions } from "../../../../lib/library/portal/agent/sign-in";
 import { CODE, type FakePortal, fakePortal, type Mode, PASSWORD, USER } from "./fake-portal";
 
 // El mismo recorrido con navegadores de verdad y un portal de mentira. Se salta el que no esté instalado:
@@ -127,6 +129,26 @@ for (const setup of ENGINES) {
     );
   });
 }
+
+describe.skipIf(!CHROME || !existsSync(CHROME))("Chrome sale por el túnel", () => {
+  it("una página no alcanza este computador ni la red de la oficina", async () => {
+    const portal = await fakePortal();
+    const dir = mkdtempSync(join(tmpdir(), "chrome-"));
+    const bin = join(dir, "chrome");
+    // En el contenedor de pruebas el proceso es root, y así Chrome no parte con su caja de arena.
+    writeFileSync(bin, `#!/bin/sh\nexec "${CHROME}" --no-sandbox "$@"\n`, { mode: 0o700 });
+    const browser = await launchBrowser({ engine: "chrome", bin });
+    try {
+      const page = await browser.page();
+      await page.goto(`${portal.origin}/login`).catch(() => undefined);
+      expect(portal.hits).toHaveLength(0);
+    } finally {
+      await browser.close();
+      await portal.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 40_000);
+});
 
 describe("cookies", () => {
   const cookie = { name: "a", value: "1", domain: ".x.com", path: "/docs", secure: true };

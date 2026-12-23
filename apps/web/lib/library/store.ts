@@ -8,8 +8,8 @@ import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
 import { PlanError } from "../plans/errors";
 import { oneAtATime } from "../plans/jobs";
-import { mayDownload } from "../portal/accounts";
-import { keyOfItem, type PortalItem, siteOfItem } from "../portal/gather";
+import { mayDownload } from "./portal/accounts";
+import { keyOfItem, type PortalItem, siteOfItem } from "./portal/agent/gather";
 import type { Db } from "../plans/store";
 import { fetchFile, formatOf, IMAGE_TYPES } from "./fetch-file";
 import {
@@ -321,8 +321,6 @@ export async function searchProducts(
     photo: Uint8Array | null;
     /** Buscar en los sitios de estos proveedores, o de todos los de la lista. */
     at?: readonly Supplier[] | "suppliers" | undefined;
-    /** Buscar también cuánto vale. Con una foto se busca siempre. */
-    price?: boolean | undefined;
   },
   outside: Outside,
 ): Promise<SearchResult> {
@@ -340,14 +338,12 @@ export async function searchProducts(
   if (suppliers?.length === 0) {
     throw new PlanError(409, "NO_SUPPLIERS", "Primero diga en qué empresas busco.");
   }
-  const allowed = suppliers && !input.photo && !input.price ? null : await allowedSites(db, member);
+  const allowed = suppliers && !input.photo ? null : await allowedSites(db, member);
   const [found, quote] = await Promise.all([
     suppliers
       ? findAtSuppliers(query, suppliers.slice(0, MAX_SUPPLIERS), outside.web)
       : findProducts(query, { ...outside, allowed: allowed ?? new Set() }),
-    allowed && (input.photo || input.price)
-      ? quoteFor(query, model, { web: outside.web, allowed })
-      : null,
+    allowed && input.photo ? quoteFor(query, model, { web: outside.web, allowed }) : null,
   ]);
   const candidates = await markSaved(db, member, found.candidates);
   const { data, error } = await db
@@ -357,6 +353,27 @@ export async function searchProducts(
     .single();
   if (error || !data) throw unavailable();
   return { id: data.id, query, quote, ...found, candidates };
+}
+
+/** Cuánto vale, más o menos, lo que se buscó. Se pide aparte porque también gasta búsquedas. */
+export async function quoteSearch(
+  db: Db,
+  member: Member,
+  id: string,
+  { web }: Pick<Outside, "web">,
+): Promise<Quote> {
+  const { data, error } = await db
+    .from("library_search")
+    .select("query")
+    .eq("id", id)
+    .eq("org_id", member.orgId)
+    .maybeSingle();
+  if (error) throw unavailable();
+  if (!data) {
+    throw new PlanError(404, "NOT_FOUND", "Esa búsqueda ya no está. Búsquelo de nuevo.");
+  }
+  const allowed = await allowedSites(db, member);
+  return quoteFor(data.query, modelOf(data.query), { web, allowed });
 }
 
 /** Lo guardado, por lo que lo identifica en su fuente. */
@@ -556,7 +573,7 @@ async function keep(
         (await allowedSites(db, member)).has(site);
   const key = keyOf(candidate);
   const before = await savedAs(db, member, key);
-  const may = candidate.origin === "polyhaven" || (await mayDownload(db, member, site));
+  const may = candidate.origin === "polyhaven" || (await mayDownload(member, site));
   if (before) {
     const saved = await complete(
       db,

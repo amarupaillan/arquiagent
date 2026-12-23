@@ -1,7 +1,7 @@
 import { BrowserError, type PortalPage } from "./browser.ts";
 import { FILL_CODE, FILL_LOGIN, FILL_USER, type Filled, type Look, LOOK } from "./page-scripts.ts";
 import type { Reach, Recipe } from "./recipes.ts";
-import type { Login } from "./seal.ts";
+import type { Secret } from "../vault.ts";
 
 /**
  * `rejected`: el portal no aceptó la clave. `captcha`: pide demostrar que hay una persona, y ahí se para.
@@ -27,7 +27,7 @@ const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 export async function signIn(
   page: PortalPage,
   recipe: Recipe,
-  login: Login,
+  login: Pick<Secret, "user" | "password">,
   reach: Reach,
   { askCode, settleMs = 15_000, pollMs = POLL_MS }: SignInOptions,
 ): Promise<SignIn> {

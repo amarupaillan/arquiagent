@@ -25,9 +25,21 @@ const PAGES: ReadonlyArray<{ url: string; title: string; markdown: string }> = [
   },
 ];
 
+/** Tiendas y precios inventados. */
+const PRICES = [
+  ["example.com", "CLP 4.190.000 + IVA"],
+  ["example.net", "CLP 5.450.200 IVA incluido"],
+  ["example.org", "CLP 4.890.000 + IVA"],
+] as const;
+
 export const demoWeb: Web = {
   pages: async (site) => PAGES.filter(({ url }) => url.includes(site)),
-  search: async () => PAGES.map(({ url, title }) => ({ url, title })),
+  search: async (query) => {
+    const priced = / precio Chile$/.exec(query);
+    if (!priced) return PAGES.map(({ url, title }) => ({ url, title }));
+    const name = query.slice(0, priced.index);
+    return PRICES.map(([site, about]) => ({ url: `https://${site}/p`, title: name, about }));
+  },
   read: async (url) => {
     const page = PAGES.find((item) => item.url === url);
     return { title: page?.title ?? null, markdown: page?.markdown ?? "", image: null, url: null };

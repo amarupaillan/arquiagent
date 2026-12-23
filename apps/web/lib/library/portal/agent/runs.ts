@@ -2,17 +2,19 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import type { Member } from "../auth/session";
-import { PlanError } from "../plans/errors";
-import type { Db } from "../plans/store";
+import type { Member } from "../../../auth/session";
+import { PlanError } from "../../../plans/errors";
+import type { Db } from "../../../plans/store";
+import type { Supplier } from "../../suppliers";
+import type { Vault } from "../vault";
 import { type BringDeps, bringFromPortal, type BringStep, type Brought } from "./bring";
 
 /**
  * Visitas a portales en curso. Demoran minutos y a veces piden un código: corren en el servidor y la
  * pantalla pregunta cómo van. Viven en memoria, como las lecturas de croquis (`lib/plans/jobs.ts`); si el
- * servidor se reinicia, la visita se pierde y la cuenta queda libre sola.
+ * servidor se reinicia, la visita se pierde.
  */
-export interface RunView {
+export interface ModelsRun {
   id: string;
   site: string;
   said: string;
@@ -23,7 +25,7 @@ export interface RunView {
   problem: { code: string; message: string } | null;
 }
 
-interface Run extends RunView {
+interface Run extends ModelsRun {
   answer: ((code: string) => void) | null;
 }
 
@@ -34,27 +36,53 @@ const runs = ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map()) as Map
 const keyOf = (member: Member, site: string): string => `${member.orgId} ${site}`;
 const isOver = ({ step }: Run): boolean => step === "done" || step === "failed";
 
-const view = ({ answer: _, ...run }: Run): RunView => run;
+const view = ({ id, site, said, step, codeUntil, result, problem }: Run): ModelsRun => ({
+  id,
+  site,
+  said,
+  step,
+  codeUntil,
+  result,
+  problem,
+});
+
+export const isRunning = (member: Member, site: string): boolean => {
+  const run = runs.get(keyOf(member, site));
+  return run !== undefined && !isOver(run);
+};
 
 /** La última visita a ese portal, terminada o no. */
-export const runOf = (member: Member, site: string): RunView | null => {
+export const runOf = (member: Member, site: string): ModelsRun | null => {
   const run = runs.get(keyOf(member, site));
   return run ? view(run) : null;
 };
 
+/** Entradas por cuenta en 24 horas. Se cuentan mientras el servidor siga encendido. */
+export const MAX_VISITS = 20;
+const DAY_MS = 24 * 3_600_000;
+const VISITS = Symbol.for("arquiagent.portal-visits");
+const visits = ((globalThis as Record<symbol, unknown>)[VISITS] ??= new Map()) as Map<
+  string,
+  number[]
+>;
+
 export function startRun(
-  db: Db,
-  member: Member,
-  site: string,
+  who: { db: Db; member: Member; supplier: Supplier; vault: Vault },
   said: string,
   deps: BringDeps = {},
   codeMs = CODE_MS,
-): RunView {
-  const key = keyOf(member, site);
+): ModelsRun {
+  const { site } = who.supplier;
+  const key = keyOf(who.member, site);
   const now = runs.get(key);
   if (now && !isOver(now)) {
     throw new PlanError(409, "BUSY", "Ya hay una búsqueda andando en ese portal.");
   }
+  const today = (visits.get(key) ?? []).filter((at) => Date.now() - at < DAY_MS);
+  if (today.length >= MAX_VISITS) {
+    throw new PlanError(429, "LIMIT", "Ya se entró muchas veces hoy a ese portal. Siga mañana.");
+  }
+  visits.set(key, [...today, Date.now()]);
   const run: Run = {
     id: randomUUID(),
     site,
@@ -84,7 +112,7 @@ export function startRun(
   const onStep = (step: BringStep): void => {
     run.step = step;
   };
-  void bringFromPortal(db, member, site, said, { askCode, onStep }, deps).then(
+  void bringFromPortal(who, said, { askCode, onStep }, deps).then(
     (result) => Object.assign(run, { step: "done", result }),
     (error: unknown) => {
       const known = error instanceof PlanError;
@@ -103,7 +131,7 @@ export function startRun(
 }
 
 /** El código que le llegó a la persona. Se usa una vez y no se guarda. */
-export function answerCode(member: Member, site: string, id: string, code: string): RunView {
+export function answerCode(member: Member, site: string, id: string, code: string): ModelsRun {
   const run = runs.get(keyOf(member, site));
   if (!run || run.id !== id || !run.answer) {
     throw new PlanError(409, "NO_CODE", "El portal ya no está esperando un código.");

@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 
 import { writeGlb } from "@arquiagent/scene-core/glb";
 
-import type { Reach, Recipe } from "../../lib/portal/recipes";
+import type { Reach, Recipe } from "../../../../lib/library/portal/agent/recipes";
 
 export const USER = "compras@example.com";
 export const PASSWORD = `clave "rara" \\ </script> ñ`;
@@ -146,7 +146,7 @@ export async function fakePortal(mode: Mode = "plain"): Promise<FakePortal> {
       case "/recaptcha/anchor":
         return html(page("captcha", "captcha"));
       case "/step":
-        return html(form(`${userInput.replace(">", ` value="${USER}">`)}${passwordInput}`));
+        return html(form(`${userInput.replace(/>$/, ` value="${USER}">`)}${passwordInput}`));
       case "/session": {
         attempts += 1;
         let body = "";
@@ -224,13 +224,10 @@ export async function fakePortal(mode: Mode = "plain"): Promise<FakePortal> {
     hits,
     attempts: () => attempts,
     recipe: {
-      site: "portal.example.com",
-      name: "Portal",
       brand: "Rational",
       login: `${origin}/login`,
       origins: [origin],
       start: [`${origin}/home`],
-      proven: false,
     },
     reach: {
       open: (raw, base) => {

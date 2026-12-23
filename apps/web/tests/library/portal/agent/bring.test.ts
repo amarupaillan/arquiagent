@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,39 +7,47 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import type { Member } from "../../lib/auth/session";
-import { demoClient } from "../../lib/demo/client";
-import { DEMO_ORG, DEMO_USER, demoStore } from "../../lib/demo/store";
-import { listProducts, saveOption } from "../../lib/library/store";
-import type { Candidate } from "../../lib/library/types";
-import type { Db } from "../../lib/plans/store";
-import {
-  beginVisit,
-  connectAccount,
-  disconnectAccount,
-  listPortals,
-  MAX_VISITS,
-  setTerms,
-} from "../../lib/portal/accounts";
-import { type BringDeps, bringFromPortal } from "../../lib/portal/bring";
-import { answerCode, runOf, startRun } from "../../lib/portal/runs";
+import type { Member } from "../../../../lib/auth/session";
+import { demoClient } from "../../../../lib/demo/client";
+import { DEMO_ORG, DEMO_USER, demoStore } from "../../../../lib/demo/store";
+import { listProducts, saveOption } from "../../../../lib/library/store";
+import type { Candidate } from "../../../../lib/library/types";
+import type { Db } from "../../../../lib/plans/store";
+import { accountsVault, mayDownload } from "../../../../lib/library/portal/accounts";
+import { createDbVault, sealKey } from "../../../../lib/library/portal/db-vault";
+import { createVault, type Vault } from "../../../../lib/library/portal/vault";
+import { type BringDeps, bringFromPortal } from "../../../../lib/library/portal/agent/bring";
+import { answerCode, MAX_VISITS, runOf, startRun } from "../../../../lib/library/portal/agent/runs";
 import { fakeBrowser, reach, recipe, SITE } from "./fake-browser";
 import { GLB } from "./fake-portal";
 
 let dir: string;
 let db: Db;
+let vault: Vault;
 let logged: string[];
-const member = { userId: DEMO_USER.id, orgId: DEMO_ORG.id, role: "architect" } as Member;
-const env = { SUPPLIER_SECRET_KEY: randomBytes(32).toString("base64"), PORTAL_BROWSER_BIN: "x" };
-const admin = (): Db => db;
-const login = { user: "compras@example.com", password: "buena" };
-const TERMS = { terms: "allowed", url: "https://example.com/terms", permissionNote: null } as const;
+let member: Member;
+const supplier = { site: SITE, name: "Rational" };
+const key = randomBytes(32);
+const login = {
+  user: "compras@example.com",
+  password: "buena",
+  login: "https://portal.rational-online.com/login",
+};
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "portal-"));
   vi.stubEnv("ARQUIAGENT_DEMO", "1");
   vi.stubEnv("ARQUIAGENT_DEMO_DIR", dir);
   db = demoClient() as Db;
+  vault = createDbVault(() => db, key);
+  // Las visitas del día se cuentan por organización y viven en memoria.
+  member = { userId: DEMO_USER.id, orgId: DEMO_ORG.id, role: "architect" } as Member;
+  (globalThis as Record<symbol, Map<string, unknown>>)[
+    Symbol.for("arquiagent.portal-visits")
+  ]?.clear();
+  (globalThis as Record<symbol, Map<string, unknown>>)[
+    Symbol.for("arquiagent.portal-runs")
+  ]?.clear();
   logged = [];
   for (const level of ["log", "warn", "error"] as const) {
     vi.spyOn(console, level).mockImplementation((...args) => void logged.push(args.join(" ")));
@@ -52,9 +60,11 @@ afterEach(() => {
 });
 
 const ready = async (password = login.password): Promise<void> => {
-  await connectAccount(db, member, SITE, { ...login, password }, admin, env);
-  await setTerms(db, member, SITE, TERMS);
+  await vault.connect(member.orgId, SITE, { ...login, password }, member.userId);
+  await vault.note(member.orgId, SITE, { termsBy: member.userId });
 };
+const who = () => ({ db, member, supplier, vault });
+const stateNow = async () => (await vault.view(member.orgId, SITE)).state;
 const fileFor = (url: string): Uint8Array => {
   const bytes = new Uint8Array(GLB);
   bytes[bytes.length - 1] = url.length + url.charCodeAt(url.length - 5);
@@ -62,8 +72,6 @@ const fileFor = (url: string): Uint8Array => {
 };
 const depsFor = (fake: ReturnType<typeof fakeBrowser>, over: BringDeps = {}): BringDeps => ({
   launch: async () => fake.browser,
-  admin,
-  env,
   recipe,
   reach,
   gather: { restMs: 0 },
@@ -72,66 +80,78 @@ const depsFor = (fake: ReturnType<typeof fakeBrowser>, over: BringDeps = {}): Br
   ...over,
 });
 const bring = (deps: BringDeps, askCode = async (): Promise<string | null> => null) =>
-  bringFromPortal(db, member, SITE, "horno combi", { askCode, onStep: () => undefined }, deps);
-const events = (): unknown[] =>
-  demoStore()
-    .read()
-    .supplier_account_log.map((row) => row.event);
-const account = () => demoStore().read().supplier_account[0];
+  bringFromPortal(who(), "horno combi", { askCode, onStep: () => undefined }, deps);
 
-describe("cuenta de un portal", () => {
-  it("dice qué falta y nunca devuelve la clave", async () => {
-    const needs = async () => (await listPortals(db, member))[0]?.needs;
-    expect(await needs()).toBe("account");
-    const saved = await connectAccount(db, member, SITE, login, admin, env);
+describe.each(["en la base", "en el computador"])("cuentas %s", (where) => {
+  const other = "0b0b0b0b-0000-4000-8000-000000000001";
+  beforeEach(() => {
+    if (where === "en el computador") vault = createVault({ dir, keyFile: join(dir, "k", "key") });
+  });
+
+  it("guarda, dice cómo está y nunca muestra la clave", async () => {
+    expect(await vault.view(member.orgId, SITE)).toMatchObject({ connected: false, termsAt: null });
+    const saved = await vault.connect(member.orgId, SITE, login, member.userId);
+    expect(saved).toMatchObject({ connected: true, state: "new", login: login.login });
     expect(JSON.stringify(saved)).not.toMatch(/buena|compras/);
-    expect(await needs()).toBe("terms");
-    await setTerms(db, member, SITE, TERMS);
-    expect(await needs()).toBeNull();
-    // Ni en la base ni en la consola queda legible.
-    expect(readFileSync(join(dir, "db.json"), "utf8")).not.toMatch(/buena|compras@/);
+    expect(await vault.secret(member.orgId, SITE)).toEqual(login);
+    for (const file of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile()) continue;
+      expect(readFileSync(join(file.parentPath, file.name), "utf8")).not.toMatch(/buena|compras@/);
+    }
     expect(logged.join()).not.toMatch(/buena|compras/);
   });
 
-  it("sin cuenta, sin términos o prohibido no se entra", async () => {
-    const begin = () => beginVisit(db, member, SITE, admin, env);
-    await expect(begin()).rejects.toMatchObject({ code: "NO_ACCOUNT" });
-    await connectAccount(db, member, SITE, login, admin, env);
-    await expect(begin()).rejects.toMatchObject({ code: "TERMS" });
-    await setTerms(db, member, SITE, { ...TERMS, terms: "forbidden" });
-    await expect(begin()).rejects.toMatchObject({ code: "TERMS" });
-    expect(events()).toEqual(["saved"]);
+  it("no la abre otra organización ni otro sitio, y al cambiarla vuelve a quedar sin probar", async () => {
+    await ready();
+    expect(await vault.secret(other, SITE)).toBeNull();
+    expect(await vault.view(other, SITE)).toMatchObject({ connected: false, login: null });
+    await vault.disconnect(other, SITE);
+    expect(await vault.secret(member.orgId, SITE)).toEqual(login);
+    expect(await vault.secret(member.orgId, "unox.com")).toBeNull();
+    await vault.note(member.orgId, SITE, { state: "rejected" });
+    await vault.connect(member.orgId, SITE, { ...login, password: "otra" }, member.userId);
+    expect(await stateNow()).toBe("new");
+    expect(await vault.secret(member.orgId, SITE)).toMatchObject({ password: "otra" });
   });
 
-  it("una visita a la vez, y una que se cortó no la deja tomada para siempre", async () => {
+  it("quitar la cuenta borra la clave y no lo que se confirmó del sitio", async () => {
     await ready();
-    const begin = () => beginVisit(db, member, SITE, admin, env);
-    const results = await Promise.allSettled([begin(), begin()]);
-    expect(results.filter((item) => item.status === "fulfilled")).toHaveLength(1);
-    await expect(begin()).rejects.toMatchObject({ code: "BUSY" });
+    await vault.disconnect(member.orgId, SITE, member.userId);
+    expect(await vault.secret(member.orgId, SITE)).toBeNull();
+    const view = await vault.view(member.orgId, SITE);
+    expect(view).toMatchObject({ connected: false, login: null });
+    expect(view.termsAt).not.toBeNull();
+  });
+});
+
+describe("la llave de la base", () => {
+  it("con otra llave, o con lo guardado copiado a otro sitio, no se abre", async () => {
+    await ready();
+    const wrong = createDbVault(() => db, randomBytes(32));
+    expect(await wrong.secret(member.orgId, SITE)).toBeNull();
     demoStore().change((tables) => {
       const [row] = tables.supplier_account;
-      if (row) row.busy_since = new Date(Date.now() - 3_600_000).toISOString();
+      if (row) row.site = "unox.com";
     });
-    await expect(begin()).resolves.toBeDefined();
+    expect(await vault.secret(member.orgId, "unox.com")).toBeNull();
   });
 
-  it("tiene un tope de visitas al día", async () => {
-    await ready();
-    for (let i = 0; i < MAX_VISITS; i += 1) {
-      await (await beginVisit(db, member, SITE, admin, env)).end("signed_in");
+  it("una llave mal copiada se dice, en vez de guardar en otra parte", () => {
+    expect(sealKey({})).toBeNull();
+    const good = key.toString("base64");
+    expect(sealKey({ SUPPLIER_SECRET_KEY: good })?.equals(key)).toBe(true);
+    for (const bad of ["corta", randomBytes(16).toString("base64"), `${good}x`]) {
+      expect(() => sealKey({ SUPPLIER_SECRET_KEY: bad })).toThrow(/mal copiada/);
     }
-    await expect(beginVisit(db, member, SITE, admin, env)).rejects.toMatchObject({ code: "LIMIT" });
   });
 
-  it("desconectar deja el registro; cambiar la clave no crea otra cuenta", async () => {
+  it("queda registrado qué pasó, sin el usuario del portal", async () => {
     await ready();
-    await ready("otra");
-    expect(demoStore().read().supplier_account).toHaveLength(1);
-    expect(demoStore().read().supplier_account_secret).toHaveLength(1);
-    await disconnectAccount(db, member, SITE, admin);
-    expect(events()).toEqual(["saved", "saved", "disconnected"]);
-    expect((await listPortals(db, member))[0]?.needs).toBe("account");
+    await vault.note(member.orgId, SITE, { state: "ok" });
+    await vault.disconnect(member.orgId, SITE, member.userId);
+    const log = demoStore().read().supplier_account_log;
+    expect(log.map((row) => row.event)).toEqual(["saved", "terms", "ok", "disconnected"]);
+    expect(JSON.stringify(log)).not.toContain("compras");
   });
 });
 
@@ -152,7 +172,7 @@ describe("traer de un portal", () => {
       expect(String(row.source_key).startsWith(`web:${String(row.source_url)}`)).toBe(true);
     }
     expect(fake.closed()).toBe(1);
-    expect(account()).toMatchObject({ status: "connected", busy_since: null });
+    expect(await stateNow()).toBe("ok");
 
     const download = vi.fn(async (url: string) => fileFor(url));
     const again = await bring(depsFor(fakeBrowser(), { download }));
@@ -209,7 +229,7 @@ describe("traer de un portal", () => {
     await expect(bring(depsFor(fake))).rejects.toMatchObject({ code: "REJECTED" });
     expect(fake.typed).toHaveLength(1);
     expect(fake.closed()).toBe(1);
-    expect(account()).toMatchObject({ status: "rejected", busy_since: null });
+    expect(await stateNow()).toBe("rejected");
     await expect(bring(depsFor(fake))).rejects.toMatchObject({ code: "REJECTED" });
     expect(fake.typed).toHaveLength(1);
     expect(logged.join()).not.toMatch(/mala|compras/);
@@ -217,7 +237,7 @@ describe("traer de un portal", () => {
     await expect(bring(depsFor(fakeBrowser()))).resolves.toBeDefined();
   });
 
-  it("si algo revienta a la mitad, la cuenta queda libre y el navegador, cerrado", async () => {
+  it("si algo revienta a la mitad, el navegador queda cerrado", async () => {
     await ready();
     const fake = fakeBrowser();
     const download = async (): Promise<never> => {
@@ -225,15 +245,24 @@ describe("traer de un portal", () => {
     };
     await expect(bring(depsFor(fake, { download }))).rejects.toThrow("corte");
     expect(fake.closed()).toBe(1);
-    expect(account()).toMatchObject({ busy_since: null });
-    expect(events().at(-1)).toBe("failed");
+    // La clave sí sirvió.
+    expect(await stateNow()).toBe("ok");
   });
 
-  it("sin navegador instalado lo dice, sin tocar la cuenta", async () => {
+  it("sin navegador, sin cuenta o sin confirmar las condiciones no se entra", async () => {
+    const launch = vi.fn(async () => fakeBrowser().browser);
+    await expect(bring(depsFor(fakeBrowser(), { launch }))).rejects.toMatchObject({
+      code: "NO_ACCOUNT",
+    });
+    await vault.connect(member.orgId, SITE, login, member.userId);
+    await expect(bring(depsFor(fakeBrowser(), { launch }))).rejects.toMatchObject({
+      code: "TERMS",
+    });
+    expect(launch).not.toHaveBeenCalled();
     await ready();
-    const deps: BringDeps = { admin, env: { ...env, PORTAL_BROWSER_BIN: "" }, recipe, reach };
-    await expect(bring(deps)).rejects.toMatchObject({ code: "NO_BROWSER" });
-    expect(events()).toEqual(["saved"]);
+    await expect(bring({ recipe, reach })).rejects.toMatchObject({ code: "DEMO" });
+    vi.stubEnv("ARQUIAGENT_DEMO", "");
+    await expect(bring({ recipe, reach, env: {} })).rejects.toMatchObject({ code: "NO_BROWSER" });
   });
 });
 
@@ -243,9 +272,9 @@ describe("visita con código", () => {
 
   it("espera el código de la persona, y con él termina", async () => {
     await ready();
-    const run = startRun(db, member, SITE, "horno combi", depsFor(fakeBrowser({ code: "482913" })));
+    const run = startRun(who(), "horno combi", depsFor(fakeBrowser({ code: "482913" })));
     await until("code");
-    expect(() => startRun(db, member, SITE, "otro horno", {})).toThrow(/andando/);
+    expect(() => startRun(who(), "otro horno", {})).toThrow(/andando/);
     expect(() => answerCode(member, SITE, "otra-visita", "482913")).toThrow();
     expect(() =>
       answerCode({ ...member, orgId: "otra" } as Member, SITE, run.id, "482913"),
@@ -258,10 +287,19 @@ describe("visita con código", () => {
 
   it("si el código no llega, se detiene sin dar la clave por mala", async () => {
     await ready();
-    startRun(db, member, SITE, "horno combi", depsFor(fakeBrowser({ code: "1" })), 30);
+    startRun(who(), "horno combi", depsFor(fakeBrowser({ code: "1" })), 30);
     await until("failed");
     expect(runOf(member, SITE)?.problem?.code).toBe("CODE_MISSED");
-    expect(account()).toMatchObject({ status: "untested", busy_since: null });
+    expect(await stateNow()).toBe("code");
+  });
+
+  it("tiene un tope de entradas al día", async () => {
+    await ready();
+    for (let i = 0; i < MAX_VISITS; i += 1) {
+      startRun(who(), "horno combi", { env: {} });
+      await until("failed");
+    }
+    expect(() => startRun(who(), "horno combi", {})).toThrow(/muchas veces/);
   });
 });
 
@@ -305,13 +343,25 @@ describe("permiso escrito de True", () => {
     expect(await save()).toMatchObject({ needsPermission: true, repeated: true });
     expect(download).not.toHaveBeenCalled();
 
-    await expect(setTerms(db, member, "truemfg.com", TERMS)).rejects.toMatchObject({
-      code: "WRITTEN",
+    const accounts = accountsVault();
+    // Confirmar las condiciones no basta: falta quién dio el permiso.
+    await accounts?.note(member.orgId, "truemfg.com", { termsBy: member.userId });
+    expect(await save()).toMatchObject({ needsPermission: true });
+    await accounts?.note(member.orgId, "truemfg.com", {
+      termsBy: member.userId,
+      permission: "correo de Ana Soto, 5 de enero",
     });
-    const permissionNote = "correo de Ana Soto, 5 de enero";
-    await setTerms(db, member, "truemfg.com", { ...TERMS, permissionNote });
     const saved = await save();
     expect(saved.needsPermission).toBeUndefined();
     expect(saved.product.model3d?.ready).toBe(true);
+  });
+
+  it("si no se puede saber, no se baja; las demás empresas no lo necesitan", async () => {
+    const broken = (): never => {
+      throw new Error("sin base");
+    };
+    expect(await mayDownload(member, "truemfg.com", broken)).toBe(false);
+    expect(await mayDownload(member, "truemfg.com", () => null)).toBe(false);
+    expect(await mayDownload(member, "unox.com", broken)).toBe(true);
   });
 });

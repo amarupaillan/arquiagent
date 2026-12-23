@@ -8,9 +8,15 @@ let c: pg.Client;
 let w: World;
 let account: string;
 
-const SITE = "portal.example.com";
+const SITE = "example.com";
 const CHECK = "23514";
-const SEALED = "c".repeat(60);
+const TABLES = ["supplier_account", "supplier_account_secret", "supplier_account_log"];
+
+const as = (uid: string) => assume(c, { as: "user", uid });
+const server = () => assume(c, { as: "service_role" });
+const code = async (sql: string, values: unknown[] = []): Promise<string | undefined> =>
+  (await attempt(c, sql, values)).error?.code;
+const count = async (sql: string): Promise<number> => (await attempt(c, sql)).rowCount;
 
 beforeAll(async () => {
   c = await connect();
@@ -21,31 +27,27 @@ afterAll(async () => {
 beforeEach(async () => {
   await c.query("begin");
   w = await seedWorld(c);
-  await as(w.users.architect);
-  const made = await attempt(
-    c,
+  await server();
+  const made = await c.query(
     "insert into public.supplier_account (org_id, site) values ($1, $2) returning id",
     [w.orgA, SITE],
   );
-  expect(made.error).toBeUndefined();
   account = String(made.rows[0]?.id);
-  await assume(c, { as: "service_role" });
-  const kept = await attempt(
-    c,
-    "insert into public.supplier_account_secret (account_id, sealed, key_id) values ($1, $2, $3)",
-    [account, SEALED, "0123456789abcdef"],
+  await c.query("insert into public.supplier_account_secret (account_id, sealed) values ($1, $2)", [
+    account,
+    "c".repeat(60),
+  ]);
+  await c.query(
+    "insert into public.supplier_account_log (org_id, site, event, user_id) values ($1, $2, 'saved', $3)",
+    [w.orgA, SITE, w.users.viewer],
   );
-  expect(kept.error).toBeUndefined();
 });
 afterEach(async () => {
   await c.query("rollback");
 });
 
-const as = (uid: string) => assume(c, { as: "user", uid });
-const count = async (sql: string): Promise<number> => (await attempt(c, sql)).rowCount;
-
-describe("quién ve y cambia una cuenta", () => {
-  it("la ven el arquitecto y el administrador; nadie más", async () => {
+describe("quién ve una cuenta", () => {
+  it("la ven, con su registro, el arquitecto y el administrador; nadie más", async () => {
     for (const [user, seen] of [
       [w.users.architect, 1],
       [w.users.admin, 1],
@@ -55,129 +57,81 @@ describe("quién ve y cambia una cuenta", () => {
     ] as const) {
       await as(user);
       expect(await count("select id from public.supplier_account")).toBe(seen);
-    }
-    await assume(c, { as: "anon" });
-    expect((await attempt(c, "select id from public.supplier_account")).error?.code).toBe(
-      INSUFFICIENT_PRIVILEGE,
-    );
-    await assume(c, { as: "superuser" });
-    await assume(c, { as: "agent", orgId: w.orgA });
-    expect((await attempt(c, "select id from public.supplier_account")).error?.code).toBe(
-      INSUFFICIENT_PRIVILEGE,
-    );
-  });
-
-  it("quien solo mira, el operador y otra organización no la crean", async () => {
-    for (const user of [w.users.viewer, w.users.operator, w.users.adminB]) {
-      await as(user);
-      const made = await attempt(
-        c,
-        "insert into public.supplier_account (org_id, site) values ($1, 'otro.example.com')",
-        [w.orgA],
-      );
-      expect(made.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+      expect(await count("select id from public.supplier_account_log")).toBe(seen);
     }
   });
 
-  it("la persona no escribe el estado, la visita en curso ni quién revisó", async () => {
-    await as(w.users.admin);
-    for (const change of [
-      "status = 'connected'",
-      "busy_since = null",
-      "terms_by = null",
-      "terms_at = now()",
-      "site = 'otro.example.com'",
-    ]) {
-      const r = await attempt(c, `update public.supplier_account set ${change}`);
-      expect(r.error?.code, change).toBe(INSUFFICIENT_PRIVILEGE);
+  it("sin sesión, o como agente, no se llega a ninguna de las tres tablas", async () => {
+    for (const who of [{ as: "anon" }, { as: "agent", orgId: w.orgA }] as const) {
+      await assume(c, { as: "superuser" });
+      await assume(c, who);
+      for (const table of TABLES) {
+        expect(await code(`select 1 from public.${table}`), table).toBe(INSUFFICIENT_PRIVILEGE);
+      }
     }
   });
 
-  it("el sitio no se cambia ni como dueño de la base", async () => {
-    await assume(c, { as: "superuser" });
-    const r = await attempt(c, "update public.supplier_account set site = 'otro.example.com'");
-    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
-  });
-});
-
-describe("términos", () => {
-  it("permitir exige el enlace, y la base anota quién y cuándo", async () => {
-    await as(w.users.architect);
-    const bare = await attempt(c, "update public.supplier_account set terms = 'allowed'");
-    expect(bare.error?.code).toBe(CHECK);
-    const done = await attempt(
-      c,
-      `update public.supplier_account set terms = 'allowed', terms_url = 'https://example.com/terms'
-       returning terms_by, terms_at`,
-    );
-    expect(done.rows[0]?.terms_by).toBe(w.users.architect);
-    expect(done.rows[0]?.terms_at).not.toBeNull();
-  });
-});
-
-describe("la clave", () => {
-  it("ninguna persona ni agente la lee, tampoco quien la puso", async () => {
+  it("la clave no la lee ninguna persona, tampoco quien la puso", async () => {
     for (const user of [w.users.architect, w.users.admin, w.users.adminB]) {
       await as(user);
-      const r = await attempt(c, "select sealed from public.supplier_account_secret");
-      expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+      expect(await code("select sealed from public.supplier_account_secret")).toBe(
+        INSUFFICIENT_PRIVILEGE,
+      );
     }
-    await assume(c, { as: "superuser" });
-    await assume(c, { as: "agent", orgId: w.orgA });
-    const r = await attempt(c, "select sealed from public.supplier_account_secret");
-    expect(r.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
-  });
-
-  it("desconectar borra la clave y conserva el registro", async () => {
-    await assume(c, { as: "service_role" });
-    await c.query(
-      `insert into public.supplier_account_log (org_id, site, event, user_id)
-       values ($1, $2, 'saved', $3)`,
-      [w.orgA, SITE, w.users.architect],
-    );
-    await as(w.users.architect);
-    const gone = await attempt(c, "delete from public.supplier_account where id = $1", [account]);
-    expect(gone.rowCount).toBe(1);
-    expect(await count("select id from public.supplier_account_log")).toBe(1);
-    await assume(c, { as: "service_role" });
-    expect(await count("select account_id from public.supplier_account_secret")).toBe(0);
   });
 });
 
-describe("visitas y registro", () => {
-  it("de dos pedidos a la vez entra uno", async () => {
-    await assume(c, { as: "service_role" });
-    const claim = `update public.supplier_account set busy_since = now()
-      where id = '${account}' and busy_since is null returning id`;
-    expect(await count(claim)).toBe(1);
-    expect(await count(claim)).toBe(0);
+describe("quién escribe", () => {
+  it("ninguna persona escribe directo en la base, ni el administrador", async () => {
+    await as(w.users.admin);
+    for (const sql of [
+      `insert into public.supplier_account (org_id, site) values ('${w.orgA}', 'otro.com')`,
+      "update public.supplier_account set state = 'ok'",
+      "update public.supplier_account set login_url = 'https://otro.com'",
+      "update public.supplier_account set terms_at = now()",
+      "delete from public.supplier_account",
+      "delete from public.supplier_account_secret",
+      `insert into public.supplier_account_log (org_id, site, event) values ('${w.orgA}', 'x.cl', 'ok')`,
+    ]) {
+      expect(await code(sql), sql).toBe(INSUFFICIENT_PRIVILEGE);
+    }
   });
 
-  it("el registro no lo cambia ni lo borra nadie de la app, y borrar una cuenta de persona solo la vacía", async () => {
-    await assume(c, { as: "service_role" });
-    await c.query(
-      `insert into public.supplier_account_log (org_id, site, event, user_id)
-       values ($1, $2, 'visited', $3)`,
-      [w.orgA, SITE, w.users.viewer],
-    );
+  it("el sitio no lo cambia ni el servidor, y el registro no se corrige ni se borra", async () => {
+    await server();
     for (const sql of [
-      "update public.supplier_account_log set event = 'failed'",
+      "update public.supplier_account set site = 'otro.com'",
+      `update public.supplier_account set org_id = '${w.orgB}'`,
+      "update public.supplier_account_log set event = 'ok'",
       "delete from public.supplier_account_log",
     ]) {
-      expect((await attempt(c, sql)).error?.code).toBe(INSUFFICIENT_PRIVILEGE);
+      expect(await code(sql), sql).toBe(INSUFFICIENT_PRIVILEGE);
     }
-    await as(w.users.architect);
-    const own = await attempt(
-      c,
-      "insert into public.supplier_account_log (org_id, site, event) values ($1, 'x.cl', 'saved')",
-      [w.orgA],
-    );
-    expect(own.error?.code).toBe(INSUFFICIENT_PRIVILEGE);
-    await assume(c, { as: "superuser" });
-    expect(
-      (await attempt(c, "delete from auth.users where id = $1", [w.users.viewer])).error,
-    ).toBeUndefined();
-    const left = await c.query("select user_id from public.supplier_account_log");
-    expect(left.rows).toEqual([{ user_id: null }]);
   });
+
+  it("la página de ingreso va por https, y no hay permiso escrito sin quien lo confirme", async () => {
+    await server();
+    expect(await code("update public.supplier_account set login_url = 'http://example.com'")).toBe(
+      CHECK,
+    );
+    expect(
+      await code("update public.supplier_account set permission_note = 'correo de Ana Soto'"),
+    ).toBe(CHECK);
+    expect(
+      await count(
+        `update public.supplier_account set permission_note = 'correo de Ana Soto', terms_at = now()`,
+      ),
+    ).toBe(1);
+  });
+});
+
+it("quitar la clave deja el registro, y borrar a una persona solo saca su nombre", async () => {
+  await server();
+  expect(
+    await count(`delete from public.supplier_account_secret where account_id = '${account}'`),
+  ).toBe(1);
+  await assume(c, { as: "superuser" });
+  await c.query("delete from auth.users where id = $1", [w.users.viewer]);
+  const left = await c.query("select event, user_id from public.supplier_account_log");
+  expect(left.rows).toEqual([{ event: "saved", user_id: null }]);
 });

@@ -38,6 +38,7 @@ it("True pide permiso escrito, y una cuenta sin probar no dice que está conecta
     savedAt: null,
     usedAt: null,
     termsAt: null,
+    permission: null,
   };
   expect(accountTag({ ...account, connected: true, state: "new" }).text).toMatch(/sin probar/);
 });
