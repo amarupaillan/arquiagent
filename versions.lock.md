@@ -222,7 +222,7 @@ Fecha de consulta: 2026-12-11 (PyPI). Versiones exactas, sin `^` ni `~`. Licenci
 | shapely | 2.2.0 | `services/cad-worker/pyproject.toml` | BSD-3-Clause | Polígonos de recintos. Publicada 2026-10-07. Sin stubs: `ignore_missing_imports` acotado a `shapely` |
 | pdfminer-six | 20260107 | transitiva de pdfplumber (`uv.lock`) | MIT | Analizador de PDF que usa pdfplumber. Posterior al arreglo de CVE-2025-64512 (20251107) |
 | pillow | 13.0.0 | transitiva de pdfplumber (`uv.lock`) | MIT-CMU | Imágenes de pdfplumber y PNG de pypdfium2 |
-| cryptography | 51.0.1 | transitiva de pdfminer-six (`uv.lock`) | Apache-2.0 o BSD-3-Clause | Descifrado de PDF cifrados. Publicada 2026-12-04 |
+| cryptography | 51.0.1 (48.0.1 en Mac con Intel) | transitiva de pdfminer-six (`uv.lock`) | Apache-2.0 o BSD-3-Clause | Descifrado de PDF cifrados. Publicada 2026-12-04. La 51 no trae rueda para Mac con Intel: ahí se fija la última que la trae (`override-dependencies` en `pyproject.toml`) |
 | cffi | 2.1.1 | transitiva de cryptography (`uv.lock`) | MIT-0 | |
 | pycparser | 3.12 | transitiva de cffi (`uv.lock`) | BSD-3-Clause | |
 | charset-normalizer | 3.5.3 | transitiva de pdfminer-six (`uv.lock`) | MIT | Detección de codificación |

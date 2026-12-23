@@ -55,6 +55,16 @@ ARQUIAGENT_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
 
 Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los matan con SIGKILL en cada punto de corte; luego comprueban que el trabajo queda `done` una sola vez, con un solo artefacto cuyo sha256 coincide.
 
+## Leer un plano de CAD (D59, `src/cad_worker/plan_import/`)
+
+`python -I -m cad_worker.plan_import < pedido.json > respuesta.json` lee un PDF vectorial o un DXF y devuelve la escala, las operaciones del plano y el dibujo original para la vista previa. Lo llama `apps/web`. El pedido y la respuesta están en [`CONTRATO.md`](src/cad_worker/plan_import/CONTRATO.md). Corre en el mismo subproceso acotado de `pdf_import`.
+
+- **Escala:** la que hace calzar más cotas escritas con lo dibujado. Le gana a la escala impresa en la lámina, porque un PDF pudo salir en otro tamaño. Sin cotas ni escala, `needs_scale`: hay que dar una medida.
+- **Muros:** dos líneas paralelas, con el espesor que más se repite. Se sacan antes los achurados, las baldosas, los ejes y las cotas.
+- **Lo dudoso** sale con `sure: "assumed"` y su motivo; nada se inventa en silencio.
+- **Pruebas:** `tests/test_plan_import.py` compara contra planos inventados con su verdad al lado (`tests/cad_samples/`), en PDF y en DXF. Prueban la lógica; la precisión se mide con planos de verdad.
+- **Todavía no:** DWG, equipos de más de 5 m, muros curvos y textos convertidos en líneas.
+
 ## Importación de PDF (W31, `src/cad_worker/pdf_import/`)
 
 - Entrada: `kind: "pdf"`, `page` (índice, 0 por defecto) y `calibration` opcional `{ "p1": [x, y], "p2": [x, y], "distance_mm": n }`. Los puntos van en **puntos PDF con Y hacia abajo** (origen arriba-izquierda), la misma convención que el fondo que ve el arquitecto y que `plan-core` (D31).

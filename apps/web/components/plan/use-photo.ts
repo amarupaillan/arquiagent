@@ -9,7 +9,8 @@ export interface PhotoField {
   /** Achicar una foto grande o abrir un PDF toma un momento: mientras tanto no se puede enviar. */
   preparing: boolean;
   problem: string | null;
-  choose: (file: File | undefined) => Promise<void>;
+  /** `page`: qué página de un PDF, desde 0. */
+  choose: (file: File | undefined, page?: number) => Promise<void>;
   clear: () => void;
 }
 
@@ -20,13 +21,13 @@ export function usePhoto(): PhotoField {
   const [problem, setProblem] = useState<string | null>(null);
   const turn = useRef(0);
 
-  const choose = async (file: File | undefined): Promise<void> => {
+  const choose = async (file: File | undefined, page = 0): Promise<void> => {
     if (!file) return;
     turn.current += 1;
     const mine = turn.current;
     setProblem(null);
     setPreparing(true);
-    const prepared = await preparePhoto(file).catch(() => null);
+    const prepared = await preparePhoto(file, page).catch(() => null);
     if (mine !== turn.current) {
       if (prepared) URL.revokeObjectURL(prepared.url);
       return;

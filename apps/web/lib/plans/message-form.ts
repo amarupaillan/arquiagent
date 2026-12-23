@@ -37,7 +37,7 @@ export interface MessageForm {
 
 export type MessageFormResult = { ok: true; value: MessageForm } | { ok: false; message: string };
 
-const isJpeg = (bytes: Uint8Array): boolean =>
+export const isJpeg = (bytes: Uint8Array): boolean =>
   bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 
 /** Valida lo que manda la pantalla. La foto se reconoce por su contenido, no por su nombre. */

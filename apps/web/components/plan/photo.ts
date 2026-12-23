@@ -1,6 +1,6 @@
 /** Prepara la foto en el navegador: la endereza, la achica y la deja siempre en JPEG. */
 
-const MAX_SIDE = 2200;
+export const MAX_SIDE = 2200;
 const QUALITY = 0.86;
 
 export interface PreparedPhoto {
@@ -11,11 +11,17 @@ export interface PreparedPhoto {
 
 export const PHOTO_ACCEPT = "image/*,application/pdf";
 
-export async function preparePhoto(file: File): Promise<PreparedPhoto> {
+/** `page`: qué página de un PDF, desde 0. */
+export async function preparePhoto(file: File, page = 0): Promise<PreparedPhoto> {
   const canvas = document.createElement("canvas");
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
-    const { renderPdfFirstPage } = await import("../../lib/pdf-background");
-    await renderPdfFirstPage(canvas, await file.arrayBuffer(), MAX_SIDE);
+    const { openPdf } = await import("../../lib/pdf-background");
+    const pdf = await openPdf(await file.arrayBuffer());
+    try {
+      await pdf.draw(canvas, page, MAX_SIDE);
+    } finally {
+      pdf.close();
+    }
   } else {
     const source = await decode(file);
     const scale = Math.min(1, MAX_SIDE / Math.max(source.width, source.height));
@@ -29,11 +35,16 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
     context.drawImage(source, 0, 0, canvas.width, canvas.height);
     if ("close" in source) source.close();
   }
+  const blob = await toJpeg(canvas);
+  return { blob, url: URL.createObjectURL(blob) };
+}
+
+export async function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", QUALITY),
   );
   if (!blob) throw new Error("jpeg");
-  return { blob, url: URL.createObjectURL(blob) };
+  return blob;
 }
 
 async function decode(file: File): Promise<ImageBitmap | HTMLImageElement> {

@@ -68,6 +68,8 @@ interface PlanCanvasProps {
   mover: Mover | null;
   /** Capa del lápiz. Va sobre el plano y debajo de las tarjetas. */
   overlay?: ((frame: OverlayFrame) => ReactNode) | undefined;
+  /** Lo que va debajo del plano, como el dibujo de donde salió. */
+  underlay?: ((frame: OverlayFrame) => ReactNode) | undefined;
   /** Tarjetas junto a lo elegido. Reciben dónde está la pieza, en px del marco. */
   floating?: ((place: Placing) => ReactNode) | undefined;
   /** Un equipo de la librería que se está poniendo, donde quedaría. */
@@ -93,6 +95,11 @@ export function PlanCanvas(props: PlanCanvasProps) {
   );
   const pieces = useMemo(() => piecesOf(plan.doc, plan.drawing), [plan]);
   const matrix = matrixOf(frame.view, zoom);
+  const over: OverlayFrame = {
+    viewBox: viewBoxOf(frame.view),
+    className: "absolute inset-0 h-full w-full p-3",
+    pxPerMm: matrix.scale,
+  };
   const last = useRef<Tap | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useImperativeHandle(handle, () => ({
@@ -179,6 +186,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
             tap(toPlan(matrix, { x: event.clientX - box.left, y: event.clientY - box.top }));
           }}
         >
+          {props.underlay?.(over)}
           <PlanView
             drawing={drawing}
             changed={props.changed}
@@ -202,11 +210,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
             onPick={(id) => props.onPick(id)}
           />
           {props.spot ? <SpotMark at={toScreen(props.spot)} /> : null}
-          {props.overlay?.({
-            viewBox: viewBoxOf(frame.view),
-            className: "absolute inset-0 h-full w-full p-3",
-            pxPerMm: matrix.scale,
-          })}
+          {props.overlay?.(over)}
         </div>
       </ZoomPane>
       {zoom.size.width > 0 && props.mover ? (
