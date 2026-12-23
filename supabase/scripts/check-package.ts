@@ -24,7 +24,11 @@ const [applySql, undoSql, trashSql, untrashSql, scanSql, unscanSql] = texts as [
   string,
   string,
 ];
-const LAST_APPLIED = PACKAGES[0]!.after;
+const FIRST_PENDING = PACKAGES[0]!.files[0]!;
+const LAST_APPLIED = files
+  .filter((f) => f < FIRST_PENDING)
+  .at(-1)!
+  .slice(0, 14);
 
 const probe = createServer().listen(0, "127.0.0.1");
 await new Promise((r) => probe.once("listening", r));
@@ -198,6 +202,14 @@ async function scans(db: string): Promise<void> {
   const notYet = await run(c, unscanSql);
   check("escaneos: deshacer sin aplicar se niega", notYet.includes("no están aplicados"), notYet);
 
+  // Con la migración reservada ya escrita en el repo, y sin aplicar en la base.
+  const reserved = "20261222150000_accounts.sql";
+  const dir = join(work, "reserved");
+  await cp(MIGRATIONS, dir, { recursive: true });
+  await writeFile(join(dir, reserved), "select 1;");
+  const early = await run(c, await buildPackage(PACKAGES[2]!, dir));
+  check("escaneos: pide aplicar antes la reservada", early.includes(reserved), early);
+
   const applied = await run(c, scanSql);
   check("escaneos: se aplica entera", applied === "", applied);
   const after = await catalog(c);
@@ -315,7 +327,8 @@ try {
       `${p.apply} está al día con las migraciones`,
       (await readFile(join(PACKAGE_DIR, p.apply), "utf8")) === (await buildPackage(p)),
     );
-  const rest = files.filter((f) => f.slice(0, 14) > PACKAGES.at(-1)!.until);
+  const packed = PACKAGES.flatMap((p) => p.files);
+  const rest = files.filter((f) => f >= FIRST_PENDING && !packed.includes(f));
   check("ninguna migración queda fuera de los paquetes", rest.length === 0, rest.join(", "));
   await server.initialise();
   await server.start();

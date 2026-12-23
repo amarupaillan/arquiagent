@@ -9,41 +9,46 @@ import { SUPABASE_DIR } from "./local-db.ts";
 export const PACKAGE_DIR = join(SUPABASE_DIR, "paquete");
 
 export interface Package {
-  /** La base tiene que estar justo aquí para aplicarlo. */
-  after: string;
-  /** Última migración que trae. */
-  until: string;
+  /** Las migraciones que trae, por nombre y en orden. La base tiene que tener justo las anteriores. */
+  files: string[];
   apply: string;
   undo: string;
   /** Por qué puede no estar la base donde corresponde. */
   mismatch: string;
+  /** Versión reservada para otra parte: si su archivo ya existe, va antes y se pide por su nombre. */
+  reserved?: string;
 }
 
 /**
- * Se aplican en este orden. El `after` del primero es lo que el proyecto alojado tenía el
- * 2026-12-22. Un paquete ya entregado no cambia: una migración nueva va en otro, al final.
+ * Se aplican en este orden. Lo anterior al primero es lo que el proyecto alojado tenía el 2026-12-22. Un paquete ya entregado no cambia: una migración nueva va en otro, al final.
  */
 export const PACKAGES: Package[] = [
   {
-    after: "20261211233127",
-    until: "20261222130000",
+    files: [
+      "20261222100000_levanta_schema.sql",
+      "20261222100100_levanta_plan_link.sql",
+      "20261222100200_levanta_storage.sql",
+      "20261222110000_library.sql",
+      "20261222120000_library_fixes.sql",
+      "20261222130000_correction.sql",
+    ],
     apply: "aplicar.sql",
     undo: "deshacer.sql",
     mismatch: "puede que este paquete ya esté aplicado",
   },
   {
-    after: "20261222130000",
-    until: "20261222140000",
+    files: ["20261222140000_project_trash.sql"],
     apply: "papelera-aplicar.sql",
     undo: "papelera-deshacer.sql",
     mismatch: "falta aplicar antes aplicar.sql, o la papelera ya está aplicada",
   },
   {
-    after: "20261222140000",
-    until: "20261222160000",
+    files: ["20261222160000_levanta_scan.sql"],
+    reserved: "20261222150000", // cuentas
     apply: "escaneo-aplicar.sql",
     undo: "escaneo-deshacer.sql",
-    mismatch: "falta aplicar antes papelera-aplicar.sql, o los escaneos ya están aplicados",
+    mismatch:
+      "falta aplicar antes papelera-aplicar.sql, los escaneos ya están aplicados, o la base tiene una migración que este archivo no conoce y hay que generarlo de nuevo",
   },
 ];
 
@@ -55,13 +60,21 @@ const COUNTS = `select jsonb_build_object(
     'archivos', (select count(*) from storage.objects)
   )::text`;
 
-export async function buildPackage({ after, until, mismatch }: Package): Promise<string> {
-  const dir = join(SUPABASE_DIR, "migrations");
+export async function buildPackage(
+  { files: pending, mismatch, reserved }: Package,
+  dir = join(SUPABASE_DIR, "migrations"),
+): Promise<string> {
   const files = (await readdir(dir)).filter((n) => n.endsWith(".sql")).sort();
   const versionOf = (file: string): string => file.slice(0, 14);
   const quoted = (list: string[]): string => list.map((f) => `'${versionOf(f)}'`).join(", ");
-  const applied = files.filter((f) => versionOf(f) <= after);
-  const pending = files.filter((f) => versionOf(f) > after && versionOf(f) <= until);
+  const applied = files.filter((f) => f < pending[0]!);
+  const first = reserved && applied.find((f) => versionOf(f) === reserved);
+  const askFirst = first
+    ? `  if not exists (select 1 from supabase_migrations.schema_migrations where version = '${reserved}') then
+    raise exception 'Falta aplicar antes ${first}. No se cambió nada.';
+  end if;
+`
+    : "";
 
   const parts = await Promise.all(
     pending.map(async (file) => {
@@ -87,7 +100,7 @@ begin;
 
 do $check$
 begin
-  if to_regclass('supabase_migrations.schema_migrations') is null
+${askFirst}  if to_regclass('supabase_migrations.schema_migrations') is null
      or (select array_agg(version order by version) from supabase_migrations.schema_migrations)
         is distinct from array[${quoted(applied)}] then
     raise exception 'La base no está como se esperaba: ${mismatch}. No se cambió nada.';
