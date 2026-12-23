@@ -102,11 +102,7 @@ const order = async (said: string, seen: string, more: object = {}) => {
 /** Lo mismo que hace la pantalla al mandar una frase a la IA completa. */
 const say = async (said: string): Promise<void> => {
   const now = await plan();
-  const fresh = startsNew(said, now.messages, {
-    doc: now.doc as never,
-    view: PLAN_VIEW,
-    picked: [],
-  });
+  const fresh = startsNew(said, now.messages);
   const answers = fresh ? null : openQuestion(now.messages);
   await sendMessage(db(), ana, planId, { said, photo: null, seen: await seenNow(), answers });
   await settled();
