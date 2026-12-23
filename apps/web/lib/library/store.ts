@@ -29,7 +29,7 @@ import type { Identify } from "./identify";
 import { GENERIC, kindOf, matches, plain } from "./kinds";
 import { lacksColumns } from "./own";
 import { isOwn } from "./place";
-import { modelOf } from "./page";
+import { modelOf } from "./model-code";
 import { downloadPolyHaven } from "./polyhaven";
 import { netPesos } from "./price";
 import { type Quote, quoteFor } from "./quote";

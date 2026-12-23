@@ -1,13 +1,6 @@
 import { plain } from "../../kinds.ts";
-import {
-  type Format3d,
-  format3d,
-  FORMATS,
-  modelOf,
-  type Page,
-  readPage,
-  titleOf,
-} from "../../page.ts";
+import { modelOf } from "../../model-code.ts";
+import { type Format3d, format3d, FORMATS, type Page, readPage, titleOf } from "../../page.ts";
 import { readDims } from "../../dims.ts";
 import { siteOf } from "../../sites.ts";
 import { wantedOf } from "../../suppliers.ts";

@@ -1,10 +1,14 @@
-import { codesOf } from "../goal.ts";
 import { plain } from "../kinds.ts";
-import { modelOf } from "../page.ts";
+import { codesOf, modelOf } from "../model-code.ts";
+
+/** Marca que distingue a uno de la lista, que todavía no está en la librería. */
+export const SHEET = "sheet:";
+/** Y a uno nuevo, reconocido en esta misma tanda. */
+export const FRESH = "new:";
 
 /** Un equipo al que se le pueden sumar archivos: ya está en la librería, o su ficha está lista. */
 export interface Known {
-  /** El id del producto, o `sheet:…` si es de la lista y todavía no está guardado. */
+  /** El id del producto, o `SHEET` y su ficha si es de la lista y todavía no está guardado. */
   key: string;
   brand: string | null;
   model: string | null;
@@ -78,13 +82,40 @@ export function kindOfFile(path: string): Kind | { why: string } {
 }
 
 const MAX_CODE = 40;
-const MIN_CODE = 3;
+const MIN_CODE = 2;
+/** En un texto largo, dos letras juntas aparecen por casualidad. */
+const MIN_IN_TEXT = 3;
 const MAX_WORDS = 20_000;
 const TITLE_WORDS = 120;
 const MAX_OPTIONS = 6;
 
-/** Reparte los archivos por equipo. Lo que no está claro queda como pregunta, nunca adivinado. */
+/**
+ * Reparte los archivos por equipo. Lo que no está claro queda como pregunta, nunca adivinado. Se pasa
+ * dos veces: un equipo nuevo que se reconoció por su 3D sirve para entender la ficha que venía al lado.
+ */
 export function sortFiles(files: readonly Loose[], known: readonly Known[]): Group[] {
+  const first = sortOnce(files, known, new Map());
+  const paths = new Map(files.map(({ id, path }) => [id, folderOf(path)]));
+  const fresh = first.flatMap(({ id, target }): Known[] =>
+    target && "fresh" in target ? [{ key: id, ...target.fresh }] : [],
+  );
+  const inFolder = new Map<string, Set<string>>();
+  for (const { id, target, files: ids } of first) {
+    if (!target) continue;
+    for (const folder of ids.map((file) => paths.get(file) ?? "")) {
+      inFolder.set(folder, (inFolder.get(folder) ?? new Set()).add(id));
+    }
+  }
+  return sortOnce(files, [...known, ...fresh], inFolder);
+}
+const folderOf = (path: string): string => path.split("/").slice(0, -1).join("/");
+
+function sortOnce(
+  files: readonly Loose[],
+  known: readonly Known[],
+  /** Los equipos ya reconocidos en cada carpeta. */
+  inFolder: ReadonlyMap<string, ReadonlySet<string>>,
+): Group[] {
   const byCode = new Map<string, Known[]>();
   for (const item of known) {
     for (const code of codesOf(item.model ?? item.name)) {
@@ -100,7 +131,7 @@ export function sortFiles(files: readonly Loose[], known: readonly Known[]): Gro
     const id = target
       ? "known" in target
         ? target.known
-        : `new:${plain(`${target.fresh.brand} ${target.fresh.model}`)}`
+        : `${FRESH}${plain(`${target.fresh.brand} ${target.fresh.model}`)}`
       : `ask:${options.join("|")}:${same}`;
     const group = groups.get(id);
     if (group) group.files.push(file.id);
@@ -136,7 +167,7 @@ export function sortFiles(files: readonly Loose[], known: readonly Known[]): Gro
       const code = Math.max(...hits.map((hit) => hit.code.length));
       const long = code >= 5 && hits.some((hit) => /\d/.test(hit.code) && /[a-z]/.test(hit.code));
       if (named.length > 0 || long) {
-        return { target: { known: only.key }, doubt: null, options: [], guess, same };
+        return { target: targetOf(only), doubt: null, options: [], guess, same };
       }
       return { target: null, doubt: "sure", options: [only.key], guess, same };
     }
@@ -144,9 +175,9 @@ export function sortFiles(files: readonly Loose[], known: readonly Known[]): Gro
     if (file.text) {
       const words = plain(file.text).split(" ").slice(0, MAX_WORDS);
       const spoken = ` ${words.join(" ")} `;
-      const items = unique(hitsIn(words, byCode).flatMap((hit) => hit.items)).filter(
-        ({ brand }) => brand !== null && spoken.includes(` ${plain(brand)} `),
-      );
+      const items = unique(
+        hitsIn(words, byCode).flatMap((hit) => (hit.code.length < MIN_IN_TEXT ? [] : hit.items)),
+      ).filter(({ brand }) => brand !== null && spoken.includes(` ${plain(brand)} `));
       const [only, ...others] = items;
       if (only && others.length === 0) {
         // Al comienzo es el título. Más abajo puede ser un repuesto o un accesorio de otro equipo.
@@ -154,7 +185,7 @@ export function sortFiles(files: readonly Loose[], known: readonly Known[]): Gro
           hit.items.includes(only),
         );
         return first
-          ? { target: { known: only.key }, doubt: null, options: [], guess, same }
+          ? { target: targetOf(only), doubt: null, options: [], guess, same }
           : { target: null, doubt: "sure", options: [only.key], guess, same };
       }
       if (only) return { target: null, doubt: "brochure", options: keysOf(items), guess, same };
@@ -162,10 +193,21 @@ export function sortFiles(files: readonly Loose[], known: readonly Known[]): Gro
 
     const { brand, model } = guess;
     if (brand && model) return { target: { fresh: guess }, doubt: null, options: [], guess, same };
+    // "IMG_2041.jpg" en la carpeta de un solo equipo: lo más probable es que sea suyo.
+    const [near, ...more] = file.path.includes("/")
+      ? (inFolder.get(folderOf(file.path)) ?? [])
+      : [];
+    if (near && more.length === 0) {
+      return { target: null, doubt: "sure", options: [near], guess, same: "" };
+    }
     return { target: null, doubt: "new", options: [], guess, same };
   }
 }
 
+const targetOf = ({ key, brand, model, name }: Known): Target =>
+  key.startsWith(FRESH)
+    ? { fresh: { brand: brand ?? "", model: model ?? "", name } }
+    : { known: key };
 const unique = (items: readonly Known[]): Known[] => [...new Set(items)];
 const keysOf = (items: readonly Known[]): string[] =>
   items.slice(0, MAX_OPTIONS).map(({ key }) => key);
@@ -214,7 +256,9 @@ function guessOf(places: readonly string[], named: readonly string[], text = "")
       ?.trim() ??
     "";
   const model = modelOf(first.replaceAll("_", " ")) ?? "";
-  return { brand, model, name: cleaned(first).slice(0, 120) };
+  const name = cleaned(first).slice(0, 120);
+  // El modelo solo no dice qué es: la casilla queda vacía para que se note.
+  return { brand, model, name: plain(name) === plain(model) ? "" : name };
 }
 
 /** "ficha_tecnica-CO-500 (1)" → "CO-500". */

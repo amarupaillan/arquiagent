@@ -11,12 +11,13 @@ import { convertFile } from "../convert-file";
 import { readDims } from "../dims";
 import { formatOf, IMAGE_TYPES } from "../fetch-file";
 import { readyBounds } from "../glb";
-import { codesOf } from "../goal";
+import { isSame } from "../goal";
 import { kindOf, plain } from "../kinds";
+import { codesOf } from "../model-code";
 import { NEEDS, readNeeds } from "../portal/needs";
 import { MIN_PERMISSION } from "../portal/written";
 import { ROWS } from "../sheets";
-import { FileMeta, getProduct, MODEL_MAX, PHOTO_MAX, sha256, upload } from "../store";
+import { FileMeta, getProduct, listProducts, MODEL_MAX, PHOTO_MAX, sha256, upload } from "../store";
 import type { Product } from "../types";
 
 /** Un archivo que trae la persona, y para qué equipo es. */
@@ -55,12 +56,15 @@ export interface ItemFile {
   format: string;
   /** Cómo se llamaba. */
   file: string;
+  /** Quién dio el permiso y cuándo, como lo escribió la persona. */
+  permission: string | null;
 }
 
 const Stored = z.object({
   format: z.string(),
   file: z.string().default(""),
   original: z.object({ format: z.string() }).optional().catch(undefined),
+  permission: z.object({ said: z.string() }).optional().catch(undefined),
 });
 const KINDS: readonly string[] = ["model", "photo", "datasheet"];
 
@@ -77,9 +81,17 @@ export async function filesFor(db: Db, member: Member, item: string): Promise<It
   return data.flatMap(({ id, kind, meta }) => {
     const said = Stored.safeParse(meta);
     if (!said.success || !KINDS.includes(kind)) return [];
-    const { format, file, original } = said.data;
+    const { format, file, original, permission } = said.data;
     const name = file.split("/").at(-1) ?? "";
-    return [{ id, kind: kind as Kept["kind"], format: original?.format ?? format, file: name }];
+    return [
+      {
+        id,
+        kind: kind as Kept["kind"],
+        format: original?.format ?? format,
+        file: name,
+        permission: permission?.said ?? null,
+      },
+    ];
   });
 }
 
@@ -264,6 +276,10 @@ async function productFor(
       ? ROWS.find((item) => item.row.source_key === target.sheet)?.row
       : freshRow(target);
   if (!row) throw new PlanError(404, "NOT_FOUND", "Ese equipo no está en la lista.");
+  // Pudo entrar mientras se elegía, o por otro camino con otra dirección.
+  const { brand, model } = row;
+  const there = (await listProducts(db, member)).find((item) => isSame({ brand, model }, item));
+  if (there) return there;
   const { error } = await db.from("catalog_item").insert({
     ...row,
     org_id: member.orgId,
@@ -281,7 +297,12 @@ async function productFor(
 }
 
 function freshRow({ brand, model, name }: Extract<IntakeRequest["target"], { brand: string }>) {
-  const label = name || `${brand} ${model}`;
+  // "horno" es "horno HL-600": así se distingue de los otros hornos.
+  const label = !name
+    ? `${brand} ${model}`
+    : plain(name).includes(plain(model))
+      ? name
+      : `${name} ${model}`;
   const kind = kindOf(label);
   return {
     name: label.slice(0, 120),
