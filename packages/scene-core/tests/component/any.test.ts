@@ -55,6 +55,26 @@ describe("whatever is asked of a piece", () => {
     expectSound(equipmentSolids(eq).solids);
   });
 
+  it("two worktops over a shelf: each one with its own joints", () => {
+    const parts = { top: { count: 2 }, joint: { hidden: false } };
+    const eq = changed("mesón de trabajo", parts, { footprint: { w: 1200, d: 600 } });
+    const joints = equipmentSolids(eq).solids.filter((s) => s.part?.startsWith("joint_"));
+    expect(joints.map((s) => s.id).sort()).toEqual(["e1/joint_1", "e1/joint_2", "e1/joint_3"]);
+  });
+
+  it("copies squeezed to nothing are drawn as one solid, and it is said", () => {
+    const shape = {
+      kind: "box",
+      x: { at: "start" },
+      y: { at: "start" },
+      z: { at: "start", size: 1 },
+      repeat: { along: "z", count: 2 },
+    } as const;
+    const eq = changed("refrigerador 2 puertas", { extra: { size: { h: 1 }, shape } });
+    expectSound(equipmentSolids(eq).solids);
+    expect(drawEquipment(eq).made.notes.join()).toMatch(/no caben tantas/);
+  });
+
   it("gives closed solids with their own names, and the same ones every time", () => {
     fc.assert(
       fc.property(
