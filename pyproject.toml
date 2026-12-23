@@ -23,6 +23,8 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Scripts that draw the screens of a design: they do not run in the product.
+extend-exclude = ["docs/levanta-v2/diseno"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
