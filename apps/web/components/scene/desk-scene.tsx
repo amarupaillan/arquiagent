@@ -96,8 +96,8 @@ export function DeskScene({ place }: { place: ScenePlace }) {
     undoFinish();
     return true;
   };
-  const read = (said: string): SceneAnswer | undefined => {
-    const picked = pickedAt(shown, touched ?? undefined);
+  const read = (said: string, at = touched): SceneAnswer | undefined => {
+    const picked = pickedAt(shown, at ?? undefined);
     const faces = wallSpaces(shown);
     const space = picked?.spaces[0] ?? spacesOf(shown)[0]?.id;
     return finishTalk(said, {
@@ -109,6 +109,22 @@ export function DeskScene({ place }: { place: ScenePlace }) {
     });
   };
 
+  /** Con varias rodeadas, "en acero inoxidable" es para todas. Si a una no le calza, a ninguna. */
+  const readAll = (said: string): SceneAnswer | undefined => {
+    const ids = mode === "maqueta" ? place.marked : [];
+    // Un muro tiene dos caras: de cuál se habla hay que tocarlo.
+    if (ids.length < 2 || ids.some((id) => shown.walls[id])) return read(said);
+    const answers = ids.map((id) => read(said, { entity_id: id, point: { x: 0, y: 0, z: 0 } }));
+    const ops = new Map<string, SceneOp>();
+    const words = new Set<string>();
+    for (const answer of answers) {
+      if (answer?.kind !== "ops") return answer;
+      for (const op of answer.ops) ops.set(JSON.stringify(op), op);
+      words.add(answer.said);
+    }
+    return { kind: "ops", ops: [...ops.values()], said: [...words].join(" ") };
+  };
+
   useImperativeHandle(place.handle, () => ({
     view: () => {
       const view = (mode === "render" ? render : model).current?.view() ?? null;
@@ -118,7 +134,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
     pointAt: (x, y) => model.current?.pointAt(x, y) ?? null,
     say: (said) => {
       if (saysUndo(said) && undo()) return "Saqué esa terminación.";
-      const answer = read(said);
+      const answer = readAll(said);
       if (!answer) {
         setNote(null);
         return null;
@@ -152,6 +168,19 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             scene={scene}
             models={library.models}
             selectedId={selected ?? (surface ? hit.entity_id : null)}
+            marked={place.marked}
+            drawing={place.drawing}
+            onLasso={({ ids, hit: found }) => {
+              setWarningsOpen(false);
+              const pieces = ids.filter((id) => describePiece(shown, id) !== null);
+              setHit(found ?? null);
+              setNote(
+                ids.length > 0
+                  ? null
+                  : { text: "No quedó nada adentro. Rodee la pieza completa.", options: [] },
+              );
+              if (ids.length > 0) place.onLasso(pieces);
+            }}
             proposal={proposal}
             mover={place.mover}
             misfit={place.misfit}

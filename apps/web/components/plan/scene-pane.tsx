@@ -42,6 +42,12 @@ export interface ScenePlace {
   /** Donde se quiere poner un equipo y no cabe: lo que ocuparía en el piso, mm. */
   misfit: readonly Point[] | null;
   selected: string | null;
+  /** Todo lo elegido, si rodeó varias. */
+  marked: readonly string[];
+  /** Con el lápiz puesto para marcar, el mouse rodea en vez de girar la vista. */
+  drawing: boolean;
+  /** Rodeó estas piezas. */
+  onLasso: (ids: readonly string[]) => void;
   /** Para tomar las piezas con la mano. */
   mover: Mover;
   /** `seen`: dónde se ve la pieza dentro de la maqueta, en píxeles. Sin él, manda el dedo. */

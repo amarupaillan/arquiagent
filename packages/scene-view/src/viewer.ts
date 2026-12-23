@@ -17,6 +17,16 @@ import { floorAt, type Grip, gripAt, slideOf } from "./carry.ts";
 import { Fingers, type Touch } from "./fingers.ts";
 import { INK } from "./ink.ts";
 import { outlineOnly } from "./shells.ts";
+import {
+  type Candidate,
+  type Enclosed,
+  goneAround,
+  hullOf,
+  insideShare,
+  mostlyOn,
+  placesIn,
+  type Spot,
+} from "./lasso.ts";
 import { watchLoss } from "./loss.ts";
 import { eyeOf, homePose, insidePose, pan, type Pose, rotate, type Vec, zoom } from "./orbit.ts";
 import { type Look, rayAt, type ScreenBox, screenBox, screenPoint } from "./screen.ts";
@@ -38,6 +48,18 @@ export interface ViewerOptions {
   readonly mayCarry?: (hit: Hit, pointer: string) => boolean;
   /** The hand is taking a piece somewhere. Who listens decides where it can go, and draws it. */
   readonly onCarry?: (carry: Carry) => void;
+  /** Whether this pointer draws, besides the pencil, which always does: then it turns nothing. */
+  readonly mayDraw?: (pointer: string) => boolean;
+  /**
+   * What the pencil is drawing over the model, in CSS pixels of the container. Empty: it was lifted.
+   * Not while a piece goes in the hand.
+   */
+  readonly onInk?: (path: readonly Spot[]) => void;
+  /**
+   * The pencil finished a stroke that was not a tap. `held`: it was taking a piece with it. `true`:
+   * it was a mark, so the piece goes back to its place.
+   */
+  readonly onStroke?: (path: readonly Spot[], held: boolean) => boolean;
   /** The view was drawn again: what is placed on top of it may have moved. */
   readonly onView?: () => void;
   /**
@@ -61,7 +83,9 @@ export interface Viewer {
    * as it arrives; before that, or without one, its drawn shape.
    */
   useModels(models: Models): void;
-  select(entity: string | undefined): void;
+  select(entity: string | readonly string[] | undefined): void;
+  /** What a loop on the screen goes around: only what can be seen. */
+  enclosed(loop: readonly Spot[]): Enclosed;
   home(): void;
   /** Stands inside a space; without one, in the biggest. */
   enter(space?: string): void;
@@ -157,7 +181,7 @@ export function createViewer(options: ViewerOptions): Viewer {
   let pose: Pose | undefined;
   /** The last whole view given. While the person does not move it, it follows the size of the screen. */
   let whole: Pose | undefined;
-  let selected: string | undefined;
+  let selected: readonly string[] = [];
   let proposed = new Set<string>();
   /** What is drawn for the proposal: in blue what would be there, in red what would go. */
   let ghosts: Piece[] = [];
@@ -342,7 +366,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     // With nothing drawn before, the person was looking at nowhere.
     if (empty || pose === undefined) home();
     else light();
-    select(selected !== undefined && entityPieces(selected).length > 0 ? selected : undefined);
+    select(selected.filter((id) => entityPieces(id).length > 0));
     redraw();
     return warnings;
   };
@@ -547,18 +571,19 @@ export function createViewer(options: ViewerOptions): Viewer {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  const select = (entity: string | undefined): void => {
-    selected = entity;
+  const select: Viewer["select"] = (entities) => {
+    selected = entities === undefined ? [] : typeof entities === "string" ? [entities] : entities;
     marks.clear();
-    const own =
-      entity === undefined
-        ? undefined
-        : (ghostStands.get(entity) ?? (isProposed(entity) ? undefined : stands.get(entity)));
+    selected.forEach(mark);
+    redraw();
+  };
+  const mark = (entity: string): void => {
+    const own = ghostStands.get(entity) ?? (isProposed(entity) ? undefined : stands.get(entity));
     if (own !== undefined) {
       const outline = new THREE.LineSegments(own.outline, lines.selected);
       outline.renderOrder = 2;
       marks.add(outline);
-    } else if (entity !== undefined) {
+    } else {
       for (const { mesh, edges } of entityPieces(entity)) {
         const over = new THREE.Mesh(mesh.geometry, glow);
         const outline = new THREE.LineSegments(edges.geometry, lines.selected);
@@ -566,7 +591,6 @@ export function createViewer(options: ViewerOptions): Viewer {
         marks.add(over, outline);
       }
     }
-    redraw();
   };
 
   // --- Camera ---
@@ -637,10 +661,28 @@ export function createViewer(options: ViewerOptions): Viewer {
     carried = undefined;
     if (was?.moved) options.onCarry?.({ kind, entity: was.entity });
   };
+  /** The stroke on its way. */
+  let stroke: { by: number; path: Spot[] } | undefined;
+  /** What was being drawn is not a stroke any more. */
+  const dropStroke = (): void => {
+    if (stroke !== undefined) options.onInk?.([]);
+    stroke = undefined;
+  };
+  /** More than a tap that trembled. */
+  const isLong = (path: readonly Spot[]): boolean =>
+    path.some((p) => Math.hypot(p.x - (path[0] as Spot).x, p.y - (path[0] as Spot).y) > 8);
   const down = (event: PointerEvent): void => {
     canvas.setPointerCapture(event.pointerId);
     const { x, y } = spotOf(event);
     const touch = touchOf(event);
+    const pen = touch.type === "pen";
+    const draws = options.mayDraw?.(touch.type) === true && !touch.slide;
+    if (options.onStroke && (pen || draws)) {
+      dropStroke();
+      stroke = { by: event.pointerId, path: [{ x, y }] };
+      // The mouse that draws does not turn the view. The pencil never does.
+      if (!pen) return;
+    }
     // The pencil takes over what the hand that rests on the glass had taken.
     const open = fingers.held === undefined || touch.type === "pen";
     const free = options.mayCarry && open && !touch.slide;
@@ -655,6 +697,10 @@ export function createViewer(options: ViewerOptions): Viewer {
     carried = { entity: hit.entity_id, by: event.pointerId, grip, moved: false };
   };
   const move = (event: PointerEvent): void => {
+    if (stroke?.by === event.pointerId) {
+      stroke.path.push(spotOf(event));
+      if (carried === undefined && isLong(stroke.path)) options.onInk?.(stroke.path);
+    }
     const gesture = fingers.move(touchOf(event));
     if (gesture === undefined || pose === undefined) return;
     if (gesture.kind === "carry") {
@@ -677,8 +723,14 @@ export function createViewer(options: ViewerOptions): Viewer {
   const up = (event: PointerEvent): void => {
     const cancelled = event.type === "pointercancel";
     const holding = fingers.held === event.pointerId;
-    const tapped = fingers.end(touchOf(event), cancelled);
-    if (holding) letGo(cancelled ? "cancel" : "drop");
+    const drawn = stroke?.by === event.pointerId ? stroke.path : undefined;
+    if (drawn) dropStroke();
+    const ended = fingers.end(touchOf(event), cancelled);
+    const long = drawn !== undefined && isLong(drawn);
+    const marked = long && !cancelled && options.onStroke?.(drawn, holding) === true;
+    if (holding) letGo(cancelled || marked ? "cancel" : "drop");
+    // The mouse that draws is not one of the fingers: its tap is told apart here.
+    const tapped = ended || (drawn !== undefined && !long && !cancelled);
     if (!tapped) return;
     const { x, y } = spotOf(event);
     options.onPick?.(pickAt(x, y));
@@ -725,8 +777,63 @@ export function createViewer(options: ViewerOptions): Viewer {
     return hitOf(piece.solid, patch, found.point as Vec);
   };
 
+  const enclosed: Viewer["enclosed"] = (loop) => {
+    const seen = new Map<string, number>();
+    const places = placesIn(loop);
+    const hits = places.map((p) => pickAt(p.x, p.y));
+    for (const hit of hits) {
+      if (hit) seen.set(hit.entity_id, (seen.get(hit.entity_id) ?? 0) + 1);
+    }
+    const from = look();
+    const all = [...seen].map(([id, times]): Candidate => {
+      const shapes = entityPieces(id);
+      const spots = shapes.flatMap(({ mesh }) => {
+        const { array } = mesh.geometry.getAttribute("position") as { array: Float32Array };
+        return Array.from({ length: array.length / 3 }, (_, i) =>
+          screenPoint(
+            {
+              x: array[i * 3] as number,
+              y: array[i * 3 + 1] as number,
+              z: array[i * 3 + 2] as number,
+            },
+            from,
+          ),
+        );
+      });
+      // Part of it is behind the person: it cannot have been gone around.
+      const whole = spots.length > 0 && spots.every((spot) => spot !== null);
+      return {
+        id,
+        type: shapes[0]?.solid.entity_type ?? "opening",
+        inside: whole ? insideShare(hullOf(spots as Spot[]), loop) : 0,
+        seen: times,
+      };
+    });
+    const ids = goneAround(all);
+    if (ids.length > 1) return { ids };
+    const one = ids[0] ?? mostlyOn(all, places.length)?.id;
+    // The place nearest to the middle where it is seen.
+    const middle = {
+      x: places.reduce((sum, p) => sum + p.x, 0) / places.length,
+      y: places.reduce((sum, p) => sum + p.y, 0) / places.length,
+    };
+    const away = (i: number): number => {
+      const p = places[i] as Spot;
+      return Math.hypot(p.x - middle.x, p.y - middle.y);
+    };
+    const nearest = hits
+      .map((hit, i) => ({ hit, i }))
+      .filter(({ hit }) => hit !== undefined && hit.entity_id === one)
+      .toSorted((a, b) => away(a.i) - away(b.i))[0]?.hit;
+    if (one === undefined || nearest === undefined) return { ids: [] };
+    // All of it was gone around: it is not about the part that happens to be in the middle.
+    const { entity_id, point } = nearest;
+    return { ids: [one], hit: ids.length > 0 ? { entity_id, point } : nearest };
+  };
+
   return {
     show,
+    enclosed,
     useModels: (models) => {
       if (stock.use(models)) restand();
     },

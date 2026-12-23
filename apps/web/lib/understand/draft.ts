@@ -45,6 +45,8 @@ export function draftOf(input: CheckInput): Draft | null {
   if (input.asked || input.hitId) return null;
   // "Al otro lado del muro" no es pegarla de este lado, ni "20 por lado" son 20 en total.
   if (/\botro lado\b|\b(?:por|cada|ambos|los dos) lados?\b/.test(plain(input.said))) return null;
+  const together = forAll(input);
+  if (together !== undefined) return together;
   const pieces = piecesOf(input.doc);
   const { clauses, refused } = readPhrase(input.said, pieces);
   if (refused) return null;
@@ -62,6 +64,52 @@ export function draftOf(input: CheckInput): Draft | null {
   if (parts.length !== 1 || !part || part.commands.length < 2) return null;
   const commands = part.commands.filter((command) => fitsAsOption(command, input));
   return commands.length > 1 ? { kind: "ask", ...part, commands } : null;
+}
+
+const PLURAL = /([aei]r?(?:me|te|se)?l[ao])s\b/g;
+const AHEAD = {
+  left: (at: { x: number; y: number }) => -at.x,
+  right: (at: { x: number; y: number }) => at.x,
+  up: (at: { x: number; y: number }) => -at.y,
+  down: (at: { x: number; y: number }) => at.y,
+} as const;
+
+/**
+ * "Bórralas", "córrelas 20 a la derecha", con varias elegidas: lo mismo a cada una, y solo si para
+ * todas está claro. undefined: no es una frase de esas. null: que la lea la IA.
+ */
+function forAll(input: CheckInput): Draft | null | undefined {
+  const said = plain(input.said);
+  if (input.selected.length < 2 || said.search(PLURAL) < 0) return undefined;
+  const single = said.replace(PLURAL, "$1");
+  if (
+    readPhrase(single, piecesOf(input.doc)).clauses.some((clause) => clause.mentions.length > 0)
+  ) {
+    return undefined;
+  }
+  const commands: Command[] = [];
+  for (const piece of input.selected) {
+    const one = draftOf({ ...input, said: single, selected: [piece] });
+    if (one?.kind !== "clear") return null;
+    commands.push(...one.commands);
+  }
+  // Primero la que va adelante: si no, la de atrás choca con ella antes de que se corra.
+  const [first] = commands;
+  if (first?.verb === "move_by" && commands.length === input.selected.length) {
+    const ahead = AHEAD[first.direction];
+    const places = new Map(
+      piecesOf(input.doc).map((piece) => [
+        piece.id,
+        onScreen({ x: 0, y: 0 }, piece.at, input.view),
+      ]),
+    );
+    const far = (command: Command): number => {
+      const at = "id" in command ? places.get(command.id) : undefined;
+      return at ? ahead(at) : 0;
+    };
+    commands.sort((a, b) => far(b) - far(a));
+  }
+  return { kind: "clear", commands };
 }
 
 interface Part {

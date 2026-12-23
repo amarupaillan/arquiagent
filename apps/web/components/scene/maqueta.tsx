@@ -2,12 +2,19 @@
 
 import type { Hit, PlanDoc, View } from "@arquiagent/plan-contract";
 import { emptyScene, type Phase, type SceneDoc, type SolidWarning } from "@arquiagent/scene-core";
-import { createViewer, type Models, type ScreenBox, type Viewer } from "@arquiagent/scene-view";
+import {
+  createViewer,
+  type Enclosed,
+  type Models,
+  type ScreenBox,
+  type Viewer,
+} from "@arquiagent/scene-view";
 import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { MoveLayer } from "../plan/move/move-layer";
 import { useCarry } from "../plan/move/use-carry";
 import type { Live, Mover } from "../plan/move/use-mover";
+import { lassoOf } from "../../lib/ink/lasso";
 import { Button } from "../ui/button";
 
 /** Lo que la pantalla le puede pedir a la maqueta. */
@@ -29,6 +36,12 @@ interface Props {
   models?: Models | null | undefined;
   phase?: Phase | undefined;
   selectedId: string | null;
+  /** Lo elegido, cuando son varias. */
+  marked?: readonly string[] | undefined;
+  /** El mouse también dibuja, y nada se arrastra. El lápiz dibuja siempre. */
+  drawing?: boolean | undefined;
+  /** Rodeó algo. Sin ids: ahí no había nada, o no cerró la vuelta. */
+  onLasso?: ((found: Enclosed) => void) | undefined;
   onSelect: (id: string | null, hit?: Hit) => void;
   /** El plano como quedaría. Se ve en azul, encima, hasta que se acepta. */
   proposal?: PlanDoc | null | undefined;
@@ -41,6 +54,7 @@ interface Props {
   ref?: Ref<MaquetaHandle>;
 }
 
+const NONE: readonly string[] = [];
 const NO_FINISHES = emptyScene("plan");
 
 /** El plano, levantado. Se crea una vez y después solo recibe cambios. */
@@ -50,6 +64,9 @@ export function Maqueta({
   models,
   phase = "design",
   selectedId,
+  marked = NONE,
+  drawing = false,
+  onLasso,
   onSelect,
   proposal,
   mover = null,
@@ -75,11 +92,14 @@ export function Maqueta({
     [viewer, proposal],
   );
   const carry = useCarry(mover, show);
-  const hand = useRef({ mover, carry });
+  /** Lo que va destacado, en una palabra: la lista llega nueva cada vez, y lo mismo no se redibuja. */
+  const shownAs = marked.length > 1 ? marked.join("\n") : (selectedId ?? "");
+  const hand = useRef({ mover, carry, drawing, onLasso });
+  const ink = useRef<SVGPolylineElement>(null);
   useEffect(() => {
     select.current = onSelect;
     warn.current = onWarnings;
-    hand.current = { mover, carry };
+    hand.current = { mover, carry, drawing, onLasso };
   });
 
   useEffect(() => {
@@ -97,7 +117,19 @@ export function Maqueta({
           seeThrough: true,
           onPick: (hit) => select.current(hit?.entity_id ?? null, hit),
           onStopped: setStopped,
-          mayCarry: (hit, pointer) => hand.current.mover?.can(hit.entity_id, pointer) ?? false,
+          mayCarry: (hit, pointer) =>
+            !hand.current.drawing && (hand.current.mover?.can(hit.entity_id, pointer) ?? false),
+          mayDraw: (pointer) => pointer === "mouse" && hand.current.drawing,
+          // Sin pasar por el estado de React: la tinta no puede esperar a que se redibuje la página.
+          onInk: (path) =>
+            ink.current?.setAttribute("points", path.map((p) => `${p.x},${p.y}`).join(" ")),
+          onStroke: (path, held) => {
+            const { onLasso } = hand.current;
+            const loop = onLasso ? lassoOf(path, held) : null;
+            if (held && !loop) return false;
+            onLasso?.(loop && made ? made.enclosed(loop) : { ids: [] });
+            return true;
+          },
           onCarry: (now) => {
             const { carry } = hand.current;
             if (now.kind === "move") {
@@ -138,8 +170,8 @@ export function Maqueta({
     viewer?.propose(proposal ?? undefined);
   }, [viewer, proposal, plan, scene, phase]);
   useEffect(() => {
-    viewer?.select(selectedId ?? undefined);
-  }, [viewer, selectedId]);
+    viewer?.select(shownAs === "" ? undefined : shownAs.split("\n"));
+  }, [viewer, shownAs]);
 
   useImperativeHandle(
     ref,
@@ -159,7 +191,12 @@ export function Maqueta({
 
   return (
     <div className="relative h-full min-h-0 w-full">
-      <div ref={frame} className="absolute inset-0" role="img" aria-label="Maqueta 3D del plano" />
+      <div
+        ref={frame}
+        className={`absolute inset-0 ${drawing ? "cursor-crosshair" : ""}`}
+        role="img"
+        aria-label="Maqueta 3D del plano"
+      />
       {viewer && mover ? (
         <MoveLayer
           mover={mover}
@@ -178,8 +215,19 @@ export function Maqueta({
             );
           }}
           onUse={(on) => viewer.rest(on)}
+          onLasso={(loop) => onLasso?.(viewer.enclosed(loop))}
         />
       ) : null}
+      <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 h-full w-full">
+        <polyline
+          ref={ink}
+          fill="none"
+          stroke="var(--redline)"
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
       {viewer && misfit ? (
         <MisfitMark points={misfit.map((p) => viewer.toScreen({ ...p, z: 0 }))} />
       ) : null}

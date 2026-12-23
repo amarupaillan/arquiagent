@@ -14,7 +14,7 @@ import {
   useTransition,
 } from "react";
 
-import { type Place, placeCommand, type Reading } from "../../lib/ink/recognise";
+import { type Place, placeCommand, type Reading, recognise } from "../../lib/ink/recognise";
 import type { Stroke } from "../../lib/ink/strokes";
 import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
@@ -648,7 +648,10 @@ export function Workspace(props: WorkspaceProps) {
         quiet();
         setTool(null);
         setDim(null);
+        // Lo rodeado es de lo que se habla ahora: un "acá" de antes ya no cuenta.
+        setTouched(null);
         if (result.ids.length === 1) showPiece();
+        else setTab("conversacion");
         return setPicked(result.ids);
       case "ask":
         quiet();
@@ -671,6 +674,16 @@ export function Workspace(props: WorkspaceProps) {
           strokes: marks,
         });
     }
+  };
+  /** Lo que rodeó en la maqueta. */
+  const lasso = (ids: readonly string[]): void => {
+    if (!aiming) readMark({ kind: "select", ids: [...ids] }, []);
+  };
+  /** Rodeó algo en el plano partiendo de lo que ya estaba elegido: se lee igual que cualquier marca. */
+  const lassoPlan = (loop: readonly Point[], pxPerMm: number): void => {
+    const points = loop.map((at, index) => ({ ...at, p: 0.5, t: index }));
+    const found = recognise([{ id: "lazo", pointer: "pen", points }], shown.doc, { pxPerMm });
+    if (found.kind === "select") readMark(found, []);
   };
   const clearUp = (option: Doubt["options"][number]): void => {
     if (!doubt) return;
@@ -928,10 +941,17 @@ export function Workspace(props: WorkspaceProps) {
       demolishes={change.demolished > 0}
     />
   ) : drawHint ? (
-    <NoteStrip>
-      <span className="font-semibold">Dibuje sobre el plano</span> con el lápiz o el mouse. Una cruz
-      borra, una flecha mueve y un círculo elige. El dedo solo mueve el plano.
-    </NoteStrip>
+    inScene ? (
+      <NoteStrip>
+        <span className="font-semibold">Rodee lo que quiere cambiar</span> con el lápiz o el mouse,
+        y después dígalo. El dedo sigue girando la maqueta.
+      </NoteStrip>
+    ) : (
+      <NoteStrip>
+        <span className="font-semibold">Dibuje sobre el plano</span> con el lápiz o el mouse. Una
+        cruz borra, una flecha mueve y un círculo elige. El dedo solo mueve el plano.
+      </NoteStrip>
+    )
   ) : lesson && canDraw ? (
     <LessonStrip
       text={lesson}
@@ -1004,7 +1024,8 @@ export function Workspace(props: WorkspaceProps) {
   });
   // Con la pieza en la mano no hay tarjetas: taparían dónde va a quedar.
   const cards = (place: Placing): ReactNode =>
-    inHand !== null || placing.product ? null : (
+    // Marcando tampoco: el próximo lazo tiene que poder pasar por ahí.
+    inHand !== null || placing.product || drawing ? null : (
       <PieceCards
         doc={shown.doc}
         selected={chosen}
@@ -1122,9 +1143,13 @@ export function Workspace(props: WorkspaceProps) {
                           proposal: placing.ghost?.doc ?? (pending ? shown.doc : null),
                           misfit: placing.ghost?.doc === null ? placing.ghost.outline : null,
                           selected: chosen,
-                          mover: placing.product
-                            ? { ...mover, hold: null, can: () => false }
-                            : mover,
+                          marked: held,
+                          drawing,
+                          onLasso: lasso,
+                          mover:
+                            placing.product || drawing
+                              ? { ...mover, hold: null, can: () => false }
+                              : mover,
                           onPick,
                           handle: scene,
                         })
@@ -1162,6 +1187,7 @@ export function Workspace(props: WorkspaceProps) {
                       mover={plain || !canDraw || drawing || placing.product ? null : mover}
                       spot={plain ? null : (spot?.at ?? null)}
                       onPick={pick}
+                      onLasso={lassoPlan}
                       onDim={(edit, at) => {
                         if (aiming) return;
                         letGo();
@@ -1209,7 +1235,7 @@ export function Workspace(props: WorkspaceProps) {
                 ) : undefined
               }
               pencil={
-                now && !inScene ? (
+                now && space !== "render" ? (
                   <BarButton
                     label="Lápiz"
                     pressed={drawing}
