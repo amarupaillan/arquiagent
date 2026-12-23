@@ -1,6 +1,6 @@
 # Levanta: reconocer equipos y cruzar con el plano real
 
-Diseño de L3 y L4 del plan maestro. 2026-12-23. **Nada de esto está construido.** Los números marcados **[P]** son un punto de partida y se fijan con piezas reales.
+Diseño de L3 y L4 del plan maestro. 2026-12-23. **Los pasos 1 y 2 están construidos** en `packages/plan-match` (rama `plan-match`), sin pantalla y probados solo con cocinas inventadas. Lo demás es diseño. Los números marcados **[P]** son un punto de partida y se fijan con piezas reales.
 
 **En tres frases.** El modelo exacto de un equipo lo da su placa; la forma y el tamaño solo sirven para descartar. El plano de Levanta se pone sobre el real girándolo y corriéndolo, nunca estirándolo. De cada diferencia se dice cuánto es y qué tan segura es, y el arquitecto decide una por una.
 
@@ -66,8 +66,8 @@ Todo con código, sin IA.
 
 Depende de lo segura que sea cada medida:
 
-- **Menos que el error de las dos juntas:** calza. No se muestra.
-- **Más que eso, pero menos de 3 veces:** «puede ser». Va en una lista aparte, con la medida que conviene tomar con huincha.
+- **Hasta 2 veces el error de las dos juntas:** calza. No se muestra.
+- **Entre 2 y 3 veces:** «puede ser». Va en una lista aparte, con la medida que conviene tomar con huincha.
 - **Más de 3 veces [P]:** diferencia.
 
 | Diferencia | Cómo se dice | Qué propone |
@@ -112,7 +112,7 @@ Cada diferencia aceptada se vuelve una operación que ya existe (`wall.move`, `o
 
 # Lo que puede salir mal
 
-- **El error del escaneo real todavía no se conoce.** Si un muro sale con 10 cm de error, casi todo será «puede ser» y el cruce sirve de poco. Por eso la prueba con un celular ([`prueba-real.md`](prueba-real.md)) va antes que construir los pasos 3 y 4.
+- **El error del escaneo real todavía no se conoce.** Probado con cocinas inventadas y un muro corrido 20 cm: con hasta 2,5 cm de error lo encuentra siempre; con 5 cm, seguro en dos de cada tres; con 10 cm, en uno de cada cinco. Por eso la prueba con un celular ([`prueba-real.md`](prueba-real.md)) va antes que construir los pasos 3 y 4.
 - **Un equipo tapado o pegado a otro** sale como un solo bulto. Opus puede partirlo, pero eso se probó una sola vez, con la cocina inventada.
 - **Placas atrás o abajo del equipo,** donde no se llega con el celular. Quedan en el nivel 3 o 4, y está bien.
 - **Un plano mal leído** (de un PDF) se parece a una diferencia de verdad. Antes de cruzar se muestra qué quedó dudoso al importarlo.
