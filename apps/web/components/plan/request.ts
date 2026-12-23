@@ -36,6 +36,9 @@ const isSame = (a: Asked, b: Asked): boolean =>
   a.what === b.what &&
   Object.entries(a.about).every(([key, value]) => (b.about[key] ?? value) === value);
 
+/** Lo que cambia el plano guardado. */
+const CHANGES = /\/(?:cambio|equipo|decidir|restaurar)$/;
+
 /** `patience`: cuánto se espera, si lo que se pide demora más que un cambio del plano. */
 export async function ask<T>(
   path: string,
@@ -49,7 +52,11 @@ export async function ask<T>(
   const id = before?.id ?? newId();
   const headers = new Headers(init.headers);
   headers.set("X-Request-Id", id);
-  const send = (): Promise<Reply<T>> => patient<T>(path, { ...init, headers }, patience);
+  // Si se recarga o se cierra justo ahí, lo que decidió llega igual. El navegador acepta hasta 64 KB.
+  const keepalive =
+    CHANGES.test(path) && typeof init.body === "string" && init.body.length < 20_000;
+  const send = (): Promise<Reply<T>> =>
+    patient<T>(path, { ...init, headers, ...(keepalive ? { keepalive } : {}) }, patience);
   const started = Date.now();
   let reply = await send();
   // Una foto no se manda dos veces sola: con mala señal sería peor.
@@ -58,7 +65,7 @@ export async function ask<T>(
     reply = await send();
   }
   // Hecho un cambio, lo que pida después es nuevo aunque lo diga igual.
-  if (reply.ok && /\/(?:cambio|equipo|decidir|restaurar)$/.test(path)) unanswered = [];
+  if (reply.ok && CHANGES.test(path)) unanswered = [];
   else unanswered = unanswered.filter((item) => item !== before);
   // Una flecha apretada de nuevo es un paso más, no el mismo.
   if (!reply.ok && reply.lost && !path.endsWith("/cambio")) {

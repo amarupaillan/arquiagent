@@ -100,6 +100,7 @@ import { tracesOf } from "./traces";
 import { type Shown, useCommands } from "./use-commands";
 import { useKeyboardHeight } from "./use-keyboard-height";
 import { useLesson } from "./use-lesson";
+import { useLeaving } from "./use-leaving";
 import { useOnline } from "./use-online";
 import { useReading } from "./use-reading";
 import { useVersions } from "./use-versions";
@@ -306,6 +307,8 @@ export function Workspace(props: WorkspaceProps) {
   const proposed = commands.ahead ? shown.order !== null : plan.pendingId !== null;
   // Aceptar no cambia el dibujo: se muestra en tinta al tiro, sin esperar al servidor.
   const pending = proposed && deciding !== "aceptar";
+  // La tinta va adelante, pero no está guardado hasta que el servidor lo confirma.
+  useLeaving(deciding !== null || commands.saving);
   const locked = !canDraw || working || deciding !== null || !online;
 
   // El mensaje recién enviado se muestra al tiro; cuando llega el guardado, se bota el borrador. Se
@@ -1341,7 +1344,7 @@ export function Workspace(props: WorkspaceProps) {
   const meta = [
     `Versión ${proposed ? plan.version + 1 : plan.version}`,
     area > 0 ? squareMetres(area) : null,
-    pending ? "Propuesta" : now ? "Borrador" : null,
+    deciding !== null ? "Guardando…" : pending ? "Propuesta" : now ? "Borrador" : null,
   ].filter((part): part is string => part !== null);
 
   const drawHint = drawing && strokes === 0;

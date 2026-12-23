@@ -44,6 +44,21 @@ describe("pedidos de la pantalla", () => {
     });
   });
 
+  it("lo que decide sobre el plano llega aunque se cierre la página", async () => {
+    const sent: Array<boolean | undefined> = [];
+    vi.stubGlobal("fetch", async (_path: string, init?: RequestInit) => {
+      sent.push(init?.keepalive);
+      return Response.json({ ok: true });
+    });
+    await ask("/api/planos/p/decidir", { method: "POST", body: "{}" });
+    await ask("/api/planos/p/cambio", {
+      method: "POST",
+      body: JSON.stringify({ said: "x".repeat(30_000) }),
+    });
+    await ask("/api/planos/p/orden", { method: "POST", body: "{}" });
+    expect(sent).toEqual([true, undefined, undefined]);
+  });
+
   it("lo borrado contesta sin cuerpo, y es que resultó", async () => {
     answerWith(() => new Response(null, { status: 204 }));
     expect(await ask("/api/libreria/x", { method: "DELETE" })).toEqual({ ok: true, data: {} });
