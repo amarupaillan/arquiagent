@@ -104,6 +104,15 @@ export interface Material {
   readonly metalness: number;
   readonly roughness: number;
   readonly opacity?: number;
+  /** Layer of lacquer or resin on top, 0..1, and how rough that layer is. */
+  readonly clearcoat?: number;
+  readonly clearcoat_roughness?: number;
+  /** Brushed metal, 0..1: the scratches go along u, and the shine spreads across them. */
+  readonly anisotropy?: number;
+  /** Light that goes through it, 0..1, for what is neither clear glass nor opaque. */
+  readonly transmission?: number;
+  /** Of what is not a metal. 1.5 when it is not said. */
+  readonly ior?: number;
   readonly texture?: {
     /** Real size of one repeat. */
     readonly tile_mm: { readonly w: number; readonly h: number };

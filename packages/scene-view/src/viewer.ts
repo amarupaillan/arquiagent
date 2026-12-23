@@ -54,8 +54,12 @@ export interface ViewerOptions {
 export interface Viewer {
   /** Draws a plan with its finishes. Only the pieces that changed are made again. */
   show(plan: PlanDoc, scene: SceneDoc, options?: { phase?: Phase }): readonly SolidWarning[];
-  /** Draws the change on top, in blue, without touching the plan. `undefined` takes it away. */
-  propose(plan: PlanDoc | undefined): readonly string[];
+  /**
+   * Draws the change on top without touching the plan: in blue what has another shape, and with its
+   * new finish and a blue outline what only changes its finish. `undefined` takes it away. Without
+   * `scene`, the finishes are the ones that are shown.
+   */
+  propose(plan: PlanDoc | undefined, scene?: SceneDoc): readonly string[];
   /**
    * The 3D files of the products of the library that are in the plan. A piece shows its file as soon
    * as it arrives; before that, or without one, its drawn shape.
@@ -164,7 +168,7 @@ export function createViewer(options: ViewerOptions): Viewer {
   /** Pieces shown with their own file of the library. The drawn ones stay under, only to be touched. */
   let stands = new Map<string, Stand>();
   let ghostStands = new Map<string, Stand>();
-  let proposal: PlanDoc | undefined;
+  let proposal: { readonly plan: PlanDoc; readonly scene: SceneDoc } | undefined;
   const stock = new Stock(() => restand());
   let frame = 0;
   const stats = { entities: 0, triangles: 0, lastShowMs: 0 };
@@ -321,9 +325,12 @@ export function createViewer(options: ViewerOptions): Viewer {
       pieces.delete(id);
     }
     const outlines = JSON.stringify(spaces.map((s) => s.inside));
+    const zones = JSON.stringify(plan.zones ?? {});
     for (const solid of solids) {
       // Surfaces of a space depend on its outline: that is where the tiles start.
-      const around = ["wall", "floor", "ceiling"].includes(solid.entity_type) ? outlines : "";
+      const around = ["wall", "floor", "ceiling"].includes(solid.entity_type)
+        ? outlines + (solid.entity_type === "floor" ? zones : "")
+        : "";
       const key = [solid.hash, solid.state, solid.look, phase, looks, around].join("|");
       const old = pieces.get(solid.id);
       if (old?.key === key) continue;
@@ -467,7 +474,7 @@ export function createViewer(options: ViewerOptions): Viewer {
     stands = standUp(ready(shown.plan, solids), model);
     renderer.shadowMap.needsUpdate = true;
     if (proposal === undefined) select(selected);
-    else propose(proposal);
+    else propose(proposal.plan, proposal.scene);
   };
 
   const clearProposal = (): void => {
@@ -478,13 +485,13 @@ export function createViewer(options: ViewerOptions): Viewer {
     proposed = new Set();
   };
 
-  const propose: Viewer["propose"] = (plan) => {
+  const propose: Viewer["propose"] = (plan, scene = shown?.scene) => {
     clearProposal();
-    if (plan === undefined || shown === undefined) {
+    if (plan === undefined || shown === undefined || scene === undefined) {
       select(selected);
       return [];
     }
-    proposal = plan;
+    proposal = { plan, scene };
     const { solids } = planSolids(plan, { phase: shown.phase });
     const context = patchContext(plan, shown.phase);
     const after = new Map(solids.map((s) => [s.id, s]));
@@ -504,12 +511,20 @@ export function createViewer(options: ViewerOptions): Viewer {
       ghost.add(gone.mesh, gone.edges);
       ghosts.push(gone);
     }
+    const finishes = (of: SceneDoc, { zones }: PlanDoc): string =>
+      JSON.stringify([of.materials, zones ?? {}]);
+    const sameFinishes = finishes(scene, plan) === finishes(shown.scene, shown.plan);
     for (const solid of solids) {
-      const old = pieces.get(solid.id)?.solid;
-      if (same(old, solid)) continue;
-      if (outlineOnly(solid, before)) continue;
+      const old = pieces.get(solid.id);
+      const still = same(old?.solid, solid) || outlineOnly(solid, before);
+      if (still && (sameFinishes || old === undefined)) continue;
+      const patches = solidPatches(solid, scene, context);
+      if (still) {
+        if (looksOf(patches) === looksOf(old?.ranges.map((r) => r.patch) ?? [])) continue;
+        proposed.add(solid.id);
+      }
       entities.add(solid.entity);
-      const made = build(solid, solidPatches(solid, shown.scene, context), ghostPaint);
+      const made = build(solid, patches, still ? undefined : ghostPaint);
       made.edges.material = lines.proposal;
       ghost.add(made.mesh, made.edges);
       ghosts.push(made);
@@ -529,6 +544,14 @@ export function createViewer(options: ViewerOptions): Viewer {
     select(selected);
     return [...entities];
   };
+
+  /** What a piece looks like: which finish each part has, and how it is laid. */
+  const looksOf = (patches: readonly Patch[]): string =>
+    patches
+      .map(({ face, material, position, uv }) =>
+        [face, material.key, position.length, ...uv.slice(0, 6).map((n) => Math.round(n * 1e3))],
+      )
+      .join("|");
 
   /** As they are seen now: where the proposal puts them, when it moves them. */
   const entityPieces = (entity: string): Piece[] =>
