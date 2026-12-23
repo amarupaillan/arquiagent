@@ -30,6 +30,7 @@ import os
 import re
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -477,13 +478,11 @@ def _fitted(layout: Any, text: str, at: Point, wide: float, size: float, style: 
     _text(layout, text, at, size=fits, align="LEFT", style=style, layer=SHEET_LAYER)
 
 
-def _draw_legend(
-    layout: Any, sheet: dict[str, Any], left: float, right: float, strip: float
-) -> None:
-    """Regla gráfica, que sirve aunque impriman el PDF a otro tamaño, y qué es cada muro."""
-    scale = float(sheet["scale"])
+def draw_ruler(layout: Any, scale: float, left: float, strip: float) -> float:
+    """Regla gráfica: sirve aunque impriman el PDF a otro tamaño. Devuelve su altura en el papel."""
     attribs = {"layer": SHEET_LAYER, "lineweight": 18}
-    step = next(m for m in (1, 2, 5, 10, 20, 50) if m * 1000 / scale >= 10) * 1000 / scale
+    sizes = (0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50)
+    step = next(m for m in sizes if m * 1000 / scale >= 10) * 1000 / scale
     x0, y0 = left + 4, strip + 3
     for index in range(4):
         x = x0 + index * step
@@ -494,11 +493,21 @@ def _draw_legend(
             hatch.set_solid_fill(color=256, style=0)
             hatch.paths.add_polyline_path(corners, is_closed=True)
     for index in (0, 2, 4):
-        label = f"{index * step * scale / 1000:g}"
+        label = f"{index * step * scale / 1000:g}".replace(".", ",")
         if index == 4:
             label += " m"
         x = x0 + index * step
         _text(layout, label, (x, y0 + 2.6), size=2.9, layer=SHEET_LAYER)
+    return y0
+
+
+def _draw_legend(
+    layout: Any, sheet: dict[str, Any], left: float, right: float, strip: float
+) -> None:
+    """La regla y qué es cada muro."""
+    scale = float(sheet["scale"])
+    attribs = {"layer": SHEET_LAYER, "lineweight": 18}
+    y0 = draw_ruler(layout, scale, left, strip)
 
     kinds = {wall["kind"] for wall in sheet["drawing"]["walls"]}
     kinds = set() if kinds == {"existing"} else kinds
@@ -618,6 +627,15 @@ def _drawn_walls(msp: Any) -> BaseGeometry:
 
 def render_pdf(dxf: Any, sheet: dict[str, Any], title: dict[str, Any]) -> bytes:
     """Dibuja la lámina del DXF en una página del tamaño exacto del papel."""
+    # Los segmentos vienen en mm del modelo. ezdxf los aplica sobre el papel y además los agranda
+    # por la escala de la ventana: se compensan las dos cosas.
+    dxf.header["$LTSCALE"] = 1 / float(sheet["scale"]) ** 2
+    paper = (float(sheet["paper"]["width"]), float(sheet["paper"]["height"]))
+    return render_layouts(dxf, [(LAYOUT, paper)], str(title["name"]))
+
+
+def render_layouts(dxf: Any, layouts: list[tuple[str, tuple[float, float]]], name: str) -> bytes:
+    """Una página por lámina, cada una del tamaño exacto de su papel."""
     os.environ.setdefault("MPLBACKEND", "Agg")
     from ezdxf.addons.drawing.config import (
         BackgroundPolicy,
@@ -629,40 +647,36 @@ def render_pdf(dxf: Any, sheet: dict[str, Any], title: dict[str, Any]) -> bytes:
     from ezdxf.addons.drawing.properties import RenderContext
     from ezdxf.fonts.fonts import font_manager
     from matplotlib import pyplot
+    from matplotlib.backends.backend_pdf import PdfPages
 
-    # Los segmentos vienen en mm del modelo. ezdxf los aplica sobre el papel y además los agranda
-    # por la escala de la ventana: se compensan las dos cosas.
-    dxf.header["$LTSCALE"] = 1 / float(sheet["scale"]) ** 2
     font_manager.scan_folder(FONTS)
     for style, font in PDF_FONTS.items():
         dxf.styles.get(style).dxf.font = font
         dxf.styles.get(style).dxf.width = 1.0
-    width, height = float(sheet["paper"]["width"]), float(sheet["paper"]["height"])
-    figure = pyplot.figure(figsize=(width / 25.4, height / 25.4))
-    try:
-        axes = figure.add_axes((0, 0, 1, 1))
-        config = Configuration(
-            background_policy=BackgroundPolicy.WHITE,
-            color_policy=ColorPolicy.BLACK,
-            lineweight_scaling=72 / 25.4,  # matplotlib mide en puntos; el DXF, en mm
-            min_lineweight=0.3,
-            min_dash_length=1e-4,
-        )
-        backend = MatplotlibBackend(axes, adjust_figure=False)
-        Frontend(RenderContext(dxf), backend, config=config).draw_layout(
-            dxf.layout(LAYOUT), finalize=True
-        )
-        axes.set_xlim(0, width)
-        axes.set_ylim(0, height)
-        output = io.BytesIO()
-        figure.savefig(
-            output,
-            format="pdf",
-            metadata={"Title": str(title["name"]), "Creator": "ArquiAgent", "Producer": None},
-        )
-        return output.getvalue()
-    finally:
-        pyplot.close(figure)
+    config = Configuration(
+        background_policy=BackgroundPolicy.WHITE,
+        color_policy=ColorPolicy.BLACK,
+        lineweight_scaling=72 / 25.4,  # matplotlib mide en puntos; el DXF, en mm
+        min_lineweight=0.3,
+        min_dash_length=1e-4,
+    )
+    output = io.BytesIO()
+    metadata = {"Title": name, "Creator": "ArquiAgent", "Producer": None}
+    with PdfPages(output, metadata=metadata) as pdf:
+        for layout, (width, height) in layouts:
+            figure = pyplot.figure(figsize=(width / 25.4, height / 25.4))
+            try:
+                axes = figure.add_axes((0, 0, 1, 1))
+                backend = MatplotlibBackend(axes, adjust_figure=False)
+                Frontend(RenderContext(dxf), backend, config=config).draw_layout(
+                    dxf.layout(layout), finalize=True
+                )
+                axes.set_xlim(0, width)
+                axes.set_ylim(0, height)
+                pdf.savefig(figure)
+            finally:
+                pyplot.close(figure)
+    return output.getvalue()
 
 
 # ---------- Entrada ----------
@@ -685,13 +699,13 @@ def export_sheet(payload: dict[str, Any]) -> bytes:
         return render_pdf(written, payload["sheet"], payload["title"])
 
 
-def main() -> int:
+def main(export: Callable[[dict[str, Any]], bytes] = export_sheet) -> int:
     raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
     if len(raw) > MAX_INPUT_BYTES:
         print("el plano es demasiado grande", file=sys.stderr)
         return 2
     try:
-        data = export_sheet(json.loads(raw))
+        data = export(json.loads(raw))
     except (SheetError, ValueError, KeyError) as exc:
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
