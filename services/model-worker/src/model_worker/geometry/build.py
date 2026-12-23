@@ -23,10 +23,11 @@ from model_worker.contract import (
 )
 from model_worker.errors import ScanError
 from model_worker.geometry.boxes import Bulk, find_boxes
+from model_worker.geometry.doubts import doubts, reflections
 from model_worker.geometry.key_photos import choose
 from model_worker.geometry.openings import Hole, find_openings
 from model_worker.geometry.outline import BIN, ON_WALL, Side, corner_sigma, trace
-from model_worker.geometry.upright import FLOOR_BAND, guess_up, levels, stand_up
+from model_worker.geometry.upright import FLOOR_BAND, guess_up, levels, stand_up, upside_down_signs
 from model_worker.scene import Bools, Floats, Ints, Scene, quaternion
 
 UNIT = 0.7
@@ -132,16 +133,13 @@ def _ceiling(points: Floats, sides: list[Side], eye: float) -> tuple[float, floa
 def _seen_corner(corner: Floats, a: Side, b: Side, plan: Floats) -> bool:
     """Both walls have points next to the corner."""
     near = plan[np.linalg.norm(plan - corner, axis=1) < 1.5 * BIN + ON_WALL]
-    return all(
-        side.line.seen
-        and int((np.abs(side.line.distance(near)) < 1.5 * ON_WALL).sum()) >= 3
+    for side in (a, b):
+        beside = near[np.abs(side.line.distance(near)) < 1.5 * ON_WALL]
         # Points of the other wall do not count: they have to spread along this one.
-        and bool(
-            np.ptp(side.line.reach(near)[np.abs(side.line.distance(near)) < ON_WALL]) > BIN / 2
-        )
-        for side in (a, b)
-        if len(near)
-    ) and bool(len(near))
+        along = side.line.reach(beside[np.abs(side.line.distance(beside)) < ON_WALL])
+        if not side.line.seen or len(beside) < 3 or not len(along) or np.ptp(along) <= BIN / 2:
+            return False
+    return True
 
 
 def _room_axes(sides: list[Side]) -> tuple[list[Side], Floats, Floats]:
@@ -164,6 +162,8 @@ def _warnings(
     ceiling: Ceiling | None,
     points: int,
     left_out: int,
+    reasons: list[str],
+    upside_down: bool,
 ) -> list[Warning_]:
     found: list[Warning_] = []
 
@@ -187,6 +187,16 @@ def _warnings(
             guessed,
             "El contorno no cerró con lo que se vio. Se cerró donde terminan los muros vecinos.",
         )
+    if reasons:
+        why = "; ".join(reasons)
+        warn("ROOM_DOUBTFUL", [], f"Hay que comparar el contorno con la pieza: {why}.")
+    if upside_down:
+        warn(
+            "ROOM_DOUBTFUL",
+            [],
+            "No se pudo confirmar que las fotos estén derechas. Si están de cabeza, la pieza sale "
+            "al revés, con el cielo por piso.",
+        )
     if ceiling is None:
         warn("CEILING_NOT_SEEN", [], "No se vio el cielo. Falta su altura.")
     if points < FEW_POINTS:
@@ -209,7 +219,17 @@ def build_geometry(scene: Scene, *, seed: int = 0, photos_sent: int | None = Non
     eye = float(np.median(cameras[:, 2]))
 
     reach = float(np.quantile(points[:, 2], 0.98))
-    sides = trace(points, cameras, sightings, reach)
+    ghosts = reflections(points, cameras, sightings, reach)
+    if ghosts.any():
+        cloud = cloud.keep(~ghosts)
+        points, sightings = cloud.points, cloud.sightings
+    sides, lines = trace(points, cameras, sightings, reach)
+    upright = points[(points[:, 2] > 0.05) & (points[:, 2] < reach - 0.05), :2]
+    reasons = doubts(sides, lines, upright, cameras).reasons(reach)
+    if ghosts.any():
+        reasons.append(
+            "parece haber un espejo; se descontó lo que se ve en él, y puede figurar como ventana"
+        )
     flat = _ceiling(points, sides, eye)
     top = flat[0] if flat else reach
 
@@ -221,6 +241,20 @@ def build_geometry(scene: Scene, *, seed: int = 0, photos_sent: int | None = Non
     def place(p: Floats) -> Point3:
         x, y = turn @ (p[:2] - origin)
         return Point3(x=float(x), y=float(y), z=float(p[2]))
+
+    room = Polygon([s.start for s in sides])
+    within = shapely.contains_xy(room, points[:, 0], points[:, 1])
+    away = shapely.distance(room.exterior, shapely.points(points[within, :2]))
+    signs = upside_down_signs(
+        points[within],
+        away,
+        eye,
+        top,
+        sum(h.bottom < 0.05 * top and h.bottom + h.height < 0.92 * top for h in holes),
+        sum(h.bottom > 0.08 * top and h.bottom + h.height > 0.95 * top for h in holes),
+    )
+    told = scene.up is not None or any(v.orientation for v in scene.views)
+    upside_down = signs < 0 or (signs == 0 and not told)
 
     corners: list[Corner] = []
     for i, side in enumerate(sides):
@@ -295,6 +329,8 @@ def build_geometry(scene: Scene, *, seed: int = 0, photos_sent: int | None = Non
             ceiling,
             len(points),
             (photos_sent or len(scene.views)) - len(scene.views),
+            reasons,
+            upside_down,
         ),
     )
     return geometry

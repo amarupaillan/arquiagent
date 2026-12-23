@@ -8,7 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from model_worker.contract import ScanGeometry
 from model_worker.scene import Floats
-from rooms import Room
+from rooms import Room, true_positions
+from shapely.geometry import Polygon
 
 
 @dataclass(frozen=True)
@@ -52,3 +53,19 @@ def match(geometry: ScanGeometry, room: Room, *, use: list[int] | None = None) -
 def longest_wall(room: Room) -> float:
     corners = room.corners
     return max(math.dist(a, b) for a, b in zip(corners, corners[1:] + corners[:1], strict=True))
+
+
+def outline_error(geometry: ScanGeometry, room: Room, seed: int) -> float:
+    """How far the outline gets from the true one, or the true one from it, in millimetres. The
+    room goes on top of the true one by the positions of the photos."""
+    true = true_positions(room, seed)
+    a = np.array([[p.position.x, p.position.y, p.position.z] for p in geometry.photos])
+    b = np.array([true[p.file] for p in geometry.photos])
+    a0, b0 = a.mean(axis=0), b.mean(axis=0)
+    u, s, vt = np.linalg.svd((b - b0).T @ (a - a0))
+    flip = np.array([1.0, 1.0, np.sign(np.linalg.det(u @ vt))])
+    turn, mm = u @ np.diag(flip) @ vt, float((s * flip).sum() / ((a - a0) ** 2).sum())
+    corners = np.array([[c.x, c.y, 0.0] for c in geometry.corners])
+    found = Polygon(((corners - a0) @ turn.T * mm + b0)[:, :2]).exterior
+    wanted = Polygon(room.corners).exterior
+    return float(found.segmentize(50).hausdorff_distance(wanted.segmentize(50)))

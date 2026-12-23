@@ -95,6 +95,7 @@ class Warning_(Strict):
         "PHOTOS_NOT_PLACED",
         "FEW_POINTS",
         "ROOM_NOT_CLOSED",
+        "ROOM_DOUBTFUL",
     ]
     ids: Annotated[list[Id], Field(max_length=200)]
     message: Annotated[str, Field(min_length=1, max_length=300)]

@@ -7,11 +7,25 @@ import math
 import numpy as np
 import pytest
 from compare import longest_wall, match
+from many_rooms import judge
 from model_worker.contract import ScanGeometry
 from model_worker.errors import ScanError
 from model_worker.geometry import build_geometry
-from model_worker.scene import Scene
-from rooms import L_KITCHEN, RECT, SLANTED, Room, TrueBox, photograph, replace
+from model_worker.geometry.build import _seen_corner
+from model_worker.geometry.doubts import doubts
+from model_worker.geometry.outline import Line, Side
+from model_worker.scene import Floats, Scene, View
+from rooms import (
+    L_KITCHEN,
+    RECT,
+    SLANTED,
+    Room,
+    TrueBox,
+    TrueOpening,
+    held,
+    photograph,
+    replace,
+)
 
 SEEDS = (1, 2, 3)
 
@@ -114,13 +128,44 @@ def test_same_seed_same_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     assert fewer != build_geometry(scene, seed=8).to_json()
 
 
-def test_photos_lying_on_their_side_give_the_same_room() -> None:
-    """A phone in portrait stores the pixels turned; nobody turns them back before COLMAP."""
-    scene = photograph(L_KITCHEN, 1)
-    quarter = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
-    views = [replace(v, rotation=v.rotation @ quarter.T) for v in scene.views]
+def codes_without_exif(scene: Scene) -> set[str]:
+    return codes(build_geometry(replace(scene, views=[*map(untold, scene.views)])))
+
+
+def untold(view: View) -> View:
+    return replace(view, orientation=None)
+
+
+@pytest.mark.parametrize("room", [RECT, L_KITCHEN], ids=["rect", "l"])
+@pytest.mark.parametrize("orientation", [1, 3, 6, 8])
+def test_the_photos_can_be_stored_in_any_position(orientation: int, room: Room) -> None:
+    """Nobody turns the pixels before COLMAP. `match` accepts no mirrored room."""
+    geometry = build_geometry(held(photograph(room, 1), orientation))
+    assert match(geometry, room).errors.max() < 50
+    assert geometry.ceiling is not None and codes(geometry) == set()
+    heights = [p.position.z for p in geometry.photos]
+    assert np.mean(heights) / geometry.ceiling.height == pytest.approx(1500 / 2700, abs=0.03)
+
+
+def test_a_few_photos_without_exif_do_not_matter() -> None:
+    scene = held(photograph(L_KITCHEN, 1), 3)
+    views = [untold(v) if i % 4 == 0 else v for i, v in enumerate(scene.views)]
     geometry = build_geometry(replace(scene, views=views))
     assert match(geometry, L_KITCHEN).errors.max() < 50
+
+
+@pytest.mark.parametrize("room", [RECT, L_KITCHEN], ids=["rect", "l"])
+def test_without_exif_the_photos_are_taken_as_standing(room: Room) -> None:
+    assert codes_without_exif(photograph(room, 1)) == set()
+    assert codes_without_exif(held(photograph(room, 1), 6)) == set()
+    for upside_down in (3, 8):
+        assert codes_without_exif(held(photograph(room, 1), upside_down)) == {"ROOM_DOUBTFUL"}
+
+
+def test_an_exif_that_lies_is_a_warning() -> None:
+    scene = held(photograph(L_KITCHEN, 1), 3)
+    views = [replace(v, orientation=1) for v in scene.views]
+    assert "ROOM_DOUBTFUL" in codes(build_geometry(replace(scene, views=views)))
 
 
 # ── It does not make things up (AC-E5) ────────────────────────────────────────
@@ -185,6 +230,93 @@ def test_photos_left_out_are_counted() -> None:
     geometry = build_geometry(photograph(RECT, 1), photos_sent=75)
     warning = next(w for w in geometry.warnings if w.code == "PHOTOS_NOT_PLACED")
     assert "15" in warning.message
+
+
+# ── An outline that closed well can be wrong (AC-E5) ──────────────────────────
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("U", "window", 1),
+        ("U", "mixed", 2),
+        ("U", "mirror", 2),
+        ("rect", "mirror", 0),
+        ("rect", "mirror+mixed", 1),
+        ("L", "mirror+mixed", 2),
+    ],
+    ids=str,
+)
+def test_a_wrong_room_does_not_look_like_a_good_one(case: tuple[str, str, int]) -> None:
+    """These came out wrong and without a warning. `many_rooms.py` measures it over hundreds."""
+    assert judge(case)[1] != "wrong"
+
+
+def test_what_is_seen_in_a_mirror_does_not_bend_the_outline() -> None:
+    assert judge(("U", "mirror", 3))[1] == "good+"
+
+
+@pytest.mark.parametrize("width", [1000, 2600])
+def test_a_mirror_does_not_make_the_room_bigger(width: float) -> None:
+    room = replace(RECT, mirrors=[TrueOpening(0, 700, width, 600, 1400)], around=True)
+    geometry = build_geometry(photograph(room, 1))
+    assert match(geometry, room).errors.max() < 0.01 * longest_wall(room)
+    [doubt] = [w for w in geometry.warnings if w.code == "ROOM_DOUBTFUL"]
+    assert "espejo" in doubt.message and "ventana" in doubt.message
+
+
+SQUARE = [(0.0, 0.0), (0.0, 2.0), (2.0, 2.0), (2.0, 0.0)]
+
+
+def outline(corners: list[tuple[float, float]]) -> list[Side]:
+    ends = corners[1:] + corners[:1]
+    return [
+        Side(wall(a, b), np.array(a), np.array(b), 1.0) for a, b in zip(corners, ends, strict=True)
+    ]
+
+
+def wall(a: tuple[float, float], b: tuple[float, float]) -> Line:
+    start, end = np.array(a), np.array(b)
+    long = float(np.linalg.norm(end - start))
+    return Line(start, (end - start) / long, 0.01, 0.0, long)
+
+
+def along(corners: list[tuple[float, float]]) -> Floats:
+    pairs = zip(corners, corners[1:] + corners[:1], strict=True)
+    return np.vstack([np.linspace(a, b, 100) for a, b in pairs])
+
+
+STANDING = np.array([[0.5, 0.5, 0.8], [0.5, 1.5, 0.8], [1.5, 1.5, 0.8], [1.5, 0.5, 0.8]])
+
+
+def test_a_good_outline_has_no_doubts() -> None:
+    sides = outline(SQUARE)
+    found = doubts(sides, [s.line for s in sides], along(SQUARE), STANDING)
+    assert found.reasons(1.6) == []
+
+
+@pytest.mark.parametrize("what", ["outside", "unused", "gap", "far"])
+def test_each_doubt(what: str) -> None:
+    corners, cameras = SQUARE, STANDING
+    if what == "far":
+        corners = [(0.0, 0.0), (0.0, 4.0), (2.0, 4.0), (2.0, 0.0)]
+    if what == "outside":
+        cameras = np.vstack([STANDING, [[3.0, 1.0, 0.8]]])
+    sides, walls = outline(corners), along(corners)
+    lines = [s.line for s in sides]
+    if what == "unused":
+        lines.append(wall((1.0, 0.2), (1.0, 1.5)))
+    if what == "gap":
+        walls = walls[~((walls[:, 0] == 0) & (abs(walls[:, 1] - 1) < 0.4))]
+    says = {"outside": "fuera", "unused": "sin usar", "gap": "no se vio muro", "far": "acercó"}
+    [reason] = doubts(sides, lines, walls, cameras).reasons(1.6)
+    assert says[what] in reason
+
+
+def test_a_corner_with_nothing_around_was_not_seen() -> None:
+    one, two = outline(SQUARE)[:2]
+    for plan in (np.zeros((0, 2)), np.array([[0.0, 1.9]] * 5)):
+        assert not _seen_corner(np.array([0.0, 2.0]), one, two, plan)
 
 
 # ── Key photos (AC-E6) ────────────────────────────────────────────────────────

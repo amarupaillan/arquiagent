@@ -154,6 +154,19 @@ def _wall_stretch(
     return line.low + float(runs[0][0]) * BIN, line.low + float(runs[-1][1]) * BIN
 
 
+def fitted_lines(points: Floats) -> list[Line]:
+    """Every straight stretch of points seen from above, wall or not, the strongest first."""
+    left, lines = _voxels(points, VOXEL), []
+    for _ in range(MAX_LINES):
+        guess = _strongest(left[:, :2]) if len(left) >= 30 else None
+        found = _fit(left[:, :2], *guess) if guess else None
+        if found is None:
+            break
+        lines.append(found[0])
+        left = left[~(np.abs(found[0].distance(left[:, :2])) < 1.2 * ON_WALL)]
+    return lines
+
+
 def find_lines(points: Floats, start: Floats, end: Floats, top: float) -> list[Line]:
     """The walls as lines, the strongest first. `start` and `end` are the sight lines."""
     left = _voxels(points, VOXEL)
@@ -218,10 +231,9 @@ class Carving:
     """Which squares of the plan the photos saw through: between a photo and what it saw there
     was nothing."""
 
-    def __init__(self, cameras: Floats, points: Floats, sightings: Ints, box: Floats) -> None:
+    def __init__(self, start: Floats, end: Floats, box: Floats) -> None:
         self.low = box[0]
         shape = np.ceil((box[1] - box[0]) / VOXEL).astype(int) + 1
-        start, end = cameras[sightings[:, 1], :2], points[sightings[:, 0], :2]
         counts = np.zeros(int(shape[0] * shape[1]), dtype=np.int64)
         for t in np.linspace(0.0, 0.985, 150):
             cell = np.floor((start + (end - start) * t - self.low) / VOXEL).astype(np.int64)
@@ -242,6 +254,22 @@ class Carving:
         spot = cell.representative_point()
         at = np.floor((np.array([spot.x, spot.y]) - self.low) / VOXEL).astype(int)
         return float(self.free[tuple(np.clip(at, 0, np.array(self.free.shape) - 1))])
+
+
+def _up_to_the_wall(lines: list[Line], start: Floats, end: Floats, upper: Floats) -> Floats:
+    """Where each sight line leaves the room: what is seen through a window or a door is not the
+    room, and there is wall above them."""
+    nearest = np.ones(len(start))
+    for line in lines:
+        t = np.floor(line.reach(upper[np.abs(line.distance(upper)) < 1.5 * ON_WALL]) / BIN)
+        # One empty square between two of wall is wall too.
+        wall = np.unique(np.concatenate([t, np.intersect1d(t + 1, t - 1)]))
+        a, b = line.distance(start), line.distance(end)
+        cross = (a * b < 0) & (np.minimum(np.abs(a), np.abs(b)) > 2 * ON_WALL)
+        share = np.where(cross, a / np.where(cross, a - b, 1.0), 1.0)
+        spot = np.floor(line.reach(start + (end - start) * share[:, None]) / BIN)
+        nearest = np.where(cross & np.isin(spot, wall), np.minimum(nearest, share), nearest)
+    return np.asarray(start + (end - start) * nearest[:, None])
 
 
 def _support(line: Line, a: Floats, b: Floats, plan: Floats, least: int = 2) -> float:
@@ -310,8 +338,10 @@ def _choose_cells(
     return [i for i, value in enumerate(inside) if value]
 
 
-def trace(points: Floats, cameras: Floats, sightings: Ints, top: float) -> list[Side]:
-    """The sides of the room, clockwise seen from above."""
+def trace(
+    points: Floats, cameras: Floats, sightings: Ints, top: float
+) -> tuple[list[Side], list[Line]]:
+    """The sides of the room, clockwise seen from above, and all the walls that were found."""
     walls = points[(points[:, 2] > 0.05) & (points[:, 2] < top - 0.05)]
     lines = find_lines(walls, cameras[sightings[:, 1]], points[sightings[:, 0]], top)
     failure = ScanError(
@@ -327,8 +357,10 @@ def trace(points: Floats, cameras: Floats, sightings: Ints, top: float) -> list[
     cuts = [LineString([ln.at(-3 * size), ln.at(3 * size)]).intersection(frame) for ln in lines]
     net = shapely.unary_union([frame.exterior, *cuts])
     cells = [cell for cell in shapely.polygonize([net]).geoms if cell.area > 1e-6]
-    carving = Carving(cameras, points, sightings, box)
     upper = walls[walls[:, 2] > ABOVE_FURNITURE * top, :2]
+    start, end = cameras[sightings[:, 1], :2], points[sightings[:, 0], :2]
+    seen = [line for line in lines if line.seen]
+    carving = Carving(start, _up_to_the_wall(seen, start, end, upper), box)
     chosen = _choose_cells(cells, [carving.share(c) for c in cells], lines, upper, cameras)
     room = shapely.unary_union([cells[i] for i in chosen]) if chosen else Polygon()
     if room.geom_type == "MultiPolygon":
@@ -351,10 +383,11 @@ def trace(points: Floats, cameras: Floats, sightings: Ints, top: float) -> list[
         raise failure
     found = [c for c in corners if c is not None]
     plan = walls[:, :2]
-    return [
+    sides = [
         Side(lines[i], start, end, _support(lines[i], start, end, plan) if lines[i].seen else 0.0)
         for i, start, end in zip(order, found[-1:] + found[:-1], found, strict=True)
     ]
+    return sides, lines
 
 
 def corner_sigma(a: Line, b: Line, point: Floats) -> float:

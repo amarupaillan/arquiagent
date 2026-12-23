@@ -16,19 +16,43 @@ CELL = 0.1
 MIN_LEVEL_CELLS = 15
 
 
+# Which way is down in the stored pixels (x right, y down), for each EXIF orientation. COLMAP
+# reads the pixels as they are, without turning them.
+_DOWN = {1: (0.0, 1.0, 0.0), 3: (0.0, -1.0, 0.0), 6: (1.0, 0.0, 0.0), 8: (-1.0, 0.0, 0.0)}
+
+
 def guess_up(scene: Scene) -> Floats:
     """People hold the phone level: over many photos turned every way, only the axis that points
-    up or down stays put."""
+    up or down stays put. EXIF says which axis; without it the photo is taken as standing."""
     if scene.up is not None:
         return scene.up / np.linalg.norm(scene.up)
-    turns = np.array([v.rotation for v in scene.views])
-    x, y = turns[:, :, 0].mean(axis=0), turns[:, :, 1].mean(axis=0)
-    # Pixels stored on their side (EXIF orientation 6, a phone in portrait) have down along x.
-    down = y if np.linalg.norm(y) >= np.linalg.norm(x) else x
+    known = [v.rotation @ np.array(_DOWN[v.orientation]) for v in scene.views if v.orientation]
+    if len(known) >= 0.5 * len(scene.views):
+        down = np.mean(known, axis=0)
+    else:
+        turns = np.array([v.rotation for v in scene.views])
+        x, y = turns[:, :, 0].mean(axis=0), turns[:, :, 1].mean(axis=0)
+        # Pixels stored on their side, the usual way for a phone in portrait, have down along x.
+        down = y if np.linalg.norm(y) >= np.linalg.norm(x) else x
     size = float(np.linalg.norm(down))
     if size < 0.2:
         raise ScanError("FLOOR_NOT_SEEN", "No se pudo saber hacia dónde es arriba en las fotos.")
     return np.asarray(-down / size)
+
+
+def upside_down_signs(
+    points: Floats, sides_away: Floats, eye: float, top: float, doors: int, hanging: int
+) -> int:
+    """More than zero: the room stands. Less: it seems to be on its head. Zero: nobody knows.
+
+    People hold the phone above the middle of the room, furniture stands on the floor, and doors
+    start there too."""
+    middle = points[(sides_away > 0.15) & (points[:, 2] > 0.1 * top) & (points[:, 2] < 0.9 * top)]
+    signs = int(eye > 0.53 * top) - int(eye < 0.47 * top)
+    if len(middle) >= 100:
+        low = float((middle[:, 2] < 0.5 * top).mean())
+        signs += int(low > 0.6) - int(low < 0.4)
+    return signs + int(doors > hanging) - int(hanging > doors)
 
 
 def _basis(up: Floats) -> Floats:

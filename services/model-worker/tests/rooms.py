@@ -10,7 +10,10 @@ import math
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+import shapely
+import shapely.affinity
 from model_worker.scene import Floats, Ints, Scene, View, rotation_matrix
+from shapely.geometry import Polygon
 
 WIDTH_PX, HEIGHT_PX, FOCAL_PX = 1200, 1600, 1150.0
 HALL_MM = 1500.0
@@ -51,6 +54,11 @@ class Room:
     noise_mm: float = 10.0
     loose: float = 0.02
     photos: int = 60
+    mirrors: list[TrueOpening] = field(default_factory=list)
+    texture: tuple[float, ...] = ()
+    """How many points each wall gives, over what is normal. The last two: floor and ceiling."""
+    around: bool = False
+    """The person follows the walls, as the README asks, and not the middle of the room."""
 
 
 RECT = Room([(0, 0), (0, 4000), (3000, 4000), (3000, 0)])
@@ -98,9 +106,9 @@ def _patch(rng: np.random.Generator, face: tuple[Floats, Floats, Floats], per_m2
     return np.asarray(origin + rng.random((n, 1)) * u + rng.random((n, 1)) * v)
 
 
-def _through(room: Room, wall: int, along: Floats, height: Floats) -> np.ndarray:
+def _through(holes: list[TrueOpening], wall: int, along: Floats, height: Floats) -> np.ndarray:
     result = np.zeros(len(along), dtype=bool)
-    for o in room.openings:
+    for o in holes:
         if o.wall == wall:
             result |= (
                 (along > o.offset)
@@ -120,29 +128,33 @@ def _surfaces(room: Room, rng: np.random.Generator) -> Floats:
         np.array([0, high[1] - low[1], 0]),
     ]
     parts: list[Floats] = []
-    for z, blank in ((0.0, room.blank_floor), (room.height, room.blank_ceiling)):
-        points = _patch(rng, (flat[0] + [0, 0, z], flat[1], flat[2]), room.per_m2)
+    texture = [room.per_m2 * t for t in room.texture or (1.0,) * (len(corners) + 2)]
+    for z, blank, k in ((0.0, room.blank_floor, -2), (room.height, room.blank_ceiling, -1)):
+        points = _patch(rng, (flat[0] + [0, 0, z], flat[1], flat[2]), texture[k])
         if not blank:
             parts.append(points[_inside(points, corners)])
     up = np.array([0.0, 0.0, room.height])
     for i, (a, b) in enumerate(zip(corners, np.roll(corners, -1, axis=0), strict=True)):
         along = np.append(b - a, 0.0)
         unit = along / np.linalg.norm(along)
-        points = _patch(rng, (np.append(a, 0.0), along, up), room.per_m2)
+        points = _patch(rng, (np.append(a, 0.0), along, up), texture[i])
         reach = (points[:, :2] - a) @ unit[:2]
         if i not in room.blank_walls:
-            parts.append(points[~_through(room, i, reach, points[:, 2])])
+            holes = [*room.openings, *room.mirrors]
+            parts.append(points[~_through(holes, i, reach, points[:, 2])])
         out = np.array([-unit[1], unit[0], 0.0]) * HALL_MM
         if any(o.wall == i for o in room.openings):
             wide = (np.append(a, 0.0) + out - along * 0.3, along * 1.6, up)
-            parts.append(_patch(rng, wide, room.per_m2))
+            hall = _patch(rng, wide, room.per_m2)
+            # What is behind the wall of a U can be the room again, not a hall.
+            parts.append(hall[~_inside(hall, corners)])
     for box in room.boxes:
         parts.extend(_patch(rng, face, room.per_m2) for face in _box_faces(box))
     return np.vstack(parts)
 
 
 def _hidden(room: Room, camera: Floats, points: Floats) -> np.ndarray:
-    """Points that something covers, seen from `camera`."""
+    """Points that something covers, seen from `camera`: one place, or one for each point."""
     ray = points - camera
     hidden = np.zeros(len(points), dtype=bool)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -157,7 +169,7 @@ def _hidden(room: Room, camera: Floats, points: Floats) -> np.ndarray:
             )
             centre = np.array([box.x, box.y, box.z + box.h / 2])
             half = np.array([box.w, box.d, box.h]) / 2
-            start, step = axes @ (camera - centre), ray @ axes.T
+            start, step = (camera - centre) @ axes.T, ray @ axes.T
             t1, t2 = (-half - start) / step, (half - start) / step
             enter = np.minimum(t1, t2).max(axis=1)
             leave = np.maximum(t1, t2).min(axis=1)
@@ -168,11 +180,11 @@ def _hidden(room: Room, camera: Floats, points: Floats) -> np.ndarray:
             length = float(np.linalg.norm(along))
             unit = along / length
             normal = np.array([-unit[1], unit[0]])
-            t = ((a - camera[:2]) @ normal) / (ray[:, :2] @ normal)
+            t = ((a - camera[..., :2]) @ normal) / (ray[:, :2] @ normal)
             hit = camera + ray * t[:, None]
             reach = (hit[:, :2] - a) @ unit
             on_wall = (t > 0) & (t < 0.999) & (reach > 0) & (reach < length)
-            hidden |= on_wall & ~_through(room, i, reach, hit[:, 2])
+            hidden |= on_wall & ~_through(room.openings, i, reach, hit[:, 2])
     return hidden
 
 
@@ -181,12 +193,15 @@ def _cameras(room: Room, rng: np.random.Generator) -> list[tuple[Floats, Floats]
     corners = np.array(room.corners, dtype=np.float64)
     centre = corners.mean(axis=0)
     path: list[tuple[Floats, Floats]] = []
+    walk = _walk(room, rng) if room.around else []
     for i in range(room.photos):
         spot = corners[i % len(corners)] * 0.45 + centre * 0.55
         spot = spot + rng.normal(0, 120, 2)
         if not _inside(spot[None], corners)[0]:
             spot = corners.min(axis=0) + 1000.0 + rng.random(2) * 400
         yaw = 2 * math.pi * (i * 0.381966) + rng.normal(0, 0.1)
+        if room.around:
+            spot, yaw = walk[i]
         pitch = rng.uniform(-0.45, 0.4)
         forward = np.array(
             [math.cos(yaw) * math.cos(pitch), math.sin(yaw) * math.cos(pitch), math.sin(pitch)]
@@ -204,7 +219,93 @@ def _cameras(room: Room, rng: np.random.Generator) -> list[tuple[Floats, Floats]
     return path
 
 
+def _walk(room: Room, rng: np.random.Generator) -> list[tuple[Floats, float]]:
+    """Once around, near the walls and the furniture, looking across, ahead and at the wall."""
+    free = floor_free(room, 450.0)
+    ring = free.exterior
+    begin, found = rng.random(), []
+    for i in range(room.photos):
+        t = (begin + i / room.photos) % 1
+        here, ahead = (
+            np.array(ring.interpolate(x % 1, normalized=True).coords[0]) for x in (t, t + 0.01)
+        )
+        step = ahead - here
+        yaw = math.atan2(step[1], step[0])
+        left = _inside(
+            (here + 50 * np.array([-step[1], step[0]]) / np.linalg.norm(step))[None],
+            np.array(ring.coords[:-1]),
+        )[0]
+        across = math.pi / 2 if left else -math.pi / 2
+        yaw += (across, across / 2, across, -across / 2)[i % 4] + rng.normal(0, 0.25)
+        found.append((here + rng.normal(0, 60, 2), yaw))
+    return found
+
+
+def floor_free(room: Room, margin: float) -> Polygon:
+    """Where a person can stand. Fails if the furniture cuts the room in two."""
+    free = Polygon(room.corners)
+    for box in room.boxes:
+        if box.z < 1800:
+            foot = shapely.box(-box.w / 2, -box.d / 2, box.w / 2, box.d / 2)
+            turned = shapely.affinity.rotate(foot, box.angle, origin=(0, 0))
+            free = free.difference(shapely.affinity.translate(turned, box.x, box.y))
+    free = free.buffer(-margin, join_style="mitre")
+    if free.geom_type != "Polygon" or free.is_empty:
+        raise ValueError("the furniture cuts the room")
+    return Polygon(free.exterior)
+
+
+def _reflect(points: Floats, a: Floats, normal: Floats) -> Floats:
+    away = (points[:, :2] - a) @ normal
+    return np.column_stack([points[:, :2] - 2 * away[:, None] * normal, points[:, 2]])
+
+
+def _in_mirrors(
+    room: Room, points: Floats, cameras: list[tuple[Floats, Floats]]
+) -> tuple[Floats, np.ndarray]:
+    """What the photos see in the mirrors, where it seems to be: behind the wall."""
+    ghosts, seen_by = [np.zeros((0, 3))], [np.zeros((0, len(cameras)), dtype=bool)]
+    corners = np.array(room.corners, dtype=np.float64)
+    for mirror in room.mirrors:
+        a, b = corners[mirror.wall], np.roll(corners, -1, axis=0)[mirror.wall]
+        unit = (b - a) / np.linalg.norm(b - a)
+        normal = np.array([-unit[1], unit[0]])
+        ghost = _reflect(points, a, normal)
+        seen = np.zeros((len(points), len(cameras)), dtype=bool)
+        for j, (rotation, position) in enumerate(cameras):
+            framed = _framed(rotation, position, ghost)
+            framed &= (ghost[:, :2] - a) @ normal > 1
+            ray = ghost - position
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = ((a - position[:2]) @ normal) / (ray[:, :2] @ normal)
+            hit = position + ray * np.where(framed, t, 0.0)[:, None]
+            reach = (hit[:, :2] - a) @ unit
+            framed &= _through([mirror], mirror.wall, reach, hit[:, 2])
+            before = hit[framed] - 5 * np.append(normal, 0.0)
+            clear = ~_hidden(room, position, before) & ~_hidden(room, before, points[framed])
+            seen[np.flatnonzero(framed)[clear], j] = True
+        ghosts.append(ghost)
+        seen_by.append(seen)
+    return np.vstack(ghosts), np.vstack(seen_by)
+
+
+def _framed(rotation: Floats, position: Floats, points: Floats) -> np.ndarray:
+    local = (points - position) @ rotation
+    depth = local[:, 2]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        u = np.abs(local[:, 0] / depth * FOCAL_PX)
+        v = np.abs(local[:, 1] / depth * FOCAL_PX)
+    return np.asarray((depth > 200) & (u < WIDTH_PX / 2) & (v < HEIGHT_PX / 2))
+
+
 _taken: dict[str, Scene] = {}
+_spots: dict[str, dict[str, Floats]] = {}
+
+
+def true_positions(room: Room, seed: int) -> dict[str, Floats]:
+    """Where each photo was really taken, in millimetres."""
+    photograph(room, seed)
+    return _spots[f"{room} {seed}"]
 
 
 def photograph(room: Room, seed: int = 1) -> Scene:
@@ -215,19 +316,38 @@ def photograph(room: Room, seed: int = 1) -> Scene:
     return _taken[key]
 
 
+def held(scene: Scene, orientation: int) -> Scene:
+    """The same photos, with the pixels stored as a phone held in another position stores them.
+    The columns are where the pixels go: to the right, down, and the way the photo looks."""
+
+    def turned(view: View) -> View:
+        right, down, ahead = view.rotation.T
+        x, y = {1: (right, down), 3: (-right, -down), 6: (down, -right), 8: (-down, right)}[
+            orientation
+        ]
+        size = (view.width_px, view.height_px)[:: 1 if orientation in (1, 3) else -1]
+        return replace(
+            view,
+            width_px=size[0],
+            height_px=size[1],
+            rotation=np.column_stack([x, y, ahead]),
+            orientation=orientation,
+        )
+
+    return replace(scene, views=[turned(v) for v in scene.views])
+
+
 def _photograph(room: Room, seed: int) -> Scene:
     rng = np.random.default_rng(seed)
     points = _surfaces(room, rng)
     cameras = _cameras(room, rng)
     seen = np.zeros((len(points), len(cameras)), dtype=bool)
     for j, (rotation, position) in enumerate(cameras):
-        local = (points - position) @ rotation
-        depth = local[:, 2]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            u = np.abs(local[:, 0] / depth * FOCAL_PX)
-            v = np.abs(local[:, 1] / depth * FOCAL_PX)
-        framed = (depth > 200) & (u < WIDTH_PX / 2) & (v < HEIGHT_PX / 2)
+        framed = _framed(rotation, position, points)
         seen[framed, j] = ~_hidden(room, position, points[framed])
+    if room.mirrors:
+        ghosts, by = _in_mirrors(room, points, cameras)
+        points, seen = np.vstack([points, ghosts]), np.vstack([seen, by])
     kept = seen.sum(axis=1) >= 2
     points, seen = points[kept], seen[kept]
     points = points + rng.normal(0, room.noise_mm, points.shape)
@@ -255,6 +375,7 @@ def _photograph(room: Room, seed: int) -> Scene:
         )
         for j, (rotation, position) in enumerate(cameras)
     ]
+    _spots[f"{room} {seed}"] = {v.file: p for v, (_, p) in zip(views, cameras, strict=True)}
     return Scene(views, points @ turn.T * size + move, sightings, ("synthetic", "1"))
 
 
@@ -265,6 +386,7 @@ __all__ = [
     "Room",
     "TrueBox",
     "TrueOpening",
+    "held",
     "photograph",
     "replace",
 ]
