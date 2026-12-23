@@ -1,0 +1,785 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "puntos": {
+      "minItems": 3,
+      "maxItems": 60,
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number",
+            "minimum": -200000,
+            "maximum": 200000
+          },
+          {
+            "type": "number",
+            "minimum": -200000,
+            "maximum": 200000
+          }
+        ],
+        "items": false,
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "muros": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "mm": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "con": {
+            "type": "string",
+            "enum": ["laser", "huincha"]
+          },
+          "estimada": {
+            "type": "object",
+            "properties": {
+              "error_mm": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 10000
+              },
+              "referencia": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["error_mm", "referencia"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["mm"],
+        "additionalProperties": false
+      }
+    },
+    "altura": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "con": {
+              "type": "string",
+              "enum": ["laser", "huincha"]
+            },
+            "estimada": {
+              "type": "object",
+              "properties": {
+                "error_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 10000
+                },
+                "referencia": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["error_mm", "referencia"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["mm"],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "espesor": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "con": {
+              "type": "string",
+              "enum": ["laser", "huincha"]
+            },
+            "estimada": {
+              "type": "object",
+              "properties": {
+                "error_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 10000
+                },
+                "referencia": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["error_mm", "referencia"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["mm"],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "diagonales": {
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "mm": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "con": {
+            "type": "string",
+            "enum": ["laser", "huincha"]
+          },
+          "estimada": {
+            "type": "object",
+            "properties": {
+              "error_mm": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 10000
+              },
+              "referencia": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["error_mm", "referencia"],
+            "additionalProperties": false
+          },
+          "a": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "b": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["mm", "a", "b"],
+        "additionalProperties": false
+      }
+    },
+    "vanos": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "muro": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "tipo": {
+            "type": "string",
+            "enum": ["puerta", "ventana", "paso"]
+          },
+          "bisagra": {
+            "type": "string",
+            "enum": ["izquierda", "derecha"]
+          },
+          "desde": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          },
+          "ancho": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          },
+          "alto": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          },
+          "antepecho": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["muro", "tipo", "bisagra", "desde", "ancho", "alto", "antepecho"],
+        "additionalProperties": false
+      }
+    },
+    "escuadra": {
+      "type": "string",
+      "enum": ["medida", "supuesta"]
+    },
+    "avisos": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 500
+      }
+    },
+    "equipos": {
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "nombre": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "marca": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "modelo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "producto": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "x": {
+            "type": "number",
+            "minimum": -200000,
+            "maximum": 200000
+          },
+          "y": {
+            "type": "number",
+            "minimum": -200000,
+            "maximum": 200000
+          },
+          "giro": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "ancho": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          },
+          "fondo": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          },
+          "alto": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          },
+          "base": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          },
+          "confirmado": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "x",
+          "y",
+          "giro",
+          "ancho",
+          "fondo",
+          "alto",
+          "base",
+          "confirmado"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "instalaciones": {
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "agua_fria",
+              "agua_caliente",
+              "gas",
+              "desague",
+              "enchufe",
+              "tablero",
+              "extraccion",
+              "otra"
+            ]
+          },
+          "nota": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "x": {
+            "type": "number",
+            "minimum": -200000,
+            "maximum": 200000
+          },
+          "y": {
+            "type": "number",
+            "minimum": -200000,
+            "maximum": 200000
+          },
+          "altura": {
+            "type": "object",
+            "properties": {
+              "mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "con": {
+                "type": "string",
+                "enum": ["laser", "huincha"]
+              },
+              "estimada": {
+                "type": "object",
+                "properties": {
+                  "error_mm": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000
+                  },
+                  "referencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["error_mm", "referencia"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["mm"],
+            "additionalProperties": false
+          },
+          "muro": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "confirmado": {
+            "type": "boolean"
+          }
+        },
+        "required": ["id", "tipo", "x", "y", "altura", "confirmado"],
+        "additionalProperties": false
+      }
+    },
+    "escala": {
+      "type": "object",
+      "properties": {
+        "provisional": {
+          "type": "boolean"
+        },
+        "referencias": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "laser",
+                  "tape",
+                  "lidar",
+                  "known",
+                  "spec_sheet",
+                  "marker_sheet",
+                  "typical",
+                  "ceiling"
+                ]
+              },
+              "nombre": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "mm": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 100000
+              },
+              "error_mm": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 10000
+              }
+            },
+            "required": ["id", "tipo", "nombre", "mm", "error_mm"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["provisional", "referencias"],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "puntos",
+    "muros",
+    "altura",
+    "espesor",
+    "diagonales",
+    "vanos",
+    "escuadra",
+    "avisos",
+    "equipos",
+    "instalaciones",
+    "escala"
+  ],
+  "additionalProperties": false
+}

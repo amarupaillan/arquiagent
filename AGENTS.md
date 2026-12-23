@@ -22,13 +22,17 @@ arquiagent/
 ├── AGENTS.md / CLAUDE.md   # reglas para agentes
 ├── docs/                   # producto, arquitectura, render, raven, roadmap, decisiones
 ├── apps/
-│   └── web/                # Next.js: app iPad del arquitecto + panel del operador + API
+│   ├── web/                # Next.js: app iPad del arquitecto + panel del operador + API
+│   └── levanta/            # Expo: captura de una pieza con la cámara (Levanta v2, docs/levanta-v2/plan.md)
 ├── packages/
 │   ├── ops-schema/         # esquema de operaciones CAD/3D (Zod + JSON Schema), compartido TS/Python
 │   ├── plan-contract/      # contrato compartido 2D/3D: plano v2, órdenes, vista y correcciones
 │   ├── plan-core/          # modelo semántico del plano: apply, invert, validate, render SVG (fuente de verdad)
 │   ├── scene-core/         # plano → sólidos → maqueta: geometría, terminaciones, equipos y exportación con Sculta
 │   ├── scene-view/         # visor 3D para el navegador y su laboratorio local
+│   ├── scan-contract/      # formatos de Levanta v2: geometría sin escala, referencias y resultado v2
+│   ├── scale-engine/       # de la forma al tamaño real: referencias, contradicciones e historial, sin IA
+│   ├── scan-model/         # la IA arma el modelo limpio desde la geometría; Sculta lo construye
 │   ├── scene-render/       # foto fija en el procesador, sin instalar nada
 │   └── ai-adapter/         # adaptador de proveedores de IA (visión + texto), intercambiable
 ├── knowledge/              # guías cortas (formato Skill) que la IA recibe al leer y corregir planos
