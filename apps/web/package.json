@@ -18,6 +18,7 @@
     "@arquiagent/ops-schema": "workspace:*",
     "@arquiagent/plan-contract": "workspace:*",
     "@arquiagent/plan-core": "workspace:*",
+    "@arquiagent/scan-contract": "workspace:*",
     "@arquiagent/scene-core": "workspace:*",
     "@arquiagent/scene-view": "workspace:*",
     "@supabase/ssr": "0.12.7",

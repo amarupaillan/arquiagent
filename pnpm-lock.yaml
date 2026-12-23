@@ -221,6 +221,9 @@ importers:
       '@arquiagent/plan-core':
         specifier: workspace:*
         version: link:../../packages/plan-core
+      '@arquiagent/scan-contract':
+        specifier: workspace:*
+        version: link:../../packages/scan-contract
       '@arquiagent/scene-core':
         specifier: workspace:*
         version: link:../../packages/scene-core

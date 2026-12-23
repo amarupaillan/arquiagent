@@ -11,6 +11,7 @@ const nextConfig = {
     "@arquiagent/ops-schema",
     "@arquiagent/plan-contract",
     "@arquiagent/plan-core",
+    "@arquiagent/scan-contract",
     "@arquiagent/scene-core",
     "@arquiagent/scene-view",
   ],
