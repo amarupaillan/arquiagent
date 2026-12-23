@@ -9,7 +9,7 @@ import {
 import type { z } from "zod";
 import { check } from "./errors.ts";
 import type { ScaleVersion } from "./history.ts";
-import { MAX_SIGMAS } from "./references.ts";
+import { SAME_POINT } from "./references.ts";
 import { Scale } from "./scale.ts";
 
 type Corner = z.infer<typeof CornerSchema>;
@@ -112,7 +112,8 @@ export function toSurveyResult(
 
 /**
  * The wall as somebody measured it with a laser or a tape: only if the reference names this wall and
- * goes from corner to corner. Half a wall says nothing about the whole one.
+ * goes from corner to corner, level. The ends are the corners themselves, not points near them: a
+ * badly placed corner must not let part of a wall pass for the whole one.
  */
 function measuredWall(
   id: string,
@@ -121,12 +122,11 @@ function measuredWall(
   references: readonly ScaleReference[],
 ): MeasuredV2 | undefined {
   const at = (point: Point3, corner: Corner) =>
-    Math.hypot(point.x - corner.x, point.y - corner.y) <= MAX_SIGMAS * corner.sigma + 1e-6;
-  const level = MAX_SIGMAS * Math.max(from.sigma, to.sigma) + 1e-6;
+    Math.hypot(point.x - corner.x, point.y - corner.y) <= SAME_POINT;
   const [best] = references
     .filter(({ target, a, b }) => {
       const whole = (at(a, from) && at(b, to)) || (at(a, to) && at(b, from));
-      return target === id && whole && Math.abs(a.z - b.z) <= level;
+      return target === id && whole && Math.abs(a.z - b.z) <= SAME_POINT;
     })
     .flatMap(({ kind, real_mm, real_error_mm }) =>
       kind === "laser" || kind === "tape" ? [{ con: TOOLS[kind], real_mm, real_error_mm }] : [],
