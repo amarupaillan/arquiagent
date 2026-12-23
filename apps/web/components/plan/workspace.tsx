@@ -4,6 +4,7 @@ import type { Op } from "@arquiagent/ops-schema";
 import type { Command, PlanDoc, View } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
 import { type FinishOp, planOps } from "@arquiagent/scene-core";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   type ReactNode,
@@ -1257,6 +1258,13 @@ export function Workspace(props: WorkspaceProps) {
         onSpace={props.scene && now ? go : null}
         onPanel={panelState === "closed" ? () => openPanel(tab) : null}
       >
+        {now ? (
+          <Button asChild variant="outline" className="border-ink/14 px-3">
+            <Link href={`/planos/${plan.id}/laminas`} title="Elevaciones, cortes y fabricación">
+              Láminas
+            </Link>
+          </Button>
+        ) : null}
         {canDraw && now
           ? (["pdf", "dxf"] as const).map((format) => (
               <ExportButton

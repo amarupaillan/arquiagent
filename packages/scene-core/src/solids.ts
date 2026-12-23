@@ -301,7 +301,7 @@ const metres = (mm: number): string => `${(mm / 1000).toFixed(2).replace(".", ",
 // --- Spaces and ceilings ------------------------------------------------------------------------
 
 /** Rooms are the ones of the phase: today with the walls that will go, afterwards without them. */
-function phaseDoc(plan: PlanDoc, phase: Phase): Doc {
+export function phaseDoc(plan: PlanDoc, phase: Phase): Doc {
   const walls: Record<string, Wall> = {};
   const there = byId(plan.walls).filter((w) =>
     phase === "today" ? w.kind !== "new" : w.kind !== "demolish",

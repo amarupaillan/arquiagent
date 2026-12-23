@@ -14,7 +14,7 @@ export {
   DEFAULT_SNAP_TOLERANCE_MM,
 } from "./defaults.ts";
 export { type PlanError, type PlanErrorCode, type PlanNotice, type Result } from "./errors.ts";
-export { ceilingHeightAt } from "./ceiling.ts";
+export { ceilingHeightAt, shapeHeightAt } from "./ceiling.ts";
 export { finishPiece } from "./finishes.ts";
 export { invert } from "./invert.ts";
 export type { UndoToken } from "./undo.ts";

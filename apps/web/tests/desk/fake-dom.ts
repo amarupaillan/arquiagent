@@ -103,6 +103,8 @@ export function fakeDom(): Element {
   };
   page.defaultView = view;
   vi.stubGlobal("window", view);
+  // `next/link` busca aquí si puede precargar. Sin IntersectionObserver, lo deja para cuando haya tiempo.
+  vi.stubGlobal("self", view);
   vi.stubGlobal("document", page);
   vi.stubGlobal("Element", FakeNode);
   vi.stubGlobal("navigator", { onLine: true, userAgent: "" });
