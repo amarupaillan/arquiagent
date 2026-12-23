@@ -246,6 +246,27 @@ export const Underlay = z.strictObject({
   opacity: boundedMm(LIMITS.underlayOpacity.min, LIMITS.underlayOpacity.max),
 });
 
+const luminaireSide = boundedMm(LIMITS.luminaireSideMm.min, LIMITS.luminaireSideMm.max);
+
+/**
+ * Luminaria. `position` es su centro y `z`, la altura de su cara de abajo sobre el piso; sin `z` va
+ * pegada al cielo que tenga encima. Sin `size` ni `lumens` valen los normales de su tipo.
+ */
+export const Luminaire = z.strictObject({
+  id: Id,
+  /** Panel de cielo, foco embutido, tubo o equipo hermético, y lámpara colgante. */
+  kind: z.enum(["panel", "downlight", "linear", "pendant"]),
+  position: Pt,
+  z: baseZ.optional(),
+  rotation: Rotation.optional(),
+  size: z.strictObject({ w: luminaireSide, d: luminaireSide }).optional(),
+  /** Temperatura de color: 3000 cálida, 4000 neutra, 6500 fría. */
+  kelvin: boundedMm(LIMITS.kelvin.min, LIMITS.kelvin.max),
+  lumens: boundedMm(LIMITS.lumens.min, LIMITS.lumens.max).optional(),
+  /** Apagada: se ve, pero no alumbra. */
+  off: z.boolean().optional(),
+});
+
 /** De dónde salió un dato y cuánto se le puede creer. */
 export const Fact = z.strictObject({
   source: z.enum(["sketch", "survey", "pen", "voice", "typed", "catalog", "import", "default"]),
@@ -264,6 +285,7 @@ export const FactKey = z
   .regex(/^[^.\s]+\.[a-z_]+(\.[a-z_]+)*$/, "se espera <id>.<campo>");
 
 export type Fact = z.infer<typeof Fact>;
+export type Luminaire = z.infer<typeof Luminaire>;
 export type Attach = z.infer<typeof Attach>;
 export type Space = z.infer<typeof Space>;
 export type ProfilePoint = z.infer<typeof ProfilePoint>;

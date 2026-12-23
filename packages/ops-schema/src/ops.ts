@@ -7,6 +7,7 @@ import {
   Equipment,
   Fact,
   FactKey,
+  Luminaire,
   Note,
   Opening,
   Soffit,
@@ -325,6 +326,28 @@ export const ElementSetOp = z.strictObject({
 });
 export const ElementDeleteOp = z.strictObject({ op: z.literal("element.delete"), id: Id });
 
+// ---------- Luces ----------
+
+export const LuminairePatch = nonEmpty(
+  z.strictObject({
+    kind: Luminaire.shape.kind.optional(),
+    position: Luminaire.shape.position.optional(),
+    z: clearable(Luminaire.shape.z),
+    rotation: clearable(Luminaire.shape.rotation),
+    size: clearable(Luminaire.shape.size),
+    kelvin: Luminaire.shape.kelvin.optional(),
+    lumens: clearable(Luminaire.shape.lumens),
+    off: clearable(Luminaire.shape.off),
+  }),
+);
+export const LightAddOp = Luminaire.partial({ id: true }).extend({ op: z.literal("light.add") });
+export const LightSetOp = z.strictObject({
+  op: z.literal("light.set"),
+  id: Id,
+  patch: LuminairePatch,
+});
+export const LightDeleteOp = z.strictObject({ op: z.literal("light.delete"), id: Id });
+
 // ---------- Origen de los datos ----------
 
 /** Anota de dónde salió un dato, o borra la anotación con `null`. */
@@ -375,6 +398,9 @@ export const Op = z.discriminatedUnion("op", [
   ElementSetOp,
   ElementDeleteOp,
   FactSetOp,
+  LightAddOp,
+  LightSetOp,
+  LightDeleteOp,
 ]);
 
 /** Lista cerrada de nombres de operación, en el orden de la unión. */
@@ -411,6 +437,9 @@ export const OP_NAMES = [
   "element.set",
   "element.delete",
   "fact.set",
+  "light.add",
+  "light.set",
+  "light.delete",
 ] as const;
 
 export type Op = z.infer<typeof Op>;

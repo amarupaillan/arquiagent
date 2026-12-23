@@ -2053,6 +2053,125 @@
                             },
                             "required": ["op", "key", "fact"],
                             "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["panel", "downlight", "linear", "pendant"]
+                              },
+                              "position": {
+                                "type": "object",
+                                "properties": {
+                                  "x": {
+                                    "type": "number",
+                                    "minimum": -1000000,
+                                    "maximum": 1000000
+                                  },
+                                  "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                                },
+                                "required": ["x", "y"],
+                                "additionalProperties": false
+                              },
+                              "z": { "type": "number", "minimum": -5000, "maximum": 15000 },
+                              "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+                              "size": {
+                                "type": "object",
+                                "properties": {
+                                  "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+                                  "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+                                },
+                                "required": ["w", "d"],
+                                "additionalProperties": false
+                              },
+                              "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+                              "lumens": { "type": "number", "minimum": 50, "maximum": 50000 },
+                              "off": { "type": "boolean" },
+                              "op": { "type": "string", "const": "light.add" }
+                            },
+                            "required": ["kind", "position", "kelvin", "op"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": { "type": "string", "const": "light.set" },
+                              "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                              "patch": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["panel", "downlight", "linear", "pendant"]
+                                  },
+                                  "position": {
+                                    "type": "object",
+                                    "properties": {
+                                      "x": {
+                                        "type": "number",
+                                        "minimum": -1000000,
+                                        "maximum": 1000000
+                                      },
+                                      "y": {
+                                        "type": "number",
+                                        "minimum": -1000000,
+                                        "maximum": 1000000
+                                      }
+                                    },
+                                    "required": ["x", "y"],
+                                    "additionalProperties": false
+                                  },
+                                  "z": {
+                                    "anyOf": [
+                                      { "type": "number", "minimum": -5000, "maximum": 15000 },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "rotation": {
+                                    "anyOf": [
+                                      { "type": "number", "minimum": -360, "maximum": 360 },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "size": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+                                          "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+                                        },
+                                        "required": ["w", "d"],
+                                        "additionalProperties": false
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+                                  "lumens": {
+                                    "anyOf": [
+                                      { "type": "number", "minimum": 50, "maximum": 50000 },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "off": { "type": ["boolean", "null"] }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["op", "id", "patch"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": { "type": "string", "const": "light.delete" },
+                              "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                            },
+                            "required": ["op", "id"],
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -3402,6 +3521,110 @@
                   }
                 },
                 "required": ["op", "key", "fact"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "kind": { "type": "string", "enum": ["panel", "downlight", "linear", "pendant"] },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  },
+                  "z": { "type": "number", "minimum": -5000, "maximum": 15000 },
+                  "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+                  "size": {
+                    "type": "object",
+                    "properties": {
+                      "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+                      "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+                    },
+                    "required": ["w", "d"],
+                    "additionalProperties": false
+                  },
+                  "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+                  "lumens": { "type": "number", "minimum": 50, "maximum": 50000 },
+                  "off": { "type": "boolean" },
+                  "op": { "type": "string", "const": "light.add" }
+                },
+                "required": ["kind", "position", "kelvin", "op"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "light.set" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "patch": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["panel", "downlight", "linear", "pendant"]
+                      },
+                      "position": {
+                        "type": "object",
+                        "properties": {
+                          "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                          "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                        },
+                        "required": ["x", "y"],
+                        "additionalProperties": false
+                      },
+                      "z": {
+                        "anyOf": [
+                          { "type": "number", "minimum": -5000, "maximum": 15000 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "rotation": {
+                        "anyOf": [
+                          { "type": "number", "minimum": -360, "maximum": 360 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "size": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+                              "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+                            },
+                            "required": ["w", "d"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+                      "lumens": {
+                        "anyOf": [
+                          { "type": "number", "minimum": 50, "maximum": 50000 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "off": { "type": ["boolean", "null"] }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["op", "id", "patch"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "light.delete" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
                 "additionalProperties": false
               }
             ]
@@ -5403,6 +5626,125 @@
                             },
                             "required": ["op", "key", "fact"],
                             "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["panel", "downlight", "linear", "pendant"]
+                              },
+                              "position": {
+                                "type": "object",
+                                "properties": {
+                                  "x": {
+                                    "type": "number",
+                                    "minimum": -1000000,
+                                    "maximum": 1000000
+                                  },
+                                  "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                                },
+                                "required": ["x", "y"],
+                                "additionalProperties": false
+                              },
+                              "z": { "type": "number", "minimum": -5000, "maximum": 15000 },
+                              "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+                              "size": {
+                                "type": "object",
+                                "properties": {
+                                  "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+                                  "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+                                },
+                                "required": ["w", "d"],
+                                "additionalProperties": false
+                              },
+                              "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+                              "lumens": { "type": "number", "minimum": 50, "maximum": 50000 },
+                              "off": { "type": "boolean" },
+                              "op": { "type": "string", "const": "light.add" }
+                            },
+                            "required": ["kind", "position", "kelvin", "op"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": { "type": "string", "const": "light.set" },
+                              "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                              "patch": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["panel", "downlight", "linear", "pendant"]
+                                  },
+                                  "position": {
+                                    "type": "object",
+                                    "properties": {
+                                      "x": {
+                                        "type": "number",
+                                        "minimum": -1000000,
+                                        "maximum": 1000000
+                                      },
+                                      "y": {
+                                        "type": "number",
+                                        "minimum": -1000000,
+                                        "maximum": 1000000
+                                      }
+                                    },
+                                    "required": ["x", "y"],
+                                    "additionalProperties": false
+                                  },
+                                  "z": {
+                                    "anyOf": [
+                                      { "type": "number", "minimum": -5000, "maximum": 15000 },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "rotation": {
+                                    "anyOf": [
+                                      { "type": "number", "minimum": -360, "maximum": 360 },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "size": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+                                          "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+                                        },
+                                        "required": ["w", "d"],
+                                        "additionalProperties": false
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+                                  "lumens": {
+                                    "anyOf": [
+                                      { "type": "number", "minimum": 50, "maximum": 50000 },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "off": { "type": ["boolean", "null"] }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["op", "id", "patch"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": { "type": "string", "const": "light.delete" },
+                              "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                            },
+                            "required": ["op", "id"],
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -6752,6 +7094,110 @@
                   }
                 },
                 "required": ["op", "key", "fact"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "kind": { "type": "string", "enum": ["panel", "downlight", "linear", "pendant"] },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                      "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  },
+                  "z": { "type": "number", "minimum": -5000, "maximum": 15000 },
+                  "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+                  "size": {
+                    "type": "object",
+                    "properties": {
+                      "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+                      "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+                    },
+                    "required": ["w", "d"],
+                    "additionalProperties": false
+                  },
+                  "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+                  "lumens": { "type": "number", "minimum": 50, "maximum": 50000 },
+                  "off": { "type": "boolean" },
+                  "op": { "type": "string", "const": "light.add" }
+                },
+                "required": ["kind", "position", "kelvin", "op"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "light.set" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "patch": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["panel", "downlight", "linear", "pendant"]
+                      },
+                      "position": {
+                        "type": "object",
+                        "properties": {
+                          "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                          "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+                        },
+                        "required": ["x", "y"],
+                        "additionalProperties": false
+                      },
+                      "z": {
+                        "anyOf": [
+                          { "type": "number", "minimum": -5000, "maximum": 15000 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "rotation": {
+                        "anyOf": [
+                          { "type": "number", "minimum": -360, "maximum": 360 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "size": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+                              "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+                            },
+                            "required": ["w", "d"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+                      "lumens": {
+                        "anyOf": [
+                          { "type": "number", "minimum": 50, "maximum": 50000 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "off": { "type": ["boolean", "null"] }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["op", "id", "patch"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": { "type": "string", "const": "light.delete" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["op", "id"],
                 "additionalProperties": false
               }
             ]

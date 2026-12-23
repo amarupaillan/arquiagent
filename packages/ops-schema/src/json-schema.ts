@@ -37,6 +37,7 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["Ceiling", entities.Ceiling],
   ["Element", entities.Element],
   ["Fact", entities.Fact],
+  ["Luminaire", entities.Luminaire],
   ["Room", entities.Room],
   ["Underlay", entities.Underlay],
   ["WallPatch", ops.WallPatch],
@@ -79,6 +80,10 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["ElementSetOp", ops.ElementSetOp],
   ["ElementDeleteOp", ops.ElementDeleteOp],
   ["FactSetOp", ops.FactSetOp],
+  ["LuminairePatch", ops.LuminairePatch],
+  ["LightAddOp", ops.LightAddOp],
+  ["LightSetOp", ops.LightSetOp],
+  ["LightDeleteOp", ops.LightDeleteOp],
 ];
 
 const registry = z.registry<{ id: string }>();

@@ -44,4 +44,8 @@ export const LIMITS = {
   edgeSizeMm: { min: 1, max: 1000 },
   attachGapMm: { min: 0, max: 20_000 },
   profileOffsetAbsMm: 1_000_000,
+  /** Lado de una luminaria, y lo que da: de un foco a un campanazo de bodega. */
+  luminaireSideMm: { min: 30, max: 5000 },
+  lumens: { min: 50, max: 50_000 },
+  kelvin: { min: 1800, max: 10_000 },
 } as const;

@@ -20,6 +20,8 @@ export interface DocDiff {
   level: string[];
   /** Claves cuya procedencia se agregó, se quitó o cambió. */
   facts: string[];
+  /** Ids de las luces que se pusieron, se sacaron o cambiaron. */
+  lights: string[];
 }
 
 /**
@@ -34,6 +36,7 @@ export function diffDocs(before: Doc, after: Doc): DocDiff {
     changed: [],
     level: changedKeys(from.level, to.level),
     facts: changedKeys(from.facts, to.facts),
+    lights: changedKeys(from.lights ?? {}, to.lights ?? {}),
   };
   for (const collection of ENTITY_COLLECTIONS) {
     const [old, now] = [from[collection], to[collection]] as [Entities, Entities];

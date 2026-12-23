@@ -7,6 +7,7 @@ import {
   FactKey,
   Id,
   LIMITS,
+  Luminaire,
   Note,
   Opening,
   Soffit,
@@ -60,6 +61,8 @@ export const PlanDoc = z.strictObject({
   notes: collection(Note),
   underlays: collection(Underlay),
   facts: z.record(FactKey, Fact),
+  /** Luces puestas por la persona. Falta si no hay ninguna: un plano sin ellas lo abre cualquier versión. */
+  lights: collection(Luminaire).optional(),
   /** Último número usado por prefijo, para no reutilizar ids. */
   seq: z.record(z.string(), z.number().int().nonnegative()).optional(),
 });

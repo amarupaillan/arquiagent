@@ -618,6 +618,42 @@
         "additionalProperties": false
       }
     },
+    "lights": {
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "kind": { "type": "string", "enum": ["panel", "downlight", "linear", "pendant"] },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+              "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+            },
+            "required": ["x", "y"],
+            "additionalProperties": false
+          },
+          "z": { "type": "number", "minimum": -5000, "maximum": 15000 },
+          "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+          "size": {
+            "type": "object",
+            "properties": {
+              "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+              "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+            },
+            "required": ["w", "d"],
+            "additionalProperties": false
+          },
+          "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+          "lumens": { "type": "number", "minimum": 50, "maximum": 50000 },
+          "off": { "type": "boolean" }
+        },
+        "required": ["id", "kind", "position", "kelvin"],
+        "additionalProperties": false
+      }
+    },
     "seq": {
       "type": "object",
       "propertyNames": { "type": "string" },

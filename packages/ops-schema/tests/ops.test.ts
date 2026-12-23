@@ -107,6 +107,18 @@ const VALID: Record<string, unknown>[] = [
   { op: "element.delete", id: "k1" },
   { op: "fact.set", key: "w1.a", fact: { source: "survey", sure: "verified", error_mm: 2 } },
   { op: "fact.set", key: "level.ceiling_h", fact: null },
+  {
+    op: "light.add",
+    kind: "linear",
+    position: pt,
+    z: 2300,
+    rotation: 90,
+    size: { w: 1200, d: 100 },
+    kelvin: 4000,
+    lumens: 4000,
+  },
+  { op: "light.set", id: "l1", patch: { kelvin: 3000, z: null, off: true } },
+  { op: "light.delete", id: "l1" },
 ];
 
 describe("Op: validez por operación", () => {
@@ -114,10 +126,10 @@ describe("Op: validez por operación", () => {
     expect(Op.safeParse(op).success).toBe(true);
   });
 
-  it("cubre las 32 operaciones de la unión", () => {
+  it("cubre las 35 operaciones de la unión", () => {
     const covered = new Set(VALID.map((op) => op.op));
     expect(covered.size).toBe(OP_NAMES.length);
-    expect(OP_NAMES).toHaveLength(32);
+    expect(OP_NAMES).toHaveLength(35);
   });
 });
 
@@ -147,6 +159,10 @@ describe("Op: rechazos", () => {
     { op: "level.set", patch: { ceiling_h: 24 } },
     { op: "element.add", type: "tree", path: [pt], section: { kind: "round", diameter: 1 } },
     { op: "element.set", id: "k1", patch: { path: [] } },
+    { op: "light.add", kind: "sun", position: pt, kelvin: 4000 },
+    { op: "light.add", kind: "panel", position: pt },
+    { op: "light.set", id: "l1", patch: {} },
+    { op: "light.set", id: "l1", patch: { kelvin: 900 } },
     { op: "fact.set", key: "w1", fact: null },
     { op: "fact.set", key: "w1.a" },
     { op: "fact.set", key: "w1.a", fact: { source: "dream", sure: "read" } },

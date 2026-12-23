@@ -1,7 +1,7 @@
 import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
 
 /** Prefijos cerrados de los ids automáticos. */
-export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n", "r", "c", "k"] as const;
+export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n", "r", "c", "k", "l"] as const;
 export type CounterPrefix = (typeof COUNTER_PREFIXES)[number];
 
 /**
@@ -94,6 +94,8 @@ export function entitiesOf(doc: Doc): Omit<Doc, "seq" | "version"> {
     notes: rest.notes,
     underlays: rest.underlays,
     facts,
+    // Un plano sin luces es igual a uno que nunca las tuvo.
+    ...(Object.keys(rest.lights ?? {}).length > 0 ? { lights: rest.lights } : {}),
   };
 }
 
