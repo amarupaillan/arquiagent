@@ -1,6 +1,6 @@
 # Entrega: mesa (trabajo F del plan nocturno)
 
-Rama `claude/blissful-mayer-xtxlrn`, al día con la integración (`claude/nifty-sagan-v4eh6o`, `a69a8d0`). Fecha: 2026-12-23. No hay PR, migraciones ni gasto en IA.
+Rama `claude/blissful-mayer-xtxlrn`, al día con la integración (`claude/nifty-sagan-v4eh6o`, `9f8155e`). Fecha: 2026-12-23. No hay PR, migraciones ni gasto en IA.
 
 ## Hecho
 
@@ -105,9 +105,9 @@ La demostración no usa IA: contestan las reglas.
 
 ## Últimos resultados
 
-- `apps/web`: tipos y eslint sin errores, 2.669 pruebas pasan y 1 se salta, `pnpm build` compila.
+- `apps/web`: tipos y eslint sin errores, 2.672 pruebas pasan y 1 se salta, `pnpm build` compila.
 - `scene-core` 916, `plan-core` 578, `ops-schema` 172, `scene-view` 76, `ai-adapter` 58, `scene-render` 43 y `plan-contract` 12: todas pasan. En `scene-core` se saltan 41.
-- semgrep, con las reglas del CI y sobre lo que cambió: 1 hallazgo que bloquea, en `packages/scene-core/tests/component/equipment.test.ts:17`. Viene de la integración.
+- semgrep, como en el CI: 3 hallazgos, ninguno en archivos de esta rama. Dos son de la configuración de npm y pnpm y uno de Python; ver `avisos.md`.
 - En la app, a 1180 × 820 y 820 × 1180: las 4 frases que fallaban, elegir "la segunda", Capas y Todo junto. Rodear piezas, solo a 1180 × 820.
 - Sin probar: iPad, IA de verdad, pruebas e2e con Supabase y los servicios de Python.
 - Las fotos de arriba son de antes de la unión.

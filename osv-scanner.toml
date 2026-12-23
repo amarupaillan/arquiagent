@@ -1,0 +1,22 @@
+# Se revisa al vencer. La revisión de GitHub vuelve a fallar sola si nadie la saca antes.
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-23
+reason = "Pillow 13.0.0, sin version corregida al 2026-12-23. Solo se activa al dividir con PIL.ImageMath, que nuestro codigo no usa."
+
+# cryptography 48.0.1 se instala solo en un Mac con Intel: es la ultima que se publica para el.
+# Los demas equipos usan la 51.0.1, que ya trae los arreglos. Se usa solo para descifrar PDF (pdfminer).
+[[IgnoredVulns]]
+id = "PYSEC-2026-3552"
+ignoreUntil = 2027-01-23
+reason = "Es de PKCS#7 (correo cifrado), que no usamos. Solo en Mac con Intel; no hay version corregida para el."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3553"
+ignoreUntil = 2027-01-23
+reason = "Es de verificar cadenas de certificados, que no usamos. Solo en Mac con Intel; no hay version corregida para el."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3554"
+ignoreUntil = 2027-01-23
+reason = "Es de verificar nombres en certificados, que no usamos. Solo en Mac con Intel; no hay version corregida para el."
