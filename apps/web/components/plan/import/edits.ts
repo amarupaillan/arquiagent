@@ -1,0 +1,165 @@
+import { apply, type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagent/plan-core";
+
+import {
+  type Changes,
+  corrected,
+  doubtOps,
+  type OpeningKind,
+  scaleSettled,
+  toReview,
+  UNNAMED,
+} from "../../../lib/imports/changes";
+import type { ImportPiece, Reading } from "../../../lib/imports/contract";
+import { metres } from "../format";
+import { boxOf, inside, type Point } from "../geometry";
+import { readMeasure, type TypedMeasure } from "../measure-input";
+
+/** Lo que la persona corrige en la vista previa. Cada función devuelve otra lista de correcciones. */
+const others = <T extends { id: string }>(items: readonly T[], id: string): T[] =>
+  items.filter((item) => item.id !== id);
+
+export const removing = (changes: Changes, id: string): Changes => ({
+  ...changes,
+  removed: [...new Set([...changes.removed, id])],
+});
+export const naming = (changes: Changes, id: string, name: string): Changes => ({
+  ...changes,
+  names: [...others(changes.names, id), { id, name: name.trim().slice(0, 120) }],
+});
+export const retyping = (changes: Changes, id: string, type: OpeningKind): Changes => ({
+  ...changes,
+  openings: [...others(changes.openings, id), { id, type }],
+});
+export const checking = (changes: Changes, id: string): Changes => ({
+  ...changes,
+  checked: [...new Set([...changes.checked, id])],
+  // El nombre que propuso la IA pasa a ser suyo.
+  names: changes.names.map((item) => (item.id === id ? { id, name: item.name } : item)),
+});
+
+/** Suma lo que propuso la IA. Nunca pisa un nombre que escribió la persona. */
+export function withProposedNames(
+  changes: Changes,
+  proposed: ReadonlyArray<{ id: string; name: string | null }>,
+): Changes {
+  const own = new Set([
+    ...changes.names.filter((item) => !item.ai).map((item) => item.id),
+    ...changes.removed,
+    ...changes.checked,
+  ]);
+  const fresh = proposed.flatMap(({ id, name }) =>
+    name && !own.has(id) ? [{ id, name, ai: true }] : [],
+  );
+  const ids = new Set(fresh.map((item) => item.id));
+  return { ...changes, names: [...changes.names.filter((item) => !ids.has(item.id)), ...fresh] };
+}
+
+export interface Preview {
+  doc: Doc;
+  drawing: Drawing;
+  pieces: ImportPiece[];
+  /** Lo que falta mirar. */
+  doubts: ImportPiece[];
+  /** Lo que no se pudo armar, en palabras simples. */
+  problem: string | null;
+}
+
+/** El plano como quedaría. Usa lo mismo que el servidor al crearlo. */
+export function previewOf(reading: Reading, changes: Changes): Preview {
+  const { ops, pieces } = corrected(reading, changes);
+  const doubts = toReview(pieces, changes);
+  const applied = apply(emptyDoc(), [...ops, ...doubtOps(ops, doubts)]);
+  const doc = applied.ok ? applied.value : emptyDoc();
+  const ai = new Set(changes.names.filter((item) => item.ai).map((item) => item.id));
+  const explained = (piece: ImportPiece): ImportPiece =>
+    ai.has(piece.id) ? { ...piece, why: "este nombre lo propuso la IA" } : piece;
+  return {
+    doc,
+    // Las cotas del plano original ya están en el fondo: dibujarlas otra vez lo taparía.
+    drawing: { ...planDrawing(doc), dims: [] },
+    pieces: pieces.map(explained),
+    doubts: doubts.map(explained),
+    problem: applied.ok ? null : "Algo de lo que leí no calza. Pruebe leyendo solo una parte.",
+  };
+}
+
+/** Tamaño total: "12,40 × 8,30 m". null: no hay nada dibujado. */
+export function totalSize(drawing: Drawing): string | null {
+  const shapes = drawing.walls.length > 0 ? drawing.walls : drawing.equipment;
+  if (shapes.length === 0) return null;
+  const box = boxOf(shapes.flatMap((item) => item.polygon));
+  return `${metres(box.x1 - box.x0)} × ${metres(box.y1 - box.y0)} m`;
+}
+
+/** Por qué todavía no se puede crear el plano. null: se puede. */
+export function blockedBy(
+  reading: Reading | null,
+  changes: Changes,
+  preview: Pick<Preview, "pieces" | "problem"> | null,
+  busy: boolean,
+): string | null {
+  if (busy) return "Espere a que termine de leer.";
+  if (!reading || !preview) return "Todavía no he podido leer el archivo.";
+  if (reading.status === "needs_scale") {
+    return "Falta la escala: indique una medida que conozca.";
+  }
+  if (reading.status === "scanned") return "Esta página es una imagen: hay que leerla como foto.";
+  if (reading.status === "empty") return "En esta página no hay un dibujo.";
+  if (!scaleSettled(reading.scale, changes)) return "Falta confirmar la escala.";
+  if (preview.problem) return preview.problem;
+  if (preview.pieces.length > 0) return null;
+  return reading.pieces.length === 0
+    ? "No encontré nada que pueda pasar a plano. Pruebe con otra página o con solo una parte."
+    : "No queda nada que poner en el plano.";
+}
+
+/** Una medida de obra: "3,2" y "3" son metros; "320", centímetros. */
+export const typedLength = (text: string): TypedMeasure | null =>
+  readMeasure(text, { current: 3000 });
+
+export interface NameQuestion {
+  id: string;
+  clues: string[];
+  w: number;
+  d: number;
+  room: string | null;
+}
+
+/** Lo que se le pregunta a la IA: equipos sin nombre claro que traen algún texto. */
+export function nameQuestions(
+  { doc, drawing, doubts }: Pick<Preview, "doc" | "drawing" | "doubts">,
+  most = 60,
+): NameQuestion[] {
+  return doubts
+    .flatMap((piece): NameQuestion[] => {
+      const item = Object.hasOwn(doc.equipment, piece.id) ? doc.equipment[piece.id] : undefined;
+      const clues = piece.clues
+        .map((clue) => clue.trim().slice(0, 120))
+        .filter((clue) => clue !== "" && clue !== UNNAMED)
+        .slice(0, 12);
+      if (piece.kind !== "equipment" || !item || clues.length === 0) return [];
+      const { w, d } = item.footprint;
+      return [{ id: piece.id, clues, w, d, room: roomAt(doc, drawing, item.position) }];
+    })
+    .slice(0, most);
+}
+
+function roomAt(doc: Doc, drawing: Drawing, at: Point): string | null {
+  const room = drawing.rooms.find((item) => inside(at, item.polygon));
+  if (!room) return null;
+  const named =
+    drawing.notes.find((note) => inside(note.at, room.polygon))?.text ??
+    Object.values(doc.spaces).find((space) => inside(space.anchor, room.polygon))?.name;
+  return named?.trim().slice(0, 120) || null;
+}
+
+/** El nombre de recinto que está bajo el dedo: es texto, no una pieza con figura. */
+export function noteAt(drawing: Drawing, at: Point, textMm: number): string | null {
+  const hit = drawing.notes.find(
+    (note) =>
+      Math.abs(note.at.x - at.x) <= Math.max(2, note.text.length * 0.32) * textMm &&
+      at.y >= note.at.y - textMm * 1.5 &&
+      at.y <= note.at.y + textMm * 2,
+  );
+  return hit?.id ?? null;
+}

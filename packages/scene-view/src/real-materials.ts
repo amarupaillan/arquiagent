@@ -1,7 +1,7 @@
 import type { Material } from "@arquiagent/scene-core";
 import * as THREE from "three";
 
-import { MaterialShelf } from "./shelf.ts";
+import { layersOf, MaterialShelf } from "./shelf.ts";
 
 /** Photographs of a surface, by the finish they stand for. Sources and licences: LICENCIAS.md, beside them. */
 interface Photographed {
@@ -15,10 +15,11 @@ interface Photographed {
   readonly relief?: number;
 }
 
+/** By `key`: with a colour or tiles of its own, a wood is drawn, because the photograph has neither. */
 const PHOTOGRAPHED: Readonly<Record<string, Photographed>> = {
   roble: { file: "roble", size: 1830 },
-  madera_oscura: { file: "nogal", size: 1800 },
-  acero_inoxidable: {
+  nogal: { file: "nogal", size: 1800 },
+  "acero-inox-304": {
     file: "acero",
     size: 900,
     metal: true,
@@ -26,7 +27,14 @@ const PHOTOGRAPHED: Readonly<Record<string, Photographed>> = {
     roughness: 0.62,
     relief: 0.3,
   },
-  acero_oscuro: { file: "acero", size: 900, metal: true, gain: 0.35, roughness: 0.75, relief: 0.3 },
+  "acero-negro": {
+    file: "acero",
+    size: 900,
+    metal: true,
+    gain: 0.35,
+    roughness: 0.75,
+    relief: 0.3,
+  },
 };
 
 /**
@@ -52,6 +60,8 @@ export class RealMaterials {
     const known = this.made.get(material.key);
     if (known !== undefined) return known;
     const made = this.make(material);
+    // What is drawn stays on its own shelf, which lets go of what is no longer used.
+    if (made === undefined) return this.drawn.get(material, "normal") as THREE.Material;
     made.name = material.key;
     this.made.set(material.key, made);
     return made;
@@ -66,7 +76,18 @@ export class RealMaterials {
     return made;
   }
 
-  private make(material: Material): THREE.Material {
+  private make(material: Material): THREE.Material | undefined {
+    if (material.transmission !== undefined) {
+      // Frosted, tinted or acrylic: not `transparent`, or the photo would take it for clear glass.
+      const [r, g, b] = material.color;
+      return new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace),
+        roughness: material.roughness,
+        metalness: 0,
+        transmission: material.transmission,
+        ior: material.ior ?? 1.5,
+      });
+    }
     if (material.group === "glass") {
       return new THREE.MeshPhysicalMaterial({
         color: 0xf4f8f7,
@@ -78,9 +99,7 @@ export class RealMaterials {
       });
     }
     const real = Object.hasOwn(PHOTOGRAPHED, material.key) ? PHOTOGRAPHED[material.key] : undefined;
-    if (real === undefined || material.texture === undefined) {
-      return this.drawn.get(material, "normal") as THREE.Material;
-    }
+    if (real === undefined || material.texture === undefined) return undefined;
     const { w, h } = material.texture.tile_mm;
     const map = (what: string, colour: boolean): THREE.Texture => {
       const texture = this.loader.load(`${this.base}/${real.file}-${what}.jpg`, this.onLoad);
@@ -92,7 +111,11 @@ export class RealMaterials {
       return texture;
     };
     const relief = real.relief ?? 1;
-    return new THREE.MeshStandardMaterial({
+    const layers = layersOf(material);
+    const Kind =
+      Object.keys(layers).length > 0 ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+    return new Kind({
+      ...layers,
       color: new THREE.Color().setScalar(real.gain ?? 1),
       map: map("color", true),
       roughnessMap: map("rugosidad", false),

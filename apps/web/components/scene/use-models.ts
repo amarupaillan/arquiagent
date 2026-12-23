@@ -9,12 +9,13 @@ const NONE: Models = new Map();
 export interface Library {
   /** null: todavía no se sabe cuáles hay. */
   models: Models | null;
+  products: readonly Product[];
   /** No contestó: puede haber archivos que no se van a ver. */
   failed: boolean;
 }
-const EMPTY: Library = { models: NONE, failed: false };
-const FAILED: Library = { models: NONE, failed: true };
-const ASKING: Library = { models: null, failed: false };
+const EMPTY: Library = { models: NONE, products: [], failed: false };
+const FAILED: Library = { models: NONE, products: [], failed: true };
+const ASKING: Library = { models: null, products: [], failed: false };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Lo que acepta `GET /libreria?ids=`. */
 const MOST = 100;
@@ -61,7 +62,7 @@ export function useModels(plan: PlanDoc, proposal: PlanDoc | null): Library {
       .then(async (reply) => {
         if (!reply.ok) return FAILED;
         const { products } = (await reply.json()) as { products: Product[] };
-        return { models: modelsOf(products), failed: false };
+        return { models: modelsOf(products), products, failed: false };
       })
       .catch(() => FAILED)
       .then((library) => {

@@ -22,19 +22,24 @@ vi.mock("../lib/supabase/server.ts", () => ({
   },
 }));
 
-const { GET } = await import("../app/api/planos/[id]/archivo/route.ts");
+const sheet = await import("../app/api/planos/[id]/archivo/route.ts");
+const drawings = await import("../app/api/planos/[id]/laminas/route.ts");
 
 const ID = "33333333-3333-4333-8333-333333333333";
-const download = async (role: string, formato = "pdf", signedIn = true): Promise<number> => {
-  Object.assign(fake, { role, signedIn, reads: 0 });
-  const response = await GET(
-    new Request(`http://localhost/api/planos/${ID}/archivo?version=${ID}&formato=${formato}`),
-    { params: Promise.resolve({ id: ID }) },
-  );
-  return response.status;
-};
 
-describe("quién puede bajar el PDF y el DXF", () => {
+describe.each([
+  ["el plano", sheet.GET, ""],
+  ["las láminas", drawings.GET, "&tipo=elevaciones"],
+])("quién puede bajar el PDF y el DXF: %s", (_, GET, more) => {
+  const download = async (role: string, formato = "pdf", signedIn = true): Promise<number> => {
+    Object.assign(fake, { role, signedIn, reads: 0 });
+    const response = await GET(
+      new Request(`http://localhost/api/planos/${ID}/x?version=${ID}&formato=${formato}${more}`),
+      { params: Promise.resolve({ id: ID }) },
+    );
+    return response.status;
+  };
+
   it.each(["viewer", "trainer", "operator"])(
     "%s no puede, ni con la dirección directa",
     async (role) => {

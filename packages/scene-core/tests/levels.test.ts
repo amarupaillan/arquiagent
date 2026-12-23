@@ -6,6 +6,7 @@ import { meshSolid, meshVolume, openEdges } from "../src/mesh.ts";
 import { heightAt } from "../src/profile.ts";
 import { pickedAt, targetAt } from "../src/talk/index.ts";
 import { patchContext, solidPatches } from "../src/patches.ts";
+import { emptyScene } from "../src/scene.ts";
 import { planSolids } from "../src/solids.ts";
 import type { PrismShape, Solid } from "../src/types.ts";
 import { P, room } from "./room.ts";
@@ -167,9 +168,42 @@ describe("floors at different heights", () => {
     const solid = all(plan, "f1")[0] as Solid;
     const scene = { version: 1, materials: { "r1:floor": { material: "gres_rojo_20x20" } } };
     const patches = solidPatches(solid, scene as never, patchContext(plan));
-    expect(patches.find((p) => p.face === "top")?.material.key).toBe("gres_rojo_20x20");
+    expect(patches.find((p) => p.face === "top")?.material.key).toBe("gres");
     const hit = { entity_id: "f1", point: { x: 4500, y: 2000, z: 150 }, face: "top" } as const;
     const picked = pickedAt(plan, hit as never);
     expect(picked && targetAt(picked)).toBe("r1:floor");
+  });
+});
+
+describe("the finish of a raised floor", () => {
+  const red = { material: "porcelanato", color: "#aa3333" };
+  const zones = {
+    z1: { id: "z1", polygon: [P(3000, 0), P(6000, 0), P(6000, 4000), P(3000, 4000)], finish: red },
+  };
+  const painted = (plan: PlanDoc) => {
+    const context = patchContext(plan);
+    return planSolids(plan)
+      .solids.filter((solid) => solid.entity_type === "floor")
+      .flatMap((solid) => solidPatches(solid, emptyScene("plan"), context));
+  };
+
+  it.each<[string, FloorShape]>([
+    ["platform", RAISED],
+    ["ramp", { kind: "ramp", from_z: 0, to_z: 150, dir_deg: 0 }],
+    ["steps", { kind: "steps", from_z: 0, to_z: 300, dir_deg: 0, count: 2 }],
+  ])("a %s takes the one of its zone, also on its front", (_name, shape) => {
+    const own = painted(withLevel(shape, { zones })).filter((p) => p.solid.entity === "f1");
+    expect(own.length).toBeGreaterThan(1);
+    expect(new Set(own.map((p) => p.target))).toEqual(new Set(["z1"]));
+  });
+
+  it("a zone over half of it paints only that half of its top", () => {
+    const half = {
+      z1: { ...zones.z1, polygon: [P(4500, 0), P(6000, 0), P(6000, 4000), P(4500, 4000)] },
+    };
+    const tops = painted(withLevel(RAISED, { zones: half })).filter(
+      (p) => p.solid.entity === "f1" && p.face === "top",
+    );
+    expect(tops.map((p) => p.target).sort()).toEqual(["z1", undefined]);
   });
 });

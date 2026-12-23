@@ -2,7 +2,13 @@ import { canonicalJson, cloneDoc, type Doc, ENTITY_COLLECTIONS } from "./doc.ts"
 import { ok, type Result } from "./errors.ts";
 
 /** Registros que un token restaura clave por clave (`seq` y `level` aparte). */
-export const SNAPSHOT_RECORDS = [...ENTITY_COLLECTIONS, "facts"] as const;
+export const SNAPSHOT_RECORDS = [
+  ...ENTITY_COLLECTIONS,
+  "facts",
+  "finishes",
+  "zones",
+  "lights",
+] as const;
 export type SnapshotRecord = (typeof SNAPSHOT_RECORDS)[number];
 
 /** Estado previo de una entidad afectada. `value` ausente = la entidad no existía antes. */

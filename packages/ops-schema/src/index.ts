@@ -1,3 +1,4 @@
+export * from "./component.ts";
 export * from "./limits.ts";
 export * from "./primitives.ts";
 export * from "./services.ts";

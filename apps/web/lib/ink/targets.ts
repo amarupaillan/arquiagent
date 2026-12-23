@@ -1,3 +1,5 @@
+import { sweeps } from "@arquiagent/plan-core";
+
 import type { PlanDoc } from "./contract";
 import {
   add,
@@ -134,7 +136,7 @@ export function sceneOf(doc: InkDoc, pxPerMm: number): Scene {
     const width = opening.width * pxPerMm;
     const to = add(from, scale(host.u, width));
     const shapes = [bandPolygon(from, to, host.thickness)];
-    if (opening.type === "door") {
+    if (opening.type === "door" && sweeps(opening)) {
       // La hoja abierta también es la puerta: es donde la gente la marca.
       const n = scale({ x: -host.u.y, y: host.u.x }, opening.swing === "right" ? -1 : 1);
       const leaf = opening.swing === "double" ? width / 2 : width;

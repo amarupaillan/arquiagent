@@ -26,12 +26,17 @@ export interface Aside {
   after: string | null;
   said: string;
   answer: string;
+  /** Si preguntó, lo que se puede contestar. */
+  options?: ReadonlyArray<{ label: string }>;
 }
 
 interface ChatPanelProps {
   planId: string;
   messages: readonly PlanMessage[];
   asides: readonly Aside[];
+  /** La respuesta que todavía espera que elija. Las opciones de las demás ya no se tocan. */
+  open: number | null;
+  onChoose: (option: number) => void;
   draft: Draft | null;
   working: boolean;
   job: JobView | null;
@@ -64,6 +69,11 @@ export function ChatPanel(props: ChatPanelProps) {
   const end = useRef<HTMLDivElement>(null);
   const last = messages.at(-1);
   const instead = props.children != null;
+  const choosing = {
+    open: canDraw ? props.open : null,
+    disabled: working || busy,
+    onChoose: props.onChoose,
+  };
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
     // En un panel bajo, lo que viene después de la pregunta no la puede dejar fuera de la vista.
@@ -96,10 +106,13 @@ export function ChatPanel(props: ChatPanelProps) {
                 onAnswer={(text) => void props.onSend(text, null)}
                 onRemember={props.onRemember}
               />
-              <Asides items={asides.filter((item) => item.after === message.id)} />
+              <Asides {...choosing} items={asides.filter((item) => item.after === message.id)} />
             </Fragment>
           ))}
-          <Asides items={asides.filter((item) => !messages.some(({ id }) => id === item.after))} />
+          <Asides
+            {...choosing}
+            items={asides.filter((item) => !messages.some(({ id }) => id === item.after))}
+          />
           {draft ? (
             <li>
               <Said
@@ -147,11 +160,39 @@ export function ChatPanel(props: ChatPanelProps) {
   );
 }
 
-const Asides = ({ items }: { items: readonly Aside[] }) =>
-  items.map((item) => (
-    <li key={item.id} className="space-y-2.5">
-      <Said text={item.said} photo={null} asked={[]} />
-      <Answer text={item.answer} />
+export const Asides = ({
+  items,
+  open,
+  disabled,
+  onChoose,
+}: {
+  items: readonly Aside[];
+  open: number | null;
+  disabled: boolean;
+  onChoose: (option: number) => void;
+}) =>
+  items.map(({ id, said, answer, options = [] }) => (
+    <li key={id} className="space-y-2.5">
+      <Said text={said} photo={null} asked={[]} />
+      <Answer text={answer} />
+      {options.length === 0 ? null : id === open ? (
+        <div role="group" aria-label={answer} className="flex flex-col items-start gap-2">
+          {options.map(({ label }, index) => (
+            <Button
+              key={`${index}-${label}`}
+              type="button"
+              variant="outline"
+              disabled={disabled}
+              className="h-auto min-h-11 px-4 py-2 text-left whitespace-normal"
+              onClick={() => onChoose(index)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-ink-soft">{options.map(({ label }) => label).join(" · ")}</p>
+      )}
     </li>
   ));
 

@@ -1,4 +1,13 @@
-import { Id, Op, Pt, Rotation, ServiceKind } from "@arquiagent/ops-schema";
+import {
+  Equipment,
+  Id,
+  MaterialId,
+  Op,
+  PartChange,
+  Pt,
+  Rotation,
+  ServiceKind,
+} from "@arquiagent/ops-schema";
 import { z } from "zod";
 
 /**
@@ -149,6 +158,26 @@ export const Command = z.discriminatedUnion("verb", [
         z.strictObject({ kind: z.literal("base") }),
       ])
       .optional(),
+  }),
+  /** Cambia una pieza por dentro: sus partes, su material y sus medidas, todo o nada. */
+  z.strictObject({
+    verb: z.literal("set_component"),
+    id: Id,
+    changes: z.array(PartChange).max(60),
+    /** Material de toda la pieza. null: el de siempre. */
+    material: MaterialId.nullable().optional(),
+    size: z
+      .strictObject({
+        width: size.optional(),
+        depth: size.optional(),
+        height: size.optional(),
+        base_z: Equipment.shape.base_z,
+      })
+      .optional(),
+    /** Nombre nuevo, si el que tiene ya no la describe. */
+    label: Equipment.shape.label.optional(),
+    /** Lo que pidió y no se pudo hacer. Se le dice siempre. */
+    missing: z.array(z.string().trim().min(1).max(160)).max(6).optional(),
   }),
   z.strictObject({
     verb: z.literal("replace"),

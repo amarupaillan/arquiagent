@@ -1,6 +1,9 @@
-import type { Command, CommandOption, Resolved, View } from "@arquiagent/plan-contract";
+import type { Command, CommandOption, PlanDoc, Resolved, View } from "@arquiagent/plan-contract";
 import type { Op } from "@arquiagent/ops-schema";
-import { apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
+import { alteredProduct, apply, classifyEquipment, type Doc } from "@arquiagent/plan-core";
+import { finishesSaid } from "@arquiagent/scene-core";
+
+import { doorName } from "./door-name.ts";
 
 /** `resolveCommand` de plan-core. Se inyecta para poder probar sin él. */
 export type Resolver = (doc: Doc, command: Command, view: View) => Resolved;
@@ -41,12 +44,18 @@ export function runCommands(
     if (resolved.kind !== "ops") return resolved;
     const applied = apply(current, resolved.ops);
     if (!applied.ok) return { kind: "error", message: applied.error.message };
+    const altered = alteredProduct(current, applied.value);
+    if (altered !== null) return { kind: "error", message: altered };
+    said.push(finishText(current, command) ?? drawnText(command) ?? resolved.said);
     current = applied.value;
     ops.push(...resolved.ops);
-    said.push(drawnText(command) ?? resolved.said);
   }
   return { kind: "ops", ops, doc: current, said: said.join(" ") };
 }
+
+/** Las terminaciones se dicen por lo que son y dónde van. */
+const finishText = (doc: Doc, command: Command): string | null =>
+  command.verb === "raw" ? finishesSaid(doc as unknown as PlanDoc, command.ops) : null;
 
 /** Lo dibujado con el lápiz llega ya con sus medidas: se dice qué se agregó. */
 function drawnText(command: Command): string | null {
@@ -55,30 +64,62 @@ function drawnText(command: Command): string | null {
   const changes = command.ops.filter((item) => item.op !== "fact.set");
   const placed = changes.filter((item) => item.op === "equipment.place");
   if (placed.length > 0 && placed.length === changes.length) {
-    return `Agregué: ${listed(placed.map((item) => placedText(item, command.ops)))}.`;
+    const saved = placed.filter((item) => item.catalog_id ?? item.library_id);
+    const names = [...new Set(saved.map((item) => `«${item.label}»`))];
+    const used = names.length > 0 ? ` Usé ${listed(names)} de su librería.` : "";
+    return `Agregué: ${listed(placed.map((item) => placedText(item, command.ops)))}.${used}`;
+  }
+  if (changes.length > 1 && changes.every((item) => item.op === "light.add")) {
+    return `Puse ${changes.length} luces.`;
+  }
+  if (changes.length > 1 && changes.every((item) => item.op === "light.set")) {
+    return `Cambié ${changes.length} luces.`;
   }
   const [op, ...others] = changes;
   if (others.length > 0) return null;
+  if (op?.op === "opening.add" && op.type === "door" && facts(command.ops, op.id)) {
+    const width = `${metres(op.width)} m${assumed(command.ops, `${op.id}.width`) ? " de ancho supuesto" : ""}`;
+    return `Agregué una ${doorName(op.leaf)} de ${width}.`;
+  }
+  // Con otro cambio más, decir solo este sería contar la mitad.
+  const only = (patch: object): boolean =>
+    Object.keys(patch).every((key) => key === "leaf" || key === "hinge");
+  if (op?.op === "opening.set" && op.patch.leaf !== undefined && only(op.patch)) {
+    return `Ahora es una ${doorName(op.patch.leaf ?? undefined)}.`;
+  }
   switch (op?.op) {
     case "wall.add":
       return "Agregué el muro.";
     case "opening.add":
       return "Agregué el vano.";
+    case "light.add":
+      return "Puse una luz.";
+    case "light.set":
+      return "Cambié la luz.";
+    case "ceiling.add":
+    case "ceiling.set":
+      return "Cambié la forma del cielo.";
+    case "light.delete":
+      return "Saqué la luz.";
     default:
       return null;
   }
 }
+
+/** Solo una puerta pedida hablando trae anotado de dónde salió su ancho. */
+const facts = (ops: readonly Op[], id: string | undefined): boolean =>
+  ops.some((item) => item.op === "fact.set" && item.key === `${id}.width`);
+const assumed = (ops: readonly Op[], key: string): boolean =>
+  ops.some((item) => item.op === "fact.set" && item.key === key && item.fact?.sure === "assumed");
 
 type Placed = Extract<Op, { op: "equipment.place" }>;
 
 /** "mesón (1,50 × 0,70 m, medidas supuestas)": lo que no se sabe de verdad se dice. */
 function placedText(place: Placed, ops: readonly Op[]): string {
   const { id, label, footprint } = place;
-  const guessed = ops.some(
-    (item) =>
-      item.op === "fact.set" && item.key === `${id}.footprint` && item.fact?.sure === "assumed",
-  );
-  const boxed = !place.catalog_id && footprint && classifyEquipment(place) === "unknown";
+  const guessed = assumed(ops, `${id}.footprint`);
+  const boxed =
+    !place.catalog_id && !place.component && footprint && classifyEquipment(place) === "unknown";
   const notes = [
     footprint ? `${metres(footprint.w)} × ${metres(footprint.d)} m` : null,
     guessed ? "medidas supuestas" : null,
@@ -110,6 +151,13 @@ const sameKind = (a: Nudge, b: Nudge): boolean =>
 
 /** true si la orden sigue ajustando lo que las anteriores ya ajustaban. */
 export function continues(earlier: readonly Command[], command: Command): boolean {
+  if (command.verb === "set_component") {
+    // Varios campos de la misma ficha son un solo cambio por aceptar.
+    return (
+      earlier.length > 0 &&
+      earlier.every((item) => item.verb === "set_component" && item.id === command.id)
+    );
+  }
   return (
     earlier.length > 0 &&
     isNudge(command) &&

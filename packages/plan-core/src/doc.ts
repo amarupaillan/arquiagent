@@ -1,7 +1,23 @@
 import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
 
+import { dropFinishesOf } from "./finishes.ts";
+
 /** Prefijos cerrados de los ids automáticos. */
-export const COUNTER_PREFIXES = ["w", "o", "s", "e", "d", "n", "r", "c", "k", "p", "f"] as const;
+export const COUNTER_PREFIXES = [
+  "w",
+  "o",
+  "s",
+  "e",
+  "d",
+  "n",
+  "r",
+  "c",
+  "k",
+  "z",
+  "l",
+  "p",
+  "f",
+] as const;
 export type CounterPrefix = (typeof COUNTER_PREFIXES)[number];
 
 /**
@@ -111,8 +127,16 @@ export function entitiesOf(doc: Doc): Omit<Doc, "seq" | "version"> {
     ...(rest.services ? { services: rest.services } : {}),
     ...(rest.floor_levels ? { floor_levels: rest.floor_levels } : {}),
     facts,
+    // Un plano sin terminaciones es igual a uno que nunca las tuvo.
+    ...(filled(rest.finishes) ? { finishes: rest.finishes } : {}),
+    ...(filled(rest.zones) ? { zones: rest.zones } : {}),
+    // Un plano sin luces es igual a uno que nunca las tuvo.
+    ...(Object.keys(rest.lights ?? {}).length > 0 ? { lights: rest.lights } : {}),
   };
 }
+
+const filled = (record: object | undefined): boolean =>
+  record !== undefined && Object.keys(record).length > 0;
 
 /**
  * Equivalencia canónica de entidades: claves ordenadas, sin el contador `seq`.
@@ -156,7 +180,9 @@ export function nextId<T>(doc: Doc, prefix: CounterPrefix, record: Record<string
 }
 
 const isTaken = (doc: Doc, id: string): boolean =>
-  ENTITY_COLLECTIONS.some((name) => holdsId(doc, name, id));
+  ENTITY_COLLECTIONS.some((name) => holdsId(doc, name, id)) ||
+  Object.hasOwn(doc.zones ?? {}, id) ||
+  Object.hasOwn(doc.lights ?? {}, id);
 
 /**
  * Un id borrado no se reutiliza, tampoco si venía escrito en el documento y no del contador: si es
@@ -183,13 +209,14 @@ const PREFIX_OF: Partial<Record<EntityCollection, CounterPrefix>> = {
   floor_levels: "f",
 };
 
-/** Borra una entidad con sus datos (`facts`) y retira su id. */
+/** Borra una entidad con sus datos (`facts`) y sus terminaciones, y retira su id. */
 export function removeEntity(doc: Doc, collection: EntityCollection, id: string): void {
   const items = doc[collection] ?? {};
   delete items[id];
   if (OPTIONAL_COLLECTIONS.has(collection) && Object.keys(items).length === 0) {
     delete (doc as Partial<Doc>)[collection];
   }
+  dropFinishesOf(doc, id);
   for (const key of Object.keys(doc.facts)) {
     if (key.startsWith(`${id}.`)) delete doc.facts[key];
   }

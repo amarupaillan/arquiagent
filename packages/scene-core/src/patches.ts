@@ -1,9 +1,12 @@
+import type { FloorZone } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 
-import { resolveFinish, splitAtHeight, splitMesh } from "./finishes.ts";
-import { lookMaterial } from "./materials.ts";
+import { baseMaterial, resolveFinish, splitAtHeight, splitMesh } from "./finishes.ts";
+import { finishMaterial } from "./materials.ts";
 import { meshSolid } from "./mesh.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
+import { zonesOf } from "./plan-scene.ts";
+import { insidePolygon } from "./polygon.ts";
 import {
   type SpaceInfo,
   spacesOf,
@@ -12,7 +15,7 @@ import {
   wallSpaces,
   wallStretches,
 } from "./solids.ts";
-import type { FaceName, Phase, Solid, SolidMesh } from "./types.ts";
+import type { FaceName, Phase, Solid, SolidMesh, Vec2 } from "./types.ts";
 import { type Anchor, faceUvs, orientationOf, perimeterAnchor } from "./uv.ts";
 
 /**
@@ -28,6 +31,8 @@ export interface Patch {
   readonly material: Material;
   /** Nobody chose this finish. */
   readonly assumed: boolean;
+  /** What the finish was put on. Missing: nobody put one. */
+  readonly target?: string;
   readonly position: Float32Array;
   readonly normal: Float32Array;
   readonly uv: Float32Array;
@@ -39,6 +44,8 @@ export interface PatchContext {
   readonly walls: ReadonlyMap<string, readonly string[]>;
   readonly stretches: ReadonlyMap<string, readonly Stretch[]>;
   readonly anchors: Map<string, Anchor>;
+  /** Areas of floor with a finish of their own, the last one drawn first: it goes on top. */
+  readonly zones: readonly FloorZone[];
 }
 
 export function patchContext(plan: PlanDoc, phase: Phase = "design"): PatchContext {
@@ -47,6 +54,7 @@ export function patchContext(plan: PlanDoc, phase: Phase = "design"): PatchConte
     walls: wallSpaces(plan, phase),
     stretches: wallStretches(plan, phase),
     anchors: new Map(),
+    zones: zonesOf(plan).reverse(),
   };
 }
 
@@ -71,23 +79,47 @@ export function spacesSeenBy(ctx: PatchContext, solid: Solid, face: FaceName): r
     .map((s) => s.id);
 }
 
+/** A face of a wall that no space sees. Without any closed space there is no inside to speak of. */
+function looksOut(
+  ctx: PatchContext,
+  solid: Solid,
+  face: FaceName,
+  seen: readonly string[],
+): boolean {
+  if (solid.entity_type !== "wall" || ctx.spaces.size === 0 || seen.length > 0) return false;
+  if (face === "left" || face === "right") return true;
+  // The end of a wall between two rooms belongs to neither, but it is inside.
+  return ["left", "right"].every((side) => !ctx.walls.get(`${solid.id}:${side}`)?.length);
+}
+
 export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): Patch[] {
   const mesh = meshSolid(solid);
   const orientation = orientationOf(mesh);
   const pieces = mesh.groups.flatMap((group) => {
     const only: SolidMesh = { ...mesh, groups: [group] };
+    if (solid.entity_type === "floor" && group.face === "top") return byZone(ctx, solid, only);
+    if (isRaised(ctx, solid)) return riser(ctx, solid, group.face, only);
     return bySpace(ctx, solid, group.face, only);
   });
-  return pieces.flatMap(({ only, seen }): Patch[] => {
+  return pieces.flatMap(({ only, seen, zone }): Patch[] => {
     const group = only.groups[0];
     if (group === undefined) return [];
-    const found = resolveFinish(scene, solid, group.face, { spacesOf: () => seen, cut: group.cut });
+    const own = zone && finishMaterial(zone.finish);
+    const found =
+      zone && own
+        ? { material: own, finish: zone.finish, assumed: false, target: zone.id }
+        : resolveFinish(scene, solid, group.face, {
+            spacesOf: () => seen,
+            cut: group.cut,
+            outside: looksOut(ctx, solid, group.face, seen),
+          });
     const floor = (seen[0] === undefined ? undefined : ctx.spaces.get(seen[0])?.floor_z) ?? 0;
     const base = {
       solid,
       face: group.face,
       ...(group.cut === undefined ? {} : { cut: group.cut }),
     };
+    const target = found.target === undefined ? {} : { target: found.target };
     const make = (
       part: SolidMesh,
       material: Material,
@@ -107,6 +139,7 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
           ...base,
           material,
           assumed,
+          ...(assumed ? {} : target),
           ...corners(part, own.start, own.count),
           uv: uv.slice(own.start * 2, (own.start + own.count) * 2),
         },
@@ -119,24 +152,75 @@ export function solidPatches(solid: Solid, scene: SceneDoc, ctx: PatchContext): 
     const { below, above } = splitAtHeight(only, floor + top);
     return [
       ...make(below, found.material, found.finish, found.assumed),
-      ...make(above, lookMaterial(solid.look), undefined, true),
+      ...make(above, baseMaterial(solid), undefined, true),
     ];
   });
 }
 
+interface Piece {
+  readonly only: SolidMesh;
+  readonly seen: readonly string[];
+  readonly zone?: FloorZone;
+}
+
+/** A part of the floor at another height: it is not the floor of a space, it stands on it. */
+const isRaised = (ctx: PatchContext, solid: Solid): boolean =>
+  solid.entity_type === "floor" && !ctx.spaces.has(solid.entity);
+
+/** The front of a step or a platform goes with the area it belongs to, like its top. */
+function riser(ctx: PatchContext, solid: Solid, face: FaceName, only: SolidMesh): Piece[] {
+  const seen = spacesSeenBy(ctx, solid, face);
+  const footprint = solid.shape.kind === "prism" ? solid.shape.footprint : [];
+  const middle = {
+    x: footprint.reduce((sum, p) => sum + p.x, 0) / footprint.length,
+    y: footprint.reduce((sum, p) => sum + p.y, 0) / footprint.length,
+  };
+  const zone = ctx.zones.find(({ polygon }) => insidePolygon(middle, polygon));
+  return [{ only, seen, ...(zone ? { zone } : {}) }];
+}
+
+/** A floor, with the areas that have their own finish cut out of it. */
+function byZone(ctx: PatchContext, solid: Solid, whole: SolidMesh): Piece[] {
+  const seen = spacesSeenBy(ctx, solid, "top");
+  const out: Piece[] = [];
+  let rest = [whole];
+  for (const zone of ctx.zones) {
+    const left: SolidMesh[] = [];
+    for (const part of rest) {
+      let inner = part;
+      for (const beyond of outsideOf(zone.polygon)) {
+        const { below, above } = splitMesh(inner, beyond);
+        if (above.groups.length > 0) left.push(above);
+        inner = below;
+        if (inner.groups.length === 0) break;
+      }
+      if (inner.groups.length > 0) out.push({ only: inner, seen, zone });
+    }
+    rest = left;
+  }
+  return [...rest.map((only): Piece => ({ only, seen })), ...out];
+}
+
+/** One function for each side of a convex outline: how far out of it a point is. */
+function outsideOf(polygon: readonly Vec2[]): ((p: Vec2) => number)[] {
+  const next = (i: number): Vec2 => polygon[(i + 1) % polygon.length] as Vec2;
+  const area = polygon.reduce((sum, p, i) => sum + p.x * next(i).y - next(i).x * p.y, 0);
+  const turn = Math.sign(area) || 1;
+  return polygon.map((a, i) => {
+    const b = next(i);
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return (p) => (turn * ((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x))) / length;
+  });
+}
+
 /** A face that runs past several spaces, cut where one ends and the next begins. */
-function bySpace(
-  ctx: PatchContext,
-  solid: Solid,
-  face: FaceName,
-  whole: SolidMesh,
-): { only: SolidMesh; seen: readonly string[] }[] {
+function bySpace(ctx: PatchContext, solid: Solid, face: FaceName, whole: SolidMesh): Piece[] {
   const seen = spacesSeenBy(ctx, solid, face);
   const axis = solid.shape.kind === "prism" ? solid.shape.axis : undefined;
   if (seen.length < 2 || axis === undefined) return [{ only: whole, seen }];
   const length = Math.hypot(axis.b.x - axis.a.x, axis.b.y - axis.a.y);
   const dir = { x: (axis.b.x - axis.a.x) / length, y: (axis.b.y - axis.a.y) / length };
-  const out: { only: SolidMesh; seen: readonly string[] }[] = [];
+  const out: Piece[] = [];
   let rest = whole;
   const stretches = ctx.stretches.get(`${solid.id}:${face}`) ?? [];
   stretches.forEach((stretch, i) => {

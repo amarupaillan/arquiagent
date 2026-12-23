@@ -37,11 +37,14 @@ const reply = { output: {}, usage: { inputTokens: 100_000, outputTokens: 5000 } 
 
 let dir: string;
 beforeEach(() => {
+  // Quien mide anota la hora de verdad: con otra fecha en el registro, desde el día siguiente no calzan.
+  vi.useFakeTimers({ now: NOON, toFake: ["Date"] });
   dir = mkdtempSync(join(tmpdir(), "arquiagent-costs-"));
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 function setup(limitUsd: number, more: { dir?: string; now?: () => Date; count?: number } = {}) {

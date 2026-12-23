@@ -1,4 +1,12 @@
-import type { Element, Equipment, Op, Opening, Soffit, Wall } from "@arquiagent/ops-schema";
+import {
+  type Element,
+  type Equipment,
+  isLocked,
+  type Op,
+  type Opening,
+  type Soffit,
+  type Wall,
+} from "@arquiagent/ops-schema";
 
 import { apply } from "../apply.ts";
 import {
@@ -22,6 +30,7 @@ import { hostsAt, linksAt, moveWallOps, wallOps } from "./move-wall.ts";
 import { openingRange, wallOf } from "./openings.ts";
 import { setCeiling } from "./ceilings.ts";
 import { resizeService, servicesOf } from "./services.ts";
+import { askOwnCopy } from "./part.ts";
 import { touchedWalls } from "./sides.ts";
 import { ask, option, stop } from "./stop.ts";
 import { directionWords, floorVector, nearestDirection, opposite } from "./view.ts";
@@ -106,6 +115,7 @@ function stillSide(context: Ask, command: Resize, body: Body, axis: Point): numb
 
 function resizeEquipment(context: Ask, command: Resize, body: Body, piece: Equipment): Draft {
   const { dimension, mm, id } = command;
+  if (isLocked(piece)) askOwnCopy(context, piece, (next) => resize(next, command).ops);
   const said = `${saidSize(context, command)}.`;
   if (dimension === "height") {
     const top = command.keep === "up" && piece.base_z !== undefined && piece.height !== undefined;

@@ -199,6 +199,7 @@ const TYPE = {
   service: "Instalación",
   equipment: "Equipo",
   element: "Elemento",
+  light: "Luz",
 } as const;
 const cm = (mm: number): string => String(Math.round(mm / 10));
 
@@ -238,6 +239,7 @@ function swatches(solid: Solid): void {
     opening: ["wood", "metal"] as const,
     equipment: ["metal", "stone", "wood"] as const,
     element: ["wall", "metal", "stone"] as const,
+    light: ["metal"] as const,
   }[solid.entity_type];
   const list = groups.flatMap((g) => Object.values(MATERIALS).filter((m) => m.group === g));
   $("swatches").replaceChildren(

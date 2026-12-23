@@ -25,6 +25,7 @@ import { align, distribute, rotate } from "./arrange.ts";
 export { pieceCenter } from "./arrange.ts";
 import { axesOf, bodyOf, own, placeOps } from "./body.ts";
 import { setCeiling } from "./ceilings.ts";
+import { setComponent } from "./component.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { remove, replace, setEdge, setState } from "./edit.ts";
 import { askAcross, setFloor } from "./floor.ts";
@@ -107,6 +108,8 @@ function draftOf(context: Ask, command: Command): Draft {
       return setState(context, command);
     case "set_part":
       return setPart(context, command);
+    case "set_component":
+      return setComponent(context, command);
     case "replace":
       return replace(context, command);
     case "set_ceiling":

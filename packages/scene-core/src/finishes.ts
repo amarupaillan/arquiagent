@@ -1,4 +1,4 @@
-import { lookMaterial, materialOf } from "./materials.ts";
+import { finishMaterial, materialOf, usualMaterial } from "./materials.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
 import type { FaceName, Solid, SolidMesh, Vec3 } from "./types.ts";
 
@@ -7,39 +7,84 @@ export interface FinishContext {
   readonly spacesOf?: (solid: Solid, face: FaceName) => readonly string[];
   /** Opening that owns this reveal (`SolidMesh.groups[].cut`). */
   readonly cut?: string | undefined;
+  /** It looks out of the building: a finish for the walls of every space does not reach it. */
+  readonly outside?: boolean;
 }
 
 export interface ResolvedFinish {
   readonly material: Material;
-  /** The choice of the person. With `up_to_z`, above it goes `lookMaterial(solid.look)`. */
+  /** The choice of the person. With `up_to_z`, above it goes `baseMaterial(solid)`. */
   readonly finish?: Finish;
   /** Nobody chose this: it is only the default look. */
   readonly assumed: boolean;
+  /** What the person put it on: the key of `scene.materials` that won. */
+  readonly target?: string;
 }
 
-/** Exact face > part > whole piece > space > default look. */
+/** What keeps its own look when a whole piece takes a finish: a copper sink has no copper glass. */
+const KEEPS_LOOK = new Set(["glass", "rubber", "burner"]);
+const KEEPS_PART = /\/(?:faucet|tap|knob|gasket)/;
+
+/** "e2/bowl_1_left", "e2/bowl_1", "e2/bowl": a part answers to the name of its group. */
+export function partNames(id: string): string[] {
+  const cut = id.indexOf("/");
+  if (cut < 0) return [id];
+  const names = [id];
+  for (let at = id.lastIndexOf("_"); at > cut; at = id.lastIndexOf("_", at - 1)) {
+    names.push(id.slice(0, at));
+  }
+  return names;
+}
+
+/**
+ * Exact face > part > group of parts > whole piece > space > every space > default look. The first
+ * one that is chosen wins.
+ */
 export function resolveFinish(
-  scene: SceneDoc,
+  scene: Pick<SceneDoc, "materials">,
   solid: Solid,
   face: FaceName,
   ctx: FinishContext = {},
 ): ResolvedFinish {
+  const whole = solid.id !== solid.entity;
+  const keeps = whole && (KEEPS_LOOK.has(solid.look) || KEEPS_PART.test(solid.id));
   const targets = [
     ...(face === "reveal" && ctx.cut ? [`${ctx.cut}:reveal`] : []),
     `${solid.id}:${face}`,
     `${solid.entity}:${face}`,
-    solid.id,
-    solid.entity,
+    ...partNames(solid.id),
+    ...(keeps ? [] : [solid.entity]),
   ];
+  const chosen = finishAt(scene, targets);
+  if (chosen) return chosen;
+  const own = materialOf(solid.material ?? "");
+  if (own) return { material: own, assumed: false };
   const slot = spaceSlot(solid, face);
-  if (slot) for (const space of ctx.spacesOf?.(solid, face) ?? []) targets.push(`${space}:${slot}`);
+  const spaces = slot ? (ctx.spacesOf?.(solid, face) ?? []) : [];
+  const around = finishAt(
+    scene,
+    slot
+      ? [...spaces.map((space) => `${space}:${slot}`), ...(ctx.outside ? [] : [`*:${slot}`])]
+      : [],
+  );
+  return around ?? { material: baseMaterial(solid), assumed: true };
+}
+
+function finishAt(
+  scene: Pick<SceneDoc, "materials">,
+  targets: readonly string[],
+): ResolvedFinish | undefined {
   for (const target of targets) {
     const finish = Object.hasOwn(scene.materials, target) ? scene.materials[target] : undefined;
-    const material = finish && materialOf(finish.material);
-    if (material) return { material, finish, assumed: false };
+    const material = finish && finishMaterial(finish);
+    if (material) return { material, finish, assumed: false, target };
   }
-  return { material: lookMaterial(solid.look), assumed: true };
+  return undefined;
 }
+
+/** What a solid is made of under its finishes. A material that nobody knows yet is its usual look. */
+export const baseMaterial = (solid: Solid): Material =>
+  materialOf(solid.material ?? "") ?? usualMaterial(solid);
 
 function spaceSlot(solid: Solid, face: FaceName): "walls" | "floor" | "ceiling" | undefined {
   if (solid.entity_type === "wall" && face !== "top" && face !== "bottom") return "walls";

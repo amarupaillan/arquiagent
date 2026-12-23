@@ -73,6 +73,7 @@ const ALLOWED: Readonly<Record<Exclude<Command["verb"], "raw">, readonly PieceTy
   delete: [...MOVABLE, "ceiling", "space", "note", "level"],
   set_state: [...MOVABLE, "ceiling"],
   set_part: ["equipment"],
+  set_component: ["equipment", "opening"],
   replace: ["equipment"],
   set_ceiling: ["space"],
   add_wall: [],

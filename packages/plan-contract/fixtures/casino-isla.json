@@ -1,0 +1,320 @@
+{
+  "version": 2,
+  "level": {
+    "ceiling_h": 2600
+  },
+  "walls": {
+    "w1": {
+      "id": "w1",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 8400,
+        "y": 0
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w2": {
+      "id": "w2",
+      "a": {
+        "x": 8400,
+        "y": 0
+      },
+      "b": {
+        "x": 8400,
+        "y": 5200
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w3": {
+      "id": "w3",
+      "a": {
+        "x": 8400,
+        "y": 5200
+      },
+      "b": {
+        "x": 0,
+        "y": 5200
+      },
+      "thickness": 150,
+      "kind": "existing"
+    },
+    "w4": {
+      "id": "w4",
+      "a": {
+        "x": 0,
+        "y": 5200
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      },
+      "thickness": 150,
+      "kind": "existing"
+    }
+  },
+  "openings": {
+    "v1": {
+      "id": "v1",
+      "wall_id": "w1",
+      "offset": 1000,
+      "width": 2000,
+      "type": "window",
+      "sill": 1050,
+      "head": 2100
+    },
+    "v2": {
+      "id": "v2",
+      "wall_id": "w1",
+      "offset": 5000,
+      "width": 2000,
+      "type": "window",
+      "sill": 1050,
+      "head": 2100
+    },
+    "p1": {
+      "id": "p1",
+      "wall_id": "w3",
+      "offset": 1000,
+      "width": 1000,
+      "type": "door",
+      "swing": "right",
+      "hinge": "start",
+      "sill": 0,
+      "head": 2050
+    }
+  },
+  "spaces": {
+    "r1": {
+      "id": "r1",
+      "name": "Cocina",
+      "use": "kitchen",
+      "anchor": {
+        "x": 3000,
+        "y": 4000
+      }
+    }
+  },
+  "ceilings": {},
+  "soffits": {},
+  "equipment": {
+    "e1": {
+      "id": "e1",
+      "label": "cocina 6 platos",
+      "footprint": {
+        "w": 1200,
+        "d": 800
+      },
+      "position": {
+        "x": 2300,
+        "y": 2300
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "range",
+      "state": "new"
+    },
+    "e2": {
+      "id": "e2",
+      "label": "cocina 6 platos",
+      "footprint": {
+        "w": 1200,
+        "d": 800
+      },
+      "position": {
+        "x": 3500,
+        "y": 2300
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "range",
+      "state": "new"
+    },
+    "e3": {
+      "id": "e3",
+      "label": "plancha",
+      "footprint": {
+        "w": 800,
+        "d": 700
+      },
+      "position": {
+        "x": 4500,
+        "y": 2250
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "griddle",
+      "state": "new"
+    },
+    "e4": {
+      "id": "e4",
+      "label": "freidora",
+      "footprint": {
+        "w": 400,
+        "d": 700
+      },
+      "position": {
+        "x": 5100,
+        "y": 2250
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "fryer",
+      "state": "new"
+    },
+    "e5": {
+      "id": "e5",
+      "label": "campana central",
+      "footprint": {
+        "w": 3400,
+        "d": 1200
+      },
+      "position": {
+        "x": 3700,
+        "y": 2300
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 500,
+      "base_z": 2020,
+      "mount": "ceiling",
+      "category": "hood",
+      "state": "new"
+    },
+    "e6": {
+      "id": "e6",
+      "label": "lavafondos 2 tazas",
+      "footprint": {
+        "w": 1400,
+        "d": 700
+      },
+      "position": {
+        "x": 1200,
+        "y": 425
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "sink",
+      "state": "new"
+    },
+    "e7": {
+      "id": "e7",
+      "label": "lavavajillas",
+      "footprint": {
+        "w": 700,
+        "d": 750
+      },
+      "position": {
+        "x": 2400,
+        "y": 450
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 1500,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "dishwasher",
+      "state": "new"
+    },
+    "e8": {
+      "id": "e8",
+      "label": "refrigerador vertical 2 puertas",
+      "footprint": {
+        "w": 1300,
+        "d": 800
+      },
+      "position": {
+        "x": 7920,
+        "y": 1200
+      },
+      "rotation": 90,
+      "provisional": true,
+      "height": 2000,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "refrigerator",
+      "state": "new"
+    },
+    "e9": {
+      "id": "e9",
+      "label": "refrigerador vertical 2 puertas",
+      "footprint": {
+        "w": 1300,
+        "d": 800
+      },
+      "position": {
+        "x": 7920,
+        "y": 2600
+      },
+      "rotation": 90,
+      "provisional": true,
+      "height": 2000,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "refrigerator",
+      "state": "new"
+    },
+    "e10": {
+      "id": "e10",
+      "label": "mesón largo",
+      "footprint": {
+        "w": 2000,
+        "d": 700
+      },
+      "position": {
+        "x": 5000,
+        "y": 425
+      },
+      "rotation": 0,
+      "provisional": true,
+      "height": 900,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "counter",
+      "state": "new"
+    },
+    "e11": {
+      "id": "e11",
+      "label": "horno combi 10 bandejas",
+      "footprint": {
+        "w": 850,
+        "d": 800
+      },
+      "position": {
+        "x": 475,
+        "y": 3200
+      },
+      "rotation": 270,
+      "provisional": true,
+      "height": 1750,
+      "base_z": 0,
+      "mount": "floor",
+      "category": "combi_oven",
+      "state": "new"
+    }
+  },
+  "elements": {},
+  "dimensions": {},
+  "notes": {},
+  "underlays": {},
+  "facts": {}
+}

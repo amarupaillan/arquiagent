@@ -108,6 +108,8 @@ export function equipmentPlace({ doc }: Ctx, op: Extract<Op, { op: "equipment.pl
         attach: op.attach,
         build: op.build,
         needs: op.needs,
+        component: op.component,
+        library_id: op.library_id,
       }),
     ),
     "equipo",

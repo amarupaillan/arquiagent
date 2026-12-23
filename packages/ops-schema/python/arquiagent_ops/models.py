@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
 
 
 class Id(RootModel[str]):
@@ -48,15 +48,49 @@ class Height(RootModel[float]):
     root: Annotated[float, Field(ge=1000.0, le=10000.0)]
 
 
-class WallPatch(BaseModel):
+class Size(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    a: Pt | None = None
-    b: Pt | None = None
-    thickness: Annotated[float | None, Field(ge=10.0, le=1000.0)] = None
-    height: Height | None = None
-    kind: WallKind | None = None
+    w: Annotated[float | None, Field(ge=1.0, le=10000.0)] = None
+    d: Annotated[float | None, Field(ge=1.0, le=10000.0)] = None
+    h: Annotated[float | None, Field(ge=1.0, le=10000.0)] = None
+
+
+class Shift(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    x: Annotated[float | None, Field(ge=-10000.0, le=10000.0)] = None
+    y: Annotated[float | None, Field(ge=-10000.0, le=10000.0)] = None
+    z: Annotated[float | None, Field(ge=-10000.0, le=10000.0)] = None
+
+
+class Surface(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["solid", "grid", "bars", "perforated", "frame", "rails", "hooks"]
+    pitch: Annotated[float | None, Field(ge=5.0, le=1000.0)] = None
+    bar: Annotated[float | None, Field(ge=1.0, le=200.0)] = None
+    run: Literal["width", "depth", "height"] | None = None
+
+
+class Repeat(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    along: Literal["x", "y", "z"]
+    count: Annotated[int, Field(ge=2, le=60)]
+
+
+class AxisSpan(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    at: Literal["start", "center", "end", "before", "after"]
+    gap: Annotated[float | None, Field(ge=-10000.0, le=10000.0)] = None
+    size: Annotated[float | None, Field(ge=1.0, le=10000.0)] = None
 
 
 class OpeningType(RootModel[Literal["door", "window", "pass"]]):
@@ -73,21 +107,6 @@ class Sill(RootModel[float]):
 
 class Head(Sill):
     pass
-
-
-class OpeningPatch(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    wall_id: Id | None = None
-    offset: Annotated[float | None, Field(ge=0.0, le=1000000.0)] = None
-    width: Annotated[float | None, Field(ge=300.0, le=6000.0)] = None
-    type: OpeningType | None = None
-    swing: Swing | None = None
-    hinge: Literal["start", "end"] | None = None
-    sill: Sill | None = None
-    head: Head | None = None
-    state: WallKind | None = None
 
 
 class OpeningDeleteOp(BaseModel):
@@ -165,7 +184,7 @@ class Build(BaseModel):
     splashback: bool | None = None
 
 
-class Size(BaseModel):
+class SizeModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -633,6 +652,119 @@ class FloorLevelDeleteOp(BaseModel):
     id: Id
 
 
+class Tile(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    w: Annotated[float, Field(ge=10.0, le=3600.0)]
+    h: Annotated[float, Field(ge=10.0, le=3600.0)]
+
+
+class Joint(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    mm: Annotated[float | None, Field(ge=0.0, le=30.0)] = None
+    color: Annotated[str | None, Field(pattern="^#[0-9a-f]{6}$")] = None
+
+
+class Finish(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    material: Id
+    color: Annotated[str | None, Field(pattern="^#[0-9a-f]{6}$")] = None
+    tile: Tile | None = None
+    joint: Joint | None = None
+    laying: Literal["grid", "brick", "herringbone"] | None = None
+    rotation: Annotated[float | None, Field(ge=-360.0, le=360.0)] = None
+    up_to_z: Annotated[float | None, Field(ge=1.0, le=15000.0)] = None
+
+
+class FinishClearOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["finish.clear"]
+    target: Annotated[str, Field(max_length=200, pattern="\\S")]
+
+
+class ZoneAddOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["zone.add"]
+    id: Id | None = None
+    polygon: Annotated[list[Pt], Field(max_length=8, min_length=3)]
+    finish: Finish
+
+
+class ZoneDeleteOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["zone.delete"]
+    id: Id
+
+
+class Size1(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    w: Annotated[float, Field(ge=30.0, le=5000.0)]
+    d: Annotated[float, Field(ge=30.0, le=5000.0)]
+
+
+class LightAddOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Id | None = None
+    kind: Literal["panel", "downlight", "linear", "pendant"]
+    position: Pt
+    z: Annotated[float | None, Field(ge=-5000.0, le=15000.0)] = None
+    rotation: Annotated[float | None, Field(ge=-360.0, le=360.0)] = None
+    size: Size1 | None = None
+    kelvin: Annotated[float, Field(ge=1800.0, le=10000.0)]
+    lumens: Annotated[float | None, Field(ge=50.0, le=50000.0)] = None
+    off: bool | None = None
+    op: Literal["light.add"]
+
+
+class Z(BaseZ):
+    pass
+
+
+class Rotation(RootModel[float]):
+    root: Annotated[float, Field(ge=-360.0, le=360.0)]
+
+
+class Lumens(RootModel[float]):
+    root: Annotated[float, Field(ge=50.0, le=50000.0)]
+
+
+class LuminairePatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["panel", "downlight", "linear", "pendant"] | None = None
+    position: Pt | None = None
+    z: Z | None = None
+    rotation: Rotation | None = None
+    size: Size1 | None = None
+    kelvin: Annotated[float | None, Field(ge=1800.0, le=10000.0)] = None
+    lumens: Lumens | None = None
+    off: bool | None = None
+
+
+class LightDeleteOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["light.delete"]
+    id: Id
+
+
 class WallAddOp(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -654,13 +786,17 @@ class WallMoveOp(BaseModel):
     delta: Vec
 
 
-class WallSetOp(BaseModel):
+class PartShape(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    op: Literal["wall.set"]
-    id: Id
-    patch: WallPatch
+    kind: Literal["box", "tube"]
+    cut: Literal[True] | None = None
+    x: AxisSpan
+    y: AxisSpan
+    z: AxisSpan
+    axis: Literal["x", "y", "z"] | None = None
+    repeat: Repeat | None = None
 
 
 class OpeningAddOp(BaseModel):
@@ -675,18 +811,10 @@ class OpeningAddOp(BaseModel):
     type: OpeningType
     swing: Swing | None = None
     hinge: Literal["start", "end"] | None = None
+    leaf: Literal["hinged", "swing", "sliding", "strip", "cold_room"] | None = None
     sill: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
     head: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
     state: WallKind | None = None
-
-
-class OpeningSetOp(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    op: Literal["opening.set"]
-    id: Id
-    patch: OpeningPatch
 
 
 class SoffitAddOp(BaseModel):
@@ -752,24 +880,6 @@ class SoffitSetOp(BaseModel):
 
 class Needs(RootModel[list[EquipmentNeed]]):
     root: Annotated[list[EquipmentNeed], Field(max_length=6, min_length=1)]
-
-
-class EquipmentPatch(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    label: Annotated[str | None, Field(max_length=120, min_length=1)] = None
-    catalog_id: Id | None = None
-    footprint: Size | None = None
-    height: Height1 | None = None
-    base_z: BaseZ | None = None
-    mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
-    category: Category | None = None
-    state: WallKind | None = None
-    moved_from: MovedFrom | None = None
-    attach: Attach | None = None
-    build: Build | None = None
-    needs: Needs | None = None
 
 
 class SpaceSetOp(BaseModel):
@@ -865,6 +975,78 @@ class FloorLevelSetOp(BaseModel):
     patch: FloorLevelPatch
 
 
+class FinishSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["finish.set"]
+    target: Annotated[str, Field(max_length=200, pattern="\\S")]
+    finish: Finish
+
+
+class LightSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["light.set"]
+    id: Id
+    patch: LuminairePatch
+
+
+class PartSpec(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str | None, Field(max_length=80, min_length=1)] = None
+    count: Annotated[int | None, Field(ge=0, le=40)] = None
+    surface: Surface | None = None
+    material: Annotated[
+        str | None, Field(max_length=60, pattern="^[a-z0-9]+(?:[_-][a-z0-9]+)*$")
+    ] = None
+    hidden: bool | None = None
+    z: Annotated[float | None, Field(ge=-10000.0, le=10000.0)] = None
+    size: Size | None = None
+    shift: Shift | None = None
+    shape: PartShape | None = None
+    approx: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+
+
+class Ref(RootModel[RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment]):
+    root: RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment
+
+
+class Component(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    material: Annotated[
+        str | None, Field(max_length=60, pattern="^[a-z0-9]+(?:[_-][a-z0-9]+)*$")
+    ] = None
+    parts: dict[
+        Annotated[
+            str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$", max_length=60)
+        ],
+        PartSpec,
+    ]
+
+
+class OpeningPatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    wall_id: Id | None = None
+    offset: Annotated[float | None, Field(ge=0.0, le=1000000.0)] = None
+    width: Annotated[float | None, Field(ge=300.0, le=6000.0)] = None
+    type: OpeningType | None = None
+    swing: Swing | None = None
+    hinge: Literal["start", "end"] | None = None
+    leaf: Literal["hinged", "swing", "sliding", "strip", "cold_room"] | None = None
+    sill: Sill | None = None
+    head: Head | None = None
+    state: WallKind | None = None
+    component: Component | None = None
+
+
 class EquipmentPlaceOp(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -875,7 +1057,7 @@ class EquipmentPlaceOp(BaseModel):
     catalog_id: Id | None = None
     position: Pt
     rotation: Annotated[float, Field(ge=-360.0, le=360.0)]
-    footprint: Size | None = None
+    footprint: SizeModel | None = None
     height: Annotated[float | None, Field(ge=1.0, le=15000.0)] = None
     base_z: Annotated[float | None, Field(ge=-5000.0, le=15000.0)] = None
     mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
@@ -885,19 +1067,8 @@ class EquipmentPlaceOp(BaseModel):
     attach: Attach | None = None
     build: Build | None = None
     needs: Annotated[list[EquipmentNeed] | None, Field(max_length=6, min_length=1)] = None
-
-
-class Ref(RootModel[RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment]):
-    root: RefPoint | RefWallEnd | RefOpeningEdge | RefEquipment
-
-
-class EquipmentSetOp(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    op: Literal["equipment.set"]
-    id: Id
-    patch: EquipmentPatch
+    component: Component | None = None
+    library_id: Id | None = None
 
 
 class DimAddOp(BaseModel):
@@ -910,6 +1081,65 @@ class DimAddOp(BaseModel):
     to: Ref
     offset: Annotated[float | None, Field(ge=-100000.0, le=100000.0)] = None
     value_override: Annotated[float | None, Field(ge=1.0, le=1000000.0)] = None
+
+
+class EquipmentPatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    label: Annotated[str | None, Field(max_length=120, min_length=1)] = None
+    catalog_id: Id | None = None
+    footprint: SizeModel | None = None
+    height: Height1 | None = None
+    base_z: BaseZ | None = None
+    mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
+    category: Category | None = None
+    state: WallKind | None = None
+    moved_from: MovedFrom | None = None
+    attach: Attach | None = None
+    build: Build | None = None
+    needs: Needs | None = None
+    component: Component | None = None
+    library_id: Id | None = None
+
+
+class WallPatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    a: Pt | None = None
+    b: Pt | None = None
+    thickness: Annotated[float | None, Field(ge=10.0, le=1000.0)] = None
+    height: Height | None = None
+    kind: WallKind | None = None
+    component: Component | None = None
+
+
+class OpeningSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["opening.set"]
+    id: Id
+    patch: OpeningPatch
+
+
+class EquipmentSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["equipment.set"]
+    id: Id
+    patch: EquipmentPatch
+
+
+class WallSetOp(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    op: Literal["wall.set"]
+    id: Id
+    patch: WallPatch
 
 
 class Op(
@@ -952,6 +1182,13 @@ class Op(
         | FloorLevelAddOp
         | FloorLevelSetOp
         | FloorLevelDeleteOp
+        | FinishSetOp
+        | FinishClearOp
+        | ZoneAddOp
+        | ZoneDeleteOp
+        | LightAddOp
+        | LightSetOp
+        | LightDeleteOp
     ]
 ):
     root: Annotated[
@@ -992,6 +1229,13 @@ class Op(
         | ServiceDeleteOp
         | FloorLevelAddOp
         | FloorLevelSetOp
-        | FloorLevelDeleteOp,
+        | FloorLevelDeleteOp
+        | FinishSetOp
+        | FinishClearOp
+        | ZoneAddOp
+        | ZoneDeleteOp
+        | LightAddOp
+        | LightSetOp
+        | LightDeleteOp,
         Field(title="Op"),
     ]

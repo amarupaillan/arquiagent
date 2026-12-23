@@ -1,28 +1,52 @@
 import {
   checkMeasure,
   type Doc,
+  hoodsWithoutHeight,
+  KITCHEN_RULES,
   looseEnds,
   missingServices,
   type MeasureTarget,
   planDrawing,
+  type RuleSource,
   validate,
   type ValidationWarning,
   wrongDimensions,
 } from "@arquiagent/plan-core";
 
 import { distanceText, metres } from "./format";
+import type { Point } from "./geometry";
+import { normFindings } from "./norms";
 import { describePiece } from "./pieces";
 
 /**
- * `fix`: algo no calza. `look`: puede estar bien, pero conviene mirarlo. `missing`: falta un dato.
+ * `fix`: algo no calza. `look`: puede estar bien, pero conviene mirarlo. `norm`: no calza con una norma
+ * o un valor de referencia. `missing`: falta un dato. Ninguno impide seguir.
  */
-export type FindingLevel = "fix" | "look" | "missing";
+export type FindingLevel = "fix" | "look" | "norm" | "missing";
 export interface Finding {
   level: FindingLevel;
   text: string;
   /** Piezas que se marcan en el plano al tocarlo. */
   ids: string[];
+  /** Dónde está el problema, en mm. Sin él, se marca la primera pieza. */
+  at?: Point;
+  /** De dónde sale el valor. Solo en `norm`. */
+  source?: RuleSource;
 }
+
+const withoutMeasures = (text: string): string => text.replace(/\d+(?:,\d+)? (?:mm|cm|m)\b/g, "#");
+
+/**
+ * El mismo aviso, aunque el plano haya cambiado y ahora mida otra cosa o vaya en otro lugar de la
+ * lista: mientras se corrige, sigue elegido.
+ */
+export const sameFinding = (a: Finding, b: Finding): boolean =>
+  a.level === b.level &&
+  withoutMeasures(a.text) === withoutMeasures(b.text) &&
+  a.ids.join() === b.ids.join();
+
+/** Va con un número sobre el plano. Lo que falta por anotar no está en ningún lugar. */
+export const isMarked = ({ level, ids }: Finding): boolean => level !== "missing" && ids.length > 0;
 
 export interface Written {
   text: string;
@@ -40,15 +64,21 @@ const PASSABLE_MM = 500;
 export const CHECKED = [
   "que puertas y ventanas quepan en su muro y no se pisen",
   "que ningún equipo choque con un muro o con otro equipo",
-  "que los pasillos tengan al menos 90 cm",
   "que nada tape el paso de las puertas",
   "que equipos, vanos y cenefas quepan bajo el cielo",
   "que los muros se junten en las esquinas",
   "que las cotas digan lo que mide el plano",
   "que las medidas que leí del croquis sigan calzando",
-  "que estén las alturas del cielo y de los equipos",
+  "que estén las alturas del cielo, de los equipos y de las campanas",
   "que a los equipos les lleguen sus instalaciones, si ya puso alguna",
 ] as const;
+
+/** Lo que además se compara con `packages/plan-core/rules/cocina.json`. */
+export const CHECKED_RULES = Object.values(KITCHEN_RULES).map(({ title, value_mm, source }) => ({
+  title,
+  value: value_mm > 0 ? distanceText(value_mm) : null,
+  source,
+}));
 
 /** Repasa el plano con cálculo, sin IA. `written`: las medidas que se leyeron del croquis. */
 export function reviewPlan(doc: Doc, written: readonly Written[] = []): Finding[] {
@@ -115,7 +145,16 @@ export function reviewPlan(doc: Doc, written: readonly Written[] = []): Finding[
       ids: [point.id],
     });
   }
-  const order: FindingLevel[] = ["fix", "look", "missing"];
+  const hoods = hoodsWithoutHeight(doc);
+  if (hoods.length > 0) {
+    findings.push({
+      level: "missing",
+      text: `Falta a qué altura cuelga ${hoods.length === 1 ? the(hoods[0] ?? "") : `cada una de las ${hoods.length} campanas`}.`,
+      ids: hoods,
+    });
+  }
+  findings.push(...normFindings(doc, the));
+  const order: FindingLevel[] = ["fix", "look", "norm", "missing"];
   return findings.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
 }
 
@@ -155,14 +194,12 @@ function fromWarning(warning: ValidationWarning, doc: Doc): Finding[] {
       return fix(`${capital(first)} baja más que el alto del cielo.`);
     case "AISLE_TOO_NARROW": {
       const gap = Number(/mide (\d+) mm/.exec(warning.message)?.[1]);
-      if (!(gap >= TOGETHER_MM)) return [];
+      // De ahí para arriba lo revisan las normas, con el ancho mínimo del archivo de reglas.
+      if (!(gap >= TOGETHER_MM && gap < PASSABLE_MM)) return [];
       return [
         {
           level: "look",
-          text:
-            gap < PASSABLE_MM
-              ? `Entre ${first} y ${second} quedan ${distanceText(gap)}: por ahí no se pasa.`
-              : `El pasillo entre ${first} y ${second} es de ${distanceText(gap)}. Lo mínimo son 90 cm.`,
+          text: `Entre ${first} y ${second} quedan ${distanceText(gap)}: por ahí no se pasa.`,
           ids,
         },
       ];

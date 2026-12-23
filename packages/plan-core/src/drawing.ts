@@ -1,3 +1,4 @@
+import { doorSymbol, sweeps } from "./doors.ts";
 import type { Opening, OpeningType, Wall, WallKind } from "@arquiagent/ops-schema";
 
 import type { Doc } from "./doc.ts";
@@ -338,6 +339,10 @@ function openingShape(doc: Doc, opening: Opening): DrawingOpening | undefined {
   }
   if (opening.type === "pass") return shape;
 
+  const symbol = doorSymbol(opening, { start, end, u, n, thickness: wall.thickness });
+  if (symbol !== undefined)
+    return { ...shape, ...symbol, lines: [...shape.lines, ...symbol.lines] };
+
   const side = scale(n, opening.swing === "right" ? -1 : 1);
   const leaf = (hinge: Point, closed: Point): void => {
     const radius = dist(hinge, closed);
@@ -452,7 +457,7 @@ function openingMarks(
       const to = dot(sub(end, side.a), direction);
       if (Math.min(from, to) < -1 || Math.max(from, to) > side.length + 1) continue;
       const leaf = scale(leftNormal(along), opening.swing === "right" ? -1 : 1);
-      const swept = opening.type === "door" && dot(leaf, side.inward) > 0;
+      const swept = opening.type === "door" && sweeps(opening) && dot(leaf, side.inward) > 0;
       const cost = crowd * 2 + Number(swept);
       if (cost < (chosen.get(id)?.cost ?? Infinity)) chosen.set(id, { side, from, to, cost });
     }

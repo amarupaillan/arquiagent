@@ -114,6 +114,27 @@
     },
     {
       "$ref": "#/$defs/FloorLevelDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/FinishSetOp"
+    },
+    {
+      "$ref": "#/$defs/FinishClearOp"
+    },
+    {
+      "$ref": "#/$defs/ZoneAddOp"
+    },
+    {
+      "$ref": "#/$defs/ZoneDeleteOp"
+    },
+    {
+      "$ref": "#/$defs/LightAddOp"
+    },
+    {
+      "$ref": "#/$defs/LightSetOp"
+    },
+    {
+      "$ref": "#/$defs/LightDeleteOp"
     }
   ],
   "$defs": {
@@ -278,10 +299,215 @@
         },
         "kind": {
           "$ref": "#/$defs/WallKind"
+        },
+        "component": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Component"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
       "minProperties": 1
+    },
+    "Component": {
+      "type": "object",
+      "properties": {
+        "material": {
+          "type": "string",
+          "maxLength": 60,
+          "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
+        },
+        "parts": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 60,
+            "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/PartSpec"
+          }
+        }
+      },
+      "required": ["parts"],
+      "additionalProperties": false
+    },
+    "PartSpec": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "surface": {
+          "$ref": "#/$defs/Surface"
+        },
+        "material": {
+          "type": "string",
+          "maxLength": 60,
+          "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "size": {
+          "type": "object",
+          "properties": {
+            "w": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "d": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "h": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 10000
+            }
+          },
+          "additionalProperties": false
+        },
+        "shift": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -10000,
+              "maximum": 10000
+            },
+            "y": {
+              "type": "number",
+              "minimum": -10000,
+              "maximum": 10000
+            },
+            "z": {
+              "type": "number",
+              "minimum": -10000,
+              "maximum": 10000
+            }
+          },
+          "additionalProperties": false
+        },
+        "shape": {
+          "$ref": "#/$defs/PartShape"
+        },
+        "approx": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "additionalProperties": false
+    },
+    "Surface": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["solid", "grid", "bars", "perforated", "frame", "rails", "hooks"]
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 1000
+        },
+        "bar": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "run": {
+          "type": "string",
+          "enum": ["width", "depth", "height"]
+        }
+      },
+      "required": ["kind"],
+      "additionalProperties": false
+    },
+    "PartShape": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["box", "tube"]
+        },
+        "cut": {
+          "type": "boolean",
+          "const": true
+        },
+        "x": {
+          "$ref": "#/$defs/AxisSpan"
+        },
+        "y": {
+          "$ref": "#/$defs/AxisSpan"
+        },
+        "z": {
+          "$ref": "#/$defs/AxisSpan"
+        },
+        "axis": {
+          "type": "string",
+          "enum": ["x", "y", "z"]
+        },
+        "repeat": {
+          "type": "object",
+          "properties": {
+            "along": {
+              "type": "string",
+              "enum": ["x", "y", "z"]
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 60
+            }
+          },
+          "required": ["along", "count"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["kind", "x", "y", "z"],
+      "additionalProperties": false
+    },
+    "AxisSpan": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "enum": ["start", "center", "end", "before", "after"]
+        },
+        "gap": {
+          "type": "number",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "size": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "required": ["at"],
+      "additionalProperties": false
     },
     "OpeningAddOp": {
       "type": "object",
@@ -315,6 +541,10 @@
         "hinge": {
           "type": "string",
           "enum": ["start", "end"]
+        },
+        "leaf": {
+          "type": "string",
+          "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
         },
         "sill": {
           "type": "number",
@@ -398,6 +628,17 @@
             }
           ]
         },
+        "leaf": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["hinged", "swing", "sliding", "strip", "cold_room"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "sill": {
           "anyOf": [
             {
@@ -426,6 +667,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/WallKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "component": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Component"
             },
             {
               "type": "null"
@@ -676,6 +927,12 @@
           "items": {
             "$ref": "#/$defs/EquipmentNeed"
           }
+        },
+        "component": {
+          "$ref": "#/$defs/Component"
+        },
+        "library_id": {
+          "$ref": "#/$defs/Id"
         }
       },
       "required": ["op", "label", "position", "rotation"],
@@ -1210,6 +1467,26 @@
               "items": {
                 "$ref": "#/$defs/EquipmentNeed"
               }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "component": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Component"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "library_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
             },
             {
               "type": "null"
@@ -2462,6 +2739,314 @@
         "op": {
           "type": "string",
           "const": "floor_level.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "FinishSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "finish.set"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "finish": {
+          "$ref": "#/$defs/Finish"
+        }
+      },
+      "required": ["op", "target", "finish"],
+      "additionalProperties": false
+    },
+    "Finish": {
+      "type": "object",
+      "properties": {
+        "material": {
+          "$ref": "#/$defs/Id"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-f]{6}$"
+        },
+        "tile": {
+          "type": "object",
+          "properties": {
+            "w": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 3600
+            },
+            "h": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 3600
+            }
+          },
+          "required": ["w", "h"],
+          "additionalProperties": false
+        },
+        "joint": {
+          "type": "object",
+          "properties": {
+            "mm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 30
+            },
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9a-f]{6}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "laying": {
+          "type": "string",
+          "enum": ["grid", "brick", "herringbone"]
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "up_to_z": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 15000
+        }
+      },
+      "required": ["material"],
+      "additionalProperties": false
+    },
+    "FinishClearOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "finish.clear"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "\\S"
+        }
+      },
+      "required": ["op", "target"],
+      "additionalProperties": false
+    },
+    "ZoneAddOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "zone.add"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "polygon": {
+          "minItems": 3,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pt"
+          }
+        },
+        "finish": {
+          "$ref": "#/$defs/Finish"
+        }
+      },
+      "required": ["op", "polygon", "finish"],
+      "additionalProperties": false
+    },
+    "ZoneDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "zone.delete"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["op", "id"],
+      "additionalProperties": false
+    },
+    "LightAddOp": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["panel", "downlight", "linear", "pendant"]
+        },
+        "position": {
+          "$ref": "#/$defs/Pt"
+        },
+        "z": {
+          "type": "number",
+          "minimum": -5000,
+          "maximum": 15000
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "size": {
+          "type": "object",
+          "properties": {
+            "w": {
+              "type": "number",
+              "minimum": 30,
+              "maximum": 5000
+            },
+            "d": {
+              "type": "number",
+              "minimum": 30,
+              "maximum": 5000
+            }
+          },
+          "required": ["w", "d"],
+          "additionalProperties": false
+        },
+        "kelvin": {
+          "type": "number",
+          "minimum": 1800,
+          "maximum": 10000
+        },
+        "lumens": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 50000
+        },
+        "off": {
+          "type": "boolean"
+        },
+        "op": {
+          "type": "string",
+          "const": "light.add"
+        }
+      },
+      "required": ["kind", "position", "kelvin", "op"],
+      "additionalProperties": false
+    },
+    "LightSetOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "light.set"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "patch": {
+          "$ref": "#/$defs/LuminairePatch"
+        }
+      },
+      "required": ["op", "id", "patch"],
+      "additionalProperties": false
+    },
+    "LuminairePatch": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["panel", "downlight", "linear", "pendant"]
+        },
+        "position": {
+          "$ref": "#/$defs/Pt"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -5000,
+              "maximum": 15000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rotation": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -360,
+              "maximum": 360
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "w": {
+                  "type": "number",
+                  "minimum": 30,
+                  "maximum": 5000
+                },
+                "d": {
+                  "type": "number",
+                  "minimum": 30,
+                  "maximum": 5000
+                }
+              },
+              "required": ["w", "d"],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kelvin": {
+          "type": "number",
+          "minimum": 1800,
+          "maximum": 10000
+        },
+        "lumens": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 50,
+              "maximum": 50000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "off": {
+          "type": ["boolean", "null"]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "LightDeleteOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "light.delete"
         },
         "id": {
           "$ref": "#/$defs/Id"

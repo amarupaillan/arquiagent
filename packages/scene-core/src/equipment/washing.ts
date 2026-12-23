@@ -1,5 +1,5 @@
 import { BOWL_WORDS, countInLabel } from "@arquiagent/plan-core";
-import { bar, doors, frame, hasShelf, knobs, legs, splashback, tableBays } from "./fronts.ts";
+import { bar, doors, frame, knobs, legs, lowerShelves, splashback, tableBays } from "./fronts.ts";
 import { cap, cells, clamp, inset, mid, modules, part, span, type Kit, type Range } from "./kit.ts";
 
 /**
@@ -43,7 +43,7 @@ function faucet(k: Kit, i: number, x: number, y: Range, z: Range, r: number): vo
 export function sink(k: Kit): void {
   const { W, D, h } = k;
   const byWidth = k.w < 1000 ? 1 : k.w < 2400 ? 2 : 3;
-  const n = clamp(countInLabel(k.label, BOWL_WORDS) ?? byWidth, 1, 4);
+  const n = k.count("bowl", clamp(countInLabel(k.label, BOWL_WORDS) ?? byWidth, 1, 4));
   const top = h - cap(45, 0.06, h);
   const deep = h - cap(330, 0.4, h);
   const t = cap(8, 0.015, Math.min(k.w, k.d, h));
@@ -64,17 +64,20 @@ export function sink(k: Kit): void {
   const ledge = 0.16 * span(open.y);
   open.x.forEach((x, i) => {
     bowl(k, i + 1, { x, y: open.y, z: [deep, top], t, ledge, ledgeZ });
-    if (n > 2 && i % 2 === 1) return;
+  });
+  // One faucet per bowl, or one for every two when there are more; dealt out if another number is asked.
+  const usual = n > 2 ? Math.ceil(n / 2) : n;
+  const faucets = n === 0 ? 0 : k.count("faucet", usual);
+  for (let i = 0; i < faucets; i++) {
+    const at = faucets === usual ? i * (n > 2 ? 2 : 1) + 0.5 : ((i + 0.5) * n) / faucets;
+    const x = open.x[Math.floor(at)]!;
     const r = Math.min(16, 0.35 * ledge, 0.05 * span(x), 0.1 * (h - ledgeZ));
     const y = open.y[0] + ledge / 2;
-    faucet(k, i / (n > 2 ? 2 : 1) + 1, mid(x), [y, part(open.y, 0, 0.55)[1]], [ledgeZ, h], r);
-  });
+    const place = faucets === usual ? mid(x) : part(x, 0, clamp(at % 1, 0.1, 0.9))[1];
+    faucet(k, i + 1, place, [y, part(open.y, 0, 0.55)[1]], [ledgeZ, h], r);
+  }
   splashback(k);
-  if (!hasShelf(k)) return;
-  const shelf = 0.2 * deep;
-  bays.forEach((x, i) =>
-    k.box(`shelf_${i + 1}`, "steel", x, [-D, D], [shelf, shelf + cap(30, 0.04, h)]),
-  );
+  lowerShelves(k, bays, [-D, D], 0.2 * deep, deep - t);
 }
 
 export function handSink(k: Kit): void {
