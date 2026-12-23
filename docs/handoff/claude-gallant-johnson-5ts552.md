@@ -27,7 +27,7 @@ Rama `claude/gallant-johnson-5ts552`, al día con la integración (`claude/nifty
 
 - Une sin choques sobre `9f8155e`. Los `schema/*.json` y `models.py` ya están regenerados.
 - `add_service` ganó tres campos opcionales: `wall_id`, `along` y `label`. Los planos guardados no cambian.
-- **Prueba al azar que falla de vez en cuando:** `scene-core/tests/component/any.test.ts`, "gives closed solids with their own names". No es de esta parte: un mesón con una caja agregada puede repetir el nombre de un sólido. Semilla `-916894651`, camino `39:1:1:1:1:1:1:1:1:1:1:1:1:1:1:1:1:1:9:1:1:1:5:1:4:14:14:14`.
+- **Prueba al azar que fallaba de vez en cuando, arreglada en su causa** (`scene-core/tests/component/any.test.ts`): al repetir una cubierta, su unión tomaba el nombre de la unión de la repisa. También se arregló otra más rara, de copias sin grosor. Pasó 9.000 casos.
 
 ## Decisiones
 
@@ -53,7 +53,7 @@ Abra el plano de ejemplo en `http://127.0.0.1:3461/planos` y pruebe: apagar "Agu
 | Paquete | Pruebas |
 |---|---|
 | ops-schema, plan-contract, plan-core | 185, 13 y 662, todas bien |
-| scene-core | 947 bien, 41 omitidas |
+| scene-core | 950 bien, 41 omitidas |
 | scene-view, scene-render, ai-adapter | 76, 43 y 58 bien |
 | web | 2641 bien, 1 omitida |
 | cad-worker, ops-schema en Python | 416 bien y 30 omitidas; 59 bien |

@@ -4,7 +4,7 @@
 
 ## 1. Prueba del agua: ¿para dónde corre?
 
-**Qué se ve.** En la maqueta, botón "Probar agua". Se toca un punto del piso y el agua baja desde ahí hasta un desagüe o hasta donde se empoza. Sin tocar nada, el piso se pinta entero: lo que llega a un desagüe, lo que se empoza y lo que sale por una puerta.
+**Qué se ve.** En la maqueta, botón "Probar agua". El piso se pinta entero: lo que llega a un desagüe, lo que se empoza y lo que sale por una puerta. Si se toca un punto, una gota baja desde ahí hasta donde termina.
 
 **Con qué datos.** Todo está ya en el plano: contornos de los recintos, `floor_z`, `floor_levels` (parejo, rampa, gradas, caída a canaleta), muros, puertas y puntos de desagüe del piso con su canaleta. Un desagüe de muro o bajo un equipo recibe el agua de ese equipo, no la del piso: no cuenta.
 
@@ -59,7 +59,9 @@ El piso parejo va a ser lo más común, porque casi ningún plano trae caídas. 
 3. **Guardar el recorrido** confirmado.
 4. **Prueba de ventilación.**
 
-## 4. Preguntas para Amaru
+## 4. Decidido por ahora
 
-- ¿El agua se prueba en un punto que se toca, en todo el piso de una vez, o las dos?
-- ¿Ventilación y extracción son lo mismo en la obra, o quiere dos capas? Hoy comparten la capa: "ventilación" es un nombre del punto.
+Lo decidió el coordinador el 2026-12-23; Amaru todavía puede cambiarlo.
+
+- **El agua se prueba en todo el piso**, con colores hacia dónde corre y dónde se junta. Además se puede tocar un punto para seguir una gota.
+- **Ventilación y extracción van en capas separadas.** Hoy comparten la capa y "ventilación" es solo un nombre del punto. Separarlas pide un séptimo tipo, `vent`, en `ops-schema`, con su letra, color y capa del DXF. Los puntos de extracción que se llaman "ventilación" pasan al tipo nuevo. Antes hay que revisar los requisitos del catálogo, que usan los mismos nombres.
