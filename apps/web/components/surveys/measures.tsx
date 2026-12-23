@@ -37,7 +37,9 @@ export function Measures({ result }: { result: AnyResult }) {
           <Row name="Desde la esquina" value={vano.desde} />
           <Row name="Ancho" value={vano.ancho} />
           <Row name="Alto" value={vano.alto} />
-          {vano.tipo === "ventana" ? <Row name="Antepecho" value={vano.antepecho} /> : null}
+          {vano.tipo === "ventana" || vano.antepecho.estimada ? (
+            <Row name="Antepecho" value={vano.antepecho} />
+          ) : null}
         </Group>
       ))}
       {result.diagonales.length > 0 ? (

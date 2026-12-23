@@ -1,14 +1,14 @@
 import Link from "next/link";
 
 import { tintOf, when } from "../../lib/plans/when";
-import { missingText, surveyFacts } from "../../lib/surveys/facts";
+import { missingText, tileFacts } from "../../lib/surveys/facts";
 import type { Survey } from "../../lib/surveys/store";
 import { Chip } from "../menu/chip";
 import { SurveyDrawing } from "./survey-drawing";
 
 /** Tarjeta de una pieza medida: su dibujo, qué falta por comprobar y si ya es un plano. */
 export function SurveyTile({ survey, now }: { survey: Survey; now: Date }) {
-  const facts = surveyFacts(survey);
+  const facts = tileFacts(survey);
   const result = survey.latest?.result;
   return (
     <Link

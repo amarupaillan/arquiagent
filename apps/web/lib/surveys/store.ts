@@ -4,7 +4,8 @@ import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
 import { type Db, PlanError } from "../plans/store";
 import { planFromSurvey } from "./convert";
-import { type AnyResult, readResult } from "./result";
+import { type AnyResult, readResult } from "./result.ts";
+import { NEEDS_REAL_MEASURE } from "./words.ts";
 
 export interface Survey {
   id: string;
@@ -144,6 +145,9 @@ export async function bringSurvey(
   }
   if (!survey.latest.result) {
     throw new PlanError(422, "UNREADABLE", "No entiendo las medidas de esta pieza.");
+  }
+  if (survey.latest.result.escala?.provisional) {
+    throw new PlanError(422, "PROVISIONAL", NEEDS_REAL_MEASURE);
   }
   const made = planFromSurvey(survey.latest.result, survey.name, versionId);
   if (!made.ok) throw new PlanError(422, "CANNOT", made.message);

@@ -1,8 +1,9 @@
-import { type Drawing, planDrawing } from "@arquiagent/plan-core";
+import { type Doc, type Drawing, planDrawing } from "@arquiagent/plan-core";
+import { isOverhead } from "@arquiagent/plan-core/labels";
 import type { MeasuredV2 } from "@arquiagent/scan-contract";
 
 import { squareMetres } from "../../components/plan/format";
-import { planFromSurvey, type SurveyPlan } from "./convert";
+import { MAX_NAMED, planFromSurvey, type SurveyPlan } from "./convert";
 import { type AnyResult, clockwiseArea } from "./result";
 import type { Survey } from "./store";
 
@@ -16,7 +17,12 @@ export interface SurveyFacts {
 }
 
 /** Lo que se cuenta de una pieza medida. null: todavía no hay medidas que se entiendan. */
-export function surveyFacts(survey: Survey): SurveyFacts | null {
+export const surveyFacts = (survey: Survey): SurveyFacts | null => factsOf(survey, true);
+
+/** Lo mismo para una miniatura, que no escribe los nombres: buscarles lugar es lo que demora. */
+export const tileFacts = (survey: Survey): SurveyFacts | null => factsOf(survey, false);
+
+function factsOf(survey: Survey, names: boolean): SurveyFacts | null {
   const { latest, name } = survey;
   if (!latest?.result) return null;
   const { result } = latest;
@@ -26,7 +32,11 @@ export function surveyFacts(survey: Survey): SurveyFacts | null {
   const doubtful = result.equipos?.filter(({ confirmado }) => !confirmado).length ?? 0;
   return {
     plan,
-    drawing: plan.ok ? askNames(planDrawing(plan.doc), result) : null,
+    drawing: plan.ok
+      ? names && equipment <= MAX_NAMED
+        ? askNames(planDrawing(plan.doc), result)
+        : withoutNames(plan.doc)
+      : null,
     missing: missingIn(result),
     text: [
       squareMetres(clockwiseArea(result.puntos) / 1_000_000),
@@ -40,6 +50,22 @@ export function surveyFacts(survey: Survey): SurveyFacts | null {
           ]
         : []),
     ].join(" · "),
+  };
+}
+
+/** Qué va colgado sale del nombre: se anota antes de borrarlo. */
+function withoutNames(doc: Doc): Drawing {
+  const equipment = Object.entries(doc.equipment).map(
+    ([id, item]) => [id, { ...item, label: " " }] as const,
+  );
+  const drawing = planDrawing({ ...doc, equipment: Object.fromEntries(equipment) });
+  return {
+    ...drawing,
+    equipment: drawing.equipment.map((item) => ({
+      ...item,
+      label: "",
+      overhead: isOverhead(doc.equipment[item.id]?.label ?? ""),
+    })),
   };
 }
 
@@ -65,7 +91,7 @@ function missingIn(result: AnyResult): number {
       desde,
       ancho,
       alto,
-      ...(tipo === "ventana" ? [antepecho] : []),
+      ...(tipo === "ventana" || antepecho.estimada ? [antepecho] : []),
     ]),
     // El espesor y las diagonales no hacen falta, pero si los calculó la cámara están por comprobar.
     ...[espesor, ...diagonales].filter((item) => item?.estimada),

@@ -1,6 +1,6 @@
 import type { Doc, Drawing } from "@arquiagent/plan-core";
 
-import { dimEdit } from "./dim-target";
+import { dimEdit, dimFromCamera } from "./dim-target";
 import { boxOf, type Box, inside, type Point } from "./geometry";
 import { labelBox } from "./label-layout";
 import { assumedIds, elementShapes, isAssumed } from "./pieces";
@@ -45,6 +45,10 @@ export function planExtras(
   const assumedDims = new Set<number>();
   if (assumed.size > 0) {
     drawing.dims.forEach((dim, index) => {
+      if (dimFromCamera(doc, dim)) {
+        assumedDims.add(index);
+        return;
+      }
       const edit = dimEdit(doc, dim);
       if (!edit) return;
       const command = edit.command(edit.current);

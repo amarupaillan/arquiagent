@@ -17,6 +17,7 @@ import { parseProjectId } from "../../../../../lib/project-id";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
 import { missingText, surveyFacts } from "../../../../../lib/surveys/facts";
 import { listSurveys } from "../../../../../lib/surveys/store";
+import { NEEDS_REAL_MEASURE } from "../../../../../lib/surveys/words";
 import { bring } from "../actions";
 
 interface Props {
@@ -39,7 +40,8 @@ export default async function SurveyPage({ params }: Props) {
   const { latest } = survey;
   const facts = surveyFacts(survey);
   const result = latest?.result;
-  const canBring = CAN_DRAW.includes(member.role) && facts?.plan.ok === true;
+  const provisional = result?.escala?.provisional === true;
+  const canBring = CAN_DRAW.includes(member.role) && facts?.plan.ok === true && !provisional;
   const current = survey.plans.find((link) => link.versionId === latest?.id);
   const open = plans.find((plan) => plan.id === current?.planId);
   const problems = [
@@ -109,11 +111,9 @@ export default async function SurveyPage({ params }: Props) {
           </BringButton>
         ) : null}
       </PageHead>
-      {result?.escala?.provisional ? (
+      {provisional ? (
         <p className="bg-doubt-soft text-doubt mb-3.5 rounded-lg p-3">
-          <strong className="font-semibold">Escala provisional.</strong> Nadie ha dado una medida
-          real de esta pieza, así que todos los tamaños pueden estar corridos. Mida un muro con
-          láser o huincha antes de usarlos.
+          <strong className="font-semibold">Escala provisional.</strong> {NEEDS_REAL_MEASURE}
         </p>
       ) : null}
       {facts && result ? (

@@ -43,6 +43,9 @@ const DEFAULT_THICKNESS_MM = 150;
 const ERROR_MM = { laser: 2, huincha: 5 } as const;
 /** Error más grande que guarda un plano (`Fact.error_mm`). */
 const MAX_ERROR_MM = 1000;
+const MAX_LISTED = 12;
+/** Buscarle lugar a cada nombre crece muy rápido: 30 equipos ya toman cerca de un segundo. */
+export const MAX_NAMED = 25;
 /** Más que esto entre lo anotado y lo dibujado, y la medida no se da por comprobada. */
 const AGREE_MM = 10;
 /** Holgura del control: el plano tiene que devolver las medidas interiores de Levanta. */
@@ -85,7 +88,7 @@ export function planFromSurvey(result: AnyResult, name: string, versionId: strin
   if (result.espesor && !known) left.push("El espesor de los muros es imposible: puse 15 cm.");
   // Un tabique o pilar que entra se dibuja por sus dos caras. Con el espesor de los demás muros se
   // cruzarían; con medio frente cada una, se juntan justo al medio y queda del ancho medido.
-  const thin = new Map<number, number>();
+  const thin = new Map<number, { half: number; front: MeasuredV2 }>();
   inner.forEach((corner, i) => {
     const [before, front, after] = [at(along, i - 1), at(along, i), at(along, i + 1)];
     const enters = cross(before, front) < -STRAIGHT && cross(front, after) < -STRAIGHT;
@@ -93,9 +96,12 @@ export function planFromSurvey(result: AnyResult, name: string, versionId: strin
     const width = distance(corner, at(inner, i + 1));
     if (!enters || !back || width >= thickness * 2 || width / 2 < LIMITS.wallThicknessMm.min)
       return;
-    for (const wall of [i - 1, i, i + 1]) thin.set((wall + count) % count, width / 2);
+    const measure = result.muros[i] as MeasuredV2;
+    for (const wall of [i - 1, i, i + 1]) {
+      thin.set((wall + count) % count, { half: width / 2, front: measure });
+    }
   });
-  const thicknessAt = (i: number): number => thin.get((i + count) % count) ?? thickness;
+  const thicknessAt = (i: number): number => thin.get((i + count) % count)?.half ?? thickness;
   // El recinto queda a la derecha de cada muro: hacia afuera es a la izquierda.
   const out = (i: number): Point => {
     const { x, y } = at(along, i);
@@ -118,7 +124,9 @@ export function planFromSurvey(result: AnyResult, name: string, versionId: strin
     const wall = result.muros[i] as MeasuredV2;
     const agrees = Math.abs(wall.mm - distance(corner, at(inner, i + 1))) <= AGREE_MM;
     doc.facts[`${id}.length`] = measured(wall, agrees);
-    // El de un tabique sale de su frente, que sí es una medida de la pieza.
+    // El de un tabique sale de su frente, que sí es una medida de la pieza: cada cara lleva la mitad.
+    const estimated = thin.get(i)?.front.estimada;
+    if (estimated) doc.facts[`${id}.thickness`] = assumed(estimated.error_mm / 2);
     if (!thin.has(i)) {
       doc.facts[`${id}.thickness`] =
         result.espesor && known
@@ -152,7 +160,7 @@ export function planFromSurvey(result: AnyResult, name: string, versionId: strin
     doc.facts[`${id}.offset`] = measured(desde);
     doc.facts[`${id}.width`] = measured(ancho);
     // El antepecho de una puerta es el piso: no se mide.
-    const hasSill = vano.tipo === "ventana";
+    const hasSill = vano.tipo === "ventana" || antepecho.estimada !== undefined;
     if (hasSill) doc.facts[`${id}.sill`] = measured(antepecho);
     doc.facts[`${id}.head`] = hasSill ? headOf(antepecho, alto) : measured(alto);
   });
@@ -169,6 +177,9 @@ export function planFromSurvey(result: AnyResult, name: string, versionId: strin
 
   const check: string[] = [];
   const { equipos = [], instalaciones = [] } = result;
+  if (equipos.length > MAX_NAMED) {
+    check.push("Son muchos equipos: el dibujo va sin sus nombres. Están en la lista de medidas.");
+  }
   equipos.forEach((item, index) => {
     const id = `e${index + 1}`;
     const label = equipmentName(item);
@@ -208,7 +219,7 @@ export function planFromSurvey(result: AnyResult, name: string, versionId: strin
     ({ confirmado }, index) => !confirmado && doc.equipment[`e${index + 1}`],
   );
   if (doubtful.length > 0) {
-    const names = doubtful.map(equipmentName).join(", ");
+    const names = listed(doubtful.map(equipmentName));
     check.push(`Nadie ha confirmado estos equipos y pasan al plano como supuestos: ${names}.`);
   }
   left.push(...instalaciones.map(installationOut));
@@ -237,7 +248,7 @@ export function planFromSurvey(result: AnyResult, name: string, versionId: strin
     ["Pasan el cielo", clashes.ceiling],
     ["Ocupan el mismo lugar", clashes.overlap],
   ] as const) {
-    if (names.length > 0) check.push(`${what}: ${names.join(", ")}. Revíselo en el plano.`);
+    if (names.length > 0) check.push(`${what}: ${listed(names)}. Revíselo en el plano.`);
   }
 
   return readPlan(doc).ok && keepsMeasures(doc as Doc, inner, along)
@@ -247,6 +258,12 @@ export function planFromSurvey(result: AnyResult, name: string, versionId: strin
 
 const errorOf = ({ con, estimada }: MeasuredV2): number | undefined =>
   con ? ERROR_MM[con] : estimada?.error_mm;
+
+/** Los primeros, y cuántos más hay. */
+const listed = (names: readonly string[]): string =>
+  names.length > MAX_LISTED
+    ? `${names.slice(0, MAX_LISTED).join(", ")} y ${names.length - MAX_LISTED} más`
+    : names.join(", ");
 
 const within = (mm: number, { min, max }: { min: number; max: number }): boolean =>
   mm >= min && mm <= max;

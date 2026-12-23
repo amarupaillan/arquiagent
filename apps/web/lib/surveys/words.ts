@@ -13,6 +13,10 @@ export type Equipment = z.infer<typeof EquipmentV2>;
 export type Installation = z.infer<typeof InstallationV2>;
 export type Scale = z.infer<typeof ScaleV2>;
 
+/** Con la escala provisional no hay plano: qué hacer para tenerlo. */
+export const NEEDS_REAL_MEASURE =
+  "Falta una medida real. Mida un muro o un mesón en Levanta y vuelva a enviar la pieza.";
+
 const INSTALLATIONS = {
   agua_fria: "Agua fría",
   agua_caliente: "Agua caliente",
