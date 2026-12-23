@@ -56,6 +56,13 @@ describe("Revíselo con las normas", () => {
     expect(after[at]?.text).toBe(picked?.text);
     expect(at).not.toBe(picked ? found.indexOf(picked) : -1);
   });
+  it("sigue al mismo aviso mientras se corrige y cambia la medida", () => {
+    const picked = found.find(({ text }) => text.includes("no cubre"));
+    const doc = structuredClone(casino);
+    if (doc.equipment.e5) doc.equipment.e5.position.x -= 100;
+    const after = reviewPlan(doc).find((item) => picked && sameFinding(item, picked));
+    expect(after?.text).toContain("quedan 20 cm afuera");
+  });
   it("pide la altura de una campana que no la tiene", () => {
     const doc = structuredClone(casino);
     delete doc.equipment.e5?.base_z;

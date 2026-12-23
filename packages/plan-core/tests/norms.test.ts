@@ -144,6 +144,16 @@ describe("campanas", () => {
   const cover = (doc: Doc) =>
     only(doc, "hood_cover", "hood_short", "hood_overhang", "hood_missing");
 
+  it.each([0.2, 89.9999999])("dos campanas unidas, una girada %s°, cubren como una", (rotation) => {
+    // Lejos del origen: ahí una diferencia chica de giro separaba las cajas medio metro.
+    const size: [number, number] = rotation > 45 ? [1200, 1000] : [1000, 1200];
+    const doc = build([
+      place("e1", "cocina", [10000, 8000], [1200, 800]),
+      hood("h1", [9500, 8000], [1000, 1200]),
+      hood("h2", [10500, 8000], size, { rotation }),
+    ]);
+    expect(only(doc, "hood_cover", "hood_short", "hood_missing")).toEqual([]);
+  });
   it("dos campanas unidas cubren como una", () => {
     const doc = build([
       place("e1", "cocina 6 platos", [1000, 1000], [1200, 800]),

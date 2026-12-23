@@ -20,6 +20,7 @@ Un revisor con reglas fijas, sin IA, que mira el plano y avisa sin bloquear: pas
 - Probar a mano "Ver antes" y un equipo de la librería en la mano mientras se toca la lista: el código los suelta, pero no se vio en el navegador. Tampoco se probó en un iPad real; el lápiz se simuló.
 - Un paso en diagonal entre dos esquinas se avisa como pasillo aunque detrás haya un rincón sin salida.
 - Que el arquitecto confirme los valores de referencia.
+- Releer los numerales 77.5.2, 77.5.3 y 77.5.5 del Decreto 66: desde Claude Code Cloud no se abre Ley Chile, así que no se pudieron comprobar de nuevo. Un resumen de terceros habla de 76 cm sobre los quemadores, rebajable a 60 con campana metálica, y de 10 cm a un muro combustible, rebajable a 5.
 - El plano no guarda si un equipo es a gas o eléctrico: se supone a gas, salvo que el nombre diga eléctrico, inducción o vitrocerámica. Tampoco guarda cilindros, medidores ni de qué es el muro.
 
 ## Revisión independiente
@@ -32,6 +33,8 @@ Encontró 12 cosas; 11 están corregidas y la del paso en diagonal quedó anotad
 - Un pilar en medio ya no esconde el pasillo, y las campanas traslapadas o de distinto fondo cuentan como una.
 
 Se probó en el navegador con el casino: números, lista, lista con el lápiz puesto, trazo y toque de lápiz sobre un número, y zoom.
+
+Una segunda revisión, ya en Claude Code Cloud (2026-12-23), miró esos arreglos y encontró dos cosas, corregidas y con prueba: dos campanas unidas con una diferencia mínima de giro daban un aviso falso lejos del origen, y el aviso elegido se soltaba al ir corrigiéndolo.
 
 ## Decisiones
 

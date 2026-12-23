@@ -18,6 +18,7 @@ const JOINED_MM = 20;
 
 interface Hood {
   id: string;
+  shape: readonly Point[];
   rect: Rect;
   /** Borde de abajo sobre el piso. */
   base: number | undefined;
@@ -34,14 +35,24 @@ export function canopiesOf(pieces: readonly Piece[]): Canopy[] {
   for (const { id, item, shape } of pieces) {
     // En cuartos de vuelta los ejes son los mismos.
     const deg = ((item.rotation % 90) + 90) % 90;
-    const hood = { id, rect: rectIn(shape, deg), base: item.base_z };
-    const same = canopies.filter(
-      (it) =>
-        Math.abs(it.deg - deg) <= 0.5 && it.hoods.some((other) => joined(other.rect, hood.rect)),
-    );
+    const same = canopies.filter((it) => {
+      const turn = Math.abs(it.deg - deg);
+      const rect = rectIn(shape, it.deg);
+      return Math.min(turn, 90 - turn) <= 0.5 && it.hoods.some((other) => joined(other.rect, rect));
+    });
+    // Todo el grupo se mide con un solo giro: con dos, aunque se parezcan, las cajas se separan
+    // mientras más lejos del origen esté la campana.
+    const axes = same[0]?.deg ?? deg;
+    const own = { id, shape, base: item.base_z };
     canopies = [
       ...canopies.filter((it) => !same.includes(it)),
-      { deg, hoods: [...same.flatMap((it) => it.hoods), hood] },
+      {
+        deg: axes,
+        hoods: [...same.flatMap((it) => it.hoods), own].map((hood) => ({
+          ...hood,
+          rect: rectIn(hood.shape, axes),
+        })),
+      },
     ];
   }
   return canopies;
