@@ -8,17 +8,30 @@ import { fileNameOf, shareFile } from "./share-file";
 const TEXTS = { idle: "Compartir", busy: "Preparando…", ready: "Listo: enviar" } as const;
 
 /** Hace el archivo y lo pasa al menú de compartir del iPad: correo, WhatsApp, AirDrop. */
-export function ShareButton({ href, label, type }: { href: string; label: string; type: string }) {
+export function ShareButton({
+  href,
+  label,
+  type,
+  request,
+}: {
+  href: string;
+  label: string;
+  type: string;
+  /** Lo que se manda para hacer el archivo, si depende de lo que se ve al tocar. */
+  request?: () => RequestInit;
+}) {
   const ready = useRef<File | null>(null);
   const [state, setState] = useState<keyof typeof TEXTS>("idle");
   const [problem, setProblem] = useState<string | null>(null);
 
   const share = async () => {
     setProblem(null);
+    // Lo que se ve pudo cambiar desde la vez anterior, salvo que falte solo el segundo toque.
+    if (request && state !== "ready") ready.current = null;
     setState("busy");
     try {
       if (ready.current === null) {
-        const response = await fetch(href);
+        const response = await fetch(href, request?.());
         // Un aviso llega como página, no como archivo.
         if (!response.ok || !response.headers.get("Content-Type")?.startsWith(type)) {
           throw new Error("no es el archivo");

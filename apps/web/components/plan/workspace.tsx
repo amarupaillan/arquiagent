@@ -1050,6 +1050,8 @@ export function Workspace(props: WorkspaceProps) {
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
+  const currentId = plan.versions.find((version) => version.current)?.id ?? null;
+
   // ---------- La pantalla ----------
 
   const photo = plan.messages.findLast((message) => message.hasPhoto);
@@ -1329,7 +1331,7 @@ export function Workspace(props: WorkspaceProps) {
                         props.scene?.({
                           planId: plan.id,
                           mode: space === "render" ? "render" : "maqueta",
-                          revision: plan.versions.find((version) => version.current)?.id ?? null,
+                          revision: currentId,
                           photoAsked: photoAsked !== null,
                           onPhotoAnswer: (answer) => {
                             if (photoAsked !== null) note(photoAsked, answer);
@@ -1544,6 +1546,7 @@ export function Workspace(props: WorkspaceProps) {
               />
             ) : tab === "historial" ? (
               <History
+                planId={plan.id}
                 versions={plan.versions}
                 docs={docs}
                 looking={looking ?? plan.versions[0]?.id ?? null}

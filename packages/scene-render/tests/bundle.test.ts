@@ -17,6 +17,7 @@ const options: BundleOptions = {
   camera: { position: { x: 1, y: 1.6, z: 3 }, target: { x: 4, y: 1, z: 1 }, lens: 24 },
   width: 640,
   height: 480,
+  drawingPx: 256,
   photograph: (file) => Promise.resolve(new TextEncoder().encode(file)),
 };
 

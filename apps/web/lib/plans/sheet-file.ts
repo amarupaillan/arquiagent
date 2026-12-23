@@ -49,6 +49,11 @@ export function chileanDate(date: Date): string {
 
 /** `Cocina Ñuñoa` v3 → `cocina-nunoa-v3.pdf`: sirve en cualquier computador. */
 export function sheetFileName(name: string, version: number, format: SheetFormat): string {
+  return `${plainName(name)}-v${version}.${format}`;
+}
+
+/** Un nombre sin tildes ni símbolos, para un archivo. */
+export function plainName(name: string): string {
   const plain = name
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -56,7 +61,7 @@ export function sheetFileName(name: string, version: number, format: SheetFormat
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 60);
-  return `${plain || "plano"}-v${version}.${format}`;
+  return plain || "plano";
 }
 
 /**
@@ -66,10 +71,11 @@ export function sheetFileName(name: string, version: number, format: SheetFormat
 export function renderSheet(
   payload: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  program: "plan_sheet" | "compare_sheet" = "plan_sheet",
 ): Promise<Uint8Array<ArrayBuffer>> {
   const python = env.CAD_PYTHON || resolve(process.cwd(), "../../.venv/bin/python");
   return new Promise((done, fail) => {
-    const child = spawn(python, ["-I", "-m", "cad_worker.plan_sheet"], {
+    const child = spawn(python, ["-I", "-m", `cad_worker.${program}`], {
       env: { PATH: env.PATH, HOME: env.HOME, MPLBACKEND: "Agg", NODE_ENV: "production" },
       stdio: ["pipe", "pipe", "pipe"],
       timeout: TIMEOUT_MS,

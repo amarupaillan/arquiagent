@@ -44,6 +44,8 @@ export interface BundleOptions {
   readonly phase?: Phase;
   /** Rays per pixel, at most. */
   readonly samples?: number;
+  /** The longest side of a drawing, in pixels. Less is only for a quick look. */
+  readonly drawingPx?: number;
   /** Reads one of the photographs of surfaces (`acero-color.jpg`). */
   readonly photograph: (file: string) => Promise<Uint8Array>;
   /** The 3D files of the products in the plan, by product. `url` is only its name here. */
@@ -193,7 +195,7 @@ export async function sceneBundle(
     }
   });
   for (const [name, material] of used) {
-    surfaces[name] = await surfaceOf(name, material, files, options.photograph);
+    surfaces[name] = await surfaceOf(name, material, files, options);
   }
 
   const sent = new Map<string, string>();
@@ -282,7 +284,7 @@ async function surfaceOf(
   name: string,
   material: Material,
   files: Map<string, Uint8Array>,
-  photograph: BundleOptions["photograph"],
+  { photograph, drawingPx = MOST_PX }: Pick<BundleOptions, "photograph" | "drawingPx">,
 ): Promise<BundleSurface> {
   const finer = material as unknown as Record<string, unknown>;
   const base: BundleSurface = {
@@ -321,7 +323,7 @@ async function surfaceOf(
   const { w, h } = material.texture.tile_mm;
   const image = drawPattern(
     material,
-    Math.round(Math.min(MOST_PX, Math.max(512, Math.max(w, h) * PX_PER_MM))),
+    Math.round(Math.min(drawingPx, Math.max(512, Math.max(w, h) * PX_PER_MM))),
   );
   const put = (what: string, data: Uint8ClampedArray): string => {
     const file = `${name}-${what}.png`;

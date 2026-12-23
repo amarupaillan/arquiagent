@@ -76,6 +76,7 @@ export class FakeDb {
 
 class Query implements PromiseLike<Answer> {
   private readonly filters: Array<[string, unknown]> = [];
+  private readonly among: Array<[string, readonly unknown[]]> = [];
   private sort: { column: string; ascending: boolean } | null = null;
   private max = Infinity;
   private one = false;
@@ -100,6 +101,10 @@ class Query implements PromiseLike<Answer> {
   }
   eq(column: string, value: unknown): this {
     this.filters.push([column, value]);
+    return this;
+  }
+  in(column: string, values: readonly unknown[]): this {
+    this.among.push([column, values]);
     return this;
   }
   order(column: string, { ascending }: { ascending: boolean }): this {
@@ -131,8 +136,10 @@ class Query implements PromiseLike<Answer> {
     if (this.write?.kind === "insert") {
       return this.shape(this.db.insert(this.table, this.userId, this.write.values));
     }
-    const matches = this.db.tables[this.table].filter((row) =>
-      this.filters.every(([column, value]) => row[column] === value),
+    const matches = this.db.tables[this.table].filter(
+      (row) =>
+        this.filters.every(([column, value]) => row[column] === value) &&
+        this.among.every(([column, values]) => values.includes(row[column])),
     );
     if (this.write) {
       if (this.db.updatesFail) return { data: null, error: { code: "08006" } };
