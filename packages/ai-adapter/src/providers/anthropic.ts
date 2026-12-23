@@ -1,6 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 
-import { AiError, type AiProvider, type ObjectRequest, type ObjectResponse } from "../types.ts";
+import {
+  AiError,
+  imagesOf,
+  type AiProvider,
+  type ObjectRequest,
+  type ObjectResponse,
+} from "../types.ts";
 
 /** Cliente mínimo que usa el adaptador; permite inyectar uno falso en tests (sin red). */
 export interface AnthropicMessagesClient {
@@ -43,13 +49,13 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
     async generateObject(request: ObjectRequest): Promise<ObjectResponse> {
       const api = resolveClient();
       const content: Array<Record<string, unknown>> = [];
-      if (request.image) {
+      for (const image of imagesOf(request)) {
         content.push({
           type: "image",
           source: {
             type: "base64",
-            media_type: request.image.mediaType,
-            data: request.image.base64,
+            media_type: image.mediaType,
+            data: image.base64,
           },
         });
       }

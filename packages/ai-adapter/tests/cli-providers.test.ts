@@ -43,6 +43,47 @@ afterEach(() => {
   while (clis.length > 0) clis.pop()?.cleanup();
 });
 
+const TWO = [
+  { mediaType: "image/jpeg", base64: "AAAA" },
+  { mediaType: "image/png", base64: "BBBB" },
+] as const;
+
+describe("varias imágenes en una petición", () => {
+  it("claude-cli las manda todas, en orden y antes del texto", async () => {
+    const cli = fake({ stdout: claudeSuccessLines({ ok: true, n: 1 }) });
+    await createClaudeCliProvider({ binary: cli.binary }).generateObject({
+      ...request,
+      images: TWO,
+    });
+    const { message } = JSON.parse(cli.stdin()) as {
+      message: { content: { type: string; source?: { data: string } }[] };
+    };
+    expect(message.content.map((b) => b.source?.data ?? b.type)).toEqual([
+      "iVBORw0KGgo=",
+      "AAAA",
+      "BBBB",
+      "text",
+    ]);
+  });
+
+  it("codex-cli recibe un archivo por imagen", async () => {
+    const cli = fake({
+      stdout: codexSuccessEvents(),
+      lastMessage: JSON.stringify({ ok: true, n: 1 }),
+    });
+    await createCodexCliProvider({
+      binary: cli.binary,
+      allowToolsForSyntheticOnly: true,
+    }).generateObject({ ...request, images: TWO });
+    const files = cli.argv().filter((_, i, all) => all[i - 1] === "--image");
+    expect(files.map((f) => f.split("/").at(-1))).toEqual([
+      "input.png",
+      "input2.jpg",
+      "input3.png",
+    ]);
+  });
+});
+
 async function failureOf(promise: Promise<unknown>): Promise<AiError> {
   const error = await promise.then(
     () => {
