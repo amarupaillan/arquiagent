@@ -61,7 +61,15 @@ describe("esquema levanta: cerrado por defecto", () => {
     const r = await c.query<{ relname: string; relrowsecurity: boolean }>(`
       select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'levanta' and c.relkind = 'r' order by 1`);
-    expect(r.rows.map((x) => x.relname)).toEqual(["plan_link", "survey", "survey_version"]);
+    expect(r.rows.map((x) => x.relname)).toEqual([
+      "item",
+      "plan_link",
+      "scale_version",
+      "scan",
+      "scan_model",
+      "survey",
+      "survey_version",
+    ]);
     expect(r.rows.every((x) => x.relrowsecurity)).toBe(true);
   });
 
@@ -76,14 +84,19 @@ describe("esquema levanta: cerrado por defecto", () => {
     );
   });
 
-  it("a mano solo se puede ejecutar import_plan, sin privilegios propios; todas fijan search_path", async () => {
+  it("una persona ejecuta solo tres funciones, import_plan sin privilegios propios; todas fijan search_path", async () => {
     const r = await c.query<{ proname: string; open: boolean; fixed: boolean }>(`
       select p.proname,
              has_function_privilege('anon', p.oid, 'execute')
                or has_function_privilege('authenticated', p.oid, 'execute') as open,
              coalesce(p.proconfig, '{}') @> array['search_path=""'] as fixed
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'levanta'`);
-    expect(r.rows.filter((f) => f.open).map((f) => f.proname)).toEqual(["import_plan"]);
+    expect(
+      r.rows
+        .filter((f) => f.open)
+        .map((f) => f.proname)
+        .sort(),
+    ).toEqual(["confirm_item", "import_plan", "request_scan"]);
     expect(r.rows.every((f) => f.fixed)).toBe(true);
     const own = await c.query(
       "select prosecdef from pg_proc where oid = 'levanta.import_plan(uuid, text, jsonb)'::regprocedure",

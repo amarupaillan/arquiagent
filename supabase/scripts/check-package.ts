@@ -16,8 +16,19 @@ const files = (await readdir(MIGRATIONS)).filter((n) => n.endsWith(".sql")).sort
 const texts = await Promise.all(
   PACKAGES.flatMap((p) => [p.apply, p.undo]).map((n) => readFile(join(PACKAGE_DIR, n), "utf8")),
 );
-const [applySql, undoSql, trashSql, untrashSql] = texts as [string, string, string, string];
-const LAST_APPLIED = PACKAGES[0]!.after;
+const [applySql, undoSql, trashSql, untrashSql, scanSql, unscanSql] = texts as [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+];
+const FIRST_PENDING = PACKAGES[0]!.files[0]!;
+const LAST_APPLIED = files
+  .filter((f) => f < FIRST_PENDING)
+  .at(-1)!
+  .slice(0, 14);
 
 const probe = createServer().listen(0, "127.0.0.1");
 await new Promise((r) => probe.once("listening", r));
@@ -171,6 +182,77 @@ async function trash(db: string, early: string): Promise<void> {
   await Promise.all([c.end(), busy.end()]);
 }
 
+/** Los escaneos de Levanta, encima de los dos paquetes anteriores. */
+async function scans(db: string): Promise<void> {
+  const c = await open(db);
+  const tooSoon = await run(c, scanSql);
+  check("escaneos: antes de la papelera se niega", tooSoon.includes("falta aplicar"), tooSoon);
+  await c.query(trashSql);
+  // Datos de antes: una pieza y un producto, que tienen que quedar igual.
+  await c.query(`
+    insert into levanta.survey (id, org_id, name) select gen_random_uuid(), id, 'p' from public.org where name = 'A';
+    insert into public.catalog_item (org_id, category) select id, 'horno' from public.org`);
+  const existing = async (): Promise<unknown> =>
+    (
+      await c.query(
+        "select to_jsonb(s) x from levanta.survey s union all select to_jsonb(i) from public.catalog_item i order by 1",
+      )
+    ).rows;
+  const [before, rows, old] = [await catalog(c), await data(c), await existing()];
+  const notYet = await run(c, unscanSql);
+  check("escaneos: deshacer sin aplicar se niega", notYet.includes("no están aplicados"), notYet);
+
+  // Con la migración reservada ya escrita en el repo, y sin aplicar en la base.
+  const reserved = "20261222150000_accounts.sql";
+  const dir = join(work, "reserved");
+  await cp(MIGRATIONS, dir, { recursive: true });
+  await writeFile(join(dir, reserved), "select 1;");
+  const early = await run(c, await buildPackage(PACKAGES[2]!, dir));
+  check("escaneos: pide aplicar antes la reservada", early.includes(reserved), early);
+
+  const applied = await run(c, scanSql);
+  check("escaneos: se aplica entera", applied === "", applied);
+  const after = await catalog(c);
+  check(
+    "  lo que ya había queda igual",
+    (await data(c)) === rows && JSON.stringify(await existing()) === JSON.stringify(old),
+  );
+  const lost = before.filter((x) => !after.includes(x)).map((x) => x.split(" ", 2).join(" "));
+  check(
+    "  solo cambian borrar la pieza, el bucket y el uso del esquema",
+    diff(lost, ["bkt levanta", "fun levanta.purge_deleted_survey()", "nsp levanta"]) === "",
+    lost.join(" ; "),
+  );
+  const again = await run(c, scanSql);
+  check("escaneos: pegarla dos veces no hace nada", again.includes("ya están aplicados"), again);
+
+  await c.query(
+    "insert into levanta.scan (id, org_id, survey_id, photo_count) select gen_random_uuid(), org_id, id, 5 from levanta.survey",
+  );
+  const withData = await run(c, unscanSql);
+  check("escaneos: deshacer se niega si hay datos", withData.includes("se perderían"), withData);
+  await c.query("delete from levanta.scan");
+  await c.query(
+    "insert into storage.objects (bucket_id, name) values ('levanta', 'a/b/modelo.glb')",
+  );
+  const withFile = await run(c, unscanSql);
+  check("  y si hay modelos en el bucket", withFile.includes("se perderían"), withFile);
+  await c.query("delete from storage.objects where bucket_id = 'levanta'");
+  const undone = await run(c, unscanSql);
+  check("escaneos: se deshace", undone === "", undone);
+  const back = diff(before, await catalog(c));
+  check(
+    "  queda exactamente como antes",
+    back === "" &&
+      (await data(c)) === rows &&
+      JSON.stringify(await existing()) === JSON.stringify(old),
+    back,
+  );
+  const reapplied = await run(c, scanSql);
+  check("  y se puede aplicar de nuevo", reapplied === "", reapplied);
+  await c.end();
+}
+
 async function interrupted(db: string): Promise<void> {
   const [c, busy] = [await open(db), await open(db)];
   const before = await catalog(c);
@@ -219,6 +301,7 @@ async function cli(byCli: string, byPackage: string): Promise<void> {
   const p = await open(byPackage);
   await run(p, applySql);
   await run(p, trashSql);
+  await run(p, scanSql);
   const expected = await catalog(p);
   await p.end();
   const [pushed, dry] = await Promise.all([push(byCli), push(byPackage, "--dry-run")]);
@@ -244,7 +327,8 @@ try {
       `${p.apply} está al día con las migraciones`,
       (await readFile(join(PACKAGE_DIR, p.apply), "utf8")) === (await buildPackage(p)),
     );
-  const rest = files.filter((f) => f.slice(0, 14) > PACKAGES.at(-1)!.until);
+  const packed = PACKAGES.flatMap((p) => p.files);
+  const rest = files.filter((f) => f >= FIRST_PENDING && !packed.includes(f));
   check("ninguna migración queda fuera de los paquetes", rest.length === 0, rest.join(", "));
   await server.initialise();
   await server.start();
@@ -299,13 +383,15 @@ try {
   const packaged = await open("packaged");
   await packaged.query(applySql);
   await packaged.end();
-  await root2.query("create database e template packaged owner postgres");
+  for (const n of ["e", "f"])
+    await root2.query(`create database ${n} template packaged owner postgres`);
   await root2.end();
 
   await Promise.all([
     applyAndUndo("a"),
     interrupted("b"),
     trash("e", "early"),
+    scans("f"),
     process.argv.includes("--cli") ? cli("c", "d") : undefined,
   ]);
 } finally {
