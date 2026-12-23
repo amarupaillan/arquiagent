@@ -61,6 +61,7 @@ export const OpeningPatch = nonEmpty(
     sill: clearable(Opening.shape.sill),
     head: clearable(Opening.shape.head),
     state: clearable(Opening.shape.state),
+    component: clearable(Opening.shape.component),
   }),
 );
 
@@ -89,6 +90,8 @@ export const EquipmentPatch = nonEmpty(
     moved_from: clearable(Equipment.shape.moved_from),
     attach: clearable(Equipment.shape.attach),
     build: clearable(Equipment.shape.build),
+    component: clearable(Equipment.shape.component),
+    library_id: clearable(Equipment.shape.library_id),
   }),
 );
 
@@ -224,6 +227,8 @@ export const EquipmentPlaceOp = z.strictObject({
   moved_from: Equipment.shape.moved_from,
   attach: Equipment.shape.attach,
   build: Equipment.shape.build,
+  component: Equipment.shape.component,
+  library_id: Equipment.shape.library_id,
 });
 
 export const EquipmentSetOp = z.strictObject({

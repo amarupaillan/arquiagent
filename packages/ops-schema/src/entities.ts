@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { Component } from "./component.ts";
 import { LIMITS } from "./limits.ts";
 import {
   boundedMm,
@@ -65,6 +66,8 @@ export const Opening = z.strictObject({
   head: sillHead.optional(),
   /** Sin dato, sigue el estado de su muro. */
   state: State.optional(),
+  /** Hoja, marco, vidrio y manillas. */
+  component: Component.optional(),
 });
 
 /** Cenefa: polígono que baja `drop` desde el cielo. */
@@ -120,6 +123,10 @@ export const Equipment = z.strictObject({
   moved_from: z.strictObject({ position: Pt, rotation: Rotation }).optional(),
   attach: Attach.optional(),
   build: EquipmentBuild.optional(),
+  /** Partes cambiadas por la persona. Un producto real (`catalog_id`) no las lleva: está bloqueado. */
+  component: Component.optional(),
+  /** Componente propio de la librería del que salió. Es editable y no quita lo provisional. */
+  library_id: Id.optional(),
 });
 
 /**

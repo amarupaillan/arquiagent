@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import * as component from "./component.ts";
 import * as entities from "./entities.ts";
 import * as ops from "./ops.ts";
 import { Op } from "./ops.ts";
@@ -25,6 +26,11 @@ const NAMED: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["RefWallEnd", primitives.RefWallEnd],
   ["RefOpeningEdge", primitives.RefOpeningEdge],
   ["RefEquipment", primitives.RefEquipment],
+  ["Surface", component.Surface],
+  ["AxisSpan", component.AxisSpan],
+  ["PartShape", component.PartShape],
+  ["PartSpec", component.PartSpec],
+  ["Component", component.Component],
   ["Wall", entities.Wall],
   ["Opening", entities.Opening],
   ["Soffit", entities.Soffit],
