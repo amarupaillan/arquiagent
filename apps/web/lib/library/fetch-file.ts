@@ -147,10 +147,17 @@ export function formatOf(bytes: Uint8Array): string | null {
   // Revit guarda sus familias en un contenedor de Microsoft.
   if (ascii(bytes, 0, 4) === "\xd0\xcf\x11\xe0") return "rfa";
   if (ascii(bytes, 0, 12) === "ISO-10303-21") return "step";
-  if (ascii(bytes, 0, 11) === "Kaydara FBX") return "fbx";
+  if (ascii(bytes, 0, 11) === "Kaydara FBX" || /^; FBX \d/.test(ascii(bytes, 0, 7))) return "fbx";
   // SketchUp empieza con su nombre en letras de dos bytes.
   if (ascii(bytes, 0, 4) === "\xff\xfe\xff\x0e" && bytes[4] === 0x53) return "skp";
-  return null;
+  return isObj(bytes) ? "obj" : null;
+}
+
+/** Un OBJ es texto sin nada que lo identifique, salvo sus vértices: "v 1.0 2.0 3.0". */
+function isObj(bytes: Uint8Array): boolean {
+  const start = new TextDecoder("latin1").decode(bytes.subarray(0, 64 * 1024));
+  if (start.includes("\0") || !/^(?:#|v |o |g |s |mtllib |usemtl |\s)/.test(start)) return false;
+  return /^v(?:[ \t]+-?\d[\d.eE+-]*){3}/m.test(start);
 }
 
 export const IMAGE_TYPES: Readonly<Record<string, string>> = {

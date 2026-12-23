@@ -29,6 +29,7 @@ arquiagent/
 │   ├── plan-core/          # modelo semántico del plano: apply, invert, validate, render SVG (fuente de verdad)
 │   ├── scene-core/         # plano → sólidos → maqueta: geometría, terminaciones, equipos y exportación con Sculta
 │   ├── scene-view/         # visor 3D para el navegador y su laboratorio local
+│   ├── model-convert/      # STEP, FBX y OBJ de un fabricante → GLB, en un proceso aparte
 │   ├── scene-render/       # foto fija en el procesador, sin instalar nada
 │   └── ai-adapter/         # adaptador de proveedores de IA (visión + texto), intercambiable
 ├── knowledge/              # guías cortas (formato Skill) que la IA recibe al leer y corregir planos

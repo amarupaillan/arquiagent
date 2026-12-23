@@ -19,6 +19,7 @@ import {
   queryOf,
   readCandidate,
 } from "./finder";
+import { convertFile } from "./convert-file";
 import { type Web, WebError } from "./firecrawl";
 import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
@@ -257,6 +258,8 @@ export interface Outside {
   /** Baja un archivo de internet. Se cambia en las pruebas. */
   download?: typeof fetchFile;
   downloadHaven?: typeof downloadPolyHaven;
+  /** Pasa a GLB el archivo del fabricante. Se cambia en las pruebas. */
+  convert?: typeof convertFile;
 }
 
 export interface SearchResult extends Found {
@@ -460,7 +463,7 @@ export interface Saved {
   missing: Array<"photo" | "model">;
 }
 
-type Downloads = Pick<Outside, "download" | "downloadHaven">;
+type Downloads = Pick<Outside, "download" | "downloadHaven" | "convert">;
 
 /**
  * Guarda en la librería la opción que la persona eligió. Los archivos van primero y el producto al
@@ -583,7 +586,7 @@ async function bringFiles(
   candidate: Candidate,
   site: string,
   want: { photo: boolean; model: boolean },
-  { download = fetchFile, downloadHaven = downloadPolyHaven }: Downloads,
+  { download = fetchFile, downloadHaven = downloadPolyHaven, convert = convertFile }: Downloads,
 ): Promise<{ photo: string | null; model: string | null }> {
   const { photo, file, origin } = candidate;
   const [photoBytes, modelBytes] = await Promise.all([
@@ -596,7 +599,7 @@ async function bringFiles(
   ]);
   const [photoId, modelId] = await Promise.all([
     photoBytes && storeFile(db, member, candidate, "photo", photoBytes),
-    modelBytes && storeFile(db, member, candidate, "model", modelBytes),
+    modelBytes && storeFile(db, member, candidate, "model", modelBytes, convert),
   ]);
   return { photo: photoId, model: modelId };
 }
@@ -611,16 +614,20 @@ async function storeFile(
   candidate: Candidate,
   kind: "photo" | "model",
   bytes: Uint8Array,
+  convert?: typeof convertFile,
 ): Promise<string | null> {
   const format = formatOf(bytes);
   if (format === null || (kind === "photo") !== Object.hasOwn(IMAGE_TYPES, format)) return null;
-  const path = `${member.orgId}/library/${randomUUID()}.${format}`;
-  const { error: failed } = await db.storage.from(BUCKET).upload(path, bytes, {
-    contentType: IMAGE_TYPES[format] ?? "application/octet-stream",
-    upsert: false,
-  });
-  if (failed) return null;
-  const meta = { format, ...(format === "glb" ? { bounds: readyBounds(bytes) } : {}) };
+  const original = await upload(db, member, bytes, format);
+  if (original === null) return null;
+  // El original se guarda siempre. Si se pudo convertir, lo que se abre es el GLB.
+  const glb = kind === "model" ? await convert?.(bytes, format, candidate.dims) : null;
+  const bounds = glb ? readyBounds(glb) : format === "glb" ? readyBounds(bytes) : null;
+  const converted = glb && bounds ? await upload(db, member, glb, "glb") : null;
+  const path = converted ?? original;
+  const meta = converted
+    ? { format: "glb", bounds, original: { format, path: original, sha256: sha256(bytes) } }
+    : { format, ...(format === "glb" ? { bounds } : {}) };
   const { data, error } = await db
     .from("asset")
     .insert({
@@ -632,11 +639,28 @@ async function storeFile(
       license_url: candidate.licenseUrl,
       attribution: candidate.attribution,
       storage_path: path,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
+      sha256: sha256(converted && glb ? glb : bytes),
       meta: meta as unknown as Json,
       provisional: true,
     })
     .select("id")
     .single();
   return error || !data ? null : data.id;
+}
+
+const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/** Dónde quedó el archivo. null: no se pudo guardar. */
+async function upload(
+  db: Db,
+  member: Member,
+  bytes: Uint8Array,
+  format: string,
+): Promise<string | null> {
+  const path = `${member.orgId}/library/${randomUUID()}.${format}`;
+  const { error } = await db.storage.from(BUCKET).upload(path, bytes, {
+    contentType: IMAGE_TYPES[format] ?? "application/octet-stream",
+    upsert: false,
+  });
+  return error ? null : path;
 }

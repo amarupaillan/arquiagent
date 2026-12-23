@@ -8,6 +8,7 @@ const nextConfig = {
   // Los paquetes del monorepo son TypeScript fuente (exports en src/index.ts).
   transpilePackages: [
     "@arquiagent/ai-adapter",
+    "@arquiagent/model-convert",
     "@arquiagent/ops-schema",
     "@arquiagent/plan-contract",
     "@arquiagent/plan-core",

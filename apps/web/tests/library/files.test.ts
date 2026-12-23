@@ -80,6 +80,10 @@ describe("bajar archivos", () => {
   it("reconoce por el contenido", () => {
     expect(formatOf(text("AC1032xxxx"))).toBe("dwg");
     expect(formatOf(text("glTF...."))).toBe("glb");
+    expect(formatOf(text("; FBX 7.4.0 project file"))).toBe("fbx");
+    expect(formatOf(text("# hecho en X\nmtllib a.mtl\no horno\nv 0.1 -2 3e-2\n"))).toBe("obj");
+    expect(formatOf(text("# Manual\nv 1.0 de la ficha"))).toBeNull();
+    expect(formatOf(text("<html>\nv 1 2 3\n"))).toBeNull();
     expect(formatOf(text("<html>"))).toBeNull();
     expect(formatOf(text("<svg onload=1>"))).toBeNull();
     expect(formatOf(new Uint8Array())).toBeNull();
