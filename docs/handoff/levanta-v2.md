@@ -4,7 +4,7 @@
 
 **En una frase:** las partes están conectadas en `levanta-v2-integracion` y una pieza inventada las recorre todas; nada se ha probado con fotos reales, con COLMAP real, en un teléfono ni contra el Supabase del proyecto.
 
-**2026-12-23, tarde:** `levanta-v2-integracion` quedó al día con `claude/nifty-sagan-v4eh6o` (1e08b94). La migración cambió de número, de `20261222160000` a `20261223160000`, y la decisión de Levanta pasó de D59 a **D61**, porque los dos estaban repetidos. El ensayo de `supabase/scripts/check-package.ts` probaba el paquete de cotización creyendo que era el de etiquetas; ahora los toma por nombre. La guía para el primer celular de verdad está en [`prueba-real.md`](../levanta-v2/prueba-real.md).
+**2026-12-23, tarde:** `levanta-v2-integracion` quedó al día con `claude/nifty-sagan-v4eh6o` (9f8155e). La migración cambió de número, de `20261222160000` a `20261223160000`, y la decisión de Levanta pasó de D59 a **D61**, porque los dos estaban repetidos. Su paquete va después de la etapa 0. La guía para el primer celular de verdad está en [`prueba-real.md`](../levanta-v2/prueba-real.md).
 
 ## Las ramas
 
