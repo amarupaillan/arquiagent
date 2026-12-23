@@ -10,5 +10,6 @@ Pruebas Vitest contra un PostgreSQL embebido (`global-setup.ts`). Cada prueba co
 - `agent-role.test.ts`: lo que `agent_role` puede y no puede hacer.
 - `storage.test.ts`: buckets y políticas por ruta y rol.
 - `schema.test.ts`: RLS activo, grants, funciones endurecidas, semilla y configuración de Auth.
+- `levanta-scan.test.ts`: escaneos de Levanta v2: permisos por tabla y función, un solo trabajo con dos conexiones a la vez, topes y borrado de la pieza.
 - `types.test.ts`: `apps/web/lib/database.types.ts` sincronizado con el esquema.
 - `fixtures/supabase-stub.sql`: simulación de `auth`, `storage` y roles. Solo para pruebas.

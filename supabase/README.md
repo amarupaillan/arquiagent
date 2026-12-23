@@ -63,6 +63,7 @@ Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue 
 | Buscar, guardar y quitar productos en borrador; registrar sus archivos, siempre provisionales | no | sí | sí | sí |
 | Permitir, nombrar y quitar sitios del catálogo (D56) | no | sí | sí | sí |
 | Medir en Levanta y traer una pieza (esquema `levanta`) | no | sí | no | sí |
+| Escanear, pedir la reconstrucción, fijar la escala y confirmar equipos (esquema `levanta`) | no | sí | no | sí |
 | Confirmar archivos, presupuesto, cola de render | no | no | sí | sí |
 | Ver costos (vistas y `cost_ledger`, `budget`) | no | no | sí | sí |
 | Gestionar membresías y organización | no | no | no | sí |
@@ -154,6 +155,20 @@ Buckets privados (`sources`, `exports`, `scenes`, `renders`, `assets`, `snapshot
 
 No hay UPDATE ni DELETE para usuarios. La retención (30 días de `snapshots`, últimas 10 escenas) es un
 job pendiente, no una política.
+
+## Escaneos de Levanta v2
+
+Migración `20261222160000_levanta_scan.sql`. El estado de `levanta.scan` va `uploading`, `queued`, `running` y termina en `ready` o `failed`.
+
+1. La app crea el escaneo (`id`, `org_id`, `survey_id`, `photo_count`) y sube las fotos a `<org>/<pieza>/<escaneo>-<foto>.jpg` del bucket `levanta`.
+2. Con todas arriba llama a `levanta.request_scan(escaneo)`. Es la única forma de crear un trabajo `scan.reconstruct`: ni operator ni admin lo insertan a mano.
+3. El worker toma el trabajo de la cola y llama a `start_scan`. Usa la organización, la pieza y la cantidad de fotos que le responde, no las del `payload`. Si responde `ready`, ya estaba hecho y solo cierra el trabajo.
+4. Termina con `finish_scan`, con la geometría o con un código de error, y después cierra el trabajo. Lo ya listo no se pisa.
+5. Si la cola cierra el trabajo sin resultado, el escaneo queda `failed` con `JOB_FAILED`, `JOB_CANCELLED` o `JOB_WITHOUT_RESULT`, y se puede pedir de nuevo.
+
+`service_role` llama a `start_scan`, `finish_scan` y `save_scan_model`, y no tiene permiso sobre ninguna tabla de `levanta`. El modelo GLB lo sube solo el servidor. El costo de la IA se lee por `levanta.scan_model_costs` (operator y admin).
+
+La base no comprueba que las fotos hayan llegado: el worker las cuenta contra `photo_count`. Tampoco revisa la geometría por dentro, solo que sea un objeto de hasta 2 MB: quien la escribe la valida con `packages/scan-contract`.
 
 ## Semilla y usuarios
 

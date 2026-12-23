@@ -18,7 +18,8 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 14. `20261222120000_library_fixes.sql`: borrar la cuenta de quien creó un producto confirmado, reglas sin revisar y RLS en `private.agent_org_binding`.
 15. `20261222130000_correction.sql`: qué se pidió, qué entendió la IA y cómo terminó.
 16. `20261222140000_project_trash.sql` (D57): papelera de planos, `project.trashed_at` y `trashed_by`.
+17. `20261222160000_levanta_scan.sql` (D59): escaneos de Levanta v2, versiones de escala, lo que armó la IA y equipos vistos. El trabajo `scan.reconstruct` y las funciones del worker.
 
-Hasta la 15 están aplicadas en el proyecto alojado (2026-12-22). La 16 **no**: ver `docs/pendientes/migraciones-2026-12-22.md`.
+Hasta la 15 están aplicadas en el proyecto alojado (2026-12-22). La 16 y la 17 **no**: ver `docs/pendientes/migraciones-2026-12-22.md`.
 
 Una migración nueva va con marca de tiempo posterior y su prueba en `../tests/`. Ver `../README.md`.
