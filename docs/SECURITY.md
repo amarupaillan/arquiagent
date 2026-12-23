@@ -89,3 +89,10 @@ Plan de seguridad para el piloto: **2 a 3 usuarios internos** (el dueño, el arq
 - [ ] Rotar la clave de Firecrawl; revocar el token de Supabase cuando termine W09.
 - [ ] Alertas de presupuesto en Anthropic, Runpod, Deepgram y Firecrawl.
 - [ ] 2FA en todas las cuentas.
+
+## Excepciones vigentes
+
+| Aviso | Por qué se acepta | Vence |
+|---|---|---|
+| `GHSA-rr9w-vmjp-9cg9` (Pillow 13.0.0) | Un archivo hecho a propósito puede cerrar el programa, pero solo si el código divide imágenes con `PIL.ImageMath`, y el nuestro no lo hace. No hay versión corregida | 2027-01-23, o antes si sale una. Está en `osv-scanner.toml` y `spikes/s6-raven/osv-scanner.toml` |
+| `PYSEC-2026-3552`, `3553` y `3554` (cryptography 48.0.1) | Son de certificados y de correo cifrado; aquí solo se descifran PDF. Esa versión se instala solo en un Mac con Intel, y no hay una corregida para él. Los demás equipos usan la 51.0.1 | 2027-01-23. Está en `osv-scanner.toml` |
