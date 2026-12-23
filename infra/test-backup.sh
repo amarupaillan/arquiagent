@@ -1,0 +1,148 @@
+#!/bin/bash
+# Prueba backup-db.sh y restore-db.sh contra un Supabase falso, en este computador. No se conecta a nada
+# de afuera y no lee claves.
+#
+#   PG_BIN=/opt/homebrew/opt/postgresql@17/bin infra/test-backup.sh
+#
+# PostgreSQL no arranca como root: en ese caso, correrlo con `runuser -u postgres --`.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(dirname "$HERE")"
+export PG_BIN="${PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}"
+export LC_ALL=C PGSSLMODE=disable
+PORT="${TEST_PORT:-5641}"
+SECRET=clave-solo-de-prueba
+top="$(mktemp -d /tmp/aabt.XXXXXX)"
+export BACKUP_DIR="$top/backups"
+# shellcheck disable=SC2329 # la llama el trap
+stop() {
+  "$PG_BIN/pg_ctl" -D "$top/data" -m immediate stop >/dev/null 2>&1 || true
+  rm -rf "$top"
+}
+trap stop EXIT
+
+printf '%s' "$SECRET" >"$top/pw"
+"$PG_BIN/initdb" -D "$top/data" -U supabase_admin --pwfile="$top/pw" --auth=scram-sha-256 \
+  --encoding=UTF8 --locale=C >/dev/null
+"$PG_BIN/pg_ctl" -D "$top/data" -w -l "$top/log" \
+  -o "-p $PORT -c listen_addresses=127.0.0.1 -c fsync=off -k '$top'" start >/dev/null
+as() {
+  local user="$1"
+  shift
+  PGPASSWORD="$SECRET" "$PG_BIN/psql" -h 127.0.0.1 -p "$PORT" -U "$user" -d postgres \
+    -XAtq -v ON_ERROR_STOP=1 "$@"
+}
+quiet() { "$@" >/dev/null 2>"$top/err" || { cat "$top/err"; exit 1; }; }
+
+# Como en Supabase: `postgres` es dueño de lo nuestro, pero no es superusuario, y las extensiones viven aparte.
+quiet as supabase_admin -c "create role postgres login createrole createdb bypassrls password '$SECRET'" \
+  -c "grant set on parameter session_replication_role to postgres" \
+  -c "grant create on database postgres to postgres" -c "alter schema public owner to postgres" \
+  -c "create schema extensions" -c "grant usage on schema extensions to public" \
+  -c "create extension pgcrypto schema extensions" -c "create extension citext schema extensions"
+quiet as supabase_admin -f "$REPO/supabase/tests/fixtures/supabase-stub.sql"
+quiet as supabase_admin -c "alter schema auth owner to postgres" -c "alter schema storage owner to postgres" \
+  -c "alter table auth.users owner to postgres" -c "alter table storage.buckets owner to postgres" \
+  -c "alter table storage.objects owner to postgres"
+for file in "$REPO"/supabase/migrations/*.sql "$REPO/supabase/seed.sql"; do quiet as postgres -f "$file"; done
+ORG=00000000-0000-4000-8000-000000000001
+PROJECT=00000000-0000-4000-8000-000000000101
+PERSON=00000000-0000-4000-8000-0000000000aa
+quiet as postgres -c "create schema supabase_migrations" \
+  -c "create table supabase_migrations.schema_migrations (version text primary key)" \
+  -c "insert into supabase_migrations.schema_migrations values ('20261222140000')" \
+  -c "insert into auth.users (id, email) values ('$PERSON', 'ana@prueba.invalid')" \
+  -c "insert into public.membership (org_id, user_id, role) values ('$ORG', '$PERSON', 'admin')" \
+  -c "insert into public.revision (org_id, project_id, kind, seq, doc, created_by)
+      select '$ORG', '$PROJECT', 'plan', n, jsonb_build_object('walls', '[]'::jsonb, 'nota', 'ñandú ' || n), '$PERSON'
+      from generate_series(1, 40) n" \
+  -c "alter table public.project add column probe extensions.citext default 'Ñ'" \
+  -c "alter table public.org alter column id set default extensions.gen_random_uuid()"
+
+count=0
+ok() { count=$((count + 1)); echo "bien: $*"; }
+bad() { echo "MAL: $*"; sed 's/^/    /' "$top/out"; exit 1; }
+address() { printf 'postgresql://postgres:[YOUR-PASSWORD]@127.0.0.1:%s/postgres\n%s\n' "$PORT" "${1:-$SECRET}"; }
+backup() { address "${1:-}" | bash "$HERE/backup-db.sh" >"$top/out" 2>&1; }
+restore() { { address; echo "$2"; } | bash "$HERE/restore-db.sh" "$1" >"$top/out" 2>&1; }
+only() { find "$BACKUP_DIR" -name "$1" 2>/dev/null; }
+prints() { ( . "$HERE/db-common.sh"; export PGHOST=127.0.0.1 PGPORT="$PORT" PGUSER=postgres PGDATABASE=postgres PGPASSWORD="$SECRET"; fingerprint "'public', 'private', 'levanta'" ); }
+# Un pg_dump que se porta mal, con lo demás igual.
+fake_dump() {
+  rm -rf "$top/bin" && mkdir "$top/bin"
+  ln -s "$PG_BIN"/* "$top/bin/" && rm "$top/bin/pg_dump"
+  printf '#!/bin/bash\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = --file ] && out="$a"; prev="$a"; done\n%s\n' "$1" >"$top/bin/pg_dump"
+  chmod +x "$top/bin/pg_dump"
+}
+
+# 1. Con alguien usando la app, y con una carpeta temporal de ruta larga.
+long="$top/$(printf 'x%.0s' $(seq 90))"
+mkdir "$long"
+(while [ ! -e "$top/enough" ]; do as postgres -c "insert into public.org (name) values ('Mientras se copia')"; done) &
+writer=$!
+TMPDIR="$long" backup || { touch "$top/enough"; bad "no pudo respaldar con la app en uso"; }
+touch "$top/enough"
+wait "$writer"
+good="$(only '*.dump')"
+[ -f "$good" ] && [ -z "$(only '*.parcial')" ] || bad "no dejó el respaldo"
+grep -q "LISTO" "$top/out" || bad "no dijo que quedó listo"
+ok "saca, restaura y compara, con la app en uso"
+[ "$(stat -c %a "$good" 2>/dev/null || stat -f %Lp "$good")" = 600 ] || bad "otros pueden leer el respaldo"
+if grep -rqF "$SECRET" "$top/out" "$BACKUP_DIR"; then bad "la contraseña quedó escrita"; fi
+ok "la contraseña no queda en ninguna parte, y el respaldo solo lo lee su dueño"
+
+# 2. Nada que falle queda como bueno.
+before="$(only '*.dump' | wc -l)"
+same_good() { [ "$(only '*.dump' | wc -l)" = "$before" ] && [ -z "$(only '*.parcial')" ]; }
+real="$PG_BIN"
+fake_dump 'echo medio >"$out"; exit 1'
+if PG_BIN="$top/bin" backup || ! same_good || [ -n "$(only '*.sin-comprobar')" ]; then bad "una copia cortada quedó guardada"; fi
+ok "una copia cortada se bota"
+fake_dump "'$real/pg_dump' \"\$@\" && head -c 60000 \"\$out\" >\"\$out.x\" && mv \"\$out.x\" \"\$out\""
+if PG_BIN="$top/bin" backup || ! same_good; then bad "un archivo dañado pasó por bueno"; fi
+[ -n "$(only '*.sin-comprobar')" ] || bad "no guardó aparte la copia sin comprobar"
+ok "un archivo dañado queda aparte, sin comprobar"
+fake_dump "'$real/pg_dump' \"\$@\" --exclude-table-data=public.revision"
+if PG_BIN="$top/bin" backup || ! same_good; then bad "una tabla vacía pasó por buena"; fi
+grep -q "public.revision|40" "$top/out" || bad "no dijo qué tabla falta"
+ok "si a una tabla le faltan filas, dice cuál"
+fake_dump "'$real/pg_dump' \"\$@\" --section=pre-data --section=data"
+if PG_BIN="$top/bin" backup || ! same_good; then bad "sin reglas de acceso pasó por buena"; fi
+ok "si faltan reglas de acceso o índices, no pasa"
+if backup otra-clave || ! same_good; then bad "aceptó una contraseña mala"; fi
+grep -q "No pude conectarme" "$top/out" || bad "no explicó la contraseña mala"
+ok "con la contraseña mala lo dice y no deja nada"
+fake_dump 'echo medio >"$out"; sleep 30'
+address | PG_BIN="$top/bin" bash "$HERE/backup-db.sh" >"$top/out" 2>&1 &
+running=$!
+for _ in $(seq 60); do [ -n "$(only '*.parcial')" ] && break; sleep 0.25; done
+[ -n "$(only '*.parcial')" ] || bad "no alcanzó a partir"
+pkill -P "$running" -f pg_dump || true
+if wait "$running" || ! same_good; then bad "al interrumpirla quedó algo"; fi
+ok "interrumpida a la mitad, no queda nada"
+
+# 3. Volver atrás.
+prints >"$top/after-writes"
+grep -E '^(public|private|levanta)\.' "${good%.dump}.huella" >"$top/then"
+quiet as postgres -c "insert into public.revision (org_id, project_id, kind, seq, doc) values ('$ORG', '$PROJECT', 'plan', 41, '{}')" \
+  -c "update public.project set name = 'Cambiado'" \
+  -c "create table public.after_backup (id int primary key)" -c "insert into public.after_backup values (7)"
+prints >"$top/changed"
+if restore "$good" "no"; then bad "restauró sin confirmar"; fi
+prints | diff "$top/changed" - >/dev/null || bad "cambió la base sin confirmar"
+ok "sin escribir RESTAURAR no cambia nada"
+restore "$good" RESTAURAR || bad "no pudo restaurar"
+prints | grep -v '^public.after_backup' | diff "$top/then" - >"$top/out" || bad "no quedó como el respaldo"
+[ "$(as postgres -c 'select id from public.after_backup')" = 7 ] || bad "tocó una tabla posterior"
+ok "restaura: todas las tablas quedan idénticas y la tabla posterior sigue ahí"
+quiet as postgres -c "insert into public.revision (org_id, project_id, kind, seq, doc, created_by) values ('$ORG', '$PROJECT', 'plan', 41, '{}', '$PERSON')"
+ok "después de restaurar se puede seguir trabajando"
+quiet as supabase_admin -c "set session_replication_role = replica" -c "delete from auth.users" -c "update public.revision set created_by = null" -c "update public.project set name = 'Otro'"
+prints >"$top/changed"
+if restore "$good" RESTAURAR; then bad "dejó filas que apuntan a una cuenta que no existe"; fi
+prints | diff "$top/changed" - >/dev/null || bad "falló, pero igual cambió la base"
+grep -q "La base quedó como estaba" "$top/out" || bad "no explicó que no cambió nada"
+ok "si algo no calza, la base queda como estaba"
+if restore "$(only '*.sin-comprobar' | head -1)" RESTAURAR; then bad "restauró una copia sin comprobar"; fi
+ok "no acepta una copia sin comprobar"
+echo "LISTO: $count pruebas."
