@@ -20,6 +20,8 @@ export interface ObjectRequest {
   system: string;
   prompt: string;
   image?: ImageInput;
+  /** Más imágenes de la misma petición, en orden. Van después de `image`, si también viene. */
+  images?: readonly ImageInput[];
   /** JSON Schema (objeto) de la salida esperada. El proveedor la fuerza como herramienta. */
   schema: Record<string, unknown>;
   toolName: string;
@@ -27,6 +29,12 @@ export interface ObjectRequest {
   /** Cuánto puede pensar el modelo antes de responder. Lo usa `claude-cli`; los demás lo ignoran. */
   effort?: "low" | "medium" | "high";
 }
+
+/** Todas las imágenes de una petición, en el orden en que las ve el modelo. */
+export const imagesOf = ({ image, images }: ObjectRequest): readonly ImageInput[] => [
+  ...(image ? [image] : []),
+  ...(images ?? []),
+];
 
 /**
  * Cómo se cobra una llamada. `metered`: tokens × precio de API. `subscription`: la suscripción

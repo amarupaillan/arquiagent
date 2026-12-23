@@ -9,6 +9,7 @@ import {
 import { outputMatchesSchema } from "../cli/validate.ts";
 import {
   AiError,
+  imagesOf,
   type AiProvider,
   type ObjectRequest,
   type ObjectResponse,
@@ -71,7 +72,7 @@ function classifyFailure(events: Event[]): AiError | null {
 /**
  * Proveedor `claude-cli` (D44): `claude -p` sin herramientas (`--tools ""`), sin servidores MCP,
  * sin sesión persistente y sin la configuración personal del dueño (`--setting-sources ""`): sus
- * plugins, hooks y CLAUDE.md cambiaban cómo respondía la app. La imagen viaja por stdin como bloque de imagen, nunca como ruta.
+ * plugins, hooks y CLAUDE.md cambiaban cómo respondía la app. Las imágenes viajan por stdin como bloques, nunca como ruta.
  * La salida se fuerza con `--json-schema` y se valida de nuevo aquí.
  */
 export function createClaudeCliProvider(options: ClaudeCliOptions = {}): AiProvider {
@@ -88,13 +89,13 @@ export function createClaudeCliProvider(options: ClaudeCliOptions = {}): AiProvi
       if (serverless) throw new AiError("NOT_CONFIGURED", SERVERLESS_NOT_CONFIGURED);
 
       const content: Array<Record<string, unknown>> = [];
-      if (request.image) {
+      for (const image of imagesOf(request)) {
         content.push({
           type: "image",
           source: {
             type: "base64",
-            media_type: request.image.mediaType,
-            data: request.image.base64,
+            media_type: image.mediaType,
+            data: image.base64,
           },
         });
       }

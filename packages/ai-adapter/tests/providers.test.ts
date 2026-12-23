@@ -19,7 +19,7 @@ const request: ObjectRequest = {
 };
 
 describe("createAnthropicProvider (cliente inyectado, sin red)", () => {
-  it("arma la petición con imagen, herramienta forzada y devuelve la salida y el uso", async () => {
+  it("arma la petición con sus imágenes, herramienta forzada y devuelve la salida y el uso", async () => {
     let seen: Record<string, unknown> = {};
     const client: AnthropicMessagesClient = {
       messages: {
@@ -35,7 +35,10 @@ describe("createAnthropicProvider (cliente inyectado, sin red)", () => {
       },
     };
     const provider = createAnthropicProvider({ client });
-    const response = await provider.generateObject(request);
+    const response = await provider.generateObject({
+      ...request,
+      images: [{ mediaType: "image/jpeg", base64: "BBBB" }],
+    });
     expect(response.output).toEqual({ ops: [] });
     expect(response.usage).toEqual({ inputTokens: 900, outputTokens: 40 });
     expect(seen.tool_choice).toEqual({ type: "tool", name: "propose" });
@@ -43,7 +46,7 @@ describe("createAnthropicProvider (cliente inyectado, sin red)", () => {
       expect.objectContaining({ name: "propose", input_schema: request.schema }),
     ]);
     const content = (seen.messages as Array<{ content: Array<{ type: string }> }>)[0]!.content;
-    expect(content.map((block) => block.type)).toEqual(["image", "text"]);
+    expect(content.map((block) => block.type)).toEqual(["image", "image", "text"]);
   });
 
   it("sin clave y sin cliente responde NOT_CONFIGURED sin llamar a nada", async () => {

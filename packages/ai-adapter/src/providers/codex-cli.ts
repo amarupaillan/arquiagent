@@ -11,6 +11,7 @@ import { runCli } from "../cli/run.ts";
 import { outputMatchesSchema, withoutDollarSchema } from "../cli/validate.ts";
 import {
   AiError,
+  imagesOf,
   type AiProvider,
   type ImageInput,
   type ObjectRequest,
@@ -100,13 +101,11 @@ export function createCodexCliProvider(options: CodexCliOptions = {}): AiProvide
       const files: Record<string, string | Buffer> = {
         "schema.json": JSON.stringify(withoutDollarSchema(request.schema)),
       };
-      if (request.image) {
-        files[`input.${EXTENSION[request.image.mediaType]}`] = Buffer.from(
-          request.image.base64,
-          "base64",
-        );
-      }
-      const imageName = request.image ? `input.${EXTENSION[request.image.mediaType]}` : null;
+      const imageNames = imagesOf(request).map((image, i) => {
+        const name = `input${i === 0 ? "" : i + 1}.${EXTENSION[image.mediaType]}`;
+        files[name] = Buffer.from(image.base64, "base64");
+        return name;
+      });
       // Sin prompt de sistema en `codex exec`: se antepone como instrucción del mismo turno.
       const prompt = `${request.system}\n\n${request.prompt}`;
 
@@ -125,7 +124,7 @@ export function createCodexCliProvider(options: CodexCliOptions = {}): AiProvide
         join(workDir, "last.txt"),
         "--json",
         ...(options.model ? ["--model", options.model] : []),
-        ...(imageName ? ["--image", join(workDir, imageName)] : []),
+        ...imageNames.flatMap((name) => ["--image", join(workDir, name)]),
         "--",
         prompt,
       ];
