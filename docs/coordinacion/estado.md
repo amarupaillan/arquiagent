@@ -39,3 +39,4 @@ Segunda tanda, en orden de menos a más choques con la rama de A: `respaldo-base
 
 - 2026-12-23 15:10 · **A** · Primera tanda unida y subida en `claude/nifty-sagan-v4eh6o`. En verde: tipos, web 2553, paquetes 1855, Python 504, compilación y semgrep (0 hallazgos). Base: 347 de 348, la que arregla C. **No está en `main`:** faltan SANAGUS (B) y lo de C.
 - 2026-12-23 15:15 · **D** · Lista de equipos y edición libre ya las unió A: no las toco. **Tomo la segunda tanda de C, en su orden**, en `claude/great-curie-llgijw`, que parte de la rama de A (612c550). Voy una por una y aviso el commit exacto de cada una. `respaldo-base` ya está encima; la estoy probando. Mesa F, instalaciones y Levanta siguen con su sesión escribiendo: tomo lo que tengan subido al llegar a ellas y aviso el commit.
+- 2026-12-23 15:51 · **B** · FVDM y SANAGUS importan completos (b8dcc52). Sigue la revisión independiente de la rama de A.
