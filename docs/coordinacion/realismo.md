@@ -82,3 +82,21 @@ Una IA de imagen puede dar textura y desorden real sobre la foto de Blender. **N
 - Hoy la IA solo se permite para personas. Cambiarlo es decisión de Amaru.
 
 Si algún día se prueba: pasada suave, equipos tapados para que no los toque, comparación automática de bordes contra la foto original, y la original siempre guardada. Primero conviene agotar los puntos 1 a 6 de arriba.
+
+## Prueba: equipos modelados por nosotros y objetos (2026-12-23)
+
+**Funciona, y es lo que más cambió la foto.** Un horno de 10 bandejas y una cocina de 4 quemadores, sin marca y con el tamaño de una ficha, más ollas, tablas, bandejas y una caja. Procesador, sin gasto, misma cocina y misma cámara: `spikes/s7-render-plano-real/detalle-cocina.jpg`; de cerca, `detalle-horno.jpg` y `detalle-quemadores.jpg`. Antes: `realismo-despues.jpg`.
+
+| | Horno | Cocina |
+|---|---|---|
+| Hacerlo | unos 3 minutos | unos 3 minutos |
+| Triángulos | 51 mil | 48 mil |
+| Archivo | 1,7 MB | 1,5 MB |
+
+- Los minutos son de Claude, incluidas la búsqueda de medidas y una corrección. El tiempo se midió para los dos juntos; el reparto es aproximado. No incluye la revisión de un arquitecto, que falta.
+- **La foto no demora más por el detalle:** 153 s a 800 × 500 con 128 rayos; antes, 207 s con 160. Es casi el mismo tiempo por rayo.
+- Es un camino para los equipos más usados, mientras no haya 3D de fabricantes. Salen de medidas, así que uno mismo puede servir para varios anchos si se programa así; hoy cada uno tiene un tamaño fijo.
+- **Límites:** es un equipo genérico, no el modelo que se va a vender, y hay que decirlo en la entrega. Solo el tamaño de afuera viene de una ficha. 50 mil triángulos por equipo puede ser mucho para la pantalla del iPad: no está probado, y ahí convendría una versión liviana.
+- Los objetos son CC0 de Poly Haven y las bandejas son nuestras. Es decoración y no está en el plano.
+
+**Lo que sigue pareciendo falso:** los mesones y las campanas, que todavía son bloques lisos. Son los puntos 6 y 7, de Maqueta. Para esta prueba no se tocó `scene-core`.
