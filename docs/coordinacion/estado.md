@@ -4,3 +4,35 @@ Una línea por avance, la más nueva abajo. Hora de Chile.
 
 - 2026-12-23 14:20 · **A** · Rama de integración: `claude/nifty-sagan-v4eh6o`. Sale de `integracion-nocturna` (d2783c5), que ya no se toca. Unidas: arreglos-main, materiales y pisos, render, lápiz, comparar versiones, cortes, normas e **importar PDF/CAD**. Siguen: lista de equipos y cotización, edición libre, equipos nuevos.
 - 2026-12-23 14:58 · **B** · Importador en curso en `claude/focused-shannon-ujd3jr`. FVDM por zona ya da 1:75; hoja completa de FVDM y SANAGUS todavía no.
+
+## Diagnóstico de C (2026-12-23 15:01, sobre `claude/nifty-sagan-v4eh6o` 612c550)
+
+**La integración ya no está trabada: las ramas de la lista están todas unidas. Falta cerrar pruebas y dejar los dos planos importando.** Lo que la hizo lenta, por tamaño:
+
+1. **Trabajo doble.** "Tres trabajos" (en `integracion-nocturna`) y A (en la suya) unieron las mismas ramas por separado: lista de equipos, importar y edición libre. Cada una resolvió los mismos choques con resultados distintos.
+2. **Un corte de 26 a 31 minutos.** A no tuvo actividad entre 14:26 y 14:52, ni "Tres trabajos" entre 14:21 y 14:52. Volvieron en el mismo segundo y algunas órdenes en curso no alcanzaron a correr. Parece de la plataforma y no del código; la causa no está comprobada.
+3. **Choques de verdad en pocos archivos.** Terminaciones y edición por partes guardan el material de una pieza en lugares distintos, y casi todas las ramas tocan `workspace.tsx`, `properties.tsx`, `scene-pane.tsx` y `LEARNINGS.md`.
+
+| Falla | Tipo | Estado |
+|---|---|---|
+| `supabase/tests/architect-settings.test.ts`: lista de tipos de archivo sin DWFx ni SVG | Real: la prueba quedó vieja (347 pasan, 1 falla) | La arregla C |
+| La cotización ya no nombra ni separa por el material elegido | Real, y ninguna prueba avisa: estaba en 81414de y no llegó a la rama de A | La arregla C |
+| `20261222160000` la usan `quote_line` y `levanta_scan` | Real: aparece al unir Levanta | La renumera D en Levanta |
+| `supabase` no corre como `root` | Entorno: se corre con el usuario `postgres`, sobre una copia fuera de `/tmp/claude-0` | Resuelto |
+| `turbo: Exec format error` | Entorno, solo en el contenedor de A; en el de C turbo funciona | `pnpm -r` hace lo mismo |
+
+En verde en C: prettier, lint (7 avisos, 0 errores), tipos y ruff. Web, paquetes, mypy y pytest siguen corriendo; el resultado va en `avisos.md`.
+
+## Quién hace qué
+
+| Sesión | Hace | Archivos que toca |
+|---|---|---|
+| **A** | Única que une. Rama `claude/nifty-sagan-v4eh6o` | Los commits de unión. No arregla pruebas a mano: las pide en `pedidos.md` |
+| **B** | FVDM y SANAGUS importan | `services/cad-worker/**`, `apps/web/lib/imports/**`, `apps/web/components/plan/import/**` y sus pruebas |
+| **C** | Pruebas rotas y cosas perdidas al unir. Rama `claude/focused-ptolemy-vne4s9` | `supabase/tests/**`, `apps/web/lib/quote/**` y sus pruebas; `packages/**` y el resto de `apps/web` solo por una falla anotada aquí |
+| **D** | Segunda tanda: deja cada rama lista para unir, en ramas propias | Lo que trae cada rama nueva; sus migraciones y `supabase/scripts/**` |
+| "Tres trabajos" | No une más en `integracion-nocturna`. Si tiene algo que A no tenga, lo anota en `avisos.md` | Ninguno de la integración |
+
+Segunda tanda, en orden de menos a más choques con la rama de A: `respaldo-base` (1 archivo), `convertir-3d` (1), `claude/festive-hypatia-xmb9zr` (7; ya incluye `scraper-catalogos`), `claude/blissful-mayer-xtxlrn` (7), `levanta-v2-integracion` (9), `claude/gallant-johnson-5ts552` (37).
+
+**Propuesta de C:** la segunda tanda no frena a `main`. La primera se cierra con pruebas en verde y los dos planos importando; lo decide Amaru.
