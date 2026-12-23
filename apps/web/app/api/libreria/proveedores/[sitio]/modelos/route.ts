@@ -13,6 +13,7 @@ const Body = z.union([
     said: z.string().trim().min(3).max(200),
     allowed: z.boolean(),
     permission: z.string().max(500).nullish(),
+    retry: z.boolean().default(false),
   }),
   z.strictObject({ run: z.uuid(), code: z.string().trim().min(4).max(12) }),
 ]);

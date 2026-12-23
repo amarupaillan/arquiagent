@@ -47,6 +47,8 @@ const WHY: Record<Exclude<SignIn, "in">, string> = {
   moved:
     "El portal pide ingresar en una dirección que no es la que usted indicó. No escribí la clave ahí.",
   no_form: "No encontré dónde ingresar: el portal cambió su página.",
+  unproven:
+    "Mandé la clave, pero el portal no dejó claro si entré. Revísela en el sitio antes de probar otra vez.",
   code_missed:
     "Faltó el código de verificación, o no sirvió. Pídalo de nuevo cuando lo tenga a mano.",
 };
@@ -57,6 +59,9 @@ const STATE: Partial<Record<SignIn, AccountState>> = {
   rejected: "rejected",
   captcha: "captcha",
   code_missed: "code",
+  // La clave no llegó a salir del navegador.
+  no_form: "new",
+  moved: "new",
 };
 
 const stop = (code: string, message: string): PlanError => new PlanError(409, code, message);
@@ -100,8 +105,17 @@ export async function bringFromPortal(
     onStep("opening");
     browser = await launch();
     const page = await browser.page();
+    const own = (host: string): boolean => reach.open(`https://${host}/`) !== null;
+    const { only } = browser;
     onStep("signing_in");
-    const result = await signIn(page, recipe, login, reach, { ...deps.signIn, askCode });
+    const result = await signIn(page, recipe, login, reach, {
+      ...deps.signIn,
+      askCode,
+      lock: (on) => only(on ? own : null),
+      // Antes de mandarla: si algo se corta al medio, la próxima vez se pregunta.
+      onAttempt: () =>
+        vault.note(member.orgId, supplier.site, { state: "tried" }).then(() => undefined),
+    });
     const state = STATE[result];
     if (state) await vault.note(member.orgId, supplier.site, { state });
     if (result !== "in") throw stop(result.toUpperCase(), WHY[result]);

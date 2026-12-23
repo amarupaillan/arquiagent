@@ -4,13 +4,14 @@ import type { Member } from "../../auth/session";
 import type { Json } from "../../database.types";
 import { demoMode } from "../../demo/flag";
 import { PlanError } from "../../plans/errors";
+import { oneAtATime } from "../../plans/jobs";
 import type { Db } from "../../plans/store";
 import { publicUrl, siteOf } from "../sites";
 import { type Saved, saveCandidate, savedKeys } from "../store";
-import { listSuppliers } from "../supplier-store";
+import { listSuppliers, removeSupplier } from "../supplier-store";
 import type { Supplier } from "../suppliers";
 import type { Dims } from "../types";
-import { accountsVault } from "./accounts";
+import { accountsOf } from "./accounts";
 import {
   answerCode,
   isRunning,
@@ -36,25 +37,31 @@ export interface SupplierDesk extends Supplier {
 
 const KEY = Symbol.for("arquiagent.supplier-runs");
 /** Uno solo por proceso: ahí se ve si hay un recorrido andando. */
-function tools(): { accounts: Vault; runs: Runs } {
-  const accounts = accountsVault();
+function theRuns(): Runs {
   const dir = dataDir();
-  if (!accounts || !dir) {
+  if (!dir) {
     throw new PlanError(
       503,
       "NO_FOLDER",
-      "Este servidor no tiene dónde guardar las cuentas. Funciona en el computador de la oficina.",
+      "Este servidor no puede traer equipos. Funciona en el computador de la oficina.",
     );
   }
   const shared = globalThis as Record<symbol, unknown>;
   shared[KEY] ??= createRuns({
     dir,
-    vault: accounts,
     // En la demostración nunca se sale a internet.
     open: browserSessions(demoMode() ? { serve: demoPortal } : {}),
   });
-  return { accounts, runs: shared[KEY] as Runs };
+  return shared[KEY] as Runs;
 }
+const tools = (db: Db, member: Member): { accounts: Vault; runs: Runs } => ({
+  accounts: accountsOf(db, member),
+  runs: theRuns(),
+});
+
+/** Conectar, traer y quitar la misma empresa van de a uno: quitarla no deja nada andando atrás. */
+const inTurn = <T>(member: Member, site: string, act: () => Promise<T>): Promise<T> =>
+  oneAtATime(`proveedor:${member.orgId}:${site}`, act);
 
 /** Solo empresas de la lista de esta organización: su sitio está permitido (D20). */
 async function supplierOf(db: Db, member: Member, site: string): Promise<Supplier> {
@@ -67,7 +74,7 @@ export async function deskOf(db: Db, member: Member, site: string): Promise<Supp
   return deskFor(db, member, await supplierOf(db, member, site));
 }
 async function deskFor(db: Db, member: Member, supplier: Supplier): Promise<SupplierDesk> {
-  const { accounts, runs } = tools();
+  const { accounts, runs } = tools(db, member);
   const [account, run] = await Promise.all([
     accounts.view(member.orgId, supplier.site),
     runs.view(member.orgId, supplier.site),
@@ -88,6 +95,9 @@ export async function allDesks(db: Db, member: Member): Promise<SupplierDesk[]> 
   return Promise.all(suppliers.map((supplier) => deskFor(db, member, supplier)));
 }
 
+/** Se mandó la clave y no se confirmó que entrara: otra vez, solo si la persona lo pide. */
+const NEEDS_RETRY: ReadonlySet<string> = new Set(["tried", "code", "captcha"]);
+
 const badAddress = (): PlanError =>
   new PlanError(
     400,
@@ -101,19 +111,26 @@ export async function connectAccount(
   site: string,
   input: { user: string; password: string; login: string },
 ): Promise<SupplierDesk> {
+  return inTurn(member, site, () => connect(db, member, site, input));
+}
+async function connect(
+  db: Db,
+  member: Member,
+  site: string,
+  input: { user: string; password: string; login: string },
+): Promise<SupplierDesk> {
   const supplier = await supplierOf(db, member, site);
-  const { accounts, runs } = tools();
+  const { accounts, runs } = tools(db, member);
   const typed = input.login.trim();
   if (/^http:/i.test(typed)) throw badAddress();
   const login = publicUrl(/^https:/i.test(typed) ? typed : `https://${typed}`);
   if (!login) throw badAddress();
   await runs.stop(member.orgId, site);
-  await accounts.connect(
-    member.orgId,
-    site,
-    { user: input.user, password: input.password, login: login.href },
-    member.userId,
-  );
+  await accounts.connect(member.orgId, site, {
+    user: input.user,
+    password: input.password,
+    login: login.href,
+  });
   return deskFor(db, member, supplier);
 }
 
@@ -122,40 +139,51 @@ export async function disconnectAccount(
   member: Member,
   site: string,
 ): Promise<SupplierDesk> {
-  const supplier = await supplierOf(db, member, site);
-  const { accounts, runs } = tools();
-  await runs.stop(member.orgId, site);
-  await accounts.disconnect(member.orgId, site, member.userId);
-  return deskFor(db, member, supplier);
+  return inTurn(member, site, async () => {
+    const supplier = await supplierOf(db, member, site);
+    const { accounts, runs } = tools(db, member);
+    await runs.stop(member.orgId, site);
+    await accounts.disconnect(member.orgId, site);
+    return deskFor(db, member, supplier);
+  });
 }
 
-/** Al sacar una empresa de la lista también se borran su clave y lo que no se guardó. */
-export async function forgetSupplier(member: Member, site: string): Promise<void> {
-  if (!dataDir()) return;
-  const { accounts, runs } = tools();
-  await runs.forget(member.orgId, site);
-  await accounts.disconnect(member.orgId, site, member.userId);
+/** Saca una empresa de la lista. La base borra con ella las cuentas de todos en ese portal. */
+export function dropSupplier(db: Db, member: Member, site: string): Promise<void> {
+  return inTurn(member, site, async () => {
+    // Fuera de la oficina no hay nada traído.
+    if (dataDir() && publicUrl(`https://${site}`)) await theRuns().forget(member.orgId, site);
+    await removeSupplier(db, member, site);
+  });
 }
 
-export async function startRun(
+interface RunInput {
+  limit: RunLimit;
+  useAccount: boolean;
+  fresh: boolean;
+  catalog: string | null;
+  /** La persona dice que las condiciones del sitio lo permiten. */
+  allowed: boolean;
+  /** Quién dio el permiso escrito y cuándo, si ese sitio lo exige. */
+  permission?: string | null | undefined;
+  /** Sabe que la vez anterior no se supo si la clave servía, y quiere probar de nuevo. */
+  retry: boolean;
+}
+
+export function startRun(
   db: Db,
   member: Member,
   site: string,
-  input: {
-    limit: RunLimit;
-    useAccount: boolean;
-    fresh: boolean;
-    catalog: string | null;
-    /** La persona dice que las condiciones del sitio lo permiten. */
-    allowed: boolean;
-    /** Quién dio el permiso escrito y cuándo, si ese sitio lo exige. */
-    permission?: string | null | undefined;
-  },
+  input: RunInput,
 ): Promise<SupplierDesk> {
+  return inTurn(member, site, () => begin(db, member, site, input));
+}
+
+async function begin(db: Db, member: Member, site: string, input: RunInput): Promise<SupplierDesk> {
   const supplier = await supplierOf(db, member, site);
-  const { accounts, runs } = tools();
+  const { accounts, runs } = tools(db, member);
   const now = await accounts.view(member.orgId, site);
-  const terms = termsOf(member, now, input);
+  const terms = termsOf(now, input);
   if (isRunning(member, site)) throw busyHere();
   const catalog = input.catalog?.trim() || null;
   const at = catalog ? publicUrl(/^https?:/i.test(catalog) ? catalog : `https://${catalog}`) : null;
@@ -169,12 +197,15 @@ export async function startRun(
       "El portal no aceptó esa clave. Cámbiela antes de probar otra vez, para que no bloquee la cuenta.",
     );
   }
+  if (input.useAccount && !input.retry && NEEDS_RETRY.has(now.state)) throw unsure();
   const reply = await runs.start({
+    vault: accounts,
     orgId: member.orgId,
     site,
     limit: input.limit,
     useAccount: input.useAccount && now.connected,
     fresh: input.fresh,
+    retry: input.retry,
     prepare: () =>
       accounts
         .note(member.orgId, site, {
@@ -196,13 +227,18 @@ export async function startRun(
 
 const busyHere = (): PlanError =>
   new PlanError(409, "BUSY", "Ya estoy trayendo equipos de esa empresa.");
+const unsure = (): PlanError =>
+  new PlanError(
+    409,
+    "RETRY",
+    "La vez anterior no quedó claro si entró. Confirme que la clave es correcta para probar otra vez.",
+  );
 
 /** Lo que se anota de las condiciones del sitio. Falla si todavía nadie confirmó que lo permiten. */
 function termsOf(
-  member: Member,
   { site, termsAt, permission: known }: AccountView,
-  { allowed, permission: typed }: { allowed: boolean; permission?: string | null | undefined },
-): { termsBy?: string; permission?: string } {
+  { allowed, permission: typed }: Pick<RunInput, "allowed" | "permission">,
+): { terms?: true; permission?: string } {
   const permission = typed?.trim() || null;
   if (!allowed && termsAt === null) {
     throw new PlanError(409, "TERMS", "Primero confirme que ese sitio permite traer sus fichas.");
@@ -215,27 +251,31 @@ function termsOf(
     );
   }
   if (!allowed) return {};
-  return { termsBy: member.userId, ...(permission ? { permission } : {}) };
+  return { terms: true, ...(permission ? { permission } : {}) };
 }
 
 /** Entra con la cuenta a buscar los archivos 3D de lo que se pide. Sigue sola: la pantalla pregunta cómo va. */
-export async function findModels(
+export function findModels(
   db: Db,
   member: Member,
   site: string,
-  input: { said: string; allowed: boolean; permission?: string | null | undefined },
+  input: Pick<RunInput, "allowed" | "permission" | "retry"> & { said: string },
 ): Promise<SupplierDesk> {
-  const supplier = await supplierOf(db, member, site);
-  const { accounts, runs } = tools();
-  const [now, run] = await Promise.all([
-    accounts.view(member.orgId, site),
-    runs.view(member.orgId, site),
-  ]);
-  const terms = termsOf(member, now, input);
-  if (run.state === "signing" || run.state === "reading") throw busyHere();
-  if (terms.termsBy) await accounts.note(member.orgId, site, terms);
-  startModels({ db, member, supplier, vault: accounts }, input.said);
-  return deskFor(db, member, supplier);
+  return inTurn(member, site, async () => {
+    const supplier = await supplierOf(db, member, site);
+    const { accounts, runs } = tools(db, member);
+    const [now, run] = await Promise.all([
+      accounts.view(member.orgId, site),
+      runs.view(member.orgId, site),
+    ]);
+    const terms = termsOf(now, input);
+    if (run.state === "signing" || run.state === "reading") throw busyHere();
+    // El código sí se puede escribir aquí: que lo haya pedido antes no es motivo para preguntar.
+    if (!input.retry && (now.state === "tried" || now.state === "captcha")) throw unsure();
+    if (terms.terms) await accounts.note(member.orgId, site, terms);
+    startModels({ db, member, supplier, vault: accounts }, input.said);
+    return deskFor(db, member, supplier);
+  });
 }
 
 export async function giveCode(
@@ -251,12 +291,12 @@ export async function giveCode(
 
 export async function stopRun(db: Db, member: Member, site: string): Promise<SupplierDesk> {
   const supplier = await supplierOf(db, member, site);
-  await tools().runs.stop(member.orgId, site);
+  await theRuns().stop(member.orgId, site);
   return deskFor(db, member, supplier);
 }
 
 async function broughtItem(member: Member, site: string, url: string): Promise<Brought> {
-  const { items } = await tools().runs.view(member.orgId, site);
+  const { items } = await theRuns().view(member.orgId, site);
   const item = items.find((other) => other.url === url);
   if (!item) throw new PlanError(404, "NOT_FOUND", "Ese equipo ya no está en la lista.");
   return item;

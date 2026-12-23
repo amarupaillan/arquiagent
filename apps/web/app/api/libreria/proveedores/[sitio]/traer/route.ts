@@ -16,6 +16,7 @@ const Body = z.strictObject({
   catalog: z.string().max(2000).nullable().default(null),
   allowed: z.boolean(),
   permission: z.string().max(500).nullish(),
+  retry: z.boolean().default(false),
 });
 
 /** Cómo va. La pantalla lo pregunta mientras trabaja. */

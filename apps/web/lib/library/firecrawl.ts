@@ -23,8 +23,9 @@ export interface Web {
 
 /** Por qué no se pudo buscar en internet. */
 export class WebError extends Error {
-  readonly reason: "limit" | "failed";
-  constructor(reason: "limit" | "failed") {
+  /** `not_connected`: esto necesita un servicio que no está conectado. */
+  readonly reason: "limit" | "failed" | "not_connected";
+  constructor(reason: WebError["reason"]) {
     super(reason);
     this.name = "WebError";
     this.reason = reason;

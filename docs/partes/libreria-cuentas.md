@@ -1,8 +1,6 @@
 # Librería: entrar a los portales de proveedores
 
-> **2026-12-23: construido en la rama `scraper-catalogos`, con cambios.** El dueño pidió ingresar la clave desde la app. Esa rama guarda las cuentas en el Mac. Qué se hizo y qué no: `docs/handoff/scraper-catalogos.md`.
->
-> **Después, en `claude/festive-hypatia-xmb9zr`:** con la llave `SUPPLIER_SECRET_KEY` puesta, las cuentas van cifradas en la base; sin ella siguen en el Mac. También busca los 3D con la cuenta y pide el código de verificación. La base quedó más simple que en "Base": las personas solo miran y todo lo escribe el servidor; una visita a la vez se controla en memoria. Ver `docs/handoff/agente-portales.md`.
+> **2026-12-23: construido en la rama `scraper-catalogos`, con cambios.** El dueño pidió ingresar la clave desde la app. Las cuentas quedan cifradas en la base, una por persona, y la llave en el Mac donde corre la app. Las secciones "Base" y "Pasos" de más abajo no se usaron tal cual. Qué se hizo y qué no: `docs/handoff/scraper-catalogos.md` y `docs/handoff/agente-portales.md`.
 
 Plan del 2026-12-22. Pedido de Amaru: entrar con la cuenta de la empresa a los sitios que piden usuario y clave, y sacar ficha, medidas y 3D.
 

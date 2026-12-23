@@ -9,6 +9,6 @@ Propuestas del 2026-12-22. No cambian `docs/DECISIONS.md` hasta que se aprueben.
 5. **Uso de los archivos de fabricantes.** Quedan como `manufacturer`, por confirmar. Antes de usarlos en una entrega hay que revisar las condiciones de cada sitio.
 6. **Migración aplicada.** `20261222110000_library.sql` ya está en la base real, según la conversación de la base (2026-12-22). No se edita más: todo cambio va en una migración nueva.
 7. **Entrar a los portales con la cuenta de la empresa.** Plan en `docs/partes/libreria-cuentas.md`. Falta decidir: con qué portales, si se pide permiso escrito a True (sus términos no dejan reproducir el sitio con fines comerciales) y si Playwright pasa a producción.
-   **Construido el 2026-12-23, sin decisión anotada:** dos navegadores (Playwright para traer el catálogo, Obscura para los 3D). Falta elegir si se queda uno solo, y si las cuentas viven en la base o en el Mac: hoy lo decide `SUPPLIER_SECRET_KEY`.
+   **Construido el 2026-12-23, sin decisión anotada:** dos navegadores (Playwright para traer el catálogo, Obscura para los 3D). Falta elegir si se queda uno solo. Las cuentas viven en la base, cifradas y una por persona; la llave, en el Mac.
 8. **Plan de Firecrawl.** El actual deja unas 10 consultas por minuto. Una búsqueda en tres empresas usa hasta 9; con varias seguidas la app espera y sigue, pero puede demorar más de un minuto. Con más empresas conviene subir de plan.
 9. **Cuántas veces entrar a un portal.** Hoy: 20 entradas al día por cuenta, 15 páginas y 10 archivos cada vez. Son números puestos al construir.

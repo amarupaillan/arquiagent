@@ -39,7 +39,10 @@ export const newTrail = (start: URL): Trail => ({
 const MAX_PENDING = 1500;
 /** Enlaces que hacen algo en vez de mostrar algo. */
 const ACTS =
-  /log-?out|sign-?out|salir|cerrar-?sesion|cart|carro|basket|checkout|comprar|\border|pedido|delete|remove|eliminar|unsubscribe|add-?to|wishlist|password|clave|logoff/i;
+  /log-?out|sign-?out|log-?off|cerrar-?sesion|unsubscribe|^(?:salir|(?:mi-|my-)?(?:cart|carro|carrito|basket)|checkout|comprar|orders?|pedidos?|wishlist|password|clave)(?:\.[a-z]+)?$|^(?:delete|remove|eliminar|add-?to)(?:[-_.]|$)/i;
+/** Palabra por palabra: un "carro bandejero" y una "autoclave" son equipos. */
+const acts = (url: URL): boolean =>
+  `${url.pathname}${url.search}`.split(/[/?&=]/).some((part) => ACTS.test(part));
 const FILE =
   /\.(?:pdf|zip|dwg|dxf|rfa|step|stp|skp|fbx|glb|jpe?g|png|webp|gif|svg|mp4|xlsx?|docx?|csv|xml|json)$/i;
 const NOISE = /^(?:utm_|gclid|fbclid|session|sid$)/i;
@@ -71,7 +74,8 @@ export async function crawl({
   trail: Trail;
   limit: number;
   maxPages: number;
-  allowed: (url: URL) => boolean;
+  /** Lo que el sitio pide no recorrer. Falla si el sitio no contesta. */
+  allowed: (url: URL) => Promise<boolean>;
   save: (trail: Trail) => Promise<void>;
   pause: () => Promise<void>;
   signal: AbortSignal;
@@ -88,19 +92,23 @@ export async function crawl({
     if (!next) return "complete";
     const url = publicUrl(next.url);
     const done = (): void => void (product ? trail.products : trail.lists).shift();
-    if (!url || siteOf(url) !== site || !allowed(url)) {
+    if (!url || siteOf(url) !== site) {
       done();
       continue;
     }
-    if (pages > 0) await pause();
-    signal.throwIfAborted();
-    pages += 1;
     try {
+      if (!(await allowed(url))) {
+        done();
+        continue;
+      }
+      if (pages > 0) await pause();
+      signal.throwIfAborted();
+      pages += 1;
       const { page, links } = await session.open(url);
       const end = page.url === null ? url : publicUrl(page.url);
       if (!end || siteOf(end) !== site) throw new PortalError("failed");
       inRow = 0;
-      for (const link of links) follow(link, { site, seen, trail, allowed });
+      for (const link of links) follow(link, { site, seen, trail });
       const item = itemOf(url, site, page, next.title, product !== undefined, now());
       if (item && !trail.items.some((other) => sameItem(other, item))) trail.items.push(item);
     } catch (error) {
@@ -121,18 +129,12 @@ export async function crawl({
 
 function follow(
   link: { url: string; title: string },
-  {
-    site,
-    seen,
-    trail,
-    allowed,
-  }: { site: string; seen: Set<string>; trail: Trail; allowed: (url: URL) => boolean },
+  { site, seen, trail }: { site: string; seen: Set<string>; trail: Trail },
 ): void {
   const url = publicUrl(link.url);
   if (!url || isNever(url) || siteOf(url) !== site) return;
   const key = keyOf(url);
-  const path = `${url.pathname}${url.search}`;
-  if (seen.has(key) || FILE.test(url.pathname) || ACTS.test(path) || !allowed(url)) return;
+  if (seen.has(key) || FILE.test(url.pathname) || acts(url)) return;
   const what = isProductPath(url);
   if (what === null || trail.products.length + trail.lists.length >= MAX_PENDING) return;
   seen.add(key);

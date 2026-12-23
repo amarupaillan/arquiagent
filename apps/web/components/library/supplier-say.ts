@@ -15,6 +15,8 @@ export function accountTag({ connected, state }: AccountView): TagText {
   switch (state) {
     case "ok":
       return { tone: "good", text: "Conectada" };
+    case "tried":
+      return { tone: "doubt", text: "Sin confirmar si entró" };
     case "rejected":
       return { tone: "bad", text: "Clave rechazada" };
     case "code":
@@ -68,10 +70,15 @@ const WHY: Record<NonNullable<RunView["why"]>, string> = {
   rejected:
     "El portal no aceptó el usuario o la clave. No voy a insistir, para que no bloquee la cuenta: cámbiela y pruebe de nuevo.",
   code: "El portal pide un código de verificación. Use «Buscar 3D»: ahí se puede escribir.",
-  captcha: "El portal pide probar que no es un robot. Ahí no puedo entrar.",
+  captcha:
+    "El portal pide probar que no es un robot, y ahí no puedo entrar. También puede pasar con una clave mala.",
   elsewhere:
     "La página de ingreso llevó a otra dirección y ahí no escribí la clave. Copie la dirección de la página donde usted la escribe.",
   no_form: "No encontré dónde escribir el usuario y la clave. Revise la página de ingreso.",
+  exposed:
+    "La página pone la clave a la vista en su dirección, así que no la mandé. Pruebe con otra página de ingreso.",
+  unproven:
+    "Mandé la clave, pero el portal no dejó claro si entré. Revísela en el sitio antes de probar otra vez.",
   signed_out: "El portal cerró la sesión a medio camino. Puede seguir donde quedó.",
   no_browser: "Falta instalar el navegador en el computador de la oficina.",
   unreadable: "No pude abrir la clave guardada. Escríbala de nuevo.",
@@ -88,6 +95,10 @@ const NEED_NAMES: Record<NeedType, string> = {
 };
 export const needText = ({ type, spec }: Need): string =>
   `${NEED_NAMES[type]}: ${spec ?? "la página da valores distintos"}`;
+
+/** Hay que preguntar antes de mandar la misma clave otra vez. */
+export const needsRetry = ({ state }: Pick<AccountView, "state">): boolean =>
+  state === "tried" || state === "code" || state === "captcha";
 
 /** Lo que hay que confirmar antes de traer. True lo prohíbe en sus condiciones (libreria-cuentas.md). */
 export const termsText = (site: string, name: string): { note: string | null; check: string } =>

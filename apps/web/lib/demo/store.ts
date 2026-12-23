@@ -93,7 +93,6 @@ const DEFAULTS = {
     mount: null,
     dims_mm: null,
     dims_source: null,
-    price: null,
     model_asset_id: null,
     photo_asset_id: null,
     source_url: null,
@@ -106,17 +105,17 @@ const DEFAULTS = {
   library_search: { org_id: null, query: "", candidates: [], created_by: null },
   supplier_account: {
     org_id: null,
+    user_id: null,
     site: "",
+    login: null,
+    catalog: null,
+    secret: null,
     state: "new",
-    login_url: null,
-    catalog_url: null,
-    terms_by: null,
-    terms_at: null,
-    permission_note: null,
+    saved_at: null,
     used_at: null,
+    terms_at: null,
+    permission: null,
   },
-  supplier_account_secret: { account_id: null, sealed: "", updated_at: null },
-  supplier_account_log: { org_id: null, site: "", event: "", user_id: null },
 } satisfies Record<string, DemoRow>;
 
 export type DemoTable = keyof typeof DEFAULTS;
@@ -198,8 +197,6 @@ function blankTables(): DemoTables {
     ],
     library_search: [],
     supplier_account: [],
-    supplier_account_secret: [],
-    supplier_account_log: [],
   };
 }
 

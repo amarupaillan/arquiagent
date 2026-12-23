@@ -15,6 +15,8 @@ export interface PortalPage {
 
 export interface PortalBrowser {
   page(): Promise<PortalPage>;
+  /** Con qué sitios puede hablar desde ahora, y corta lo que tenga abierto con los demás. null: con todos. */
+  only(allows: ((host: string) => boolean) | null): void;
   close(): Promise<void>;
 }
 

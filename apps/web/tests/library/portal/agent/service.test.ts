@@ -16,6 +16,7 @@ import {
   findModels,
   startRun,
 } from "../../../../lib/library/portal/service";
+import { accountsOf } from "../../../../lib/library/portal/accounts";
 import { quoteSearch, searchProducts } from "../../../../lib/library/store";
 import type { Db } from "../../../../lib/plans/store";
 
@@ -43,7 +44,7 @@ describe("pedir los 3D desde la pantalla", () => {
     const desk = await connectAccount(db, member, "truemfg.com", login);
     expect(JSON.stringify(desk)).not.toMatch(/secreta|compras/);
     const ask = (input: { allowed: boolean; permission?: string }) =>
-      findModels(db, member, "truemfg.com", { said: "refrigerador", ...input });
+      findModels(db, member, "truemfg.com", { said: "refrigerador", retry: false, ...input });
     await expect(ask({ allowed: false })).rejects.toMatchObject({ code: "TERMS" });
     await expect(ask({ allowed: true })).rejects.toMatchObject({ code: "WRITTEN" });
     await expect(ask({ allowed: true, permission: "sí" })).rejects.toMatchObject({
@@ -56,6 +57,7 @@ describe("pedir los 3D desde la pantalla", () => {
       fresh: false,
       catalog: null,
       allowed: true,
+      retry: false,
     } as const;
     await expect(startRun(db, member, "truemfg.com", crawl)).rejects.toMatchObject({
       code: "WRITTEN",
@@ -72,9 +74,24 @@ describe("pedir los 3D desde la pantalla", () => {
     );
   });
 
+  it("si no quedó claro si la clave sirvió, no la manda de nuevo sin preguntar", async () => {
+    const permission = "correo de Ana Soto, 5 de enero";
+    const ask = (retry: boolean) =>
+      findModels(db, member, "truemfg.com", { said: "horno", allowed: true, permission, retry });
+    await accountsOf(db, member).note(member.orgId, "truemfg.com", { state: "tried" });
+    await expect(ask(false)).rejects.toMatchObject({ code: "RETRY" });
+    await expect(ask(true)).resolves.toBeDefined();
+    await vi.waitFor(async () =>
+      expect((await deskOf(db, member, "truemfg.com")).models?.step).toBe("failed"),
+    );
+    // El código sí se puede escribir aquí.
+    await accountsOf(db, member).note(member.orgId, "truemfg.com", { state: "code" });
+    await expect(ask(false)).resolves.toBeDefined();
+  });
+
   it("una empresa que no está en la lista no se toca", async () => {
     await expect(
-      findModels(db, member, "otra.com", { said: "horno", allowed: true }),
+      findModels(db, member, "otra.com", { said: "horno", allowed: true, retry: false }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

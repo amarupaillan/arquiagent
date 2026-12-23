@@ -179,10 +179,12 @@ const Session = z.object({ sessionId: z.string() });
 class CdpBrowser implements PortalBrowser {
   private readonly wire: Wire;
   private readonly stop: () => Promise<void>;
+  readonly only: PortalBrowser["only"];
 
-  constructor(wire: Wire, stop: () => Promise<void>) {
+  constructor(wire: Wire, stop: () => Promise<void>, only: PortalBrowser["only"]) {
     this.wire = wire;
     this.stop = stop;
+    this.only = only;
   }
 
   /** Cada página parte sin cookies: nada queda de una visita para la siguiente. */
@@ -245,13 +247,21 @@ export async function launchBrowser(setup: BrowserSetup): Promise<PortalBrowser>
   const home = await mkdtemp(join(tmpdir(), "portal-"));
   // Obscura exige este código para conectarse: otro programa del computador no entra a la sesión.
   const token = engine === "obscura" ? randomBytes(24).toString("hex") : null;
-  // Obscura no abre direcciones privadas. Chrome sí: sale por un túnel que solo llega a internet.
-  const tunnel = engine === "chrome" && !localNetwork ? await openTunnel() : null;
+  // Sale por un túnel que solo llega a internet, y que se cierra a los demás sitios mientras hay una
+  // clave escrita. El portal de mentira de las pruebas está en este computador: ahí no hay túnel.
+  let allows: ((host: string) => boolean) | null = null;
+  const tunnel = localNetwork
+    ? null
+    : await openTunnel({ allows: (host) => allows === null || allows(host) });
+  const only: PortalBrowser["only"] = (next) => {
+    allows = next;
+    tunnel?.cut();
+  };
   const args =
     engine === "obscura"
       ? [
           ...["serve", "--host", "127.0.0.1", "--port", String(port), "--quiet"],
-          ...(localNetwork ? ["--allow-private-network"] : []),
+          ...(tunnel ? ["--proxy", tunnel.address] : ["--allow-private-network"]),
         ]
       : [
           ...["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${home}`],
@@ -291,7 +301,7 @@ export async function launchBrowser(setup: BrowserSetup): Promise<PortalBrowser>
   while (!gone && Date.now() < until) {
     const url = await addressOf(engine, port);
     const wire = url === null ? null : await Wire.connect(url, token).catch(() => null);
-    if (wire) return new CdpBrowser(wire, stop);
+    if (wire) return new CdpBrowser(wire, stop, only);
     await pause(POLL_MS);
   }
   const reason = gone ? "not_installed" : "timeout";

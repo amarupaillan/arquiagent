@@ -233,3 +233,9 @@ Política de enfriamiento (D41):
 - Raíz `pyproject.toml`: `[tool.uv] exclude-newer = "7 days"`. Las dependencias de W31 tienen más de 7 días; no requieren exención.
 - Exenciones puntuales (`exclude-newer-package`) vigentes, hasta el 2026-12-28: `datamodel-code-generator` 0.111.0, `ruff` 0.17.7, `psycopg` 3.3.10 y `psycopg-binary`.
 - Efecto en el lock respecto de `main` (sin `exclude-newer` en la raíz): bajan `argcomplete` 3.9.1 → 3.8.0, `black` 26.12.0 → 26.10.1, `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1, todas transitivas de `datamodel-code-generator` (solo desarrollo) y publicadas entre el 2026-12-06 y el 2026-12-10.
+
+## Navegador para proveedores (`apps/web/lib/library/portal`)
+
+| Dependencia | Versión exacta | Dónde se fija | Licencia | Nota |
+|---|---|---|---|---|
+| playwright-core | 1.65.2 | `apps/web/package.json` | Apache-2.0 | La misma versión de `@playwright/test`. El navegador se instala aparte (`docs/handoff/scraper-catalogos.md`) |

@@ -49,7 +49,7 @@ export const demoPortal: Serve = ({ url, method, body, cookie }) => {
     const typed = new URLSearchParams(body);
     const good =
       typed.get("usuario") === DEMO_PORTAL.user && typed.get("clave") === DEMO_PORTAL.password;
-    if (method === "POST" && good) {
+    if ((method === "POST" && good) || (method === "GET" && known)) {
       return {
         cookie: "sesion=si",
         body: page("Bienvenida", '<h1>Bienvenida</h1><a href="/catalogo">Catálogo</a>'),

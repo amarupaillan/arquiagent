@@ -69,7 +69,8 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 | `FIRECRAWL_USD_PER_CREDIT`  | precio para el registro de costos    | 0,006                                     |
 | `AI_MODEL_LIBRARY`          | modelo que mira la foto              | `claude-sonnet-5-6`                       |
 | `ARQUIAGENT_DEMO_FIND=real` | que la demostración busque de verdad | usa tres páginas de mentira               |
-| `SUPPLIER_SECRET_KEY` | cifra las cuentas de proveedores en la base: 32 bytes en base64 (`openssl rand -base64 32`) | las cuentas quedan cifradas en el computador |
+| `ARQUIAGENT_ACCOUNTS_KEY_FILE` | dónde está la llave que cifra las cuentas de proveedores | `~/.config/arquiagent/accounts.key`, que se crea sola |
+| `ARQUIAGENT_FIND_BROWSER=1` | buscar en los sitios de la lista con navegador propio | se usa Firecrawl |
 | `PORTAL_BROWSER_BIN` | ruta de Obscura, para buscar 3D con la cuenta | "Buscar 3D" dice que falta el navegador |
 | `PORTAL_BROWSER` | `chrome` si `PORTAL_BROWSER_BIN` es Chrome | se toma como Obscura |
 

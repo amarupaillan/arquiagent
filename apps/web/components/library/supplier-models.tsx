@@ -8,7 +8,7 @@ import type { SupplierDesk } from "../../lib/library/portal/service";
 import { MIN_PERMISSION, needsWritten } from "../../lib/library/portal/written";
 import { productPath } from "./library-view";
 import { ActButton, FIELD, Notice } from "./parts";
-import { isFinding, modelsText, termsText } from "./supplier-say";
+import { isFinding, modelsText, needsRetry, termsText } from "./supplier-say";
 
 export interface TermsAnswer {
   allowed: boolean;
@@ -64,6 +64,27 @@ export function TermsCheck({
   );
 }
 
+/** La vez anterior no se supo si la clave servía: se prueba otra vez solo si la persona lo pide. */
+export function RetryCheck({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex min-h-11 items-center gap-2.5">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-5 shrink-0"
+      />
+      La clave es correcta: probar otra vez, y seguir aunque no quede claro si entró
+    </label>
+  );
+}
+
 /** Pedir los 3D de un equipo: entra con la cuenta y los deja en la librería. */
 export function ModelsForm({
   desk,
@@ -72,14 +93,22 @@ export function ModelsForm({
 }: {
   desk: Known;
   busy: boolean;
-  onFind: (wanted: { said: string; allowed: boolean; permission: string | null }) => Promise<void>;
+  onFind: (wanted: {
+    said: string;
+    allowed: boolean;
+    permission: string | null;
+    retry: boolean;
+  }) => Promise<void>;
 }) {
   const [said, setSaid] = useState("");
   const [terms, setTerms] = useState<TermsAnswer>({
     allowed: desk.account.termsAt !== null,
     permission: "",
   });
-  const ready = !busy && said.trim().length >= 3 && termsReady(desk, terms);
+  const [retry, setRetry] = useState(false);
+  // El código se puede escribir aquí: que lo haya pedido antes no es motivo para preguntar.
+  const doubtful = needsRetry(desk.account) && desk.account.state !== "code";
+  const ready = !busy && (!doubtful || retry) && said.trim().length >= 3 && termsReady(desk, terms);
   return (
     <form
       className="border-line space-y-3 rounded-xl border p-3.5"
@@ -90,6 +119,7 @@ export function ModelsForm({
           said: said.trim(),
           allowed: terms.allowed,
           permission: terms.permission.trim() || null,
+          retry,
         });
       }}
     >
@@ -109,6 +139,7 @@ export function ModelsForm({
         Entro con su cuenta, bajo hasta 10 archivos y los dejo en la librería, por confirmar. No
         repito los que ya están.
       </p>
+      {doubtful ? <RetryCheck checked={retry} onChange={setRetry} /> : null}
       <TermsCheck desk={desk} answer={terms} onChange={setTerms} />
       <ActButton type="submit" look="dark" disabled={!ready}>
         {busy ? "Partiendo…" : "Buscar y agregar"}

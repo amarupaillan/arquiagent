@@ -798,86 +798,43 @@ export type Database = {
       };
       supplier_account: {
         Row: {
-          id: string;
           org_id: string;
+          user_id: string;
           site: string;
+          login: string | null;
+          catalog: string | null;
+          secret: Json | null;
           state: string;
-          login_url: string | null;
-          catalog_url: string | null;
-          terms_by: string | null;
-          terms_at: string | null;
-          permission_note: string | null;
+          saved_at: string | null;
           used_at: string | null;
-          created_at: string;
+          terms_at: string | null;
+          permission: string | null;
         };
         Insert: {
-          id?: string;
           org_id: string;
+          user_id?: string;
           site: string;
+          login?: string | null;
+          catalog?: string | null;
+          secret?: Json | null;
           state?: string;
-          login_url?: string | null;
-          catalog_url?: string | null;
-          terms_by?: string | null;
-          terms_at?: string | null;
-          permission_note?: string | null;
+          saved_at?: string | null;
           used_at?: string | null;
-          created_at?: string;
+          terms_at?: string | null;
+          permission?: string | null;
         };
         Update: {
-          id?: string;
           org_id?: string;
+          user_id?: string;
           site?: string;
+          login?: string | null;
+          catalog?: string | null;
+          secret?: Json | null;
           state?: string;
-          login_url?: string | null;
-          catalog_url?: string | null;
-          terms_by?: string | null;
-          terms_at?: string | null;
-          permission_note?: string | null;
+          saved_at?: string | null;
           used_at?: string | null;
-          created_at?: string;
-        };
-      };
-      supplier_account_log: {
-        Row: {
-          id: string;
-          org_id: string;
-          site: string;
-          event: string;
-          user_id: string | null;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          org_id: string;
-          site: string;
-          event: string;
-          user_id?: string | null;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          org_id?: string;
-          site?: string;
-          event?: string;
-          user_id?: string | null;
-          created_at?: string;
-        };
-      };
-      supplier_account_secret: {
-        Row: {
-          account_id: string;
-          sealed: string;
-          updated_at: string;
-        };
-        Insert: {
-          account_id: string;
-          sealed: string;
-          updated_at?: string;
-        };
-        Update: {
-          account_id?: string;
-          sealed?: string;
-          updated_at?: string;
+          terms_at?: string | null;
+          permission?: string | null;
         };
       };
     };

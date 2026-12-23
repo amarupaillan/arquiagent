@@ -130,25 +130,65 @@ for (const setup of ENGINES) {
   });
 }
 
-describe.skipIf(!CHROME || !existsSync(CHROME))("Chrome sale por el túnel", () => {
-  it("una página no alcanza este computador ni la red de la oficina", async () => {
-    const portal = await fakePortal();
-    const dir = mkdtempSync(join(tmpdir(), "chrome-"));
-    const bin = join(dir, "chrome");
-    // En el contenedor de pruebas el proceso es root, y así Chrome no parte con su caja de arena.
-    writeFileSync(bin, `#!/bin/sh\nexec "${CHROME}" --no-sandbox "$@"\n`, { mode: 0o700 });
-    const browser = await launchBrowser({ engine: "chrome", bin });
-    try {
+for (const [engine, real] of [
+  ["chrome", CHROME],
+  ["obscura", OBSCURA],
+] as const) {
+  describe.skipIf(!real || !existsSync(real))(`${engine} sale por el túnel`, () => {
+    let dir = "";
+    let browser: PortalBrowser;
+    beforeAll(async () => {
+      dir = mkdtempSync(join(tmpdir(), "tunel-"));
+      const bin = join(dir, "bin");
+      // En el contenedor de pruebas el proceso es root, y así Chrome no parte con su caja de arena.
+      const extra = engine === "chrome" ? "--no-sandbox" : "";
+      writeFileSync(bin, `#!/bin/sh\nexec "${real}" "$@" ${extra}\n`, { mode: 0o700 });
+      browser = await launchBrowser({ engine, bin });
+    }, 40_000);
+    afterAll(async () => {
+      await browser?.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("una página no alcanza este computador ni la red de la oficina", async () => {
+      const portal = await fakePortal();
       const page = await browser.page();
       await page.goto(`${portal.origin}/login`).catch(() => undefined);
       expect(portal.hits).toHaveLength(0);
-    } finally {
-      await browser.close();
       await portal.close();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }, 40_000);
-});
+    }, 40_000);
+
+    it("cerrado, nada de una página sale hacia otro sitio", async () => {
+      const asked: string[] = [];
+      browser.only((host) => {
+        asked.push(host);
+        return false;
+      });
+      const page = await browser.page();
+      await page.goto("about:blank");
+      const got = await page.run<string>(`async function () {
+        new Image().src = 'https://imagen.example.com/?k=1';
+        try { new WebSocket('wss://socket.example.com/'); } catch (e) {}
+        var script = document.createElement('script');
+        script.src = 'https://programa.example.com/a.js';
+        (document.head || document.documentElement).appendChild(script);
+        try { await fetch('https://pedido.example.com/?k=1', { mode: 'no-cors' }); return 'salió'; }
+        catch (e) { return 'cortado'; }
+      }`);
+      expect(got).toBe("cortado");
+      await page.goto("https://pagina.example.com/").catch(() => undefined);
+      browser.only(null);
+      // Todo lo que intentó pasó por el túnel, que es donde se corta.
+      expect(asked).toEqual(
+        expect.arrayContaining([
+          "pedido.example.com",
+          "pagina.example.com",
+          "programa.example.com",
+        ]),
+      );
+    }, 40_000);
+  });
+}
 
 describe("cookies", () => {
   const cookie = { name: "a", value: "1", domain: ".x.com", path: "/docs", secure: true };

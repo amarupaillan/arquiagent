@@ -6,19 +6,26 @@ import type { Secret } from "../vault.ts";
 /**
  * `rejected`: el portal no aceptó la clave. `captcha`: pide demostrar que hay una persona, y ahí se para.
  * `moved`: el ingreso está en una dirección que la receta no conoce. `no_form`: no se encontró dónde
- * escribir. `code_missed`: pidió un código y no llegó a tiempo o no sirvió.
+ * escribir. `unproven`: se mandó la clave y el portal llevó a otro sitio. `code_missed`: pidió un código y no llegó a tiempo o no sirvió.
  */
-export type SignIn = "in" | "rejected" | "captcha" | "moved" | "no_form" | "code_missed";
+export type SignIn =
+  "in" | "rejected" | "captcha" | "moved" | "no_form" | "unproven" | "code_missed";
 
 export interface SignInOptions {
   /** Le pide a la persona el código que le llegó. null: no alcanzó. */
   askCode: () => Promise<string | null>;
+  /** Se espera justo antes de escribir la clave: si algo se corta después, queda anotado. */
+  onAttempt?: () => Promise<void>;
+  /** Mientras la clave está en la página, el navegador solo habla con el portal. */
+  lock?: (on: boolean) => void;
   /** Más corto en las pruebas. */
   settleMs?: number;
   pollMs?: number;
 }
 
 const POLL_MS = 300;
+/** Lo que puede tardar en salir algo que una página dejó pendiente al cerrarse. */
+const LEAVE_MS = 500;
 /** Tantas miradas iguales seguidas quieren decir que la página terminó de moverse. */
 const STEADY = 4;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -29,7 +36,7 @@ export async function signIn(
   recipe: Recipe,
   login: Pick<Secret, "user" | "password">,
   reach: Reach,
-  { askCode, settleMs = 15_000, pollMs = POLL_MS }: SignInOptions,
+  { askCode, onAttempt, lock, settleMs = 15_000, pollMs = POLL_MS }: SignInOptions,
 ): Promise<SignIn> {
   await page.goto(recipe.login);
   let look = await until(page, settleMs, pollMs, (now) => now.password || now.user || now.captcha);
@@ -43,6 +50,8 @@ export async function signIn(
   }
   if (!look.password) return recipe.origins.includes(originOf(look.href)) ? "no_form" : "moved";
 
+  await onAttempt?.();
+  lock?.(true);
   const filled = await page.run<Filled>(FILL_LOGIN, recipe.origins, login.user, login.password);
   if (filled !== "sent") return filled === "moved" ? "moved" : "no_form";
   look = await after(page, settleMs, pollMs);
@@ -56,7 +65,12 @@ export async function signIn(
   }
   if (look.captcha) return "captcha";
   if (look.password) return "rejected";
-  return reach.open(look.href) === null ? "moved" : "in";
+  if (reach.open(look.href) === null) return "unproven";
+  // La página que vio la clave se cierra antes de volver a hablar con otros sitios.
+  await page.goto("about:blank");
+  await pause(LEAVE_MS);
+  lock?.(false);
+  return "in";
 }
 
 const originOf = (href: string): string => {

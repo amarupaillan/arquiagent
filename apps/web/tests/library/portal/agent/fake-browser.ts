@@ -34,6 +34,8 @@ export function fakeBrowser({
 }: { right?: string; code?: string | null; models?: string[] } = {}) {
   const typed: unknown[][] = [];
   let closed = 0;
+  /** Lo que pasó, en orden: con quién se puede hablar y cuándo se escribió la clave. */
+  const steps: string[] = [];
   const base = { href: `${AT}/login`, ready: true, sent: false, user: true, captcha: false };
   let look: Look = { ...base, password: true, code: false };
   const inside: Look = { ...base, href: `${AT}/home`, user: false, password: false, code: false };
@@ -52,8 +54,18 @@ export function fakeBrowser({
     close: async () => {
       closed += 1;
     },
+    only: (allows) => {
+      steps.push(
+        allows === null
+          ? "abierto"
+          : `solo ${[`portal.${SITE}`, "ladron.test"].filter((host) => allows(host))}`,
+      );
+    },
     page: async () => ({
-      goto: async (url) => url,
+      goto: async (url) => {
+        if (url === "about:blank") steps.push("en blanco");
+        return url;
+      },
       cookies: async () => [],
       run: async <T>(script: string, ...args: readonly unknown[]): Promise<T> => {
         const answer = (): unknown => {
@@ -62,6 +74,7 @@ export function fakeBrowser({
               return look;
             case FILL_LOGIN:
               typed.push([...args]);
+              steps.push("clave");
               look =
                 args[2] !== right
                   ? { ...base, password: true, code: false }
@@ -85,5 +98,5 @@ export function fakeBrowser({
       },
     }),
   };
-  return { browser, typed, closed: () => closed };
+  return { browser, typed, steps, closed: () => closed };
 }

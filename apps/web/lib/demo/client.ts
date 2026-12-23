@@ -188,6 +188,12 @@ class DemoQuery implements PromiseLike<Answer> {
       if (write.kind === "delete") {
         if (!canRemove(this.table, matches, tables)) return refused("42501");
         tables[this.table] = rows.filter((row) => !matches.includes(row));
+        if (this.table === "source_allowlist") {
+          const gone = matches.map((row) => row.domain);
+          tables.supplier_account = tables.supplier_account.filter(
+            (row) => !gone.includes(row.site),
+          );
+        }
         return this.answer(matches);
       }
       if (matches.some((row) => !canDecide(this.table, row, write.values))) return refused("42501");
@@ -279,6 +285,12 @@ function refusedInsert(
     const own = intent?.created_by === DEMO_USER.id && intent.revision_id === values.revision_id;
     return own ? null : "42501";
   }
+  if (table === "supplier_account") {
+    Object.assign(values, { user_id: DEMO_USER.id });
+    const same = (row: DemoRow, column: string): boolean => row[column] === values[column];
+    if (!tables.source_allowlist.some((row) => row.domain === values.site)) return "23503";
+    return tables[table].some((row) => same(row, "org_id") && same(row, "site")) ? "23505" : null;
+  }
   const unique = ({ catalog_item: "source_key", source_allowlist: "domain" } as const)[
     table as "catalog_item" | "source_allowlist"
   ];
@@ -314,6 +326,5 @@ const canRemove = (
   (table === "project" &&
     !rows.some((row) => tables.revision.some((revision) => revision.project_id === row.id))) ||
   table === "learned_note" ||
-  table === "supplier_account_secret" ||
   (table === "source_allowlist" && rows.every((row) => row.purpose === "catalog")) ||
   (table === "catalog_item" && rows.every((row) => row.status === "draft"));

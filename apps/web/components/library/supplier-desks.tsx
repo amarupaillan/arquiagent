@@ -14,11 +14,20 @@ import { dimsText } from "./say";
 import {
   ModelsForm,
   ModelsStatus,
+  RetryCheck,
   TermsCheck,
   type TermsAnswer,
   termsReady,
 } from "./supplier-models";
-import { accountTag, isFinding, isWorking, LOGIN_PAGES, needText, runText } from "./supplier-say";
+import {
+  accountTag,
+  isFinding,
+  isWorking,
+  LOGIN_PAGES,
+  needsRetry,
+  needText,
+  runText,
+} from "./supplier-say";
 import { SupplierPanel } from "./suppliers";
 import { ProductThumb } from "./thumb";
 
@@ -80,6 +89,14 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
     const timer = setInterval(() => void poll(), POLL_MS);
     return () => clearInterval(timer);
   }, [working]);
+  // Otra persona, u otra pestaña, pudo partir o detener algo mientras esta no se miraba.
+  useEffect(() => {
+    const back = (): void => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
 
   const send = async (what: string, init: RequestInit): Promise<boolean> => {
     setBusy(true);
@@ -88,6 +105,7 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
     setBusy(false);
     if (!reply.ok) {
       setProblem(reply.message);
+      void look();
       return false;
     }
     onChange(reply.data.desk);
@@ -189,7 +207,8 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
         />
       ) : null}
       {text ? (
-        <div role="status" className="space-y-2">
+        // El contador cambia a cada rato: solo se anuncia cómo terminó.
+        <div role={isWorking(run) ? undefined : "status"} className="space-y-2">
           {isWorking(run) ? (
             <progress
               aria-label={`Equipos de ${name}`}
@@ -296,7 +315,8 @@ function AccountForm({
         />
       </label>
       <p className="text-ink-soft text-[0.8125rem]">
-        La clave queda cifrada y no se vuelve a mostrar. Solo la escribo en esa página.
+        La clave queda cifrada en la base de datos y no se vuelve a mostrar. Es solo suya. Solo la
+        escribo en esa página.
       </p>
       <div className="flex flex-wrap gap-2">
         <ActButton type="submit" look="dark" disabled={busy || !ready}>
@@ -319,6 +339,7 @@ interface Wanted {
   catalog: string | null;
   allowed: boolean;
   permission: string | null;
+  retry: boolean;
 }
 
 function BringForm({
@@ -340,13 +361,17 @@ function BringForm({
   });
   const canUse = account.connected && account.state !== "rejected";
   const [useAccount, setUseAccount] = useState(canUse);
-  const allowed = termsReady(desk, terms);
+  const [retry, setRetry] = useState(false);
+  const doubtful = canUse && useAccount && needsRetry(account);
+  const ready = termsReady(desk, terms) && (!doubtful || retry);
+  const [sure, setSure] = useState(false);
   const bring = (fresh: boolean): void =>
     void onBring({
       limit,
       fresh,
       allowed: terms.allowed,
       permission: terms.permission.trim() || null,
+      retry,
       useAccount: useAccount && canUse,
       catalog: catalog.trim() || null,
     });
@@ -355,7 +380,7 @@ function BringForm({
       className="border-line space-y-3 rounded-xl border p-3.5"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy && allowed) bring(false);
+        if (!busy && ready) bring(false);
       }}
     >
       <fieldset>
@@ -405,14 +430,19 @@ function BringForm({
           {canUse ? "Entrar con su cuenta" : "Entrar con su cuenta: primero cambie la clave"}
         </label>
       ) : null}
+      {doubtful ? <RetryCheck checked={retry} onChange={setRetry} /> : null}
       <TermsCheck desk={desk} answer={terms} onChange={setTerms} />
       <div className="flex flex-wrap gap-2">
-        <ActButton type="submit" look="dark" disabled={busy || !allowed}>
+        <ActButton type="submit" look="dark" disabled={busy || !ready}>
           {busy ? "Partiendo…" : run.more ? "Seguir trayendo" : "Traer equipos"}
         </ActButton>
         {run.items.length > 0 ? (
-          <ActButton look="bare" disabled={busy || !allowed} onClick={() => bring(true)}>
-            Partir de cero
+          <ActButton
+            look="bare"
+            disabled={busy || !ready}
+            onClick={() => (sure ? bring(true) : setSure(true))}
+          >
+            {sure ? "Sí, botar esta lista y partir de cero" : "Partir de cero"}
           </ActButton>
         ) : null}
       </div>

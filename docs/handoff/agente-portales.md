@@ -13,15 +13,14 @@ Rama `claude/festive-hypatia-xmb9zr`. Junta `equipos-nuevos` y `scraper-catalogo
 
 Su pantalla, su recorrido por catálogo y su guardado siguen igual. Cambió esto:
 
-- **Dónde quedan las cuentas:** con `SUPPLIER_SECRET_KEY`, cifradas en la base. Sin ella, en el Mac, como antes. Nunca en los dos lados. Al poner la llave hay que escribir las claves de nuevo.
+- **Una sola forma de guardar las cuentas:** en la base, cifradas, una por persona, con la llave en el Mac (`~/.config/arquiagent/accounts.key`, se crea sola). Se eligió la de `scraper-catalogos`: usa una tabla en vez de tres, no pide copiar una llave a mano y el sello también cubre la página de ingreso. Se quitaron el archivo en el Mac, `SUPPLIER_SECRET_KEY` y la otra migración. Se perdió el registro histórico de usos: queda la última vez que se usó y en qué terminó.
+- **Mientras la clave está escrita, el navegador solo habla con el portal**, también con Obscura: sale por el túnel propio, que se cierra a los demás sitios.
+- **El intento se anota antes de mandar la clave.** Si no quedó claro si entró, pregunta antes de probar de nuevo.
 - **True:** además de la casilla, pide quién dio el permiso escrito y cuándo. Sin eso tampoco baja la foto ni el 3D de una búsqueda común.
 
 ## Para probarlo en el Mac
 
-1. Aplicar `20261223150000_supplier_accounts.sql`, después de decidir el orden con las migraciones de las otras ramas.
-2. Poner `SUPPLIER_SECRET_KEY` (`openssl rand -base64 32`), junto a las demás claves del servidor. Si se pierde, hay que escribir las cuentas de nuevo.
-3. Bajar [Obscura 0.2.9](https://github.com/h4ckf0r0day/obscura/releases/tag/v0.2.9), comparar su sha256 con `versions.lock.md` y poner su ruta en `PORTAL_BROWSER_BIN`.
-4. Conectar Rational, leer sus condiciones y pedir un solo equipo.
+Paso a paso en `docs/catalogo/conectar-rational.md`.
 
 ## Límites
 

@@ -573,7 +573,7 @@ async function keep(
         (await allowedSites(db, member)).has(site);
   const key = keyOf(candidate);
   const before = await savedAs(db, member, key);
-  const may = candidate.origin === "polyhaven" || (await mayDownload(member, site));
+  const may = candidate.origin === "polyhaven" || (await mayDownload(db, member, site));
   if (before) {
     const saved = await complete(
       db,

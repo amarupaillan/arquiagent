@@ -33,7 +33,8 @@ export const CODE_MS = 3 * 60_000;
 
 const KEY = Symbol.for("arquiagent.portal-runs");
 const runs = ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map()) as Map<string, Run>;
-const keyOf = (member: Member, site: string): string => `${member.orgId} ${site}`;
+/** De cada persona: la cuenta es suya, y el código le llega a ella. */
+const keyOf = ({ orgId, userId }: Member, site: string): string => `${orgId} ${userId} ${site}`;
 const isOver = ({ step }: Run): boolean => step === "done" || step === "failed";
 
 const view = ({ id, site, said, step, codeUntil, result, problem }: Run): ModelsRun => ({
