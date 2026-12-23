@@ -17,6 +17,9 @@ Capas (D17), una por tipo de cosa:
 - `A-VANO`: todos los vanos con su símbolo: puertas (hoja y barrido), ventanas (vidrios) y pasos.
 - `A-CENEFA`: cenefas. `E-EQUIPO`: equipos. `A-COTA`: cotas.
 - `A-TEXTO`: nombres de equipos con su línea guía, y nombres de recintos.
+- `I-AGUA-FRIA`, `I-AGUA-CALIENTE`, `I-DESAGUE`, `I-GAS`, `I-ELECTRICIDAD`, `I-EXTRACCION`: puntos
+  de instalaciones, cada uno con su código. `A-NIVEL`: pisos a distinta altura, rampas y gradas.
+  Estas capas solo se crean si el plano tiene algo de eso.
 - `A-LAMINA`: marco, viñeta y leyenda. `A-VISTA`: borde de la vista del plano en la lámina. No se
   imprime y no tiene que ver con las ventanas del plano (antes se llamaba `A-VENTANA`).
 """
@@ -72,6 +75,17 @@ LINEWEIGHT = {
     "A-COTA": 13,
     "A-TEXTO": 18,
     SHEET_LAYER: 35,
+}
+LEVEL_LAYER = "A-NIVEL"
+CODE_RATIO = 1.33  # letra del código según el radio de su círculo
+# Capa, color y nombre de cada instalación, en el orden de la simbología.
+SERVICE: dict[str, tuple[str, int, str]] = {
+    "water_cold": ("I-AGUA-FRIA", 5, "agua fría"),
+    "water_hot": ("I-AGUA-CALIENTE", 1, "agua caliente"),
+    "drain": ("I-DESAGUE", 34, "desagüe"),
+    "gas": ("I-GAS", 40, "gas"),
+    "power": ("I-ELECTRICIDAD", 30, "electricidad"),
+    "exhaust": ("I-EXTRACCION", 8, "extracción"),
 }
 # Un muro existente manda sobre uno nuevo, y los dos sobre lo que se va a demoler.
 WALL_ORDER = ("existing", "new", "demolish")
@@ -159,10 +173,12 @@ def build_dxf(payload: dict[str, Any]) -> Any:
     _add_resources(dxf, scale, float(drawing["text_mm"]))
     msp: Any = dxf.modelspace()
     regions = _wall_regions(drawing)
+    _draw_levels(dxf, msp, drawing)
     _draw_walls(msp, regions, scale)
     _draw_openings(msp, drawing, regions)
     _draw_soffits(msp, drawing)
     _draw_equipment(dxf, msp, drawing)
+    _draw_services(dxf, msp, drawing)
     _draw_dims(msp, drawing)
     _draw_notes(msp, drawing)
     _draw_sheet(dxf, payload)
@@ -283,6 +299,79 @@ def _draw_equipment(dxf: Any, msp: Any, drawing: dict[str, Any]) -> None:
         msp.add_blockref(block.name, center, dxfattribs={"layer": "E-EQUIPO", "rotation": rotation})
 
 
+def _draw_levels(dxf: Any, msp: Any, drawing: dict[str, Any]) -> None:
+    """Contorno de cada piso a distinta altura, con sus gradas, hacia dónde baja y cuánto."""
+    levels = drawing.get("levels", [])
+    if not levels:
+        return
+    dxf.layers.add(LEVEL_LAYER, color=9, lineweight=18)
+    attribs = {"layer": LEVEL_LAYER}
+    for level in levels:
+        msp.add_lwpolyline([_up(p) for p in level["polygon"]], close=True, dxfattribs=attribs)
+        for start, end in level["lines"]:
+            msp.add_line(_up(start), _up(end), dxfattribs=attribs)
+        text = level["text"]
+        size = float(text["size"])
+        for start, end in level["arrows"]:
+            _add_arrow(msp, _up(start), _up(end), size=size, layer=LEVEL_LAYER)
+        _add_lines(msp, [text["value"]], _up(text["at"]), size=size, layer=LEVEL_LAYER)
+
+
+def _add_arrow(space: Any, start: Point, end: Point, *, size: float, layer: str) -> None:
+    attribs = {"layer": layer, "lineweight": 13}
+    space.add_line(start, end, dxfattribs=attribs)
+    back = math.radians(_angle(end, start))
+    for side in (-0.4, 0.4):
+        tip = (
+            end[0] + math.cos(back + side) * size * 0.7,
+            end[1] + math.sin(back + side) * size * 0.7,
+        )
+        space.add_line(end, tip, dxfattribs=attribs)
+
+
+def _draw_services(dxf: Any, msp: Any, drawing: dict[str, Any]) -> None:
+    """Un punto donde está de verdad y, al lado, un círculo con su código.
+
+    No son bloques: en este archivo un bloque es siempre un equipo (`sheet_errors`).
+    """
+    services = drawing.get("services", [])
+    used = {item["service"] for item in services}
+    for layer, color, _ in (SERVICE[kind] for kind in SERVICE if kind in used):
+        dxf.layers.add(layer, color=color, lineweight=25)
+    for item in services:
+        layer = SERVICE[item["service"]][0]
+        attribs: dict[str, Any] = {"layer": layer}
+        if item["state"] == "demolish":
+            attribs["linetype"] = DASHED
+        at, center, radius = _up(item["at"]), _up(item["center"]), float(item["radius"])
+        if item.get("run"):
+            msp.add_lwpolyline([_up(p) for p in item["run"]], close=True, dxfattribs=attribs)
+        elif math.dist(at, center) > 1:
+            _add_dot(msp, at, radius * 0.2, attribs)
+            msp.add_point(at, dxfattribs={"layer": layer})
+            _line_out(msp, center, at, radius, attribs)
+        for start, end in item["links"]:
+            _line_out(msp, _up(start), _up(end), radius, {**attribs, "lineweight": 13})
+        msp.add_circle(center, radius, dxfattribs=attribs)
+        _add_lines(msp, [item["code"]], center, size=radius * CODE_RATIO, layer=layer)
+
+
+def _line_out(space: Any, center: Point, to: Point, radius: float, attribs: dict[str, Any]) -> None:
+    """Línea que parte en el borde del círculo, para no tachar su código."""
+    length = math.dist(center, to)
+    if length <= radius:
+        return
+    part = radius / length
+    start = (center[0] + (to[0] - center[0]) * part, center[1] + (to[1] - center[1]) * part)
+    space.add_line(start, to, dxfattribs=attribs)
+
+
+def _add_dot(space: Any, at: Point, radius: float, attribs: dict[str, Any]) -> None:
+    dot = space.add_hatch(dxfattribs={"layer": attribs["layer"]})
+    dot.set_solid_fill(color=256, style=0)
+    dot.paths.add_edge_path().add_arc(at, radius=radius, start_angle=0, end_angle=360)
+
+
 def _add_leader(space: Any, start: Point, end: Point, *, size: float) -> None:
     """Línea guía del equipo a su nombre, con un punto en el lado del equipo."""
     attribs = {"layer": "A-TEXTO", "lineweight": 13}
@@ -302,14 +391,20 @@ def _turn(point: Point, degrees: float) -> Point:
 
 
 def _add_lines(
-    space: Any, lines: list[str], center: Point, *, size: float, angle: float = 0.0
+    space: Any,
+    lines: list[str],
+    center: Point,
+    *,
+    size: float,
+    angle: float = 0.0,
+    layer: str = "A-TEXTO",
 ) -> None:
     """Renglones centrados en un punto, con el mismo reparto que usa la pantalla."""
     across = math.radians(angle - 90)
     for index, line in enumerate(lines):
         down = size * (0.35 + LINE_RATIO * (index - (len(lines) - 1) / 2))
         at = (center[0] + math.cos(across) * down, center[1] + math.sin(across) * down)
-        _text(space, line, at, size=size, angle=angle)
+        _text(space, line, at, size=size, angle=angle, layer=layer)
 
 
 def _text(
@@ -522,6 +617,19 @@ def _draw_legend(
         layer=SHEET_LAYER,
     )
 
+    codes = {item["service"]: item["code"] for item in sheet["drawing"].get("services", [])}
+    if codes:
+        # Va en una línea propia, justo debajo del plano (`planSheet` le deja el lugar).
+        names = [f"{codes[kind]} {SERVICE[kind][2]}" for kind in SERVICE if kind in codes]
+        _text(
+            layout,
+            "Instalaciones referenciales: " + "  ·  ".join(names),
+            (right - 4, float(sheet["window"]["y"]) - 4.6),
+            size=2.9,
+            align="RIGHT",
+            layer=SHEET_LAYER,
+        )
+
 
 def _dashes(layout: Any, corners: list[Point], attribs: dict[str, Any]) -> None:
     """Borde segmentado en el papel: la línea del plano está medida para el modelo, no para aquí."""
@@ -593,7 +701,69 @@ def sheet_errors(dxf: Any, doc: dict[str, Any]) -> list[str]:
     )
     if placed != wanted:
         errors.append("los equipos del DXF no están donde dice el plano")
+    if not _services_match(msp, collections["walls"], doc.get("services", {})):
+        errors.append("las instalaciones del DXF no están donde dice el plano")
+    if not _levels_match(msp, doc.get("floor_levels", {})):
+        errors.append("faltan desniveles en el DXF")
     return errors
+
+
+def _services_match(msp: Any, walls: dict[str, Any], services: dict[str, Any]) -> bool:
+    wanted: list[tuple[str, Point]] = []
+    for item in services.values():
+        layer, host = SERVICE[item["service"]][0], item["host"]
+        if item.get("run"):
+            a, b = _up(host["at"]), _up(item["run"]["to"])
+            wanted.append((layer, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)))
+        elif host["on"] == "wall":
+            wanted.append((layer, _on_wall(walls[host["wall_id"]], host)))
+        else:
+            wanted.append((layer, _up(host["at"])))
+    layers = {layer for layer, _, _ in SERVICE.values()}
+    circles: list[str] = []
+    marks: list[tuple[str, Point]] = []
+    for entity in msp.query("POINT CIRCLE LWPOLYLINE"):
+        if entity.dxf.layer not in layers:
+            continue
+        kind = entity.dxftype()
+        if kind == "CIRCLE":
+            circles.append(entity.dxf.layer)
+        at = (
+            entity.dxf.location
+            if kind == "POINT"
+            else entity.dxf.center
+            if kind == "CIRCLE"
+            else Polygon([(float(x), float(y)) for x, y in entity.get_points("xy")]).centroid
+        )
+        marks.append((entity.dxf.layer, (float(at.x), float(at.y))))
+    return sorted(circles) == sorted(layer for layer, _ in wanted) and all(
+        any(found == layer and math.dist(at, place) < 1 for found, at in marks)
+        for layer, place in wanted
+    )
+
+
+def _on_wall(wall: dict[str, Any], host: dict[str, Any]) -> Point:
+    """Punto en la cara de un muro. `left` se mira con la Y del plano, que baja."""
+    ax, ay, bx, by = (float(wall[end][axis]) for end in ("a", "b") for axis in ("x", "y"))
+    length = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    out = float(wall["thickness"]) / 2 * (1 if host["side"] == "left" else -1)
+    along = float(host["offset"])
+    return (ax + ux * along - uy * out, -(ay + uy * along + ux * out))
+
+
+def _levels_match(msp: Any, levels: dict[str, Any]) -> bool:
+    drawn = [
+        Polygon([(float(x), float(y)) for x, y in line.get_points("xy")])
+        for line in msp.query(f'LWPOLYLINE[layer=="{LEVEL_LAYER}"]')
+    ]
+    return all(
+        any(
+            shape.symmetric_difference(Polygon([_up(p) for p in level["polygon"]])).area < TOL_MM2
+            for shape in drawn
+        )
+        for level in levels.values()
+    )
 
 
 def _wall_shape(wall: dict[str, Any]) -> BaseGeometry:

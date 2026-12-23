@@ -22,6 +22,8 @@ const MARGIN = 10;
 const TITLE_HEIGHT = 20;
 /** Franja sobre la viñeta para la regla gráfica y la simbología. */
 const LEGEND_HEIGHT = 10;
+/** Una línea más, para los códigos de las instalaciones. */
+const SERVICES_HEIGHT = 5;
 /** Alto de letra en el papel. Con 3,5 mm las mayúsculas miden unos 2,5 mm. */
 const TEXT_ON_PAPER = 3.5;
 /** Con menos de 2 mm de mayúscula no se lee impreso. La mayúscula mide un 70 % de la letra. */
@@ -45,13 +47,14 @@ const OPTIONS: ReadonlyArray<readonly [keyof typeof PAPERS, number]> = [
 
 /** Elige el papel y la escala más grande en que cabe el plano con sus cotas. */
 export function planSheet(doc: Doc): Sheet {
+  const legend = LEGEND_HEIGHT + (doc.services ? SERVICES_HEIGHT : 0);
   for (const [name, scale] of OPTIONS) {
     const paper = PAPERS[name];
     const window = {
       x: MARGIN,
-      y: MARGIN + TITLE_HEIGHT + LEGEND_HEIGHT,
+      y: MARGIN + TITLE_HEIGHT + legend,
       width: paper.width - 2 * MARGIN,
-      height: paper.height - 2 * MARGIN - TITLE_HEIGHT - LEGEND_HEIGHT,
+      height: paper.height - 2 * MARGIN - TITLE_HEIGHT - legend,
     };
     const options = { textMm: TEXT_ON_PAPER * scale, minTextMm: MIN_TEXT_ON_PAPER * scale };
     const fits = ({ bounds }: Pick<Drawing, "bounds">): boolean =>

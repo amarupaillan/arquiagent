@@ -199,6 +199,22 @@ describe("rampas, gradas y caída a canaleta", () => {
   });
 });
 
+describe("el texto de cada desnivel", () => {
+  it("no tapa las gradas: si adentro no cabe, va al lado", () => {
+    const doc = kitchen([
+      level({ kind: "steps", from_z: 0, to_z: 300, dir_deg: 0, count: 2 }, [
+        pt(1500, 1500),
+        pt(2100, 1500),
+        pt(2100, 2500),
+        pt(1500, 2500),
+      ]),
+    ]);
+    const [steps] = planDrawing(doc).levels ?? [];
+    expect(steps?.text.value).toBe("2 gradas +0,30");
+    expect(steps?.text.at.y).toBeGreaterThan(2500);
+  });
+});
+
 describe("equipos sobre pisos a distinta altura", () => {
   it("el equipo se apoya en el piso que tiene debajo", () => {
     const doc = kitchen([RAISED, oven(3000)]);

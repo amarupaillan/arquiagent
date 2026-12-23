@@ -235,8 +235,10 @@ export function draftDrawing(doc: Doc, options: DrawingOptions = {}): Draft {
     busy: [
       ...placed.map((item) => item.polygon),
       ...services.map(({ center, radius }) => squareAt(center, radius)),
+      ...services.flatMap(({ run, links }) => [...(run ? [run] : []), ...links]),
       ...notes.map((note) => squareAt(note.at, textMm)),
     ],
+    walls: shapes.map((wall) => wall.polygon),
   });
   const margin = textMm * 2.2;
   const all = boundsOf([

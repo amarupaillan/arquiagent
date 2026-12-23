@@ -53,18 +53,27 @@ interface Options {
   textMm: number;
   /** Lo que el texto debería esquivar. */
   busy: ReadonlyArray<readonly Point[]>;
+  walls: ReadonlyArray<readonly Point[]>;
 }
 
 export function drawLevels(
   doc: Doc,
   rooms: readonly InteriorRoom[],
-  { textMm, busy }: Options,
+  { textMm, busy, walls }: Options,
 ): DrawingLevel[] {
   const taken = [...busy];
-  const write = (polygon: readonly Point[], value: string): DrawingLevel["text"] => {
+  const outlines = Object.values(doc.floor_levels ?? {}).map((level) => level.polygon);
+  const write = (
+    polygon: readonly Point[],
+    value: string,
+    own: ReadonlyArray<readonly Point[]> = [],
+  ): DrawingLevel["text"] => {
     const size = textMm * 0.85;
     const half = { x: (textWidth(value) * size) / 2, y: size * 0.6 };
-    const at = clearSpot(polygon, taken, half);
+    const at =
+      clearSpot(polygon, [...taken, ...own], half) ??
+      spotBeside(polygon, [...taken, ...outlines, ...walls], half) ??
+      centroid(polygon);
     const box = [
       { x: at.x - half.x, y: at.y - half.y },
       { x: at.x + half.x, y: at.y - half.y },
@@ -94,13 +103,9 @@ export function drawLevels(
       const home = rooms.find((room) => pointInPolygon(middle, room.polygon));
       const base = (home && spaceOf(home)?.floor_z) ?? 0;
       const parts = partsOf(doc, level);
-      return {
-        id: level.id,
-        polygon,
-        lines: stepLines(level, parts),
-        arrows: arrowsOf(level, parts),
-        text: write(polygon, levelText(level, base)),
-      };
+      const [lines, arrows] = [stepLines(level, parts), arrowsOf(level, parts)];
+      const text = write(polygon, levelText(level, base), [...lines, ...arrows]);
+      return { id: level.id, polygon, lines, arrows, text };
     });
   return [...whole, ...zones];
 }
@@ -160,18 +165,18 @@ function arrowsOf(level: FloorLevel, parts: readonly LevelPart[]): Array<[Point,
 
 const SPOTS = 11;
 
-/** El lugar más despejado de la zona para escribir. Con todo ocupado, el centro. */
+/** El lugar más despejado de la zona para escribir. `undefined`: adentro no cabe. */
 function clearSpot(
   polygon: readonly Point[],
   busy: ReadonlyArray<readonly Point[]>,
   half: Point,
-): Point {
+): Point | undefined {
   const xs = polygon.map((p) => p.x);
   const ys = polygon.map((p) => p.y);
   const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
   const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
   const middle = centroid(polygon);
-  let best = { at: middle, room: 0 };
+  let best: { at: Point; room: number } | undefined;
   for (let i = 1; i < SPOTS; i += 1) {
     for (let j = 1; j < SPOTS; j += 1) {
       const at = { x: x0 + ((x1 - x0) * i) / SPOTS, y: y0 + ((y1 - y0) * j) / SPOTS };
@@ -180,10 +185,31 @@ function clearSpot(
       const inside = busy.some((other) => pointInPolygon(at, other)) ? 0 : edge;
       // Entre dos lugares igual de despejados, el más cercano al centro.
       const room = Math.min(inside, half.y * 3) - dist(at, middle) * 1e-3;
-      if (inside > 0 && room > best.room) best = { at, room };
+      if (inside > 0 && (best === undefined || room > best.room)) best = { at, room };
     }
   }
-  return best.at;
+  return best?.at;
+}
+
+/** Al lado de una zona angosta: abajo, arriba, a la derecha o a la izquierda. */
+function spotBeside(
+  polygon: readonly Point[],
+  busy: ReadonlyArray<readonly Point[]>,
+  half: Point,
+): Point | undefined {
+  const xs = polygon.map((p) => p.x);
+  const ys = polygon.map((p) => p.y);
+  const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+  const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+  const middle = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  const pad = half.y * 0.5;
+  return [
+    ...[y1 + half.y + pad, y0 - half.y - pad].flatMap((y) =>
+      [middle.x, x1 - half.x - half.y * 1.2, x0 + half.x + half.y * 1.2].map((x) => ({ x, y })),
+    ),
+    { x: x1 + half.x + pad, y: middle.y },
+    { x: x0 - half.x - pad, y: middle.y },
+  ].find((at) => busy.every((other) => !pointInPolygon(at, other) && gapTo(at, other, half) > 0));
 }
 
 /** Distancia del texto a un contorno, contando que es más ancho que alto. */

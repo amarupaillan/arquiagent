@@ -394,9 +394,9 @@ def test_a_wall_moved_one_millimetre_is_still_caught(tmp_path: Path) -> None:
 # ---------- Textos que no se enciman ----------
 
 
-def _crowded() -> dict[str, Any]:
+def _crowded(name: str = "crowded_kitchen") -> dict[str, Any]:
     """Mesón con lavaplatos, cocina bajo campana y otro mesón: la lámina la armó `plan-core`."""
-    path = Path(__file__).parent / "contract" / "crowded_kitchen.sheet.json"
+    path = Path(__file__).parent / "contract" / f"{name}.sheet.json"
     return {**ell(), **json.loads(path.read_text(encoding="utf-8"))}
 
 
@@ -503,3 +503,82 @@ def test_doors_and_windows_share_the_opening_layer(tmp_path: Path) -> None:
     assert dxf.layers.get(plan_sheet.VIEW_LAYER).dxf.plot == 0
     (view,) = [v for v in dxf.layout(plan_sheet.LAYOUT).query("VIEWPORT") if v.dxf.id > 1]
     assert view.dxf.layer == plan_sheet.VIEW_LAYER
+
+
+# ---------- Instalaciones y desniveles ----------
+
+
+def _installed() -> dict[str, Any]:
+    """Una instalación de cada tipo, canaleta, sector más arriba y gradas."""
+    return _crowded("installed_kitchen")
+
+
+@pytest.mark.parametrize(
+    ("service", "layer", "code"),
+    [
+        ("water_cold", "I-AGUA-FRIA", "AF"),
+        ("water_hot", "I-AGUA-CALIENTE", "AC"),
+        ("drain", "I-DESAGUE", "D"),
+        ("gas", "I-GAS", "G"),
+        ("power", "I-ELECTRICIDAD", "E"),
+        ("exhaust", "I-EXTRACCION", "X"),
+    ],
+)
+def test_each_service_goes_in_its_own_layer(
+    tmp_path: Path, service: str, layer: str, code: str
+) -> None:
+    dxf = _dxf(_installed(), tmp_path)
+    msp = dxf.modelspace()
+    assert layer in dxf.layers
+    assert [text.dxf.text for text in msp.query(f'TEXT[layer=="{layer}"]')] == [code]
+    assert len(msp.query(f'CIRCLE[layer=="{layer}"]')) == 1
+    channel = msp.query(f'LWPOLYLINE[layer=="{layer}"]')
+    assert len(channel) == (1 if service == "drain" else 0)
+
+
+def test_the_levels_go_in_their_layer_with_their_height(tmp_path: Path) -> None:
+    msp = _dxf(_installed(), tmp_path).modelspace()
+    assert len(msp.query('LWPOLYLINE[layer=="A-NIVEL"]')) == 3
+    shown = {text.dxf.text for text in msp.query('TEXT[layer=="A-NIVEL"]')}
+    assert shown == {"+0,30", "2 gradas +0,30", "cae 2 %"}
+
+
+def test_a_plan_without_services_has_no_layers_for_them(dxf: Any) -> None:
+    names = {layer.dxf.name for layer in dxf.layers}
+    assert not [name for name in names if name.startswith("I-") or name == "A-NIVEL"]
+
+
+def test_the_installed_kitchen_passes_the_audit_and_prints_its_codes(tmp_path: Path) -> None:
+    payload = _installed()
+    auditor = _dxf(payload, tmp_path).audit()
+    assert (auditor.errors, auditor.fixes) == ([], [])
+    data = plan_sheet.export_sheet({**payload, "format": "pdf"})
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        assert len(pdf.pages) == 1
+
+
+def test_every_code_and_level_is_legible_on_paper(tmp_path: Path) -> None:
+    payload = _installed()
+    for name, height, _ in _texts(_dxf(payload, tmp_path)):
+        assert height / payload["sheet"]["scale"] >= 2.0 - 1e-2, name
+
+
+@pytest.mark.parametrize("change", ["lost", "moved", "swapped"])
+def test_a_service_out_of_place_is_never_delivered(change: str) -> None:
+    payload = _installed()
+    services = payload["sheet"]["drawing"]["services"]
+    if change == "lost":
+        services.pop(0)
+    elif change == "moved":
+        services[0]["at"]["x"] += 50
+    else:
+        services[0]["service"] = "gas"
+    with pytest.raises(plan_sheet.SheetError, match="instalaciones"):
+        plan_sheet.export_sheet(payload)
+
+
+def test_a_lost_level_is_never_delivered() -> None:
+    payload = _installed()
+    payload["sheet"]["drawing"]["levels"].pop()
+    with pytest.raises(plan_sheet.SheetError, match="desniveles"):
+        plan_sheet.export_sheet(payload)
