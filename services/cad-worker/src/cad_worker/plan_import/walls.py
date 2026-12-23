@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from cad_worker.plan_import.model import Arc, Line, Point
 
 THICKNESS_MM = (45.0, 420.0)
+SOLID_MM = 620.0  # uno pintado se ve entero: ahí cabe un muro de contención de 50 o 60 cm
 MIN_RUN_MM = 90.0
 MIN_OVERLAP_MM = 80.0
 MIN_WALL_MM = 250.0
@@ -244,12 +245,16 @@ class _Pair:
 
 
 def find_walls(
-    lines: Sequence[Line], arcs: Sequence[Arc], tol: float, inner: Sequence[Line] = ()
+    lines: Sequence[Line],
+    arcs: Sequence[Arc],
+    tol: float,
+    inner: Sequence[Line] = (),
+    thickest: float = THICKNESS_MM[1],
 ) -> list[Wall]:
     """`lines`: las que pueden ser cara de muro. `inner`: las que además pueden ser vidrio."""
     arcs = [part for arc in arcs for part in _halves(arc)]
     groups = [_without_pattern(g) for g in _groups(lines, tol)]
-    pairs = [(g, _pairs(g)) for g in groups]
+    pairs = [(g, _pairs(g, thickest)) for g in groups]
     popular = _popularity([p for _, found in pairs for p in found], tol)
     details = _groups([*lines, *inner], tol)
     walls: list[Wall] = []
@@ -264,7 +269,9 @@ def find_walls(
         for wall in walls:
             wall.joined = [False, False]
         join(walls)
-    _trim(walls, details)
+    if thickest <= THICKNESS_MM[1]:
+        # Pintado, no hay duda: no es una línea de cota, aunque termine en un pilar.
+        _trim(walls, details)
     walls = [w for w in walls if w.length >= 1.0]
     for wall in walls:
         _windows(wall, details)
@@ -272,13 +279,13 @@ def find_walls(
     return walls
 
 
-def _pairs(group: _Group) -> list[_Pair]:
+def _pairs(group: _Group, thickest: float) -> list[_Pair]:
     out = []
     faces = group.faces
     for i, p in enumerate(faces):
         for j in range(i + 1, len(faces)):
             d = faces[j].offset - p.offset
-            if d > THICKNESS_MM[1]:
+            if d > thickest:
                 break
             if d < THICKNESS_MM[0]:
                 continue

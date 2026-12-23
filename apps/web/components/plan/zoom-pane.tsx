@@ -65,19 +65,22 @@ export function useZoom(
     [max],
   );
 
-  const center = useCallback((next: number, rx: number, ry: number) => {
-    const box = frame.current;
-    if (!box) return;
-    const [x, y] = [box.clientWidth / 2, box.clientHeight / 2];
-    const before = current.current;
-    current.current = clamp(next);
-    focus.current = { x, y, rx, ry };
-    setZoom(current.current);
-    // Con el mismo zoom no se vuelve a dibujar: se recorre aquí mismo.
-    if (before === current.current) {
-      box.scrollTo(rx * box.scrollWidth - x, ry * box.scrollHeight - y);
-    }
-  }, []);
+  const center = useCallback(
+    (next: number, rx: number, ry: number) => {
+      const box = frame.current;
+      if (!box) return;
+      const [x, y] = [box.clientWidth / 2, box.clientHeight / 2];
+      const before = current.current;
+      current.current = Math.min(max, Math.max(1, next));
+      focus.current = { x, y, rx, ry };
+      setZoom(current.current);
+      // Con el mismo zoom no se vuelve a dibujar: se recorre aquí mismo.
+      if (before === current.current) {
+        box.scrollTo(rx * box.scrollWidth - x, ry * box.scrollHeight - y);
+      }
+    },
+    [max],
+  );
 
   useLayoutEffect(() => {
     const box = frame.current;

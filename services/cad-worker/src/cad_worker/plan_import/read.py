@@ -28,7 +28,7 @@ from cad_worker.plan_import.scale import (
     printed_ratios,
     ratio_of,
 )
-from cad_worker.plan_import.walls import Wall, find_walls, plans
+from cad_worker.plan_import.walls import SOLID_MM, THICKNESS_MM, Wall, find_walls, plans
 
 VERSION = 1
 SHEETS = ("pdf", "dwfx", "svg")  # hojas de papel; los demás son dibujo a tamaño real
@@ -80,6 +80,8 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
     if pages[page]["content"] != "vector":
         out["status"] = "scanned" if pages[page]["content"] == "scan" else "empty"
         return out
+    # La escala suele estar escrita en la viñeta, fuera de la zona que se pide leer.
+    printed = printed_ratios(drawing.labels) if paper else []
     if request.get("area"):
         x0, y0, x1, y1 = (float(v) for v in request["area"])
         drawing = drawing.within((x0, y0, x1, y1))
@@ -88,7 +90,13 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
             return out
     dims = find_dims(drawing)
     scale = _scale(
-        drawing, dims, paper, request.get("scale"), out["notes"], partial=bool(request.get("area"))
+        drawing,
+        dims,
+        printed,
+        paper,
+        request.get("scale"),
+        out["notes"],
+        partial=bool(request.get("area")),
     )
     if scale is None:
         out["status"] = "needs_scale"
@@ -170,13 +178,13 @@ def _reach(path: tuple[Point, ...]) -> float:
 def _scale(
     drawing: Drawing,
     dims: list[DimText],
+    printed: list[int],
     pdf: bool,
     asked: Any,
     notes: list[str],
     *,
     partial: bool = False,
 ) -> Scale | None:
-    printed = printed_ratios(drawing.labels) if pdf else []
     found = from_dims(dims, pdf=pdf, printed=printed, declared=drawing.unit_mm, partial=partial)
     if asked:
         if asked["kind"] == "ratio" and not pdf:
@@ -338,6 +346,30 @@ def _fill_edges(drawing: Drawing) -> list[Line]:
     return out
 
 
+def _whole_squares(drawing: Drawing) -> Drawing:
+    """AutoCAD pinta un pilar con dos triángulos: aquí vuelven a ser un cuadrado."""
+    halves: dict[tuple[int, int, int, int], tuple[int, Point]] = {}
+    shapes = list(drawing.shapes)
+    gone: set[int] = set()
+    for i, shape in enumerate(drawing.shapes):
+        if not shape.filled or len(shape.points) != 3:
+            continue
+        p = shape.points
+        # El lado más largo es la diagonal; la otra punta es una esquina.
+        k = max(range(3), key=lambda n: math.dist(p[n], p[(n + 1) % 3]))
+        a, b, corner = p[k], p[(k + 1) % 3], p[(k + 2) % 3]
+        other = halves.setdefault(_key(a, b), (i, corner))
+        if other[0] == i or other[0] in gone or math.dist(other[1], corner) < 5:
+            continue
+        square = (a, corner, b, other[1])
+        if _is_column(square):
+            gone.update((i, other[0]))
+            shapes.append(replace(shape, points=square, layer=""))
+    if not gone:
+        return drawing
+    return replace(drawing, shapes=[s for i, s in enumerate(shapes) if i not in gone])
+
+
 def _is_column(points: tuple[Point, ...]) -> bool:
     if len(points) != 4:
         return False
@@ -367,13 +399,14 @@ def _key(a: Point, b: Point) -> tuple[int, int, int, int]:
     return (*p, *q) if p <= q else (*q, *p)
 
 
+PAINTED_MM = 40_000.0  # contorno de lo pintado desde el que se entiende que son los muros
 NOT_WALL = ("dim", "axis", "hatch", "title", "door", "window")
 
 
 def _faces(
     drawing: Drawing, dims: list[DimText], unit: str, k: float
-) -> tuple[list[Line], list[Line]]:
-    """(líneas que pueden ser cara de muro, líneas que pueden ser vidrio o jamba)."""
+) -> tuple[list[Line], list[Line], bool]:
+    """(líneas que pueden ser cara de muro, las que pueden ser vidrio o jamba, ¿muros pintados?)."""
     other = _furniture(drawing) | {
         _key((s.a[0] * k, s.a[1] * k), (s.b[0] * k, s.b[1] * k))
         for d in dims
@@ -400,7 +433,9 @@ def _faces(
     if sum(ln.length for ln in on_layer) >= 6000.0:
         inner.extend(ln for ln in faces if layer_kind(ln.layer) != "wall")
         faces = on_layer
-    return [*faces, *_fill_edges(drawing)], inner
+    painted = _fill_edges(drawing)
+    solid = sum(ln.length for ln in painted) >= PAINTED_MM
+    return [*faces, *painted], inner, solid
 
 
 def _without_frame(lines: list[Line], drawing: Drawing) -> list[Line]:
@@ -438,12 +473,14 @@ def _nested(framed: list[Line], x0: float, y0: float, x1: float, y1: float) -> b
 
 def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
     k = scale.mm_per_unit
-    drawing = _in_mm(raw, k)
-    faces, inner = _faces(drawing, find_dims(raw), scale.unit, k)
+    drawing = _whole_squares(_in_mm(raw, k))
+    faces, inner, solid = _faces(drawing, find_dims(raw), scale.unit, k)
     if out["kind"] in SHEETS or raw.unit_mm is None:
         faces = _without_frame(faces, drawing)
     tol = min(8.0, max(2.0, k * 0.17))
-    groups = plans(find_walls(faces, drawing.arcs, tol, inner))
+    groups = plans(
+        find_walls(faces, drawing.arcs, tol, inner, SOLID_MM if solid else THICKNESS_MM[1])
+    )
     groups = [g for g in groups if len(g) > 1 or g[0].length > 1500]
     if not groups:
         out["notes"].append(UNREADABLE)

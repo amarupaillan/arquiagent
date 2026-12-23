@@ -200,7 +200,7 @@ class Reader:
     ) -> None:
         """Un subtrazo ya en coordenadas de pantalla. También lo usan DWFx y SVG (`xml_source`)."""
         self.items += len(points)
-        if self.items > MAX_ENTITIES * 3:
+        if self.items > MAX_ENTITIES * 15:
             raise Refused("El dibujo es demasiado grande. Exporte solo la planta.")
         if points and self._on_page(points):
             self._subpath(points, curves, closed, layer, filled, stroked, dashed)
@@ -396,7 +396,9 @@ def _read_text(page: Any, reader: Reader) -> None:
         origin = _at(reader.screen, ox.value, oy.value)
         if run and not _follows(run[-1], origin, angle, size):
             close()
-        elif run and _spaced(run[-1], box, angle, size):
+        elif run and _spaced(
+            run[-1], box, angle, size, run[-1][0][-1].isdigit() and char.isdigit()
+        ):
             char = " " + char
         run.append((char, origin, angle, size, box))
     close()
@@ -428,14 +430,15 @@ def _follows(last: _Char, origin: Point, angle: float, size: float) -> bool:
     return off <= 0.25 * size and -0.2 * size <= along <= 2.0 * size
 
 
-def _spaced(last: _Char, box: Any, angle: float, size: float) -> bool:
+def _spaced(last: _Char, box: Any, angle: float, size: float, digits: bool = False) -> bool:
+    """El 1 es angosto: entre cifras hace falta un hueco mayor para que sean dos números."""
     ux, uy = math.cos(math.radians(angle)), math.sin(math.radians(angle))
 
     def span(b: Any) -> tuple[float, float]:
         values = [x * ux + y * uy for x in (b[0], b[2]) for y in (b[1], b[3])]
         return min(values), max(values)
 
-    return span(box)[0] - span(last[4])[1] > 0.2 * size
+    return span(box)[0] - span(last[4])[1] > (0.45 if digits else 0.2) * size
 
 
 def _label(run: list[_Char]) -> Label | None:
