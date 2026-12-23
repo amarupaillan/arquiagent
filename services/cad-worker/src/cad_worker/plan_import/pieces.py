@@ -228,7 +228,7 @@ def _crossed(piece: Piece, slanted: Sequence[Line]) -> bool:
         return False
     inside = piece.polygon.buffer(12.0)
     lines = [LineString([ln.a, ln.b]) for ln in slanted if math.dist(ln.a, piece.center) < 460.0]
-    return sum(inside.contains(ln) and ln.length > 0.6 * piece.d for ln in lines) >= 2
+    return sum(1 for ln in lines if inside.contains(ln) and ln.length > 0.6 * piece.d) >= 2
 
 
 def _useful(layer: str) -> bool:

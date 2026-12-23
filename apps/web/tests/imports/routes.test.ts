@@ -46,10 +46,15 @@ vi.mock("../../lib/imports/read-file", () => ({
     if (fake.answer instanceof Error) throw fake.answer;
     return fake.answer;
   },
+  photoToJpeg: async (bytes: Uint8Array) => {
+    fake.reads.push({ kind: "photo", request: {}, size: bytes.length });
+    return Buffer.from([0xff, 0xd8, 0xff]);
+  },
 }));
 
 const { POST: read } = await import("../../app/api/planos/importar/leer/route");
 const { POST: create } = await import("../../app/api/planos/importar/route");
+const { POST: photo } = await import("../../app/api/planos/importar/foto/route");
 const { POST: names } = await import("../../app/api/planos/importar/nombres/route");
 
 let base: FakeDb;
@@ -94,11 +99,22 @@ describe("leer", () => {
   });
 
   it("no molesta al lector con un archivo que no sirve, se llame como se llame", async () => {
-    expect(await errorOf(await send(read, {}, new File(["AC1032…"], "a.pdf")))).toContain("DWG");
-    expect(await errorOf(await send(read, {}, new File(["hola"], "a.dxf")))).toContain("ni un DXF");
+    const revit = Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 1]);
+    expect(await errorOf(await send(read, {}, new File([revit], "a.rvt")))).toContain("Revit");
+    expect(await errorOf(await send(read, {}, new File(["hola"], "a.dxf")))).toContain("como PDF");
+    expect(await errorOf(await send(read, {}, new File(["(DWF V06.00)"], "a.dwf")))).toContain(
+      "DWF",
+    );
     expect((await send(read, { request: "{" })).status).toBe(400);
     expect((await send(read, { request: { path: "/etc/passwd" } })).status).toBe(400);
     expect(fake.reads).toEqual([]);
+  });
+
+  it("el tipo sale del contenido, no del nombre", async () => {
+    await send(read, {}, new File(["AC1032…"], "a.pdf"));
+    await send(read, {}, new File(['<svg width="9mm">'], "a.dxf"));
+    await send(read, {}, new File(["PK\x03\x04"], "a.dwfx"));
+    expect(fake.reads.map(({ kind }) => kind)).toEqual(["dwg", "svg", "dwfx"]);
   });
 
   it("muestra el motivo del lector", async () => {
@@ -106,6 +122,16 @@ describe("leer", () => {
     const response = await send(read);
     expect(response.status).toBe(422);
     expect(await errorOf(response)).toBe("Ese PDF tiene clave.");
+  });
+});
+
+describe("foto", () => {
+  it("solo convierte HEIC y TIFF", async () => {
+    const response = await send(photo, {}, new File(["II*\0"], "a.tiff"));
+    expect(response.headers.get("content-type")).toBe("image/jpeg");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(Uint8Array.of(0xff, 0xd8, 0xff));
+    expect((await send(photo)).status).toBe(400);
+    expect(fake.reads).toHaveLength(1);
   });
 });
 
@@ -199,6 +225,17 @@ describe("crear", () => {
     // Una vez que hay una propuesta, el mismo plano no se vuelve a llenar.
     expect((await send(create, { plan: id })).status).toBe(409);
     expect(base.tables.proposal).toHaveLength(1);
+  });
+
+  it("sin la migración que acepta DWFx, el plano se crea y falta solo la copia", async () => {
+    base.refusedTypes = [".dwfx"];
+    fake.answer = reading({ kind: "dwfx" });
+    const { plan } = await created(await send(create, {}, new File(["PK\x03\x04"], "a.dwfx")));
+    expect(plan.pendingId).not.toBeNull();
+    expect(base.uploads).toEqual([]);
+    base.refusedTypes = [".pdf"];
+    fake.answer = reading();
+    expect((await send(create)).status).toBe(503);
   });
 
   it("si se cayó justo antes de la propuesta, no repite el mensaje", async () => {

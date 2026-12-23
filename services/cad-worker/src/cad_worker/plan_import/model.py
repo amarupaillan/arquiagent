@@ -1,7 +1,7 @@
-"""El dibujo tal como viene en el archivo, igual para PDF y DXF.
+"""El dibujo tal como viene en el archivo, igual para todos los formatos.
 
-Unidades del archivo (puntos en un PDF, unidades de dibujo en un DXF), con Y hacia ABAJO y origen
-arriba a la izquierda (D31). Los lectores entregan esto y el resto no sabe de qué archivo salió."""
+Unidades del archivo (puntos en una hoja, unidades de dibujo en un DXF o DWG), con Y hacia ABAJO y
+origen arriba a la izquierda (D31). El resto no sabe de qué archivo salió."""
 
 from __future__ import annotations
 
@@ -10,6 +10,10 @@ from dataclasses import dataclass, field, replace
 
 Point = tuple[float, float]
 Box = tuple[float, float, float, float]
+
+
+class Refused(ValueError):
+    """Por qué no se puede leer, escrito para la persona. Cualquier otro error es nuestro."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +111,7 @@ class Drawing:
     notes: list[str] = field(default_factory=list)
     images: int = 0
     unit_mm: float | None = None  # lo que declara un DXF ($INSUNITS)
+    true_size: bool = True  # una hoja del tamaño real del papel: "1:50" dice la verdad
 
     def within(self, box: Box) -> Drawing:
         """Solo lo que cae en una zona. Un bloque entra entero o no entra."""

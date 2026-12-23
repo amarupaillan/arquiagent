@@ -3,7 +3,7 @@ import { readCadFile } from "../../../../../lib/imports/read-file";
 import { keepAlive } from "../../../../../lib/imports/slow";
 import { withDrawer } from "../../../../../lib/plans/api";
 
-/** Lee un PDF o DXF de CAD y devuelve lo que entendió. No guarda nada. */
+/** Lee un archivo de CAD y devuelve lo que entendió. No guarda nada. */
 export function POST(request: Request): Promise<Response> {
   return keepAlive(
     withDrawer(async () => {

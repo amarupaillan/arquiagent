@@ -5,7 +5,7 @@ import type { Area } from "./snap";
 
 /**
  * La página como imagen, para mirarla después al lado del plano y para que la IA la vea al corregir. De
- * un PDF, la página misma; de un DXF, su dibujo. null: no se pudo, y el plano se crea igual.
+ * un PDF, la página misma; de otro archivo, su dibujo. null: no se pudo, y el plano se crea igual.
  */
 export async function pageImage(
   file: File,

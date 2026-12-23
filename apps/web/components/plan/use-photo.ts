@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { type PreparedPhoto, preparePhoto } from "./photo";
+import { PHOTO_FAILED, PhotoError, type PreparedPhoto, preparePhoto } from "./photo";
 
 export interface PhotoField {
   photo: PreparedPhoto | null;
@@ -27,14 +27,16 @@ export function usePhoto(): PhotoField {
     const mine = turn.current;
     setProblem(null);
     setPreparing(true);
-    const prepared = await preparePhoto(file, page).catch(() => null);
+    const prepared = await preparePhoto(file, page).catch((error: unknown) =>
+      error instanceof PhotoError ? error : null,
+    );
     if (mine !== turn.current) {
-      if (prepared) URL.revokeObjectURL(prepared.url);
+      if (prepared && !(prepared instanceof PhotoError)) URL.revokeObjectURL(prepared.url);
       return;
     }
     setPreparing(false);
-    if (prepared) setPhoto(prepared);
-    else setProblem("No pude abrir esa foto. Pruebe con otra.");
+    if (prepared && !(prepared instanceof PhotoError)) setPhoto(prepared);
+    else setProblem(prepared?.message ?? PHOTO_FAILED);
   };
 
   const clear = (): void => {

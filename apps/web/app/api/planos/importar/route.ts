@@ -7,7 +7,7 @@ import { once } from "../../../../lib/plans/once";
 import { createPlan } from "../../../../lib/plans/store";
 
 /**
- * Crea un plano desde un PDF o DXF de CAD. Vuelve a leer el archivo con el mismo pedido: del navegador
+ * Crea un plano desde un archivo de CAD. Vuelve a leer el archivo con el mismo pedido: del navegador
  * solo llegan las correcciones de la persona, nunca operaciones. Lo leído queda como propuesta.
  */
 export function POST(request: Request): Promise<Response> {

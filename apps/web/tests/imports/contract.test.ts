@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Reading, ReadRequest } from "../../lib/imports/contract";
-import { DWG_MESSAGE, fileKind, IMPORT_MAX_BYTES, refusal } from "../../lib/imports/file-kind";
+import { fileKind, IMPORT_MAX_BYTES, refusal } from "../../lib/imports/file-kind";
 import { planNameFrom, shownName } from "../../lib/imports/form";
 import { countOf, detailsOf, saidOf } from "../../lib/imports/tell";
 import { DetailsSchema } from "../../lib/plans/state";
@@ -23,15 +23,39 @@ describe("qué archivo es", () => {
     ["AC1032\0\0", "dwg"],
     ["\xff\xd8\xff\xe0", "jpeg"],
     ["PK\x03\x04", "other"],
+    ["(DWF V06.00)PK\x03\x04", "dwf"],
+    ["(DWF V00.34)", "dwf"],
+    ['<?xml version="1.0"?>\n<!-- Inkscape -->\n<svg width="420mm">', "svg"],
+    ["<html><svg-no></html>", "other"],
+    ["II*\0", "tiff"],
+    ["MM\0*", "tiff"],
+    ["\0\0\0\x18ftypheic", "heic"],
     ["", "other"],
   ])("%j", (text, kind) => expect(fileKind(bytes(text))).toBe(kind));
 
   it("dice por qué no lo lee", () => {
-    expect(refusal("dwg", 10)).toBe(DWG_MESSAGE);
-    expect(refusal("other", 10)).toContain("PDF ni un DXF");
+    expect(refusal("dwg", 10)).toBeNull();
+    expect(refusal("other", 10)).toContain("como PDF o como DXF");
     expect(refusal("pdf", 0)).toContain("vacío");
     expect(refusal("pdf", IMPORT_MAX_BYTES)).toBeNull();
     expect(refusal("dxf", IMPORT_MAX_BYTES + 1)).toContain("50 MB");
+  });
+
+  it("un zip es DWFx solo si se llama así", () => {
+    expect(fileKind(bytes("PK\x03\x04"), "Planta.DWFX")).toBe("dwfx");
+    expect(fileKind(bytes("PK\x03\x04"), "planta.docx")).toBe("other");
+  });
+
+  it.each([
+    ["ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));", "sin nombre", "IFC"],
+    ["ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('AP214'));", "pieza.stp", "3D"],
+    ["\xff\xfe\xff\x0eS\0k\0e\0t\0c\0h\0U\0p\0 \0M\0o\0d\0e\0l\0", "x", "SketchUp"],
+    ["\xd0\xcf\x11\xe0", "Local.rvt", "Revit"],
+    ["\xd0\xcf\x11\xe0", "Local.pln", "ArchiCAD"],
+    ["lo que sea", "Local.PLN", "ArchiCAD"],
+    ["PK\x03\x04", "planos.zip", "Descomprímalo"],
+  ])("explica cómo exportar %j (%s)", (text, name, words) => {
+    expect(refusal("other", 10, bytes(text), name)).toContain(words);
   });
 
   it("el nombre se muestra sin rutas ni caracteres raros", () => {
@@ -53,6 +77,7 @@ describe("contrato con el lector", () => {
     expect(bad({ version: 2 })).toBe(false);
     expect(bad({ sorpresa: 1 })).toBe(false);
     expect(bad({ scale: null })).toBe(false);
+    expect(bad({ scale_by: "a ojo" })).toBe(false);
     expect(bad({ scale: { ...reading().scale, mm_per_unit: 0 } })).toBe(false);
     expect(bad({ ops: [{ op: "wall.add", id: "w1" }] })).toBe(false);
     expect(bad({ trace: { ...reading().trace, paths: [[1, 2, 3]] } })).toBe(false);

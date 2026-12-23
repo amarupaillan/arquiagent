@@ -13,7 +13,7 @@ Que la app entienda el croquis y las palabras del arquitecto, y que **avise** cu
 
 ## Cómo se usa
 
-1. Saca una foto del croquis (o elige una imagen o PDF) y la explica escribiendo o dictando. Si el plano ya viene de un CAD (PDF o DXF), entra con sus medidas reales: ve la vista previa, confirma la escala y lo crea.
+1. Saca una foto del croquis (o elige una imagen o PDF) y la explica escribiendo o dictando. Si el plano ya viene de un CAD (PDF, DXF, DWG, DWF, DWFx o SVG), entra con sus medidas reales: ve la vista previa, confirma la escala y lo crea.
 2. La app propone el plano en azul, dice qué entendió, qué supuso y qué número le dejó dudas. Si hay dos formas de entender algo, pregunta con botones.
 3. Él corrige en palabras simples: "corre la puerta 50 cm". Acepta o deshace.
 4. Abre el PDF a escala o guarda el DXF.
@@ -36,7 +36,7 @@ Que la app entienda el croquis y las palabras del arquitecto, y que **avise** cu
 - AC-4 El arquitecto corrige con una frase y ve en azul lo que cambió y en rojo lo que se borra.
 - AC-5 "Deshacer" vuelve a la versión anterior, las veces que haga falta. Ninguna versión se pierde.
 - AC-6 El PDF sale a escala, con viñeta, y el DXF abre en milímetros sin quedar espejado.
-- AC-9 Un PDF o DXF exportado de CAD entra con los muros, vanos y equipos en sus medidas. Si la escala no se puede comprobar, la app pide una medida antes de crear.
+- AC-9 Un PDF, DXF, DWG, DWFx o SVG exportado de CAD entra con los muros, vanos y equipos en sus medidas. Si la escala no se puede comprobar, la app pide una medida antes de crear.
 - AC-7 Lo que el arquitecto enseña se usa en los croquis siguientes y se puede borrar.
 - AC-8 Si la IA falla, la foto y lo escrito no se pierden: se puede volver a intentar.
 - AC-9 Nadie de otra organización puede ver ni cambiar un plano, una foto o lo aprendido.

@@ -6,7 +6,7 @@ import type { Reading } from "../../../lib/imports/contract";
 
 const THUMB_PX = 260;
 
-/** Miniaturas para elegir la página. Las vacías no se ofrecen. */
+/** Para elegir la página, con su miniatura si es un PDF. Las vacías no se ofrecen. */
 export function PageStrip({
   file,
   pages,
@@ -14,7 +14,8 @@ export function PageStrip({
   disabled,
   onPick,
 }: {
-  file: File;
+  /** null: el navegador no sabe dibujarlo, y las páginas van solo con su número. */
+  file: File | null;
   pages: Reading["pages"];
   current: number;
   disabled: boolean;
@@ -25,6 +26,7 @@ export function PageStrip({
   const key = shown.map((page) => page.index).join();
 
   useEffect(() => {
+    if (file === null) return;
     let live = true;
     // De a una y en orden: un juego de planos grande no puede trabar el iPad.
     const draw = async (): Promise<void> => {
@@ -65,13 +67,15 @@ export function PageStrip({
                 picked ? "border-ink" : "border-line hover:border-line-strong"
               }`}
             >
-              <canvas
-                data-page={page.index}
-                aria-hidden="true"
-                width={THUMB_PX}
-                height={Math.max(1, Math.round((THUMB_PX * page.height) / (page.width || 1)))}
-                className="h-20 w-auto max-w-32 object-contain"
-              />
+              {file === null ? null : (
+                <canvas
+                  data-page={page.index}
+                  aria-hidden="true"
+                  width={THUMB_PX}
+                  height={Math.max(1, Math.round((THUMB_PX * page.height) / (page.width || 1)))}
+                  className="h-20 w-auto max-w-32 object-contain"
+                />
+              )}
               <span className="font-medium">Página {page.index + 1}</span>
               {page.content === "scan" ? (
                 <span className="text-ink-soft">es una imagen</span>

@@ -21,6 +21,8 @@ export interface ImportState {
   problem: string | null;
   changes: Changes;
   change: (next: Changes) => void;
+  /** Corrige lo que haya al llegar una respuesta que demoró. No hace nada si ya se leyó otra cosa. */
+  revise: (of: Reading, edit: (now: Changes) => Changes) => void;
   /** null: no hay nada que deshacer. */
   undo: (() => void) | null;
   /** Lee de nuevo cambiando algo del pedido. */
@@ -49,6 +51,7 @@ export function useImport(file: File): ImportState {
   const [history, setHistory] = useState<Changes[]>([NO_CHANGES]);
   const running = useRef<AbortController | null>(null);
   const asked = useRef<ReadRequest>(WHOLE);
+  const current = useRef<Reading | null>(null);
 
   const start = useCallback(
     async (request: ReadRequest): Promise<void> => {
@@ -74,6 +77,7 @@ export function useImport(file: File): ImportState {
         setProblem(reply.message);
         return;
       }
+      current.current = reply.data;
       setShown({ request, reading: reply.data });
       // Los nombres de las piezas pueden ser otros: las correcciones de antes ya no les calzan.
       setHistory([NO_CHANGES]);
@@ -98,6 +102,10 @@ export function useImport(file: File): ImportState {
     problem,
     changes: history.at(-1) ?? NO_CHANGES,
     change: (next) => setHistory((before) => [...before, next]),
+    revise: (of, edit) => {
+      if (current.current !== of) return;
+      setHistory((before) => [...before, edit(before.at(-1) ?? NO_CHANGES)]);
+    },
     undo: history.length > 1 ? () => setHistory((before) => before.slice(0, -1)) : null,
     read: (request) =>
       void start({

@@ -2,11 +2,21 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import { type CadKind, fileKind, HEAD_BYTES, NOT_CAD, refusal } from "../../lib/imports/file-kind";
+import {
+  type CadKind,
+  fileKind,
+  HEAD_BYTES,
+  IMPORT_MAX_BYTES,
+  isCad,
+  refusal,
+  TOO_BIG,
+} from "../../lib/imports/file-kind";
+import { DWF_FAILED, howToExport } from "../../lib/imports/formats";
 import { Button } from "../ui/button";
 import { CameraIcon } from "./icons";
+import { FormatTable } from "./import/format-table";
 import { ImportScreen } from "./import/import-screen";
 import { ask, messageForm } from "./request";
 import { usePhoto } from "./use-photo";
@@ -20,12 +30,15 @@ export function NewPlanForm() {
   const [said, setSaid] = useState("");
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const [converting, setConverting] = useState(false);
+  /** Vale el último archivo que se eligió. */
+  const turn = useRef(0);
   const [busy, setBusy] = useState(false);
   // Si el primer intento creó el plano pero no pudo mandar el croquis, el siguiente sigue en ese.
   const [plan, setPlan] = useState<string | null>(null);
   const saidId = useId();
   const nameId = useId();
-  const ready = !preparing && (photo !== null || said.trim() !== "");
+  const ready = !preparing && !converting && (photo !== null || said.trim() !== "");
 
   const submit = async (): Promise<void> => {
     setProblem(null);
@@ -45,26 +58,46 @@ export function NewPlanForm() {
 
   const pick = async (file: File | undefined): Promise<void> => {
     if (!file) return;
+    turn.current += 1;
+    const mine = turn.current;
+    setConverting(false);
     setProblem(null);
     setNotice(null);
     const head = await file
       .slice(0, HEAD_BYTES)
       .arrayBuffer()
       .catch(() => null);
+    if (mine !== turn.current) return;
     if (head === null) return setProblem("No pude abrir ese archivo. Pruebe con otro.");
-    const kind = fileKind(new Uint8Array(head));
-    const cadFile = kind === "pdf" || kind === "dxf";
-    if (cadFile || kind === "dwg" || file.size === 0) {
-      const why = refusal(kind, file.size);
+    const bytes = new Uint8Array(head);
+    const kind = fileKind(bytes, file.name);
+    if (kind === "dwf") return await pickDwf(file, mine);
+    const cadName = /\.(?:pdf|dxf|dwg|dwf|dwfx|svg)$/i.test(file.name);
+    const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
+    if (isCad(kind) || cadName || file.size === 0 || howToExport(text, file.name) !== null) {
+      const why = refusal(kind, file.size, bytes, file.name);
       if (why !== null) return setProblem(why);
-      if (cadFile) {
+      if (isCad(kind)) {
         clear();
         setCad({ file, kind });
       }
       return;
     }
-    if (/\.(?:pdf|dxf|dwg)$/i.test(file.name)) return setProblem(NOT_CAD);
     await choose(file);
+  };
+
+  const pickDwf = async (file: File, mine: number): Promise<void> => {
+    if (file.size > IMPORT_MAX_BYTES) return setProblem(TOO_BIG);
+    setConverting(true);
+    // El conversor se baja al usarlo: sin red también puede fallar eso.
+    const pdf = await import("../../lib/imports/dwf")
+      .then(({ dwfToPdf }) => dwfToPdf(file))
+      .catch(() => null);
+    if (mine !== turn.current) return;
+    setConverting(false);
+    if (pdf === null) return setProblem(DWF_FAILED);
+    clear();
+    setCad({ file: pdf, kind: "pdf" });
   };
 
   if (cad) {
@@ -78,7 +111,7 @@ export function NewPlanForm() {
         onPhoto={(page, scanned) => {
           setCad(null);
           setNotice(
-            `${scanned ? "Este PDF es una imagen escaneada: lo voy a leer" : "Voy a leer este PDF"} como una foto. Revise bien las medidas.`,
+            `${scanned ? "Este archivo es una imagen escaneada: lo voy a leer" : "Voy a leer este archivo"} como una foto. Revise bien las medidas.`,
           );
           void choose(cad.file, page);
         }}
@@ -116,11 +149,15 @@ export function NewPlanForm() {
               <CameraIcon />
             </span>
             <span className="text-lg font-semibold">
-              {preparing ? "Preparando la foto…" : "Foto del croquis o plano de su CAD"}
+              {converting
+                ? "Convirtiendo el DWF…"
+                : preparing
+                  ? "Preparando la foto…"
+                  : "Foto del croquis o plano de su CAD"}
             </span>
             <span className="text-ink-soft max-w-80">
               Saque una foto derecha y con buena luz. Si tiene el plano hecho en un CAD, elija el
-              PDF o el DXF: entra con sus medidas.
+              PDF, DWG o DXF: entra con sus medidas.
             </span>
           </>
         )}
@@ -179,11 +216,12 @@ export function NewPlanForm() {
             {problem ?? photoProblem}
           </p>
         ) : null}
+        <FormatTable />
         <div className="mt-auto space-y-2">
           <Button type="submit" size="lg" disabled={!ready || busy} className="w-full">
             {busy ? "Enviando…" : "Pasar a plano"}
           </Button>
-          {!ready && !busy ? (
+          {!ready && !busy && !converting ? (
             <p className="text-ink-soft text-center">
               Falta la foto del croquis o contarme qué es.
             </p>

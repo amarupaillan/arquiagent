@@ -21,6 +21,8 @@ export class FakeDb {
   };
   readonly uploads: string[] = [];
   uploadsFail = false;
+  /** Terminaciones que el almacenamiento rechaza por su tipo. */
+  refusedTypes: string[] = [];
   updatesFail = false;
   private clock = Date.parse("2026-12-11T20:00:00Z");
 
@@ -37,6 +39,9 @@ export class FakeDb {
         from: () => ({
           upload: async (path: string) => {
             if (this.uploadsFail) return { error: { message: "sin espacio" } };
+            if (this.refusedTypes.some((end) => path.endsWith(end))) {
+              return { error: { message: "mime type model/x is not supported" } };
+            }
             this.uploads.push(path);
             return { error: null };
           },

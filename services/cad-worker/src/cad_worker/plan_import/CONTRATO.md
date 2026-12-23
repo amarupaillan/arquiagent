@@ -9,13 +9,13 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 ```jsonc
 {
   "path": "/tmp/…/plano.pdf",      // archivo temporal que escribió la app
-  "kind": "pdf",                    // "pdf" | "dxf"
+  "kind": "pdf",                    // "pdf" | "dxf" | "dwg" | "dwfx" | "svg" | "photo"
   "page": null,                     // página desde 0; null: la elige el lector (la que tiene más dibujo)
   "area": null,                     // [x0, y0, x1, y1] en unidades del trazo: leer solo esa zona
   "scale": null                     // null: deducirla. O una de estas:
   // { "kind": "measure", "a": [x, y], "b": [x, y], "mm": 3200 }  puntos en unidades del trazo
-  // { "kind": "ratio", "n": 50 }                                  solo PDF: impreso a 1:50
-  // { "kind": "unit", "unit": "mm" | "cm" | "m" | "in" | "ft" }   solo DXF
+  // { "kind": "ratio", "n": 50 }                                  solo si scale_by es "ratio": impreso a 1:50
+  // { "kind": "unit", "unit": "mm" | "cm" | "m" | "in" | "ft" }   solo si scale_by es "unit"
 }
 ```
 
@@ -28,10 +28,13 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
   // ready: se pudo leer. needs_scale: hay dibujo y falta la escala (ops, pieces y dims vacíos).
   // scanned: PDF sin líneas, solo imagen (seguir por el camino de la foto). empty: no hay dibujo.
   "status": "ready",
-  "pages": [                        // un DXF tiene una sola: el espacio modelo
+  "pages": [                        // un DXF o DWG tiene una sola: el espacio modelo
     { "index": 0, "width": 2384, "height": 1684, "content": "vector", "items": 5120 }
   ],                                // content: "vector" | "scan" | "empty"; items: objetos de dibujo
   "page": 0,
+  // Cómo se puede corregir la escala, además de marcar una medida: "ratio" (hoja en su tamaño real),
+  // "unit" (DXF y DWG) o null (hoja de tamaño desconocido: SVG en píxeles o DWF convertido).
+  "scale_by": "ratio",
   "scale": {                        // null si status no es "ready"
     "mm_per_unit": 17.638889,       // milímetros reales por unidad del trazo
     "ratio": 50,                    // 1:50 si es PDF; null si no es una escala conocida o es DXF
@@ -65,7 +68,14 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 }
 ```
 
+- `photo` (HEIC o TIFF) no se lee como plano. Responde `{"version": 1, "kind": "photo", "jpeg": "…base64"}`.
+- Un PDF con `arquiagent-dwf` en su Creator viene de un DWF: el tamaño de la hoja no es el real y la
+  escala impresa no se usa.
 - `unknown`: un equipo sin nombre sale con `name: "Equipo"`, `sure: "assumed"`.
 - Quitar una pieza: se sacan las ops con ese `id`; si es un muro, también sus `opening.add` (`wall_id`).
 - Cambiar un nombre: `label` del `equipment.place`, o `text` del `note.add` si es un recinto.
 - El mismo archivo con el mismo pedido da siempre la misma respuesta (los ids no cambian).
+
+## Cuándo la escala es segura
+
+`sure: true` pide, a la vez: tres cotas o más que calcen, con dos valores distintos o más; la mitad de las cotas de acuerdo; y que no haya otra lectura igual de buena. Si «3200» puede ser milímetros o centímetros, si el archivo declara otra unidad que la de sus cotas o si se leyó solo un trozo sin unidad declarada, va `sure: false` y la pantalla pregunta el tamaño. En metros, un entero suelto («1», «2») no cuenta como cota: suele ser el número o la cantidad de un equipo.

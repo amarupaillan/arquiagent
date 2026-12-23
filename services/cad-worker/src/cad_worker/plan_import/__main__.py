@@ -5,6 +5,7 @@ El archivo es entrada no confiable: se analiza en el mismo subproceso acotado de
 from __future__ import annotations
 
 import json
+import signal
 import sys
 from pathlib import Path
 
@@ -18,6 +19,8 @@ CHILD = Path(__file__).with_name("child.py")
 
 
 def main() -> int:
+    # Al cancelar, la app manda SIGTERM: así se corta también el proceso que lee el archivo.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     raw = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
     try:
         if len(raw) > MAX_REQUEST_BYTES:

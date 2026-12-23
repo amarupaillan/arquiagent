@@ -30,7 +30,8 @@ export function countOf(pieces: readonly Pick<ImportPiece, "kind">[]): string {
 
 /** "Importé cocina.pdf, página 2, solo una parte". */
 export function saidOf(fileName: string, reading: Reading, part: boolean): string {
-  const page = reading.kind === "pdf" ? `, página ${reading.page + 1}` : "";
+  const page =
+    reading.kind === "pdf" || reading.pages.length > 1 ? `, página ${reading.page + 1}` : "";
   return `Importé ${fileName}${page}${part ? ", solo una parte" : ""}`;
 }
 

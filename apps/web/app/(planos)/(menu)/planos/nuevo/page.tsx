@@ -15,7 +15,7 @@ export default async function NewPlanPage() {
     <>
       <PageHead
         title="Nuevo plano"
-        text="Una foto del croquis y unas palabras, o el PDF o DXF de su CAD. Le propongo el plano y le pregunto lo que no entienda."
+        text="Una foto del croquis y unas palabras, o el plano de su CAD. Le propongo el plano y le pregunto lo que no entienda."
       />
       <NewPlanForm />
     </>

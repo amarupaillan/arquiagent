@@ -1,6 +1,8 @@
 import { Op } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
+import { CAD_KINDS } from "./file-kind";
+
 /**
  * Pedido y respuesta del lector de planos, versión 1. El contrato está en
  * services/cad-worker/src/cad_worker/plan_import/CONTRATO.md: si cambia uno, cambia el otro.
@@ -88,10 +90,12 @@ const WrittenDim = z.strictObject({
 export const Reading = z
   .strictObject({
     version: z.literal(1),
-    kind: z.enum(["pdf", "dxf"]),
+    kind: z.enum(CAD_KINDS),
     status: z.enum(["ready", "needs_scale", "scanned", "empty"]),
     pages: z.array(Page),
     page: z.number().int().min(0),
+    /** Además de marcar una medida, cómo se puede dar la escala a mano. */
+    scale_by: z.enum(["ratio", "unit"]).nullable(),
     scale: Scale.nullable(),
     trace: Trace,
     ops: z.array(Op),
@@ -104,6 +108,13 @@ export const Reading = z
     path: ["scale"],
   });
 export type Reading = z.infer<typeof Reading>;
+
+/** Una foto pasada a JPEG. */
+export const Converted = z.strictObject({
+  version: z.literal(1),
+  kind: z.literal("photo"),
+  jpeg: z.base64().min(1),
+});
 
 /** Cómo rechaza un archivo (código de salida 2). */
 export const Refused = z.object({ error: z.string().min(1).max(500) });

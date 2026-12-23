@@ -11,11 +11,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import ezdxf
-from ezdxf import options
+from cad_worker.ezdxf_api import ezdxf
 from ezdxf.document import Drawing as Document
 from ezdxf.enums import TextEntityAlignment
-from ezdxf.layouts import BaseLayout, Modelspace
+from ezdxf.layouts.base import BaseLayout
+from ezdxf.layouts.layout import Modelspace
 
 from tests.cad_samples.draw import (
     Arc,
@@ -114,12 +114,12 @@ def dxf_placement(style: DxfStyle) -> Placement:
 @contextmanager
 def _fixed_metadata() -> Iterator[None]:
     """Sin fecha ni identificador al azar: el mismo plano da el mismo archivo."""
-    before = options.write_fixed_meta_data_for_testing
-    options.write_fixed_meta_data_for_testing = True
+    before = ezdxf.options.write_fixed_meta_data_for_testing
+    ezdxf.options.write_fixed_meta_data_for_testing = True
     try:
         yield
     finally:
-        options.write_fixed_meta_data_for_testing = before
+        ezdxf.options.write_fixed_meta_data_for_testing = before
 
 
 class _Writer:
@@ -195,7 +195,7 @@ class _Writer:
             case Hatch(rings, pattern, angles, spacing, role):
                 hatch = space.add_hatch(color=256, dxfattribs=self.attribs(role))
                 gap = spacing * k
-                lines = [
+                lines: list[Any] = [
                     (
                         angle,
                         (0.0, 0.0),

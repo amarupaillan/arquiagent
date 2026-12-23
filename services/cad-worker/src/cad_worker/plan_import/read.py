@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -11,11 +12,12 @@ from shapely import unary_union
 from shapely.geometry import Polygon
 
 from cad_worker.plan_import import pdf_source
-from cad_worker.plan_import.model import Drawing, Line, Point
+from cad_worker.plan_import.model import Drawing, Line, Point, Refused
 from cad_worker.plan_import.names import block_kind, layer_kind
 from cad_worker.plan_import.pieces import Found, find_pieces
 from cad_worker.plan_import.scale import (
     PT_MM,
+    SNAP,
     UNITS_MM,
     DimText,
     Scale,
@@ -29,6 +31,8 @@ from cad_worker.plan_import.scale import (
 from cad_worker.plan_import.walls import Wall, find_walls, plans
 
 VERSION = 1
+SHEETS = ("pdf", "dwfx", "svg")  # hojas de papel; los demás son dibujo a tamaño real
+MIN_IN_AREA = 4  # menos que eso es el borde de la lámina o un pedazo de otra cosa
 MAX_TRACE_POINTS = 60_000
 MAX_TEXTS = 3000
 MAX_PIECES = 600
@@ -37,10 +41,9 @@ UNREADABLE = "No encontré muros en este dibujo. Pruebe con otra página o lea s
 
 def answer(request: dict[str, Any]) -> dict[str, Any]:
     path, kind = Path(request["path"]), str(request["kind"])
-    if kind != "pdf":
-        from cad_worker.plan_import import dxf_source
-
-        drawing = dxf_source.read_dxf(path)
+    paper = kind in SHEETS
+    if kind in ("dxf", "dwg"):
+        drawing = _model(path, kind)
         pages = [
             {
                 "index": 0,
@@ -51,16 +54,22 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
             }
         ]
         page = 0
-    else:
-        pages = pdf_source.list_pages(path)
+    elif paper:
+        list_pages, read_page = _sheets(kind)
+        pages = list_pages(path)
         page = _pick(pages, request.get("page"))
-        drawing = pdf_source.read_pdf(path, page)
+        drawing = read_page(path, page)
+    else:
+        raise Refused("No sé leer ese tipo de archivo.")
+    # Una hoja que no tiene el tamaño del papel se mide solo con cotas o con una medida conocida.
+    paper = paper and drawing.true_size
     out: dict[str, Any] = {
         "version": VERSION,
         "kind": kind,
         "status": "ready",
         "pages": pages,
         "page": page,
+        "scale_by": "ratio" if paper else None if kind in SHEETS else "unit",
         "scale": None,
         "trace": _trace(drawing),
         "ops": [],
@@ -74,25 +83,49 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
     if request.get("area"):
         x0, y0, x1, y1 = (float(v) for v in request["area"])
         drawing = drawing.within((x0, y0, x1, y1))
-        if not drawing.lines:
+        if len(drawing.lines) + len(drawing.arcs) < MIN_IN_AREA:
             out["status"] = "empty"
             return out
     dims = find_dims(drawing)
-    scale = _scale(drawing, dims, kind, request.get("scale"), out["notes"])
+    scale = _scale(
+        drawing, dims, paper, request.get("scale"), out["notes"], partial=bool(request.get("area"))
+    )
     if scale is None:
         out["status"] = "needs_scale"
         return out
-    out["scale"] = _tell(scale, kind)
+    out["scale"] = _tell(scale, kind, paper)
     out["dims"] = _dims(dims, scale)
     _recognise(drawing, scale, out)
     return out
+
+
+def _model(path: Path, kind: str) -> Drawing:
+    if kind == "dwg":
+        from cad_worker.plan_import.dwg_source import read_dwg
+
+        return read_dwg(path)
+    from cad_worker.plan_import.dxf_source import read_dxf
+
+    return read_dxf(path)
+
+
+def _sheets(
+    kind: str,
+) -> tuple[Callable[[Path], list[dict[str, Any]]], Callable[[Path, int], Drawing]]:
+    if kind == "pdf":
+        return pdf_source.list_pages, pdf_source.read_pdf
+    from cad_worker.plan_import import xml_source
+
+    if kind == "svg":
+        return xml_source.list_svg, xml_source.read_svg
+    return xml_source.list_dwfx, xml_source.read_dwfx
 
 
 def _pick(pages: list[dict[str, Any]], wanted: Any) -> int:
     if wanted is not None:
         index = int(wanted)
         if not 0 <= index < len(pages):
-            raise ValueError(f"El PDF no tiene página {index + 1}.")
+            raise Refused(f"El archivo no tiene página {index + 1}.")
         return index
     rank = {"vector": 2, "scan": 1, "empty": 0}
     best = max(pages, key=lambda p: (rank[p["content"]], p["items"], -p["index"]))
@@ -135,19 +168,35 @@ def _reach(path: tuple[Point, ...]) -> float:
 
 
 def _scale(
-    drawing: Drawing, dims: list[DimText], kind: str, asked: Any, notes: list[str]
+    drawing: Drawing,
+    dims: list[DimText],
+    pdf: bool,
+    asked: Any,
+    notes: list[str],
+    *,
+    partial: bool = False,
 ) -> Scale | None:
-    pdf = kind == "pdf"
     printed = printed_ratios(drawing.labels) if pdf else []
-    found = from_dims(dims, pdf=pdf, printed=printed, declared=drawing.unit_mm)
+    found = from_dims(dims, pdf=pdf, printed=printed, declared=drawing.unit_mm, partial=partial)
     if asked:
+        if asked["kind"] == "ratio" and not pdf:
+            raise Refused("Este archivo no guarda el tamaño de la hoja. Marque una medida.")
         return _checked(_asked(asked), dims)
+    # Unas pocas cotas que calzan por casualidad no le ganan a lo que declara el archivo.
+    chance = found is not None and not found.sure and 2 * found.agree < found.total
+    if chance and drawing.unit_mm:
+        found = None
     if found is not None:
         ratio = ratio_of(found.mm_per_unit)
         if printed and ratio not in printed:
             notes.append(
                 f"La lámina dice 1:{printed[0]}, pero sus cotas dan otra escala. Usé las cotas: "
                 "puede que se haya impreso en otro tamaño."
+            )
+        if drawing.unit_mm and abs(found.mm_per_unit / drawing.unit_mm - 1) > SNAP:
+            notes.append(
+                "El archivo declara otra unidad que la que parecen tener sus cotas. Compruebe una "
+                "medida que conozca."
             )
         return found
     if len(printed) == 1:
@@ -162,7 +211,7 @@ def _asked(asked: dict[str, Any]) -> Scale:
     if kind == "ratio":
         n = float(asked["n"])
         if not 1 <= n <= 5000:
-            raise ValueError("Esa escala no sirve para un plano.")
+            raise Refused("Esa escala no sirve para un plano.")
         return Scale(n * PT_MM, "ratio")
     if kind == "unit":
         return Scale(UNITS_MM[asked["unit"]], "units")
@@ -170,7 +219,7 @@ def _asked(asked: dict[str, Any]) -> Scale:
     length = math.dist((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
     mm = float(asked["mm"])
     if length <= 0 or not math.isfinite(mm / length) or mm <= 0:
-        raise ValueError("Marque dos puntos distintos y escriba cuánto mide.")
+        raise Refused("Marque dos puntos distintos y escriba cuánto mide.")
     return Scale(mm / length, "measure")
 
 
@@ -181,16 +230,16 @@ def _checked(scale: Scale, dims: list[DimText]) -> Scale:
         key=lambda u: sum(matching_span(d, u, scale.mm_per_unit) is not None for d in dims),
     )
     agree = sum(matching_span(d, best, scale.mm_per_unit) is not None for d in dims)
-    total = sum(counts(d, best, scale.mm_per_unit) for d in dims)
+    total = sum(counts(d, best) for d in dims)
     sure = scale.sure or (agree >= 3 and agree >= 0.5 * total)
     return replace(scale, unit=best, agree=agree, total=total, sure=sure)
 
 
-def _tell(scale: Scale, kind: str) -> dict[str, Any]:
-    ratio = ratio_of(scale.mm_per_unit) if kind == "pdf" else None
+def _tell(scale: Scale, kind: str, paper: bool) -> dict[str, Any]:
+    ratio = ratio_of(scale.mm_per_unit) if paper else None
     if ratio:
         text = f"Escala 1:{ratio}."
-    elif kind == "pdf":
+    elif kind in SHEETS:
         text = "Escala sacada de las medidas del plano."
     else:
         text = "Medidas del archivo."
@@ -213,7 +262,7 @@ def _dims(dims: list[DimText], scale: Scale) -> list[dict[str, Any]]:
     out = []
     for dim in dims:
         mm = dim.mm.get(scale.unit)
-        if mm is None or not counts(dim, scale.unit, scale.mm_per_unit):
+        if mm is None or not counts(dim, scale.unit):
             continue
         span = matching_span(dim, scale.unit, scale.mm_per_unit)
         shown = span or dim.spans[0]
@@ -281,7 +330,7 @@ def _fill_edges(drawing: Drawing) -> list[Line]:
     if not solid or len(solid) > 5000:
         return []
     union = unary_union([p.buffer(0.5, join_style="mitre") for p in solid])
-    out = []
+    out: list[Line] = []
     for polygon in getattr(union, "geoms", [union]):
         for ring in (polygon.exterior, *polygon.interiors):
             points = list(ring.simplify(1.0).coords)
@@ -391,7 +440,7 @@ def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
     k = scale.mm_per_unit
     drawing = _in_mm(raw, k)
     faces, inner = _faces(drawing, find_dims(raw), scale.unit, k)
-    if out["kind"] == "pdf" or raw.unit_mm is None:
+    if out["kind"] in SHEETS or raw.unit_mm is None:
         faces = _without_frame(faces, drawing)
     tol = min(8.0, max(2.0, k * 0.17))
     groups = plans(find_walls(faces, drawing.arcs, tol, inner))
@@ -478,7 +527,7 @@ def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
     # De arriba hacia abajo y de izquierda a derecha: los ids no dependen del orden del archivo.
     walls.sort(key=lambda w: (round(min(w.a[1], w.b[1])), round(min(w.a[0], w.b[0])), w.length))
     if len(walls) > MAX_PIECES or len(found.pieces) > MAX_PIECES:
-        raise ValueError("Hay demasiadas cosas en este dibujo. Lea solo una parte.")
+        raise Refused("Hay demasiadas cosas en este dibujo. Lea solo una parte.")
     opening_id = 0
     for number, wall in enumerate(walls, start=1):
         ident = f"w{number}"

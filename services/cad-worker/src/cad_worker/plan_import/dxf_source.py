@@ -20,6 +20,7 @@ from cad_worker.plan_import.model import (
     Label,
     Line,
     Point,
+    Refused,
     Shape,
     bounds,
 )
@@ -33,14 +34,22 @@ COMPOUND = frozenset({"LWPOLYLINE", "POLYLINE", "MLINE", "LEADER", "MULTILEADER"
 
 
 def read_dxf(path: Path) -> Drawing:
+    return read_document(open_dxf(path))
+
+
+def open_dxf(path: Path) -> Any:
     if path.stat().st_size > MAX_FILE_BYTES:
-        raise ValueError("Ese archivo pesa más de 50 MB. Exporte solo la planta.")
+        raise Refused("Ese archivo pesa más de 50 MB. Exporte solo la planta.")
     from ezdxf import recover
 
     try:
         doc, _ = recover.readfile(path)
     except (ezdxf.DXFError, OSError, ValueError, KeyError, AttributeError) as exc:
-        raise ValueError("No pude abrir ese DXF: está dañado o incompleto.") from exc
+        raise Refused("No pude abrir ese DXF: está dañado o incompleto.") from exc
+    return doc
+
+
+def read_document(doc: Any) -> Drawing:
     reader = _Reader(doc)
     reader.read()
     return reader.drawing
@@ -107,7 +116,7 @@ class _Reader:
     def _entity(self, entity: Any, parent: str, block: int, depth: int) -> None:
         self.count += 1
         if self.count > MAX_ENTITIES:
-            raise ValueError("El dibujo es demasiado grande. Exporte solo la planta.")
+            raise Refused("El dibujo es demasiado grande. Exporte solo la planta.")
         kind = entity.dxftype()
         layer = self._layer(entity, parent)
         out = self.drawing
@@ -197,7 +206,7 @@ class _Reader:
             self.drawing.shapes.append(Shape(tuple(points), layer, block))
 
     def _hatch(self, entity: Any, layer: str, block: int) -> None:
-        """Solo el relleno sólido dice algo; un achurado de líneas es adorno, salvo el de un pilar."""
+        """Solo el relleno sólido dice algo; un achurado es adorno, salvo el de un pilar."""
         solid = bool(entity.dxf.get("solid_fill", 0))
         from ezdxf import path as ezpath
 

@@ -41,6 +41,8 @@ interface ImportScreenProps {
 /** Vista previa de un plano de CAD: se revisa y se corrige antes de crear nada. */
 export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: ImportScreenProps) {
   const router = useRouter();
+  /** El navegador sabe mostrarlo: se puede leer como una foto. */
+  const looks = kind === "pdf" || kind === "svg";
   const work = useImport(file);
   const { shown, changes } = work;
   const reading = shown?.reading ?? null;
@@ -61,7 +63,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
   const drawable = reading?.status === "ready" || reading?.status === "needs_scale";
 
   // Con una sola página no hay nada que elegir: sigue solo por el camino de la foto.
-  const onlyScan = reading?.status === "scanned" && pages.length < 2 ? reading.page : null;
+  const onlyScan = looks && reading?.status === "scanned" && pages.length < 2 ? reading.page : null;
   const toPhoto = useRef(onPhoto);
   useEffect(() => {
     toPhoto.current = onPhoto;
@@ -115,9 +117,9 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             Elegir otro archivo
           </Button>
         </div>
-        {kind === "pdf" && reading && pages.length > 1 ? (
+        {reading && pages.length > 1 ? (
           <PageStrip
-            file={file}
+            file={kind === "pdf" ? file : null}
             pages={reading.pages}
             current={reading.page}
             disabled={work.reading || creating}
@@ -149,14 +151,18 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             <Problem
               text={work.problem}
               onRetry={work.retry}
-              onPhoto={kind === "pdf" ? () => onPhoto(reading?.page ?? 0, false) : null}
+              onPhoto={looks ? () => onPhoto(reading?.page ?? 0, false) : null}
             />
           ) : reading?.status === "scanned" ? (
             <Notice>
               <p>Esta página es una imagen escaneada, no un dibujo con medidas.</p>
-              <Button type="button" onClick={() => onPhoto(reading.page, true)}>
-                Leer la página {reading.page + 1} como foto
-              </Button>
+              {looks ? (
+                <Button type="button" onClick={() => onPhoto(reading.page, true)}>
+                  Leer la página {reading.page + 1} como foto
+                </Button>
+              ) : (
+                <p>Guárdela como PDF o como JPG y vuelva a subirla.</p>
+              )}
             </Notice>
           ) : reading?.status === "empty" ? (
             <Notice>
@@ -203,7 +209,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
                   Volver a la hoja completa
                 </Button>
               ) : null}
-              {kind === "pdf" && reading?.status === "ready" && reading.pieces.length === 0 ? (
+              {looks && reading?.status === "ready" && reading.pieces.length === 0 ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -284,7 +290,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
               preview={preview}
               selected={picked}
               onPick={setPicked}
-              onNames={(names) => change(withProposedNames(changes, names))}
+              onNames={(names) => work.revise(reading, (now) => withProposedNames(now, names))}
             />
           </>
         ) : null}

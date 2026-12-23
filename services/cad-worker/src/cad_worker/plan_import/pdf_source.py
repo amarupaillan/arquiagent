@@ -17,11 +17,12 @@ import pypdfium2.raw as c
 
 from cad_worker.pdf_import.extract import MAX_ENTITIES, MAX_PAGES, check_input
 from cad_worker.plan_import.arcs import fit, split_curves
-from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Point, Shape, bounds
+from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Point, Refused, Shape, bounds
 
 PAGES_COUNTED = 60  # páginas en que se cuenta el dibujo; en las demás se supone que hay
 MIN_VECTOR_ITEMS = 12  # un escaneo puede traer un marco o un par de rayas
 MAX_FORM_DEPTH = 8
+RESIZED = "arquiagent-dwf"  # lo escribe apps/web/lib/imports/dwf.ts
 Matrix = tuple[float, float, float, float, float, float]
 
 
@@ -47,12 +48,12 @@ def _open(path: Path) -> Any:
         doc = pdfium.PdfDocument(str(path))
     except pdfium.PdfiumError as exc:
         if "password" in str(exc).lower():
-            raise ValueError("Ese PDF tiene clave. Guárdelo sin clave y vuelva a subirlo.") from exc
-        raise ValueError("No pude abrir ese PDF: está dañado o incompleto.") from exc
+            raise Refused("Ese PDF tiene clave. Guárdelo sin clave y vuelva a subirlo.") from exc
+        raise Refused("No pude abrir ese PDF: está dañado o incompleto.") from exc
     if len(doc) > MAX_PAGES:
-        raise ValueError(f"Ese PDF tiene demasiadas páginas ({len(doc)}).")
+        raise Refused(f"Ese PDF tiene demasiadas páginas ({len(doc)}).")
     if len(doc) == 0:
-        raise ValueError("Ese PDF no tiene páginas.")
+        raise Refused("Ese PDF no tiene páginas.")
     return doc
 
 
@@ -115,10 +116,13 @@ def read_pdf(path: Path, index: int) -> Drawing:
     doc = _open(path)
     try:
         if not 0 <= index < len(doc):
-            raise ValueError(f"El PDF no tiene página {index + 1}.")
+            raise Refused(f"El PDF no tiene página {index + 1}.")
         page = doc[index]
         width, height = page.get_size()
-        reader = _Reader(Drawing(width=width, height=height), _to_screen(page))
+        # El conversor de DWF no respeta el tamaño de la hoja: su escala impresa no sirve.
+        real = doc.get_metadata_value("Creator") != RESIZED
+        drawing = Drawing(width=width, height=height, true_size=real)
+        reader = Reader(drawing, _to_screen(page))
         reader.walk(page.raw, c.FPDFPage_CountObjects, c.FPDFPage_GetObject, reader.screen, "", 0)
         reader.finish()
         _read_text(page, reader)
@@ -141,7 +145,9 @@ def _to_screen(page: Any) -> Matrix:
     return (1, 0, 0, -1, -left, top)
 
 
-class _Reader:
+class Reader:
+    """Arma el dibujo de una hoja a partir de sus trazos."""
+
     def __init__(self, drawing: Drawing, screen: Matrix) -> None:
         self.drawing = drawing
         self.screen = screen
@@ -180,11 +186,23 @@ class _Reader:
             return
         dashed = stroked and c.FPDFPageObj_GetDashCount(obj) > 0
         for points, curves, closed in _subpaths(obj, m):
-            self.items += len(points)
-            if self.items > MAX_ENTITIES * 3:
-                raise ValueError("El dibujo es demasiado grande. Exporte solo la planta.")
-            if not self._on_page(points):
-                continue
+            self.add(points, curves, closed, layer, filled, stroked, dashed)
+
+    def add(
+        self,
+        points: list[Point],
+        curves: bool,
+        closed: bool,
+        layer: str,
+        filled: bool,
+        stroked: bool,
+        dashed: bool,
+    ) -> None:
+        """Un subtrazo ya en coordenadas de pantalla. También lo usan DWFx y SVG (`xml_source`)."""
+        self.items += len(points)
+        if self.items > MAX_ENTITIES * 3:
+            raise Refused("El dibujo es demasiado grande. Exporte solo la planta.")
+        if points and self._on_page(points):
             self._subpath(points, curves, closed, layer, filled, stroked, dashed)
 
     def _on_page(self, points: list[Point]) -> bool:
@@ -291,7 +309,7 @@ def _subpaths(obj: Any, m: Matrix) -> list[tuple[list[Point], bool, bool]]:
             controls.append(p)
             if len(controls) == 3:
                 curves = True
-                points.extend(_bezier(points[-1], *controls))
+                points.extend(_bezier(points[-1], controls))
                 controls = []
         if c.FPDFPathSegment_GetClose(seg) and points:
             out.append((points, curves, True))
@@ -301,7 +319,8 @@ def _subpaths(obj: Any, m: Matrix) -> list[tuple[list[Point], bool, bool]]:
     return out
 
 
-def _bezier(p0: Point, p1: Point, p2: Point, p3: Point, steps: int = 6) -> list[Point]:
+def _bezier(p0: Point, controls: list[Point], steps: int = 6) -> list[Point]:
+    p1, p2, p3 = controls
     out = []
     for k in range(1, steps + 1):
         t = k / steps
@@ -346,7 +365,7 @@ def _utf16(read: Any) -> str:
 # ---------- Textos ----------
 
 
-def _read_text(page: Any, reader: _Reader) -> None:
+def _read_text(page: Any, reader: Reader) -> None:
     """Junta las letras en renglones según su lugar y su giro, no según cómo las cortó el CAD."""
     text = page.get_textpage()
     run: list[tuple[str, Point, float, float, tuple[float, float, float, float]]] = []
@@ -437,7 +456,7 @@ def _label(run: list[_Char]) -> Label | None:
     )
 
 
-def _read_shx(page: Any, reader: _Reader) -> None:
+def _read_shx(page: Any, reader: Reader) -> None:
     seen = {(t.text, round(t.at[0]), round(t.at[1])) for t in reader.drawing.labels}
     for i in range(c.FPDFPage_GetAnnotCount(page.raw)):
         annot = c.FPDFPage_GetAnnot(page.raw, i)

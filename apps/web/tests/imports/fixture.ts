@@ -29,6 +29,7 @@ export function reading(over: Partial<Reading> = {}): Reading {
     status: "ready",
     pages: [{ index: 0, width: 600, height: 500, content: "vector", items: 40 }],
     page: 0,
+    scale_by: "ratio",
     scale: {
       mm_per_unit: 10,
       ratio: 50,

@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { PlanError } from "../plans/errors";
-import { Reading, type ReadRequest, Refused } from "./contract";
+import { Converted, Reading, type ReadRequest, Refused } from "./contract";
 import type { CadKind } from "./file-kind";
 
 const TIMEOUT_MS = 130_000;
+const KILL_MS = 5_000;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -23,16 +24,39 @@ const failed = (): PlanError =>
     "No pude leer ese archivo. Vuelva a intentarlo o guárdelo de nuevo en su CAD.",
   );
 
+type Options = { env?: Env; signal?: AbortSignal } & Limits;
+
 /**
- * Lee un PDF o DXF con el lector de Python, en un proceso aparte. El archivo se escribe en una carpeta
+ * Lee un plano de CAD con el lector de Python, en un proceso aparte. El archivo se escribe en una carpeta
  * propia que se borra siempre, también si el lector falla o la persona se va.
  */
 export async function readCadFile(
   bytes: Uint8Array,
   kind: CadKind,
   request: ReadRequest,
-  { env = process.env, signal, ...limits }: { env?: Env; signal?: AbortSignal } & Limits = {},
+  options: Options = {},
 ): Promise<Reading> {
+  const reading = Reading.safeParse(await ask(bytes, kind, request, options));
+  if (reading.success && reading.data.kind === kind) return reading.data;
+  // Solo el lugar del error: el contenido es del cliente.
+  const where = reading.success ? "kind" : reading.error.issues[0]?.path.join(".");
+  console.error(JSON.stringify({ event: "plan_import_bad_reply", where }));
+  throw failed();
+}
+
+/** Pasa a JPEG una foto que el navegador no sabe abrir (HEIC o TIFF). */
+export async function photoToJpeg(bytes: Uint8Array, options: Options = {}): Promise<Buffer> {
+  const converted = Converted.safeParse(await ask(bytes, "photo", {}, options));
+  if (!converted.success) throw failed();
+  return Buffer.from(converted.data.jpeg, "base64");
+}
+
+async function ask(
+  bytes: Uint8Array,
+  kind: CadKind | "photo",
+  request: object,
+  { env = process.env, signal, ...limits }: Options,
+): Promise<unknown> {
   const folder = await mkdtemp(join(tmpdir(), "arquiagent-plano-"));
   try {
     const path = join(folder, `plano.${kind}`);
@@ -49,12 +73,7 @@ export async function readCadFile(
       throw new PlanError(422, "CANNOT_READ", refused.data.error);
     }
     if (code !== 0) throw failed();
-    const reading = Reading.safeParse(parse(out));
-    if (reading.success && reading.data.kind === kind) return reading.data;
-    // Solo el lugar del error: el contenido es del cliente.
-    const where = reading.success ? "kind" : reading.error.issues[0]?.path.join(".");
-    console.error(JSON.stringify({ event: "plan_import_bad_reply", where }));
-    throw failed();
+    return parse(out);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -85,9 +104,13 @@ function run(
     let size = 0;
     let complaint = "";
     let stopped: PlanError | null = null;
+    let killer: NodeJS.Timeout | undefined;
     const stop = (why: PlanError): void => {
-      stopped ??= why;
-      child.kill("SIGKILL");
+      if (stopped !== null) return;
+      stopped = why;
+      // SIGTERM le deja cortar al proceso que analiza el archivo; con SIGKILL ese quedaría solo.
+      child.kill("SIGTERM");
+      killer = setTimeout(() => child.kill("SIGKILL"), KILL_MS);
     };
     const leave = (): void => stop(gone());
     signal?.addEventListener("abort", leave, { once: true });
@@ -104,6 +127,7 @@ function run(
     );
     const settle = (): void => {
       clearTimeout(timer);
+      clearTimeout(killer);
       signal?.removeEventListener("abort", leave);
     };
     child.stdout.on("data", (chunk: Buffer) => {

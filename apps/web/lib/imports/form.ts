@@ -9,6 +9,8 @@ import {
   fileKind,
   HEAD_BYTES,
   IMPORT_MAX_BYTES,
+  isCad,
+  NOT_CAD,
   refusal,
   TOO_BIG,
 } from "./file-kind";
@@ -50,13 +52,16 @@ export async function readUpload(form: FormData): Promise<CadUpload> {
   const file = form.get("file");
   if (!(file instanceof Blob)) throw invalid("Elija un archivo.");
   const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
-  const kind = fileKind(head);
-  const why = refusal(kind, file.size);
-  if (why !== null) throw new PlanError(file.size > IMPORT_MAX_BYTES ? 413 : 400, "FILE", why);
+  const raw = file instanceof File ? file.name : "";
+  const kind = fileKind(head, raw);
+  const why = refusal(kind, file.size, head, raw);
+  if (why !== null || !isCad(kind)) {
+    throw new PlanError(file.size > IMPORT_MAX_BYTES ? 413 : 400, "FILE", why ?? NOT_CAD);
+  }
   return {
     bytes: new Uint8Array(await file.arrayBuffer()),
-    kind: kind as CadKind,
-    fileName: shownName(file instanceof File ? file.name : "", kind as CadKind),
+    kind,
+    fileName: shownName(raw, kind),
     request: jsonField(form, "request", ReadRequest),
   };
 }

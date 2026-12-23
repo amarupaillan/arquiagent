@@ -111,7 +111,7 @@ def _path_segments(obj: Any) -> list[Segment]:
             controls.append(point)
             if len(controls) < 3:
                 continue
-            curve = _curve(last, *controls)
+            curve = _curve(last, controls)
             out += zip([last, *curve], curve, strict=False)
             controls = []
         elif kind == raw.FPDF_SEGMENT_MOVETO:
@@ -124,7 +124,8 @@ def _path_segments(obj: Any) -> list[Segment]:
     return out
 
 
-def _curve(p: Pt, q: Pt, r: Pt, s: Pt, steps: int = 16) -> list[Pt]:
+def _curve(p: Pt, controls: list[Pt], steps: int = 16) -> list[Pt]:
+    q, r, s = controls
     out: list[Pt] = []
     for i in range(1, steps + 1):
         t = i / steps
@@ -137,7 +138,8 @@ def _curve(p: Pt, q: Pt, r: Pt, s: Pt, steps: int = 16) -> list[Pt]:
 def dxf_segments(sample: Sample, doc: Any) -> list[Segment]:
     """Todo lo visible menos cotas y achurados, con los bloques abiertos, en mm del plano."""
     out: list[Segment] = []
-    entities = [e for e in doc.modelspace() if e.dxftype() not in ("DIMENSION", "HATCH")]
+    entities: list[Any] = [e for e in doc.modelspace() if e.dxftype() not in ("DIMENSION", "HATCH")]
+    e: Any
     for e in recursive_decompose(entities):
         layer = doc.layers.get(e.dxf.layer)
         if layer.is_off() or layer.is_frozen():

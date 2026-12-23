@@ -1,5 +1,7 @@
 /** Prepara la foto en el navegador: la endereza, la achica y la deja siempre en JPEG. */
 
+import { fileKind, HEAD_BYTES } from "../../lib/imports/file-kind";
+
 export const MAX_SIDE = 2200;
 const QUALITY = 0.86;
 
@@ -8,6 +10,10 @@ export interface PreparedPhoto {
   /** Dirección local para mostrarla. Quien la usa la libera con `URL.revokeObjectURL`. */
   url: string;
 }
+
+export const PHOTO_FAILED = "No pude abrir esa foto. Pruebe con otra.";
+/** El motivo, escrito para la persona. */
+export class PhotoError extends Error {}
 
 export const PHOTO_ACCEPT = "image/*,application/pdf";
 
@@ -58,8 +64,24 @@ async function decode(file: File): Promise<ImageBitmap | HTMLImageElement> {
       image.src = url;
       await image.decode();
       return image;
+    } catch (error) {
+      // HEIC y TIFF: Safari los abre, los demás no. Los convierte el servidor.
+      const jpeg = await convertedPhoto(file);
+      if (jpeg === null) throw error;
+      return await createImageBitmap(jpeg);
     } finally {
       URL.revokeObjectURL(url);
     }
   }
+}
+
+async function convertedPhoto(file: File): Promise<Blob | null> {
+  const kind = fileKind(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()));
+  if (kind !== "heic" && kind !== "tiff") return null;
+  const form = new FormData();
+  form.set("file", file, file.name);
+  const response = await fetch("/api/planos/importar/foto", { method: "POST", body: form });
+  if (response.ok) return await response.blob();
+  const said = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+  throw new PhotoError(said?.error?.message ?? PHOTO_FAILED);
 }

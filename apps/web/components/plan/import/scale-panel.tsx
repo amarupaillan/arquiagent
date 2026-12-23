@@ -147,30 +147,32 @@ export function ScaleEditor({
         ) : null}
       </div>
 
-      <details className="group">
-        <summary className="flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
-          {reading.kind === "pdf"
-            ? "Sé a qué escala está impreso"
-            : "Sé en qué unidad está dibujado"}
-        </summary>
-        <div className="flex flex-wrap gap-2 pt-1">
-          {reading.kind === "pdf"
-            ? RATIOS.map((n) => (
-                <Choice
-                  key={n}
-                  picked={reading.scale?.ratio === n}
-                  onPick={() => onScale({ kind: "ratio", n })}
-                >
-                  1:{n}
-                </Choice>
-              ))
-            : UNITS.map(([unit, name]) => (
-                <Choice key={unit} picked={false} onPick={() => onScale({ kind: "unit", unit })}>
-                  {name}
-                </Choice>
-              ))}
-        </div>
-      </details>
+      {reading.scale_by === null ? null : (
+        <details className="group">
+          <summary className="flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
+            {reading.scale_by === "ratio"
+              ? "Sé a qué escala está impreso"
+              : "Sé en qué unidad está dibujado"}
+          </summary>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {reading.scale_by === "ratio"
+              ? RATIOS.map((n) => (
+                  <Choice
+                    key={n}
+                    picked={reading.scale?.ratio === n}
+                    onPick={() => onScale({ kind: "ratio", n })}
+                  >
+                    1:{n}
+                  </Choice>
+                ))
+              : UNITS.map(([unit, name]) => (
+                  <Choice key={unit} picked={false} onPick={() => onScale({ kind: "unit", unit })}>
+                    {name}
+                  </Choice>
+                ))}
+          </div>
+        </details>
+      )}
 
       {hasChanges ? (
         <p className="text-doubt">

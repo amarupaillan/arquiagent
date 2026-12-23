@@ -26,8 +26,15 @@ import type { CadKind } from "./file-kind";
 import type { ImportForm } from "./form";
 import { detailsOf, saidOf, understoodOf } from "./tell";
 
-/** Tipos que acepta el bucket `sources` (migración 20261211120000). */
-const MIME: Record<CadKind, string> = { pdf: "application/pdf", dxf: "image/vnd.dxf" };
+/** Los tres primeros los acepta el bucket `sources` (20261211120000); los demás, la 20261223120000. */
+const MIME: Record<CadKind, string> = {
+  pdf: "application/pdf",
+  dxf: "image/vnd.dxf",
+  dwg: "image/vnd.dwg",
+  dwfx: "model/vnd.dwfx+xps",
+  svg: "image/svg+xml",
+};
+const NEW_TYPES: readonly CadKind[] = ["dwfx", "svg"];
 
 export interface Proposed {
   ops: Op[];
@@ -136,11 +143,16 @@ async function saveSource(
   member: Member,
   planId: string,
   { bytes, kind }: Pick<ImportForm, "bytes" | "kind">,
-): Promise<string> {
+): Promise<string | null> {
   const path = `${member.orgId}/${planId}/original-${randomUUID()}.${kind}`;
   const { error } = await db.storage
     .from("sources")
     .upload(path, bytes, { contentType: MIME[kind], upsert: false });
+  if (error && NEW_TYPES.includes(kind) && /mime type/i.test(error.message)) {
+    // Sin esa migración, el plano se crea igual y lo que falta es la copia del original.
+    console.error(JSON.stringify({ event: "plan_import_source_not_kept", kind }));
+    return null;
+  }
   if (error) {
     throw new PlanError(503, "FILE_FAILED", "No pude guardar el archivo. Intente de nuevo.");
   }

@@ -23,6 +23,9 @@ ROUNDING_MM = 6.0  # "3,20" puede ser 3,195 a 3,205
 MIN_AGREE = 3
 SNAP = 0.008
 DIM_MM = (40.0, 200_000.0)
+PREMISES_MM = (1500.0, 40_000.0)  # la cota más larga del plano de un local
+POSSIBLE_MM = (1100.0, 60_000.0)  # raro, pero puede ser
+ENDORSED = 1.5  # lo que declara el archivo o la viñeta vale por una cota y media
 
 _NUMBER = re.compile(
     r"^(?:[+±]|L\s*=\s*)?(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(mm|cm|mts?|m)?\.?$", re.I
@@ -191,19 +194,22 @@ def _agrees(mm: float, length: float, scale: float) -> bool:
     return abs(length * scale - mm) <= max(TOL * mm, ROUNDING_MM)
 
 
+def _means(dim: DimText, unit: str) -> float | None:
+    """Lo que dice la cota en esa unidad. En metros, un entero suelto no es una cota: es el número o
+    la cantidad de un equipo, y calza por casualidad."""
+    return None if unit == "m" and dim.text.strip().isdigit() else dim.mm.get(unit)
+
+
 def matching_span(dim: DimText, unit: str, scale: float) -> Span | None:
-    mm = dim.mm.get(unit)
+    mm = _means(dim, unit)
     if mm is None:
         return None
     return next((s for s in dim.spans if _agrees(mm, s.length, scale)), None)
 
 
-def counts(dim: DimText, unit: str, scale: float) -> bool:
-    """¿Es de verdad una cota? En metros, un número redondo suelto suele ser el número de un equipo."""
-    if unit not in dim.mm:
-        return False
-    plain = unit == "m" and dim.text.strip().isdigit()
-    return not plain or matching_span(dim, unit, scale) is not None
+def counts(dim: DimText, unit: str) -> bool:
+    """¿Es de verdad una cota?"""
+    return _means(dim, unit) is not None
 
 
 def from_dims(
@@ -212,14 +218,17 @@ def from_dims(
     pdf: bool,
     printed: Sequence[int] = (),
     declared: float | None = None,
+    partial: bool = False,
 ) -> Scale | None:
-    """La escala en que más cotas concuerdan, si son suficientes."""
+    """La escala en que más cotas concuerdan, si son suficientes. `partial`: es un trozo del
+    dibujo, y su cota más larga no dice de qué porte es el local."""
     best: tuple[float, Scale] | None = None
+    tried: list[tuple[Scale, float]] = []
     for unit in ("m", "cm", "mm"):
         ratios = sorted(
             (mm / s.length, mm)
             for d in dims
-            if (mm := d.mm.get(unit)) is not None
+            if (mm := _means(d, unit)) is not None
             for s in d.spans[:4]
         )
         for value in {round(r, 9) for r, _ in ratios}:
@@ -229,22 +238,67 @@ def from_dims(
             snapped = _snap(fitted, pdf)
             scale = snapped or fitted
             agree = sum(matching_span(d, unit, scale) is not None for d in dims)
-            total = sum(counts(d, unit, scale) for d in dims)
+            total = sum(counts(d, unit) for d in dims)
             longest = max(mm for _, mm in close)
-            score = agree + (0.4 if snapped else 0) + _likely(scale, pdf, printed)
+            score = agree + (0.4 if snapped else 0) + _likely(scale, pdf)
             # "1500" puede ser milímetros o centímetros: se elige lo que da el porte de un local.
-            score -= 0.0 if 1500.0 <= longest <= 40_000.0 else 0.6
-            score += 0.3 if declared and abs(scale / declared - 1) <= SNAP else 0.0
+            score -= _odd_size(longest)
+            score += ENDORSED if _endorsed(scale, printed, declared) else 0.0
+            tried.append((Scale(scale, "dimensions", unit, agree, total), longest))
             if best is None or score > best[0] + 1e-9:
-                best = score, Scale(scale, "dimensions", unit, agree, total)
+                best = score, tried[-1][0]
     if best is None:
         return None
-    scale = best[1]
-    if scale.agree < min(MIN_AGREE, max(2, scale.total)) or scale.agree < 0.25 * scale.total:
+    won = best[1]
+    if won.agree < min(MIN_AGREE, max(2, won.total)) or won.agree < 0.25 * won.total:
         return None
-    said = pdf and ratio_of(scale.mm_per_unit) in printed
-    sure = scale.agree >= MIN_AGREE and scale.agree >= (0.3 if said else 0.5) * scale.total
-    return Scale(scale.mm_per_unit, "dimensions", scale.unit, scale.agree, scale.total, sure)
+    said = _endorsed(won.mm_per_unit, printed, declared)
+    sure = won.agree >= MIN_AGREE and won.agree >= (0.3 if pdf and said else 0.5) * won.total
+    # Iguales no son varias pruebas: la misma medida repetida es una sola.
+    values = {d.text.strip() for d in dims if matching_span(d, won.unit, won.mm_per_unit)}
+    sure = (
+        sure
+        and len(values) >= 2
+        and not _has_rival(won, tried, pdf=pdf, said=said, partial=partial)
+    )
+    # El archivo declara otra unidad, y sus cotas están siempre en la suya: no dicen cuál es.
+    sure = sure and (declared is None or said)
+    return Scale(won.mm_per_unit, "dimensions", won.unit, won.agree, won.total, sure)
+
+
+def _has_rival(
+    won: Scale, tried: Sequence[tuple[Scale, float]], *, pdf: bool, said: bool, partial: bool
+) -> bool:
+    """¿Hay otra lectura tan buena como la elegida? "3200" calza igual en milímetros y en
+    centímetros, y las dos pueden dar el porte de un local: ahí decide la persona."""
+    low, high = PREMISES_MM
+    size = max((mm for s, mm in tried if s == won), default=0.0)
+    usual = low <= size <= high
+    smallest = DIM_MM[0] if partial else POSSIBLE_MM[0]
+    for other, longest in tried:
+        if abs(other.mm_per_unit / won.mm_per_unit - 1) <= 2 * TOL or other.agree < 0.8 * won.agree:
+            continue
+        fits = smallest <= longest <= POSSIBLE_MM[1] and (
+            not pdf or _likely(other.mm_per_unit, pdf) > 0
+        )
+        if fits and not (said and usual):
+            return True
+    return not usual and not said
+
+
+def _endorsed(scale: float, printed: Sequence[int], declared: float | None) -> bool:
+    known = [*(n * PT_MM for n in printed), *([declared] if declared else [])]
+    return any(abs(scale / value - 1) <= SNAP for value in known)
+
+
+def _odd_size(longest: float) -> float:
+    """Cuánto se aparta del porte de un local: 1,2 m es raro y 120 m, mucho más."""
+    low, high = PREMISES_MM
+    if low <= longest <= high:
+        # Entre 3,2 m y 32 m que calzan igual, una cocina mide 3,2.
+        return max(0.0, 0.1 * math.log10(longest / 10_000.0))
+    off = math.log10(low / longest if longest < low else longest / high)
+    return min(2.5, 0.3 + 4 * off)
 
 
 def _snap(mm_per_unit: float, pdf: bool) -> float | None:
@@ -252,13 +306,12 @@ def _snap(mm_per_unit: float, pdf: bool) -> float | None:
     return next((v for v in options if abs(mm_per_unit / v - 1) <= SNAP), None)
 
 
-def _likely(mm_per_unit: float, pdf: bool, printed: Sequence[int]) -> float:
-    """Desempate: lo que dice la viñeta y las escalas en que se dibuja una cocina."""
+def _likely(mm_per_unit: float, pdf: bool) -> float:
+    """Desempate: las escalas en que se dibuja una cocina."""
     if not pdf:
         return 0.0
     ratio = mm_per_unit / PT_MM
-    said = any(abs(ratio / n - 1) <= SNAP for n in printed)
-    return (0.5 if said else 0.0) + (0.3 if 18 <= ratio <= 210 else -1.0)
+    return 0.3 if 18 <= ratio <= 210 else -1.0
 
 
 def printed_ratios(labels: Sequence[Label]) -> list[int]:
