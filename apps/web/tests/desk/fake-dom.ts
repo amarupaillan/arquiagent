@@ -22,6 +22,10 @@ class FakeNode {
   get firstChild(): FakeNode | null {
     return this.childNodes[0] ?? null;
   }
+  /** De un `select`: nada queda elegido, pero React las recorre. */
+  get options(): FakeNode[] {
+    return [];
+  }
   get lastChild(): FakeNode | null {
     return this.childNodes.at(-1) ?? null;
   }

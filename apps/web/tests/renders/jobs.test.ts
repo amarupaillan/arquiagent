@@ -236,7 +236,7 @@ describe("el tope de gasto", () => {
 
 describe("cancelar", () => {
   it("lo detiene allá, cuenta lo más caro y no vuelve aunque la foto llegue", async () => {
-    let release = (_: Progress): void => undefined;
+    let release: (seen: Progress) => void = () => undefined;
     const { fake, calls } = engine({
       check: () => new Promise<Progress>((resolve) => (release = resolve)),
     });

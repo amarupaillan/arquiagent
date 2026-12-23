@@ -134,15 +134,6 @@ const PHOTOGRAPHED: Readonly<Record<string, Photographed>> = {
 /** Optional words of the wider catalogue of finishes. The ones that are not there are not sent. */
 const FINER = ["clearcoat", "clearcoat_roughness", "anisotropy", "transmission", "ior"] as const;
 
-/** Taps: no finish of the plan names them until somebody chooses one. */
-const TAP = /\/(faucet|tap)_?/;
-const CHROME: BundleSurface = {
-  kind: "surface",
-  color: [0.85, 0.855, 0.86],
-  metalness: 1,
-  roughness: 0.1,
-};
-
 /** The longest side of a drawing, in pixels, and how fine it is. */
 const MOST_PX = 2048;
 const PX_PER_MM = 1.7;
@@ -182,10 +173,6 @@ export async function sceneBundle(
 
   const used = new Map<string, Material>();
   const nameOf = (patch: Patch): string => {
-    if (TAP.test(patch.solid.id) && patch.assumed) {
-      surfaces.chrome = CHROME;
-      return "chrome";
-    }
     const { material } = patch;
     // Two finishes of the same material can have another colour or another tile.
     const same = [...used].find(([, m]) => m === material || sameLook(m, material));

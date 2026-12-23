@@ -245,6 +245,25 @@ export const DEFAULT_LOOKS: Readonly<Record<string, string>> = {
   unknown: "sin_definir",
 };
 
+/**
+ * What a tap is made of until somebody chooses. It is not in the catalogue: it is not something that is
+ * put on a wall or a counter.
+ */
+export const CHROME: Material = {
+  key: "cromo",
+  name: "Cromado brillante",
+  group: "metal",
+  color: [0.85, 0.855, 0.86],
+  metalness: 1,
+  roughness: 0.1,
+  licence: "own",
+};
+const TAP = /\/(faucet|tap)_/;
+
+/** What a piece looks like until somebody chooses. */
+export const usualMaterial = (solid: { readonly id: string; readonly look: string }): Material =>
+  TAP.test(solid.id) ? CHROME : lookMaterial(solid.look);
+
 /** Ids come from people and from a model: `constructor` is not a material. */
 export const materialOf = (key: string): Material | undefined =>
   Object.hasOwn(MATERIALS, key) ? MATERIALS[key] : undefined;

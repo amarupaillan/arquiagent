@@ -2,6 +2,7 @@
 
 import type { View } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
+import type { SceneOp } from "@arquiagent/scene-core";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 import { cardSpot, type ScreenRect } from "./card-spot";
@@ -20,6 +21,8 @@ export interface SceneHandle {
   say: (said: string) => string | null;
   /** true: lo último fue una terminación y ya la sacó. false: lo que hay que deshacer es del plano. */
   undo: () => boolean;
+  /** Pone terminaciones elegidas en Propiedades. Se deshacen igual que las dichas. */
+  finish: (ops: readonly SceneOp[], said: string) => void;
   /** El punto del piso que se ve en ese lugar de la ventana, en mm. null: ahí no hay piso. */
   pointAt: (clientX: number, clientY: number) => Point | null;
 }
@@ -35,6 +38,8 @@ export interface ScenePlace {
   photoAsked: boolean;
   onPhotoAnswer: (answer: string) => void;
   onRender: () => void;
+  /** Volver a la maqueta a corregir algo de lo que se iba a renderizar. null: el plano entero. */
+  onFix: (id: string | null) => void;
   /** El plano guardado. */
   plan: Doc;
   /** El plano como quedaría, si hay una propuesta por aceptar. */

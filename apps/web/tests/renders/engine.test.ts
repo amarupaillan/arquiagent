@@ -15,7 +15,7 @@ const CALL = "fc-01ABCDEFGHJK";
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 1]);
 
 const engineThat = (answer: () => Response) => {
-  const send = vi.fn(async (..._sent: Parameters<typeof fetch>) => answer());
+  const send = vi.fn<typeof fetch>(async () => answer());
   return { send, engine: modalEngine({ url: URL_, key: "wk-1", secret: "ws-1" }, send) };
 };
 

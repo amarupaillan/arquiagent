@@ -3,11 +3,14 @@
 import type { PlanDoc, View } from "@arquiagent/plan-contract";
 import type { SceneDoc } from "@arquiagent/scene-core";
 import type { Photo } from "@arquiagent/scene-view/photo";
-import type { Shot, Studio } from "@arquiagent/scene-view/studio";
+import type { Shot, Studio, StudioCamera } from "@arquiagent/scene-view/studio";
 import Image from "next/image";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 
 import type { SavedPhoto } from "../../lib/photos/types";
+import { RenderReview } from "../renders/render-review";
+import { RenderStatus } from "../renders/render-status";
+import type { Renders } from "../renders/use-renders";
 import { Button } from "../ui/button";
 import { listPhotos, photoUrl, sendPhoto } from "./photos";
 import type { Library } from "./use-models";
@@ -27,6 +30,10 @@ interface Props {
   scene: SceneDoc;
   /** Los 3D de los productos de la librería. */
   library: Library;
+  /** Los renders realistas de este plano. */
+  renders: Renders;
+  /** Volver a la maqueta a corregir algo antes de renderizar. */
+  onFix: (id: string | null) => void;
   /** Versión guardada del plano. null: no hay, o falta aceptar un cambio. */
   revision: string | null;
   /** Pidieron una foto desde la conversación. */
@@ -53,6 +60,19 @@ type Taking =
       problem: string | null;
     };
 
+/** Lo que se está revisando antes de mandar el render: queda fijo mientras se mira. */
+interface Review {
+  plan: PlanDoc;
+  scene: SceneDoc;
+  revision: string;
+  camera: StudioCamera;
+  shot: string | null;
+  aspect: number;
+  preview: string | null;
+}
+/** Lado mayor de la imagen que se muestra al confirmar. */
+const PREVIEW = 900;
+const REVIEW_FIRST = "Falta aceptar o deshacer el cambio. Después lo renderizo.";
 const PENDING = "Falta aceptar o deshacer el cambio. Después le saco la foto.";
 const OPEN_ROOM = "Para ver el render tiene que haber un recinto cerrado por sus muros.";
 /** La mayor medida de la foto, en píxeles. */
@@ -61,12 +81,14 @@ const SIZE = 1920;
 const SKY_MS = 15_000;
 /** Lo que se esperan los 3D de la librería antes de sacar cualquier foto. */
 const FILES_MS = 15_000;
+/** Lo que se espera saber con qué se renderiza. */
+const OFFER_MS = 6_000;
 const CHANGED = "El plano cambió mientras preparaba la foto. Sáquela de nuevo.";
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** El proyecto como va a quedar: se camina por dentro y se le sacan fotos. */
 export function RenderView(props: Props) {
-  const { planId, plan, scene, library, revision, photoAsked, ref } = props;
+  const { planId, plan, scene, library, renders, revision, photoAsked, ref } = props;
   const { models } = library;
   const frame = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
@@ -81,7 +103,14 @@ export function RenderView(props: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [photos, setPhotos] = useState<SavedPhoto[]>([]);
   const [album, setAlbum] = useState(false);
+  const [review, setReview] = useState<Review | null>(null);
   const cancel = useRef<AbortController | null>(null);
+  /** Sin saber si hay dónde renderizar, lo pedido de palabra se contesta igual, con la foto rápida. */
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), OFFER_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   useImperativeHandle(ref, () => ({ view: () => studio?.view() ?? null }));
 
@@ -132,7 +161,8 @@ export function RenderView(props: Props) {
     return () => {
       gone = true;
     };
-  }, [planId]);
+    // Un render que terminó es una foto más.
+  }, [planId, renders.ready]);
 
   /** Fotos que ya cerró: si una de ellas no se pudo guardar, hay que decirlo aparte. */
   const closed = useRef(new Set<string>());
@@ -237,12 +267,40 @@ export function RenderView(props: Props) {
     if (!reply.ok && wasClosed(url)) setNotice(`La foto no quedó guardada. ${reply.message}`);
   };
 
+  /** Muestra lo que va a salir. No manda nada. */
+  const openReview = async (): Promise<void> => {
+    if (!studio || busy || review) return;
+    if (revision === null) return setNotice(REVIEW_FIRST);
+    const box = frame.current?.getBoundingClientRect();
+    if (!box || box.height === 0) return;
+    setNotice(null);
+    setAlbum(false);
+    renders.refresh();
+    const camera = studio.camera();
+    const aspect = Math.min(3, Math.max(0.4, box.width / box.height));
+    const image = await studio.picture(PREVIEW, camera).then(
+      (picture) => URL.createObjectURL(picture.image),
+      () => null,
+    );
+    setReview({ plan, scene, revision, camera, shot, aspect, preview: image });
+  };
+  const closeReview = (): void => {
+    if (review?.preview) URL.revokeObjectURL(review.preview);
+    setReview(null);
+  };
+
   const busy = taking?.kind === "making";
   const ready = studio !== null && shots !== null && shots.length > 0;
   const asked = useEffectEvent(() => {
     if (failed) return props.onPhotoAnswer("No pude abrir el render, así que no hay foto.");
     if (!ready) return props.onPhotoAnswer(OPEN_ROOM);
     if (revision === null) return props.onPhotoAnswer(PENDING);
+    if (renders.offer?.engine) {
+      props.onPhotoAnswer(
+        "Revise la lista: materiales, techo, luces y cámara. Cuando toque «Confirmar y mandar», lo renderizo.",
+      );
+      return void openReview();
+    }
     if (busy) return props.onPhotoAnswer("Todavía estoy con la foto anterior.");
     props.onPhotoAnswer(
       "Sacando la foto. Demora cerca de un minuto y queda guardada con su plano y su maqueta.",
@@ -250,7 +308,9 @@ export function RenderView(props: Props) {
     void shoot();
   });
   /** Ya se sabe si se puede o no. */
-  const settled = failed || (studio !== null && shots !== null && models !== null);
+  const settled =
+    failed ||
+    (studio !== null && shots !== null && models !== null && (renders.offer !== null || late));
   useEffect(() => {
     if (!photoAsked || !settled) return;
     const turn = setTimeout(asked);
@@ -334,9 +394,24 @@ export function RenderView(props: Props) {
                 {photos.length === 1 ? "1 foto" : `${photos.length} fotos`}
               </Button>
             ) : null}
-            <Button type="button" disabled={!ready || models === null} onClick={() => void shoot()}>
-              Foto
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!ready || models === null}
+              onClick={() => void shoot()}
+            >
+              Foto rápida
             </Button>
+            <Button
+              type="button"
+              disabled={!ready || models === null}
+              onClick={() => void openReview()}
+            >
+              Render realista
+            </Button>
+          </div>
+          <div className="flex w-full justify-end">
+            <RenderStatus planId={planId} renders={renders} />
           </div>
         </div>
       ) : null}
@@ -393,6 +468,28 @@ export function RenderView(props: Props) {
           />
         ) : null}
       </div>
+
+      {review ? (
+        <RenderReview
+          {...review}
+          models={new Set(models?.keys())}
+          offer={renders.offer}
+          onConfirm={async (size) => {
+            if (revision !== review.revision || scene !== review.scene) {
+              return "El plano cambió mientras lo revisaba. Cierre y vuelva a abrir la lista.";
+            }
+            const { camera, aspect } = review;
+            const refused = await renders.send({ revision, scene, camera, aspect, size });
+            if (refused === null) closeReview();
+            return refused;
+          }}
+          onFix={(id) => {
+            closeReview();
+            props.onFix(id);
+          }}
+          onClose={closeReview}
+        />
+      ) : null}
 
       {taking || notice ? (
         <div

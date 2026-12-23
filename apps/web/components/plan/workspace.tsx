@@ -2,6 +2,7 @@
 
 import type { Command, View } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
+import type { SceneOp } from "@arquiagent/scene-core";
 import { useRouter } from "next/navigation";
 import {
   type ReactNode,
@@ -34,6 +35,7 @@ import {
 import { placedText, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { LibraryPanel } from "../library/library-panel";
+import { isLast, putFinish, type Step, takeFinish } from "../scene/finishes";
 import { Button } from "../ui/button";
 import { ActionBar, BarButton } from "./action-bar";
 import { answersOpen, openQuestion } from "./answers";
@@ -183,6 +185,8 @@ export function Workspace(props: WorkspaceProps) {
   /** La lista de equipos, al lado del plano. */
   const [shelf, setShelf] = useState(false);
   const inScene = space !== "plano";
+  /** Terminaciones elegidas en Propiedades mirando el plano: se deshacen antes que el plano. */
+  const [finished, setFinished] = useState<readonly Step[]>([]);
   const [asides, setAsides] = useState<readonly Aside[]>([]);
   /** La frase con que pidió una foto, hasta que el render la contesta. */
   const [photoAsked, setPhotoAsked] = useState<string | null>(null);
@@ -367,6 +371,23 @@ export function Workspace(props: WorkspaceProps) {
       });
     },
   });
+
+  /** En la maqueta las pone ella, que sabe deshacerlas. En el plano todavía no está abierta. */
+  const finish = (ops: readonly SceneOp[], said: string): void => {
+    if (ops.length === 0) return;
+    if (inScene && scene.current) return scene.current.finish(ops, said);
+    const done = putFinish(plan.id, ops);
+    if (!done.ok) return setProblem(done.message);
+    const place = { plan: shown.base, proposal: pending ? shown.doc : null };
+    setFinished([...finished, { inverse: done.inverse, ...place }]);
+  };
+  const undoFinish = (): boolean => {
+    const step = finished.at(-1);
+    if (!isLast(step, { plan: shown.base, proposal: pending ? shown.doc : null })) return false;
+    takeFinish(plan.id, step);
+    setFinished(finished.slice(0, -1));
+    return true;
+  };
 
   /** Lo elegido se ve en números al lado, salvo que la conversación espere algo de él. */
   const showPiece = (): void => {
@@ -787,13 +808,13 @@ export function Workspace(props: WorkspaceProps) {
     return true;
   };
 
-  const canUndo = pending || plan.canUndo || strokes > 0;
+  const canUndo = pending || plan.canUndo || strokes > 0 || finished.length > 0;
   /** Lo último que hizo: si es una marca sin responder, se borra ella y no una versión guardada. */
   const undo = (): void => {
     if (doubt?.strokes) clearDoubt();
     else if (strokes === 0 || !ink.current?.undo()) {
       setStrokes(0);
-      if (inScene && scene.current?.undo()) quiet();
+      if (inScene ? scene.current?.undo() : undoFinish()) quiet();
       else if (pending || plan.canUndo) void decide("deshacer");
     }
   };
@@ -1118,6 +1139,11 @@ export function Workspace(props: WorkspaceProps) {
                             setPhotoAsked(null);
                           },
                           onRender: () => go("render"),
+                          onFix: (id) => {
+                            if (!go("maqueta")) return;
+                            if (id !== null) setPicked([id]);
+                            openPanel("propiedades");
+                          },
                           plan: shown.base,
                           proposal: placing.ghost?.doc ?? (pending ? shown.doc : null),
                           misfit: placing.ghost?.doc === null ? placing.ghost.outline : null,
@@ -1291,6 +1317,8 @@ export function Workspace(props: WorkspaceProps) {
           >
             {tab === "conversacion" ? null : tab === "propiedades" ? (
               <Properties
+                planId={plan.id}
+                onFinish={finish}
                 doc={shown.doc}
                 drawing={now?.drawing ?? null}
                 selected={chosen}

@@ -51,6 +51,7 @@ const scene = (given: ScenePlace): ReactNode => {
     pointAt: () => null,
     view: () => SCENE_VIEW as View,
     undo: () => false,
+    finish: () => undefined,
     say: (said) => (said === FINISH ? "Puse azulejo blanco." : null),
   };
   return null;

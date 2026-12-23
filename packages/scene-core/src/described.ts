@@ -87,6 +87,9 @@ const PARTS: Readonly<Record<string, string>> = {
 function partOf(solid: Solid): string {
   const own = solid.id.slice(solid.entity.length + 1);
   const word = /^[a-z]+/.exec(own)?.[0] ?? "";
+  // The bottom of a sink is darker than its sides: two rows with the same name would not be understood.
+  if (own === "bowl_foot") return "Base";
+  if (word === "bowl" && solid.look === "steel_dark") return "Fondo de la taza";
   return Object.hasOwn(PARTS, word) ? (PARTS[word] as string) : own === "" ? "" : "Otras partes";
 }
 

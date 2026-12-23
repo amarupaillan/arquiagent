@@ -1,4 +1,4 @@
-import { lookMaterial, materialOf } from "./materials.ts";
+import { materialOf, usualMaterial } from "./materials.ts";
 import type { Finish, Material, SceneDoc } from "./scene.ts";
 import type { FaceName, Solid, SolidMesh, Vec3 } from "./types.ts";
 
@@ -38,7 +38,7 @@ export function resolveFinish(
     const material = finish && materialOf(finish.material);
     if (material) return { material, finish, assumed: false };
   }
-  return { material: lookMaterial(solid.look), assumed: true };
+  return { material: usualMaterial(solid), assumed: true };
 }
 
 function spaceSlot(solid: Solid, face: FaceName): "walls" | "floor" | "ceiling" | undefined {

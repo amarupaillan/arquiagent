@@ -57,6 +57,12 @@ function drawnText(command: Command): string | null {
   if (placed.length > 0 && placed.length === changes.length) {
     return `Agregué: ${listed(placed.map((item) => placedText(item, command.ops)))}.`;
   }
+  if (changes.length > 1 && changes.every((item) => item.op === "light.add")) {
+    return `Puse ${changes.length} luces.`;
+  }
+  if (changes.length > 1 && changes.every((item) => item.op === "light.set")) {
+    return `Cambié ${changes.length} luces.`;
+  }
   const [op, ...others] = changes;
   if (others.length > 0) return null;
   switch (op?.op) {
@@ -64,6 +70,12 @@ function drawnText(command: Command): string | null {
       return "Agregué el muro.";
     case "opening.add":
       return "Agregué el vano.";
+    case "light.add":
+      return "Puse una luz.";
+    case "light.set":
+      return "Cambié la luz.";
+    case "light.delete":
+      return "Saqué la luz.";
     default:
       return null;
   }

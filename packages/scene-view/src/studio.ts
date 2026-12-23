@@ -1,5 +1,6 @@
 import type { PlanDoc, View } from "@arquiagent/plan-contract";
 import {
+  CHROME,
   GLOW,
   insidePolygon,
   type Lamp,
@@ -91,7 +92,6 @@ const SKY = 7;
 /** The lens moves down inside the camera, not the camera: more counter, less ceiling, straight walls. */
 const SHIFT = 0.07;
 const SHADOWS = 4;
-const TAP = /\/(faucet|tap)_/;
 const MOST_LAMPS = 8;
 
 export function createStudio(options: StudioOptions): Studio {
@@ -322,7 +322,7 @@ export function createStudio(options: StudioOptions): Studio {
       // The lamps go apart: they are the ones that shine.
       if (solid.entity_type === "light") continue;
       const mesh = meshOf(solid, solidPatches(solid, scene, context), (m) =>
-        TAP.test(solid.id) ? materials.chrome() : materials.get(m),
+        m.key === CHROME.key ? materials.chrome() : materials.get(m),
       );
       if (solid.entity_type === "equipment") {
         const box = things.get(solid.entity) ?? new THREE.Box3();

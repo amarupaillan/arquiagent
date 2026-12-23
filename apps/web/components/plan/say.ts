@@ -2,6 +2,7 @@ import type { Command } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
 
 import { metres } from "./format";
+import { LAMP_NAMES } from "./lamps";
 import { describePiece, STATE_NAMES } from "./pieces";
 
 const MEASURES = {
@@ -47,10 +48,30 @@ export function saidFor(command: Command, doc: Doc): string {
     case "add_wall":
       return "Agregar un muro";
     case "raw":
-      return drawn(command.ops[0]);
+      return lightsSaid(command.ops, doc) ?? drawn(command.ops[0]);
     default:
       return "Cambio en el plano";
   }
+}
+
+/** Un cambio de luces. null: es de otra cosa. */
+function lightsSaid(ops: Extract<Command, { verb: "raw" }>["ops"], doc: Doc): string | null {
+  const [op] = ops;
+  if (op?.op === "light.add") {
+    return ops.length > 1 ? `Poner ${ops.length} luces` : `Poner: ${LAMP_NAMES[op.kind]}`;
+  }
+  if (ops.length > 1 && op?.op === "light.set" && op.patch.kelvin) {
+    return `${ops.length} luces: ${op.patch.kelvin} K`;
+  }
+  if (op?.op !== "light.set" && op?.op !== "light.delete") return null;
+  const light = doc.lights?.[op.id];
+  const name = light ? LAMP_NAMES[light.kind] : "Luz";
+  if (op.op === "light.delete") return `Sacar: ${name}`;
+  const { kind, kelvin, off, position } = op.patch;
+  if (kind) return `Cambiar ${name} por ${LAMP_NAMES[kind]}`;
+  if (kelvin) return `${name}: luz de ${kelvin} K`;
+  if (off !== undefined) return `${name}: ${off ? "apagar" : "prender"}`;
+  return position ? `Mover: ${name}` : `Cambiar: ${name}`;
 }
 
 /** Lo que llega ya con sus medidas: algo dibujado con el lápiz. */
