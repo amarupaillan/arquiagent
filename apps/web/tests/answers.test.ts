@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { answersOnly, answersOpen, openQuestion } from "../components/plan/answers";
+import { answersOnly, answersOpen, openQuestion, startsNew } from "../components/plan/answers";
+import { kitchen, PLAN_VIEW } from "./understand/fixture";
 
 const asked = [
   { text: "¿Está bien la puerta corrida hacia la derecha?", options: ["Sí", "No"] },
@@ -60,5 +61,50 @@ describe("answersOpen", () => {
     expect(answersOpen("el piso de porcelanato gris", messages())).toBe(false);
     expect(answersOpen("sí", messages("undone"))).toBe(false);
     expect(answersOpen("sí", [])).toBe(false);
+  });
+});
+
+describe("startsNew", () => {
+  const swing = [
+    { text: "¿Hacia dónde abre la puerta?", options: ["Hacia adentro", "Hacia afuera"] },
+  ];
+  const messages = [{ reply: { id: "n1", outcome: "pending", details: { questions: swing } } }];
+  const starts = (said: string, picked: string[] = [], asked = messages) =>
+    startsNew(said, asked, { doc: kitchen(), view: PLAN_VIEW, picked });
+
+  it("una orden sobre una pieza que nombra es un pedido nuevo, no la respuesta", () => {
+    for (const said of [
+      "corre la puerta",
+      "corre la puerta 50 cm a la derecha",
+      "bota el muro",
+      "agrega un muro a 1,50 del de la derecha",
+    ]) {
+      expect(starts(said), said).toBe(true);
+    }
+  });
+
+  it("con la pieza elegida basta una orden completa", () => {
+    expect(starts("córrela 50 cm a la derecha", ["e2"])).toBe(true);
+    expect(starts("córrela 50 cm a la derecha")).toBe(false);
+    expect(starts("córrela más", ["e2"])).toBe(false);
+  });
+
+  it("lo que responde sigue siendo la respuesta", () => {
+    for (const said of [
+      "Hacia afuera",
+      "hacia afuera.",
+      "¿Hacia dónde abre la puerta? Hacia adentro.",
+      "hacia la izquierda",
+      "la puerta abre hacia la calle",
+      "sí",
+      "50 a la derecha",
+    ]) {
+      expect(starts(said), said).toBe(false);
+      expect(starts(said, ["e2"]), said).toBe(false);
+    }
+  });
+
+  it("sin una pregunta abierta, todo es nuevo", () => {
+    expect(starts("hacia afuera", [], [])).toBe(true);
   });
 });

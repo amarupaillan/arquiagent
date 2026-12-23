@@ -15,6 +15,7 @@ import { emptyScene, targetParts } from "../src/scene.ts";
 import { planSolids, spacesAt, spacesOf } from "../src/solids.ts";
 import { finishTalk, heightIn, type Picked, pickedAt } from "../src/talk/index.ts";
 import type { Vec2 } from "../src/types.ts";
+import { NO_SCULTA } from "./engine/samples.ts";
 
 /** What the independent review of 2026-12-22 found, one test for each thing. */
 
@@ -300,30 +301,34 @@ describe("what people say", () => {
   });
 });
 
-it("a rectangular duct that climbs is a duct in the file too, not its box", async () => {
-  const p = plan({
-    walls: ROOM,
-    elements: {
-      e1: {
-        id: "e1",
-        type: "duct",
-        path: [
-          { x: 800, y: 600, z: 500 },
-          { x: 2500, y: 1600, z: 2000 },
-        ],
-        section: { kind: "rect", w: 300, d: 200 },
-        base_z: 0,
-      },
-    } as never,
-  });
-  const outDir = mkdtempSync(join(tmpdir(), "duct-"));
-  try {
-    const { report } = await buildModel(p, { outDir, formats: ["glb"] });
-    expect(report.fallbacks).toEqual([]);
-  } finally {
-    rmSync(outDir, { recursive: true });
-  }
-}, 30_000);
+it.skipIf(NO_SCULTA)(
+  "a rectangular duct that climbs is a duct in the file too, not its box",
+  async () => {
+    const p = plan({
+      walls: ROOM,
+      elements: {
+        e1: {
+          id: "e1",
+          type: "duct",
+          path: [
+            { x: 800, y: 600, z: 500 },
+            { x: 2500, y: 1600, z: 2000 },
+          ],
+          section: { kind: "rect", w: 300, d: 200 },
+          base_z: 0,
+        },
+      } as never,
+    });
+    const outDir = mkdtempSync(join(tmpdir(), "duct-"));
+    try {
+      const { report } = await buildModel(p, { outDir, formats: ["glb"] });
+      expect(report.fallbacks).toEqual([]);
+    } finally {
+      rmSync(outDir, { recursive: true });
+    }
+  },
+  30_000,
+);
 
 describe("a zone of ceiling higher than its room", () => {
   const zone = (polygon: Vec2[], h: number): PlanDoc =>

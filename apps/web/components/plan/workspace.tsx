@@ -1,6 +1,6 @@
 "use client";
 
-import type { Command, View } from "@arquiagent/plan-contract";
+import type { Command, PlanDoc, View } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
 import { useRouter } from "next/navigation";
 import {
@@ -21,7 +21,6 @@ import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
 import { FLOOR_ID } from "../../lib/understand/floor";
-import { asksWall } from "../../lib/understand/new-wall";
 import {
   aboutLight,
   aboutPlan,
@@ -36,7 +35,7 @@ import type { Product } from "../../lib/library/types";
 import { LibraryPanel } from "../library/library-panel";
 import { Button } from "../ui/button";
 import { ActionBar, BarButton } from "./action-bar";
-import { answersOpen, openQuestion } from "./answers";
+import { answersOpen, openQuestion, startsNew } from "./answers";
 import { type Aside, ChatPanel, type Draft, Progress } from "./chat-panel";
 import { DeskHeader, type Space } from "./desk-header";
 import { ExportButton } from "./export-button";
@@ -141,7 +140,13 @@ interface Doubt {
 /** Lo que responde `POST /orden`. Si quedó claro, el servidor ya lo dejó propuesto. */
 type Ordered = { correction_id: string | null } & (
   | { kind: "proposed" }
-  | { kind: "question"; text: string; options: Array<{ label: string; command: Command }> }
+  | {
+      kind: "question";
+      text: string;
+      options: Array<{ label: string; command: Command }>;
+      /** Lo que quedó en pantalla, si la frase dio por buena la propuesta anterior. */
+      seen?: string;
+    }
   | { kind: "cannot"; message: string }
   | { kind: "control"; action: "accept" | "undo" }
   | { kind: "escalate" }
@@ -451,6 +456,13 @@ export function Workspace(props: WorkspaceProps) {
   /** Lo que se marcó o se eligió, para que "esto" y "acá" se entiendan. */
   const about = (): string[] => (held.length > 0 ? held : (doubt?.ids ?? []));
 
+  const isNew = (said: string, ids: readonly string[]): boolean =>
+    startsNew(said, plan.messages, {
+      doc: shown.doc as unknown as PlanDoc,
+      view: lookFrom(),
+      picked: ids,
+    });
+
   /** La frase la lee la IA completa, con la conversación. */
   const toReader = async (
     said: string,
@@ -471,8 +483,8 @@ export function Workspace(props: WorkspaceProps) {
         said,
         photo: photo?.blob ?? null,
         seen,
-        // Con una pregunta abierta, tocar una opción o escribir abajo la responde: no acepta nada.
-        answers: openQuestion(plan.messages),
+        // Responder la pregunta abierta no acepta nada; un pedido nuevo da por bueno lo anterior.
+        answers: photo === null && isNew(said, ids) ? null : openQuestion(plan.messages),
         about: ids,
       }),
     });
@@ -545,6 +557,11 @@ export function Workspace(props: WorkspaceProps) {
         return decide(answer.action === "accept" ? "aceptar" : "deshacer");
       case "question":
         setDraft(null);
+        // La frase dio por buena la propuesta anterior aunque falte una respuesta.
+        if (answer.seen !== undefined) {
+          commands.accepted(answer.seen);
+          refresh();
+        }
         setDoubt({ text: answer.text, options: answer.options, ids, heard: said, correction });
         return true;
       case "cannot":
@@ -614,14 +631,19 @@ export function Workspace(props: WorkspaceProps) {
       note(said, answer);
       return true;
     }
-    if (free && now && space !== "plano" && openQuestion(plan.messages) !== null) {
-      // Quien contesta la pregunta no sabe desde dónde se mira la maqueta: una orden va por su camino.
-      if (asksWall(said) || ordersPiece(said, chosen !== null)) return order(said);
+    const open = openQuestion(plan.messages) !== null;
+    // Un pedido nuevo va por su camino y la pregunta queda atrás.
+    // Tampoco la contesta quien está respondiendo lo que se le preguntó recién sobre su frase.
+    const replying = doubt?.heard !== undefined && !doubt.cannot;
+    if (free && now && open && (replying || isNew(said, about()))) return order(said);
+    if (free && now && space !== "plano" && open) {
+      // Quien contesta la pregunta no sabe desde dónde se mira la maqueta.
+      if (ordersPiece(said, chosen !== null)) return order(said);
       // Algo corto ("a la izquierda") todavía puede ser la respuesta.
       const short = said.trim().split(/\s+/).length <= 3;
       if (!short && !aboutPlan(said, chosen !== null)) return notUnderstood(said, space);
     }
-    if (photo !== null || !now || said.trim() === "" || openQuestion(plan.messages) !== null) {
+    if (photo !== null || !now || said.trim() === "" || open) {
       return toReader(said, photo);
     }
     return order(said);

@@ -15,8 +15,8 @@ import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
 import { once } from "../../../../../lib/plans/once";
 import { proposeCommand } from "../../../../../lib/plans/commands";
 import { isWorking, jobOf } from "../../../../../lib/plans/jobs";
-import { stillCurrent } from "../../../../../lib/plans/state";
-import { type Db, learnedNotes, loadPlan } from "../../../../../lib/plans/store";
+import { stillCurrent, viewOf } from "../../../../../lib/plans/state";
+import { type Db, keepProposal, learnedNotes, loadPlan } from "../../../../../lib/plans/store";
 import { commandAi } from "../../../../../lib/understand/ai";
 import { alone } from "../../../../../lib/understand/alone";
 import { standingIn } from "../../../../../lib/understand/new-wall";
@@ -69,13 +69,22 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
     products: await productsOf(db, member),
     newId: () => `e-${randomUUID().slice(0, 8)}`,
   });
+  /**
+   * Un pedido nuevo da por buena la propuesta anterior (D53), también si hay que preguntar algo antes
+   * de hacerlo. Contestar esa pregunta (`asked`) no es un pedido nuevo.
+   */
+  const keep = async (): Promise<{ seen?: string }> =>
+    plan.pendingId === null || order.asked
+      ? {}
+      : { seen: viewOf(await keepProposal(db, member, id, order.seen), null) };
   // "Pon un horno Unox acá": lo que está en la librería se pone sin IA. null: que siga la frase.
   const product =
     questions > 0 || order.asked || !asksProduct(order.said)
       ? null
       : sayProduct({ ...(await adding()), said: order.said });
   if (product && product.kind !== "commands") {
-    return Response.json({ ...product, correction_id: null });
+    const kept = product.kind === "question" ? await keep() : {};
+    return Response.json({ ...product, ...kept, correction_id: null });
   }
   if (product) {
     const { said, seen, view, selected } = order;
@@ -109,7 +118,10 @@ async function answer(id: string, order: OrderBody, db: Db, member: Member): Pro
     }
     const understood = result.answer;
     const { correction_id } = result;
-    if (understood.kind !== "ops") return Response.json({ ...understood, correction_id });
+    if (understood.kind !== "ops") {
+      const kept = understood.kind === "question" ? await keep() : {};
+      return Response.json({ ...understood, ...kept, correction_id });
+    }
     const proposed = await proposeCommand(db, member, id, {
       commands: understood.commands,
       view: order.view,

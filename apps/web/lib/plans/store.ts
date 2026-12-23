@@ -266,10 +266,10 @@ export function decide(
 }
 
 /**
- * Versión que sale en el PDF o el DXF. Exportar da por buena la propuesta que está en pantalla: el
- * archivo es siempre de una versión guardada, y se puede volver a pedir.
+ * Da por buena la propuesta que está en pantalla (D53) y dice qué versión quedó vigente. Se puede pedir
+ * dos veces: la segunda no crea otra. Exportar parte de aquí: el archivo es siempre de una versión guardada.
  */
-export function versionToExport(
+export function keepProposal(
   db: Db,
   member: Member,
   planId: string,
@@ -280,6 +280,8 @@ export function versionToExport(
     return acceptPending(db, member, plan);
   });
 }
+
+export { keepProposal as versionToExport };
 
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
 export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
