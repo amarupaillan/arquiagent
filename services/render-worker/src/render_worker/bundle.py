@@ -22,6 +22,9 @@ MOST_SIDE = 3840
 MOST_PIXELS = 3840 * 2880
 MOST_SAMPLES = 4096
 MOST_LAMPS = 200
+# A video: two minutes at 30 frames per second.
+MOST_POINTS = 100
+MOST_WALK_SECONDS = 120
 # What a 3D file may ask for once it is open. A few bytes can say they are a thousand million.
 MOST_VALUES = 40_000_000
 MOST_NODES = 20_000
@@ -90,6 +93,8 @@ def check_settings(settings: Any, files: dict[str, bytes]) -> None:
         numbers(camera["target"], 3)
         if not 8 <= number(camera["lens"]) <= 200:
             raise BadBundle("bad lens")
+        if "walk" in settings:
+            check_walk(settings["walk"])
         if len(settings["lamps"]) > MOST_LAMPS or len(settings["portals"]) > MOST_LAMPS:
             raise BadBundle("too many lights")
         for lamp in settings["lamps"]:
@@ -113,6 +118,27 @@ def check_settings(settings: Any, files: dict[str, bytes]) -> None:
         raise BadBundle("settings not understood") from error
     if not named <= files.keys():
         raise BadBundle("a file is missing")
+
+
+def check_walk(walk: Any) -> None:
+    """The way of the camera in a video: it starts at second 0 and always goes forward in time."""
+    if type(walk["fps"]) is not int or not 1 <= walk["fps"] <= 60:
+        raise BadBundle("bad frames per second")
+    points = walk["points"]
+    if not isinstance(points, list) or not 2 <= len(points) <= MOST_POINTS:
+        raise BadBundle("bad walk")
+    before = None
+    for point in points:
+        at = number(point["at"])
+        if (at != 0) if before is None else (at <= before):
+            raise BadBundle("bad walk")
+        before = at
+        numbers(point["position"], 3)
+        numbers(point["target"], 3)
+        if not 8 <= number(point["lens"]) <= 200:
+            raise BadBundle("bad lens")
+    if before is None or before > MOST_WALK_SECONDS:
+        raise BadBundle("bad walk")
 
 
 def check_model(data: bytes) -> None:

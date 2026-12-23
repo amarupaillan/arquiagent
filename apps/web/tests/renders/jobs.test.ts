@@ -49,9 +49,9 @@ function engine(more: Partial<RenderEngine> = {}, says: Array<Progress | Error> 
   const calls = { started: 0, cancelled: [] as string[], tickets: [] as string[] };
   const fake: RenderEngine = {
     name: "modal",
-    most: { normal: 0.4, grande: 0.4 },
+    most: { borrador: 0.4, normal: 0.4, grande: 0.4 },
     biggest: 3840,
-    samples: 64,
+    samples: { borrador: 16, normal: 64, grande: 64 },
     cost: (seconds) => 0.01 + seconds * 0.001,
     start: async (_bundle, ticket) => {
       calls.tickets.push(ticket);
@@ -136,6 +136,20 @@ describe("un render confirmado", () => {
     // Con otro piso ya es otro.
     const other = await mine.order(place, asked({}, finished("roble")));
     expect(other.again).toBe(false);
+    await mine.settled();
+    expect(calls.started).toBe(2);
+  });
+
+  it("el borrador va con sus rayos y no vale por la foto", async () => {
+    const { fake, calls } = engine();
+    const mine = desk(fake);
+    const draft = await mine.order(place, asked({ size: "borrador" }));
+    await mine.settled();
+    const [made] = await mine.list(place);
+    const saved = await createPhotoStore(root).open(place, made?.photo ?? "");
+    expect(saved?.photo).toMatchObject({ width: 960, samples: 16 });
+    const photo = await mine.order(place, asked());
+    expect([draft.again, photo.again]).toEqual([false, false]);
     await mine.settled();
     expect(calls.started).toBe(2);
   });

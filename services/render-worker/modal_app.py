@@ -80,6 +80,7 @@ def render(block: bytes) -> dict[str, Any]:
             sky=Path("/assets/patio.hdr"),
             device="gpu",
             seconds=RENDER_SECONDS,
+            natural=True,
         )
         return {
             "image": out.read_bytes(),

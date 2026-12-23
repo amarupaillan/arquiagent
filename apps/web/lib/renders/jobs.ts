@@ -78,6 +78,8 @@ const Asked = z.object({ order: RenderOrder, plan: z.unknown() });
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const JOB_ID = /^\d{8}T\d{6}-[0-9a-f]{8}$/;
+/** Cambia cuando la misma escena sale distinta: las fotos de antes no cuentan como la misma. */
+const LOOK = 2;
 const MOST_ACTIVE = 3;
 /** Los que se muestran y se guardan de cada plano. */
 const KEPT = 20;
@@ -192,7 +194,7 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
       const { width, height } = job;
       const { camera } = order;
       const scene = sceneOf(plan, place.planId);
-      const { samples } = engine;
+      const samples = engine.samples[order.size];
       block = await bundle({ plan, scene, camera, width, height, samples, models });
     } catch (error) {
       report("render_bundle_failed", error);
@@ -272,12 +274,12 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
     const asked = Asked.safeParse(await jsonIn(fileOf(place, job.id, "pedido.json")));
     const plan = asked.success ? readPlan(asked.data.plan) : null;
     if (!asked.success || !plan?.ok) return fail(place, job, "Se perdió el pedido.", usd);
-    const { camera } = asked.data.order;
+    const { camera, size } = asked.data.order;
     const scene = sceneOf(plan.plan, place.planId);
     const { revision, version, width, height } = job;
     try {
       const facts = PhotoFacts.parse({
-        ...{ revision, version, width, height, samples: engine.samples, camera },
+        ...{ revision, version, width, height, samples: engine.samples[size], camera },
         render: { engine: engine.name, seconds: Math.round(seconds), usd: round(usd) },
       });
       // Se canceló justo al terminar: no se guarda.
@@ -332,7 +334,16 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
         const { width, height } = pixelsOf(size, order.aspect, engine.biggest);
         const { materials } = sceneOf(plan, place.planId);
         const plain = order.plain_models ? { plain: true } : {};
-        const same = { revision, materials, camera, width, height, by: engine.name, ...plain };
+        const same = {
+          revision,
+          materials,
+          camera,
+          width,
+          height,
+          by: engine.name,
+          look: LOOK,
+          ...plain,
+        };
         const key = createHash("sha256").update(canonicalJson(same)).digest("hex");
         for (const old of before) {
           if (old.key !== key) continue;

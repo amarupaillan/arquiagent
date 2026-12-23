@@ -1,7 +1,7 @@
 from typing import Any
 
 import pytest
-from test_bundle import pack
+from test_bundle import SETTINGS, pack
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
@@ -73,6 +73,9 @@ def test_what_is_bad_starts_nothing() -> None:
     door = TestClient(create_door(cloud))
     assert door.post("/renders", content=b"junk", headers=ORDER).status_code == 422
     assert door.post("/renders", content=pack()).status_code == 422
+    walk = {"fps": 1, "points": [{"at": i, **SETTINGS["camera"]} for i in range(2)]}
+    video = pack({**SETTINGS, "walk": walk})
+    assert door.post("/renders", content=video, headers=ORDER).status_code == 422
     assert (
         door.post("/renders", content=pack(), headers={"X-Render-Order": "a b"}).status_code == 422
     )

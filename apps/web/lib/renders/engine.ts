@@ -21,7 +21,7 @@ export interface RenderEngine {
   /** El lado más largo que calcula, en píxeles. */
   readonly biggest: number;
   /** Rayos por punto. */
-  readonly samples: number;
+  readonly samples: Readonly<Record<SizeKey, number>>;
   /** Más o menos cuánto cuesta uno que corrió ese tiempo, USD. */
   cost(seconds: number): number;
   /**
@@ -33,6 +33,12 @@ export interface RenderEngine {
   check(id: string): Promise<Progress>;
   cancel(id: string): Promise<void>;
 }
+
+/**
+ * Con la limpieza de ruido, más rayos casi no se notan y el tiempo sube parejo con ellos
+ * (`docs/RENDER_GPU.md`).
+ */
+const SAMPLES = { borrador: 64, normal: 128, grande: 128 } as const;
 
 // ---------- Modal ----------
 
@@ -72,9 +78,9 @@ export function modalEngine(
   return {
     name: "modal",
     cost,
-    most: { normal: MODAL_MOST_USD, grande: MODAL_MOST_USD },
+    most: { borrador: MODAL_MOST_USD, normal: MODAL_MOST_USD, grande: MODAL_MOST_USD },
     biggest: 3840,
-    samples: 1024,
+    samples: SAMPLES,
     async start(bundle, ticket) {
       const reply = await ask(
         "/renders",
@@ -151,16 +157,16 @@ export interface LocalPlace {
 
 /**
  * El respaldo: Blender en el computador donde corre la app. No cuesta, pero demora varios minutos y
- * usa casi todo el procesador; por eso saca la foto con menos rayos y de a una.
+ * usa casi todo el procesador; por eso saca fotos más chicas y de a una.
  */
 export function localEngine({ worker, sky }: LocalPlace, device = "cpu"): RenderEngine {
   return {
     name: "local",
     cost: () => 0,
-    most: { normal: 0, grande: 0 },
+    most: { borrador: 0, normal: 0, grande: 0 },
     // Con lo que hay en un MacBook, una 4K no termina.
     biggest: 1280,
-    samples: 160,
+    samples: SAMPLES,
     async start(bundle) {
       if ([...runs().values()].some((run) => run.end === undefined)) throw new EngineBusy();
       const folder = await mkdtemp(join(tmpdir(), "arquiagent-render-"));
@@ -172,7 +178,7 @@ export function localEngine({ worker, sky }: LocalPlace, device = "cpu"): Render
         [
           ...["-n", "15", join(worker, ".venv/bin/python"), "-m", "render_worker.cli", input],
           ...["--out", join(folder, "photo.jpg"), "--sky", sky, "--device", device],
-          ...["--seconds", "600"],
+          ...["--seconds", "600", "--natural"],
         ],
         {
           cwd: folder,

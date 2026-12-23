@@ -18,14 +18,26 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+from render_worker.walk import Look, frames_of, look_at
+
 # How much brighter than its photograph the day is, next to the lamps. As in the live view.
 SKY = 7.0
+# The sun with `natural`, in units of the studio.
+SUN = 250.0
+# And the lamps: next to the day they are weaker than what the live view needs.
+NATURAL_LAMPS = 0.45
 # The lens moves down inside the camera, not the camera: straight walls, less ceiling.
 SHIFT = 0.07
 # Where the average of an interior photo should be, as it is seen. As in the live view.
 MIDDLE = 0.62
+# The same with `natural`: less white, so that the steel and the corners keep their shape.
+NATURAL_MIDDLE = 0.48
 # Real edges are never sharp: this is what catches the light on them.
 BEVEL_M = 0.0015
+# Mark of the materials that `dress` painted.
+OURS = "arquiagent"
+# The photograph that stands for steel in the live view.
+STEEL_FILE = "acero-color.jpg"
 # From the axes of the plan in 3D (y up) to the ones of Blender (z up).
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
@@ -51,43 +63,117 @@ def render_photo(
     sky: Path | None = None,
     device: str = "auto",
     seconds: float | None = None,
+    natural: bool = False,
     on_step: Callable[[str], None] = lambda _: None,
 ) -> Photo:
-    """Leaves the photo in `out`, a JPEG. `seconds`: the most the final pass may take."""
+    """Leaves the photo in `out`, a JPEG. `seconds`: the most the final pass may take.
+
+    `natural`: real surfaces have marks and are not dead flat, and a photo keeps some shadow.
+    """
     started = time.monotonic()
     on_step("scene")
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    add_model(folder / "scene.glb")
-    dress(settings["materials"], folder)
-    for model in settings["models"]:
-        add_model(folder / model["file"], model["matrix"])
-    add_lamps(settings["lamps"])
-    add_day(settings["portals"], sky)
-    add_camera(settings)
-    used = set_up(scene, settings, device)
+    scene, used = build(settings, folder, sky=sky, device=device, natural=natural)
     built = time.monotonic()
 
     on_step("light")
-    exposure = meter(scene, settings, folder)
+    exposure = meter(scene, settings, folder, goal=NATURAL_MIDDLE if natural else MIDDLE)
     on_step("render")
-    scene.render.resolution_x = settings["width"]
-    scene.render.resolution_y = settings["height"]
-    scene.cycles.samples = settings["samples"]
-    scene.cycles.use_denoising = True
+    final(scene, settings, exposure)
     if seconds is not None:
         scene.cycles.time_limit = max(5.0, seconds)
-    scene.view_settings.exposure = exposure
-    image = scene.render.image_settings
-    image.file_format = "JPEG"
-    image.quality = 95
-    image.color_mode = "RGB"
     scene.render.filepath = str(out)
     bpy.ops.render.render(write_still=True)
     done = time.monotonic()
     if not out.is_file():
         raise RuntimeError("Blender left no picture")
     return Photo(used, built - started, done - built, exposure, peak_mb())
+
+
+@dataclass(frozen=True)
+class Frames:
+    device: str
+    count: int
+    seconds_scene: float
+    seconds_frames: float
+    exposure: float
+    peak_mb: float
+
+
+def render_frames(
+    settings: dict[str, Any],
+    folder: Path,
+    out: Path,
+    *,
+    sky: Path | None = None,
+    device: str = "auto",
+    natural: bool = False,
+    first: int = 0,
+    last: int | None = None,
+    exposure: float | None = None,
+    on_step: Callable[[str], None] = lambda _: None,
+) -> Frames:
+    """Leaves in `out` the frames of the walk, `00000.jpg` and on, from `first` to `last`.
+
+    The light is set once for the whole video: one that changes at every step looks like a mistake.
+    With `exposure`, several machines can share a video and still match.
+    """
+    started = time.monotonic()
+    walk = settings["walk"]
+    end = frames_of(walk) - 1
+    last = end if last is None else min(last, end)
+    on_step("scene")
+    scene, used = build(settings, folder, sky=sky, device=device, natural=natural)
+    if exposure is None:
+        on_step("light")
+        seen = []
+        for frame in (0, end // 2, end):
+            aim(settings, look_at(walk, frame))
+            seen.append(meter(scene, settings, folder, goal=NATURAL_MIDDLE if natural else MIDDLE))
+        exposure = sum(seen) / len(seen)
+    built = time.monotonic()
+    final(scene, settings, exposure)
+    for frame in range(first, last + 1):
+        on_step(f"frame {frame} {end}")
+        aim(settings, look_at(walk, frame))
+        # Another grain in each frame: the same one would stay on the glass like dirt.
+        scene.cycles.seed = frame + 1
+        path = out / f"{frame:05d}.jpg"
+        scene.render.filepath = str(path)
+        bpy.ops.render.render(write_still=True)
+        if not path.is_file():
+            raise RuntimeError("Blender left no picture")
+    done = time.monotonic()
+    count = last - first + 1
+    return Frames(used, count, built - started, done - built, exposure, peak_mb())
+
+
+def build(
+    settings: dict[str, Any], folder: Path, *, sky: Path | None, device: str, natural: bool
+) -> tuple[Any, str]:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    add_model(folder / "scene.glb")
+    dress(settings["materials"], folder, natural=natural)
+    for model in settings["models"]:
+        add_model(folder / model["file"], model["matrix"])
+    add_lamps(settings["lamps"], gain=NATURAL_LAMPS if natural else 1)
+    add_day(settings["portals"], sky)
+    add_camera(settings)
+    if natural:
+        add_sun(settings["portals"])
+    return scene, set_up(scene, settings, device)
+
+
+def final(scene: Any, settings: dict[str, Any], exposure: float) -> None:
+    scene.render.resolution_x = settings["width"]
+    scene.render.resolution_y = settings["height"]
+    scene.cycles.samples = settings["samples"]
+    scene.cycles.use_denoising = True
+    scene.view_settings.exposure = exposure
+    image = scene.render.image_settings
+    image.file_format = "JPEG"
+    image.quality = 95
+    image.color_mode = "RGB"
 
 
 def peak_mb() -> float:
@@ -116,22 +202,38 @@ def add_model(path: Path, matrix: list[float] | None = None) -> None:
             bpy.data.objects.remove(made)
         elif made.parent is None:
             made.matrix_world = world @ made.matrix_world
+        if made.type == "MESH":
+            wear_ours(made)
+
+
+def wear_ours(thing: Any) -> None:
+    """A material of a model that has the name of one of ours becomes ours."""
+    for slot in thing.material_slots:
+        name = slot.material.name if slot.material else ""
+        ours = bpy.data.materials.get(name.rpartition(".")[0]) if name[-4:-3] == "." else None
+        if ours is not None and ours.get(OURS):
+            slot.material = ours
 
 
 # --- Surfaces ---------------------------------------------------------------------------
 
 
-def dress(materials: dict[str, Any], folder: Path) -> None:
+def dress(materials: dict[str, Any], folder: Path, *, natural: bool = False) -> None:
     for name, surface in materials.items():
         material = bpy.data.materials.get(name)
         if material is None:
             continue
+        material[OURS] = True
         material.use_nodes = True
         tree = material.node_tree
         tree.nodes.clear()
         end = tree.nodes.new("ShaderNodeOutputMaterial")
         paint = {"glass": glass, "glow": glow}.get(surface["kind"], solid)
+        if natural and surface.get("color_file") == STEEL_FILE:
+            paint = steel
         tree.links.new(paint(tree, surface, folder), end.inputs["Surface"])
+        if natural and paint in (solid, steel):
+            use(tree, metal=surface["metalness"] > 0.5)
         if surface["kind"] == "glow":
             # The lamp of the same size is the one that lights: this is only what is seen of it.
             material.cycles.emission_sampling = "NONE"
@@ -206,6 +308,82 @@ def solid(tree: Any, surface: dict[str, Any], folder: Path) -> Any:
     return shader.outputs["BSDF"]
 
 
+def use(tree: Any, *, metal: bool) -> None:
+    """The marks of use: patches more or less polished, and a sheet that is not dead flat."""
+    nodes, links = tree.nodes, tree.links
+    into = next(n for n in nodes if n.type == "BSDF_PRINCIPLED").inputs
+    place = nodes.new("ShaderNodeNewGeometry")
+
+    def noise(scale: float, detail: float) -> Any:
+        node = nodes.new("ShaderNodeTexNoise")
+        node.inputs["Scale"].default_value = scale
+        node.inputs["Detail"].default_value = detail
+        links.new(place.outputs["Position"], node.inputs["Vector"])
+        return node
+
+    rough = into["Roughness"]
+    patches = nodes.new("ShaderNodeMapRange")
+    patches.inputs["From Min"].default_value = 0.3
+    patches.inputs["From Max"].default_value = 0.7
+    patches.inputs["To Min"].default_value = 0.92 if metal else 0.95
+    patches.inputs["To Max"].default_value = 1.08 if metal else 1.05
+    links.new(noise(3, 3).outputs["Fac"], patches.inputs["Value"])
+    times = nodes.new("ShaderNodeMath")
+    times.operation = "MULTIPLY"
+    times.use_clamp = True
+    if rough.is_linked:
+        links.new(rough.links[0].from_socket, times.inputs[0])
+    else:
+        times.inputs[0].default_value = rough.default_value
+    links.new(patches.outputs["Result"], times.inputs[1])
+    links.new(times.outputs["Value"], rough)
+
+    # In metres: a sheet of steel bends slowly, a painted wall has the grain of the roller.
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = 0.0002 if metal else 0.0001
+    links.new(noise(2.5 if metal else 220, 1).outputs["Fac"], bump.inputs["Height"])
+    normal = into["Normal"]
+    links.new(normal.links[0].from_socket, bump.inputs["Normal"])
+    links.new(bump.outputs["Normal"], normal)
+
+
+def steel(tree: Any, surface: dict[str, Any], _: Path) -> Any:
+    """Brushed stainless steel: it mirrors the room, stretched across lines too fine to count.
+
+    The photograph of steel already has light of its own, and its lines are as wide as a finger.
+    """
+    nodes, links = tree.nodes, tree.links
+    shader = nodes.new("ShaderNodeBsdfPrincipled")
+    into = shader.inputs
+    dark = surface.get("gain", 1.0) < 1
+    into["Base Color"].default_value = (0.09, 0.09, 0.095, 1) if dark else (0.58, 0.58, 0.58, 1)
+    into["Metallic"].default_value = 1
+    into["Anisotropic"].default_value = 0.75
+    tangent = nodes.new("ShaderNodeTangent")
+    tangent.direction_type = "UV_MAP"
+    links.new(tangent.outputs["Tangent"], into["Tangent"])
+
+    # One turn of the uv is 0.9 m: the lines are long that way and half a millimetre the other.
+    place = nodes.new("ShaderNodeUVMap")
+    stretch = nodes.new("ShaderNodeMapping")
+    stretch.inputs["Scale"].default_value = (6, 1600, 1)
+    links.new(place.outputs["UV"], stretch.inputs["Vector"])
+    lines = nodes.new("ShaderNodeTexNoise")
+    lines.inputs["Detail"].default_value = 2
+    links.new(stretch.outputs["Vector"], lines.inputs["Vector"])
+    rough = nodes.new("ShaderNodeMapRange")
+    rough.inputs["To Min"].default_value = 0.15
+    rough.inputs["To Max"].default_value = 0.27
+    links.new(lines.outputs["Fac"], rough.inputs["Value"])
+    links.new(rough.outputs["Result"], into["Roughness"])
+
+    edge = nodes.new("ShaderNodeBevel")
+    edge.samples = 6
+    edge.inputs["Radius"].default_value = 0.0025
+    links.new(edge.outputs["Normal"], into["Normal"])
+    return shader.outputs["BSDF"]
+
+
 def glass(tree: Any, surface: dict[str, Any], _: Path) -> Any:
     """Clear glass. The light of the day goes straight through: bending it would only add grain."""
     nodes, links = tree.nodes, tree.links
@@ -265,7 +443,7 @@ def watts(radiance: float, area: float) -> float:
     return radiance * area * math.pi
 
 
-def add_lamps(lamps: list[dict[str, Any]]) -> None:
+def add_lamps(lamps: list[dict[str, Any]], gain: float = 1) -> None:
     for i, lamp in enumerate(lamps):
         made = add_rect(f"lamp-{i}", lamp, Vector((0, 0, -1)))
         light = made.data
@@ -275,7 +453,7 @@ def add_lamps(lamps: list[dict[str, Any]]) -> None:
             area *= math.pi / 4
         top = max(lamp["radiance"])
         light.color = [c / top for c in lamp["radiance"]]
-        light.energy = watts(top, area)
+        light.energy = watts(top, area) * gain
         light.spread = math.radians(max(10.0, min(180.0, lamp["spread_deg"])))
         made.visible_camera = False
         made.visible_glossy = False
@@ -299,6 +477,26 @@ def add_day(portals: list[dict[str, Any]], sky: Path | None) -> None:
         made.data.cycles.is_portal = True
 
 
+def add_sun(portals: list[dict[str, Any]]) -> None:
+    """Light with a direction. Only panels in the ceiling light everything the same, like a drawing.
+
+    SUPPOSED: the plan does not say where the north is. It comes in slanted by the largest window.
+    """
+    if not portals:
+        return
+    largest = max(portals, key=lambda p: point(p["u"]).length * point(p["v"]).length)
+    out = point(largest["out"]).normalized()
+    side = Vector((-out.y, out.x, 0))
+    light = bpy.data.lights.new("sun", "SUN")
+    light.energy = SUN
+    light.angle = math.radians(1.5)
+    light.color = (1, 0.94, 0.86)
+    made = bpy.data.objects.new("sun", light)
+    towards = out + side * 0.7 + Vector((0, 0, 0.75))
+    made.rotation_euler = towards.to_track_quat("Z", "Y").to_euler()
+    bpy.context.scene.collection.objects.link(made)
+
+
 # --- Camera -----------------------------------------------------------------------------
 
 
@@ -313,11 +511,17 @@ def add_camera(settings: dict[str, Any]) -> None:
     lens.clip_start = 0.02
     lens.clip_end = 500
     made = bpy.data.objects.new("camera", lens)
-    at, target = point(seen["position"]), point(seen["target"])
-    made.location = at
-    made.rotation_euler = (target - at).to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.collection.objects.link(made)
     bpy.context.scene.camera = made
+    aim(settings, Look(seen["position"], seen["target"], seen["lens"]))
+
+
+def aim(settings: dict[str, Any], look: Look) -> None:
+    made = bpy.context.scene.camera
+    at, target = point(look.position), point(look.target)
+    made.location = at
+    made.rotation_euler = (target - at).to_track_quat("-Z", "Y").to_euler()
+    made.data.lens = look.lens
 
 
 # --- Cycles -----------------------------------------------------------------------------
@@ -394,7 +598,7 @@ def next_exposure(now: float, seen: float, goal: float = MIDDLE) -> float:
     return max(-10.0, min(10.0, now + 0.8 * math.log2(min(8.0, max(0.125, ratio)))))
 
 
-def meter(scene: Any, settings: dict[str, Any], folder: Path) -> float:
+def meter(scene: Any, settings: dict[str, Any], folder: Path, goal: float = MIDDLE) -> float:
     """A small photo to know how much light there is, as a camera in automatic would do."""
     side = 192 / max(settings["width"], settings["height"])
     scene.render.resolution_x = max(16, round(settings["width"] * side))
@@ -420,8 +624,8 @@ def meter(scene: Any, settings: dict[str, Any], folder: Path) -> float:
         small.pixels.foreach_get(pixels)
         bpy.data.images.remove(small)
         seen = brightness(pixels.reshape(-1, 4))
-        if abs(seen - MIDDLE) < 0.01:
+        if abs(seen - goal) < 0.01:
             break
-        exposure = next_exposure(exposure, seen)
+        exposure = next_exposure(exposure, seen, goal)
     bpy.data.images.remove(taken)
     return exposure

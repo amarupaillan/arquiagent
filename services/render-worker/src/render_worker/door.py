@@ -69,9 +69,12 @@ def create_door(cloud: Cloud) -> FastAPI:
         block = await request.body()
         try:
             # A bad order is turned down here, before a card is started for it.
-            read_bundle(block)
+            bundle = read_bundle(block)
         except BadBundle as error:
             raise HTTPException(422, detail=str(error)) from error
+        if "walk" in bundle.settings:
+            # It would come back as a photo, and the cap of the app counts photos.
+            raise HTTPException(422, detail="videos are not made here yet")
         call = await cloud.spawn(block)
         if not await cloud.keep_order(order, call):
             # The same order came twice at once: the first one stays.

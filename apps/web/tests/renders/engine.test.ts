@@ -127,6 +127,7 @@ describe("este computador", () => {
 });
 
 it("el tamaño sigue la forma de lo que se veía", () => {
+  expect(pixelsOf("borrador", 1.5, 3840)).toEqual({ width: 960, height: 640 });
   expect(pixelsOf("normal", 1.5, 3840)).toEqual({ width: 1920, height: 1280 });
   expect(pixelsOf("grande", 0.75, 3840)).toEqual({ width: 2880, height: 3840 });
   expect(pixelsOf("grande", 4 / 3, 1280)).toEqual({ width: 1280, height: 960 });
