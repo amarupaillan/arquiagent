@@ -165,8 +165,8 @@ def _from_outlines(drawing: Drawing, plan: Polygon, bodies: Polygon) -> list[Pie
         net = unary_union([_stretch(ln, 3.0) for ln in lines])
         for face in polygonize(net):
             outlines.append((Polygon(face.exterior), False, ""))
-    found: list[Piece] = []
-    slanted = [ln for ln in drawing.lines if ln.block < 0 and _is_slanted(ln)]
+    found = _bare_pillars(drawing, plan, bodies)
+    slanted = _Guides([ln for ln in drawing.lines if ln.block < 0 and _is_slanted(ln)])
     for polygon, filled, layer in outlines:
         for piece in _boxes(polygon):
             if not plan.contains(piece.polygon.centroid):
@@ -201,6 +201,28 @@ def _from_outlines(drawing: Drawing, plan: Polygon, bodies: Polygon) -> list[Pie
     return _outermost(found)
 
 
+def _bare_pillars(drawing: Drawing, plan: Polygon, bodies: Polygon) -> list[Piece]:
+    """Pilares sueltos dibujados en la capa de los muros: cuadrados chicos que ningún muro usa."""
+    lines = [
+        ln
+        for ln in drawing.lines
+        if ln.block < 0
+        and SIDE_MM[0] <= ln.length <= COLUMN_MM[1]
+        and layer_kind(ln.layer) in ("wall", "column")
+        and _inside(ln, plan)
+    ]
+    out: list[Piece] = []
+    for face in polygonize(unary_union([_stretch(ln, 3.0) for ln in lines])):
+        for piece in _boxes(Polygon(face.exterior)):
+            size = min(piece.w, piece.d), max(piece.w, piece.d)
+            if not (SIDE_MM[0] <= size[0] and size[1] <= COLUMN_MM[1] and _squarish(piece)):
+                continue
+            if piece.polygon.intersection(bodies).area <= 0.2 * piece.polygon.area:
+                piece.kind = "column"
+                out.append(piece)
+    return out
+
+
 def _without_tiles(pieces: list[Piece]) -> list[Piece]:
     """Saca las baldosas del piso: muchos rectángulos chicos del mismo porte."""
 
@@ -231,12 +253,12 @@ def _is_slanted(line: Line) -> bool:
     return min(dx, dy) > 0.4 * max(dx, dy) and max(dx, dy) <= COLUMN_MM[1]
 
 
-def _crossed(piece: Piece, slanted: Sequence[Line]) -> bool:
+def _crossed(piece: Piece, slanted: _Guides) -> bool:
     """Un pilar se dibuja achurado o con sus dos diagonales, y es más chico que un equipo."""
     if max(piece.w, piece.d) > 620.0:
         return False
     inside = piece.polygon.buffer(12.0)
-    lines = [LineString([ln.a, ln.b]) for ln in slanted if math.dist(ln.a, piece.center) < 460.0]
+    lines = [LineString([ln.a, ln.b]) for ln in slanted.touching(*inside.bounds)]
     return sum(1 for ln in lines if inside.contains(ln) and ln.length > 0.6 * piece.d) >= 2
 
 
@@ -485,7 +507,7 @@ def _by_leader(
 class _Guides:
     """Líneas por sus puntas: en un plano real son cientos de miles y se busca una por texto."""
 
-    CELL = 500.0
+    CELL = 100.0
 
     def __init__(self, lines: Sequence[Line]) -> None:
         self.lines = lines
