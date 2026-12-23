@@ -88,10 +88,15 @@ def work(settings: Settings, worker: WorkerSettings, *, forever: bool) -> int:
     # Better not to start than to spend the attempts of every scan.
     if doctor(settings):
         return 1
+    print(
+        "OK     la IA dice qué es cada cosa: las fotos clave se le mandan a Claude"
+        if worker.recogniser
+        else "OK     sin IA: SCAN_AI está apagado y ninguna foto se le manda"
+    )
     store = SupabaseStorage(worker.storage_url, worker.storage_key)
     consumer = Consumer(
         database_url=worker.database_url,
-        handlers={JOB_TYPE: ReconstructScan(store, settings.pipeline)},
+        handlers={JOB_TYPE: ReconstructScan(store, settings.pipeline, worker.recogniser)},
         lease_seconds=worker.lease_seconds,
         heartbeat_seconds=worker.heartbeat_seconds,
     )

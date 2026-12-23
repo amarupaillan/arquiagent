@@ -16,7 +16,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Literal
@@ -135,8 +135,10 @@ def _watch(
     return "output" if over.is_set() else None
 
 
-def run(argv: list[str], folder: Path, caps: Caps) -> str:
-    """Runs `argv` inside `folder` and returns the end of what it wrote. Raises `ProgramError`."""
+def run(argv: list[str], folder: Path, caps: Caps, env: Mapping[str, str] | None = None) -> str:
+    """Runs `argv` inside `folder` and returns the end of what it wrote. Raises `ProgramError`.
+
+    `env` is the little that a program needs of the outside, named one by one by who calls."""
     if not os.path.isabs(argv[0]) or not os.access(argv[0], os.X_OK):
         raise ProgramError("not_found", argv[0])
     cpu = math.ceil(caps.seconds * max(os.cpu_count() or 1, 1)) + 10
@@ -155,6 +157,7 @@ def run(argv: list[str], folder: Path, caps: Caps) -> str:
             "OMP_NUM_THREADS": threads,
             "OPENBLAS_NUM_THREADS": threads,
             "PYTHONDONTWRITEBYTECODE": "1",
+            **(env or {}),
         },
     )
     assert process.stdout is not None

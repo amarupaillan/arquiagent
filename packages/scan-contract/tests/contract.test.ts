@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  isOf,
+  RecognisedRoom,
   ScaleReference,
   ScanGeometry,
   type SurveyResultV2 as Result,
@@ -98,4 +100,56 @@ it("the JSON Schema files are up to date (pnpm export:schema)", () => {
   for (const [name, schema] of Object.entries(schemas())) {
     expect(load(`schema/${name}.schema.json`), name).toEqual(JSON.parse(JSON.stringify(schema)));
   }
+});
+
+describe("what the model recognised", () => {
+  const guess = (mm: number) => ({ mm, estimada: { error_mm: 20, referencia: null } });
+  const room = (): RecognisedRoom => {
+    const { vanos, equipos, instalaciones } = result();
+    return {
+      version: 1,
+      mm_per_unit: 1000,
+      vanos: vanos.map((v) => ({
+        ...v,
+        desde: guess(v.desde.mm),
+        ancho: guess(v.ancho.mm),
+        alto: guess(v.alto.mm),
+        antepecho: guess(v.antepecho.mm),
+      })),
+      equipos: equipos.map((e) => ({
+        ...e,
+        ancho: guess(e.ancho.mm),
+        fondo: guess(e.fondo.mm),
+        alto: guess(e.alto.mm),
+        base: guess(e.base.mm),
+        confirmado: false,
+      })),
+      instalaciones: instalaciones.map((i) => ({ ...i, altura: { mm: 0 } })),
+      names: { b1: "el horno" },
+      avisos: [],
+    };
+  };
+
+  it.each<[string, (r: RecognisedRoom) => void]>([
+    [
+      "a size that somebody measured",
+      (r) => Object.assign(r.equipos[0]!, { alto: { mm: 1, con: "laser" } }),
+    ],
+    [
+      "a size with a reference",
+      (r) =>
+        Object.assign(r.vanos[0]!, {
+          alto: { mm: 1, estimada: { error_mm: 1, referencia: "r1" } },
+        }),
+    ],
+    ["something already confirmed", (r) => Object.assign(r.equipos[0]!, { confirmado: true })],
+    ["no guess", (r) => Object.assign(r, { mm_per_unit: 0 })],
+  ])("refuses %s", refuses(RecognisedRoom, room));
+
+  it("knows its scan", () => {
+    expect(isOf(room(), geometry())).toBe(true);
+    expect(isOf({ ...room(), vanos: [] }, geometry())).toBe(false);
+    expect(isOf({ ...room(), vanos: room().vanos.toReversed() }, geometry())).toBe(false);
+    expect(isOf({ ...room(), names: { b9: "el horno" } }, geometry())).toBe(false);
+  });
 });

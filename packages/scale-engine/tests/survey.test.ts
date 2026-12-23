@@ -1,4 +1,9 @@
-import { type MeasuredV2, measuresOf, type ScanGeometry } from "@arquiagent/scan-contract";
+import {
+  type MeasuredV2,
+  measuresOf,
+  type RecognisedRoom,
+  type ScanGeometry,
+} from "@arquiagent/scan-contract";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { type Scale, solveScale, toSurveyResult, updateScale } from "../src/index.ts";
@@ -228,5 +233,104 @@ describe("AC-B9 a verified measure", () => {
     ["a slope from floor to ceiling", { a: { x: 4, y: 0, z: 2 }, real_mm: 5590 }],
   ])("is not %s", (_name, over) => {
     walls(wall6(over)).forEach((one) => expect(one.con).toBeUndefined());
+  });
+});
+
+describe("with what the model recognised", () => {
+  /** Half of the real size: everything has to come out doubled. */
+  const HALF = MM_PER_UNIT / 2;
+  const guess = (mm: number) => ({ mm: mm / 2, estimada: { error_mm: 10, referencia: null } });
+  const vano = { desde: guess(1), ancho: guess(1), alto: guess(1), antepecho: { mm: 0 } };
+  const seen = (): RecognisedRoom => ({
+    version: 1,
+    mm_per_unit: HALF,
+    vanos: [
+      { ...vano, muro: 5, tipo: "paso", bisagra: "derecha" },
+      { ...vano, muro: 4, tipo: "ventana", bisagra: "izquierda" },
+    ],
+    equipos: [
+      {
+        id: "e1",
+        nombre: "horno combinado",
+        x: 200,
+        y: 1000,
+        giro: 90,
+        ancho: guess(900),
+        fondo: guess(800),
+        alto: guess(1700),
+        base: guess(0),
+        confirmado: false,
+      },
+    ],
+    instalaciones: [
+      { id: "i1", tipo: "gas", x: 750, y: 2000, altura: guess(600), muro: 1, confirmado: false },
+      { id: "i2", tipo: "desague", x: 1000, y: 100, altura: { mm: 0 }, confirmado: false },
+    ],
+    names: { b1: "el horno" },
+    avisos: ["Falta decir qué es el bulto b2."],
+  });
+
+  it("takes its names and brings its guessed sizes to the real scale", () => {
+    const result = toSurveyResult(kitchen(), exact, seen());
+    const [oven] = result.equipos;
+    expect(result.equipos).toHaveLength(1);
+    expect([oven?.nombre, Math.round(oven?.x ?? 0), Math.round(oven?.y ?? 0)]).toEqual([
+      "horno combinado",
+      400,
+      2000,
+    ]);
+    expect(mms([oven?.ancho ?? null, oven?.fondo ?? null, oven?.alto ?? null])).toEqual([
+      900, 800, 1700,
+    ]);
+    // The 10 mm of the guess are 20 real ones, and the scale adds its own.
+    expect(oven?.alto.estimada?.error_mm).toBeCloseTo(Math.hypot(20, 1700 * exact.rel_error), 6);
+    expect(oven?.alto.estimada?.referencia).toBe("r1");
+    expect(result.instalaciones.map((i) => [i.tipo, i.muro, Math.round(i.altura.mm)])).toEqual([
+      ["gas", 1, 600],
+      ["desague", undefined, 0],
+    ]);
+    expect(result.avisos).toEqual(["Falta decir qué es el bulto b2."]);
+  });
+
+  it("the openings take the kind and the hinge, and keep the size of the scan", () => {
+    const { vanos } = toSurveyResult(kitchen(), exact, seen());
+    expect(vanos.map((v) => [v.tipo, v.bisagra, Math.round(v.ancho.mm)])).toEqual([
+      ["paso", "derecha", 900],
+      ["ventana", "izquierda", 1200],
+    ]);
+  });
+
+  it("whatever the guess was, the result is the same", () => {
+    const other = seen();
+    const double = ({ mm }: MeasuredV2) => ({ mm: mm * 2, ...guessError });
+    const guessError = { estimada: { error_mm: 20, referencia: null } };
+    const oven = other.equipos[0]!;
+    Object.assign(other, {
+      mm_per_unit: MM_PER_UNIT,
+      equipos: [
+        {
+          ...oven,
+          x: 400,
+          y: 2000,
+          ancho: double(oven.ancho),
+          fondo: double(oven.fondo),
+          alto: double(oven.alto),
+          base: double(oven.base),
+        },
+      ],
+      instalaciones: [],
+    });
+    const [a] = toSurveyResult(kitchen(), exact, seen()).equipos;
+    const [b] = toSurveyResult(kitchen(), exact, other).equipos;
+    expect(a?.alto.mm).toBeCloseTo(b?.alto.mm ?? 0, 6);
+    expect(a?.alto.estimada?.error_mm).toBeCloseTo(b?.alto.estimada?.error_mm ?? 0, 6);
+    expect(a?.x).toBeCloseTo(b?.x ?? 0, 6);
+  });
+
+  it("refuses what came from another scan", () => {
+    expectCode(
+      () => toSurveyResult(kitchen(), exact, { ...seen(), vanos: [] }),
+      "INVALID_RECOGNISED",
+    );
   });
 });

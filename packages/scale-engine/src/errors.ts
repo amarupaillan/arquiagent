@@ -11,6 +11,8 @@ export type ScaleErrorCode =
   | "TOO_MANY_REFERENCES"
   | "INVALID_GEOMETRY"
   | "INVALID_SCALE"
+  /** What the model recognised is damaged, or belongs to another scan. */
+  | "INVALID_RECOGNISED"
   /** The scale makes something impossible, such as a wall longer than 100 m. */
   | "INVALID_RESULT"
   | "INVALID_PRODUCT_SIZE"

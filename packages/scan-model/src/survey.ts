@@ -1,4 +1,5 @@
 import type { MeasuredV2, SurveyResultV2 } from "@arquiagent/scan-contract";
+import type { Template } from "./answer.ts";
 import { MARK_ERROR_MM, type Resolved } from "./resolve.ts";
 import type { Room } from "./room.ts";
 
@@ -65,4 +66,26 @@ export function toSurvey(room: Room, resolved: Resolved, scale: Scale): SurveyPa
       confirmado: false,
     })),
   };
+}
+
+/** By the drawing it was given, which is a closed list: the app puts these inside its sentences. */
+const NAMES: Record<Exclude<Template, "generico">, string> = {
+  meson: "el mesón",
+  lavafondos: "el lavafondos",
+  repisa: "la repisa",
+  campana: "la campana",
+  horno: "el horno",
+  cocina: "la cocina",
+  refrigerador: "el refrigerador",
+};
+
+/** A box that was cut, or that is only a part of something, has no name of its own. */
+export function namesOf({ equipment }: Pick<Resolved, "equipment">): Record<string, string> {
+  return Object.fromEntries(
+    equipment.flatMap(({ bultos, plantilla }) => {
+      const [box] = bultos;
+      if (!box || bultos.length > 1 || box.includes("/") || plantilla === "generico") return [];
+      return [[box, NAMES[plantilla]]];
+    }),
+  );
 }

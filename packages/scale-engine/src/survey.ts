@@ -1,13 +1,15 @@
 import {
   type Corner as CornerSchema,
+  isOf,
   type MeasuredV2,
   type Point3,
+  RecognisedRoom,
   type ScaleReference,
   ScanGeometry,
   SurveyResultV2,
 } from "@arquiagent/scan-contract";
 import type { z } from "zod";
-import { check } from "./errors.ts";
+import { check, ScaleError } from "./errors.ts";
 import type { ScaleVersion } from "./history.ts";
 import { SAME_POINT } from "./references.ts";
 import { Scale } from "./scale.ts";
@@ -27,10 +29,14 @@ const TOOLS = { laser: "laser", tape: "huincha" } as const;
  * What the geometry cannot know goes in neutral and is for the app or the model to fill in: the name
  * of each box, the hinge, and the kind of an opening the scan did not recognise. Openings and boxes
  * keep the order of the geometry, and boxes also their id. Nothing is rounded.
+ *
+ * With `recognised`, what the model saw fills that in: its equipment takes the place of the boxes,
+ * and the openings keep their sizes and take its kind and hinge.
  */
 export function toSurveyResult(
   geometry: ScanGeometry,
   scale: Scale | ScaleVersion,
+  recognised: RecognisedRoom | null = null,
 ): SurveyResultV2 {
   const { corners, ceiling, openings, boxes, walls, warnings } = check(
     ScanGeometry,
@@ -38,6 +44,10 @@ export function toSurveyResult(
     "INVALID_GEOMETRY",
   );
   const { mm_per_unit, rel_error, provisional, references } = check(Scale, scale, "INVALID_SCALE");
+  const seen = recognised && check(RecognisedRoom, recognised, "INVALID_RECOGNISED");
+  if (seen && !isOf(seen, geometry)) {
+    throw new ScaleError("INVALID_RECOGNISED", "it was made from another scan");
+  }
   const referencia = provisional ? null : (references[0]?.id ?? null);
 
   /** `sigmas`: how badly placed its ends are, in scan units. */
@@ -45,6 +55,14 @@ export function toSurveyResult(
     const mm = Math.max(0, units) * mm_per_unit;
     const error_mm = Math.hypot(mm * rel_error, ...sigmas.map((sigma) => sigma * mm_per_unit));
     return { mm, estimada: { error_mm: Math.max(MIN_ERROR_MM, error_mm), referencia } };
+  };
+
+  /** From the millimetres that the model was told to the real ones. */
+  const k = seen ? mm_per_unit / seen.mm_per_unit : 1;
+  const resize = ({ mm, estimada }: MeasuredV2): MeasuredV2 => {
+    if (!estimada) return { mm: mm * k };
+    const error_mm = Math.max(MIN_ERROR_MM, Math.hypot(mm * k * rel_error, estimada.error_mm * k));
+    return { mm: mm * k, estimada: { error_mm, referencia } };
   };
 
   const ends = new Map(
@@ -67,35 +85,51 @@ export function toSurveyResult(
     altura: ceiling && estimate(ceiling.height, ceiling.sigma),
     espesor: null,
     diagonales: [],
-    vanos: openings.map(({ wall, hint, offset, width, height, bottom, sigma }) => ({
+    vanos: openings.map(({ wall, hint, offset, width, height, bottom, sigma }, i) => ({
       muro: walls.findIndex(({ id }) => id === wall),
       tipo:
-        hint === "door"
+        seen?.vanos[i]?.tipo ??
+        (hint === "door"
           ? "puerta"
           : hint === "window" || (hint === "unknown" && bottom > 0)
             ? "ventana"
-            : "paso",
-      bisagra: "izquierda",
+            : "paso"),
+      bisagra: seen?.vanos[i]?.bisagra ?? "izquierda",
       desde: estimate(offset, sigma, endsOf(wall)[0].sigma),
       ancho: estimate(width, sigma),
       alto: estimate(height, sigma),
       antepecho: estimate(bottom, sigma),
     })),
     escuadra: "supuesta",
-    avisos: notices(warnings.map(({ message }) => message)),
-    equipos: boxes.map(({ id, center, width, depth, height, angle, sigma }, i) => ({
-      id,
-      nombre: `Bulto ${i + 1}`,
-      x: center.x * mm_per_unit,
-      y: center.y * mm_per_unit,
-      giro: angle,
-      ancho: estimate(width, sigma),
-      fondo: estimate(depth, sigma),
-      alto: estimate(height, sigma),
-      base: estimate(center.z, sigma),
-      confirmado: false,
+    avisos: notices([...warnings.map(({ message }) => message), ...(seen?.avisos ?? [])]),
+    equipos: seen
+      ? seen.equipos.map((one) => ({
+          ...one,
+          x: one.x * k,
+          y: one.y * k,
+          ancho: resize(one.ancho),
+          fondo: resize(one.fondo),
+          alto: resize(one.alto),
+          base: resize(one.base),
+        }))
+      : boxes.map(({ id, center, width, depth, height, angle, sigma }, i) => ({
+          id,
+          nombre: `Bulto ${i + 1}`,
+          x: center.x * mm_per_unit,
+          y: center.y * mm_per_unit,
+          giro: angle,
+          ancho: estimate(width, sigma),
+          fondo: estimate(depth, sigma),
+          alto: estimate(height, sigma),
+          base: estimate(center.z, sigma),
+          confirmado: false,
+        })),
+    instalaciones: (seen?.instalaciones ?? []).map((one) => ({
+      ...one,
+      x: one.x * k,
+      y: one.y * k,
+      altura: resize(one.altura),
     })),
-    instalaciones: [],
     escala: {
       provisional,
       referencias: references.map(({ id, kind, label, real_mm, real_error_mm }) => ({

@@ -3,7 +3,10 @@
 Order: claim the job, `levanta.start_scan`, reconstruct, `levanta.finish_scan`, close the job. The
 database decides whose turn it is with the job and its attempt, so a late worker changes nothing.
 `finish_scan` with an error is final: it is only for what the same photos would repeat. Anything
-else goes back to the queue, and when there are no attempts left the database closes the scan."""
+else goes back to the queue, and when there are no attempts left the database closes the scan.
+
+Once the scan is saved, and only if SCAN_AI says so, the big model says what each thing is
+(`recognise.py`). The scan is already ready by then: if that fails, it stays ready without names."""
 
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ from psycopg.types.json import Jsonb
 from model_worker.errors import ScanError
 from model_worker.photos import check_photos
 from model_worker.pipeline import Pipeline
+from model_worker.recognise import Recogniser
 from model_worker.storage import PhotoStore, download_photos
 from model_worker.workspace import workspace
 
@@ -48,6 +52,7 @@ def _call(ctx: HandlerContext, sql: str, params: Sequence[Any]) -> dict[str, Any
 class ReconstructScan:
     store: PhotoStore
     pipeline: Pipeline
+    recogniser: Recogniser | None = None
 
     def __call__(self, job: ClaimedJob, ctx: HandlerContext) -> dict[str, Any]:
         try:
@@ -59,7 +64,7 @@ class ReconstructScan:
         row = _call(ctx, "select * from levanta.start_scan(%s, %s, %s)", turn)
         assert row is not None
         if row["status"] == "ready":  # an earlier attempt saved it and died before closing
-            return {"scan_id": str(scan), "repeated": True}
+            return {"scan_id": str(scan), "repeated": True, **self._recognise(ctx, row, scan)}
         try:
             geometry, engine = self._reconstruct(row, str(scan))
         except ScanError as error:
@@ -70,7 +75,18 @@ class ReconstructScan:
         ctx.checkpoint("reconstructed")
         self._finish(ctx, turn, Jsonb(geometry), engine, None)
         warnings = sorted({w["code"] for w in geometry["warnings"]})
-        return {"scan_id": str(scan), "engine": engine, "warnings": warnings}
+        return {
+            "scan_id": str(scan),
+            "engine": engine,
+            "warnings": warnings,
+            **self._recognise(ctx, row, scan),
+        }
+
+    def _recognise(self, ctx: HandlerContext, row: dict[str, Any], scan: UUID) -> dict[str, str]:
+        if self.recogniser is None:
+            return {}
+        folder = f"{row['org_id']}/{row['survey_id']}"
+        return {"ai": self.recogniser.recognise(ctx.conn, self.store, folder, row["org_id"], scan)}
 
     def _reconstruct(self, row: dict[str, Any], scan: str) -> tuple[dict[str, Any], str]:
         with workspace() as folder:

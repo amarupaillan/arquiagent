@@ -14,7 +14,7 @@ import { type AnswerCache, cacheKey, Remembered } from "./cache.ts";
 import { resolve } from "./resolve.ts";
 import { toRoom } from "./room.ts";
 import { wallHeight } from "./solids.ts";
-import { type Scale, type SurveyPart, toSurvey } from "./survey.ts";
+import { namesOf, type Scale, type SurveyPart, toSurvey } from "./survey.ts";
 import { shorten } from "./text.ts";
 import { type AiUse, buildFaults, MODEL, type Shot, understand } from "./understand.ts";
 
@@ -47,6 +47,8 @@ export interface ScanOptions {
 export interface ScanModel extends SurveyPart {
   readonly glbPath: string;
   readonly previewPath: string;
+  /** What each box is, with its article: "el horno". Only the boxes that are one whole thing. */
+  readonly names: Readonly<Record<string, string>>;
   /** Spanish, for the person. */
   readonly avisos: readonly string[];
   readonly ai: AiUse & {
@@ -66,6 +68,22 @@ type Memory = {
 /** Two requests for the same scan at once wait for the same answer. */
 const asking = new Map<string, Promise<Memory>>();
 
+/** The key photos that arrived, and the ones of them that are looked at. */
+function choose(geometry: ScanGeometry, photos: ScanInput["photos"]) {
+  const keys = geometry.photos.filter((p) => p.key);
+  const chosen = keys.flatMap((photo) => {
+    const bytes = photos.find((p) => p.id === photo.id)?.bytes;
+    return bytes ? [{ photo, id: photo.id, bytes }] : [];
+  });
+  return { keys, chosen, looked: chosen.slice(0, MAX_PHOTOS) };
+}
+
+/** Where `modelFromScan` looks for the answer of this scan. It asks nothing. */
+export function keyOf({ geometry, photos }: Pick<ScanInput, "geometry" | "photos">): string {
+  const scan = ScanGeometry.parse(geometry);
+  return cacheKey(scan, choose(scan, photos).looked, MODEL);
+}
+
 export async function modelFromScan(input: ScanInput, options: ScanOptions): Promise<ScanModel> {
   const geometry = ScanGeometry.parse(input.geometry);
   const { scale } = input;
@@ -76,18 +94,13 @@ export async function modelFromScan(input: ScanInput, options: ScanOptions): Pro
   const engine = options.engine ?? {};
   const avisos: string[] = [];
 
-  const keys = geometry.photos.filter((p) => p.key);
-  const chosen = keys.flatMap((photo) => {
-    const bytes = input.photos.find((p) => p.id === photo.id)?.bytes;
-    return bytes ? [{ photo, id: photo.id, bytes }] : [];
-  });
+  const { keys, chosen, looked } = choose(geometry, input.photos);
   if (chosen.length < keys.length) {
     avisos.push(`Faltan ${keys.length - chosen.length} fotos clave y no se miraron.`);
   }
   if (chosen.length > MAX_PHOTOS) {
     avisos.push(`Se miraron ${MAX_PHOTOS} de las ${chosen.length} fotos clave.`);
   }
-  const looked = chosen.slice(0, MAX_PHOTOS);
   if (looked.length === 0) throw new Error("No llegó ninguna foto clave del escaneo.");
   if (looked.reduce((sum, { bytes }) => sum + bytes.byteLength, 0) > MAX_PHOTOS_BYTES) {
     throw new Error("Las fotos clave pesan demasiado juntas. Hay que achicarlas.");
@@ -167,6 +180,7 @@ export async function modelFromScan(input: ScanInput, options: ScanOptions): Pro
   const price = ANTHROPIC_PRICES[MODEL];
   return {
     ...toSurvey(room, resolved, scale),
+    names: namesOf(resolved),
     glbPath,
     previewPath,
     avisos: summed(avisos),

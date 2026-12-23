@@ -16,6 +16,7 @@ from model_worker.dense import Command, Dense, Modal
 from model_worker.pipeline import Pipeline
 from model_worker.poses import Colmap, Phone, PoseSource, find_python
 from model_worker.process import MIB, Caps
+from model_worker.recognise import SCRIPT, Recogniser
 
 
 class ConfigError(Exception):
@@ -125,6 +126,7 @@ class WorkerSettings:
     lease_seconds: int = 120
     heartbeat_seconds: float = 20.0
     poll_seconds: float = 5.0
+    recogniser: Recogniser | None = None
 
     @classmethod
     def from_env(cls, source: Mapping[str, str] | None = None) -> WorkerSettings:
@@ -133,4 +135,26 @@ class WorkerSettings:
             database_url=_stay_alive(env.need("DATABASE_URL")),
             storage_url=env.need("SCAN_STORAGE_URL"),
             storage_key=env.need("SCAN_STORAGE_KEY"),
+            recogniser=_recogniser(env),
         )
+
+
+def _recogniser(env: _Env) -> Recogniser | None:
+    """Off unless it is asked for by name: with it, the key photos of a client go to the AI, and
+    that is for Amaru to decide."""
+    if env.choice("SCAN_AI", ("off", "claude-cli")) == "off":
+        return None
+    path = env.need("PATH")
+    node = shutil.which("node", path=path)
+    if node is None or shutil.which("claude", path=path) is None:
+        raise ConfigError("SCAN_AI=claude-cli necesita node y claude en el PATH.")
+    if not SCRIPT.is_file():
+        raise ConfigError(f"SCAN_AI=claude-cli necesita el repo completo: falta {SCRIPT}.")
+    caps = Caps(
+        seconds=env.number("SCAN_AI_MAX_MINUTES", 20, 1, 60) * 60,
+        memory_bytes=int(env.number("SCAN_MEMORY_MB", 4096, 512, 1024 * 1024)) * MIB,
+        threads=int(env.number("SCAN_THREADS", 2, 1, 64)),
+    )
+    # What the command needs to find its session, and nothing else: not the database, not the store.
+    names = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "SCULTA_BIN")
+    return Recogniser(node, caps, {name: env.text(name) for name in names if env.text(name)})
