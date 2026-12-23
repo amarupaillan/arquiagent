@@ -67,7 +67,8 @@ export async function ask<T>(
   return reply.ok && reply.repeated && before ? { ...reply, again: true } : reply;
 }
 
-const hasPhoto = (body: unknown): boolean => body instanceof FormData && body.has("photo");
+const hasPhoto = (body: unknown): boolean =>
+  body instanceof FormData && (body.has("photo") || body.has("file"));
 
 /** Lo que se pide, sin lo que cambia solo entre un intento y otro. */
 function askedIn(path: string, body: unknown): Asked {
@@ -81,6 +82,17 @@ function askedIn(path: string, body: unknown): Asked {
     note("answers", body.get("answers"));
     const size = photo instanceof Blob ? photo.size : 0;
     const rest = [body.get("said"), body.get("plan"), size, body.get("where")];
+    // Un plano de CAD: cambian el archivo, lo que se lee de él o lo que se corrigió.
+    const file = body.get("file");
+    if (file instanceof File) {
+      const { name, size: bytes, lastModified } = file;
+      rest.push(
+        name,
+        bytes,
+        lastModified,
+        ...["request", "changes", "name"].map((k) => body.get(k)),
+      );
+    }
     return { what: `${path} ${JSON.stringify(rest)}`, about };
   }
   if (typeof body !== "string") return { what: path, about };
@@ -132,7 +144,9 @@ async function answered<T>(path: string, init: RequestInit): Promise<Reply<T>> {
     (Partial<T> & { error?: { code?: string; message?: string } }) | null;
   // Llegó cortada: no se sabe si quedó guardado.
   if (response.ok && body === null) return { ...failure(OFFLINE), lost: true };
-  if (response.ok) {
+  // Lo que demora contesta con 200 antes de saber cómo termina (lib/imports/slow.ts).
+  const late = response.headers.get("x-slow") !== null && body?.error !== undefined;
+  if (response.ok && !late) {
     const repeated = response.headers.get("x-repeated") !== null;
     return { ok: true, data: body as T, ...(repeated ? { repeated } : {}) };
   }

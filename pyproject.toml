@@ -2,6 +2,11 @@
 exclude-newer = "7 days"
 # Fijadas a versión exacta antes de la regla de 7 días: eximidas puntualmente (D41; revisar el 2026-12-28).
 exclude-newer-package = { datamodel-code-generator = false, psycopg = false, psycopg-binary = false, ruff = false }
+# cryptography dejó de publicar para Mac Intel en la 49: ahí se usa la última que sí trae.
+override-dependencies = [
+    "cryptography==48.0.1 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "cryptography==51.0.1 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
 
 [tool.uv.workspace]
 members = [
@@ -56,6 +61,11 @@ ignore_missing_imports = true
 # Shapely 2 no trae stubs en el registro fijado; se usa solo en pdf_import/geometry.py.
 [[tool.mypy.overrides]]
 module = ["shapely", "shapely.*"]
+ignore_missing_imports = true
+
+# Sin tipos publicados; cada una se usa en un solo archivo de plan_import.
+[[tool.mypy.overrides]]
+module = ["ezdwg", "ezdwg.*", "pi_heif", "svgelements"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

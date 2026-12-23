@@ -57,6 +57,18 @@ ARQUIAGENT_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
 
 Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los matan con SIGKILL en cada punto de corte; luego comprueban que el trabajo queda `done` una sola vez, con un solo artefacto cuyo sha256 coincide.
 
+## Leer un plano de CAD (D59, `src/cad_worker/plan_import/`)
+
+`python -I -m cad_worker.plan_import < pedido.json > respuesta.json` lee un PDF vectorial, DXF, DWG, DWFx o SVG y devuelve la escala, las operaciones del plano y el dibujo original para la vista previa. Lo llama `apps/web`. El pedido y la respuesta están en [`CONTRATO.md`](src/cad_worker/plan_import/CONTRATO.md). Corre en el mismo subproceso acotado de `pdf_import`.
+
+- **Escala:** la que hace calzar más cotas escritas con lo dibujado. Le gana a la escala impresa en la lámina, porque un PDF pudo salir en otro tamaño. Sin cotas ni escala, `needs_scale`: hay que dar una medida.
+- **Muros:** dos líneas paralelas, con el espesor que más se repite. Se sacan antes los achurados, las baldosas, los ejes y las cotas.
+- **Lo dudoso** sale con `sure: "assumed"` y su motivo; nada se inventa en silencio.
+- **Pruebas:** `tests/test_plan_import.py` compara contra planos inventados con su verdad al lado (`tests/cad_samples/`), en los cinco formatos. Prueban la lógica; la precisión se mide con planos de verdad.
+- **DWG** (`dwg_source.py`): `ezdwg` lo pasa a DXF y las cotas se rehacen desde el original, porque el conversor las deja como bloques. **DWFx y SVG** (`xml_source.py`): se leen directo. **DWF**: lo convierte el navegador y llega como PDF. **HEIC y TIFF** (`photo.py`): solo se pasan a JPEG.
+- Qué archivos se aceptan, con sus límites y licencias: `docs/partes/importar-planos.md`.
+- **Todavía no:** equipos de más de 5 m, muros curvos y textos convertidos en líneas.
+
 ## Importación de PDF (W31, `src/cad_worker/pdf_import/`)
 
 - Entrada: `kind: "pdf"`, `page` (índice, 0 por defecto) y `calibration` opcional `{ "p1": [x, y], "p2": [x, y], "distance_mm": n }`. Los puntos van en **puntos PDF con Y hacia abajo** (origen arriba-izquierda), la misma convención que el fondo que ve el arquitecto y que `plan-core` (D31).
@@ -75,7 +87,7 @@ Las pruebas de corte (`test_consumer.py`) lanzan procesos hijos reales y los mat
 El worker nunca analiza el PDF en su propio proceso: `import_pdf_sandboxed` lanza `python -I bootstrap.py <bytes> child.py` y le pasa la petición por stdin.
 
 - **Tiempo:** 120 s. Al cumplirse se mata el grupo de procesos con SIGKILL.
-- **Memoria:** 1536 MiB. En Linux, `RLIMIT_AS` (blando y duro) hace fallar la reserva. En todas las plataformas, un vigía revisa el pico de memoria cada 50 ms y al terminar. En macOS mide `phys_footprint` (`proc_pid_rusage`): la memoria propia del proceso, comprimida incluida. La residente (`ru_maxrss`) no sirve allí: el compresor la baja, y un PDF sintético de 526 KiB llevó al hijo a 2,6 GB de `phys_footprint` con unos 639 MiB residentes sin que el vigía anterior lo cortara. macOS no aplica `RLIMIT_AS`, así que allí el vigía es el límite real (hoy los workers corren en el Mac, D46). Si se supera, el hijo sale con código 3 y su salida se descarta; si el vigía deja de poder medir, también (falla cerrado). No se usa `preexec_fn` porque no es seguro con los hilos del worker.
+- **Memoria:** 1536 MiB. En Linux, `RLIMIT_AS` (blando y duro) hace fallar la reserva. En todas las plataformas, un vigía revisa el pico de memoria cada 50 ms y al terminar. En Linux mide `VmHWM`, porque `ru_maxrss` se hereda del proceso que lanza al hijo. En macOS mide `phys_footprint` (`proc_pid_rusage`): la memoria propia del proceso, comprimida incluida. La residente (`ru_maxrss`) no sirve allí: el compresor la baja, y un PDF sintético de 526 KiB llevó al hijo a 2,6 GB de `phys_footprint` con unos 639 MiB residentes sin que el vigía anterior lo cortara. macOS no aplica `RLIMIT_AS`, así que allí el vigía es el límite real (hoy los workers corren en el Mac, D46). Si se supera, el hijo sale con código 3 y su salida se descarta; si el vigía deja de poder medir, también (falla cerrado). No se usa `preexec_fn` porque no es seguro con los hilos del worker.
 - **CPU:** `RLIMIT_CPU` = tiempo de reloj + 10 s (SIGXCPU, y SIGKILL 5 s después). Lo aplica el núcleo aunque el worker muera y nadie corte al hijo. Sin volcados de memoria (`RLIMIT_CORE` = 0).
 - **Entorno mínimo:** el hijo no hereda variables del worker (`DATABASE_URL`, claves); solo `PATH` por defecto y un hilo para BLAS/OpenMP. `-I` ignora `PYTHON*` y no agrega el directorio actual a `sys.path`.
 - **Salida acotada:** el worker lee la respuesta del hijo con un tope de 128 MiB (documento más el PNG del fondo en base64); si se pasa, mata al hijo y rechaza el PDF. De stderr guarda solo los últimos 64 KiB. `communicate()` lo guardaría todo en la memoria del worker: 300 MB de stderr lo llevaron a 1 GB. Además, el hijo apaga `logging`, porque pdfminer escribe un aviso por cada operador mal formado (200 000 operadores, 1,5 KB comprimidos, dan 12 MB de avisos).
