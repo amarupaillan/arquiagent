@@ -94,7 +94,9 @@ class DemoQuery implements PromiseLike<Answer> {
   private readonly nested = new Map<string, Shape>();
   private columns: string | null = null;
   private one = false;
-  private write: { kind: "insert" | "update" | "delete"; values: DemoRow } | null = null;
+  private write: { kind: "insert" | "update" | "delete" | "upsert"; values: DemoRow } | null = null;
+  /** Columnas que dicen si la fila de un `upsert` ya está. */
+  private conflict: string[] = [];
 
   constructor(store: DemoStore, table: DemoTable) {
     this.store = store;
@@ -111,6 +113,11 @@ class DemoQuery implements PromiseLike<Answer> {
   }
   update(values: DemoRow): this {
     this.write = { kind: "update", values };
+    return this;
+  }
+  upsert(values: DemoRow, { onConflict }: { onConflict: string }): this {
+    this.write = { kind: "upsert", values };
+    this.conflict = onConflict.split(",");
     return this;
   }
   delete(): this {
@@ -183,6 +190,13 @@ class DemoQuery implements PromiseLike<Answer> {
         const row = demoRow(this.table, write.values, rows);
         rows.push(row);
         return this.answer([row]);
+      }
+      if (write.kind === "upsert") {
+        const same = (row: DemoRow): boolean =>
+          this.conflict.every((column) => row[column] === write.values[column]);
+        const row = rows.find(same) ?? demoRow(this.table, {}, rows);
+        if (!rows.includes(row)) rows.push(row);
+        return this.answer([Object.assign(row, write.values)]);
       }
       const matches = pick(rows, this.main);
       if (write.kind === "delete") {

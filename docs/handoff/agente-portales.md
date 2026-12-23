@@ -6,7 +6,7 @@ Rama `claude/festive-hypatia-xmb9zr`. Junta `equipos-nuevos` y `scraper-catalogo
 
 - **Librería → Proveedores → Buscar 3D.** Se escribe el equipo. Entra con la cuenta guardada, baja hasta 10 archivos y los deja en la librería, por confirmar. Si el portal pide un código, la pantalla lo pide y espera 3 minutos.
 - **No repite.** Lo que ya tiene 3D no se baja. A lo que estaba sin 3D se lo agrega. Un archivo que comparten dos modelos se guarda una vez.
-- **Marca.** Queda con su marca y la dirección de su fuente en la clave. La etiqueta `certified` (no se modifica) la calcula la base en `maqueta-edicion-libre`: aparece sola al juntar las ramas.
+- **Marca.** Queda con su marca y la dirección de su fuente en la clave. La etiqueta `certified` (no se modifica) la calcula la base (`20261222170000_library_tags.sql`).
 - **Precio aproximado.** Con una foto sale junto a los resultados. Por nombre, con el botón "Ver cuánto vale, más o menos". Muestra el rango, si es el mismo modelo o parecidos, y la página de cada precio.
 
 ## Qué se sumó a `scraper-catalogos`

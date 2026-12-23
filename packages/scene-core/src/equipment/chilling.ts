@@ -14,13 +14,15 @@ export function blastChiller(k: Kit): void {
   const x: Range = [-W, W];
   k.box("body", "steel", x, [-D, y], [foot, h]);
   k.box("panel", "steel_dark", x, [y, face], [top, h]);
-  k.box(
-    "display",
-    "glass",
-    part(x, 0.1, 0.5),
-    [face, part([y, D], 0, 0.8)[1]],
-    part([top, h], 0.25, 0.75),
-  );
+  k.carriedBy("panel", () => {
+    k.box(
+      "display",
+      "glass",
+      part(x, 0.1, 0.5),
+      [face, part([y, D], 0, 0.8)[1]],
+      part([top, h], 0.25, 0.75),
+    );
+  });
   knobs(k, 1, part(x, 0.7, 0.95), face, [top, h]);
   doors(k, {
     x,

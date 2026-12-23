@@ -1,4 +1,4 @@
-import type { Equipment, EquipmentBuild, Op } from "@arquiagent/ops-schema";
+import { type Equipment, type EquipmentBuild, isLocked, type Op } from "@arquiagent/ops-schema";
 
 import { apply } from "../apply.ts";
 import { type Doc, sortedIds } from "../doc.ts";
@@ -42,7 +42,12 @@ export function setPart(context: Ask, command: SetPart): Draft {
     stop(`${capital(name)} no tiene patas, repisa ni respaldo que cambiar.`);
   }
   const kind = classifyEquipment(piece);
-  if (piece.catalog_id !== undefined) offerGeneric(context, command, piece);
+  if (isLocked(piece)) {
+    const away = command.part === "legs" && !command.on && !leaning(doc, id);
+    const hold = command.hold ?? (away ? ({ kind: "base" } as const) : undefined);
+    const wanted = { ...command, ...(hold ? { hold } : {}) };
+    askOwnCopy(context, piece, (next) => setPart(next, wanted).ops);
+  }
   if (command.part === "legs") return setLegs(context, command, piece, kind, name);
   const { part, on } = command;
   if (!TABLES.has(kind)) {
@@ -110,8 +115,15 @@ function setLegs(
   return { ops: [...snapped.ops, ...built.ops], said };
 }
 
-/** Un producto de verdad viene como lo hace su fábrica: no se le inventa otra versión. */
-function offerGeneric(context: Ask, command: SetPart, piece: Equipment): never {
+/**
+ * Un producto de marca no se modifica: ni forma, ni partes, ni medidas. Se ofrece cambiar una copia
+ * propia, que ya no es ese producto y queda sin confirmar. `change` es lo que él había pedido.
+ */
+export function askOwnCopy(
+  context: Ask,
+  piece: Equipment,
+  change: (context: Ask) => readonly Op[],
+): never {
   const { doc } = context;
   const { id } = piece;
   const label = capital(piece.category ?? piece.label.trim().split(/\s+/)[0] ?? piece.label);
@@ -125,17 +137,10 @@ function offerGeneric(context: Ask, command: SetPart, piece: Equipment): never {
   ];
   const swapped = apply(doc, swap);
   if (!swapped.ok) stop(`No se puede cambiar ${nameOf(doc, id)}.`);
-  const away = command.part === "legs" && !command.on && !leaning(doc, id);
-  const hold = command.hold ?? (away ? ({ kind: "base" } as const) : undefined);
-  const change = setPart(
-    { ...context, doc: swapped.value },
-    { ...command, ...(hold ? { hold } : {}) },
-  );
-  const name = nameOf(doc, id);
-  const [un, it] = name.startsWith("la ") ? ["una", "la"] : ["uno", "lo"];
+  const ops = change({ ...context, doc: swapped.value });
   ask(
-    `${capital(name)} es un producto real y viene así de fábrica. ¿${capital(it)} cambio por ${un} ${un === "una" ? "genérica" : "genérico"}, a la medida?`,
-    [option(`Sí, cambiar${it}`, { verb: "raw", ops: [...swap, ...change.ops] })],
+    `«${piece.label}» es un producto de marca y no se modifica. ¿Hago una copia propia con ese cambio? Ya no sería el producto de la marca.`,
+    [option("Hacer una copia propia editable", { verb: "raw", ops: [...swap, ...ops] })],
   );
 }
 

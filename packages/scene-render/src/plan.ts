@@ -1,11 +1,13 @@
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import {
-  ceilingPanels,
   drawPattern,
+  lampRadiance,
+  lampRect,
   type Material,
   outsideHoles,
   patchContext,
   type Phase,
+  placedLamps,
   planSolids,
   type SceneDoc,
   solidPatches,
@@ -33,14 +35,15 @@ const metres = (p: PlanPoint): Xyz => [p.x / 1000, p.z / 1000, p.y / 1000];
 
 /**
  * The scene of a draft photo from the plan: the same surfaces and finishes the viewer draws, with
- * ceiling panels and daylight through the windows. Lights are decoration: the plan has none, and
- * nobody has said where north is.
+ * the lamps of the plan and daylight through the windows. Nobody has said where north is.
  */
 export function planPhoto(plan: PlanDoc, scene: SceneDoc, options: PlanPhotoOptions): RenderScene {
   const { camera, phase = "design", textureSize = 1024 } = options;
   const { solids } = planSolids(plan, { phase });
   const context = patchContext(plan, phase);
-  const patches = solids.flatMap((solid) => solidPatches(solid, scene, context));
+  const patches = solids
+    .filter((solid) => solid.entity_type !== "light")
+    .flatMap((solid) => solidPatches(solid, scene, context));
 
   const materials: RenderMaterial[] = [];
   const known = new Map<string, number>();
@@ -69,7 +72,9 @@ export function planPhoto(plan: PlanDoc, scene: SceneDoc, options: PlanPhotoOpti
   return {
     triangles: { positions, uvs, material },
     materials,
-    lights: ceilingPanels(solids, spaces, camera.position),
+    lights: placedLamps(plan, solids, spaces, camera.position)
+      .filter((lamp) => lamp.lumens > 0)
+      .map((lamp) => ({ ...lampRect(lamp), radiance: lampRadiance(lamp) })),
     sky: { zenith: [4.2, 5.4, 7.4], horizon: [9.6, 10, 10.4], ground: [5, 5, 4.6] },
     ...(sun === undefined ? {} : { sun }),
     portals: windows.map((w) => w.rect),

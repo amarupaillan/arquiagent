@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  dwgpdf@1.0.5: 7f1ead95e940e2dd1b7ce015996f77ed61d447b6e48f3fb3adc9cc1d3a2b5b40
+
 importers:
 
   .:
@@ -239,6 +242,9 @@ importers:
       clsx:
         specifier: 2.1.1
         version: 2.1.1
+      dwgpdf:
+        specifier: 1.0.5
+        version: 1.0.5(patch_hash=7f1ead95e940e2dd1b7ce015996f77ed61d447b6e48f3fb3adc9cc1d3a2b5b40)
       next:
         specifier: 16.5.1
         version: 16.5.1(@babel/core@7.29.17(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2607,6 +2613,9 @@ packages:
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
     engines: {node: '>= 0.4'}
+
+  dwgpdf@1.0.5:
+    resolution: {integrity: sha512-th4i/A4fhJ8dg8gQ4sMX6M9+w2kpBgJ1LVIrPJUQS2auRzj/IUKClxDBSgZ/YjokMYnL0B6ArJjk+Gs4a/lKAw==}
 
   electron-to-chromium@1.5.502:
     resolution: {integrity: sha512-mqv/yBd8LSKEYWH0Nbn4LvRLsb6AKTo/0EaUYQDG8Jv+UF5e94eHNka+gpf8IBQbftXiYe3l/yEn9mBCcN4X5w==}
@@ -5934,6 +5943,8 @@ snapshots:
       call-bind-apply-helpers: 1.0.2
       es-errors: 1.3.0
       gopd: 1.2.0
+
+  dwgpdf@1.0.5(patch_hash=7f1ead95e940e2dd1b7ce015996f77ed61d447b6e48f3fb3adc9cc1d3a2b5b40): {}
 
   electron-to-chromium@1.5.502: {}
 

@@ -6,6 +6,7 @@ pnpm-lock.yaml
 uv.lock
 next-env.d.ts
 .venv
+.python
 *.md
 docs
 raven

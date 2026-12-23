@@ -56,6 +56,7 @@ export function modelSize({ min, max }: ModelBounds): { w: number; d: number; h:
 }
 
 function lowest(shape: Shape): number {
+  if (shape.kind === "group") return Math.min(...shape.shapes.map(lowest));
   if (shape.kind === "prism") return shape.z0;
   if (shape.kind === "extrusion") {
     return Math.min(shape.from.z, shape.to.z) + Math.min(...shape.section.map((p) => p.z));

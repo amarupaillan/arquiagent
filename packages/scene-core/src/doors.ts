@@ -1,7 +1,7 @@
 import type { Opening, Wall } from "@arquiagent/ops-schema";
 import { COLD_LEAF_MM, hingeEnd, SLIDING_LAP_MM, STRIP_MM } from "@arquiagent/plan-core";
 
-import type { Solid } from "./types.ts";
+import { askedCount } from "./equipment/kit.ts";
 
 export interface Block {
   s0: number;
@@ -11,7 +11,8 @@ export interface Block {
   z0: number;
   z1: number;
 }
-type Part = (name: string, look: string, block: Block) => Solid;
+/** `on`: the part that carries this one. */
+type Draw<T> = (name: string, look: string, block: Block, on?: string) => T;
 
 const FRAME = 40;
 const PROUD = 5;
@@ -24,12 +25,12 @@ const OFF = 5;
  * Doors that are not the usual hinged one. `s` runs along the wall, `k` across it and `z` up. They
  * are drawn closed. Undefined: draw it as a hinged door.
  */
-export function doorParts(
+export function doorParts<T>(
   o: Opening,
   cut: Pick<Block, "s0" | "s1" | "z0" | "z1">,
-  wall: Wall,
-  part: Part,
-): Solid[] | undefined {
+  wall: Pick<Wall, "a" | "b" | "thickness">,
+  part: Draw<T>,
+): T[] | undefined {
   if (o.leaf === undefined || o.leaf === "hinged") return undefined;
   const { s0, s1, z0, z1 } = cut;
   const half = wall.thickness / 2;
@@ -52,7 +53,8 @@ export function doorParts(
   const lockZ = Math.min(z0 + 1000, (z0 + z1) / 2);
 
   if (o.leaf === "strip") {
-    const count = Math.max(3, Math.round((s1 - s0) / STRIP_MM));
+    const usual = Math.max(3, Math.round((s1 - s0) / STRIP_MM));
+    const count = askedCount(o.component, "strip") ?? usual;
     const each = (s1 - s0) / count;
     return [
       threshold,
@@ -99,19 +101,24 @@ export function doorParts(
           z0: z0 + 10,
           z1: z1 - 2,
         }),
-        part(`grip${names(i)}`, "steel", {
-          s0: leaf.lock - 12,
-          s1: leaf.lock + 12,
-          ...out(OFF + LEAF, OFF + LEAF + 30),
-          z0: lockZ - 150,
-          z1: lockZ + 150,
-        }),
+        part(
+          `grip${names(i)}`,
+          "steel",
+          {
+            s0: leaf.lock - 12,
+            s1: leaf.lock + 12,
+            ...out(OFF + LEAF, OFF + LEAF + 30),
+            z0: lockZ - 150,
+            z1: lockZ + 150,
+          },
+          `leaf${names(i)}`,
+        ),
       ]),
     ];
   }
 
   const jamb = { k0: -half - PROUD, k1: half + PROUD };
-  const frame = (look: string): Solid[] => [
+  const frame = (look: string): T[] => [
     part("frame_start", look, { s0, s1: s0 + FRAME, ...jamb, z0, z1 }),
     part("frame_end", look, { s0: s1 - FRAME, s1, ...jamb, z0, z1 }),
     part("frame_top", look, { s0: s0 + FRAME, s1: s1 - FRAME, ...jamb, z0: z1 - FRAME, z1 }),
@@ -152,8 +159,8 @@ export function doorParts(
             z1: inner.z1,
           }),
           ...faces.flatMap(([side, k]) => [
-            part(`glass_${side}${names(i)}`, "glass", { ...window, ...k }),
-            part(`kick_${side}${names(i)}`, "steel", { ...kick, ...k }),
+            part(`glass_${side}${names(i)}`, "glass", { ...window, ...k }, `leaf${names(i)}`),
+            part(`kick_${side}${names(i)}`, "steel", { ...kick, ...k }, `leaf${names(i)}`),
           ]),
         ];
       }),
@@ -188,22 +195,48 @@ export function doorParts(
         z0: z0 + 10,
         z1: z1 - 2,
       }),
-      part(`grip${names(i)}`, "steel_dark", {
-        s0: leaf.lock - 20,
-        s1: leaf.lock + 20,
-        ...out(outer, outer + 40),
-        z0: lockZ - 120,
-        z1: lockZ + 120,
-      }),
+      part(
+        `grip${names(i)}`,
+        "steel_dark",
+        {
+          s0: leaf.lock - 20,
+          s1: leaf.lock + 20,
+          ...out(outer, outer + 40),
+          z0: lockZ - 120,
+          z1: lockZ + 120,
+        },
+        `leaf${names(i)}`,
+      ),
       ...[0.15, 0.8].map((share, j) =>
-        part(`hinge_${j + 1}${names(i)}`, "steel_dark", {
-          s0: leaf.hinge - 40,
-          s1: leaf.hinge + 40,
-          ...out(outer, outer + 15),
-          z0: z0 + share * (z1 - z0) - 60,
-          z1: z0 + share * (z1 - z0) + 60,
-        }),
+        part(
+          `hinge_${2 * i + j + 1}`,
+          "steel_dark",
+          {
+            s0: leaf.hinge - 40,
+            s1: leaf.hinge + 40,
+            ...out(outer, outer + 15),
+            z0: z0 + share * (z1 - z0) - 60,
+            z1: z0 + share * (z1 - z0) + 60,
+          },
+          `leaf${names(i)}`,
+        ),
       ),
     ]),
   ];
+}
+
+/** From one face of the leaf to the other, `k` with the leaf on the left side of the wall. */
+export function leafDepth(leaf: Opening["leaf"], half: number): readonly [number, number] {
+  switch (leaf) {
+    case "swing":
+      return [-LEAF / 2, LEAF / 2];
+    case "strip":
+      return [-5, 5];
+    case "sliding":
+      return [half + OFF, half + OFF + LEAF];
+    case "cold_room":
+      return [half + PROUD + GAP, half + PROUD + GAP + COLD_LEAF_MM];
+    default:
+      return [half - LEAF, half];
+  }
 }

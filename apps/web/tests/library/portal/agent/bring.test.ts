@@ -95,7 +95,7 @@ describe("traer de un portal", () => {
     for (const row of saved) {
       expect(row).toMatchObject({ brand: "Rational", status: "draft" });
       // Con marca, y con la dirección de su fuente en la clave, la base lo etiqueta `certified`
-      // (20261222160000_library_tags.sql, en la rama maqueta-edicion-libre).
+      // (20261222170000_library_tags.sql).
       expect(String(row.source_key).startsWith(`web:${String(row.source_url)}`)).toBe(true);
     }
     expect(fake.closed()).toBe(1);

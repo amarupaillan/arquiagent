@@ -3,8 +3,10 @@ import type { Command, CommandOption } from "@arquiagent/plan-contract";
 import { classifyEquipment, type EquipmentKind, resolveCommand } from "@arquiagent/plan-core";
 
 import { runCommands } from "../plans/run-command.ts";
+import { kindOfProduct, madeOf } from "./component.ts";
 import { canonical, GENERIC, isVague, matches, plain } from "./kinds.ts";
-import { labelOf, whyNot } from "./place.ts";
+import { bestMatch, SAME_MM } from "./match.ts";
+import { isOwn, labelOf, whyNot } from "./place.ts";
 import { locate, type Place, type Scene, type Spot, type Wish } from "./spots.ts";
 import type { Dims, Product } from "./types.ts";
 
@@ -36,8 +38,6 @@ export interface NewPiece {
 /** Palabras que unen y no dicen cuál es. */
 export const FILLER = /\b(?:de|del|la|el|los|las|para|con|marca|modelo|libreria)\b/g;
 const MAX_OPTIONS = 4;
-/** Diferencia con que un producto de verdad sigue siendo "el de 75". */
-const SAME_MM = 20;
 /** Alto de una caja sin forma conocida: el de un mesón. */
 const BOX_HEIGHT_MM = 900;
 
@@ -58,7 +58,11 @@ export function wanted(what: string, products: readonly Product[], size: Partial
   });
   // Un producto de verdad mide lo que mide: si pidió otra medida, no es ese.
   const saved = found.filter((product) => !product.generic && sameSize(product, size));
-  if (saved.length > 0) return saved.map((product) => ({ product }));
+  // Un componente propio ya se hizo una vez. Van del más nuevo al más antiguo: vale el primero.
+  const own = saved.find((product) => isOwn(product) && meant(product, text, size));
+  if (own) return [resized(own, size)];
+  const real = saved.filter((product) => !isOwn(product));
+  if (real.length > 0) return real.map((product) => ({ product }));
   if (isVague(what)) return [];
   // "Descalcificador" es el ablandador de siempre.
   const said = canonical(what);
@@ -75,6 +79,16 @@ export function wanted(what: string, products: readonly Product[], size: Partial
   // "Mesón" es el mesón, aunque también exista el refrigerado.
   const exact = generic.filter((product) => plain(product.name) === plain(said));
   return (exact.length > 0 ? exact : generic).map((product) => resized(product, size));
+}
+
+/**
+ * "Un mesón" a secas es el de siempre, no el último de 3 m que hizo. Un componente propio se usa si dijo
+ * la medida, si lo nombró por lo que tiene de propio, o si mide como el de siempre.
+ */
+function meant(product: Product, text: string, size: Partial<Dims>): boolean {
+  if (Object.values(size).some((mm) => mm !== undefined)) return true;
+  const base = GENERIC.find((item) => item.id === `base:${kindOfProduct(product)}`);
+  return !base?.dims || !matches(base, text) || sameSize(product, base.dims);
 }
 
 const sameSize = ({ dims }: Product, size: Partial<Dims>): boolean =>
@@ -200,7 +214,7 @@ function wishOf(input: AddInput, piece: NewPiece): Wish[] | Said {
   const named = classifyEquipment({ label: name });
   const kind = named === "unknown" ? piece.kind : named;
   const shape = GENERIC.find((product) => product.id === `base:${kind}`);
-  if (shape) return [resized({ ...shape, name }, size)];
+  if (shape) return [known(input, resized({ ...shape, name }, size), size)];
   if (size.w === undefined || size.d === undefined) {
     return {
       kind: "question",
@@ -219,6 +233,14 @@ function wishOf(input: AddInput, piece: NewPiece): Wish[] | Said {
     mount: "floor",
   };
   return [resized(box, size)];
+}
+
+/** La misma pieza, si ya está en la librería aunque se llame distinto. */
+function known({ doc, products }: AddInput, wish: Wish, size: Partial<Dims>): Wish {
+  const made = { ...madeOf(wish.product), heightSaid: size.h !== undefined };
+  const product = bestMatch(doc, made, products);
+  if (!product) return wish;
+  return isOwn(product) ? resized(product, size) : { product };
 }
 
 interface Placement {

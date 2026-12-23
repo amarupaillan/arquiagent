@@ -93,6 +93,7 @@ const DEFAULTS = {
     mount: null,
     dims_mm: null,
     dims_source: null,
+    price: null,
     model_asset_id: null,
     photo_asset_id: null,
     source_url: null,
@@ -100,6 +101,10 @@ const DEFAULTS = {
     status: "draft",
     confirmed_by: null,
     created_by: null,
+    // null: la pone `tagFor`, con la misma regla de la base.
+    tag: null,
+    component: null,
+    build: null,
   },
   source_allowlist: { org_id: null, domain: "", purpose: null, name: null },
   library_search: { org_id: null, query: "", candidates: [], created_by: null },
@@ -115,6 +120,15 @@ const DEFAULTS = {
     used_at: null,
     terms_at: null,
     permission: null,
+  },
+  quote_line: {
+    org_id: null,
+    project_id: null,
+    line_key: "",
+    unit_price: null,
+    line_group: null,
+    updated_by: null,
+    updated_at: null,
   },
 } satisfies Record<string, DemoRow>;
 
@@ -197,6 +211,7 @@ function blankTables(): DemoTables {
     ],
     library_search: [],
     supplier_account: [],
+    quote_line: [],
   };
 }
 

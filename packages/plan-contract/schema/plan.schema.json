@@ -35,7 +35,133 @@
           },
           "thickness": { "type": "number", "minimum": 10, "maximum": 1000 },
           "height": { "type": "number", "minimum": 1000, "maximum": 10000 },
-          "kind": { "type": "string", "enum": ["existing", "new", "demolish"] }
+          "kind": { "type": "string", "enum": ["existing", "new", "demolish"] },
+          "component": {
+            "type": "object",
+            "properties": {
+              "material": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
+              },
+              "parts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                    "count": { "type": "integer", "minimum": 0, "maximum": 40 },
+                    "surface": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["solid", "grid", "bars", "perforated", "frame", "rails", "hooks"]
+                        },
+                        "pitch": { "type": "number", "minimum": 5, "maximum": 1000 },
+                        "bar": { "type": "number", "minimum": 1, "maximum": 200 },
+                        "run": { "type": "string", "enum": ["width", "depth", "height"] }
+                      },
+                      "required": ["kind"],
+                      "additionalProperties": false
+                    },
+                    "material": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
+                    },
+                    "hidden": { "type": "boolean" },
+                    "z": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                    "size": {
+                      "type": "object",
+                      "properties": {
+                        "w": { "type": "number", "minimum": 1, "maximum": 10000 },
+                        "d": { "type": "number", "minimum": 1, "maximum": 10000 },
+                        "h": { "type": "number", "minimum": 1, "maximum": 10000 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "shift": {
+                      "type": "object",
+                      "properties": {
+                        "x": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                        "y": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                        "z": { "type": "number", "minimum": -10000, "maximum": 10000 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "shape": {
+                      "type": "object",
+                      "properties": {
+                        "kind": { "type": "string", "enum": ["box", "tube"] },
+                        "cut": { "type": "boolean", "const": true },
+                        "x": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "y": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "z": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "axis": { "type": "string", "enum": ["x", "y", "z"] },
+                        "repeat": {
+                          "type": "object",
+                          "properties": {
+                            "along": { "type": "string", "enum": ["x", "y", "z"] },
+                            "count": { "type": "integer", "minimum": 2, "maximum": 60 }
+                          },
+                          "required": ["along", "count"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["kind", "x", "y", "z"],
+                      "additionalProperties": false
+                    },
+                    "approx": { "type": "string", "minLength": 1, "maxLength": 200 }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["parts"],
+            "additionalProperties": false
+          }
         },
         "required": ["id", "a", "b", "thickness", "kind"],
         "additionalProperties": false
@@ -60,7 +186,133 @@
           },
           "sill": { "type": "number", "minimum": 0, "maximum": 10000 },
           "head": { "type": "number", "minimum": 0, "maximum": 10000 },
-          "state": { "type": "string", "enum": ["existing", "new", "demolish"] }
+          "state": { "type": "string", "enum": ["existing", "new", "demolish"] },
+          "component": {
+            "type": "object",
+            "properties": {
+              "material": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
+              },
+              "parts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                    "count": { "type": "integer", "minimum": 0, "maximum": 40 },
+                    "surface": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["solid", "grid", "bars", "perforated", "frame", "rails", "hooks"]
+                        },
+                        "pitch": { "type": "number", "minimum": 5, "maximum": 1000 },
+                        "bar": { "type": "number", "minimum": 1, "maximum": 200 },
+                        "run": { "type": "string", "enum": ["width", "depth", "height"] }
+                      },
+                      "required": ["kind"],
+                      "additionalProperties": false
+                    },
+                    "material": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
+                    },
+                    "hidden": { "type": "boolean" },
+                    "z": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                    "size": {
+                      "type": "object",
+                      "properties": {
+                        "w": { "type": "number", "minimum": 1, "maximum": 10000 },
+                        "d": { "type": "number", "minimum": 1, "maximum": 10000 },
+                        "h": { "type": "number", "minimum": 1, "maximum": 10000 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "shift": {
+                      "type": "object",
+                      "properties": {
+                        "x": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                        "y": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                        "z": { "type": "number", "minimum": -10000, "maximum": 10000 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "shape": {
+                      "type": "object",
+                      "properties": {
+                        "kind": { "type": "string", "enum": ["box", "tube"] },
+                        "cut": { "type": "boolean", "const": true },
+                        "x": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "y": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "z": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "axis": { "type": "string", "enum": ["x", "y", "z"] },
+                        "repeat": {
+                          "type": "object",
+                          "properties": {
+                            "along": { "type": "string", "enum": ["x", "y", "z"] },
+                            "count": { "type": "integer", "minimum": 2, "maximum": 60 }
+                          },
+                          "required": ["along", "count"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["kind", "x", "y", "z"],
+                      "additionalProperties": false
+                    },
+                    "approx": { "type": "string", "minLength": 1, "maxLength": 200 }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["parts"],
+            "additionalProperties": false
+          }
         },
         "required": ["id", "wall_id", "offset", "width", "type"],
         "additionalProperties": false
@@ -357,7 +609,134 @@
               "splashback": { "type": "boolean" }
             },
             "additionalProperties": false
-          }
+          },
+          "component": {
+            "type": "object",
+            "properties": {
+              "material": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
+              },
+              "parts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                    "count": { "type": "integer", "minimum": 0, "maximum": 40 },
+                    "surface": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["solid", "grid", "bars", "perforated", "frame", "rails", "hooks"]
+                        },
+                        "pitch": { "type": "number", "minimum": 5, "maximum": 1000 },
+                        "bar": { "type": "number", "minimum": 1, "maximum": 200 },
+                        "run": { "type": "string", "enum": ["width", "depth", "height"] }
+                      },
+                      "required": ["kind"],
+                      "additionalProperties": false
+                    },
+                    "material": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
+                    },
+                    "hidden": { "type": "boolean" },
+                    "z": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                    "size": {
+                      "type": "object",
+                      "properties": {
+                        "w": { "type": "number", "minimum": 1, "maximum": 10000 },
+                        "d": { "type": "number", "minimum": 1, "maximum": 10000 },
+                        "h": { "type": "number", "minimum": 1, "maximum": 10000 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "shift": {
+                      "type": "object",
+                      "properties": {
+                        "x": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                        "y": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                        "z": { "type": "number", "minimum": -10000, "maximum": 10000 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "shape": {
+                      "type": "object",
+                      "properties": {
+                        "kind": { "type": "string", "enum": ["box", "tube"] },
+                        "cut": { "type": "boolean", "const": true },
+                        "x": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "y": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "z": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string",
+                              "enum": ["start", "center", "end", "before", "after"]
+                            },
+                            "gap": { "type": "number", "minimum": -10000, "maximum": 10000 },
+                            "size": { "type": "number", "minimum": 1, "maximum": 10000 }
+                          },
+                          "required": ["at"],
+                          "additionalProperties": false
+                        },
+                        "axis": { "type": "string", "enum": ["x", "y", "z"] },
+                        "repeat": {
+                          "type": "object",
+                          "properties": {
+                            "along": { "type": "string", "enum": ["x", "y", "z"] },
+                            "count": { "type": "integer", "minimum": 2, "maximum": 60 }
+                          },
+                          "required": ["along", "count"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["kind", "x", "y", "z"],
+                      "additionalProperties": false
+                    },
+                    "approx": { "type": "string", "minLength": 1, "maxLength": 200 }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["parts"],
+            "additionalProperties": false
+          },
+          "library_id": { "type": "string", "minLength": 1, "maxLength": 64 }
         },
         "required": ["id", "label", "footprint", "position", "rotation", "provisional"],
         "additionalProperties": false
@@ -619,6 +998,130 @@
           "ref": { "type": "string", "minLength": 1, "maxLength": 200 }
         },
         "required": ["source", "sure"],
+        "additionalProperties": false
+      }
+    },
+    "finishes": {
+      "type": "object",
+      "propertyNames": { "type": "string", "maxLength": 200, "pattern": "\\S" },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "material": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "color": { "type": "string", "pattern": "^#[0-9a-f]{6}$" },
+          "tile": {
+            "type": "object",
+            "properties": {
+              "w": { "type": "number", "minimum": 10, "maximum": 3600 },
+              "h": { "type": "number", "minimum": 10, "maximum": 3600 }
+            },
+            "required": ["w", "h"],
+            "additionalProperties": false
+          },
+          "joint": {
+            "type": "object",
+            "properties": {
+              "mm": { "type": "number", "minimum": 0, "maximum": 30 },
+              "color": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+            },
+            "additionalProperties": false
+          },
+          "laying": { "type": "string", "enum": ["grid", "brick", "herringbone"] },
+          "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+          "up_to_z": { "type": "number", "minimum": 1, "maximum": 15000 }
+        },
+        "required": ["material"],
+        "additionalProperties": false
+      }
+    },
+    "zones": {
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "polygon": {
+            "minItems": 3,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+                "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            }
+          },
+          "finish": {
+            "type": "object",
+            "properties": {
+              "material": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "color": { "type": "string", "pattern": "^#[0-9a-f]{6}$" },
+              "tile": {
+                "type": "object",
+                "properties": {
+                  "w": { "type": "number", "minimum": 10, "maximum": 3600 },
+                  "h": { "type": "number", "minimum": 10, "maximum": 3600 }
+                },
+                "required": ["w", "h"],
+                "additionalProperties": false
+              },
+              "joint": {
+                "type": "object",
+                "properties": {
+                  "mm": { "type": "number", "minimum": 0, "maximum": 30 },
+                  "color": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+                },
+                "additionalProperties": false
+              },
+              "laying": { "type": "string", "enum": ["grid", "brick", "herringbone"] },
+              "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+              "up_to_z": { "type": "number", "minimum": 1, "maximum": 15000 }
+            },
+            "required": ["material"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "polygon", "finish"],
+        "additionalProperties": false
+      }
+    },
+    "lights": {
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "kind": { "type": "string", "enum": ["panel", "downlight", "linear", "pendant"] },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": { "type": "number", "minimum": -1000000, "maximum": 1000000 },
+              "y": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+            },
+            "required": ["x", "y"],
+            "additionalProperties": false
+          },
+          "z": { "type": "number", "minimum": -5000, "maximum": 15000 },
+          "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+          "size": {
+            "type": "object",
+            "properties": {
+              "w": { "type": "number", "minimum": 30, "maximum": 5000 },
+              "d": { "type": "number", "minimum": 30, "maximum": 5000 }
+            },
+            "required": ["w", "d"],
+            "additionalProperties": false
+          },
+          "kelvin": { "type": "number", "minimum": 1800, "maximum": 10000 },
+          "lumens": { "type": "number", "minimum": 50, "maximum": 50000 },
+          "off": { "type": "boolean" }
+        },
+        "required": ["id", "kind", "position", "kelvin"],
         "additionalProperties": false
       }
     },

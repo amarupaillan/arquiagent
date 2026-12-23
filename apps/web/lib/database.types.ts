@@ -170,6 +170,9 @@ export type Database = {
           dims_source: string | null;
           source_key: string | null;
           created_by: string | null;
+          tag: string | null;
+          component: Json | null;
+          build: Json | null;
         };
         Insert: {
           id?: string;
@@ -194,6 +197,9 @@ export type Database = {
           dims_source?: string | null;
           source_key?: string | null;
           created_by?: string | null;
+          tag?: string | null;
+          component?: Json | null;
+          build?: Json | null;
         };
         Update: {
           id?: string;
@@ -218,6 +224,9 @@ export type Database = {
           dims_source?: string | null;
           source_key?: string | null;
           created_by?: string | null;
+          tag?: string | null;
+          component?: Json | null;
+          build?: Json | null;
         };
       };
       correction: {
@@ -586,6 +595,35 @@ export type Database = {
           decided_at?: string | null;
           created_at?: string;
           details?: Json;
+        };
+      };
+      quote_line: {
+        Row: {
+          project_id: string;
+          org_id: string;
+          line_key: string;
+          unit_price: number | null;
+          line_group: string | null;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          project_id: string;
+          org_id: string;
+          line_key: string;
+          unit_price?: number | null;
+          line_group?: string | null;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          project_id?: string;
+          org_id?: string;
+          line_key?: string;
+          unit_price?: number | null;
+          line_group?: string | null;
+          updated_by?: string | null;
+          updated_at?: string;
         };
       };
       render_batch: {

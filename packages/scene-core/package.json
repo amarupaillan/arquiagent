@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./engine": "./src/engine/index.ts",
-    "./glb": "./src/engine/glb.ts"
+    "./glb": "./src/engine/glb.ts",
+    "./drawings": "./src/drawings/index.ts"
   },
   "scripts": {
     "lint": "eslint .",

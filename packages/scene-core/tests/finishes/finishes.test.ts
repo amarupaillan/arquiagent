@@ -17,8 +17,8 @@ describe("resolveFinish", () => {
   const ctx = { spacesOf: () => ["sp1"] };
   const layers: [string, string][] = [
     ["w3:left", "roble"],
-    ["w3", "granito_gris"],
-    ["sp1:walls", "ceramica_blanca_20x20"],
+    ["w3", "granito-gris"],
+    ["sp1:walls", "ceramica"],
   ];
 
   it("takes the most exact target and falls back one by one", () => {
@@ -30,48 +30,48 @@ describe("resolveFinish", () => {
     }
     const none = resolveFinish(scene({}), wall, "left", ctx);
     expect(none).toEqual({ material: none.material, assumed: true });
-    expect(none.material.key).toBe("pintura_blanca");
+    expect(none.material.key).toBe("pintura");
   });
 
   it("puts face over part, and part over the whole piece", () => {
     const door = solid({ id: "e2/door", entity_type: "equipment", look: "steel" });
-    const all = { "e2:left": "roble", "e2/door": "aluminio_negro", e2: "acero_oscuro" };
+    const all = { "e2:left": "roble", "e2/door": "aluminio-negro", e2: "acero-negro" };
     expect(resolveFinish(scene(all), door, "left", {}).material.key).toBe("roble");
-    expect(resolveFinish(scene(all), door, "right", {}).material.key).toBe("aluminio_negro");
+    expect(resolveFinish(scene(all), door, "right", {}).material.key).toBe("aluminio-negro");
     const other = solid({ id: "e2/top", entity_type: "equipment", look: "steel" });
-    expect(resolveFinish(scene(all), other, "right", {}).material.key).toBe("acero_oscuro");
+    expect(resolveFinish(scene(all), other, "right", {}).material.key).toBe("acero-negro");
     expect(
       resolveFinish(scene({ ...all, "e2/door:left": "vidrio" }), door, "left", {}).material.key,
     ).toBe("vidrio");
   });
 
   it("asks the lookup which space each face looks into", () => {
-    const both = scene({ "sp1:walls": "roble", "sp2:walls": "granito_gris" });
+    const both = scene({ "sp1:walls": "roble", "sp2:walls": "granito-gris" });
     const spaces = {
       spacesOf: (_: unknown, face: string) => (face === "left" ? ["sp1"] : ["sp2"]),
     };
     expect(resolveFinish(both, wall, "left", spaces).material.key).toBe("roble");
-    expect(resolveFinish(both, wall, "right", spaces).material.key).toBe("granito_gris");
+    expect(resolveFinish(both, wall, "right", spaces).material.key).toBe("granito-gris");
   });
 
   it("keeps the finish of a space on its own kind of face", () => {
     const s = scene({
       "sp1:walls": "roble",
-      "sp1:floor": "gres_rojo_20x20",
-      "sp1:ceiling": "cielo_americano_60x60",
+      "sp1:floor": "gres",
+      "sp1:ceiling": "cielo-americano",
     });
     const key = (type: "floor" | "ceiling" | "equipment", face: "top" | "bottom") =>
       resolveFinish(s, solid({ id: "x", entity_type: type, look: type }), face, ctx).material.key;
-    expect(key("floor", "top")).toBe("gres_rojo_20x20");
-    expect(key("ceiling", "bottom")).toBe("cielo_americano_60x60");
-    expect(key("ceiling", "top")).toBe("cielo_yeso_carton");
-    expect(key("equipment", "top")).toBe("sin_definir");
-    expect(resolveFinish(s, wall, "top", ctx).material.key).toBe("pintura_blanca");
+    expect(key("floor", "top")).toBe("gres");
+    expect(key("ceiling", "bottom")).toBe("cielo-americano");
+    expect(key("ceiling", "top")).toBe("yeso-carton");
+    expect(key("equipment", "top")).toBe("sin-definir");
+    expect(resolveFinish(s, wall, "top", ctx).material.key).toBe("pintura");
   });
 
   it("paints a reveal under the id of its opening", () => {
-    const s = scene({ "p1:reveal": "aluminio_negro", w3: "roble" });
-    expect(resolveFinish(s, wall, "reveal", { cut: "p1" }).material.key).toBe("aluminio_negro");
+    const s = scene({ "p1:reveal": "aluminio-negro", w3: "roble" });
+    expect(resolveFinish(s, wall, "reveal", { cut: "p1" }).material.key).toBe("aluminio-negro");
     expect(resolveFinish(s, wall, "reveal", { cut: "p2" }).material.key).toBe("roble");
   });
 
