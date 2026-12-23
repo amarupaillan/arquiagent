@@ -22,12 +22,18 @@
 
 ## Puntaje contra lo que se ve en la hoja (encargo 02)
 
-Se anotó a mano, mirando cada PDF, dónde hay muros, vanos y pilares. Los equipos se cuentan por los códigos escritos en la hoja: cada código debe quedar en una pieza a menos de 50 cm.
+Se anotó a mano, mirando cada PDF, dónde hay muros, vanos y pilares. También los códigos de equipo, revisando a ojo que no quedara ningún globo sin contar: cada código debe quedar en una pieza a menos de 50 cm.
 
 |         | Muros           | Vanos           | Pilares | Equipos con su código |
 | ------- | --------------- | --------------- | ------- | --------------------- |
-| FVDM    | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9  | 236 de 260 (91 %)     |
+| FVDM    | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9  | 239 de 263 (91 %)     |
 | SANAGUS | 74 de 80 (92 %) | 32 de 35 (91 %) | 1 de 1  | 186 de 202 (92 %)     |
+
+Lo que sobra (el lector lo puso y no está anotado): FVDM, 2 muros, 7 vanos y 1 código; SANAGUS, 5 muros, 13 vanos y 2 códigos. Además hay 26 y 31 equipos sin código, que pueden ser de verdad y no se juzgan.
+
+Hasta el 23-12 los códigos se contaban con la misma función del lector (`find_codes`). Al contarlos aparte aparecieron tres que se saltaba por ir con letra más chica (L11 dos veces y L30); ya los lee.
+
+Un muro deducido de las líneas de una ventana, o supuesto donde solo hay una puerta, sale `assumed` con su motivo, también si alarga uno dibujado: 19 en FVDM y 19 en SANAGUS.
 
 Antes de los arreglos de vidrios, puertas y pasos: muros 85 % y 79 %, vanos 73 % y 58 %.
 

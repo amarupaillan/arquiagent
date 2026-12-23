@@ -18,6 +18,9 @@ TOUCH_MM = 130.0
 ALIKE_MM = 40.0
 
 
+GUESSED = "Un tramo es de vidrio: lo deduje de las líneas de la ventana. Revise su espesor."
+
+
 def add_glass(walls: list[Wall], panes: Sequence[Line]) -> list[Wall]:
     """Los muros con las mamparas que faltaban. La que sigue la línea de un muro lo alarga."""
     out = list(walls)
@@ -26,6 +29,7 @@ def add_glass(walls: list[Wall], panes: Sequence[Line]) -> list[Wall]:
         if any(_along(w, band) and _body(w).intersection(body).area > 0.3 * body.area for w in out):
             continue
         band.openings = _windows(band)
+        band.why = GUESSED
         out = absorb(out, band)
     return out
 
@@ -150,6 +154,7 @@ def _fuse(wall: Wall, band: Wall) -> Wall:
         min(base.lo, ends[0]),
         max(base.hi, ends[1]),
         [*base.openings, *(moved(o) for o in other.openings)],
+        why=base.why or other.why,
     )
 
 

@@ -6,21 +6,23 @@
 mirando la hoja y no va a git: es el plano de un cliente (`reference/`). Todo en unidades del trazo:
 
     {"zonas": [{"nombre": "cocina", "caja": [x0, y0, x1, y1],
-                "muros": [[x0, y0, x1, y1]], "vanos": [["door", x, y]], "pilares": [[x, y]]}]}
+                "muros": [[x0, y0, x1, y1]], "vanos": [["door", x, y]], "pilares": [[x, y]],
+                "equipos": [["K23", x, y]]}]}
 
-Los equipos no se anotan: son los códigos escritos en la hoja, y cada uno pide una pieza."""
+Los equipos son los códigos escritos en la hoja, anotados mirándola y no con el código del lector.
+Uno queda bien si una pieza lo lleva y está ahí. Sobran las piezas con un código que ahí no está
+escrito; las que no llevan código se cuentan aparte, porque pueden ser equipos de verdad."""
 
 from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from cad_worker.plan_import.codes import find_codes, split_codes
-from cad_worker.plan_import.model import Label
 from cad_worker.plan_import.read import answer
 from shapely import unary_union
 from shapely.affinity import rotate, translate
@@ -29,6 +31,7 @@ from shapely.geometry import LineString, Point, box
 WALL_SLACK_MM = 120.0
 OPENING_MM = 500.0
 CODE_MM = 500.0
+CODE = re.compile(r"[A-Z]{1,2}\d{1,3}[a-z]?")
 
 
 def score(reply: dict[str, Any], truth: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -49,12 +52,6 @@ def score(reply: dict[str, Any], truth: dict[str, Any]) -> dict[str, dict[str, A
     equipment = [
         (clues[o["id"]], _body(o, k)) for o in reply["ops"] if o["op"] == "equipment.place"
     ]
-    labels = [
-        Label(t["text"], (t["x"], t["y"]), t["size"], t["angle"], 0.6 * t["size"] * len(t["text"]))
-        for t in reply["trace"]["texts"]
-    ]
-    plan = unary_union(list(lines.values())).envelope
-    codes = find_codes(split_codes(labels), plan)
     out = {}
     for zone in truth["zonas"]:
         area = box(*zone["caja"])
@@ -95,12 +92,23 @@ def score(reply: dict[str, Any], truth: dict[str, Any]) -> dict[str, dict[str, A
                 ok["pilares"] += 1
             else:
                 missed.append(f"pilar {round(x)},{round(y)}")
-        ours = [c for c in codes if area.contains(c.at)]
-        for code in ours:
-            if any(code.text in c and b.distance(code.at) <= CODE_MM / k for c, b in equipment):
+        ours = [(text, Point(x, y)) for text, x, y in zone["equipos"]]
+        for text, at in ours:
+            if any(text in c and b.distance(at) <= CODE_MM / k for c, b in equipment):
                 ok["equipos"] += 1
             else:
-                missed.append(f"{code.text} {round(code.at.x)},{round(code.at.y)}")
+                missed.append(f"{text} {round(at.x)},{round(at.y)}")
+        wrong, uncoded = [], 0
+        for own, body in equipment:
+            if not area.contains(body.centroid):
+                continue
+            codes = [c for c in own if CODE.fullmatch(c)]
+            uncoded += not codes
+            wrong += [
+                f"{c} {round(body.centroid.x)},{round(body.centroid.y)}"
+                for c in codes
+                if not any(c == text and body.distance(at) <= CODE_MM / k for text, at in ours)
+            ]
         totals = {
             "muros": len(real),
             "vanos": len(zone["vanos"]),
@@ -110,7 +118,8 @@ def score(reply: dict[str, Any], truth: dict[str, Any]) -> dict[str, dict[str, A
         out[zone["nombre"]] = {
             **{name: (ok[name], total) for name, total in totals.items()},
             "falta": missed,
-            "sobra": [*extra, *odd],
+            "sobra": {"muros": extra, "vanos": odd, "equipos": wrong},
+            "sin código": uncoded,
         }
     return out
 
@@ -148,10 +157,14 @@ def main(plan: str, truth: str) -> None:
     for name, zone in zones.items():
         print(name, " ".join(f"{kind} {zone[kind][0]}/{zone[kind][1]}" for kind in kinds))
         print("  falta:", "; ".join(zone["falta"]) or "nada")
-        print("  sobra:", "; ".join(zone["sobra"]) or "nada")
+        for kind, items in zone["sobra"].items():
+            print(f"  sobra en {kind}:", "; ".join(items) or "nada")
     for kind in kinds:
         good, total = (sum(z[kind][i] for z in zones.values()) for i in (0, 1))
-        print(f"TOTAL {kind}: {good}/{total} ({good / max(total, 1):.0%})")
+        spare = sum(len(z["sobra"].get(kind, [])) for z in zones.values())
+        more = "" if kind == "pilares" else f", sobran {spare}"
+        print(f"TOTAL {kind}: {good}/{total} ({good / max(total, 1):.0%}){more}")
+    print("Equipos sin código:", sum(z["sin código"] for z in zones.values()))
 
 
 if __name__ == "__main__":

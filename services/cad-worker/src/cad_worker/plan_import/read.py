@@ -673,7 +673,8 @@ def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
             }
         )
         loose = not any(wall.joined)
-        say(ident, "wall", "", not loose, "Este muro no toca a ningún otro." if loose else "")
+        why = wall.why or ("Este muro no toca a ningún otro." if loose else "")
+        say(ident, "wall", "", not why, why)
         a, b = ops[-1]["a"], ops[-1]["b"]
         length = math.dist((a["x"], a["y"]), (b["x"], b["y"]))
         end = 0.0

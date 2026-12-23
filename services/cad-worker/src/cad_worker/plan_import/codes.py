@@ -72,9 +72,9 @@ def find_codes(labels: Sequence[Label], plan: Polygon) -> list[Code]:
     found = [Code(text, t) for t in ours if (text := code_text(t.text)) and text[0] in letters]
     if not found:
         return []
-    # Los globos de los ejes van con letra más grande.
+    # Los globos de los ejes van con letra más grande; un carro chico puede llevarla más chica.
     usual = median(c.label.size for c in found)
-    return [c for c in found if abs(c.label.size - usual) <= 0.15 * usual]
+    return [c for c in found if 0.6 * usual <= c.label.size <= 1.15 * usual]
 
 
 def symbols(drawing: Drawing, codes: Sequence[Code], taken: Sequence[Polygon]) -> list[Polygon]:

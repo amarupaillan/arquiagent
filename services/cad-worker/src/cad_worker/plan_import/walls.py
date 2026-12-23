@@ -56,6 +56,7 @@ class Wall:
     hi: float
     openings: list[Opening] = field(default_factory=list)
     joined: list[bool] = field(default_factory=lambda: [False, False])
+    why: str = ""  # si no está dibujado como muro, de dónde se dedujo: queda por revisar
 
     @property
     def n(self) -> Vec:

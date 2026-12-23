@@ -26,6 +26,7 @@ from cad_worker.plan_import.walls import (
 )
 
 CURTAIN_REACH_MM = 90.0
+GUESSED = "Donde está la puerta no hay muro dibujado: supuse el tramo y su espesor."
 
 
 def opened(arcs: Sequence[Arc], leaves: Sequence[Line]) -> list[Arc]:
@@ -100,6 +101,7 @@ def add_doors(walls: Sequence[Wall], arcs: Sequence[Arc]) -> list[Wall]:
         axis.lo = ends[0] if ends[0] is not None else axis.lo
         axis.hi = ends[1] if ends[1] is not None else axis.hi
         axis.openings.append(door_of(axis.lo, axis.hi, leaves))
+        axis.why = GUESSED
         if not _fill_pass(out, axis):
             out = absorb(out, axis)
     return out

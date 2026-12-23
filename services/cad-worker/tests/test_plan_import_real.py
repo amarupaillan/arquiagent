@@ -10,14 +10,14 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from cad_worker.plan_import.codes import split_codes
+from cad_worker.plan_import.codes import find_codes, split_codes
 from cad_worker.plan_import.doors import add_doors, add_passes, mark_sliding, opened
 from cad_worker.plan_import.glass import add_glass
 from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Shape
 from cad_worker.plan_import.names import layer_kind
 from cad_worker.plan_import.pdf_source import _spaced, read_pdf
-from cad_worker.plan_import.pieces import _Guides
-from cad_worker.plan_import.read import _recognise, _whole_leaves, _whole_squares
+from cad_worker.plan_import.pieces import Found, _Guides
+from cad_worker.plan_import.read import _recognise, _whole_leaves, _whole_squares, _write
 from cad_worker.plan_import.scale import (
     PT_MM,
     DimText,
@@ -28,6 +28,7 @@ from cad_worker.plan_import.scale import (
     parse_dim,
 )
 from cad_worker.plan_import.walls import SOLID_MM, Opening, Wall, find_walls
+from shapely.geometry import box
 
 from tests.pdf_fixtures import write_content_pdf
 
@@ -383,6 +384,7 @@ def test_an_open_leaf_in_line_with_a_wall_is_not_its_door() -> None:
     assert abs(front.u[1]) == 1.0
     assert not walls[0].openings
     assert not walls[1].openings
+    assert [sure for sure, _ in _said([front])] == ["assumed"]
 
 
 def test_a_door_takes_the_place_of_the_pass() -> None:
@@ -424,3 +426,34 @@ def test_a_wall_and_its_lining_share_a_face() -> None:
 def test_a_stair_is_not_equipment() -> None:
     treads = [ln for i in range(4) for ln in _box(1000 + 300 * i, 1000, 280, 1200, "A-ESCALERA")]
     assert _equipment(_coded([ZONE], treads)) == {}
+
+
+def _said(walls: list[Wall]) -> list[tuple[str, str]]:
+    out: dict[str, Any] = {"ops": [], "pieces": [], "notes": []}
+    _write(walls, Found([], [], []), out)
+    return [(p["sure"], p["why"]) for p in out["pieces"] if p["kind"] == "wall"]
+
+
+def test_a_wall_guessed_from_window_lines_is_to_be_reviewed() -> None:
+    panes = [Line((0, y), (3000, y), "VENTANA") for y in (0.0, 60.0)]
+    [(sure, why)] = _said(add_glass([], panes))
+    assert sure == "assumed"
+    assert "vidrio" in why
+
+
+def test_drawn_wall_is_read_until_a_guess_makes_it_longer() -> None:
+    def drawn() -> Wall:
+        return Wall((1.0, 0.0), 30.0, 60.0, -2000.0, 0.0, joined=[True, True])
+
+    assert _said([drawn()]) == [("read", "")]
+    panes = [Line((0, y), (3000, y), "VENTANA") for y in (0.0, 60.0)]
+    walls = add_glass([drawn()], panes)
+    assert len(walls) == 1
+    assert _said(walls)[0][0] == "assumed"
+
+
+def test_codes_in_small_print_count_and_axis_bubbles_do_not() -> None:
+    labels = [Label("L.- LAVADO", (500, 500), 100)]
+    labels += [Label(t, (x, 100), size) for t, x, size in [("L1", 100, 100), ("L2", 300, 100)]]
+    labels += [Label("L11", (500, 100), 75), Label("L9", (700, 100), 180)]
+    assert [c.text for c in find_codes(labels, box(0, 0, 1000, 1000))] == ["L1", "L2", "L11"]

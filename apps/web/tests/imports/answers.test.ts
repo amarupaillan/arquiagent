@@ -13,7 +13,7 @@ import {
 } from "../../components/plan/import/edits";
 import { closeTo } from "../../components/plan/import/preview-canvas";
 import { QuestionCard } from "../../components/plan/import/questions";
-import { openQuestions } from "../../lib/imports/answers";
+import { openQuestions, questionKey } from "../../lib/imports/answers";
 import { Changes, corrected, NO_CHANGES } from "../../lib/imports/changes";
 import { detailsOf } from "../../lib/imports/tell";
 import type { LooseText } from "../../lib/imports/contract";
@@ -124,6 +124,20 @@ describe("respuestas a lo que el lector no supo unir", () => {
     const changes = naming(NO_CHANGES, "e1", "Mesa con ruedas");
     expect(suggestedNames(["M23"], pieces, changes)[0]).toBe("Mesa con ruedas");
     expect(suggestedNames(["K5"], pieces, changes)[0]).toBe("Mesón");
+  });
+
+  it("cada pregunta se puede contestar de todas las formas, y siempre queda un plano válido", () => {
+    const base = asked();
+    const keys = new Set(base.questions.map(questionKey));
+    expect(keys.size).toBe(base.questions.length);
+    for (const question of base.questions) {
+      for (const as of ["piece", "missing", "note", "nothing"] as const) {
+        const changes = say(question, { as, ids: as === "piece" ? ["e1"] : [] });
+        expect(Changes.safeParse(changes).success).toBe(true);
+        expect(previewOf(base, changes).problem).toBeNull();
+        expect(openQuestions(base, changes)).not.toContain(question);
+      }
+    }
   });
 
   it("se acerca hasta dejar al medio todos los lugares del texto", () => {
