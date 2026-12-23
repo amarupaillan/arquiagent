@@ -232,3 +232,31 @@ Política de enfriamiento (D41):
 - Raíz `pyproject.toml`: `[tool.uv] exclude-newer = "7 days"`. Las dependencias de W31 tienen más de 7 días; no requieren exención.
 - Exenciones puntuales (`exclude-newer-package`) vigentes, hasta el 2026-12-28: `datamodel-code-generator` 0.111.0, `ruff` 0.17.7, `psycopg` 3.3.10 y `psycopg-binary`.
 - Efecto en el lock respecto de `main` (sin `exclude-newer` en la raíz): bajan `argcomplete` 3.9.1 → 3.8.0, `black` 26.12.0 → 26.10.1, `platformdirs` 4.14.10 → 4.14.9 y `typeguard` 4.7.0 → 4.6.1, todas transitivas de `datamodel-code-generator` (solo desarrollo) y publicadas entre el 2026-12-06 y el 2026-12-10.
+
+## Levanta v2, app (`apps/levanta/package.json`)
+
+Expo SDK 58, solo módulos que trae Expo Go. Todas con más de 7 días de publicadas al 2026-12-22. `expo install --check` pide `expo` 58.1.5, publicada ese mismo día: se queda en 58.1.3 hasta que cumpla los 7.
+
+| Paquete | Versión | Licencia | Para qué |
+|---|---|---|---|
+| expo | 58.1.3 | MIT | Base de la app |
+| expo-camera | 58.0.15 | MIT | Sacar las fotos |
+| expo-image-manipulator | 58.0.16 | MIT | Achicar y enderezar cada foto |
+| expo-file-system | 58.0.18 | MIT | Guardar las fotos en el teléfono |
+| expo-sensors | 58.0.5 | MIT | Hacia dónde mira el teléfono |
+| expo-speech | 58.0.4 | MIT | Voz del teléfono |
+| expo-haptics | 58.0.8 | MIT | Toque al guardar una foto |
+| expo-keep-awake | 58.0.4 | MIT | Pantalla prendida mientras se camina |
+| expo-network | 58.0.6 | MIT | Saber si hay señal |
+| expo-secure-store | 58.0.4 | MIT | Sesión en el almacén seguro |
+| expo-crypto | 58.0.9 | MIT | Identificadores al azar |
+| expo-font | 58.0.12 | MIT | Cargar la letra |
+| expo-status-bar | 58.0.6 | MIT | Barra de arriba en claro |
+| @expo-google-fonts/jost | 0.4.2 | MIT (código) y OFL-1.1 (letra) | Jost |
+| jpeg-js | 0.4.4 | BSD-3-Clause | Leer los píxeles de la copia chica para juzgar la foto |
+| react, react-dom | 19.3.0 | MIT | La que pide SDK 58; `apps/web` sigue en 19.3.1 |
+| react-native | 0.88.2 | MIT | |
+| react-native-safe-area-context | 5.11.1 | MIT | Márgenes del teléfono |
+| react-native-svg | 15.16.0 | MIT | El 3D a lápiz, la vuelta y los íconos |
+| react-native-web | 0.21.4 | MIT | Mirar las pantallas en un navegador |
+| @supabase/supabase-js | 2.120.0 | MIT | Sesión y subida (apagada) |
