@@ -61,6 +61,14 @@ export function chain(stops: readonly Stop[], o: ChainOptions): Dim[] {
     const moved = textWidth(shown) * o.size > (stop.at - before.at) * 0.92;
     // A number that does not fit goes further out; two in a row, one beyond the other.
     row = moved ? (row % 2) + 1 : 0;
+    const width = textWidth(shown) * o.size;
+    // At the ends there is room next to the line.
+    const beside =
+      moved && all.length > 2 && i === 0
+        ? before.at - width / 2 - o.size * 0.5
+        : moved && all.length > 2 && i === all.length - 2
+          ? stop.at + width / 2 + o.size * 0.5
+          : undefined;
     const off = moved ? out * o.size * ((out > 0 ? 1 : 1.7) + 1.1 * (row - 1)) : -o.size * 0.62;
     return {
       a: point(before.at, o.from),
@@ -70,7 +78,10 @@ export function chain(stops: readonly Stop[], o: ChainOptions): Dim[] {
       value,
       assumed,
       text: {
-        at: point((before.at + stop.at) / 2, o.line + off),
+        at:
+          beside === undefined
+            ? point((before.at + stop.at) / 2, o.line + off)
+            : point(beside, o.line - o.size * 0.1),
         size: o.size,
         angle: o.axis === "x" ? 0 : -90,
         moved,

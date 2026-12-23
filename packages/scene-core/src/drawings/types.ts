@@ -6,7 +6,7 @@ import type { EntityType, State, Vec2 } from "../types.ts";
  */
 export interface Drawing {
   readonly bounds: Bounds;
-  /** What the section goes through. Even-odd: a ring inside another one is a hole. */
+  /** Masonry the section goes through, filled. Even-odd: a ring inside another one is a hole. */
   readonly cuts: readonly CutArea[];
   readonly lines: readonly Line[];
   /** Thin lines of the notes: leaders, level marks. */
@@ -31,8 +31,6 @@ export interface CutArea {
   readonly entity: string;
   readonly role: Role;
   readonly state: State;
-  /** Masonry is filled; a piece of equipment only gets a heavy outline. */
-  readonly filled: boolean;
   readonly rings: readonly (readonly Vec2[])[];
 }
 
@@ -41,6 +39,8 @@ export interface Line {
   readonly role: Role;
   readonly a: Vec2;
   readonly b: Vec2;
+  /** The section goes through it: a heavy line. */
+  readonly heavy?: boolean;
 }
 
 export interface Dim {

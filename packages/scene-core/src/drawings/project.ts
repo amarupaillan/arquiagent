@@ -15,10 +15,15 @@ export interface Eye {
   /** Only this stretch along `right`. */
   readonly from?: number;
   readonly to?: number;
+  /** How much further than `origin` some things are cut (mm). What is nearer than that is not seen. */
+  readonly further?: (solid: Solid) => number;
 }
 
 export interface Seen {
+  /** Masonry only. Other things that are cut give heavy lines. */
   readonly cuts: CutArea[];
+  /** Everything the plane goes through. */
+  readonly crossed: ReadonlySet<string>;
   readonly lines: Line[];
   /** What is in front at a point of the paper. */
   readonly at: (p: Vec2) => string | undefined;
@@ -74,7 +79,6 @@ export function look(solids: readonly Solid[], eye: Eye): Seen {
       entity: solid.entity,
       role,
       state: solid.state,
-      filled: role === "wall" || role === "soffit",
       rings: seen.rings,
     });
   }
@@ -111,9 +115,21 @@ export function look(solids: readonly Solid[], eye: Eye): Seen {
       }));
   });
 
+  const solid = shown.filter((cut) => cut.role === "wall" || cut.role === "soffit");
+  const outlines = shown
+    .filter((cut) => !solid.includes(cut))
+    .flatMap(({ entity, role, rings }) =>
+      rings.flatMap((ring) =>
+        ring.map((a, i): Line => {
+          const b = ring[(i + 1) % ring.length] as Vec2;
+          return { entity, role, a, b, heavy: true };
+        }),
+      ),
+    );
   return {
-    cuts: shown,
-    lines: joined(lines),
+    cuts: solid,
+    crossed: new Set(shown.map((cut) => cut.entity)),
+    lines: [...outlines, ...joined(lines)],
     at: (p) => {
       const cut = masks.find(({ cut }) => insideRings({ a: p, b: p }, cut.rings).length > 0);
       if (cut) return cut.cut.entity;
@@ -142,6 +158,11 @@ function lookAt(solid: Solid, eye: Eye): { faces: Tri[]; edges: Edge[]; rings: V
     points.push({ x: dot(v, eye.right), y: -dot(v, eye.up), d });
     near = Math.min(near, d);
     far = Math.max(far, d);
+  }
+  const skip = eye.further?.(solid) ?? 0;
+  if (skip > 0) {
+    [near, far] = [near - skip, far - skip];
+    points.forEach((p, i) => (points[i] = { ...p, d: p.d - skip }));
   }
   if (far <= TOUCH) return { faces: [], edges: [], rings: [] };
   // What only touches the plane is whole, on one side of it.
@@ -205,7 +226,14 @@ function lookAt(solid: Solid, eye: Eye): { faces: Tri[]; edges: Edge[]; rings: V
       db: q.d,
     });
   }
-  return { faces, edges, rings: ringsOf(links) };
+  return {
+    faces:
+      skip > 0
+        ? faces.map((tri) => tri.map((p) => ({ ...p, d: p.d + skip })) as unknown as Tri)
+        : faces,
+    edges: skip > 0 ? edges.map((e) => ({ ...e, da: e.da + skip, db: e.db + skip })) : edges,
+    rings: ringsOf(links),
+  };
 }
 
 /**

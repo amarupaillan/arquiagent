@@ -21,7 +21,7 @@ import {
   type Stop,
 } from "./notes.ts";
 import { type Eye, levelEye, look, type Seen } from "./project.ts";
-import type { Balloon, Bounds, CutArea, Drawing, Text } from "./types.ts";
+import type { Balloon, Bounds, CutArea, Drawing, Line, Text } from "./types.ts";
 
 /** One face of a wall as it is seen from inside a room. */
 export interface WallView {
@@ -44,6 +44,8 @@ export interface WallView {
 const SHORT = 250;
 /** Something this close to a wall leans on it (mm). */
 const LEANS = 150;
+/** Thicker than this at the side of a view, it is a wall cut along and not across (mm). */
+const THICK = 700;
 
 export const letterOf = (n: number): string =>
   n < 26 ? String.fromCharCode(65 + n) : letterOf(Math.floor(n / 26) - 1) + letterOf(n % 26);
@@ -159,6 +161,8 @@ interface Piece {
   readonly top: number;
   readonly baseAssumed: boolean;
   readonly topAssumed: boolean;
+  /** It goes up to the ceiling: its top is not a height to look for. */
+  readonly hangs: boolean;
   readonly size: string;
 }
 
@@ -206,7 +210,10 @@ function ceilingFor(plan: PlanDoc, toPlan: (x: number) => Vec2): (x: number) => 
   };
 }
 
-/** The face of a wall with what leans on it: a section parallel to the wall, just in front of it all. */
+/**
+ * The face of a wall with what leans on it. Two planes: things are seen from in front of them all, and the
+ * building is cut at the foot of the wall, so that a sloped ceiling shows the height it has there.
+ */
 export function wallRaw(plan: PlanDoc, view: WallView, solids = planSolids(plan).solids): RawView {
   const { forward, a, b } = view;
   const face = levelEye(a, forward);
@@ -219,13 +226,43 @@ export function wallRaw(plan: PlanDoc, view: WallView, solids = planSolids(plan)
   // In a corridor the plane never goes past the wall in front.
   const room = facing(plan, face, length);
   const depth = Math.max(50, Math.min(deepest, 1600, room - 20));
-  const thick = Math.max(...Object.values(plan.walls).map((w) => w.thickness));
-  const eye: Eye = {
-    ...levelEye({ x: a.x - forward.x * depth, y: a.y - forward.y * depth }, forward),
-    from: -thick - 30,
-    to: length + thick + 30,
+  const plane = levelEye({ x: a.x - forward.x * depth, y: a.y - forward.y * depth }, forward);
+  // The walls at both sides are part of the view; what is on the other side of them is not.
+  // The foot goes a little further from the wall while it would run along another one that sticks out.
+  const reach = (at: number): [number, number] => {
+    let [from, to] = [0, length];
+    const foot = levelEye({ x: a.x - forward.x * at, y: a.y - forward.y * at }, forward);
+    for (const [s, t] of crossings(plan, foot)) {
+      if (s < 1 && t > -20) from = Math.min(from, s);
+      if (t > length - 1 && s < length + 20) to = Math.max(to, t);
+    }
+    return [from, to];
   };
-  const seen = look(solids, eye);
+  const steps = [2, 30, 60, 120, 250].filter((step) => step < depth);
+  const foot =
+    steps.find((step) => {
+      const [s, t] = reach(step);
+      return s > -THICK && t < length + THICK;
+    }) ?? depth;
+  const [from, to] = reach(foot);
+  const building = (s: Solid): boolean =>
+    s.entity_type === "wall" ||
+    s.entity_type === "floor" ||
+    s.entity_type === "ceiling" ||
+    (s.entity_type === "opening" &&
+      !view.wall_ids.includes(plan.openings[s.entity]?.wall_id ?? ""));
+  const eye: Eye = {
+    ...plane,
+    from: from - 1,
+    to: to + 1,
+    further: (s) => (building(s) ? depth - foot : 0),
+  };
+  const behind = new Set(pieces.filter((p) => p.d0 > 1).map((p) => p.id));
+  const whole = look(
+    solids.filter((s) => !behind.has(s.entity)),
+    eye,
+  );
+  const seen = { ...whole, lines: insideCuts(whole) };
   const holes = Object.values(plan.openings)
     .filter((o) => view.wall_ids.includes(o.wall_id))
     .flatMap((o): Hole[] => {
@@ -255,8 +292,8 @@ export function wallRaw(plan: PlanDoc, view: WallView, solids = planSolids(plan)
       ];
     });
   const inFront = (x: number): Vec2 => ({
-    x: a.x + eye.right.x * x - forward.x * 5,
-    y: a.y + eye.right.y * x - forward.y * 5,
+    x: a.x + eye.right.x * x - forward.x * 0.5,
+    y: a.y + eye.right.y * x - forward.y * 0.5,
   });
   return {
     kind: "elevation",
@@ -271,6 +308,29 @@ export function wallRaw(plan: PlanDoc, view: WallView, solids = planSolids(plan)
     outer: [0, length],
   };
 }
+
+/** Without what sticks out over the ceiling or under the floor: it belongs to other rooms. */
+function insideCuts({ cuts, lines }: Seen): Line[] {
+  const edges = cuts.flatMap((cut) =>
+    cut.rings.flatMap((ring) =>
+      ring.map((p, i) => [p, ring[(i + 1) % ring.length] as Vec2] as const),
+    ),
+  );
+  return lines.filter(({ a, b, role }) => {
+    if (role === "equipment" || role === "opening") return true;
+    const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    const ys = edges
+      .filter(([p, q]) => p.x > x !== q.x > x)
+      .map(([p, q]) => p.y + ((q.y - p.y) * (x - p.x)) / (q.x - p.x));
+    return ys.length < 2 || (y > Math.min(...ys) - 0.5 && y < Math.max(...ys) + 0.5);
+  });
+}
+
+/** Where a plane goes through the walls that will be there. */
+const crossings = (plan: PlanDoc, eye: Eye): [number, number][] =>
+  [
+    ...wallOutlines(Object.values(plan.walls).filter((w) => inPhase(w.kind, "design"))).values(),
+  ].flatMap(({ footprint }) => stretchesOf(footprint, eye));
 
 /** Distance from a face to the nearest wall that looks at it. */
 function facing(plan: PlanDoc, face: Eye, length: number): number {
@@ -338,6 +398,7 @@ function piecesIn(plan: PlanDoc, solids: readonly Solid[], eye: Eye, floor: numb
       top,
       baseAssumed: missing.includes("base_z") || assumedFact(plan, id, "base_z"),
       topAssumed,
+      hangs: Object.hasOwn(plan.soffits, id),
       size: `${metres(w, loose)} × ${metres(d, loose)} × ${metres(top - base, missing.includes("height") || assumedFact(plan, id, "height"))}`,
     };
   });
@@ -391,17 +452,14 @@ export function sectionRaw(
   if (!(length >= SHORTEST_SECTION)) return undefined;
   const right = { x: (q.x - p.x) / length, y: (q.y - p.y) / length };
   const eye = levelEye(p, { x: right.y || 0, y: -right.x || 0 });
-  const standing = Object.values(plan.walls).filter((w) => inPhase(w.kind, "design"));
-  const crossed = [...wallOutlines(standing).values()].flatMap(({ footprint }) =>
-    stretchesOf(footprint, eye),
-  );
+  const crossed = crossings(plan, eye);
   let [from, to] = [0, length];
   for (const [s, t] of crossed) {
     if (t > from - REACH && s <= from + 1) from = Math.min(from, s);
     if (s < to + REACH && t >= to - 1) to = Math.max(to, t);
   }
   const seen = look(solids, { ...eye, from: from - 40, to: to + 40 });
-  if (seen.cuts.length === 0) return undefined;
+  if (seen.crossed.size === 0) return undefined;
   const toPlan = (x: number): Vec2 => ({ x: p.x + right.x * x, y: p.y + right.y * x });
   const clear = roomsOf(plan)
     .flatMap((room) =>
@@ -504,7 +562,7 @@ export function annotate(raw: RawView, size: number): { drawing: Drawing; items:
       const line = shape.min_y - size * 1.5;
       dims.push(...chain([...ends, ...stops], { ...options, axis: "x", line, from: shape.min_y }));
     }
-    const roof = first.ceiling(x0 + 5);
+    const roof = first.ceiling(x0 + 0.5);
     const upright = { ...options, axis: "y" as const, from: x0 };
     const holes = raw.holes.flatMap((h): Stop[] => [
       { at: floor - h.sill, assumed: h.sillAssumed },
@@ -535,12 +593,11 @@ export function annotate(raw: RawView, size: number): { drawing: Drawing; items:
         ...chain([{ at: -c.floor }, c.ceiling(x)], { ...options, axis: "y", line: x, from: x }),
       );
     }
-    const cut = new Set(seen.cuts.map((c) => c.entity));
-    for (const p of shown) if (cut.has(p.id)) levels.push(...levelsOf(p, 0));
+    for (const p of shown) if (seen.crossed.has(p.id)) levels.push(...levelsOf(p, 0));
   }
 
   if (last) {
-    const roof = last.ceiling(last.x1 - 5);
+    const roof = last.ceiling(last.x1 - 0.5);
     levels.push({ at: -last.floor, value: 0 }, { ...roof, value: roof.value - last.floor });
   }
   const { marks, texts } = levelMarks(levels, { ...options, x: shape.max_x + size * 0.6 });
@@ -566,7 +623,7 @@ const floorAt = (raw: RawView): number =>
   raw.kind === "elevation" ? (raw.clear[0]?.floor ?? 0) : 0;
 
 const levelsOf = (p: Piece, floor: number): Level[] => [
-  { at: -(floor + p.top), value: p.top, assumed: p.topAssumed },
+  ...(p.hangs ? [] : [{ at: -(floor + p.top), value: p.top, assumed: p.topAssumed }]),
   ...(p.base > 1 ? [{ at: -(floor + p.base), value: p.base, assumed: p.baseAssumed }] : []),
 ];
 
@@ -582,7 +639,6 @@ export function keyDrawing(
     entity,
     role: "wall",
     state: "existing",
-    filled: true,
     rings: [footprint],
   }));
   const balloons: Balloon[] = [];

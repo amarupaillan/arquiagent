@@ -1,8 +1,8 @@
 """Láminas de elevaciones, cortes y fabricación: un DXF con una lámina por vista, y su PDF.
 
-Llegan páginas ya resueltas por `scene-core/drawings`: líneas a la vista, cotas, lista y dónde va cada
-cosa en el papel. Aquí solo se escriben. Como en `plan_sheet`, los dibujos traen la Y hacia abajo y
-`_up` es el único lugar que la invierte (D31), y el PDF sale de ese mismo DXF (D29).
+Llegan páginas ya resueltas por `scene-core/drawings`: líneas a la vista, cotas, lista y dónde va
+cada cosa en el papel. Aquí solo se escriben. Como en `plan_sheet`, los dibujos traen la Y hacia
+abajo y `_up` es el único lugar que la invierte (D31), y el PDF sale de ese mismo DXF (D29).
 
 En el modelo cada vista va en milímetros reales, una al lado de la otra. Capas nuevas:
 
@@ -133,14 +133,15 @@ def _draw_view(msp: Any, view: dict[str, Any], shift: float) -> None:
 
     for cut in drawing["cuts"]:
         rings = [[at(p) for p in ring] for ring in cut["rings"]]
-        layer = CUT if cut["filled"] else ROLE_LAYER[cut["role"]]
-        if cut["filled"]:
-            _fill(msp, rings, CUT, "existing" if cut["state"] == "existing" else "new", scale)
+        _fill(msp, rings, CUT, "existing" if cut["state"] == "existing" else "new", scale)
         for ring in rings:
-            msp.add_lwpolyline(ring, close=True, dxfattribs={"layer": layer, "lineweight": 50})
+            msp.add_lwpolyline(ring, close=True, dxfattribs={"layer": CUT})
     for line in drawing["lines"]:
         layer = ROLE_LAYER[line["role"]]
-        msp.add_line(at(line["a"]), at(line["b"]), dxfattribs={"layer": layer})
+        attribs: dict[str, Any] = {"layer": layer}
+        if line.get("heavy"):
+            attribs["lineweight"] = 40
+        msp.add_line(at(line["a"]), at(line["b"]), dxfattribs=attribs)
     for start, end in drawing["marks"]:
         msp.add_line(at(start), at(end), dxfattribs={"layer": LEVEL})
     for text in drawing["texts"]:
@@ -277,7 +278,7 @@ def _draw_table(layout: Any, table: dict[str, Any]) -> None:
 
 
 def views_errors(dxf: Any, pages: list[dict[str, Any]]) -> list[str]:
-    """Compara el DXF ya escrito con lo que se pidió dibujar: ni falta, ni sobra, ni está espejado."""
+    """Compara el DXF ya escrito con lo que se pidió dibujar: ni falta, ni sobra, ni se espejó."""
     errors: list[str] = []
     auditor = dxf.audit()
     if auditor.has_errors:
@@ -294,14 +295,16 @@ def views_errors(dxf: Any, pages: list[dict[str, Any]]) -> list[str]:
         dims += [math.dist(_up(d["a"]), _up(d["b"])) for d in drawing["dims"]]
         x += float(drawing["bounds"]["max_x"]) - float(drawing["bounds"]["min_x"]) + APART
     msp = dxf.modelspace()
-    found = [
+    found: list[tuple[float, ...]] = [
         (e.dxf.start.x, e.dxf.start.y, e.dxf.end.x, e.dxf.end.y)
         for layer in ROLE_LAYER.values()
         for e in msp.query(f'LINE[layer=="{layer}"]')
     ]
     if not _same(wanted, found):
         errors.append("las líneas del DXF no son las de la lámina")
-    measured = [((e.dxf.defpoint2 - e.dxf.defpoint3).magnitude,) for e in msp.query("DIMENSION")]
+    measured: list[tuple[float, ...]] = [
+        ((e.dxf.defpoint2 - e.dxf.defpoint3).magnitude,) for e in msp.query("DIMENSION")
+    ]
     if not _same([(length,) for length in dims if length > 0], measured):
         errors.append("las cotas del DXF no son las de la lámina")
     return errors
