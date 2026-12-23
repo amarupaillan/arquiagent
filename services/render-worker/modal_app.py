@@ -21,11 +21,12 @@ HERE = Path(__file__).parent
 if modal.is_local():
     sys.path.insert(0, str(HERE / "src"))
 
-GPU = "L40S"
+# The cheapest one: with these seconds, an order never goes over USD 0.20.
+GPU = "T4"
 # Bringing Blender up, and the longest a render may take after that. The app counts both for its cap
 # (`apps/web/lib/renders/engine.ts`): change them together.
 START_SECONDS = 240
-MOST_SECONDS = 600
+MOST_SECONDS = 540
 # What is left for the final pass after building the scene, cleaning the grain and saving.
 RENDER_SECONDS = 420
 # How long the card waits for another photo before it goes away. It is paid too.

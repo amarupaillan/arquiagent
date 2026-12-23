@@ -47,7 +47,7 @@ describe("Modal", () => {
       });
     const ready = await at(photo(JPEG, "120"));
     expect(ready).toMatchObject({ state: "ready", seconds: 120 });
-    expect(ready.state === "ready" && ready.usd).toBeCloseTo(0.115, 2);
+    expect(ready.state === "ready" && ready.usd).toBeCloseTo(0.043, 3);
     // Diga lo que diga, nunca cuenta más de lo que se apartó.
     expect(await at(photo(JPEG, "99999"))).toMatchObject({ usd: MODAL_MOST_USD });
     expect(await at(photo(new Uint8Array([1, 2, 3]), "1"))).toMatchObject({ state: "failed" });
@@ -155,6 +155,8 @@ it("lo más caro cuenta el arranque, el render y la espera que dice modal_app.py
     Number(found[2]),
   );
   expect(seconds).toHaveLength(3);
+  // El tope por render que puso el dueño.
+  expect(MODAL_MOST_USD).toBeLessThanOrEqual(0.2);
   const total = seconds.reduce((a, b) => a + b);
   expect(MODAL_MOST_USD).toBeGreaterThanOrEqual(total * MODAL_USD_PER_SECOND);
   expect(MODAL_MOST_USD).toBeLessThan(total * MODAL_USD_PER_SECOND + 0.011);

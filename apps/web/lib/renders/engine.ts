@@ -43,14 +43,14 @@ const SAMPLES = { borrador: 64, normal: 128, grande: 128 } as const;
 // ---------- Modal ----------
 
 /**
- * USD por segundo de una L40S con 4 núcleos y 16 GiB (modal.com/pricing, 2026-12-22). Si cambia la
+ * USD por segundo de una T4 con 4 núcleos y 16 GiB (modal.com/pricing, 2026-12-23). Si cambia la
  * tarjeta en `modal_app.py`, cambia aquí.
  */
-export const MODAL_USD_PER_SECOND = 0.000553 + 4 * 0.0000131 + 16 * 0.00000222;
+export const MODAL_USD_PER_SECOND = 0.00015 + 4 * 0.0000131 + 16 * 0.00000222;
 /** Partir, cargar Blender y esperar un poco antes de apagarse también se paga. Es un aproximado. */
 const AROUND_SECONDS = 60;
 /** `START_SECONDS`, `MOST_SECONDS` e `IDLE_SECONDS` de `modal_app.py`: más que eso no puede correr. */
-export const MODAL_MOST_USD = roundUp((240 + 600 + 20) * MODAL_USD_PER_SECOND);
+export const MODAL_MOST_USD = roundUp((240 + 540 + 20) * MODAL_USD_PER_SECOND);
 
 const SEND_MS = 120_000;
 const ASK_MS = 60_000;

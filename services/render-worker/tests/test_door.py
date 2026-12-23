@@ -10,7 +10,7 @@ from render_worker.door import Gone, Waiting, create_door  # noqa: E402
 
 
 class Fake:
-    gpu = "L40S"
+    gpu = "T4"
 
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -102,4 +102,4 @@ def test_says_how_it_goes_and_brings_the_photo() -> None:
     assert door.get(see).status_code == 410
     assert door.delete(see).status_code == 204
     assert cloud.cancelled == ["fc-00000000"]
-    assert door.get("/health").json() == {"ok": True, "gpu": "L40S"}
+    assert door.get("/health").json() == {"ok": True, "gpu": "T4"}

@@ -29,9 +29,8 @@ Se descartó antes en el Mac por lento, no por calidad. En la nube eso cambia.
 | MacBook M2, solo procesador | 640 × 520, 96 rayos | 37 s | nada | **Medido** |
 | Modal, T4 | 1920 × 1200, 1024 rayos | 4 min 28 s | USD 0,065 | **Medido**, con el cobro de Modal |
 | Modal, T4 | 1920 × 1200, 128 rayos | unos 50 s | unos USD 0,012 | **Calculado** desde la fila anterior, sin la espera antes de apagarse |
-| Modal, L40S | cualquiera | sin medir | USD 0,00064 por segundo | **Calculado** con los precios publicados el 2026-12-22 |
 
-En Modal, un minuto y medio de cálculo más la partida costaría cerca de USD 0,10. Es una estimación: en esa tarjeta nunca se ha corrido. Lo más que se aparta por render es USD 0,56 (860 segundos).
+Lo más que se aparta por render es USD 0,20: 800 segundos de una T4 con 4 núcleos y 16 GB, a USD 0,00024 por segundo. Contando la partida y la espera antes de apagarse, uno Normal debería quedar bajo USD 0,03; falta medirlo con la app publicada.
 
 **Rayos por punto:** 128 en Normal y 4K, 64 en Borrador, siempre con limpieza de ruido. Medido con el procesador: 128 demoran 4 veces menos que 512 y solo pierden algo de detalle en los reflejos del vidrio. El Borrador sirve para mirar luz y cámara; en Modal ahorra poco, porque partir y apagarse se paga igual.
 
