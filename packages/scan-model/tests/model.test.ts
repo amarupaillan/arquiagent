@@ -282,6 +282,10 @@ await import(${JSON.stringify(locateSculta())});`,
     expect(model.avisos[0]).toMatch(/La IA no respondió/);
   });
 
+  it("the schema is of the draft that the CLI of Claude reads", () => {
+    expect(SCHEMA["$schema"]).toBe("http://json-schema.org/draft-07/schema#");
+  });
+
   it("the schema that is sent closes every object", () => {
     const check = (node: unknown): void => {
       if (node === null || typeof node !== "object") return;

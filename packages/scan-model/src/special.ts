@@ -72,7 +72,11 @@ class Reader {
   private at = 0;
   private nodes = 0;
 
-  constructor(private readonly tokens: readonly string[]) {}
+  private readonly tokens: readonly string[];
+
+  constructor(tokens: readonly string[]) {
+    this.tokens = tokens;
+  }
 
   end(): void {
     if (this.at < this.tokens.length) throw this.unexpected();

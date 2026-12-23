@@ -6,7 +6,8 @@ import { SPECIAL_LIMITS } from "./special.ts";
 
 /** Part of the cache key: changing what is asked asks again. */
 export const PROMPT_VERSION = 1;
-export const SCHEMA = z.toJSONSchema(Answer) as Record<string, unknown>;
+/** Draft 7: the CLI of Claude refuses the one that Zod writes by default, before asking anything. */
+export const SCHEMA = z.toJSONSchema(Answer, { target: "draft-7" }) as Record<string, unknown>;
 
 export const SYSTEM = `Eres parte de un programa que levanta cocinas industriales. Recibes una pieza ya medida por el código (muros, vanos y bultos, en milímetros) y algunas fotos de ella. Tu trabajo es decir qué es cada cosa. No mides: todas las medidas ya están y no las puedes cambiar.
 
