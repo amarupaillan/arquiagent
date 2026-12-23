@@ -640,7 +640,10 @@
                       "required": ["x", "y"],
                       "additionalProperties": false
                     },
+                    "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "along": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
                     "z": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+                    "label": { "type": "string", "minLength": 1, "maxLength": 80 },
                     "channel": {
                       "type": "object",
                       "properties": {
@@ -7554,7 +7557,10 @@
                       "required": ["x", "y"],
                       "additionalProperties": false
                     },
+                    "wall_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "along": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
                     "z": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+                    "label": { "type": "string", "minLength": 1, "maxLength": 80 },
                     "channel": {
                       "type": "object",
                       "properties": {

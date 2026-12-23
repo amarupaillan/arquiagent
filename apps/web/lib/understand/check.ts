@@ -277,6 +277,7 @@ export function idsOf(command: Command): string[] {
   if ((command.verb === "add_service" || command.verb === "link_service") && command.equipment_id) {
     ids.push(command.equipment_id);
   }
+  if (command.verb === "add_service" && command.wall_id) ids.push(command.wall_id);
   if (command.verb === "set_floor" && command.to.kind === "fall" && command.to.service_id) {
     ids.push(command.to.service_id);
   }

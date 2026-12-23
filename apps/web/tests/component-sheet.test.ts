@@ -64,22 +64,28 @@ describe("la ficha por partes", () => {
     expect(show(doc, "e2")).toContain("≈ supuesto");
   });
 
-  it("un muro: capas, puertas y ventanas, desagüe y ventilación", () => {
+  it("un muro: capas, puertas y ventanas; sus desagües viejos se leen y se sacan", () => {
     let doc = kitchen();
     const id = Object.values(doc.openings)[0]!.wall_id;
     const html = show(doc, id);
-    for (const text of [
-      "Construcción",
-      "Revestimiento",
-      "Pintura",
-      "Puertas y ventanas",
-      "Agregar desagüe",
-      "Agregar ventilación",
-    ]) {
+    for (const text of ["Construcción", "Revestimiento", "Pintura", "Puertas y ventanas"]) {
       expect(html, text).toContain(text);
     }
-    doc = run(doc, node(doc, id, "drain").add!.command);
+    // Los puntos son de Instalaciones: aquí no se ofrece un segundo lugar donde guardarlos.
+    expect(html).not.toMatch(/desagüe|ventilación/i);
+    const tube = {
+      kind: "tube" as const,
+      axis: "y" as const,
+      x: { at: "start" as const, gap: 300, size: 50 },
+      y: { at: "center" as const },
+      z: { at: "start" as const, gap: 400, size: 50 },
+    };
+    doc = structuredClone(doc);
+    doc.walls[id]!.component = { parts: { drain_1: { name: "desagüe", shape: tube } } };
     expect(planSolids(doc).solids.some((s) => s.id === `${id}/drain_1`)).toBe(true);
+    expect(node(doc, id, "drain").add).toBeUndefined();
+    doc = run(doc, node(doc, id, "drain").children[0]!.toggle!(false));
+    expect(doc.walls[id]?.component).toBeUndefined();
   });
 
   it("un producto de marca se lee, no se edita, y se cambia por otro modelo", () => {

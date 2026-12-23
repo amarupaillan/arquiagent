@@ -85,13 +85,16 @@ export function labelOf(command: Command, doc: PlanDoc, view: View): string {
       return `Agregar un muro${where}${way}${size}${start}${thick}`;
     }
     case "add_service": {
-      const { service, equipment_id, at, channel } = command;
+      const { service, equipment_id, wall_id, at, channel, label } = command;
       const thing = channel
         ? "una canaleta"
-        : service === "drain"
-          ? "un desagüe"
-          : `un punto de ${SERVICES[service].name}`;
+        : label
+          ? label
+          : service === "drain"
+            ? "un desagüe"
+            : `un punto de ${SERVICES[service].name}`;
       const whom = equipment_id === undefined ? "" : ` para ${name(equipment_id)}`;
+      if (wall_id !== undefined) return `Poner ${thing} en ${name(wall_id)}${whom}`;
       return `Poner ${thing}${whom}${at ? " donde tocó" : ""}`;
     }
     case "link_service":

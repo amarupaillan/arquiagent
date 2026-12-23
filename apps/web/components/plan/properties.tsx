@@ -9,7 +9,7 @@ import { ComponentSheet } from "./component-sheet";
 import { Field, NumberField, Section } from "./fields";
 import { distanceText } from "./format";
 import { CloseIcon, MoveIcon, SwapIcon, TrashIcon, TurnBackIcon, TurnIcon } from "./icons";
-import { FloorActions, NeedList, ServedList } from "./layers/properties";
+import { FloorActions, NeedList, ServedList, WallPoints } from "./layers/properties";
 import { atGap, gapLabel } from "./move/hand";
 import { type Tool, toolsFor, turnTo } from "./piece-tools";
 import {
@@ -123,6 +123,17 @@ function PieceSheet({
         {info.kind === "equipment" ? (
           <Section title="Instalaciones">
             <NeedList doc={doc} id={id} disabled={disabled} onCommand={onCommand} />
+          </Section>
+        ) : null}
+        {info.kind === "wall" ? (
+          <Section title="Instalaciones">
+            <WallPoints
+              doc={doc}
+              id={id}
+              disabled={disabled}
+              onCommand={onCommand}
+              onPick={onPick}
+            />
           </Section>
         ) : null}
         {info.kind === "service" ? (

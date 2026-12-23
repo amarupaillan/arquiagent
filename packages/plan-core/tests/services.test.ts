@@ -438,3 +438,95 @@ describe("ids", () => {
     expect(next?.ok && next.value.services).not.toHaveProperty("p7");
   });
 });
+
+describe("un solo dato: lo que lleva un muro son sus puntos", () => {
+  const only = (doc: Doc) => Object.values(doc.services ?? {});
+  const part = (id: string, changes: Extract<Command, { verb: "set_component" }>["changes"]) =>
+    ({ verb: "set_component", id, changes }) as const;
+  const tube = (x: object, z: object) =>
+    ({
+      kind: "tube",
+      axis: "y",
+      x: { at: "start", ...x },
+      y: { at: "center" },
+      z: { at: "start", ...z },
+    }) as const;
+
+  it("en un muro elegido va por la cara de adentro, sin altura inventada y como supuesto", () => {
+    for (const wall_id of ["w1", "w2", "w3", "w4"]) {
+      const { doc, said } = run(kitchen(), { verb: "add_service", service: "power", wall_id });
+      const [point] = only(doc);
+      if (point?.host.on !== "wall") throw new Error("no quedó en el muro");
+      expect(point.host).toMatchObject({ wall_id });
+      expect(point.host.z).toBeUndefined();
+      const { at } = servicePlace(doc, point)!;
+      expect(at.x > 0 && at.x < 4000 && at.y > 0 && at.y < 4000, wall_id).toBe(true);
+      expect(doc.facts[`${point.id}.host`]?.sure).toBe("assumed");
+      expect(said).toMatch(/supuesto/);
+    }
+  });
+
+  it("dos seguidos no quedan encima, y ninguno en una puerta", () => {
+    let doc = run(kitchen(), { verb: "add_service", service: "power", wall_id: "w3" }).doc;
+    doc = run(doc, { verb: "add_service", service: "drain", wall_id: "w3" }).doc;
+    const offsets = only(doc).map(({ host }) => (host.on === "wall" ? host.offset : -1));
+    expect(new Set(offsets).size).toBe(2);
+    const door = { op: "opening.add", id: "d", wall_id: "w2", type: "door" } as const;
+    const made = apply(kitchen(), [{ ...door, offset: 1500, width: 1000 }]);
+    if (!made.ok) throw new Error(made.error.message);
+    const [point] = only(
+      run(made.value, { verb: "add_service", service: "gas", wall_id: "w2" }).doc,
+    );
+    const { offset } = point!.host as { offset: number };
+    expect(offset <= 1500 || offset >= 2500).toBe(true);
+    expect(
+      messageOf(made.value, { verb: "add_service", service: "gas", wall_id: "w2", along: 2000 }),
+    ).toMatch(/puerta/);
+    expect(
+      messageOf(kitchen(), { verb: "add_service", service: "gas", wall_id: "w2", along: 9000 }),
+    ).toMatch(/no hay muro/);
+  });
+
+  it("un desagüe pedido como parte queda como punto, y se saca igual", () => {
+    const shape = tube({ gap: 600, size: 50 }, { gap: 400, size: 50 });
+    const { doc } = run(kitchen(), part("w1", [{ part: "drain_1", shape }]));
+    expect(doc.walls.w1?.component).toBeUndefined();
+    expect(only(doc)).toMatchObject([
+      { service: "drain", label: "desagüe de 50 mm", host: { offset: 600, z: 400 } },
+    ]);
+    const { doc: gone } = run(doc, part("w1", [{ part: "drain_1", reset: true }]));
+    expect(only(gone)).toEqual([]);
+    expect(messageOf(gone, part("w1", [{ part: "drain", hidden: true }]))).toMatch(
+      /no tiene desagüe/,
+    );
+  });
+
+  it("lo demás de la misma frase también se hace", () => {
+    const { doc, said } = run(
+      kitchen(),
+      part("w1", [
+        { part: "cladding", material: "acero_inoxidable" },
+        { part: "vent_1", shape: tube({}, {}) },
+      ]),
+    );
+    expect(doc.walls.w1?.component?.parts.cladding?.material).toBe("acero_inoxidable");
+    expect(only(doc)).toMatchObject([{ service: "exhaust", label: "ventilación" }]);
+    expect(said).toMatch(/ventilación/);
+    expect(said).toMatch(/revestimiento/i);
+  });
+
+  it("en un equipo es el punto que lo sirve", () => {
+    const [sink] = Object.values(kitchen().equipment).filter(({ label }) => /lava/i.test(label));
+    const { doc } = run(kitchen(), part(sink!.id, [{ part: "drain_1", shape: tube({}, {}) }]));
+    expect(doc.equipment[sink!.id]?.component).toBeUndefined();
+    expect(only(doc)).toMatchObject([{ service: "drain", equipment_ids: [sink!.id] }]);
+  });
+
+  it("uno guardado como parte antes de esto sigue siendo esa parte", () => {
+    const doc = structuredClone(kitchen());
+    doc.walls.w1!.component = { parts: { drain_1: { shape: tube({ gap: 300, size: 50 }, {}) } } };
+    const next = run(doc, part("w1", [{ part: "drain_1", reset: true }])).doc;
+    expect(next.walls.w1?.component).toBeUndefined();
+    expect(only(next)).toEqual([]);
+  });
+});

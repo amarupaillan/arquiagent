@@ -19,7 +19,8 @@ import {
   unit,
   wallLength,
 } from "../geometry.ts";
-import { capital, human, nameOf, of, to as toThe } from "../names.ts";
+import { interiorRooms } from "../interior.ts";
+import { capital, human, nameOf, of, to as toThe, withArticle } from "../names.ts";
 import { servedBy } from "../services/missing.ts";
 import { SERVICES, withNeed } from "../services/kinds.ts";
 import { servicePlace } from "../services/place.ts";
@@ -49,18 +50,29 @@ export const servicesOf = (doc: Doc): Record<string, ServicePoint> => doc.servic
 
 export function addService(context: Ask, command: AddService): Draft {
   const { doc } = context;
-  const { service, at, channel } = command;
+  const { service, at, channel, label } = command;
+  const wall = command.wall_id === undefined ? undefined : own(doc.walls, command.wall_id);
+  if (command.wall_id !== undefined && wall === undefined) {
+    stop("Ese muro ya no está en el plano.");
+  }
   const equipment = served(doc, command);
   const { name } = SERVICES[service];
   const thing = channel
     ? "la canaleta"
-    : service === "drain"
-      ? "el desagüe"
-      : `el punto de ${name}`;
-  if (equipment && at === undefined && servedBy(doc, equipment.id).has(service)) {
+    : label
+      ? withArticle(label)
+      : service === "drain"
+        ? "el desagüe"
+        : `el punto de ${name}`;
+  if (
+    equipment &&
+    at === undefined &&
+    wall === undefined &&
+    servedBy(doc, equipment.id).has(service)
+  ) {
     stop(`${capital(nameOf(doc, equipment.id))} ya tiene ${name}.`);
   }
-  if (equipment === undefined && at === undefined) {
+  if (equipment === undefined && at === undefined && wall === undefined) {
     stop(`Toque el lugar donde va ${thing}, o el equipo que lo necesita.`);
   }
   if (channel && service !== "drain") stop("Una canaleta es solo para el desagüe.");
@@ -81,6 +93,7 @@ export function addService(context: Ask, command: AddService): Draft {
     service,
     host: { on: "floor", at: { x: 0, y: 0 } },
     ...(equipment ? { equipment_ids: [equipment.id] } : {}),
+    ...(label ? { label } : {}),
   };
   let where: string;
   if (channel) {
@@ -98,6 +111,11 @@ export function addService(context: Ask, command: AddService): Draft {
     where = ` de ${human(length)} de largo y ${human(width)} de ancho`;
     if (channel.length === undefined || channel.width === undefined) guess("run", "su medida");
     if (at === undefined) guess("host", "el lugar");
+  } else if (wall) {
+    add.host = hostOn(doc, wall, command.along);
+    where = ` ${placeWords(add.host)}`;
+    if (command.along === undefined) guess("host", "el lugar");
+    if (command.z === undefined) where += ", sin altura todavía";
   } else if (at) {
     add.host = hostAt(doc, service, at, equipment);
     where = ` ${placeWords(add.host)}`;
@@ -112,7 +130,9 @@ export function addService(context: Ask, command: AddService): Draft {
     where += `, a ${human(command.z)} del piso`;
   }
   const forWhom = equipment ? ` para ${nameOf(doc, equipment.id)}` : "";
-  const loose = equipment ? "" : " Quedó suelto: dígame a qué equipo sirve.";
+  // Una ventilación en un muro ventila el recinto: no le falta un equipo.
+  const loose =
+    equipment || (wall && service === "exhaust") ? "" : " Quedó suelto: dígame a qué equipo sirve.";
   const guessed =
     assumed.length === 0
       ? ""
@@ -196,6 +216,62 @@ function besideDoor(doc: Doc, host: ServiceHost): ServiceHost {
   return free === undefined
     ? stop("Ahí hay una puerta: elija otro lugar.")
     : { ...host, offset: clean(free) };
+}
+
+/** En un muro que ya se eligió: donde dijo o, si no, lo más al medio que haya libre. */
+function hostOn(doc: Doc, wall: Doc["walls"][string], along: number | undefined): ServiceHost {
+  if (wall.kind === "demolish") stop("Ese muro se va a demoler: ahí no puede ir.");
+  const length = wallLength(wall);
+  const host = (offset: number): Extract<ServiceHost, { on: "wall" }> => ({
+    on: "wall",
+    wall_id: wall.id,
+    offset: clean(offset),
+    side: innerSide(doc, wall, offset),
+  });
+  if (along !== undefined) {
+    if (along > length) stop(`El muro mide ${human(length)}: ahí ya no hay muro.`);
+    if (doorAt(doc, wall.id, along)) stop("Ahí hay una puerta: elija otro lugar.");
+    return host(along);
+  }
+  const taken = pointsOn(doc, wall.id).map((point) => point.host.offset);
+  const spots: number[] = [];
+  for (let step = 0; step * SLOT < length / 2; step += 1) {
+    spots.push(length / 2 + step * SLOT, length / 2 - step * SLOT);
+  }
+  const free = spots.filter((spot) => doorAt(doc, wall.id, spot) === undefined);
+  const best = free.find((spot) => taken.every((other) => Math.abs(other - spot) > SLOT * 0.6));
+  const spot = best ?? free[0] ?? stop("Ese muro es todo puerta: elija otro lugar.");
+  return host(spot);
+}
+
+type OnWall = ServicePoint & { host: Extract<ServiceHost, { on: "wall" }> };
+
+/** Lo que hay en un muro, de su punta `a` a su punta `b`. Es la única lista: la ficha lee esta. */
+export const pointsOn = (doc: Doc, wallId: string): OnWall[] =>
+  Object.values(servicesOf(doc))
+    .filter((point): point is OnWall => point.host.on === "wall" && point.host.wall_id === wallId)
+    .sort((p, q) => p.host.offset - q.host.offset || (p.id < q.id ? -1 : 1));
+
+/** La cara del muro que da a un recinto. Entre dos recintos, la del más chico: ahí va el artefacto. */
+function innerSide(doc: Doc, wall: Doc["walls"][string], offset: number): "left" | "right" {
+  const dir = unit(sub(wall.b, wall.a));
+  const normal = leftNormal(dir);
+  const at = addPt(wall.a, scale(dir, offset));
+  const [room] = interiorRooms(doc)
+    .flatMap(({ area_m2, sides }) =>
+      sides
+        .filter(
+          (side) => side.wall_ids.includes(wall.id) && Math.abs(dot(side.inward, normal)) > 0.9,
+        )
+        .map((side) => ({
+          area_m2,
+          gap: pointSegmentDistance(at, side.a, side.b),
+          left: dot(side.inward, normal) > 0,
+        })),
+    )
+    .filter(({ gap }) => gap <= wall.thickness)
+    .sort((a, b) => a.area_m2 - b.area_m2);
+  return room === undefined || room.left ? "left" : "right";
 }
 
 /** Lugar de siempre junto a un equipo. Es un supuesto y queda marcado así. */

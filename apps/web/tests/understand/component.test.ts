@@ -1,6 +1,9 @@
 import { createFakeAiProvider } from "@arquiagent/ai-adapter";
 import type { PlanDoc } from "@arquiagent/plan-contract";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { WallPoints } from "../../components/plan/layers/properties.tsx";
 
 import { planDrawingOf } from "../../lib/understand/drawing.ts";
 import { componentTalk, type Turn } from "../../lib/understand/component-talk.ts";
@@ -252,7 +255,32 @@ describe("un muro por dentro", () => {
   };
   const [id] = Object.keys(kitchen().walls) as [string];
 
-  it("un desagüe queda en el muro elegido, y se dice que su lugar es supuesto", async () => {
+  it("un desagüe y una ventilación son puntos del muro elegido, sin gastar en la IA", async () => {
+    for (const [said, service, name] of [
+      ["ponle un desagüe", "drain", "desagüe"],
+      ["agrégale una ventilación al muro", "exhaust", "ventilación"],
+    ] as const) {
+      const { answer, doc, calls } = await wall(said, [id]);
+      if (answer.kind !== "ops") throw new Error(JSON.stringify(answer));
+      expect(calls).toHaveLength(0);
+      expect(answer.said).toMatch(/supuesto/);
+      const next = planApplier(doc, answer.ops)!;
+      expect(next.walls[id]?.component).toBeUndefined();
+      const [point] = Object.values(next.services ?? {});
+      expect(point).toMatchObject({ service, host: { on: "wall", wall_id: id } });
+      const html = renderToStaticMarkup(
+        createElement(WallPoints, {
+          ...{ doc: next, id, disabled: false },
+          onCommand: () => undefined,
+          onPick: () => undefined,
+        }),
+      );
+      expect(html.toLowerCase()).toContain(`ver ${service === "drain" ? "el" : "la"} ${name}`);
+      expect(html).toContain("lugar supuesto");
+    }
+  });
+
+  it("lo que la IA arma como parte también queda como punto, con lo que dijo", async () => {
     const shape = {
       kind: "tube",
       axis: "y",
@@ -260,15 +288,21 @@ describe("un muro por dentro", () => {
       y: { at: "center" },
       z: { at: "start", gap: 400, size: 50 },
     };
-    const approx = "ubicación y medidas supuestas";
-    const { answer, doc } = await wall("ponle un desagüe", [id], {
+    const said = "ponle un desagüe de 50 mm a 30 cm de la izquierda y a 40 cm del piso";
+    const { answer, doc } = await wall(said, [id], {
       id,
-      changes: [{ part: "drain_1", name: "desagüe", shape, approx }],
+      changes: [{ part: "drain_1", name: "desagüe", shape }],
     });
     if (answer.kind !== "ops") throw new Error(JSON.stringify(answer));
     const next = planApplier(doc, answer.ops);
-    expect(next?.walls[id]?.component?.parts.drain_1?.shape).toEqual(shape);
-    expect(answer.said).toMatch(/supuestas/);
+    expect(next?.walls[id]?.component).toBeUndefined();
+    expect(Object.values(next?.services ?? {})).toMatchObject([
+      {
+        service: "drain",
+        label: "desagüe de 50 mm",
+        host: { on: "wall", wall_id: id, offset: 300, z: 400 },
+      },
+    ]);
   });
 
   it("el revestimiento y el espesor cambian juntos", async () => {

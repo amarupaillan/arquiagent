@@ -31,7 +31,7 @@ const LEVEL_NAMES = {
 const OPENING_NAMES = { door: "la puerta", window: "la ventana", pass: "el paso" } as const;
 
 /** El nombre lo escribe la persona; el artículo se deduce de la primera palabra. */
-function withArticle(label: string): string {
+export function withArticle(label: string): string {
   const name = label.trim().replace(/^(el|la|los|las)\s+/i, "");
   const first = (name.split(/\s+/)[0] ?? "").toLowerCase();
   const text = name.charAt(0).toLowerCase() + name.slice(1);

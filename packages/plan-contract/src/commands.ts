@@ -218,8 +218,14 @@ export const Command = z.discriminatedUnion("verb", [
     service: ServiceKind,
     equipment_id: Id.optional(),
     at: Pt.optional(),
+    /** En ese muro, por la cara que da adentro. Sin `along`, en un lugar libre, y se dice. */
+    wall_id: Id.optional(),
+    /** Desde la punta `a` del muro. */
+    along: size.optional(),
     /** Altura sobre el piso, si va en un muro. */
     z: size.optional(),
+    /** Cómo lo llamó: "ventilación", "desagüe de 50 mm". */
+    label: z.string().trim().min(1).max(80).optional(),
     /** Es una canaleta y no un punto. Sin largo: 1 m, y se dice. */
     channel: z
       .strictObject({

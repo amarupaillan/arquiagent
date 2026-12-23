@@ -232,6 +232,21 @@ function addOf(input: WorksInput): WorksOrder | null {
     .replace(/^(?:para|en|junto a|al lado de|debajo de|bajo|detras de|atras de) /, "de ")
     .replace(/^(?:para|en|junto|al lado|debajo|bajo|detras|atras) del /, "del ");
 
+  // Con un muro elegido, "ponle un desagüe" es en ese muro.
+  const wall = channel || (here && hit) ? null : wallOf(about, input);
+  if (wall) {
+    const label = /^ventilacion$/.test(word) ? { label: "ventilación" } : {};
+    const height = z === undefined ? {} : { z };
+    const on = services.map((service): AddService => ({
+      verb: "add_service",
+      service,
+      wall_id: wall,
+      ...height,
+      ...label,
+    }));
+    return both ? { kind: "clear", commands: on } : commandsFor([on], "¿Agua fría o caliente?");
+  }
+
   // Sin nombrar a nadie: lo elegido, o lo que tocó. Si tampoco hay, el que resuelve dice qué falta.
   const picked = selected.some((item) => item.type === "equipment");
   const toIt = /les?$/.test(verb);
@@ -276,6 +291,16 @@ function addOf(input: WorksInput): WorksOrder | null {
     ids.map((id) => services.map((service) => make(service, id))),
     ids.length > 1 ? "¿Para cuál de ellos?" : "¿Agua fría o caliente?",
   );
+}
+
+const THE_WALL =
+  /^(?:(?:(?:al|del|a|de|en) )?(?:(?:el|la|est[ea]|es[ea]) )?(?:muro|pared|muralla|tabique))?$/;
+
+/** El único muro elegido, si la frase no habla de otra cosa. */
+function wallOf(about: string, { selected, doc }: WorksInput): string | null {
+  const [only, another] = selected;
+  if (!only || another || only.type !== "wall" || !THE_WALL.test(about)) return null;
+  return Object.hasOwn(doc.walls, only.id) ? only.id : null;
 }
 
 function channelOf(

@@ -5,9 +5,11 @@ import type { Command } from "@arquiagent/plan-contract";
 import {
   type Doc,
   missingFor,
+  human,
   nameOf,
   type Need,
   needsOf,
+  pointsOn,
   SERVICE_KINDS,
   SERVICES,
 } from "@arquiagent/plan-core";
@@ -201,6 +203,87 @@ function NeedForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Lo que hay en un muro: agua, desagüe, gas, electricidad, extracción. Son los mismos puntos que se ven
+ * en el plano y en la maqueta; aquí no se guarda otra copia.
+ */
+export function WallPoints({
+  doc,
+  id,
+  disabled,
+  onCommand,
+  onPick,
+}: Props & { onPick: (id: string) => void }) {
+  const points = pointsOn(doc, id);
+  return (
+    <>
+      {points.length === 0 ? (
+        <p className="text-ink-soft pb-1.5 text-base">Este muro no tiene ninguna.</p>
+      ) : (
+        <ul className="space-y-1.5 pb-1.5">
+          {points.map((point) => {
+            const name = capital(point.label ?? SERVICES[point.service].name);
+            const { z } = point.host;
+            const guessed = doc.facts[`${point.id}.host`]?.sure === "assumed";
+            return (
+              <li key={point.id} className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`Ver ${nameOf(doc, point.id)}`}
+                  onClick={() => onPick(point.id)}
+                  className="min-h-10 min-w-0 flex-1 rounded-lg bg-white/75 px-2.5 py-1.5 text-left hover:bg-white pointer-coarse:min-h-12"
+                >
+                  <span className="flex items-center gap-2 font-medium">
+                    <span
+                      aria-hidden
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ background: SERVICES[point.service].color }}
+                    />
+                    <span className="min-w-0 break-words">{name}</span>
+                  </span>
+                  <span className="text-ink-soft block text-sm">
+                    {z === undefined ? "Altura por definir" : `A ${human(z)} del piso`}
+                    {guessed ? <span className="text-doubt"> · ≈ lugar supuesto</span> : null}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-label={`Quitar ${nameOf(doc, point.id)}`}
+                  className={BUTTON}
+                  onClick={() => onCommand({ verb: "delete", id: point.id })}
+                >
+                  Quitar
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Choice
+        label="Agregar en este muro…"
+        disabled={disabled}
+        options={[
+          ...SERVICE_KINDS.map((kind) => ({
+            value: kind as string,
+            text: capital(SERVICES[kind].name),
+          })),
+          { value: "vent", text: "Ventilación" },
+        ]}
+        onPick={(picked) => {
+          const service = SERVICE_KINDS.find((kind) => kind === picked);
+          onCommand({
+            verb: "add_service",
+            service: service ?? "exhaust",
+            wall_id: id,
+            ...(service ? {} : { label: "ventilación" }),
+          });
+        }}
+      />
+    </>
   );
 }
 

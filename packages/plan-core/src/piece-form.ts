@@ -104,8 +104,8 @@ interface GroupSheet {
 }
 interface Extra {
   name: string;
-  another: string;
-  shape: PartShape;
+  /** Con qué se pone otra. Sin esto, solo se muestran las que ya están. */
+  more?: { label: string; shape: PartShape };
 }
 
 const FLAT = ["surface", "pitch", "material"] as const;
@@ -115,38 +115,27 @@ const ANY_COUNT = { min: 1, max: 40 };
 /** Parte agregada con medidas que nadie dijo. */
 export const ASSUMED = "ubicación y medidas supuestas";
 
-const pipe = (axis: "y" | "z", diameter: number, height: number): PartShape => ({
-  kind: "tube",
-  axis,
-  x: { at: "start", gap: 300, size: diameter },
-  y: { at: "center", ...(axis === "z" ? { size: diameter } : {}) },
-  z: { at: "start", gap: height, size: axis === "z" ? 150 : diameter },
-});
-const DRAIN: GroupSheet = {
-  group: "drain",
-  fields: [],
-  each: PIPE,
-  adds: { name: "Desagüe", another: "Agregar desagüe", shape: pipe("y", 50, 400) },
-};
-const VENT: GroupSheet = {
-  group: "vent",
-  fields: [],
-  each: PIPE,
-  adds: { name: "Ventilación", another: "Agregar ventilación", shape: pipe("y", 100, 2000) },
-};
+/**
+ * Un desagüe y una ventilación son puntos de la instalación (`doc.services`). Aquí quedan solo los de
+ * planos de antes, que los guardaron como parte: se leen y se sacan, y no se agregan más.
+ */
+const DRAIN: GroupSheet = { group: "drain", fields: [], each: PIPE, adds: { name: "Desagüe" } };
+const VENT: GroupSheet = { group: "vent", fields: [], each: PIPE, adds: { name: "Ventilación" } };
 const NOTCH: GroupSheet = {
   group: "notch",
   fields: [],
   each: ["from_left", "from_front", "w", "d", "depth"],
   adds: {
     name: "Hendidura",
-    another: "Agregar hendidura",
-    shape: {
-      kind: "box",
-      cut: true,
-      x: { at: "start", gap: 100, size: 200 },
-      y: { at: "end", gap: 100, size: 150 },
-      z: { at: "end", size: 20 },
+    more: {
+      label: "Agregar hendidura",
+      shape: {
+        kind: "box",
+        cut: true,
+        x: { at: "start", gap: 100, size: 200 },
+        y: { at: "end", gap: 100, size: 150 },
+        z: { at: "end", size: 20 },
+      },
     },
   },
 };
@@ -434,7 +423,7 @@ class Maker {
 
   group(sheet: GroupSheet): FormNode[] {
     const { group, optional = false, adds, offer } = sheet;
-    if (adds) return [this.extras(sheet, adds)];
+    if (adds) return this.extras(sheet, adds);
     const parts = this.drawn.filter((part) => part.group === group);
     const [first] = parts;
     const none = { assumed: false, fields: [], children: [] };
@@ -480,14 +469,15 @@ class Maker {
   }
 
   /** Lo que se agrega de a uno. Cada uno guarda su propia forma y ubicación. */
-  private extras({ group, each = [] }: GroupSheet, { name, another, shape }: Extra): FormNode {
+  private extras({ group, each = [] }: GroupSheet, { name, more }: Extra): FormNode[] {
     const stored = Object.entries(this.component?.parts ?? {})
       .filter(([part, spec]) => groupOf(part) === group && spec.shape && spec.hidden !== true)
       .sort(([a], [b]) => byPart(a, b));
     const next =
       Math.max(0, ...stored.map(([part]) => Number(part.slice(group.length + 1)) || 0)) + 1;
-    const put = this.room ? fitted(shape, this.room, stored.length) : shape;
-    return {
+    if (stored.length === 0 && !more) return [];
+    const put = more && (this.room ? fitted(more.shape, this.room, stored.length) : more.shape);
+    const node: FormNode = {
       id: group,
       name: { drain: "Desagües", vent: "Ventilación", notch: "Hendiduras" }[group] ?? name,
       on: stored.length > 0,
@@ -503,13 +493,18 @@ class Maker {
         fields: each.flatMap((key) => this.shapeField(key, part, spec)),
         children: [],
       })),
-      add: {
-        label: another,
-        command: this.command([
-          { part: `${group}_${next}`, name: name.toLowerCase(), shape: put, approx: ASSUMED },
-        ]),
-      },
+      ...(more && put
+        ? {
+            add: {
+              label: more.label,
+              command: this.command([
+                { part: `${group}_${next}`, name: name.toLowerCase(), shape: put, approx: ASSUMED },
+              ]),
+            },
+          }
+        : {}),
     };
+    return [node];
   }
 
   private shapeField(key: FieldKey, part: string, spec: PartSpec): FormField[] {

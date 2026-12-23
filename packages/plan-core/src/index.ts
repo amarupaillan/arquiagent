@@ -70,9 +70,10 @@ export {
 export type { DrawingLabel } from "./labels.ts";
 export { type LabelScene, type LabelSizes, placeLabels, symbolsOf, textWidth } from "./labels.ts";
 export { planSheet, type Sheet } from "./sheet.ts";
-export { capital, nameOf, of as ofName } from "./names.ts";
+export { capital, human, nameOf, of as ofName } from "./names.ts";
 export { resolveRef } from "./refs.ts";
 export { pieceCenter, resolveCommand } from "./resolve/index.ts";
+export { pointsOn } from "./resolve/services.ts";
 export { changeComponent } from "./resolve/component.ts";
 export {
   byPart,

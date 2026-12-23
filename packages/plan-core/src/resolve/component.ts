@@ -6,6 +6,7 @@ import {
   MAX_COMPONENT_PARTS,
   type Op,
   type PartChange,
+  type PartShape,
   type PartSpec,
 } from "@arquiagent/ops-schema";
 
@@ -20,6 +21,7 @@ import { own } from "./body.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { askOwnCopy, setPart } from "./part.ts";
 import { resize } from "./resize.ts";
+import { addService, pointsOn, servicesOf } from "./services.ts";
 import { stop } from "./stop.ts";
 
 type SetComponent = CommandOf<"set_component">;
@@ -122,6 +124,9 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
       `${capital(nameOf(doc, id))} no se cambia por partes. Diga qué quiere y lo veo de otra forma.`,
     );
   }
+  const { points, rest } = apartPoints((piece ?? opening ?? wall)?.component, command.changes);
+  if (points.length > 0 && !opening)
+    return withPoints(context, { ...command, changes: rest }, points);
   if (piece && isLocked(piece)) {
     askOwnCopy(context, piece, (next) => setComponent(next, command).ops);
   }
@@ -185,6 +190,113 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
       ...(approx.length > 0 ? [`Se dibuja aproximado: ${approx.join("; ")}.`] : []),
       ...(missing.length > 0 ? [`No pude: ${missing.join("; ")}.`] : []),
     ].join(" "),
+  };
+}
+
+// ---------- Desagües y ventilaciones ----------
+
+const POINT_OF: Readonly<Record<string, "drain" | "exhaust">> = { drain: "drain", vent: "exhaust" };
+
+/**
+ * Un desagüe o una ventilación no es una parte de la pieza: es un punto de la instalación, y ahí vive
+ * el dato. Los planos de antes que lo tienen como parte lo siguen teniendo hasta que se saque.
+ */
+function apartPoints(
+  component: Component | undefined,
+  changes: readonly PartChange[],
+): { points: PartChange[]; rest: PartChange[] } {
+  const isPoint = ({ part }: PartChange): boolean =>
+    Object.hasOwn(POINT_OF, groupOf(part)) &&
+    !Object.keys(component?.parts ?? {}).some((old) => old === part || groupOf(old) === part);
+  return {
+    points: changes.filter(isPoint),
+    rest: changes.filter((change) => !isPoint(change)),
+  };
+}
+
+function withPoints(context: Ask, command: SetComponent, points: readonly PartChange[]): Draft {
+  const steps = new Steps(context);
+  for (const change of points) steps.run((now) => pointChange(now, command.id, change));
+  const { changes, material, size, label } = command;
+  if (changes.length > 0 || material !== undefined || size || label) {
+    steps.run((now) => setComponent(now, command));
+  } else if (command.missing?.length) {
+    steps.said.push(`No pude: ${command.missing.join("; ")}.`);
+  }
+  return { ops: steps.ops, said: steps.said.join(" ") };
+}
+
+function pointChange(context: Ask, id: string, change: PartChange): Draft {
+  const { doc } = context;
+  const { part, shape, reset, hidden, approx, name } = change;
+  const group = groupOf(part);
+  const service = POINT_OF[group] as "drain" | "exhaust";
+  const wall = own(doc.walls, id);
+  if (reset || hidden) return dropPoints(doc, id, part, service);
+  if (!shape) {
+    stop(
+      `Para cambiar ${service === "drain" ? "un desagüe" : "una ventilación"}, tóquelo primero.`,
+    );
+  }
+  const { size } = shape.kind === "tube" ? shape.x : {};
+  const plainName = name ?? (service === "drain" ? "desagüe" : "ventilación");
+  // El punto no tiene diámetro propio: si lo dijo, queda en su nombre y no se pierde.
+  const measured = size !== undefined && !approx && !/\d/.test(plainName);
+  const label = measured ? `${plainName} de ${size} mm` : plainName;
+  const named = label === "desagüe" ? {} : { label };
+  if (!wall)
+    return addService(context, { verb: "add_service", service, equipment_id: id, ...named });
+  const length = Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
+  const height = wall.height ?? doc.level.ceiling_h ?? 2400;
+  const along = distanceOf(shape.x, length);
+  const z = distanceOf(shape.z, height);
+  return addService(context, {
+    verb: "add_service",
+    service,
+    wall_id: id,
+    ...(along === undefined ? {} : { along }),
+    ...(z === undefined ? {} : { z }),
+    ...named,
+  });
+}
+
+/** Desde la punta, o desde abajo. Sin distancia: no lo dijo. */
+function distanceOf({ at, gap }: PartShape["x"], room: number): number | undefined {
+  if (at === "center") return room / 2 + (gap ?? 0);
+  if (gap === undefined) return undefined;
+  const from = at === "start" ? gap : room - gap;
+  return from < 0 || at === "before" || at === "after"
+    ? stop("Eso queda fuera del muro. Dígame a qué distancia va.")
+    : from;
+}
+
+function dropPoints(
+  doc: Ask["doc"],
+  id: string,
+  part: string,
+  service: "drain" | "exhaust",
+): Draft {
+  const all = (
+    own(doc.walls, id)
+      ? pointsOn(doc, id)
+      : Object.values(servicesOf(doc)).filter((point) => point.equipment_ids.includes(id))
+  ).filter((point) => point.service === service);
+  const at = Number(/\d+$/.exec(part)?.[0] ?? 0);
+  const going = at === 0 ? all : all.slice(at - 1, at);
+  if (going.length === 0) {
+    stop(
+      `${capital(nameOf(doc, id))} no tiene ${service === "drain" ? "desagüe" : "ventilación"}.`,
+    );
+  }
+  return {
+    ops: going.map((point): Op => {
+      const others = point.equipment_ids.filter((item) => item !== id);
+      // Uno que comparten dos equipos sigue sirviendo al otro.
+      return Object.hasOwn(doc.equipment, id) && others.length > 0
+        ? { op: "service.set", id: point.id, patch: { equipment_ids: others } }
+        : { op: "service.delete", id: point.id };
+    }),
+    said: `Saqué ${going.map((point) => nameOf(doc, point.id)).join(" y ")}.`,
   };
 }
 
