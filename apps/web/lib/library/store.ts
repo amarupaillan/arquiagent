@@ -20,6 +20,7 @@ import {
   queryOf,
   readCandidate,
 } from "./finder";
+import { convertFile } from "./convert-file";
 import { type Web, WebError } from "./firecrawl";
 import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
@@ -70,6 +71,8 @@ const Triple = z.tuple([z.number(), z.number(), z.number()]);
 const Meta = z.object({
   format: z.string(),
   bounds: z.object({ min: Triple, max: Triple }).nullable().catch(null).default(null),
+  /** Lo que publica el fabricante, si se convirtió. */
+  original: z.object({ format: z.string(), path: z.string() }).optional().catch(undefined),
 });
 
 type Db1<T extends "catalog_item" | "asset" | "library_search"> =
@@ -125,6 +128,9 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
           format: meta.data.format,
           ready: meta.data.bounds !== null,
           bounds: meta.data.bounds,
+          original: meta.data.original
+            ? { url: `${at}/original`, format: meta.data.original.format }
+            : null,
         }
       : null,
     source: url ? { site: siteOf(url), url: url.href } : null,
@@ -266,7 +272,7 @@ export async function openFile(
   db: Db,
   member: Member,
   id: string,
-  which: "foto" | "modelo",
+  which: "foto" | "modelo" | "original",
 ): Promise<{ blob: Blob; format: string }> {
   const { data: item } = await db
     .from("catalog_item")
@@ -279,9 +285,15 @@ export async function openFile(
   const file = files.get((which === "foto" ? item.photo_asset_id : item.model_asset_id) ?? "");
   const meta = file ? Meta.safeParse(file.meta) : null;
   if (!file || !meta?.success) throw notFound();
-  const { data: blob, error } = await db.storage.from(BUCKET).download(file.storage_path);
+  const { original } = meta.data;
+  if (which === "original" && !original) throw notFound();
+  const { path, format } =
+    which === "original" && original
+      ? original
+      : { path: file.storage_path, format: meta.data.format };
+  const { data: blob, error } = await db.storage.from(BUCKET).download(path);
   if (error || !blob) throw unavailable();
-  return { blob, format: meta.data.format };
+  return { blob, format };
 }
 
 // ── Buscador ───────────────────────────────────────────────────
@@ -294,6 +306,8 @@ export interface Outside {
   /** Baja un archivo de internet. Se cambia en las pruebas. */
   download?: typeof fetchFile;
   downloadHaven?: typeof downloadPolyHaven;
+  /** Pasa a GLB el archivo del fabricante. Se cambia en las pruebas. */
+  convert?: typeof convertFile;
 }
 
 export interface SearchResult extends Found {
@@ -497,7 +511,7 @@ export interface Saved {
   missing: Array<"photo" | "model">;
 }
 
-type Downloads = Pick<Outside, "download" | "downloadHaven">;
+type Downloads = Pick<Outside, "download" | "downloadHaven" | "convert">;
 
 /**
  * Guarda en la librería la opción que la persona eligió. Los archivos van primero y el producto al
@@ -539,10 +553,11 @@ async function save(
   }
   if (!open) throw new PlanError(409, "SITE", "Primero permita abrir ese sitio.");
 
+  const dims = input.dims ?? candidate.dims;
   const files = await bringFiles(
     db,
     member,
-    candidate,
+    { ...candidate, dims },
     site,
     { photo: true, model: true },
     downloads,
@@ -559,7 +574,7 @@ async function save(
       mount: input.category ? (kind?.mount ?? candidate.mount) : candidate.mount,
       brand: candidate.brand,
       model: candidate.model,
-      dims_mm: (input.dims ?? candidate.dims) as unknown as Json,
+      dims_mm: dims as unknown as Json,
       dims_source: input.dims ? null : candidate.dimsSource,
       photo_asset_id: files.photo,
       model_asset_id: files.model,
@@ -592,7 +607,9 @@ async function complete(
     return { product, repeated: true, missing };
   }
   const want = { photo: missing.includes("photo"), model: missing.includes("model") };
-  const { photo, model } = await bringFiles(db, member, candidate, site, want, downloads);
+  // Mandan las medidas guardadas: una persona pudo corregirlas.
+  const known = { ...candidate, dims: product.dims ?? candidate.dims };
+  const { photo, model } = await bringFiles(db, member, known, site, want, downloads);
   if (photo === null && model === null) return { product, repeated: true, missing };
   const { error } = await db
     .from("catalog_item")
@@ -620,7 +637,7 @@ async function bringFiles(
   candidate: Candidate,
   site: string,
   want: { photo: boolean; model: boolean },
-  { download = fetchFile, downloadHaven = downloadPolyHaven }: Downloads,
+  { download = fetchFile, downloadHaven = downloadPolyHaven, convert = convertFile }: Downloads,
 ): Promise<{ photo: string | null; model: string | null }> {
   const { photo, file, origin } = candidate;
   const [photoBytes, modelBytes] = await Promise.all([
@@ -633,7 +650,7 @@ async function bringFiles(
   ]);
   const [photoId, modelId] = await Promise.all([
     photoBytes && storeFile(db, member, candidate, "photo", photoBytes),
-    modelBytes && storeFile(db, member, candidate, "model", modelBytes),
+    modelBytes && storeFile(db, member, candidate, "model", modelBytes, convert),
   ]);
   return { photo: photoId, model: modelId };
 }
@@ -648,16 +665,20 @@ async function storeFile(
   candidate: Candidate,
   kind: "photo" | "model",
   bytes: Uint8Array,
+  convert?: typeof convertFile,
 ): Promise<string | null> {
   const format = formatOf(bytes);
   if (format === null || (kind === "photo") !== Object.hasOwn(IMAGE_TYPES, format)) return null;
-  const path = `${member.orgId}/library/${randomUUID()}.${format}`;
-  const { error: failed } = await db.storage.from(BUCKET).upload(path, bytes, {
-    contentType: IMAGE_TYPES[format] ?? "application/octet-stream",
-    upsert: false,
-  });
-  if (failed) return null;
-  const meta = { format, ...(format === "glb" ? { bounds: readyBounds(bytes) } : {}) };
+  const original = await upload(db, member, bytes, format);
+  if (original === null) return null;
+  // El original se guarda siempre. Si se pudo convertir, lo que se abre es el GLB.
+  const glb = kind === "model" ? await convert?.(bytes, format, candidate.dims) : null;
+  const bounds = glb ? readyBounds(glb) : format === "glb" ? readyBounds(bytes) : null;
+  const converted = glb && bounds ? await upload(db, member, glb, "glb") : null;
+  const path = converted ?? original;
+  const meta = converted
+    ? { format: "glb", bounds, original: { format, path: original, sha256: sha256(bytes) } }
+    : { format, ...(format === "glb" ? { bounds } : {}) };
   const { data, error } = await db
     .from("asset")
     .insert({
@@ -669,11 +690,28 @@ async function storeFile(
       license_url: candidate.licenseUrl,
       attribution: candidate.attribution,
       storage_path: path,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
+      sha256: sha256(converted && glb ? glb : bytes),
       meta: meta as unknown as Json,
       provisional: true,
     })
     .select("id")
     .single();
   return error || !data ? null : data.id;
+}
+
+const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/** Dónde quedó el archivo. null: no se pudo guardar. */
+async function upload(
+  db: Db,
+  member: Member,
+  bytes: Uint8Array,
+  format: string,
+): Promise<string | null> {
+  const path = `${member.orgId}/library/${randomUUID()}.${format}`;
+  const { error } = await db.storage.from(BUCKET).upload(path, bytes, {
+    contentType: IMAGE_TYPES[format] ?? "application/octet-stream",
+    upsert: false,
+  });
+  return error ? null : path;
 }
