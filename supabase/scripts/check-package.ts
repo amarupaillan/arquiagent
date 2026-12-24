@@ -300,8 +300,24 @@ async function suppliers(db: string): Promise<void> {
   check("  y la base sigue igual", diff(after, await catalog(c)) === "");
   const order = await run(c, unstageSql);
   check("proveedores: la etapa 0 no se deshace antes", order.includes("posteriores"), order);
+  await c.query(`insert into public.source_allowlist (org_id, domain, name)
+    select id, 'marca.test', 'Marca' from public.org limit 1`);
+  await c.query(`insert into public.supplier_account (org_id, user_id, site, permission)
+    select l.org_id, u.id, l.domain, 'Permiso escrito de la marca'
+    from public.source_allowlist l, (select id from auth.users limit 1) u where l.domain = 'marca.test'`);
+  const kept = await run(c, accountsSql);
+  const { rows: accounts } = await c.query("select 1 from public.supplier_account");
+  check(
+    "proveedores: pegarlo de nuevo no borra cuentas",
+    kept === "" && accounts.length === 1,
+    kept,
+  );
+  const loses = await run(c, dropAccountsSql);
+  check("proveedores: no se pierden permisos de marcas", loses.includes("se perderían"), loses);
+  await c.query("update public.supplier_account set permission = null");
   const undone = await run(c, dropAccountsSql);
-  check("proveedores: se deshace", undone === "", undone);
+  check("proveedores: se deshace también con cuentas", undone === "", undone);
+  await c.query("delete from public.source_allowlist where domain = 'marca.test'");
   const back = diff(before, await catalog(c));
   check("  queda exactamente como antes", back === "" && (await data(c)) === rows, back);
   await c.end();

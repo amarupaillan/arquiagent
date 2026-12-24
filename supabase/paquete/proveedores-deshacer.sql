@@ -4,6 +4,8 @@
 --
 -- Borra las cuentas de los portales, con sus claves cifradas; el resultado dice cuántas eran. No toca
 -- planos ni productos, y las empresas de la lista se quedan. Las claves se escriben de nuevo en la app.
+-- También borra cuándo aceptó cada persona las condiciones de cada sitio.
+-- Se niega si hay permisos de marcas anotados (quién lo dio y cuándo), porque no se podrían recuperar.
 
 begin;
 set local lock_timeout = '5s';
@@ -17,6 +19,9 @@ begin
     raise exception 'Hay migraciones posteriores: se deshacen primero. No se cambió nada.';
   end if;
   lock table public.supplier_account in access exclusive mode;
+  if exists (select 1 from public.supplier_account where permission is not null) then
+    raise exception 'Hay permisos de marcas anotados y se perderían. No se cambió nada.';
+  end if;
   perform set_config('arquiagent.accounts', (select count(*) from public.supplier_account)::text, false);
 end
 $check$;
