@@ -1,5 +1,6 @@
 import { readDims } from "./dims.ts";
 import { plain } from "./kinds.ts";
+import { readPrice } from "./price.ts";
 import { publicUrl, siteOf } from "./sites.ts";
 import type { Candidate, FoundFile } from "./types.ts";
 
@@ -18,8 +19,8 @@ const MAX_TEXT = 200_000;
 const MAX_TITLE = 400;
 
 /** Del mejor al peor. Los cuatro primeros se ven en la maqueta; los demás se guardan como vienen. */
-const FORMATS = ["glb", "step", "fbx", "obj", "dwg", "rfa", "skp", "zip"] as const;
-type Format = (typeof FORMATS)[number];
+export const FORMATS = ["glb", "step", "fbx", "obj", "dwg", "rfa", "skp", "zip"] as const;
+export type Format3d = (typeof FORMATS)[number];
 
 const GENERIC_HEAD =
   /^(?:dimensions?|dimensiones|medidas|specifications?|especificaciones|values?|valor|imperial|metric|m[eé]tric[ao]|models?|modelo)\b/i;
@@ -36,6 +37,7 @@ export type Read = Pick<
   | "dims"
   | "dimsSource"
   | "dimsUnclear"
+  | "price"
   | "photo"
   | "file"
   | "ready"
@@ -58,6 +60,7 @@ export function readPage(url: URL, page: Page, fallbackTitle: string): Read {
     dims,
     dimsSource: source,
     dimsUnclear: unclear,
+    price: readPrice(text, siteOf(url), title),
     photo: page.image === null ? null : (publicUrl(page.image, url.href)?.href ?? null),
     file,
     ready: file?.format === "glb",
@@ -129,11 +132,11 @@ function fileIn(url: URL, text: string): FoundFile | null {
     const format = format3d(link, `${before} ${label}`);
     if (format) found.push({ url: link.href, format });
   }
-  const rank = (file: FoundFile): number => FORMATS.indexOf(file.format as Format);
+  const rank = (file: FoundFile): number => FORMATS.indexOf(file.format as Format3d);
   return found.sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
-function format3d(link: URL, words: string): Format | null {
+export function format3d(link: URL, words: string): Format3d | null {
   const path = link.pathname.toLowerCase();
   const extension = /\.([a-z]{3,4})$/.exec(path)?.[1];
   if (extension === "glb") return "glb";

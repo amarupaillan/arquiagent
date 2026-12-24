@@ -7,7 +7,7 @@ import { once } from "../../../../lib/plans/once";
 
 const MAX_TEXT = 200;
 
-/** Busca un producto afuera, por su nombre (`said`), una foto (`photo`) o las dos cosas. Con `where=suppliers`, en sus empresas. */
+/** Busca un producto afuera, por su nombre (`said`), una foto (`photo`) o las dos cosas. Con `where=suppliers`, en sus empresas. Con una foto dice también cuánto vale. */
 export async function POST(request: Request): Promise<Response> {
   return withDrawer(
     once(request, async ({ db, member }) => {

@@ -1,6 +1,8 @@
 # Librería: entrar a los portales de proveedores
 
-Plan del 2026-12-22. Nada de esto está construido. Pedido de Amaru: entrar con la cuenta de la empresa a los sitios que piden usuario y clave, y sacar ficha, medidas y 3D.
+> **2026-12-23: construido en la rama `scraper-catalogos`, con cambios.** El dueño pidió ingresar la clave desde la app. Las cuentas quedan cifradas en la base, una por persona, y la llave en el Mac donde corre la app. Las secciones "Base" y "Pasos" de más abajo no se usaron tal cual. Qué se hizo y qué no: `docs/handoff/scraper-catalogos.md` y `docs/handoff/agente-portales.md`.
+
+Plan del 2026-12-22. Pedido de Amaru: entrar con la cuenta de la empresa a los sitios que piden usuario y clave, y sacar ficha, medidas y 3D.
 
 ## Qué se vio sin iniciar sesión
 
