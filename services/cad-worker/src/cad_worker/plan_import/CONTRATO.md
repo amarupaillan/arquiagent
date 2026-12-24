@@ -8,11 +8,11 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 
 ```jsonc
 {
-  "path": "/tmp/…/plano.pdf",      // archivo temporal que escribió la app
-  "kind": "pdf",                    // "pdf" | "dxf" | "dwg" | "dwfx" | "svg" | "photo"
-  "page": null,                     // página desde 0; null: la elige el lector (la que tiene más dibujo)
-  "area": null,                     // [x0, y0, x1, y1] en unidades del trazo: leer solo esa zona
-  "scale": null                     // null: deducirla. O una de estas:
+  "path": "/tmp/…/plano.pdf", // archivo temporal que escribió la app
+  "kind": "pdf", // "pdf" | "dxf" | "dwg" | "dwfx" | "svg" | "photo"
+  "page": null, // página desde 0; null: la elige el lector (la que tiene más dibujo)
+  "area": null, // [x0, y0, x1, y1] en unidades del trazo: leer solo esa zona
+  "scale": null, // null: deducirla. O una de estas:
   // { "kind": "measure", "a": [x, y], "b": [x, y], "mm": 3200 }  puntos en unidades del trazo
   // { "kind": "ratio", "n": 50 }                                  solo si scale_by es "ratio": impreso a 1:50
   // { "kind": "unit", "unit": "mm" | "cm" | "m" | "in" | "ft" }   solo si scale_by es "unit"
@@ -64,14 +64,25 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
   "dims": [                         // cotas escritas en el plano, contra lo medido en el dibujo
     { "text": "3,20", "mm": 3200, "measured": 3200, "ok": true, "a": [x, y], "b": [x, y] }
   ],
+  "questions": [                    // lo escrito en la planta que no se pudo unir a una pieza
+    // kind: code | text. `subject` es lo escrito; con `kind` identifica la pregunta. `at`: en el trazo.
+    { "kind": "code", "subject": "K200", "text": "No encontré la pieza del código K200. ¿Cuál es?", "at": [[x, y]] }
+  ],
   "notes": ["texto en español para mostrar"]
 }
 ```
 
 - `photo` (HEIC o TIFF) no se lee como plano. Responde `{"version": 1, "kind": "photo", "jpeg": "…base64"}`.
+- `codes` es el listado de equipos, con `"as": "pdf" | "xlsx" | "csv"`. Responde
+  `{"items": [{"code": "K23", "name": "Mesón"}], "unclear": ["K7"]}`. Un código sin letra («23») vale para
+  todas las zonas; `unclear` son los que salen con dos nombres distintos. Si no se sabe qué columna trae
+  el nombre (puede ser la marca o la zona), `items` va vacío y `columns` trae lo que daría cada una:
+  `[{"title": "", "items": […], "unclear": […]}]`.
 - Un PDF con `arquiagent-dwf` en su Creator viene de un DWF: el tamaño de la hoja no es el real y la
   escala impresa no se usa.
 - `unknown`: un equipo sin nombre sale con `name: "Equipo"`, `sure: "assumed"`.
+- Códigos de la oficina («K23»: zona y número): van primero en `clues`. Sin listado en la hoja el equipo
+  sale como «Equipo K23», `assumed`; el tipo no se deduce del número.
 - Quitar una pieza: se sacan las ops con ese `id`; si es un muro, también sus `opening.add` (`wall_id`).
 - Cambiar un nombre: `label` del `equipment.place`, o `text` del `note.add` si es un recinto.
 - El mismo archivo con el mismo pedido da siempre la misma respuesta (los ids no cambian).

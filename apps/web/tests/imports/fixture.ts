@@ -84,6 +84,7 @@ export function reading(over: Partial<Reading> = {}): Reading {
       { text: "4,00", mm: 4000, measured: 4000, ok: true, a: [100, 80], b: [500, 80] },
       { text: "3,20", mm: 3200, measured: 3000, ok: false, a: [80, 100], b: [80, 400] },
     ],
+    questions: [],
     notes: [],
     ...over,
   };

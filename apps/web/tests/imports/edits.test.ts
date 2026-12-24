@@ -7,6 +7,7 @@ import {
   checking,
   nameQuestions,
   naming,
+  namingAll,
   noteAt,
   previewOf,
   removing,
@@ -57,6 +58,25 @@ describe("correcciones", () => {
     expect(doc.equipment.e1?.label).toBe("Cocina 4 platos");
     expect(doc.notes.n1?.text).toBe("Cocina caliente");
     expect(pieces.find((piece) => piece.id === "e1")?.name).toBe("Cocina 4 platos");
+  });
+
+  it("nombrar un código nombra a los que llevan el mismo y siguen por revisar", () => {
+    const base = reading();
+    const item = base.pieces.find((piece) => piece.id === "e1")!;
+    const place = base.ops.find((op) => op.op === "equipment.place")!;
+    const add = (id: string, clues: string[]) => {
+      base.pieces.push({ ...item, id, clues });
+      base.ops.push({ ...place, id });
+    };
+    item.clues = ["K23"];
+    add("e2", ["K23"]);
+    add("e3", ["K23", "K25"]);
+    add("e4", ["K23"]);
+    const before = naming(NO_CHANGES, "e4", "Carro");
+    const { doubts } = previewOf(base, before);
+    const { doc } = previewOf(base, namingAll(before, item, doubts, "Mesón"));
+    const labels = ["e1", "e2", "e3", "e4"].map((id) => doc.equipment[id]?.label);
+    expect(labels).toEqual(["Mesón", "Mesón", "Equipo", "Carro"]);
   });
 
   it("una puerta que era ventana pierde la hoja", () => {
