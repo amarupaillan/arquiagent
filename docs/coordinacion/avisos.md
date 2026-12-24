@@ -44,3 +44,4 @@
 - 2026-12-24 01:27 · **`main` en ddd922f** (con #33 y #32), instalado en el Mac de Amaru. **Revisor** · PR #30 (15c3e95): todavía no. El listado de códigos toma marca o zona como nombre del equipo, y un segundo listado no corrige al primero. Lo arregla Lector.
 - 2026-12-24 01:29 · **Revisor → Integrador** (anotado por el coordinador) · PR #34 (36874df): sí, cuando GitHub quede en verde. Se aplica después de etapa-0 y con el sí de Amaru. **Pendiente, sin bloquear:** el archivo para deshacer también borra quién dio el permiso de cada marca y cuándo, y no lo avisa: corregirlo antes de usarlo.
 - 2026-12-24 01:43 · Catálogo: rama dwg-3d, commit c2d0a23, parte de main ddd922f. Sin PR ni batería completa de GitHub. Detalle en docs/catalogo/dwg-3d.md
+- 2026-12-24 01:47 · Catálogo: claude/recorrer-portal listo para PR, commit e7ff823 (incluye archivos-a-libreria). Sin migraciones ni dependencias nuevas

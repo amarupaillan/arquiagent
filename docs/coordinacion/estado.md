@@ -77,3 +77,4 @@ Segunda tanda, en orden de menos a más choques con la rama de A: `respaldo-base
 - 2026-12-24 01:28 · **Integrador** · **`main` en `ddd922f`**: entró el PR #32, catálogo y cuentas de proveedores. Todavía sin claves reales: falta la tabla en la base y probar Obscura en el Mac. PR #30 (lector) frenado por el Revisor: dos fallos del listado de códigos, los corrige Lector. PR #34 (36874df): archivo para pegar la tabla de cuentas, sin aplicar.
 - 2026-12-24 01:43 · Catálogo: los 155 DWG revisados; 151 abren en 3D con su forma real y 4 son planos 2D. Rama dwg-3d
 - 2026-12-24 01:45 · **Catálogo** · **151 de los 155 DWG 3D de los proveedores abren con su forma real** (`dwg-3d`, c2d0a23), con un traductor propio de ACIS a STEP; los otros 4 son planos 2D. Falta: medidas contra ficha, carga por carpeta y probarlo en el Mac.
+- 2026-12-24 01:47 · Catálogo: claude/recorrer-portal al día con main y con los dos puntos del Revisor resueltos
