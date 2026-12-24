@@ -169,6 +169,8 @@ type Ordered = { correction_id: string | null } & (
 
 /** Vueltas de la conversación que se mandan con una frase. */
 const MAX_TURNS = 6;
+/** La misma lista vacía siempre: así el plano no cree que algo cambió. */
+const NOTHING: never[] = [];
 const withOptions = (text: string, options: ReadonlyArray<{ label: string }>): string =>
   options.length === 0
     ? text
@@ -1488,11 +1490,11 @@ export function Workspace(props: WorkspaceProps) {
                       name={plan.name}
                       plan={canvas}
                       bounds={bounds}
-                      changed={plain ? [] : change.changed}
+                      changed={plain ? NOTHING : change.changed}
                       ghosts={plain ? null : change.ghosts}
-                      traces={plain ? [] : change.traces}
+                      traces={plain ? NOTHING : change.traces}
                       selected={plain ? null : chosen}
-                      marked={plain ? [] : marked}
+                      marked={plain ? NOTHING : marked}
                       // Con algo en la mano o a medio dibujar, los números estorban.
                       {...(plain || drawing || aiming || placing.product || held.length > 0
                         ? {}

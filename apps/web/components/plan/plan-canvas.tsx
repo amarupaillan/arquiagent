@@ -4,9 +4,11 @@ import { type Doc, draftDrawing, type Drawing } from "@arquiagent/plan-core";
 import {
   type ReactNode,
   type Ref,
+  useCallback,
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from "react";
@@ -28,6 +30,7 @@ import type { Ghost } from "./place/use-placing";
 import { type Ghosts, type PlanFrame, planFrame, PlanView, viewBoxOf } from "./plan-view";
 import { SelectionLayer, type Tone } from "./selection-layer";
 import type { Trace } from "./traces";
+import { useLaidOut } from "./use-laid-out";
 import { type Zoom, ZoomPane } from "./zoom-pane";
 
 /** Alto mínimo de letra en la pantalla, px. */
@@ -103,7 +106,8 @@ export interface Placing {
 export function PlanCanvas(props: PlanCanvasProps) {
   const { plan, bounds, zoom, handle } = props;
   const drawing = useMemo(() => ({ ...plan.drawing, bounds }), [plan.drawing, bounds]);
-  const minText = minTextMm(drawing, zoom);
+  // En un plano grande, `minText` llega al de la pantalla cuando sus nombres ya están acomodados.
+  const minText = useLaidOut(drawing, minTextMm(drawing, zoom));
   const frame = useMemo(() => planFrame(drawing, minText), [drawing, minText]);
   const extras = useMemo(
     () => planExtras(plan.doc, drawing, frame, minText),
@@ -142,6 +146,11 @@ export function PlanCanvas(props: PlanCanvasProps) {
     return { after, ids: new Set([live.id, ...changedIds(plan.doc, live.doc)]) };
   }, [live, plan.doc]);
 
+  // Lo que no cambia al recorrer el plano se entrega igual cada vez: así no se vuelve a dibujar.
+  const pick = useStable(props.onPick);
+  const pickById = useCallback((id: string) => pick(id), [pick]);
+  const describe = useCallback((id: string) => describePiece(plan.doc, id), [plan.doc]);
+
   const { findings } = props;
   /** El lápiz siempre dibuja y su "clic" no llega: si solo tocó un número, se abre aquí. */
   const penOn = useRef<{ index: number; x: number; y: number } | null>(null);
@@ -151,6 +160,18 @@ export function PlanCanvas(props: PlanCanvasProps) {
   );
   const target = findings?.picked ?? null;
   const measured = zoom.size.width > 0;
+  const pickFinding = useStable((index: number) => findings?.onPick(index));
+  // En px del dibujo completo, contados desde su esquina: no cambian al recorrerlo.
+  const x0 = matrix.x + zoom.scroll.left;
+  const y0 = matrix.y + zoom.scroll.top;
+  const marks = useMemo(
+    () =>
+      spots.map((spot) => ({
+        ...spot,
+        at: { x: spot.at.x * matrix.scale + x0, y: spot.at.y * matrix.scale + y0 },
+      })),
+    [spots, matrix.scale, x0, y0],
+  );
   const bring = useEffectEvent((index: number): void => {
     const finding = findings?.list[index];
     const spot = spots.find((item) => item.index === index);
@@ -194,7 +215,8 @@ export function PlanCanvas(props: PlanCanvasProps) {
   return (
     <div
       ref={root}
-      className="relative h-full min-h-0"
+      // Mientras se acerca con los dedos, lo que flota sobre el plano se esconde: quedaría corrido.
+      className="relative h-full min-h-0 [&>[data-zooming]~*]:invisible"
       onPointerDown={(event) => {
         const plain = event.pointerType === "mouse" && event.button === 0;
         drag.current = plain
@@ -255,29 +277,18 @@ export function PlanCanvas(props: PlanCanvasProps) {
             view={frame.view}
             scale={matrix.scale}
             pieces={pieces}
-            describe={(id) => describePiece(plan.doc, id)}
+            describe={describe}
             selected={props.selected}
             marked={props.marked}
             tone={props.tone}
             traces={props.traces}
             disabled={props.readOnly}
-            onPick={(id) => props.onPick(id)}
+            onPick={pickById}
           />
           {props.spot ? <SpotMark at={toScreen(props.spot)} /> : null}
           {props.overlay?.(over)}
           {findings && measured ? (
-            <FindingMarks
-              // El dibujo ya va corrido por el marco: aquí se cuenta desde su esquina.
-              spots={spots.map((spot) => {
-                const at = toScreen(spot.at);
-                return {
-                  ...spot,
-                  at: { x: at.x + zoom.scroll.left, y: at.y + zoom.scroll.top },
-                };
-              })}
-              picked={target}
-              onPick={findings.onPick}
-            />
+            <FindingMarks spots={marks} picked={target} onPick={pickFinding} />
           ) : null}
         </div>
       </ZoomPane>
@@ -310,6 +321,15 @@ export function PlanCanvas(props: PlanCanvasProps) {
       {zoom.size.width > 0 ? props.floating?.({ frame: zoom.size, boxOf: screenBox }) : null}
     </div>
   );
+}
+
+/** La misma función en cada dibujo, que llama siempre a la última que llegó. */
+function useStable<A extends unknown[]>(call: (...args: A) => void): (...args: A) => void {
+  const latest = useRef(call);
+  useLayoutEffect(() => {
+    latest.current = call;
+  });
+  return useCallback((...args: A) => latest.current(...args), []);
 }
 
 /** La sombra de lo que se está poniendo. Roja: ahí no cabe. */
