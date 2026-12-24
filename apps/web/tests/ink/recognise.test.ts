@@ -358,4 +358,39 @@ describe("readInk", () => {
     });
     expect(readInk([tap(2000, 2600)], kitchen, at100)).toEqual([]);
   });
+
+  describe("a tap that falls a little outside", () => {
+    // A 1:100 en pantalla, 1 px son 10 mm.
+    const dot = (x: number, y: number): Stroke => line(p(x, y), p(x + 1, y + 1));
+    const picked = (x: number, y: number, doc = kitchen): string[] => {
+      const reading = read([dot(x, y)], doc);
+      return reading.kind === "select" ? reading.ids : [];
+    };
+
+    it("takes a thin piece with the margin of the mouse and the finger", () => {
+      // La puerta: muro de y = 4000 a 4150, y la hoja abre hacia adentro.
+      for (const px of [2, 8, 20]) expect(picked(950, 4150 + px * 10), `${px} px`).toEqual(["p1"]);
+      expect(picked(950, 4150 + 300)).toEqual([]);
+    });
+
+    it("gives a big piece only a tremble of margin", () => {
+      // El lavaplatos llega hasta y = 700.
+      for (const px of [2, 8]) expect(picked(2500, 700 + px * 10), `${px} px`).toEqual(["e1"]);
+      expect(picked(2500, 700 + 120)).toEqual([]);
+    });
+
+    it("takes the one under the tip, and between two the closest", () => {
+      const neighbour = {
+        ...kitchen.equipment.e1!,
+        id: "e9",
+        position: { x: 3780, y: 350 },
+        footprint: { w: 1000, d: 700 },
+      };
+      const two = { ...kitchen, equipment: { ...kitchen.equipment, e9: neighbour } };
+      // e1 termina en x = 3200 y e9 parte en 3280.
+      expect(picked(3195, 350, two)).toEqual(["e1"]);
+      expect(picked(3220, 350, two)).toEqual(["e1"]);
+      expect(picked(3265, 350, two)).toEqual(["e9"]);
+    });
+  });
 });
