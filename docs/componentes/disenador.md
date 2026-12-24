@@ -1,6 +1,6 @@
 # Diseñador de componentes
 
-Encargo 12, parte D. Escrito el 2026-12-24 leyendo el código de `main` (e38a0a3). **El paso 1 está construido** (ver abajo); los pasos 2 a 5, no. Nada se ha probado en un iPad.
+Encargo 12, parte D. Escrito el 2026-12-24 leyendo el código de `main` (e38a0a3). **Los pasos 1 y 2 están construidos** (ver abajo); los pasos 3 a 5, no. Nada se ha probado en un iPad.
 
 ## Lo que ya existe
 
@@ -68,3 +68,13 @@ Plano o maqueta → tocar un equipo propio → Propiedades → **Editar pieza**.
 - No hace falta cambiar el esquema.
 
 Probado en Chrome sin pantalla, con la demostración: abrir un mesón, tocar la repisa, subirla a 35 cm, verla en azul, "Está bien", y la vista 3D. **Sin probar:** iPad, lápiz real, voz, IA real, una estantería y una pieza girada en la maqueta.
+
+## Paso 2: cómo quedó
+
+- En Frente, Costado y Arriba, una parte se arrastra tomándola y se estira con los puntos azules. Se pega a los bordes de las otras partes; si no, avanza de 5 en 5 mm. Un segundo dedo la suelta donde estaba.
+- Las manillas salen solo en los lados largos (más de 48 px en pantalla): el espesor de una repisa se cambia en sus casillas o hablando.
+- "Copiar parte" deja otra al lado; "Quitar parte" la saca.
+- Todo es `set_component` (`scene-core/src/component/edit.ts`). La copia es una parte agregada, así que sigue a ras de su borde cuando la pieza cambia de tamaño.
+- **Distinto del plan:** "Deshacer" no saca un solo arrastre. Saca todo lo que no se ha aceptado, como en el resto de la app. Para guardar un paso, "Está bien".
+
+Probado en Chrome sin pantalla, con ratón: arrastrar una repisa, copiarla, quitar la copia y deshacer. Que la copia siga a ras al agrandar la pieza está en las pruebas. **Sin probar:** iPad, lápiz, dedos y estirar en pantalla.

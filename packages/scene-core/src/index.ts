@@ -1,4 +1,5 @@
 export * from "./colours.ts";
+export * from "./component/edit.ts";
 export * from "./described.ts";
 export * from "./equipment.ts";
 export * from "./finishes.ts";

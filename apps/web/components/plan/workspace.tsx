@@ -341,7 +341,11 @@ export function Workspace(props: WorkspaceProps) {
   const sculpting = designing !== null && looking === null && canDraw;
   const partQuote =
     sculpting && designing.part !== null
-      ? { id: `part:${designing.part}`, name: partName(designing.part, {}), size: "" }
+      ? {
+          id: `part:${designing.part}`,
+          name: own?.component?.parts[designing.part]?.name ?? partName(designing.part, {}),
+          size: "",
+        }
       : null;
 
   // ---------- Lo que se hace ----------

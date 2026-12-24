@@ -4,6 +4,7 @@
  */
 import type { PlanDoc } from "@arquiagent/plan-contract";
 
+import type { Box } from "./component/edit.ts";
 import { boundsOf, simpleShapes } from "./component/shape.ts";
 import { drawEquipment } from "./equipment.ts";
 
@@ -111,4 +112,92 @@ export function partAt(
     }
   }
   return close?.part;
+}
+
+export interface Rect {
+  readonly u: number;
+  readonly v: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** What a part covers in a view. */
+export function partRect({ shapes }: PieceView, part: string): Rect | undefined {
+  const boxes = shapes.filter((s) => s.part === part).map(boxOf);
+  if (boxes.length === 0) return undefined;
+  const u = Math.min(...boxes.map((b) => b.u));
+  const v = Math.min(...boxes.map((b) => b.v));
+  return {
+    u,
+    v,
+    w: Math.max(...boxes.map((b) => b.u + b.w)) - u,
+    h: Math.max(...boxes.map((b) => b.v + b.h)) - v,
+  };
+}
+
+/** A box of the piece with the two sides seen in the view taken from the rectangle. */
+export function inView(box: Box, view: PieceViewName, { u, v, w, h }: Rect): Box {
+  const down = view === "top" ? ([v, v + h] as const) : ([-(v + h), -v] as const);
+  if (view === "front") return { ...box, x: [u, u + w], z: down };
+  if (view === "side") return { ...box, y: [u, u + w], z: down };
+  return { ...box, x: [u, u + w], y: down };
+}
+
+/** Which sides of the rectangle the hand is taking: all four move it, one stretches it. */
+export type Grab = "move" | "left" | "right" | "top" | "bottom";
+
+const STEP = 5;
+const MIN_SIDE = 5;
+
+/**
+ * The rectangle after dragging it by (du, dv): the side that comes within `reach` of an edge of
+ * another part sticks to it; if none does, it goes in steps of 5 mm.
+ */
+export function dragged(
+  view: PieceView,
+  part: string,
+  from: Rect,
+  grab: Grab,
+  du: number,
+  dv: number,
+  reach: number,
+): Rect {
+  const others = view.shapes.filter((s) => s.part !== part).map(boxOf);
+  const along = (edges: readonly number[], sides: readonly number[], by: number): number => {
+    let best: number | undefined;
+    for (const side of sides) {
+      for (const edge of edges) {
+        const off = edge - side;
+        if (
+          Math.abs(off - by) <= reach &&
+          (best === undefined || Math.abs(off - by) < Math.abs(best - by))
+        ) {
+          best = off;
+        }
+      }
+    }
+    return best ?? Math.round(by / STEP) * STEP;
+  };
+  const us = others.flatMap((b) => [b.u, b.u + b.w]);
+  const vs = others.flatMap((b) => [b.v, b.v + b.h]);
+  if (grab === "move") {
+    return {
+      ...from,
+      u: from.u + along(us, [from.u, from.u + from.w], du),
+      v: from.v + along(vs, [from.v, from.v + from.h], dv),
+    };
+  }
+  let { u, v, w, h } = from;
+  if (grab === "left") {
+    const by = Math.min(along(us, [u], du), w - MIN_SIDE);
+    [u, w] = [u + by, w - by];
+  } else if (grab === "right") {
+    w = Math.max(MIN_SIDE, w + along(us, [u + w], du));
+  } else if (grab === "top") {
+    const by = Math.min(along(vs, [v], dv), h - MIN_SIDE);
+    [v, h] = [v + by, h - by];
+  } else {
+    h = Math.max(MIN_SIDE, h + along(vs, [v + h], dv));
+  }
+  return { u, v, w, h };
 }

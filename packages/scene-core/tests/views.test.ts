@@ -1,7 +1,7 @@
 import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
-import { partAt, pieceView } from "../src/index.ts";
+import { dragged, inView, partAt, partBox, partRect, pieceView } from "../src/index.ts";
 
 const plan: PlanDoc = {
   ...emptyPlan(),
@@ -41,5 +41,29 @@ describe("la pieza sola", () => {
   it("lejos de todo no toma nada, y sin equipo no hay vista", () => {
     expect(partAt(view("front"), 5000, 5000, 20)).toBeUndefined();
     expect(pieceView(plan, "e9", "front")).toBeUndefined();
+  });
+});
+
+describe("arrastrar en una vista", () => {
+  const front = view("front");
+  const shelf = partRect(front, "shelf_2")!;
+
+  it("sin nada cerca va de 5 en 5, y cerca de otra parte se pega a su borde", () => {
+    expect(dragged(front, "shelf_2", shelf, "move", 0, -103, 2).v).toBe(shelf.v - 105);
+    const post = partRect(front, "post_1")!;
+    const short = { ...shelf, u: 0, w: 200 };
+    const to = post.u + post.w;
+    expect(dragged(front, "shelf_2", short, "move", to + 8, 0, 15).u).toBeCloseTo(to, 3);
+  });
+
+  it("estirar un lado deja quieto el otro, y nunca se da vuelta", () => {
+    const wider = dragged(front, "shelf_2", shelf, "right", 200, 0, 1);
+    expect([wider.u, wider.w]).toEqual([shelf.u, shelf.w + 200]);
+    expect(dragged(front, "shelf_2", shelf, "left", 5000, 0, 1).w).toBe(5);
+  });
+
+  it("vuelve a la caja de la pieza con el piso abajo", () => {
+    const box = partBox(plan, "e1", "shelf_2")!;
+    expect(inView(box, "front", shelf)).toEqual(box);
   });
 });
