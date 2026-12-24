@@ -17,8 +17,8 @@ export interface Page {
 const MAX_TEXT = 200_000;
 const MAX_TITLE = 400;
 
-/** Del mejor al peor: el primero se ve en la maqueta; los demás se guardan como vienen. */
-const FORMATS = ["glb", "step", "dwg", "rfa", "skp", "fbx", "zip"] as const;
+/** Del mejor al peor. Los cuatro primeros se ven en la maqueta; los demás se guardan como vienen. */
+const FORMATS = ["glb", "step", "fbx", "obj", "dwg", "rfa", "skp", "zip"] as const;
 type Format = (typeof FORMATS)[number];
 
 const GENERIC_HEAD =
@@ -138,7 +138,8 @@ function format3d(link: URL, words: string): Format | null {
   const extension = /\.([a-z]{3,4})$/.exec(path)?.[1];
   if (extension === "glb") return "glb";
   if (extension === "stp" || extension === "step") return "step";
-  if (extension === "rfa" || extension === "skp" || extension === "fbx") return extension;
+  if (extension === "fbx" || extension === "obj") return extension;
+  if (extension === "rfa" || extension === "skp") return extension;
   const about = `${path} ${words}`.toLowerCase();
   // Un DWG o un ZIP puede traer el plano en 2D, un manual o cualquier otra cosa.
   const solid = /(?:^|[^a-z\d])i?3-?d(?![a-z])|revit|\bbim\b/.test(about);

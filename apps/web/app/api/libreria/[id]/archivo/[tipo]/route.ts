@@ -7,7 +7,7 @@ import { openFile } from "../../../../../../lib/library/store";
 import { explain } from "../../../../../../lib/plans/api";
 import { createServerSupabase } from "../../../../../../lib/supabase/server";
 
-const Params = z.object({ id: z.uuid(), tipo: z.enum(["foto", "modelo"]) });
+const Params = z.object({ id: z.uuid(), tipo: z.enum(["foto", "modelo", "original"]) });
 
 /** Foto o archivo 3D de un producto. No cambian: el iPad puede guardarlos. */
 export async function GET(

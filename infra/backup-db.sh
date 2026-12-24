@@ -68,7 +68,11 @@ unproven="$DIR/$name.sin-comprobar"
 keep_aside() {
   [ -f "$partial" ] || return 0
   mv "$partial" "$unproven"
-  echo "NO es un respaldo comprobado: no publique. La copia quedó en $unproven" >&2
+  # Con las huellas de la base real y los mensajes, la copia se puede comprobar después.
+  cp "$work/original" "$unproven.huella"
+  cp "$work/original.piezas" "$unproven.piezas"
+  cat "$work/start.log" "$work/restore.log" "$work/diff" >"$unproven.log" 2>/dev/null || true
+  echo "NO es un respaldo comprobado: no publique. La copia quedó en $unproven, con sus huellas y el detalle (.log) al lado" >&2
 }
 trap 'keep_aside; finish' EXIT
 not_proven() {
@@ -101,7 +105,15 @@ while IFS='|' read -r extension schema; do
   query -c "create schema if not exists $schema" -c "create extension if not exists $extension schema $schema" \
     2>>"$work/extensions.log" || echo "$extension" >>"$work/missing"
 done <"$work/extensions"
-"$BIN/pg_restore" -d copia --no-owner "$partial" >"$work/restore.log" 2>&1 || true
+# Las tablas pasan como texto, para sacar una marca interna que Supabase anota en cada columna y que un
+# PostgreSQL anterior al suyo rechaza, junto con la tabla entera. Los datos y lo demás van directo.
+# Un error no detiene nada aquí: lo que decide es la comparación de abajo.
+{
+  "$BIN/pg_restore" --no-owner --section=pre-data -f - "$partial" | without_marks |
+    "$BIN/psql" -wXq -d copia -f - || true
+  "$BIN/pg_restore" -d copia --no-owner --section=data "$partial" || true
+  "$BIN/pg_restore" -d copia --no-owner --section=post-data "$partial" || true
+} >"$work/restore.log" 2>&1
 fingerprint "$ALL" >"$work/restored" 2>>"$work/restore.log" || true
 structure "$ALL" >"$work/restored.piezas" 2>>"$work/restore.log" || true
 
@@ -112,7 +124,10 @@ if ! diff "$work/original" "$work/restored" >"$work/diff" ||
   if [ -s "$work/missing" ]; then
     echo "Extensiones que este Mac no tiene: $(tr '\n' ' ' <"$work/missing")" >&2
   fi
-  grep 'error:' "$work/restore.log" | grep -v 'already exists' | sort -u | head -8 >&2 || true
+  # En orden: el primero suele ser la causa, y los demás, su consecuencia.
+  echo "Mensajes de PostgreSQL:" >&2
+  grep -E 'error:|ERROR:' "$work/restore.log" | grep -v 'already exists' | sed 's/^.*ERROR: */  /' |
+    awk '!seen[$0]++' | head -8 >&2 || true
   not_proven "La restauración de prueba falló."
 fi
 

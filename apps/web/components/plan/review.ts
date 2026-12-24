@@ -1,11 +1,11 @@
 import {
   checkMeasure,
   type Doc,
+  draftDrawing,
   hoodsWithoutHeight,
   KITCHEN_RULES,
   looseEnds,
   type MeasureTarget,
-  planDrawing,
   type RuleSource,
   validate,
   type ValidationWarning,
@@ -83,7 +83,7 @@ export function reviewPlan(doc: Doc, written: readonly Written[] = []): Finding[
   const the = (id: string): string => named(doc, id);
   // Por debajo de una campana se pasa igual: no angosta ningún pasillo.
   const hanging = new Set(
-    planDrawing(doc).equipment.flatMap((item) => (item.overhead ? [item.id] : [])),
+    draftDrawing(doc).equipment.flatMap((item) => (item.overhead ? [item.id] : [])),
   );
   const findings: Finding[] = validate(doc)
     .filter(({ code, ids }) => code !== "AISLE_TOO_NARROW" || !ids.some((id) => hanging.has(id)))
