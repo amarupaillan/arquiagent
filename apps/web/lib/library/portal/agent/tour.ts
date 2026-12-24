@@ -123,6 +123,7 @@ export async function tour(
     if (!(await allowed(new URL(raw)))) return "El sitio pide no bajarlo con un programa.";
     await rest(restMs / 2, signal);
     const bytes = await download(raw);
+    halted();
     if (bytes !== null) {
       badFiles = 0;
       return bytes;
@@ -147,6 +148,7 @@ export async function tour(
       halted();
       pages += 1;
       const shot = await visit(page, url, reach);
+      halted();
       await check(page, shot, recipe);
       if (shot) {
         badPages = 0;

@@ -17,6 +17,7 @@ import {
   isRunning,
   type ModelsRun,
   runOf,
+  endRun,
   haltRun,
   startRun as startModels,
   startTour,
@@ -144,7 +145,7 @@ async function connect(
   if (/^http:/i.test(typed)) throw badAddress();
   const login = publicUrl(/^https:/i.test(typed) ? typed : `https://${typed}`);
   if (!login) throw badAddress();
-  await runs.stop(member.orgId, site);
+  await Promise.all([runs.stop(member.orgId, site), endRun(member, site)]);
   await accounts.connect(member.orgId, site, {
     user: input.user,
     password: input.password,
@@ -161,7 +162,7 @@ export async function disconnectAccount(
   return inTurn(member, site, async () => {
     const supplier = await supplierOf(db, member, site);
     const { accounts, runs } = tools(db, member);
-    await runs.stop(member.orgId, site);
+    await Promise.all([runs.stop(member.orgId, site), endRun(member, site)]);
     await accounts.disconnect(member.orgId, site);
     return deskFor(db, member, supplier);
   });
@@ -172,7 +173,7 @@ export function dropSupplier(db: Db, member: Member, site: string): Promise<void
   return inTurn(member, site, async () => {
     // Fuera de la oficina no hay nada traído.
     if (dataDir() && publicUrl(`https://${site}`)) await theRuns().forget(member.orgId, site);
-    haltRun(member, site);
+    await endRun(member, site);
     await forgetTour(member, site);
     await removeSupplier(db, member, site);
   });

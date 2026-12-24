@@ -88,6 +88,12 @@ async function prepare(member: Member, supplier: Supplier, vault: Vault, deps: B
   return { login, recipe, reach: deps.reach ?? reachOf(site, account.login) };
 }
 
+/** Cómo se avisa lo que va pasando. Con `signal`, quien la pidió puede detener la visita. */
+export type Visit = Pick<SignInOptions, "askCode"> & {
+  onStep: (step: BringStep) => void;
+  signal?: AbortSignal;
+};
+
 interface Inside {
   page: PortalPage;
   recipe: Recipe;
@@ -104,19 +110,38 @@ export interface Who {
   vault: Vault;
 }
 
+/** Si la detienen no espera a que termine de bajar: lo que llegue después se bota. */
+function orNull<T>(work: Promise<T | null>, signal?: AbortSignal): Promise<T | null> {
+  if (!signal) return work;
+  return new Promise((done, fail) => {
+    const halt = (): void => done(null);
+    if (signal.aborted) halt();
+    signal.addEventListener("abort", halt);
+    work.then(done, fail).finally(() => signal.removeEventListener("abort", halt));
+  });
+}
+
 /** Entra al portal, hace lo pedido con la sesión abierta, y cierra el navegador pase lo que pase. */
 export async function inPortal<T>(
   { member, supplier, vault }: Who,
-  { askCode, onStep }: Pick<SignInOptions, "askCode"> & { onStep: (step: BringStep) => void },
+  { askCode, onStep, signal }: Visit,
   deps: BringDeps,
   work: (inside: Inside) => Promise<T>,
 ): Promise<T> {
   const launch = deps.launch ?? launcher(deps.env);
   const { login, recipe, reach } = await prepare(member, supplier, vault, deps);
   let browser: PortalBrowser | null = null;
+  // Detenida, no anota nada más: la cuenta ya puede ser otra.
+  const halted = (): void => {
+    if (signal?.aborted) throw stop("STOPPED", "Quedó detenido.");
+  };
+  const close = (): void => void browser?.close().catch(() => undefined);
   try {
+    halted();
     onStep("opening");
     browser = await launch();
+    halted();
+    signal?.addEventListener("abort", close);
     const page = await browser.page();
     const own = (host: string): boolean => reach.open(`https://${host}/`) !== null;
     const { only } = browser;
@@ -126,9 +151,13 @@ export async function inPortal<T>(
       askCode,
       lock: (on) => only(on ? own : null),
       // Antes de mandarla: si algo se corta al medio, la próxima vez se pregunta.
-      onAttempt: () =>
-        vault.note(member.orgId, supplier.site, { state: "tried" }).then(() => undefined),
+      onAttempt: async () => {
+        halted();
+        await vault.note(member.orgId, supplier.site, { state: "tried" });
+        halted();
+      },
     });
+    halted();
     const state = STATE[result];
     if (state) await vault.note(member.orgId, supplier.site, { state });
     if (result !== "in") throw stop(result.toUpperCase(), WHY[result]);
@@ -139,7 +168,7 @@ export async function inPortal<T>(
       recipe,
       reach,
       password: login.password,
-      download: (url) => download(url, page),
+      download: (url) => orNull(download(url, page), signal),
     });
   } catch (error) {
     if (!(error instanceof BrowserError)) throw error;
@@ -148,6 +177,7 @@ export async function inPortal<T>(
       ? noBrowser()
       : new PlanError(502, "PORTAL", "El portal no contestó. Pruebe otra vez en un rato.");
   } finally {
+    signal?.removeEventListener("abort", close);
     await browser?.close().catch(() => undefined);
   }
 }
@@ -159,13 +189,13 @@ export async function inPortal<T>(
 export function bringFromPortal(
   who: Who,
   said: string,
-  how: Pick<SignInOptions, "askCode"> & { onStep: (step: BringStep) => void },
+  how: Visit,
   deps: BringDeps = {},
 ): Promise<Brought> {
   return inPortal(who, how, deps, async ({ page, recipe, reach, download }) => {
     const { items } = await gather(page, recipe, said, reach, deps.gather);
     how.onStep("saving");
-    return keep(who.db, who.member, recipe, items, download);
+    return keep(who.db, who.member, recipe, items, download, how.signal);
   });
 }
 
@@ -206,9 +236,11 @@ async function keep(
   recipe: Recipe,
   items: readonly PortalItem[],
   download: (url: string) => Promise<Uint8Array | null>,
+  signal?: AbortSignal,
 ): Promise<Brought> {
   const brought: Brought = { added: [], completed: [], repeated: [], failed: [] };
   for (const item of items) {
+    if (signal?.aborted) break;
     const { result, product } = await addFromPortal(db, member, item, recipe.brand, () =>
       download(item.file.url),
     );

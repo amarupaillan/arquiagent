@@ -37,6 +37,8 @@ export interface ModelsRun {
 interface Run extends ModelsRun {
   answer: ((code: string | null) => void) | null;
   halt: AbortController;
+  /** Se cumple cuando la visita terminó de verdad, con el navegador cerrado. */
+  over: Promise<void>;
 }
 
 export const CODE_MS = 3 * 60_000;
@@ -189,6 +191,7 @@ function begin(
     problem: null,
     answer: null,
     halt: new AbortController(),
+    over: Promise.resolve(),
   };
   runs.set(key, run);
 
@@ -209,8 +212,10 @@ function begin(
   const onStep = (step: BringStep): void => {
     run.step = step;
   };
-  void work({ askCode, onStep, signal: run.halt.signal }).then(
-    (end) => Object.assign(run, { step: "done", ...end }),
+  run.over = work({ askCode, onStep, signal: run.halt.signal }).then(
+    (end) => {
+      Object.assign(run, { step: "done", ...end });
+    },
     (error: unknown) => {
       if (run.halt.signal.aborted) {
         Object.assign(run, { step: "stopped", codeUntil: null, answer: null });
@@ -238,6 +243,12 @@ export function haltRun(member: Member, site: string): void {
   run.halt.abort();
   // Si estaba esperando un código, no lo espera más.
   run.answer?.(null);
+}
+
+/** La detiene y espera a que suelte la cuenta: después se puede cambiar o quitar. */
+export async function endRun(member: Member, site: string): Promise<void> {
+  haltRun(member, site);
+  await runs.get(keyOf(member, site))?.over;
 }
 
 /** El código que le llegó a la persona. Se usa una vez y no se guarda. */
