@@ -11,6 +11,7 @@ from cad_worker.plan_import.code_list import read_code_list
 from cad_worker.plan_import.model import Refused
 from cad_worker.plan_import.photo import to_jpeg
 from cad_worker.plan_import.read import answer
+from cad_worker.plan_import.zones import write_zones
 
 BROKEN = "Ese archivo trae datos que no pude leer. Guárdelo de nuevo en su CAD y vuelva a subirlo."
 
@@ -26,6 +27,8 @@ def main() -> int:
             body = read_code_list(path, request["as"])
         else:
             body = answer(request)
+            if request.get("zones_dir"):
+                body["zones"] = write_zones(path, body, Path(request["zones_dir"]))
         out = json.dumps(body, ensure_ascii=False, allow_nan=False)
         code = 0
     except Refused as exc:
