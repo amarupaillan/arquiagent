@@ -1,7 +1,7 @@
 import type { Op } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
-import { answered } from "./answers";
+import { answered, isMade } from "./answers";
 import type { ImportPiece, Reading } from "./contract";
 
 /** Lo que la persona corrigió en la vista previa. Es lo único que el servidor le cree al navegador. */
@@ -24,6 +24,8 @@ export const Changes = z.strictObject({
         name: z.string().trim().min(1).max(120),
         /** Lo propuso la IA y nadie lo ha tocado: sigue por revisar. */
         ai: z.boolean().optional(),
+        /** Salió del listado de códigos: otro listado lo reemplaza. */
+        listed: z.boolean().optional(),
       }),
     )
     .max(20_000)
@@ -145,9 +147,11 @@ function retyped(op: Op, types: ReadonlyMap<string, OpeningKind>): Op {
 
 /** Las piezas que la persona todavía no miró: supuestas, y sin una corrección suya. */
 export function toReview(pieces: readonly ImportPiece[], changes: Changes): ImportPiece[] {
+  // El listado dice qué es, pero no la medida de un equipo que no estaba dibujado.
+  const settled = changes.names.filter((item) => !item.ai && !(item.listed && isMade(item.id)));
   const seen = new Set([
     ...changes.checked,
-    ...[...changes.names.filter((item) => !item.ai), ...changes.openings].map((item) => item.id),
+    ...[...settled, ...changes.openings].map((item) => item.id),
   ]);
   return pieces.filter((piece) => piece.sure === "assumed" && !seen.has(piece.id));
 }

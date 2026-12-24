@@ -260,7 +260,7 @@ describe("crear", () => {
 });
 
 describe("listado", () => {
-  const empty = { items: [], unclear: [], photo: false };
+  const empty = { items: [], unclear: [], columns: [], photo: false };
   it("elige cómo leerlo por lo que es", async () => {
     fake.answer = { ...empty, items: [{ code: "K1", name: "Horno" }] };
     expect((await send(list)).status).toBe(200);
@@ -268,6 +268,7 @@ describe("listado", () => {
     expect(await (await send(list, {}, new File(["K1;Horno"], "a.csv"))).json()).toEqual({
       items: [{ code: "K1", name: "Horno" }],
       unclear: [],
+      columns: [],
       photo: false,
     });
     expect(fake.reads.map(({ kind }) => kind)).toEqual(["pdf", "xlsx", "csv"]);

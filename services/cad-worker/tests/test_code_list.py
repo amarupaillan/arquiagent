@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from cad_worker.plan_import.code_list import pairs, read_code_list
+from cad_worker.plan_import.code_list import Cell, code_names, read_code_list
 from cad_worker.plan_import.model import Refused
 
 NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
@@ -18,6 +18,10 @@ NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
 
 def items(found: dict[str, Any]) -> dict[str, str]:
     return {item["code"]: item["name"] for item in found["items"]}
+
+
+def pairs(rows: list[list[str]]) -> dict[str, Any]:
+    return code_names([[[Cell(i, i + 0.9, text) for i, text in enumerate(row)] for row in rows]])
 
 
 def write_pdf(path: Path, texts: list[tuple[float, float, str]]) -> Path:
@@ -68,9 +72,10 @@ def test_xlsx(tmp_path: Path) -> None:
         package.writestr(
             "xl/worksheets/sheet1.xml",
             f"<worksheet {NS}><sheetData>"
-            '<row><c t="s"><v>0</v></c><c><v>2</v></c><c t="s"><v>1</v></c></row>'
+            '<row><c r="A1" t="s"><v>0</v></c><c r="B1"><v>2</v></c>'
+            '<c r="C1" t="s"><v>1</v></c></row>'
             '<row><c t="inlineStr"><is><t>K-07 B</t></is></c>'
-            '<c t="inlineStr"><is><t>Campana</t></is></c></row>'
+            '<c r="C2" t="inlineStr"><is><t>Campana</t></is></c></row>'
             '<row><c t="s"><v>99</v></c></row></sheetData></worksheet>',
         )
     assert items(read_code_list(path, "xlsx")) == {"K23": "Mesón central", "K7b": "Campana"}
@@ -96,7 +101,7 @@ def test_bare_numbers_only_when_there_are_no_letters() -> None:
 
 def test_a_code_with_two_names_is_told_and_not_guessed() -> None:
     found = pairs([["K1", "Mesón"], ["K1", "mesón"], ["K2", "Horno"], ["K2", "Campana"]])
-    assert found == {"items": [{"code": "K1", "name": "Mesón"}], "unclear": ["K2"]}
+    assert found == {"items": [{"code": "K1", "name": "Mesón"}], "unclear": ["K2"], "columns": []}
 
 
 def test_command(tmp_path: Path) -> None:
@@ -109,4 +114,92 @@ def test_command(tmp_path: Path) -> None:
         capture_output=True,
         check=True,
     )
-    assert json.loads(done.stdout) == {"items": [{"code": "K1", "name": "Horno"}], "unclear": []}
+    assert json.loads(done.stdout) == {
+        "items": [{"code": "K1", "name": "Horno"}],
+        "unclear": [],
+        "columns": [],
+    }
+
+
+def test_the_heading_tells_which_column_is_the_name() -> None:
+    rows = [
+        ["Zona", "Código", "Marca", "Modelo", "Descripción", "Cant."],
+        ["Cocina", "K61", "Rational", "XS61", "Horno mixto", "1"],
+        ["Cocina", "K23", "", "", "Mesón", "2"],
+    ]
+    found = pairs(rows)
+    assert items(found) == {"K61": "Horno mixto", "K23": "Mesón"}
+    assert found["columns"] == []
+
+
+def test_without_a_heading_two_columns_of_words_are_asked() -> None:
+    found = pairs([["K61", "Rational", "Horno mixto"], ["K23", "Fagor", "Mesón"]])
+    assert found["items"] == []
+    assert [items(column) for column in found["columns"]] == [
+        {"K61": "Rational", "K23": "Fagor"},
+        {"K61": "Horno mixto", "K23": "Mesón"},
+    ]
+
+
+def test_two_headings_that_could_be_the_name_are_asked() -> None:
+    rows = [["Cód.", "Equipo", "Descripción"], ["K61", "Horno", "Mixto de 6 bandejas"]]
+    assert [column["title"] for column in pairs(rows)["columns"]] == ["Equipo", "Descripción"]
+
+
+def test_the_name_can_come_before_the_code() -> None:
+    assert items(pairs([["Horno mixto", "K61"], ["Mesón", "K23"]])) == {
+        "K61": "Horno mixto",
+        "K23": "Mesón",
+    }
+    side = pairs([["Horno", "K1", "Mesón", "K2"], ["Campana", "K3", "Repisa", "K4"]])
+    assert items(side) == {"K1": "Horno", "K2": "Mesón", "K3": "Campana", "K4": "Repisa"}
+
+
+def test_pdf_with_the_brand_first(tmp_path: Path) -> None:
+    rows = [("K61", "Rational", "Horno mixto"), ("K23", "", "Mesón de trabajo")]
+    texts = [
+        (x, 300.0 - 20 * i, text)
+        for i, row in enumerate(rows)
+        for x, text in zip((40.0, 100.0, 220.0), row, strict=True)
+        if text
+    ]
+    head: list[tuple[float, float, str]] = [
+        (40.0, 340.0, "Código"),
+        (100.0, 340.0, "Marca"),
+        (220.0, 340.0, "Equipo"),
+    ]
+    found = read_code_list(write_pdf(tmp_path / "a.pdf", [*head, *texts]), "pdf")
+    assert items(found) == {"K61": "Horno mixto", "K23": "Mesón de trabajo"}
+    asked = read_code_list(write_pdf(tmp_path / "b.pdf", texts), "pdf")
+    assert asked["items"] == []
+    assert items(asked["columns"][1]) == {"K61": "Horno mixto", "K23": "Mesón de trabajo"}
+
+
+def test_xlsx_empty_cells_keep_their_column(tmp_path: Path) -> None:
+    def cell(ref: str, text: str) -> str:
+        return f'<c r="{ref}" t="inlineStr"><is><t>{text}</t></is></c>'
+
+    path = tmp_path / "a.xlsx"
+    rows = [
+        [("A1", "Código"), ("B1", "Marca"), ("C1", "Nombre")],
+        [("A2", "K61"), ("B2", "Rational"), ("C2", "Horno mixto")],
+        [("A3", "K23"), ("C3", "Mesón")],
+    ]
+    body = "".join(f"<row>{''.join(cell(*c) for c in row)}</row>" for row in rows)
+    with zipfile.ZipFile(path, "w") as package:
+        package.writestr(
+            "xl/worksheets/sheet1.xml", f"<worksheet {NS}><sheetData>{body}</sheetData></worksheet>"
+        )
+    assert items(read_code_list(path, "xlsx")) == {"K61": "Horno mixto", "K23": "Mesón"}
+
+
+def test_a_lone_column_that_may_be_the_brand_is_asked() -> None:
+    same = pairs([["K1", "Rational"], ["K2", "Rational"], ["K3", "Rational"]])
+    assert same["items"] == []
+    assert len(same["columns"]) == 1
+    other = pairs(
+        [["Código", "Fabricante", "Cant."], ["K1", "Rational", "1"], ["K2", "Fagor", "1"]]
+    )
+    assert [column["title"] for column in other["columns"]] == ["Fabricante"]
+    brand = pairs([["Código", "Marca"], ["K1", "Rational"]])
+    assert (brand["items"], brand["columns"]) == ([], [])

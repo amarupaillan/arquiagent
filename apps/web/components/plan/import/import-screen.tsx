@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { openQuestions, questionKey } from "../../../lib/imports/answers";
-import { type CodeList, listedName, matchList, PLAN_CODE } from "../../../lib/imports/code-names";
-import { type Changes, corrected, scaleSettled } from "../../../lib/imports/changes";
+import { type CodeList, matchList, PLAN_CODE } from "../../../lib/imports/code-names";
+import { type Changes, scaleSettled } from "../../../lib/imports/changes";
 import type { LooseText } from "../../../lib/imports/contract";
 import type { CadKind } from "../../../lib/imports/file-kind";
 import { Button } from "../../ui/button";
@@ -24,6 +24,7 @@ import {
   retyping,
   sameCode,
   suggestedNames,
+  withListedNames,
   withProposedNames,
 } from "./edits";
 import { Notice, Problem, Waiting } from "./notices";
@@ -119,10 +120,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
     if (!reading) return;
     setFailed(null);
     setList(next);
-    work.revise(reading, (now) => {
-      const { names } = matchList(corrected(reading, now).pieces, reading.questions, next);
-      return withProposedNames(now, names, next.photo);
-    });
+    work.revise(reading, (now) => withListedNames(reading, now, next));
   };
   const show = (next: LooseText | null): void => {
     setAsked(next && questionKey(next));
@@ -135,14 +133,12 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
     // El botón queda más abajo que el plano: la pregunta se contesta mirándolo.
     drawn.current?.scrollIntoView({ block: "start" });
   };
-  const reply = (given: Reply): void => {
-    if (!question) return;
-    // El listado ya dice qué es ese código. Si lo leyó la IA de una foto, solo se ofrece.
-    const known =
-      question.kind === "code" && !list?.photo ? listedName(question.subject, list) : null;
-    const answer = { ...given, name: given.name?.trim() || known };
+  const reply = (answer: Reply): void => {
+    if (!question || !reading) return;
     const next = open[(open.indexOf(question) + 1) % open.length];
-    change(answering(changes, question, answer));
+    const now = answering(changes, question, answer);
+    // El listado ya puede decir qué es el código recién unido.
+    change(list ? withListedNames(reading, now, list) : now);
     show(next && next !== question ? next : null);
   };
   const pick = (id: string | null): void => {

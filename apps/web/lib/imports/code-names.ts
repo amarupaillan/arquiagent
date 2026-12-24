@@ -5,13 +5,21 @@ import type { ImportPiece, LooseText } from "./contract";
 /** Un código de la oficina como lo escribe el lector del plano: zona, número y a veces una letra. */
 export const PLAN_CODE = /^[A-Z]{1,2}\d{1,3}[a-z]?$/;
 
-/** El listado que dice qué es cada código. */
-export const CodeList = z.strictObject({
+const read = {
   items: z
     .array(z.strictObject({ code: z.string().min(1).max(8), name: z.string().min(1).max(120) }))
     .max(2_000),
   /** Códigos que salen con dos nombres distintos: no se elige por la persona. */
   unclear: z.array(z.string().min(1).max(8)).max(2_000),
+};
+/** El listado que dice qué es cada código. */
+export const CodeList = z.strictObject({
+  ...read,
+  /** No se sabe qué columna trae el nombre: lo que daría cada una, para que la persona elija. */
+  columns: z
+    .array(z.strictObject({ title: z.string().max(60), ...read }))
+    .max(8)
+    .default([]),
   /** Lo leyó la IA de una foto: hay que revisarlo. */
   photo: z.boolean().default(false),
 });
@@ -34,6 +42,13 @@ function rowFor(code: string, list: CodeList): { code: string; name: string } | 
     list.items.find((item) => item.code === code) ?? list.items.find((item) => item.code === bare)
   );
 }
+/** El listado con la columna que eligió la persona. */
+export const withColumn = (list: CodeList, index: number): CodeList => ({
+  items: list.columns[index]?.items ?? [],
+  unclear: list.columns[index]?.unclear ?? [],
+  columns: [],
+  photo: list.photo,
+});
 export const listedName = (code: string, list: CodeList | null): string | null =>
   (list && rowFor(code, list)?.name) ?? null;
 

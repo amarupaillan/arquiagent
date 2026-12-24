@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import type { CodeList, Listed } from "../../../lib/imports/code-names";
+import { type CodeList, type Listed, withColumn } from "../../../lib/imports/code-names";
 import { Button } from "../../ui/button";
 import { PHOTO_FAILED, PhotoError, preparePhoto } from "../photo";
 import { ask } from "../request";
@@ -20,11 +20,14 @@ export function ListButton({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  /** Un listado del que falta saber qué columna trae el nombre. */
+  const [unsure, setUnsure] = useState<CodeList | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const send = async (file: File): Promise<void> => {
     setBusy(true);
     setProblem(null);
+    setUnsure(null);
     const form = new FormData();
     try {
       if (/^image\//.test(file.type) || /\.(?:hei[cf]|tiff?)$/i.test(file.name)) {
@@ -43,8 +46,9 @@ export function ListButton({
       130_000,
     );
     setBusy(false);
-    if (reply.ok) onList(reply.data);
-    else setProblem(reply.message);
+    if (!reply.ok) setProblem(reply.message);
+    else if (reply.data.columns.length > 0) setUnsure(reply.data);
+    else onList(reply.data);
   };
 
   return (
@@ -78,6 +82,15 @@ export function ListButton({
         <p role="alert" className="text-redline">
           {problem}
         </p>
+      ) : unsure ? (
+        <ColumnChoice
+          list={unsure}
+          onPick={(index) => {
+            setUnsure(null);
+            if (index === null) setProblem("No usé ese listado. Suba uno que traiga el nombre.");
+            else onList(withColumn(unsure, index));
+          }}
+        />
       ) : list && listed ? (
         <ListReport list={list} listed={listed} />
       ) : (
@@ -85,6 +98,45 @@ export function ListButton({
           El PDF, Excel o foto que dice qué es cada código. Una foto la lee la IA.
         </p>
       )}
+    </div>
+  );
+}
+
+/** Pregunta cuál columna es el nombre, con ejemplos de lo que trae cada una. */
+export function ColumnChoice({
+  list,
+  onPick,
+}: {
+  list: CodeList;
+  onPick: (index: number | null) => void;
+}) {
+  return (
+    <div role="group" aria-label="Columna del nombre" className="space-y-2">
+      <p className="font-medium">
+        {list.columns.length === 1
+          ? "¿Esto es el nombre de cada equipo?"
+          : "¿Cuál de estas es el nombre del equipo?"}
+      </p>
+      {list.columns.map(({ title, items }, index) => (
+        <Button
+          key={index}
+          type="button"
+          variant="outline"
+          className="h-auto w-full flex-col py-2 whitespace-normal"
+          onClick={() => onPick(index)}
+        >
+          {title ? <span>{title}</span> : null}
+          <span className="font-normal">
+            {items
+              .slice(0, 3)
+              .map(({ code, name }) => `${code}: ${name}`)
+              .join(" · ") || "Cada código sale con varios nombres"}
+          </span>
+        </Button>
+      ))}
+      <Button type="button" variant="ghost" onClick={() => onPick(null)}>
+        Ninguna
+      </Button>
     </div>
   );
 }

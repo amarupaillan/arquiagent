@@ -1,7 +1,12 @@
 import { apply, type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagent/plan-core";
 
-import { questionKey } from "../../../lib/imports/answers";
-import { type CodeList, listedName, PLAN_CODE as CODE } from "../../../lib/imports/code-names";
+import { namedByAnswer, questionKey } from "../../../lib/imports/answers";
+import {
+  type CodeList,
+  listedName,
+  matchList,
+  PLAN_CODE as CODE,
+} from "../../../lib/imports/code-names";
 import {
   type Answer,
   type Changes,
@@ -58,11 +63,10 @@ export const checking = (changes: Changes, id: string): Changes => ({
   names: changes.names.map((item) => (item.id === id ? { id, name: item.name } : item)),
 });
 
-/** Suma los nombres de la IA o los del listado (`ai: false`). Nunca pisa uno que escribió la persona. */
+/** Suma lo que propuso la IA. Nunca pisa un nombre que escribió la persona. */
 export function withProposedNames(
   changes: Changes,
   proposed: ReadonlyArray<{ id: string; name: string | null }>,
-  ai = true,
 ): Changes {
   const own = new Set([
     ...changes.names.filter((item) => !item.ai).map((item) => item.id),
@@ -70,10 +74,30 @@ export function withProposedNames(
     ...changes.checked,
   ]);
   const fresh = proposed.flatMap(({ id, name }) =>
-    name && !own.has(id) ? [ai ? { id, name, ai } : { id, name }] : [],
+    name && !own.has(id) ? [{ id, name, ai: true }] : [],
   );
   const ids = new Set(fresh.map((item) => item.id));
   return { ...changes, names: [...changes.names.filter((item) => !ids.has(item.id)), ...fresh] };
+}
+
+/**
+ * Pone los nombres del listado en lugar de los que puso uno anterior. No toca los que escribió la
+ * persona, ni las piezas que quitó o dio por buenas.
+ */
+export function withListedNames(reading: Reading, changes: Changes, list: CodeList): Changes {
+  const names = changes.names.filter((item) => !item.listed);
+  const now = { ...changes, names };
+  const own = new Set([
+    ...names.filter((item) => !item.ai).map((item) => item.id),
+    ...changes.checked,
+    ...namedByAnswer(reading, changes.answers),
+  ]);
+  const fresh = matchList(corrected(reading, now).pieces, reading.questions, list).names.flatMap(
+    ({ id, name }) =>
+      own.has(id) ? [] : [{ id, name, listed: true, ...(list.photo ? { ai: true } : {}) }],
+  );
+  const ids = new Set(fresh.map((item) => item.id));
+  return { ...now, names: [...names.filter((item) => !ids.has(item.id)), ...fresh] };
 }
 
 export interface Preview {

@@ -22,6 +22,26 @@ export function openQuestions(
 /** Medida de un equipo que no estaba dibujado. Es inventada: queda por revisar. */
 const GUESS_MM = 600;
 
+/** Una pieza que nació de una respuesta, y no del dibujo. */
+export const isMade = (id: string): boolean => /^q\d+-\d+$/.test(id);
+
+/** Los equipos que la persona nombró al contestar, a propósito o porque el texto era su nombre. */
+export function namedByAnswer(
+  { questions }: Pick<Reading, "questions">,
+  answers: readonly Answer[],
+): Set<string> {
+  return new Set(
+    answers.flatMap((answer) => {
+      const index = questions.findIndex((question) => questionKey(question) === answer.question);
+      const question = questions[index];
+      if (!question || (answer.name === null && question.kind === "code")) return [];
+      if (answer.as === "piece") return answer.ids;
+      return question.at.map((_, place) => madeId(index, place));
+    }),
+  );
+}
+const madeId = (question: number, place: number): string => `q${question + 1}-${place + 1}`;
+
 /** Suma las respuestas a lo leído. La que no calza con ninguna pregunta se salta. */
 export function answered(
   { ops, pieces, questions, scale }: Lot & Pick<Reading, "questions" | "scale">,
@@ -39,7 +59,7 @@ export function answered(
       continue;
     }
     question.at.forEach(([x, y], place) => {
-      const id = `q${index + 1}-${place + 1}`;
+      const id = madeId(index, place);
       if (used.has(id)) return;
       used.add(id);
       const position = { x: x * scale.mm_per_unit, y: y * scale.mm_per_unit };
