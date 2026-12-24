@@ -92,7 +92,8 @@ Con tan pocos casos esto detecta mejoras grandes, no diferencias finas. Si queda
 | 3 Orden corta | `evals/ordenes.ts`: 205 frases, con reserva; `--no-guides` corre sin guías | Frases dichas mirando la maqueta, para `maqueta` |
 | 5 Terminaciones | `evals/finishes.ts`: 16 frases; `--guides` agrega `maqueta` | Más frases, y una reserva |
 | 9 Resolver | `evals/resolver.ts` (rama de la mesa): 30 frases | Correrlo con IA de verdad |
-| 4 Pieza, 6 Foto, 7 Nombres | nada | Todo. Para 7 sirven los textos de FVDM y SANAGUS, con el nombre correcto puesto por una persona |
+| 4 Pieza | `evals/componentes.ts`: 18 frases, 6 en reserva; corre sin y con `componentes` y dice si entra | Frases reales del arquitecto |
+| 6 Foto, 7 Nombres | nada | Todo. Para 7 sirven los textos de FVDM y SANAGUS, con el nombre correcto puesto por una persona |
 
 Se mide en el Mac de Amaru, con su suscripción: en la nube no hay claves. No tiene costo de API, pero ocupa parte de su límite de uso. La primera medición sería la llamada 1 con `leer-croquis`: 24 croquis, 3 veces, con y sin guía. Son 144 lecturas y a veces una corrección más por lectura; conviene partir con 9 croquis (54 lecturas):
 
@@ -125,6 +126,21 @@ Las dos están en el mapa, sin encender: `maqueta` en terminaciones y en la orde
 | `componentes` | "La primera" repisa: preguntar si es arriba o abajo | Sin más señas, la primera es la de arriba |
 | `componentes` | "Sácale las patas": preguntar de qué se sostiene | Lo más probable se hace, no se pregunta |
 | `componentes` | Inclinado o curvo: se dice que no se puede | Un pedido raro se intenta parecido y se avisa en `approx` |
+
+Para medir `componentes`, ya corregida, en el Mac (108 llamadas al modelo chico, más los reintentos):
+
+```
+node apps/web/evals/componentes.ts --quiet --out componentes.json
+```
+
+**Frases que no llegan a esa IA.** Con la pieza elegida, estas se van a otro lado y ninguna guía las arregla. Es un problema de `component-talk.ts` y `new-wall.ts`, sin corregir:
+
+| Frase | Qué pasa hoy |
+|---|---|
+| "ponle un separador vertical al medio" (estantería) | Cree que pide un muro: "¿En qué recinto va el muro?" |
+| "que tenga una sola taza" (lavafondos 2 tazas) | Va a la orden corta, porque "taza" está en el nombre de la pieza |
+| "la del medio sácala", "la segunda de arriba para abajo con hoyitos" | Van a la orden corta |
+| "ponle una baranda por atrás", "ciérrale el costado izquierdo con un panel" | Van a la orden corta |
 
 ## Qué necesita cada chat
 

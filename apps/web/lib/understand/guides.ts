@@ -57,7 +57,7 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   component: {
     file: "understand/component.ts",
     trial: () => ["componentes"],
-    why: "Falta con qué medirla: no hay evals/ de cambiar una pieza.",
+    why: "Se mide con evals/componentes.ts.",
   },
   finish: {
     file: "finishes/model.ts",
