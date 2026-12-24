@@ -1,6 +1,6 @@
 # Rendimiento con planos grandes
 
-Rama `planos-grandes`, 2026-12-24. Parte de `labels-rapidas` (PR #33), que todavía no está en `main`.
+Rama `planos-grandes`, 2026-12-24. Parte de `labels-rapidas` (PR #33), que ya está en `main`.
 
 **Resultado:** un plano real de 200 a 250 equipos se ve en 1 a 1,4 s y responde a los 5 s (antes 24 a 38 s), y acercar y mover dejaron de congelarse. **No se logró** la meta de menos de 500 MB en la pestaña, y 30 cuadros por segundo se alcanzan solo a veces. **No se probó en un iPad ni en el Mac de Amaru.**
 
