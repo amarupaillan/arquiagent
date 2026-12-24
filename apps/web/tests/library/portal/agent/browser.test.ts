@@ -1,3 +1,4 @@
+import { createSocket } from "node:dgram";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { cookieHeader, type PortalBrowser } from "../../../../lib/library/portal/agent/browser";
 import { type BrowserSetup, launchBrowser } from "../../../../lib/library/portal/agent/cdp";
+import { BROWSER_ARGS } from "../../../../lib/library/portal/browser";
 import { gather } from "../../../../lib/library/portal/agent/gather";
 import { signIn, type SignInOptions } from "../../../../lib/library/portal/agent/sign-in";
 import { CODE, type FakePortal, fakePortal, type Mode, PASSWORD, USER } from "./fake-portal";
@@ -18,6 +20,27 @@ const ENGINES: BrowserSetup[] = [
   { engine: "chrome", bin: CHROME, localNetwork: true },
   { engine: "obscura", bin: OBSCURA, localNetwork: true },
 ];
+
+/** Cuántos paquetes UDP le llegan a este computador desde una página que intenta sacar datos por WebRTC. */
+async function udpFrom(run: (script: string) => Promise<unknown>): Promise<number> {
+  const socket = createSocket("udp4");
+  let packets = 0;
+  socket.on("message", () => (packets += 1));
+  await new Promise<void>((done) => socket.bind(0, "127.0.0.1", done));
+  try {
+    await run(`async function () {
+      if (typeof RTCPeerConnection === 'undefined') return;
+      var peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${socket.address().port}' }] });
+      peer.createDataChannel('a');
+      await peer.setLocalDescription(await peer.createOffer());
+      await new Promise(function (done) { setTimeout(done, 2000); });
+      peer.close();
+    }`);
+  } finally {
+    socket.close();
+  }
+  return packets;
+}
 
 for (const setup of ENGINES) {
   describe.skipIf(!setup.bin || !existsSync(setup.bin))(`portal con ${setup.engine}`, () => {
@@ -158,6 +181,10 @@ for (const [engine, real] of [
       await portal.close();
     }, 40_000);
 
+    it("una página no manda nada por UDP, que no pasa por el túnel", async () => {
+      expect(await udpFrom((script) => browser.page().then((page) => page.run(script)))).toBe(0);
+    }, 40_000);
+
     it("cerrado, nada de una página sale hacia otro sitio", async () => {
       const asked: string[] = [];
       browser.only((host) => {
@@ -189,6 +216,19 @@ for (const [engine, real] of [
     }, 40_000);
   });
 }
+
+describe.skipIf(!existsSync(CHROME))("el navegador de buscar equipos", () => {
+  it("tampoco manda nada por UDP", async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({ args: BROWSER_ARGS, executablePath: CHROME });
+    try {
+      const page = await browser.newPage();
+      expect(await udpFrom((script) => page.evaluate(`(${script})()`))).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  }, 40_000);
+});
 
 describe("cookies", () => {
   const cookie = { name: "a", value: "1", domain: ".x.com", path: "/docs", secure: true };
