@@ -6,6 +6,8 @@ import { type Doc, partName } from "@arquiagent/plan-core";
 import {
   copyPart,
   fitPart,
+  fitted,
+  rectOf,
   inView,
   partBox,
   type PieceViewName,
@@ -62,6 +64,13 @@ export function Designer(props: Props) {
   // Lo que hace la mano es la misma orden de la ficha y del asistente: una por cada arrastre.
   const change = (one: PartChange): void =>
     onCommand({ verb: "set_component", id, changes: [one] });
+  const preview = (moved: string, rect: Rect): Rect => {
+    const box = view === "3d" ? undefined : partBox(doc, id, moved);
+    if (view === "3d" || !box) return rect;
+    const target = fitted(doc, id, moved, inView(box, view, rect));
+    if (!target) return rect;
+    return rectOf(target, view);
+  };
   const drop = (moved: string, rect: Rect): void => {
     const box = view === "3d" ? undefined : partBox(doc, id, moved);
     if (view === "3d" || !box) return;
@@ -127,6 +136,7 @@ export function Designer(props: Props) {
               selected={part}
               onPick={onPart}
               onDrop={disabled ? null : drop}
+              preview={preview}
             />
           </div>
         ) : null}

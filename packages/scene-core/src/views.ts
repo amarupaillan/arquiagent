@@ -135,6 +135,12 @@ export function partRect({ shapes }: PieceView, part: string): Rect | undefined 
   };
 }
 
+/** What a box of the piece covers in a view: the inverse of `inView`. */
+export function rectOf({ x, y, z }: Box, view: PieceViewName): Rect {
+  const [u, v] = view === "top" ? [x, y] : [view === "front" ? x : y, [-z[1], -z[0]] as const];
+  return { u: u[0], v: v[0], w: u[1] - u[0], h: v[1] - v[0] };
+}
+
 /** A box of the piece with the two sides seen in the view taken from the rectangle. */
 export function inView(box: Box, view: PieceViewName, { u, v, w, h }: Rect): Box {
   const down = view === "top" ? ([v, v + h] as const) : ([-(v + h), -v] as const);

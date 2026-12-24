@@ -4,7 +4,7 @@
  */
 import { type AxisSpan, type PartChange, partSpec } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { partName } from "@arquiagent/plan-core";
+import { changeComponent, partName } from "@arquiagent/plan-core";
 
 import { drawEquipment } from "../equipment.ts";
 import { AXES, type Axis, type Bounds, boundsOf, type Range, span } from "./shape.ts";
@@ -39,6 +39,22 @@ function spanFrom([low, high]: Range, [first, last]: Range): AxisSpan {
   return Math.abs(before) <= Math.abs(after)
     ? { at: "start", gap: before, size }
     : { at: "end", gap: after, size };
+}
+
+/** The plan as it stays once the change is kept. */
+function changed(plan: PlanDoc, id: string, change: PartChange): PlanDoc {
+  const piece = plan.equipment[id];
+  if (!piece) return plan;
+  const { component: before, ...bare } = piece;
+  const component = changeComponent(before, [change]);
+  const next = component ? { ...bare, component } : bare;
+  return { ...plan, equipment: { ...plan.equipment, [id]: next } };
+}
+
+/** Where the part really ends up if it is asked to fill `target`: the drawing shows this. */
+export function fitted(plan: PlanDoc, id: string, part: string, target: Box): Box | undefined {
+  const change = fitPart(plan, id, part, target);
+  return partBox(change ? changed(plan, id, change) : plan, id, part);
 }
 
 const spansOf = (box: Box, frame: Box) => ({
@@ -78,23 +94,22 @@ export function fitPart(plan: PlanDoc, id: string, part: string, target: Box): P
   }
   const sized = Object.keys(size).length > 0 ? { size } : {};
   // Where the new size leaves it depends on what it is flush with: it is drawn once to see.
-  const trial: PlanDoc = {
-    ...plan,
-    equipment: {
-      ...plan.equipment,
-      [id]: {
-        ...now.piece,
-        component: {
-          ...now.piece.component,
-          parts: { ...now.piece.component?.parts, [part]: { ...own, ...sized } },
-        },
-      },
-    },
-  };
+  const trial = changed(plan, id, { part, ...sized });
   const after = partBox(trial, id, part) ?? box;
   const shift = { ...spec.shift };
-  for (const axis of moved) {
-    const by = round((shift[axis] ?? 0) + target[axis][0] - after[axis][0]);
+  for (const axis of AXES) {
+    let low = target[axis][0];
+    if (!moved.includes(axis)) {
+      // A round part also thickens on a side nobody pulled: the side by the edge of the piece
+      // stays where it was, so it does not stick out.
+      const length = span(after[axis]);
+      if (Math.abs(length - span(box[axis])) <= 0.5) continue;
+      const toFirst = box[axis][0] - now.frame[axis][0];
+      const toLast = now.frame[axis][1] - box[axis][1];
+      if (Math.abs(toFirst - toLast) < 1) continue;
+      low = toFirst < toLast ? box[axis][0] : box[axis][1] - length;
+    }
+    const by = round((shift[axis] ?? 0) + low - after[axis][0]);
     if (by === 0) delete shift[axis];
     else shift[axis] = by;
   }

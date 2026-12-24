@@ -26,6 +26,7 @@ import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
+import { forPart } from "../designer/said";
 import { componentTalk, justOk, type Turn } from "../../lib/understand/component-talk";
 import { FLOOR_ID } from "../../lib/understand/floor";
 import { asksWall } from "../../lib/understand/new-wall";
@@ -891,8 +892,7 @@ export function Workspace(props: WorkspaceProps) {
   /** Lo escrito y lo hablado siguen el mismo camino. */
   const send = async (words: string, photo: PreparedPhoto | null): Promise<boolean> => {
     // Con una parte tocada en el diseñador, lo que dice es de ella.
-    const said =
-      partQuote && words.trim() !== "" && !justOk(words) ? `${partQuote.name}: ${words}` : words;
+    const said = partQuote ? forPart(words, shown.doc, partQuote.name) : words;
     // Lo recuperado ya está en la caja: que no vuelva a aparecer si la caja se abre de nuevo.
     setUnsent((before) => ({ ...before, text: "" }));
     // Lo que conteste se lee en la conversación.

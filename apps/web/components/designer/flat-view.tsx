@@ -32,6 +32,8 @@ interface Props {
   onPick: (part: string | null) => void;
   /** Soltó una parte movida o estirada. null: solo se mira. */
   onDrop: ((part: string, rect: Rect) => void) | null;
+  /** Cómo queda la parte si se suelta ahí: una redonda engorda parejo, no como se tiró. */
+  preview: (part: string, rect: Rect) => Rect;
 }
 
 interface Drag {
@@ -46,7 +48,7 @@ interface Drag {
   now?: Rect;
 }
 
-export function FlatView({ view, before, selected, onPick, onDrop }: Props) {
+export function FlatView({ view, before, selected, onPick, onDrop, preview }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
   const [ghost, setGhost] = useState<Rect | null>(null);
@@ -125,7 +127,7 @@ export function FlatView({ view, before, selected, onPick, onDrop }: Props) {
     const [du, dv] = [point.x - held.x, point.y - held.y];
     if (!held.now && Math.hypot(du, dv) < SLOP_PX * point.px) return;
     held.now = dragged(view, held.part, held.from, held.grab, du, dv, SNAP_PX * point.px);
-    setGhost(held.now);
+    setGhost(preview(held.part, held.now));
   };
   const up = (event: PointerEvent): void => {
     const held = drag.current;

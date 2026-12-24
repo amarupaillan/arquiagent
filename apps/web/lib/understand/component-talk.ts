@@ -28,7 +28,7 @@ export interface TalkInput {
  */
 const MADE_OF =
   /\b(?:rejillas?|enrejad[oa]s?|mallas?|varillas?|barrotes?|perforad[oa]s?|agujeros?|hoyos?|lis[oa]s?|solid[oa]s?|maciz[oa]s?|material(?:es)?|acero|inox(?:idable)?|cobre|bronce|laton|aluminio|fierro|hierro|galvanizad[oa]s?|madera|melamina|granito|marmol|cuarzo|vidrio|plastico|policarbonato|teflon|esmaltad[oa]s?|satinad[oa]s?|pulid[oa]s?|cromad[oa]s?|construccion)\b/;
-const PARTS =
+export const PARTS =
   /\b(?:partes?|nivel(?:es)?|repisas?|repisitas?|entrepanos?|estantes?|bandejas?|bandejer[oa]s?|ganch(?:o|os|ito|itos)|correderas?|guias?|rieles?|barras?|tazas?|cubetas?|pocetas?|piletas?|senos?|escurridor(?:es)?|llaves?|grifos?|griferias?|monomandos?|duchas?|desagues?|patas?|patitas?|ruedas?|rueditas?|parantes?|puertas?|puertitas?|cajon(?:es|era|eras)?|manillas?|tirador(?:es)?|respaldos?|salpicader[oa]s?|antisalpicaduras?|cubiertas?|tapas?|zocalos?|filtros?|quemador(?:es)?|perillas?|parrillas?|canastillos?|marcos?|hojas?|vidrios?|bordes?|pestanas?|faldon(?:es)?|refuerzos?|soportes?|paneles?|laterales?|fondos? de|luces|luz|ductos?)\b/;
 /** Sigue hablando de lo mismo: "no, la segunda", "que sea de 20", "más separadas". */
 const FOLLOWS =

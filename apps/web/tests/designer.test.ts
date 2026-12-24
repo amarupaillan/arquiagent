@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { onlyPiece } from "../components/designer/piece";
+import { forPart } from "../components/designer/said";
 import { PartCard } from "../components/plan/component-sheet";
 import { kitchen } from "./understand/fixture";
 
@@ -38,5 +39,35 @@ describe("el diseñador", () => {
     );
     expect(html).toContain("altura");
     expect(html).toContain("Material");
+  });
+
+  it("con una parte tocada, las órdenes y lo que nombra otra cosa pasan tal cual", () => {
+    const doc = shelving();
+    for (const said of [
+      "deshacer",
+      "Deshazlo",
+      "está bien",
+      "saca una foto",
+      "agranda la estantería a 2 metros",
+      "la pata más gruesa",
+      "agrega un cajón",
+      "pon el piso de madera",
+    ]) {
+      expect(forPart(said, doc, "la repisa 2")).toBe(said);
+    }
+  });
+
+  it("y lo que es de la parte va con su nombre", () => {
+    const doc = shelving();
+    for (const said of [
+      "de rejilla",
+      "súbela 10 cm",
+      "bórrala",
+      "la repisa más abajo",
+      "a 30 cm del piso",
+      "a ras de la pata",
+    ]) {
+      expect(forPart(said, doc, "la repisa 2")).toBe(`la repisa 2: ${said}`);
+    }
   });
 });

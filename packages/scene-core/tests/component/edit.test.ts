@@ -2,7 +2,7 @@ import type { Equipment, PartChange } from "@arquiagent/ops-schema";
 import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
-import { copyPart, fitPart, partBox, removePart, type Box } from "../../src/index.ts";
+import { copyPart, fitPart, fitted, partBox, removePart, type Box } from "../../src/index.ts";
 
 const piece: Equipment = {
   id: "e1",
@@ -86,5 +86,15 @@ describe("lo que hace el lápiz con una parte", () => {
     const placed = after(copied, fitPart(copied, "e1", copy.part, flush));
     const wider = plan({ ...placed.equipment.e1, footprint: { w: 1400, d: 500 } });
     expect(box(wider, copy.part).x[0]).toBeCloseTo(box(wider, "post_1").x[1], 0);
+  });
+
+  it("al estirar una pata engorda sin salirse, y el dibujo muestre lo que se guarda", () => {
+    const table = plan({ label: "Mesón de trabajo", footprint: { w: 1200, d: 700 }, height: 900 });
+    const leg = box(table, "leg_1");
+    const wider: Box = { ...leg, x: [leg.x[0], leg.x[1] + 60] };
+    const shown = fitted(table, "e1", "leg_1", wider);
+    const saved = box(after(table, fitPart(table, "e1", "leg_1", wider)), "leg_1");
+    expect(shown).toEqual(saved);
+    same(saved, { x: wider.x, y: [leg.y[0], leg.y[0] + 104], z: leg.z });
   });
 });
