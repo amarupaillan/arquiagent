@@ -5,9 +5,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { openQuestions, questionKey } from "../../../lib/imports/answers";
 import { type CodeList, matchList, PLAN_CODE } from "../../../lib/imports/code-names";
-import { type Changes, scaleSettled } from "../../../lib/imports/changes";
+import { type Changes, NO_CHANGES, scaleSettled } from "../../../lib/imports/changes";
 import type { LooseText } from "../../../lib/imports/contract";
 import type { CadKind } from "../../../lib/imports/file-kind";
+import { partialReading } from "../../../lib/imports/progress";
 import { Button } from "../../ui/button";
 import type { Point } from "../geometry";
 import { describePiece } from "../pieces";
@@ -39,6 +40,7 @@ import { FIELD, ScaleEditor, ScaleSummary } from "./scale-panel";
 import { formFor, useImport } from "./use-import";
 
 const NONE: LooseText["at"] = [];
+const NOTHING: never[] = [];
 
 interface ImportScreenProps {
   file: File;
@@ -75,6 +77,12 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
   const [list, setList] = useState<CodeList | null>(null);
 
   const preview = useMemo(() => (reading ? previewOf(reading, changes) : null), [reading, changes]);
+  // Mientras se lee, se va dibujando lo que ya llegó.
+  const soFar = useMemo(
+    () => (work.reading ? partialReading(kind, work.progress) : null),
+    [kind, work.reading, work.progress],
+  );
+  const drawing = useMemo(() => (soFar ? previewOf(soFar, NO_CHANGES) : null), [soFar]);
   const area = shown?.request.area ?? null;
   const pages = reading?.pages.filter((page) => page.content !== "empty") ?? [];
   const blocked = blockedBy(reading, changes, preview, work.reading);
@@ -195,7 +203,24 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
           ref={drawn}
           className="border-line-strong relative h-[62dvh] min-h-80 overflow-hidden rounded-xl border"
         >
-          {reading && preview && drawable ? (
+          {soFar && drawing ? (
+            <div className="absolute inset-0">
+              <PreviewCanvas
+                key={soFar.page}
+                reading={soFar}
+                area={null}
+                preview={drawing}
+                mode="look"
+                selected={null}
+                onPick={() => undefined}
+                asked={NONE}
+                beside={NOTHING}
+                points={NOTHING}
+                onPoints={() => undefined}
+                onArea={() => undefined}
+              />
+            </div>
+          ) : reading && preview && drawable ? (
             <div className={`absolute inset-0 ${work.reading ? "opacity-40" : ""}`}>
               <PreviewCanvas
                 // Otra página o zona es otro dibujo: parte sin zoom.
@@ -215,7 +240,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             </div>
           ) : null}
           {work.reading ? (
-            <Waiting slow={work.slow} />
+            <Waiting slow={work.slow} progress={work.progress} />
           ) : work.problem ? (
             <Problem
               text={work.problem}

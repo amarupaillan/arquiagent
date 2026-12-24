@@ -94,6 +94,16 @@ const errorOf = async (response: Response): Promise<string> =>
   ((await response.json()) as { error: { message: string } }).error.message;
 
 describe("leer", () => {
+  it("con el avance pedido, contesta por líneas y al final la lectura", async () => {
+    const counting = (request: Request) => {
+      request.headers.set("Accept", "application/x-ndjson");
+      return read(request);
+    };
+    const response = await send(counting);
+    const last = (await response.text()).trim().split("\n").at(-1)!;
+    expect(JSON.parse(last)).toEqual({ t: "done", reading: reading() });
+  });
+
   it("devuelve la lectura y no guarda nada", async () => {
     const request = { page: 2, area: [0, 0, 10, 10], scale: { kind: "ratio", n: 50 } };
     const response = await send(read, { request });
