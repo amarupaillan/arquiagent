@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { BROWSER_ARGS } from "../browser.ts";
 import { openTunnel } from "../tunnel.ts";
 import { BrowserError, type PortalBrowser, type PortalCookie, type PortalPage } from "./browser.ts";
 
@@ -265,6 +266,7 @@ export async function launchBrowser(setup: BrowserSetup): Promise<PortalBrowser>
         ]
       : [
           ...["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${home}`],
+          ...BROWSER_ARGS,
           ...["--no-first-run", "--no-default-browser-check", "--disable-sync", "about:blank"],
           ...(tunnel
             ? [`--proxy-server=${tunnel.address}`, "--proxy-bypass-list=<-loopback>"]

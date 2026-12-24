@@ -1,5 +1,5 @@
 import type { Command } from "@arquiagent/plan-contract";
-import { clearLengthsOf, type Doc, type Drawing } from "@arquiagent/plan-core";
+import { clearLengthsOf, type Doc, type Draft } from "@arquiagent/plan-core";
 
 import { metres, squareMetres } from "./format";
 import { areaOf, boxOf, inside, type Point } from "./geometry";
@@ -54,7 +54,7 @@ const own = <T>(record: Record<string, T>, id: string): T | undefined =>
   Object.hasOwn(record, id) ? record[id] : undefined;
 
 /** Todo lo que se puede elegir. El orden es el de la lista que se recorre con el teclado. */
-export function piecesOf(doc: Doc, drawing: Drawing): Piece[] {
+export function piecesOf(doc: Doc, drawing: Draft): Piece[] {
   const piece = (
     id: string,
     kind: PieceKind,

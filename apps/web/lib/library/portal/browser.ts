@@ -226,8 +226,15 @@ export function browserSessions({
   };
 }
 
-/** Nada de UDP directo: por ahí una página llegaría a la red de la oficina. */
-const ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
+/**
+ * Nada de UDP directo: por ahí una página llegaría a la red de la oficina, o sacaría datos sin pasar por
+ * el túnel. Son dos nombres para lo mismo: el primero lo lee Chrome completo; el segundo, headless-shell.
+ */
+export const BROWSER_ARGS = [
+  "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--disable-quic",
+];
 
 async function startBrowser(env: Env): Promise<Browser> {
   const { chromium } = await import("playwright-core");
@@ -235,7 +242,10 @@ async function startBrowser(env: Env): Promise<Browser> {
     const other = env.ARQUIAGENT_BROWSER_CDP?.trim();
     if (!other) {
       const path = env.ARQUIAGENT_BROWSER_PATH?.trim();
-      return await chromium.launch({ args: ARGS, ...(path ? { executablePath: path } : {}) });
+      return await chromium.launch({
+        args: BROWSER_ARGS,
+        ...(path ? { executablePath: path } : {}),
+      });
     }
     // Otro navegador que hable como Chrome, siempre en este mismo computador: por ahí pasa la clave.
     if (!/^(?:127\.0\.0\.1|localhost)$/.test(new URL(other).hostname)) throw new Error("remoto");

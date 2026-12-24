@@ -1,4 +1,4 @@
-import { type Doc, type Drawing, planDrawing } from "@arquiagent/plan-core";
+import { type Doc, type Drawing, PAPER_EFFORT, planDrawing } from "@arquiagent/plan-core";
 import { z } from "zod";
 
 import { planExtras } from "../../components/plan/extras";
@@ -83,7 +83,11 @@ export function comparePayload(input: {
     (rough.max_y - rough.min_y) / WINDOW.height,
     1,
   );
-  const options = { textMm: TEXT_MM * scale, minTextMm: MIN_TEXT_MM * scale };
+  const options = {
+    textMm: TEXT_MM * scale,
+    minTextMm: MIN_TEXT_MM * scale,
+    effort: PAPER_EFFORT,
+  };
   const drawings = {
     before: planDrawing(before.doc, options),
     after: planDrawing(after.doc, options),
