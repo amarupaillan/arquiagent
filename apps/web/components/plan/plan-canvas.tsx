@@ -1,6 +1,6 @@
 "use client";
 
-import { type Doc, type Drawing, planDrawing } from "@arquiagent/plan-core";
+import { type Doc, draftDrawing, type Drawing } from "@arquiagent/plan-core";
 import {
   type ReactNode,
   type Ref,
@@ -138,7 +138,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
   // Todo lo que se va con ella: la campana sobre la cocina, las puertas de un muro.
   const going = useMemo(() => {
     if (!live) return null;
-    const after = piecesOf(live.doc, planDrawing(live.doc));
+    const after = piecesOf(live.doc, draftDrawing(live.doc));
     return { after, ids: new Set([live.id, ...changedIds(plan.doc, live.doc)]) };
   }, [live, plan.doc]);
 
@@ -168,7 +168,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
   const ghostShapes = useMemo(() => {
     if (!ghost) return [];
     if (!ghost.doc) return [ghost.outline];
-    const pieces = piecesOf(ghost.doc, planDrawing(ghost.doc));
+    const pieces = piecesOf(ghost.doc, draftDrawing(ghost.doc));
     return pieces.find((item) => item.id === ghost.id)?.shapes ?? [];
   }, [ghost]);
 

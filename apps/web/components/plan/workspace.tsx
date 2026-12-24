@@ -2,7 +2,7 @@
 
 import type { Op } from "@arquiagent/ops-schema";
 import type { Command, PlanDoc, View } from "@arquiagent/plan-contract";
-import { type Doc, type Drawing, planDrawing, resolveCommand } from "@arquiagent/plan-core";
+import { type Doc, type Drawing, resolveCommand } from "@arquiagent/plan-core";
 import { type FinishOp, planOps } from "@arquiagent/scene-core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,6 +48,7 @@ import { ActionBar, BarButton } from "./action-bar";
 import { answersOpen, openQuestion, startsNew } from "./answers";
 import { type Aside, ChatPanel, type Draft, Progress } from "./chat-panel";
 import { DeskHeader, type Space } from "./desk-header";
+import { drawingOf } from "./drawn";
 import { ExportButton } from "./export-button";
 import { History } from "./history";
 import { BoxIcon, PenIcon } from "./icons";
@@ -1735,7 +1736,7 @@ function BannerButton({ onPress, children }: { onPress: () => void; children: Re
 function useDrawn(doc: Doc | null): CanvasPlan | null {
   return useMemo(() => {
     if (doc === null) return null;
-    const drawing = planDrawing(doc);
+    const drawing = drawingOf(doc);
     return drawing.walls.length > 0 || drawing.equipment.length > 0 ? { doc, drawing } : null;
   }, [doc]);
 }

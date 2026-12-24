@@ -1,11 +1,12 @@
 "use client";
 
-import { type Doc, planDrawing } from "@arquiagent/plan-core";
+import type { Doc } from "@arquiagent/plan-core";
 import Link from "next/link";
 import { useMemo } from "react";
 
 import type { PlanVersion } from "../../lib/plans/state";
 import { Button } from "../ui/button";
+import { drawingOf } from "./drawn";
 import { planExtras } from "./extras";
 import { PlanView } from "./plan-view";
 import { firstSentence } from "./say";
@@ -117,7 +118,7 @@ export function titleOf(version: PlanVersion, copied: number | undefined): strin
 
 function Thumbnail({ doc }: { doc: Doc }) {
   const { drawing, extras } = useMemo(() => {
-    const drawn = planDrawing(doc);
+    const drawn = drawingOf(doc);
     return { drawing: drawn, extras: planExtras(doc, drawn) };
   }, [doc]);
   if (drawing.walls.length === 0 && drawing.equipment.length === 0) return null;
