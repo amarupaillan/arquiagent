@@ -1,9 +1,9 @@
 "use client";
 
 import type { Drawing } from "@arquiagent/plan-core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { knownTexts, rememberTexts } from "./label-layout";
+import { knownTexts, type PlanTexts, rememberTexts } from "./label-layout";
 import type { LayoutAnswer, LayoutAsk } from "./layout.worker";
 
 /** Desde cuántos equipos acomodar los nombres se siente: menos que esto se hace al tiro. */
@@ -17,57 +17,40 @@ export const BIG_PLAN = 80;
  */
 export function useLaidOut(drawing: Drawing, wanted: number): number {
   const [done, setDone] = useState({ drawing, minSize: 0 });
-  const [, setAnswered] = useState(0);
-  const worker = useRef<Worker | null>(null);
-  const asked = useRef(0);
+  const [, setAnswered] = useState<PlanTexts | null>(null);
 
   const big = drawing.equipment.length > BIG_PLAN && typeof Worker !== "undefined";
-  const ready = !big || wanted === 0 || knownTexts(drawing, wanted) !== undefined;
+  const ready =
+    !big || wanted === 0 || failed.has(drawing) || knownTexts(drawing, wanted) !== undefined;
 
-  useEffect(
-    () => () => {
-      worker.current?.terminate();
-      worker.current = null;
-    },
-    [],
-  );
-
+  // Un hilo por pedido, que se cierra al contestar o cuando se pide otra cosa: así no queda ocupando
+  // memoria ni calculando un tamaño que ya no sirve.
   useEffect(() => {
     if (ready) return;
-    const id = (asked.current += 1);
-    const here = (worker.current ??= new Worker(new URL("./layout.worker.ts", import.meta.url), {
-      type: "module",
-    }));
-    const answered = ({ data }: MessageEvent<LayoutAnswer>): void => {
-      if (data.id !== id) return;
+    const other = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" });
+    other.addEventListener("message", ({ data }: MessageEvent<LayoutAnswer>) => {
       rememberTexts(drawing, wanted, data.texts);
-      setAnswered(id);
-    };
+      setAnswered(data.texts);
+      other.terminate();
+    });
     // Sin el otro hilo se calcula acá: demora, pero los nombres quedan bien.
-    const failed = (): void => {
-      worker.current = null;
+    other.addEventListener("error", () => {
+      failed.add(drawing);
       setDone({ drawing, minSize: wanted });
-      setAnswered(id);
-      failedHere.add(drawing);
-    };
-    here.addEventListener("message", answered);
-    here.addEventListener("error", failed);
-    const ask: LayoutAsk = { id, drawing, minSize: wanted };
-    here.postMessage(ask);
-    return () => {
-      here.removeEventListener("message", answered);
-      here.removeEventListener("error", failed);
-    };
+    });
+    const ask: LayoutAsk = { drawing, minSize: wanted };
+    other.postMessage(ask);
+    return () => other.terminate();
   }, [drawing, wanted, ready]);
 
   // Lo último que se alcanzó a mostrar: es lo que sigue a la vista mientras llega lo nuevo.
   if (ready && (done.drawing !== drawing || done.minSize !== wanted)) {
     setDone({ drawing, minSize: wanted });
   }
-  if (ready || failedHere.has(drawing)) return wanted;
+  if (ready) return wanted;
   // Un plano que cambió se acomoda al tiro: nombres de antes sobre piezas corridas confunden.
   if (done.drawing !== drawing) return done.minSize === 0 ? 0 : wanted;
   return done.minSize;
 }
 
-const failedHere = new WeakSet<Drawing>();
+const failed = new WeakSet<Drawing>();

@@ -67,7 +67,7 @@ import { squareMetres } from "./format";
 import { ask, messageForm } from "./request";
 import type { Point } from "./geometry";
 import { quotesOf, SPOT } from "./quote";
-import { type Finding, isMarked, reviewPlan, sameFinding } from "./review";
+import { type Finding, isMarked, sameFinding } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { firstSentence, saidFor } from "./say";
 import { type SceneHandle, ScenePane, type ScenePlace } from "./scene-pane";
@@ -94,6 +94,7 @@ import { useKeyboardHeight } from "./use-keyboard-height";
 import { useLesson } from "./use-lesson";
 import { useOnline } from "./use-online";
 import { useReading } from "./use-reading";
+import { useReview } from "./use-review";
 import { useVersions } from "./use-versions";
 import { TalkButton } from "./voice/talk-button";
 
@@ -321,7 +322,7 @@ export function Workspace(props: WorkspaceProps) {
   const written = plan.messages.findLast((item) => item.reply?.details.measurements.length)?.reply
     ?.details.measurements;
   // Se revisa solo, con cada cambio: son cuentas de pocos milisegundos y sin IA.
-  const findings = useMemo(() => reviewPlan(shown.doc, written), [shown.doc, written]);
+  const findings = useReview(shown.doc, written);
   const found = now ? findings.filter(isMarked).length : 0;
   // Si el plano cambió, se sigue al mismo aviso; si ya no está, se suelta.
   const at = finding === null ? -1 : findings.findIndex((item) => sameFinding(item, finding));
