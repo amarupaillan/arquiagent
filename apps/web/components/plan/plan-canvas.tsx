@@ -163,15 +163,13 @@ export function PlanCanvas(props: PlanCanvasProps) {
   const pickFinding = useStable((index: number) => findings?.onPick(index));
   // En px del dibujo completo, contados desde su esquina: se calculan sin el recorrido para que no
   // cambien ni en el último decimal al recorrerlo.
-  const { x: x0, y: y0 } = matrixOf(frame.view, { ...zoom, scroll: AT_START });
-  const marks = useMemo(
-    () =>
-      spots.map((spot) => ({
-        ...spot,
-        at: { x: spot.at.x * matrix.scale + x0, y: spot.at.y * matrix.scale + y0 },
-      })),
-    [spots, matrix.scale, x0, y0],
-  );
+  const marks = useMemo(() => {
+    const still = matrixOf(frame.view, { size: zoom.size, zoom: zoom.zoom, scroll: AT_START });
+    return spots.map((spot) => ({
+      ...spot,
+      at: { x: spot.at.x * still.scale + still.x, y: spot.at.y * still.scale + still.y },
+    }));
+  }, [spots, frame.view, zoom.size, zoom.zoom]);
   const bring = useEffectEvent((index: number): void => {
     const finding = findings?.list[index];
     const spot = spots.find((item) => item.index === index);
