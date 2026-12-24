@@ -44,7 +44,11 @@ MAX_PIECES = 600
 UNREADABLE = "No encontré muros en este dibujo. Pruebe con otra página o lea solo una parte."
 
 
-def answer(request: dict[str, Any]) -> dict[str, Any]:
+Report = Callable[[dict[str, Any]], None]
+"""Recibe lo que ya se sabe mientras se lee, para mostrar el avance."""
+
+
+def answer(request: dict[str, Any], report: Report = lambda _: None) -> dict[str, Any]:
     path, kind = Path(request["path"]), str(request["kind"])
     paper = kind in SHEETS
     if kind in ("dxf", "dwg"):
@@ -109,7 +113,10 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
         return out
     out["scale"] = _tell(scale, kind, paper)
     out["dims"] = _dims(dims, scale)
-    _recognise(drawing, scale, out)
+    report(
+        {"t": "start", "page": page, "pages": pages, "scale": out["scale"], "trace": out["trace"]}
+    )
+    _recognise(drawing, scale, out, report)
     return out
 
 
@@ -536,7 +543,7 @@ def _nested(framed: list[Line], x0: float, y0: float, x1: float, y1: float) -> b
     return all(sides)
 
 
-def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
+def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any], report: Report) -> None:
     k = scale.mm_per_unit
     drawing = _whole_leaves(_whole_squares(_in_mm(raw, k)))
     faces, inner, solid = _faces(drawing, find_dims(raw), scale.unit, k)
@@ -564,6 +571,10 @@ def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
     walls = _main(groups, out["notes"], layered)
     for wall in walls:
         wall.openings.sort(key=lambda o: o.lo)
+    # Los muros ya no cambian: se muestran mientras se buscan los equipos, que demora lo mismo.
+    early: dict[str, Any] = {"ops": [], "pieces": [], "notes": []}
+    _write(list(walls), Found([], [], []), early)
+    report({"t": "layer", "pass": "structure", "ops": early["ops"], "pieces": early["pieces"]})
     used = _opening_blocks(drawing, walls)
     found = find_pieces(drawing, walls, used)
     _write(walls, found, out)

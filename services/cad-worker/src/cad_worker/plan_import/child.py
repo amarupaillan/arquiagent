@@ -6,14 +6,27 @@ import json
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 from cad_worker.plan_import.code_list import read_code_list
 from cad_worker.plan_import.model import Refused
 from cad_worker.plan_import.photo import to_jpeg
-from cad_worker.plan_import.read import answer
+from cad_worker.plan_import.read import Report, answer
 from cad_worker.plan_import.zones import write_zones
 
 BROKEN = "Ese archivo trae datos que no pude leer. Guárdelo de nuevo en su CAD y vuelva a subirlo."
+
+
+def _reporter(path: str | None) -> Report:
+    """Cada avance, en su línea, al final del archivo que mira la app."""
+
+    def report(event: dict[str, Any]) -> None:
+        if path:
+            line = json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n"
+            with Path(path).open("ab") as log:
+                log.write(line.encode("utf-8", "replace"))
+
+    return report
 
 
 def main() -> int:
@@ -26,7 +39,7 @@ def main() -> int:
         elif request["kind"] == "codes":
             body = read_code_list(path, request["as"])
         else:
-            body = answer(request)
+            body = answer(request, _reporter(request.get("progress_path")))
             if request.get("zones_dir"):
                 body["zones"] = write_zones(path, body, Path(request["zones_dir"]))
         out = json.dumps(body, ensure_ascii=False, allow_nan=False)

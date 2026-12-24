@@ -11,6 +11,7 @@ from typing import Any
 
 import pypdfium2 as pdfium
 import pytest
+from cad_worker.plan_import.read import answer
 from cad_worker.plan_import.zones import MAX_ZONES, SIDE_PX, split, write_zones
 from PIL import Image
 
@@ -126,3 +127,14 @@ def test_the_reader_writes_the_crops_when_asked(tmp_path: Path) -> None:
     zones = json.loads(out.stdout)["zones"]
     assert zones
     assert sorted(p.name for p in folder.iterdir()) == sorted(z["file"] for z in zones)
+
+
+def test_the_reader_reports_the_sheet_and_then_the_walls(tmp_path: Path) -> None:
+    source = tmp_path / "plano.dxf"
+    SAMPLES[0].write_dxf(source)
+    seen: list[dict[str, Any]] = []
+    out = answer({"path": str(source), "kind": "dxf"}, seen.append)
+    assert [event["t"] for event in seen] == ["start", "layer"]
+    assert seen[0]["trace"] == out["trace"]
+    walls = seen[1]["ops"]
+    assert walls and walls == out["ops"][: len(walls)]
