@@ -53,6 +53,12 @@ describe("cambiar una pieza por sus partes", () => {
     expect(said).toBe("Cambié el mesón de trabajo. Le puse una repisa abajo al mesón de trabajo.");
   });
 
+  it("una estantería sin repisas las recupera como cambio de partes", () => {
+    const bare = kitchen("Estantería", { build: { shelf: false } });
+    const { doc } = run(bare, { changes: [{ part: "shelf", count: 4, hidden: false }] });
+    expect(doc.equipment.ex?.component?.parts.shelf).toMatchObject({ count: 4 });
+  });
+
   it("repisa sólida de acero a rejilla: mismas medidas, y dice qué cambió", () => {
     const before = kitchen("Repisa mural", { footprint: { w: 1200, d: 350 } });
     const { doc, said } = run(before, {
