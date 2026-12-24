@@ -29,6 +29,10 @@ const [stageSql, unstageSql] = await Promise.all([
   text("etapa-0-aplicar.sql"),
   text("etapa-0-deshacer.sql"),
 ]);
+const [accountsSql, dropAccountsSql] = await Promise.all([
+  text("proveedores-aplicar.sql"),
+  text("proveedores-deshacer.sql"),
+]);
 const LAST_APPLIED = PACKAGES[0]!.after;
 
 const probe = createServer().listen(0, "127.0.0.1");
@@ -274,6 +278,35 @@ async function stage(db: string, partial: string): Promise<void> {
   await c.end();
 }
 
+/** Las cuentas de proveedores, encima de la etapa 0. */
+async function suppliers(db: string): Promise<void> {
+  const c = await open(db);
+  await run(c, trashSql);
+  const tooSoon = await run(c, accountsSql);
+  check("proveedores: sin la etapa 0 se niega", tooSoon.includes("etapa-0-aplicar.sql"), tooSoon);
+  await run(c, stageSql);
+  const [before, rows] = [await catalog(c), await data(c)];
+  const early = await run(c, dropAccountsSql);
+  check("proveedores: deshacer sin aplicar se niega", early.includes("no están aplicadas"), early);
+  const applied = await run(c, accountsSql);
+  check("proveedores: se aplica entero", applied === "", applied);
+  const after = await catalog(c);
+  check(
+    "  lo que ya existía no cambia",
+    before.every((x) => after.includes(x)) && (await data(c)) === rows,
+  );
+  const again = await run(c, accountsSql);
+  check("proveedores: se puede pegar dos veces", again === "", again);
+  check("  y la base sigue igual", diff(after, await catalog(c)) === "");
+  const order = await run(c, unstageSql);
+  check("proveedores: la etapa 0 no se deshace antes", order.includes("posteriores"), order);
+  const undone = await run(c, dropAccountsSql);
+  check("proveedores: se deshace", undone === "", undone);
+  const back = diff(before, await catalog(c));
+  check("  queda exactamente como antes", back === "" && (await data(c)) === rows, back);
+  await c.end();
+}
+
 /** Las etiquetas de la librería, encima de la papelera y la cotización ya aplicadas. */
 async function tags(db: string): Promise<void> {
   const c = await open(db);
@@ -363,6 +396,7 @@ async function cli(byCli: string, byPackage: string): Promise<void> {
   await run(p, applySql);
   await run(p, trashSql);
   await run(p, stageSql);
+  await run(p, accountsSql);
   const expected = await catalog(p);
   await p.end();
   const [pushed, dry] = await Promise.all([push(byCli), push(byPackage, "--dry-run")]);
@@ -453,7 +487,7 @@ try {
   await packaged.query(applySql);
   await packaged.end();
   await root2.query("create database e template packaged owner postgres");
-  for (const n of ["f", "g", "h", "i"])
+  for (const n of ["f", "g", "h", "i", "j"])
     await root2.query(`create database ${n} template packaged owner postgres`);
   await root2.end();
 
@@ -464,6 +498,7 @@ try {
     tags("f"),
     quote("g"),
     stage("h", "i"),
+    suppliers("j"),
     process.argv.includes("--cli") ? cli("c", "d") : undefined,
   ]);
 } finally {
