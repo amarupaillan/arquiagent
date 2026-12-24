@@ -1,6 +1,8 @@
 # Modelos expertos: qué guía recibe cada llamada a la IA
 
-Encargo 12, parte B. Primera entrega (2026-12-24), sobre `main` e38a0a3. Es la revisión del código: todavía no cambia nada en la app ni se llamó a ninguna IA.
+Encargo 12, parte B (2026-12-24), sobre `main` e38a0a3.
+
+**Estado:** el mapa está construido y todas las llamadas pasan por él. Ningún modelo recibe hoy algo distinto de antes. `leer-croquis` y `cocina-industrial` quedaron conectadas solo para medir: se encienden cuando la medición lo apruebe. No se ha llamado a ninguna IA.
 
 ## Lo principal
 
@@ -48,14 +50,17 @@ Tamaño aproximado: letras dividido por 4.
 
 Todos los que leen textos de otra persona dicen que son datos y no instrucciones. Eso se conserva.
 
-## Cómo quedaría el mecanismo
+## El mecanismo
 
-1. **Un solo mapa, en código:** `tarea → guías`, con la misma idea de `pickSkills` y una entrada por cada llamada de la tabla. Las que no reciben guía también están, con su motivo.
-2. **Una sola función** arma la instrucción: prompt general primero y guías después, siempre en el mismo orden para que el proveedor la pueda reutilizar.
-3. **Una prueba que no deja olvidos:** si alguien agrega una llamada a la IA que no está en el mapa, falla. Así no se repite lo de `leer-croquis`.
-4. **Tope de tamaño por llamada.** Las guías actuales pesan entre 560 y 850. Una guía de más cuesta en cada llamada y distrae al modelo.
-5. **Queda anotado qué guías y qué versión** recibió cada llamada, para saber después cuál sirvió.
-6. Si falta una guía, se avisa en el registro y la app sigue, como hoy.
+Está en `apps/web/lib/understand/guides.ts`.
+
+- **Un solo mapa**, `GUIDES`, con una entrada por llamada. `now` son las guías que recibe hoy; `trial`, las escritas y sin medir, que solo usan las mediciones; `why`, lo que le falta o por qué no lleva.
+- **Una función**, `systemFor`, arma la instrucción: la general primero, siempre igual, y las guías después.
+- **El hueco para Lector** es `plan_crops`: la llamada que mirará recortes del plano, con `leer-plano-*`. Mientras no exista, su archivo es `null`.
+- **Pruebas que no dejan olvidos** (`tests/understand/guides.test.ts`). Fallan si una llamada a la IA no está en el mapa, si una instrucción sale sin pasar por él, si una carpeta de `knowledge/` no tiene destino o si las guías de una llamada pasan de 12.000 letras.
+- Si falta el archivo de una guía, se avisa en el registro y la app sigue, como antes.
+
+Cómo conectar una guía nueva: `knowledge/INDEX.md`. Falta anotar qué guías y qué versión recibió cada llamada.
 
 ## Cómo se mide que una guía sirve
 
@@ -83,18 +88,26 @@ Con tan pocos casos esto detecta mejoras grandes, no diferencias finas. Si queda
 
 | Llamada | Ya existe | Falta |
 |---|---|---|
-| 1 Croquis | `evals/sketch/measure.ts`: 24 croquis dibujados con respuesta conocida; `--system` permite comparar dos instrucciones | Croquis reales del papá; casos con mesones e islas |
-| 3 Orden corta | `evals/ordenes.ts`: 205 frases, con reserva; `--model-only` se salta las reglas | Una opción para correr sin guías |
+| 1 Croquis | `evals/sketch/measure.ts`: 24 croquis dibujados con respuesta conocida; `--guides` agrega las guías y `--take` repite | Croquis reales del arquitecto; casos con mesones e islas |
+| 3 Orden corta | `evals/ordenes.ts`: 205 frases, con reserva; `--no-guides` corre sin guías | Nada |
 | 5 Terminaciones | `evals/finishes.ts` | Una opción para correr con guía |
 | 9 Resolver | `evals/resolver.ts` (rama de la mesa): 30 frases | Correrlo con IA de verdad |
 | 4 Pieza, 6 Foto, 7 Nombres | nada | Todo. Para 7 sirven los textos de FVDM y SANAGUS, con el nombre correcto puesto por una persona |
 
-Se mide en el Mac de Amaru, con su suscripción: en la nube no hay claves. No tiene costo de API, pero ocupa parte de su límite de uso. La primera medición sería la llamada 1 con `leer-croquis`: 24 croquis, 3 veces, con y sin guía. Son 144 lecturas y a veces una corrección más por lectura; conviene partir con 8 croquis (48 lecturas).
+Se mide en el Mac de Amaru, con su suscripción: en la nube no hay claves. No tiene costo de API, pero ocupa parte de su límite de uso. La primera medición sería la llamada 1 con `leer-croquis`: 24 croquis, 3 veces, con y sin guía. Son 144 lecturas y a veces una corrección más por lectura; conviene partir con 9 croquis (54 lecturas):
+
+```
+node apps/web/evals/sketch/make.ts <fotos>
+node apps/web/evals/sketch/measure.ts <fotos> --only a0 --name sin-1
+node apps/web/evals/sketch/measure.ts <fotos> --only a0 --name con-1 --guides
+```
+
+Después, lo mismo con `--take 2` y `--take 3`, y otros nombres.
 
 ## Orden propuesto
 
-1. **El mapa, la función y la prueba**, sin cambiar lo que recibe hoy cada llamada. No necesita medición.
-2. **Conectar `leer-croquis` y `cocina-industrial`** al croquis, apagadas hasta medir.
+1. **El mapa, la función y la prueba.** Hecho.
+2. **Conectar `leer-croquis` y `cocina-industrial`** al croquis, apagadas hasta medir. Hecho.
 3. **Medir** esas dos en el Mac.
 4. **`equipos-de-cocina`** (Catálogo) en las llamadas 6 y 7.
 5. **`maqueta` y `componentes`** en 3, 4, 5 y 9, cuando estén escritas.
@@ -102,7 +115,7 @@ Se mide en el Mac de Amaru, con su suscripción: en la nube no hay claves. No ti
 
 ## Qué necesita cada chat
 
-- **Lector:** decidir con el coordinador si la lectura por capas usará IA que mire recortes, reglas o las dos. Las guías `leer-plano-*` dependen de eso. Las palabras de "silla" ya están en las reglas del lector (`plan_import/names.py`): convendría ver primero por qué no actuaron en FVDM.
+- **Lector:** el coordinador decidió usar las dos cosas: reglas para muros y vanos, y una IA que mire recortes para lo que las reglas no saben. Al crear esa llamada, poner su archivo en `plan_crops`. Las palabras de "silla" ya están en las reglas del lector (`plan_import/names.py`): convendría ver primero por qué no actuaron en FVDM.
 - **Catálogo:** `equipos-de-cocina` es la que más rinde al principio, porque ya hay dos llamadas esperándola.
 - **Maqueta y componentes:** al escribir `componentes`, traer con fuente las medidas supuestas que hoy están en el prompt de la pieza.
 - **Render e Instalaciones:** sus guías no tienen todavía quién las reciba. Conviene definir la llamada antes de escribirlas.

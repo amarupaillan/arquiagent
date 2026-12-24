@@ -15,6 +15,7 @@ import {
   sweeps,
 } from "@arquiagent/plan-core";
 
+import { systemFor } from "../understand/guides.ts";
 import {
   buildRepairPrompt,
   buildSketchPrompt,
@@ -118,6 +119,10 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
   });
   const maxRepairs = options.maxRepairs ?? 1;
   let best: Attempt | null = null;
+  const system = await systemFor("sketch", SKETCH_SYSTEM, {
+    said: input.said,
+    photo: input.image !== undefined,
+  });
   let nextPrompt = prompt;
   let repairs = 0;
   const { image } = input;
@@ -135,7 +140,7 @@ export async function readSketch(input: ReadInput, options: ReadOptions): Promis
     try {
       const answer = options.ai.generateObject({
         model: options.model,
-        system: SKETCH_SYSTEM,
+        system,
         prompt: nextPrompt,
         ...(input.image ? { image: input.image } : {}),
         schema: SKETCH_REPLY_JSON_SCHEMA,

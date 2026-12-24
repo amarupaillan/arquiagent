@@ -14,6 +14,7 @@ import {
   type DrawnPart,
   pieceOf,
 } from "./component-prompt.ts";
+import { systemFor } from "./guides.ts";
 import type { InterpretDeps, Spent } from "./interpret.ts";
 import { labelOf } from "./labels.ts";
 import { plain, type Quantity, readingsMm, tokenize } from "./quantities.ts";
@@ -76,6 +77,7 @@ export async function interpretComponent(
     spent: { ...spent, ms: Math.round(clock() - started) },
   });
   const prompt = buildComponentPrompt({ ...input, ids: input.talk.ids, parts: deps.drawing.parts });
+  const system = await systemFor("component", COMPONENT_SYSTEM);
   let next = prompt;
   let answered = false;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
@@ -84,7 +86,7 @@ export async function interpretComponent(
     try {
       const response = await deps.ai.generateObject({
         model: attempt === 1 ? deps.model : (deps.second ?? deps.model),
-        system: COMPONENT_SYSTEM,
+        system,
         prompt: next,
         schema: COMPONENT_JSON_SCHEMA,
         toolName: "change_piece",
