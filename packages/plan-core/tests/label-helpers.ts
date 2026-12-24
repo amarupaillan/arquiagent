@@ -351,3 +351,38 @@ export function randomKitchen(seed: number): Doc {
   }
   return doc;
 }
+
+/**
+ * Un plano grande inventado, tan cargado como uno real: recintos en fila con dos corridas de equipos
+ * pegados y una isla al medio. Con la letra que le toca a un plano así, casi ningún nombre cabe adentro.
+ */
+export function bigKitchen(count: number): Doc {
+  const doc = emptyDoc();
+  const [roomW, roomD, perRoom] = [6000, 5000, 20];
+  const rooms = Math.ceil(count / perRoom);
+  const columns = Math.ceil(Math.sqrt(rooms));
+  let placed = 0;
+  for (let r = 0; r < rooms; r += 1) {
+    const [x, y] = [(r % columns) * roomW, Math.floor(r / columns) * roomD];
+    addWall(doc, `t${r}`, { x, y }, { x: x + roomW, y }, 150);
+    addWall(doc, `l${r}`, { x, y }, { x, y: y + roomD }, 150);
+    if (r % columns === columns - 1 || r === rooms - 1) {
+      addWall(doc, `r${r}`, { x: x + roomW, y }, { x: x + roomW, y: y + roomD }, 150);
+    }
+    if (r + columns >= rooms) {
+      addWall(doc, `b${r}`, { x, y: y + roomD }, { x: x + roomW, y: y + roomD }, 150);
+    }
+    for (let i = 0; i < perRoom && placed < count; i += 1, placed += 1) {
+      const name = NAMES[(placed * 7) % NAMES.length] as string;
+      const rotation = i % 5 === 4 ? 3 : 0;
+      const at: Box =
+        i < 8
+          ? [x + 100 + i * 700, y + 100, 680, 700]
+          : i < 16
+            ? [x + 100 + (i - 8) * 700, y + roomD - 800, 680, 700]
+            : [x + 1200 + (i - 16) * 900, y + 2100, 880, 800];
+      addEquipment(doc, `e${String(placed).padStart(3, "0")}`, name, at, rotation);
+    }
+  }
+  return doc;
+}
