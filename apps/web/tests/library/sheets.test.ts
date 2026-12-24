@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { LIMITS } from "@arquiagent/ops-schema";
 import { emptyDoc } from "@arquiagent/plan-core";
@@ -171,4 +171,27 @@ describe("agregarlas a la librería", () => {
     await changeProduct(db, member, id, { confirmed: true });
     expect(await addSheets(db, member)).toEqual({ added: 119, completed: 0 });
   });
+});
+
+it("las medidas de la guía `equipos-de-cocina` son las de estas fichas", () => {
+  const path = resolve(import.meta.dirname, "../../../../knowledge/equipos-de-cocina/SKILL.md");
+  const lines = readFileSync(path, "utf8").split("\n");
+  let checked = 0;
+  for (const type of new Set(ROWS.map(({ item }) => item.type))) {
+    const line = lines.find((text) => text.startsWith(`| ${type} | `) && /\| \d+ \|$/.test(text));
+    if (!line) continue;
+    const dims = ROWS.flatMap(({ item }) =>
+      item.type === type ? (sheetOf(item)?.dims ?? []) : [],
+    );
+    const range = (side: "w" | "d" | "h"): string => {
+      const all = dims.map((size) => size[side]);
+      const [low, high] = [Math.min(...all), Math.max(...all)];
+      return low === high ? `${low}` : `${low} a ${high}`;
+    };
+    expect(line).toBe(
+      `| ${type} | ${range("w")} | ${range("d")} | ${range("h")} | ${dims.length} |`,
+    );
+    checked += 1;
+  }
+  expect(checked).toBeGreaterThanOrEqual(8);
 });

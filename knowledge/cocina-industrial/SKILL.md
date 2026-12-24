@@ -15,24 +15,24 @@ La app no certifica que un plano cumpla. Esto sirve para preguntar a tiempo; dec
 
 ## Lo que se ve en un plano
 
-| Tema | Qué dice | Artículo |
-|---|---|---|
-| Recorrido | la elaboración avanza con fluidez desde que llega la materia prima hasta el producto terminado | 24 |
-| Áreas | recepción, selección, limpieza y preparación de materias primas; producción; almacenamiento | 24 |
-| Pisos | impermeables, lavables y antideslizantes; según el caso, con pendiente hacia los desagües | 25 a) |
-| Paredes | impermeables, lavables y de color claro; lisas y sin grietas hasta 1,80 m como mínimo | 25 b) |
-| Cielos | fáciles de limpiar; que no junten suciedad y reduzcan la condensación y los mohos | 25 c) |
-| Ventanas | si se abren, con protección removible contra vectores; alféizar con pendiente | 25 d) |
-| Puertas | lisas y no absorbentes; con cierre automático cuando proceda | 25 e) |
-| Lo que cuelga | que no gotee ni condense sobre los alimentos ni estorbe la limpieza | 25 g) |
-| Separación | la preparación va aparte de alojamientos, baños, vestuarios y acopio de desechos | 26 |
-| Baños | sin comunicación directa con la zona donde se manipulan alimentos | 32 |
-| Lavamanos | en las zonas de elaboración, con jabón y secado higiénico | 33 |
-| Luz | mínimo 540 lux en puntos de inspección, 220 en salas de trabajo y 110 en otras zonas | 34 |
-| Aire | la corriente no va de una zona sucia a una limpia; aberturas con rejilla que se pueda sacar | 35 |
-| Basura | instalaciones separadas del lugar de elaboración | 36 |
-| Frío | refrigeradores, vitrinas o cámaras, según corresponda, con termómetro o registro | 37 |
-| Baños de público | si se consume en el local, separados por sexo; se exceptúan los locales "al paso" | 73 |
+| Tema             | Qué dice                                                                                       | Artículo |
+| ---------------- | ---------------------------------------------------------------------------------------------- | -------- |
+| Recorrido        | la elaboración avanza con fluidez desde que llega la materia prima hasta el producto terminado | 24       |
+| Áreas            | recepción, selección, limpieza y preparación de materias primas; producción; almacenamiento    | 24       |
+| Pisos            | impermeables, lavables y antideslizantes; según el caso, con pendiente hacia los desagües      | 25 a)    |
+| Paredes          | impermeables, lavables y de color claro; lisas y sin grietas hasta 1,80 m como mínimo          | 25 b)    |
+| Cielos           | fáciles de limpiar; que no junten suciedad y reduzcan la condensación y los mohos              | 25 c)    |
+| Ventanas         | si se abren, con protección removible contra vectores; alféizar con pendiente                  | 25 d)    |
+| Puertas          | lisas y no absorbentes; con cierre automático cuando proceda                                   | 25 e)    |
+| Lo que cuelga    | que no gotee ni condense sobre los alimentos ni estorbe la limpieza                            | 25 g)    |
+| Separación       | la preparación va aparte de alojamientos, baños, vestuarios y acopio de desechos               | 26       |
+| Baños            | sin comunicación directa con la zona donde se manipulan alimentos                              | 32       |
+| Lavamanos        | en las zonas de elaboración, con jabón y secado higiénico                                      | 33       |
+| Luz              | mínimo 540 lux en puntos de inspección, 220 en salas de trabajo y 110 en otras zonas           | 34       |
+| Aire             | la corriente no va de una zona sucia a una limpia; aberturas con rejilla que se pueda sacar    | 35       |
+| Basura           | instalaciones separadas del lugar de elaboración                                               | 36       |
+| Frío             | refrigeradores, vitrinas o cámaras, según corresponda, con termómetro o registro               | 37       |
+| Baños de público | si se consume en el local, separados por sexo; se exceptúan los locales "al paso"              | 73       |
 
 ## Cómo se usa
 

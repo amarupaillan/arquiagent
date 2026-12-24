@@ -11,20 +11,20 @@ Fuente: `docs/PRODUCT.md` (vocabulario de símbolos v0) y las instrucciones vige
 
 ## Símbolos
 
-| Dibujo | Significado |
-|---|---|
-| X sobre un muro | botar ese muro |
-| línea doble, o línea con la nota "muro" | muro |
-| línea con un número de espesor ("15") | muro de ese espesor |
-| arco que sale del muro | puerta; abre hacia donde está el arco |
-| dos o más rayas a lo largo del muro, entre dos marcas cortas | ventana |
-| muro cortado, sin hoja ni rayas | paso sin puerta |
-| zigzag con "cenefa" o "cen" | cenefa |
-| rectángulo con un nombre | equipo |
-| flecha que sale de una pieza | moverla hacia allá |
-| número junto a una cota | cambiar esa medida |
-| tachado sobre un equipo | sacarlo |
-| nube o círculo con texto | nota |
+| Dibujo                                                       | Significado                           |
+| ------------------------------------------------------------ | ------------------------------------- |
+| X sobre un muro                                              | botar ese muro                        |
+| línea doble, o línea con la nota "muro"                      | muro                                  |
+| línea con un número de espesor ("15")                        | muro de ese espesor                   |
+| arco que sale del muro                                       | puerta; abre hacia donde está el arco |
+| dos o más rayas a lo largo del muro, entre dos marcas cortas | ventana                               |
+| muro cortado, sin hoja ni rayas                              | paso sin puerta                       |
+| zigzag con "cenefa" o "cen"                                  | cenefa                                |
+| rectángulo con un nombre                                     | equipo                                |
+| flecha que sale de una pieza                                 | moverla hacia allá                    |
+| número junto a una cota                                      | cambiar esa medida                    |
+| tachado sobre un equipo                                      | sacarlo                               |
+| nube o círculo con texto                                     | nota                                  |
 
 En una puerta, la línea recta es la hoja y nace en la bisagra. El arco va desde la punta de la hoja hasta el otro borde del vano.
 
