@@ -80,3 +80,10 @@ Segunda tanda, en orden de menos a más choques con la rama de A: `respaldo-base
 - 2026-12-24 01:47 · Catálogo: claude/recorrer-portal al día con main y con los dos puntos del Revisor resueltos
 - 2026-12-24 01:49 · Catálogo: medidas de 17 equipos contra su ficha: 9 calzan (2 enteros, 7 en el cuerpo), 8 difieren 14-73 mm. dwg-3d en e0dabdb
 - 2026-12-24 01:52 · **Integrador** · **`main` en `e38a0a3`**: entró el PR #30, el lector de planos con preguntas y listado de códigos. Sin probar con un listado real ni en el iPad. PR #34 (e421506) con el sí del Revisor, espera a GitHub.
+- 2026-12-24 02:18 · **Integrador** · **Cierre del día, traspaso.** `main` en `e38a0a3`, 6 de 6 en verde. Para seguir, en orden:
+  1. PR #34 (e421506): listo, 6 de 6, pruebas de Chrome corridas y sí del Revisor. Solo falta unirlo; el permiso quedó sin responder. No subir nada más a esa rama antes.
+  2. Falla al azar de Node, "dos piezas con el mismo id": es la unión de la repisa contra la de la segunda cubierta. El arreglo es `6ed9be6` de `claude/gallant-johnson-5ts552` (cherry-pick en un PR chico, después del #34). Compararlo con `THINNEST` de `component/shape.ts`, que entra con el #34. Mientras no entre, Node puede caerse cerca de 1 de cada 25 veces.
+  3. `claude/recorrer-portal` (e7ff823, trae archivos-a-libreria): sin choques con `e38a0a3`, sin archivos de clientes ni migraciones. Falta abrir el PR y la revisión.
+  4. `dwg-3d` (e0dabdb): que el Revisor mire un DWG dañado o enorme en un Mac de 8 GB y la licencia de ezdwg.
+  5. `claude/render-engine` (de0ce33) con `claude/render-finish-names` (3e5a152).
+  Pendientes sin bloquear: nombres del plano al soltar los dedos (`plan-canvas.tsx:106`); en el listado, "x2" y "h90" sin títulos y notas numeradas (Lector). No unir `claude/focused-gates-4lw8ev`: su historia trae planos de clientes. Base real: nada aplicado hoy; va `etapa-0-aplicar.sql` y después `proveedores-aplicar.sql`.
