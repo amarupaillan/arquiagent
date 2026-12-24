@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Reading } from "../../lib/imports/contract";
+import { forgetReadings } from "../../lib/imports/read-kept";
 import { PlanError } from "../../lib/plans/errors";
 import { type Db, decide, loadPlan } from "../../lib/plans/store";
 import { viewOf } from "../../lib/plans/state";
@@ -64,6 +65,7 @@ beforeEach(() => {
   fake.db = base.as("ana");
   fake.reads = [];
   fake.answer = reading();
+  forgetReadings();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
