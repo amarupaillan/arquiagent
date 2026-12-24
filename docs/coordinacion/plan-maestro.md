@@ -165,6 +165,16 @@ Dueño: chat "Diseño". Parte cuando termina la etapa 1, porque toca las mismas 
 
 **Terminada cuando:** el papá hace un plano completo sin que nadie le explique.
 
+### Etapa 10 · Proyectos de varios pisos (pedido de Amaru, 2026-12-24)
+
+Parte cuando la base esté firme: planos grandes fluidos, formatos de la oficina y maqueta detallada, todo funcionando en el iPad.
+
+1. Un proyecto con varios planos: distintas instalaciones, en distintos pisos, conectadas por pasillos.
+2. **Se carga solo lo que se está usando.** Lo que no está a la vista ni elegido queda en versión mínima; fichas, fotos y 3D se piden al tocarlos.
+3. La maqueta y las instalaciones siguen de un piso a otro.
+
+**Terminada cuando:** un proyecto de 5 pisos con 290 equipos cada uno se recorre fluido en el iPad del papá. *El tamaño lo confirma Amaru.*
+
 ### Levanta (en paralelo)
 
 Dueño: chat "Levanta". Carpetas: `apps/levanta/**`, `services/model-worker/**`, `packages/scan-*`, `packages/scale-engine`. No toca las carpetas de ArquiAgent, salvo el lector de Levantamientos.
