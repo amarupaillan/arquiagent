@@ -8,6 +8,8 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 | [cielos-y-cenefas](cielos-y-cenefas/SKILL.md) | Cielos, cenefas y sus cantos | sketch, plan, section, scene | si nombra o toca un cielo o una cenefa |
 | [leer-croquis](leer-croquis/SKILL.md) | Símbolos y medidas de un croquis a mano | sketch | al leer una foto o un trazo |
 | [cocina-industrial](cocina-industrial/SKILL.md) | Lo que el reglamento chileno pide a una cocina, con su artículo | sketch, plan | al leer un croquis |
+| [maqueta](maqueta/SKILL.md) | Terminaciones, alturas, piezas y palabras al editar la maqueta | scene | **sin conectar:** falta en `knowledge.ts` |
+| [componentes](componentes/SKILL.md) | Cómo se arma una pieza a medida | scene, plan | **sin conectar:** falta en `knowledge.ts` |
 
 ## Reglas para escribir aquí
 
