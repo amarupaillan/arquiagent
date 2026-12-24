@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { fixedDims } from "../../lib/library/tags";
+import { fixedDims, isFixed } from "../../lib/library/tags";
 import type { Product, ProductFact } from "../../lib/library/types";
 import { MenuIcon } from "../menu/icons";
 import { Panel } from "../menu/parts";
@@ -51,7 +51,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
   const path = `/api/libreria/${product.id}`;
   const editable = canDraw && !product.generic && !product.confirmed;
   const own = product.tag === "own" || product.tag === "ai";
-  const locked = product.tag === "certified";
+  const locked = isFixed(product);
   const measurable = editable && !fixedDims(product);
   const parts = own ? partsOf(product) : [];
   const read = readDims(typed, product.dims);
@@ -219,7 +219,9 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             </Notice>
           ) : locked && product.dims !== null ? (
             <Notice tone={product.confirmed ? "good" : "plain"}>
-              Es un producto de marca: ni sus medidas ni sus partes se modifican.
+              {product.brand
+                ? "Es un producto de marca: ni sus medidas ni sus partes se modifican."
+                : "No se sabe si es de una marca. Mientras tanto no se modifica."}
               {product.confirmed ? "" : " Compárelas con la ficha del fabricante y confírmelas."}
             </Notice>
           ) : own ? (

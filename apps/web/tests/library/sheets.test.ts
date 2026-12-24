@@ -19,7 +19,7 @@ import { needsWritten } from "../../lib/library/portal/written";
 import { pendingOf, ROWS, SHEETS, sheetOf } from "../../lib/library/sheets";
 import { addSheets } from "../../lib/library/sheet-store";
 import { changeProduct, listProducts, removeProduct } from "../../lib/library/store";
-import { tagFor } from "../../lib/library/tags";
+import { standingOf, tagFor } from "../../lib/library/tags";
 import type { Db } from "../../lib/plans/store";
 
 describe("las fichas", () => {
@@ -44,6 +44,14 @@ describe("las fichas", () => {
       }
     },
   );
+
+  it("los 120 son originales: ninguno se edita", () => {
+    expect(ROWS).toHaveLength(120);
+    for (const { item, row } of ROWS) {
+      const product = { tag: tagFor({ ...row }), brand: row.brand, name: item.model };
+      expect(standingOf(product), item.model).toBe("original");
+    }
+  });
 
   it("solo la página del fabricante certifica", () => {
     for (const { item, row } of ROWS) {

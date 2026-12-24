@@ -1,4 +1,4 @@
-import { type Equipment, isLocked, type Op } from "@arquiagent/ops-schema";
+import { type Equipment, isLocked, LIMITS, type Op } from "@arquiagent/ops-schema";
 import type { Command, CommandOption, PlanDoc } from "@arquiagent/plan-contract";
 import { classifyEquipment, clearFinishes, type Doc, resolveCommand } from "@arquiagent/plan-core";
 import { targetParts } from "@arquiagent/scene-core";
@@ -6,6 +6,8 @@ import { targetParts } from "@arquiagent/scene-core";
 import { PLAN_VIEW, runCommands } from "../plans/run-command.ts";
 import { plain } from "./kinds.ts";
 import { labelOf, swapOps } from "./place.ts";
+import { brandIn } from "./brands.ts";
+import { isFixed, isOwn, standingOf } from "./tags.ts";
 import type { Product } from "./types.ts";
 
 export interface LockedPiece {
@@ -42,14 +44,15 @@ export const newlyDressed = (before: Dressed, after: Dressed): PlanDoc["equipmen
 
 /**
  * La pieza, si es un producto de verdad. Se sabe por el plano (`catalog_id`), aunque la librería no
- * responda. Un archivo 3D sin marca no se cambia por partes, pero entero sí toma otro material.
+ * responda. Una forma de uso libre no se cambia por partes, pero entera sí toma otro material.
  */
 export const lockedPiece = (
   piece: PlanDoc["equipment"][string] | undefined,
   products: readonly Product[],
 ): LockedPiece | null => {
   if (!piece || !isLocked(piece)) return null;
-  if (products.find((item) => item.id === piece.catalog_id)?.tag === "file") return null;
+  const product = products.find((item) => item.id === piece.catalog_id);
+  if (product && standingOf(product) === "free") return null;
   return { id: piece.id, label: piece.label };
 };
 
@@ -63,6 +66,40 @@ export function lockedIn(
     const id = equipmentOf(op);
     const locked = id === null ? null : lockedPiece(plan.equipment[id], products);
     if (locked) return locked;
+  }
+  return null;
+}
+
+/**
+ * Un cambio que deja un original a medias: sigue nombrando la marca sin serlo, o dice ser un producto y
+ * no mide lo que su ficha. null: ninguno. Cómo se ve lo cuida `newlyDressed`; que siga igual, `plan-core`.
+ */
+export function halfOriginal(
+  before: Pick<PlanDoc, "equipment">,
+  after: Pick<PlanDoc, "equipment">,
+  products: readonly Product[],
+): string | null {
+  const { min } = LIMITS.equipmentSideMm;
+  for (const piece of Object.values(after.equipment)) {
+    const was = before.equipment[piece.id];
+    if (was?.catalog_id === piece.catalog_id) continue;
+    if (piece.catalog_id === undefined) {
+      const old = products.find((item) => item.id === was?.catalog_id);
+      const brand = old?.brand ? plain(old.brand) : null;
+      const said = ` ${plain(piece.label)} `;
+      if ((brand && said.includes(` ${brand} `)) || brandIn(piece.label) !== null) {
+        return `«${piece.label}» no puede ser una copia propia y llevar el nombre de la marca.`;
+      }
+      continue;
+    }
+    const product = products.find((item) => item.id === piece.catalog_id);
+    const dims = product && isFixed(product) ? product.dims : null;
+    if (!dims) continue;
+    const same =
+      piece.footprint.w === Math.max(dims.w, min) &&
+      piece.footprint.d === Math.max(dims.d, min) &&
+      piece.height === dims.h;
+    if (!same) return `«${piece.label}» es un producto de marca y va con las medidas de su ficha.`;
   }
   return null;
 }
@@ -119,10 +156,13 @@ export function lockedAnswer({ doc, id, products, then = [] }: LockedInput): Loc
   const piece = Object.hasOwn(doc.equipment, id) ? doc.equipment[id] : undefined;
   if (!piece) return { text: "Eso ya no está en el plano.", options: [] };
   const product = products.find((item) => item.id === piece.catalog_id);
+  const standing = product ? standingOf(product) : "original";
   const why =
-    product?.tag === "file"
+    standing === "free"
       ? "es un modelo 3D guardado como archivo y no se modifica."
-      : "es un producto de marca y no se modifica.";
+      : standing === "unsure"
+        ? "está por confirmar si es de una marca, y mientras tanto no se modifica."
+        : "es un producto de marca y no se modifica.";
 
   const copy = copyOps(doc, piece, product);
   const changed = tried(doc, [...copy, ...then]);
@@ -173,7 +213,7 @@ function tried(doc: Doc, ops: Op[]): Doc | null {
 /** Con sus medidas, que es lo que distingue a dos del mismo modelo o tipo. */
 function nameIn(product: Product): string {
   const label = labelOf(product);
-  return product.tag === "own" || product.tag === "ai" ? product.name : label;
+  return isOwn(product) ? product.name : label;
 }
 
 /** Deja de ser el producto: sin marca, en su lugar, y con las medidas de la ficha como supuestas. */
@@ -201,7 +241,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
  */
 function plainLabel(piece: Equipment, product: Product | undefined): string {
   const { label, category } = piece;
-  if (product?.tag === "file") return label;
+  if (product?.tag === "file" && !product.brand && brandIn(label) === null) return label;
   const kind = classifyEquipment(piece);
   const what = capital(category ?? label.trim().split(/\s+/)[0] ?? label);
   if (!product?.brand) return what;

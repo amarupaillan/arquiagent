@@ -28,7 +28,6 @@ import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
 import { GENERIC, kindOf, matches, plain } from "./kinds";
 import { lacksColumns } from "./own";
-import { isOwn } from "./place";
 import { modelOf } from "./page";
 import { downloadPolyHaven } from "./polyhaven";
 import { netPesos } from "./price";
@@ -36,7 +35,7 @@ import { type Quote, quoteFor } from "./quote";
 import { publicUrl, siteOf } from "./sites";
 import { listSuppliers, MAX_SUPPLIERS } from "./supplier-store";
 import type { Supplier } from "./suppliers";
-import { fixedDims, tagFor } from "./tags";
+import { fixedDims, isFixed, tagFor } from "./tags";
 import {
   type Candidate,
   type Dims,
@@ -115,7 +114,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
   const credit = model ?? photo;
   const at = `/api/libreria/${item.id}/archivo`;
   const tag = tagFor(item);
-  const own = isOwn({ tag });
+  const own = tag === "own" || tag === "ai";
   const component = own ? Component.safeParse(item.component) : null;
   const build = own ? EquipmentBuild.safeParse(item.build) : null;
   return {
@@ -228,9 +227,15 @@ export async function changeProduct(
 ): Promise<Product> {
   if (name !== undefined || dims !== undefined) {
     const product = await getProduct(db, member, id);
-    // También lo cuida la base (`private.guard_catalog_tag`).
-    if (product.tag === "certified" && (name !== undefined || product.dims !== null)) {
-      throw new PlanError(409, "LOCKED", "Es un producto de marca y no se modifica.");
+    // Lo del sitio del fabricante también lo cuida la base (`private.guard_catalog_tag`).
+    if (isFixed(product) && (name !== undefined || product.dims !== null)) {
+      throw new PlanError(
+        409,
+        "LOCKED",
+        product.brand
+          ? "Es un producto de marca y no se modifica."
+          : "Está por confirmar si es de una marca, y mientras tanto no se modifica.",
+      );
     }
     if (dims !== undefined && fixedDims(product)) {
       throw new PlanError(

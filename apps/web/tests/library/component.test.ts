@@ -6,7 +6,8 @@ import { componentText, isBase, type Made, madeOf, nameOfMade } from "../../lib/
 import { GENERIC } from "../../lib/library/kinds";
 import { componentKey } from "../../lib/library/own";
 import { labelOf } from "../../lib/library/place";
-import { fixedDims, tagFor } from "../../lib/library/tags";
+import { brandIn } from "../../lib/library/brands";
+import { fixedDims, isFixed, standingOf, tagFor } from "../../lib/library/tags";
 import type { Product } from "../../lib/library/types";
 
 const shelf: Made = {
@@ -146,9 +147,42 @@ describe("la etiqueta sale del origen", () => {
   });
   it("las medidas de uno de marca solo se completan", () => {
     const dims = { w: 1, d: 1, h: 1 };
-    expect(fixedDims({ tag: "certified", dims })).toBe(true);
-    expect(fixedDims({ tag: "certified", dims: null })).toBe(false);
-    expect(fixedDims({ tag: "file", dims })).toBe(false);
+    const oven = { brand: "Unox", name: "Horno" };
+    for (const tag of ["certified", "file"] as const) {
+      expect(fixedDims({ ...oven, tag, dims })).toBe(true);
+      expect(fixedDims({ ...oven, tag, dims: null })).toBe(false);
+    }
+    const plant = { tag: "file", brand: null, name: "Planta" } as const;
+    const source = { site: "polyhaven.com", url: "https://polyhaven.com/a/x" };
+    expect(fixedDims({ ...plant, source, dims })).toBe(false);
+  });
+
+  it("con marca es un original, venga de donde venga; lo dudoso queda bloqueado", () => {
+    const at = (site: string) => ({ site, url: `https://${site}/x` });
+    const item = { name: "Horno combi", brand: null, source: null };
+    const cases = [
+      [{ ...item, tag: "certified", brand: "Unox" }, "original", true],
+      [{ ...item, tag: "file", brand: "Rational", source: at("maigas.cl") }, "original", true],
+      [{ ...item, tag: "file", source: at("tienda.cl") }, "unsure", true],
+      [{ ...item, tag: "file" }, "unsure", true],
+      [{ ...item, tag: "file", source: at("polyhaven.com") }, "free", false],
+      [{ ...item, tag: "own" }, "own", false],
+      [{ ...item, tag: "ai" }, "ai", false],
+      [{ ...item, tag: "ai", name: "Horno Rational 6 bandejas" }, "unsure", true],
+      [{ ...item, tag: "base" }, "base", false],
+    ] as const;
+    for (const [product, standing, fixed] of cases) {
+      expect(standingOf(product), standing).toBe(standing);
+      expect(isFixed(product), standing).toBe(fixed);
+    }
+  });
+
+  it("reconoce la marca en un nombre, sin confundirla con palabras corrientes", () => {
+    expect(brandIn("Horno RATIONAL iCombi")).toBe("Rational");
+    expect(brandIn("batidora robot-coupe")).toBe("Robot Coupe");
+    for (const text of ["Mesón de 1 metro", "Repisa imperial", "Horno racional", "Campana mural"]) {
+      expect(brandIn(text), text).toBeNull();
+    }
   });
 });
 

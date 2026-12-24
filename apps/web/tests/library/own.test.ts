@@ -286,6 +286,33 @@ describe("cambios en la librería", () => {
     expect((await changeProduct(db, member, ID, { confirmed: true })).confirmed).toBe(true);
   });
 
+  it("con la ficha de un distribuidor también es un original: ni en la librería ni en el plano", async () => {
+    unox({
+      source_key: "web:https://maigas.cl/x",
+      source_url: "https://maigas.cl/x",
+      brand: "Rational",
+    });
+    await expect(changeProduct(db, member, ID, { dims })).rejects.toMatchObject({ code: "LOCKED" });
+    await sketch();
+    await accept();
+    const product = (await listProducts(db, member)).find((item) => item.id === ID)!;
+    const at = { x: 1500, y: 1500 };
+    const put = placeProduct((await plan()).doc, product, { id: "rat", at })!;
+    expect((await order(...put)).kind).toBe("proposed");
+    await accept();
+    const wrong: Op[] = [
+      { op: "finish.set", target: "rat", finish: { material: "cobre" } },
+      { op: "equipment.set", id: "rat", patch: { height: 700 } },
+      { op: "equipment.set", id: "rat", patch: { catalog_id: null } },
+    ];
+    for (const op of wrong) {
+      await expect(order(raw(op)), JSON.stringify(op)).rejects.toMatchObject({ code: "CANNOT" });
+    }
+    // Moverlo sí se puede.
+    const move: Op = { op: "equipment.move", id: "rat", position: { x: 1700, y: 1500 } };
+    expect((await order(raw(move))).kind).toBe("proposed");
+  });
+
   it("si la página no decía las medidas, se completan una vez", async () => {
     unox({ dims_mm: null });
     expect((await changeProduct(db, member, ID, { dims })).dims).toEqual(dims);
