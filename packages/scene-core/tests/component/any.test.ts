@@ -55,6 +55,20 @@ describe("whatever is asked of a piece", () => {
     expectSound(equipmentSolids(eq).solids);
   });
 
+  it("seven tubes squeezed into one millimetre are still closed", () => {
+    const shape = {
+      kind: "tube",
+      x: { at: "start" },
+      y: { at: "start" },
+      z: { at: "start", size: 1 },
+      axis: "y",
+      repeat: { along: "x", count: 7 },
+    } as const;
+    const footprint = { w: 2776.957711812651, d: 300 };
+    const eq = changed("cocina 6 quemadores", { extra: { size: { w: 1 }, shape } }, { footprint });
+    expectSound(equipmentSolids(eq).solids);
+  });
+
   it("gives closed solids with their own names, and the same ones every time", () => {
     fc.assert(
       fc.property(
