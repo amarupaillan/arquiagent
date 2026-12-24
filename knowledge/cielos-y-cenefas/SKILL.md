@@ -19,17 +19,17 @@ Las alturas se miden desde el piso terminado.
 
 ## Qué orden es
 
-| Dice                                         | Es                                                   |
-| -------------------------------------------- | ---------------------------------------------------- |
-| el cielo a 2,40; cielo de dos cuarenta       | set_ceiling, h 2400                                  |
-| el cielo de la bodega a 2,40                 | set_ceiling con el space_id de la bodega             |
+| Dice | Es |
+|---|---|
+| el cielo a 2,40; cielo de dos cuarenta | set_ceiling, h 2400 |
+| el cielo de la bodega a 2,40 | set_ceiling con el space_id de la bodega |
 | parte en 2,40 y sube a 3,20 hacia la derecha | set_ceiling, h 2400 y to con h 3200, direction right |
-| que la cenefa baje 30; cenefa de 30          | resize con dimension drop, 300                       |
-| baja la cenefa 5 más                         | resize con drop: lo que baja hoy más 50              |
-| sube la cenefa 5                             | resize con drop: lo que baja hoy menos 50            |
-| córtale el borde a 45; bótale el canto       | set_edge con chamfer                                 |
-| redondéale el borde                          | set_edge con round                                   |
-| déjale el canto recto                        | set_edge con square                                  |
+| que la cenefa baje 30; cenefa de 30 | resize con dimension drop, 300 |
+| baja la cenefa 5 más | resize con drop: lo que baja hoy más 50 |
+| sube la cenefa 5 | resize con drop: lo que baja hoy menos 50 |
+| córtale el borde a 45; bótale el canto | set_edge con chamfer |
+| redondéale el borde | set_edge con round |
+| déjale el canto recto | set_edge con square |
 
 El 45 de "córtale el borde a 45" es el ángulo del corte, no su tamaño: mm se pone solo si dijo de cuánto es ("un chaflán de 3").
 
