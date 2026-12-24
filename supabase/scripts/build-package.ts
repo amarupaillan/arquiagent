@@ -65,6 +65,8 @@ export interface Stage {
   undo: string;
   /** Qué hace, en palabras, para quien lo pega. */
   about: string[];
+  /** Qué se pega antes, si falta algo. */
+  first: string;
 }
 
 export const STAGES: Stage[] = [
@@ -80,6 +82,18 @@ export const STAGES: Stage[] = [
       "     desde ahí los de marca no se pueden modificar.",
       "  3. Planos importados: se acepta guardar también el original en DWFx y SVG.",
     ],
+    first: "aplicar.sql y después papelera-aplicar.sql",
+  },
+  {
+    after: "20261223120000",
+    until: "20261223150000",
+    apply: "proveedores-aplicar.sql",
+    undo: "proveedores-deshacer.sql",
+    about: [
+      "SOLO AGREGA. Una tabla nueva para las cuentas de los portales de proveedores. La clave se guarda",
+      "cifrada, y cada persona ve solo la suya. La llave que la abre está en el computador de la app, no aquí.",
+    ],
+    first: "etapa-0-aplicar.sql",
   },
 ];
 
@@ -169,7 +183,7 @@ ${parts.join("\n")}
 ${CLOSING}`;
 }
 
-export async function buildStage({ after, until, about }: Stage): Promise<string> {
+export async function buildStage({ after, until, about, first }: Stage): Promise<string> {
   const { applied, pending } = await between({ after, until });
   const parts = pending.map(
     ({ file, sql, name }) => `-- ════ ${file} ════
@@ -210,7 +224,7 @@ begin
   from unnest(array[${quoted(applied)}]) as needed
   where needed not in (select version from supabase_migrations.schema_migrations);
   if v_missing is not null then
-    raise exception 'Faltan cambios anteriores (%): se pega primero aplicar.sql y después papelera-aplicar.sql. No se cambió nada.', v_missing;
+    raise exception 'Faltan cambios anteriores (%): se pega primero ${first}. No se cambió nada.', v_missing;
   end if;
   select string_agg(version, ', ' order by version) into v_other
   from supabase_migrations.schema_migrations
