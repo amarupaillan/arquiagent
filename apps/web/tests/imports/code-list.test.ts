@@ -69,6 +69,7 @@ describe("cruzar el listado con el plano", () => {
     const list = listOf({ "5": "Estante", M5: "Rejilla" }, { unclear: ["R5"] });
     expect([listedName("K5", list), listedName("M5", list)]).toEqual(["Estante", "Rejilla"]);
     expect([listedName("R5", list), listedName("K5a", list)]).toEqual([null, null]);
+    expect(tidyCode("k23")).toBe("K23");
     expect([tidyCode("K-023 A"), tidyCode("023"), tidyCode("total")]).toEqual(["K23a", "23", null]);
   });
 

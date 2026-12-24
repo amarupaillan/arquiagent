@@ -203,3 +203,35 @@ def test_a_lone_column_that_may_be_the_brand_is_asked() -> None:
     assert [column["title"] for column in other["columns"]] == ["Fabricante"]
     brand = pairs([["Código", "Marca"], ["K1", "Rational"]])
     assert (brand["items"], brand["columns"]) == ([], [])
+
+
+def test_a_sheet_size_does_not_hide_a_list_of_numbers() -> None:
+    rows = [
+        ["Listado", "A4"],
+        ["A4", "Formato"],
+        ["23", "Mesón"],
+        ["24", "Horno"],
+        ["25", "Repisa"],
+    ]
+    found = items(pairs(rows))
+    assert {code: found[code] for code in ("23", "24", "25")} == {
+        "23": "Mesón",
+        "24": "Horno",
+        "25": "Repisa",
+    }
+
+
+def test_small_letters_are_codes_and_units_are_not() -> None:
+    assert items(pairs([["k23", "Mesón", "m2"]])) == {"K23": "Mesón"}
+    assert items(pairs([["k24 Horno"], ["m2 de acero"]])) == {"K24": "Horno"}
+
+
+def test_too_many_rows_or_sheets_are_refused(tmp_path: Path) -> None:
+    with pytest.raises(Refused, match="demasiado largo"):
+        pairs([["K1", "Horno"]] * 20_001)
+    path = tmp_path / "a.xlsx"
+    with zipfile.ZipFile(path, "w") as package:
+        for number in range(51):
+            package.writestr(f"xl/worksheets/sheet{number}.xml", f"<worksheet {NS}/>")
+    with pytest.raises(Refused, match="demasiado largo"):
+        read_code_list(path, "xlsx")

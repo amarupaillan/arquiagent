@@ -25,11 +25,18 @@ MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_PART_BYTES = 40 * 1024 * 1024
 MAX_PAGES = 60
 MAX_ITEMS = 2000
+MAX_ROWS = 20_000
+MAX_SHEETS = 50
+TOO_LONG = "Ese listado es demasiado largo. Guarde solo la parte de los equipos."
 NAME_MAX = 120
 BROKEN = "No pude abrir ese listado: está dañado o tiene clave."
 _CODE = re.compile(r"^([A-Z]{1,2})[ .-]?0*(\d{1,3}) ?([a-zA-Z]?)$")
+_SMALL = re.compile(r"^(?!c?m[23]$)([a-z]{1,2})0*(\d{1,3})([a-z]?)$")  # "k23"; "m2" es una unidad
 _NUMBER = re.compile(r"^0*(\d{1,3}) ?([a-zA-Z]?)(?:\.0+)?\.?$")
-_LEADING = re.compile(r"^([A-Z]{1,2}[.-]?\d{1,3}[a-z]?|\d{1,3}[a-z]?\.?)[ .:–-]+(?=\S*[^\W\d_]{2})")
+_LEADING = re.compile(
+    r"^([A-Z]{1,2}[.-]?\d{1,3}[a-z]?|(?!c?m[23]\b)[a-z]{1,2}\d{1,3}[a-z]?|\d{1,3}[a-z]?\.?)"
+    r"[ .:–-]+(?=\S*[^\W\d_]{2})"
+)
 _WORD = re.compile(r"[^\W\d_]{3}")
 MAX_COLUMNS = 8
 _END = r"(?: del? (?:los )?equipos?)?[ .:]*$"
@@ -76,7 +83,11 @@ def code_names(tables: Iterable[Sequence[Row]]) -> dict[str, Any]:
     """Qué es cada código. Si no se sabe qué columna trae el nombre, van todas en `columns`."""
     sure: list[tuple[str, str]] = []
     open_: list[list[Column]] = []
+    total = 0
     for table in tables:
+        total += len(table)
+        if total > MAX_ROWS:
+            raise Refused(TOO_LONG)
         found = _name_columns([_split(row) for row in table])
         if len(found) == 1 and _is_sure(found[0]):
             sure += found[0].pairs
@@ -115,15 +126,28 @@ def _name_columns(rows: Sequence[Row]) -> list[Column]:
     heads = next((row for row in rows if _is_head(row)), [])
     marked = [(row, [(c, code) for c in row if (code := _code(c.text))]) for row in rows]
     marked = [(row, marks) for row, marks in marked if marks]
-    if not marked:
+    lettered = {id(row) for row, _ in marked}
+    bare: list[tuple[Row, list[tuple[Cell, str]]]] = []
+    if len(marked) <= len(rows) / 2:
         # Sin letra ("23"), el número vale para todas las zonas.
         for row in rows:
+            if id(row) in lettered:
+                continue
             numbers = [c for c in row if _NUMBER.match(c.text)]
             own = [c for c in numbers if CODE_HEAD.match(_head_of(c.lo, c.hi, heads))]
             if first := own or (numbers[:1] if row and numbers[:1] == row[:1] else []):
                 number = _NUMBER.match(first[0].text)
                 assert number is not None
-                marked.append((row, [(first[0], number.group(1) + number.group(2).lower())]))
+                bare.append((row, [(first[0], number.group(1) + number.group(2).lower())]))
+    named_bare = [(row, marks) for row, marks in bare if any(_is_name(c, marks) for c in row)]
+    if len(named_bare) > len(marked):
+        # Un "A4" suelto no convierte un listado de números en uno de códigos.
+        spans = _spans([marks[0][0] for _, marks in named_bare])
+        marked = named_bare + [
+            (row, marks)
+            for row, marks in marked
+            if any(marks[0][0].lo < hi and lo < marks[0][0].hi for lo, hi in spans)
+        ]
     # Un modelo puede parecer un código: si el título lo dice, no lo es.
     marked = [
         (row, kept)
@@ -224,7 +248,7 @@ def _settle(found: Sequence[tuple[str, str]]) -> dict[str, Any]:
         elif names[code].casefold() != name.casefold() and code not in unclear:
             unclear.append(code)
     if len(names) > MAX_ITEMS:
-        raise Refused("Ese listado es demasiado largo. Guarde solo la parte de los equipos.")
+        raise Refused(TOO_LONG)
     return {
         "items": [{"code": c, "name": n} for c, n in names.items() if c not in unclear],
         "unclear": unclear,
@@ -233,8 +257,8 @@ def _settle(found: Sequence[tuple[str, str]]) -> dict[str, Any]:
 
 def _code(text: str) -> str | None:
     """ "K-023 A" → "K23a"."""
-    found = _CODE.match(text)
-    return f"{found.group(1)}{found.group(2)}{found.group(3).lower()}" if found else None
+    found = _CODE.match(text) or _SMALL.match(text)
+    return f"{found.group(1).upper()}{found.group(2)}{found.group(3).lower()}" if found else None
 
 
 def _pdf_tables(path: Path) -> list[list[Row]]:
@@ -290,6 +314,12 @@ def _xlsx_tables(path: Path) -> list[list[Row]]:
                 root = _part(package, "xl/sharedStrings.xml")
                 shared = [_text(item) for item in root if _tag(item) == "si"]
             sheets = sorted(n for n in names if re.fullmatch(r"xl/worksheets/[^/]+\.xml", n))
+            # El tope de cada hoja no basta: un archivo chico puede traer muchas enormes.
+            if (
+                len(sheets) > MAX_SHEETS
+                or sum(package.getinfo(name).file_size for name in sheets) > MAX_PART_BYTES
+            ):
+                raise Refused(TOO_LONG)
             return [
                 [_placed(row, shared) for row in _part(package, name).iter() if _tag(row) == "row"]
                 for name in sheets
@@ -319,7 +349,7 @@ def _part(package: zipfile.ZipFile, name: str) -> ElementTree.Element:
     with package.open(name) as part:
         data = part.read(MAX_PART_BYTES + 1)
     if len(data) > MAX_PART_BYTES:
-        raise Refused("Ese listado es demasiado largo. Guarde solo la parte de los equipos.")
+        raise Refused(TOO_LONG)
     return ElementTree.fromstring(data)
 
 

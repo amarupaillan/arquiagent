@@ -27,8 +27,10 @@ export type CodeList = z.infer<typeof CodeList>;
 
 /** "K-023 A" → "K23a"; "023" → "23". null: no es un código. */
 export function tidyCode(text: string): string | null {
-  const found = /^([A-Z]{0,2})[ .-]?0*(\d{1,3}) ?([a-zA-Z]?)$/.exec(text.trim());
-  return found ? `${found[1]}${found[2]}${(found[3] ?? "").toLowerCase()}` : null;
+  const found = /^([A-Z]{0,2}|[a-z]{1,2})[ .-]?0*(\d{1,3}) ?([a-zA-Z]?)$/.exec(text.trim());
+  return found
+    ? `${(found[1] ?? "").toUpperCase()}${found[2]}${(found[3] ?? "").toLowerCase()}`
+    : null;
 }
 
 const codesOf = ({ kind, clues }: ImportPiece): string[] =>
