@@ -35,3 +35,6 @@ Escrito el 2026-12-23, 16:35 (Chile), por el chat coordinador ("Monitor"). El qu
 2. Si un chat pregunta si sigue el encargo del coordinador: sí.
 3. En el Mac, cuando `main` cambie: contraseña para el respaldo y pegar un archivo en Supabase.
 4. Probar en el iPad con el papá.
+| – (nuevo) | Maqueta y componentes | `12-expertos.md` parte D | Parte el 24 dic |
+
+Desde el 24 dic manda además `12-expertos.md`: lectura por capas y zonas, bases de conocimiento, librería bloqueada y diseñador de componentes.
