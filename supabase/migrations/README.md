@@ -20,7 +20,8 @@ Migraciones de Postgres en orden de nombre. Se aplican en este orden y no se edi
 16. `20261222140000_project_trash.sql` (D57): papelera de planos, `project.trashed_at` y `trashed_by`.
 17. `20261222160000_quote_line.sql`: precios puestos a mano en la cotización de cada plano.
 18. `20261222170000_library_tags.sql`: etiquetas de la librería y componentes propios (`tag`, `component` y `build` en `catalog_item`). Lo de marca no se modifica.
+19. `20261223150000_supplier_account.sql`: cuentas de portales de proveedores, una por persona, cifradas por la app. **Sin aplicar.**
 
-Hasta la 16 están aplicadas en el proyecto alojado (2026-12-22). La 17, la 18 y `20261223120000_sources_dwfx_svg.sql` (PDF, DWFx y SVG de CAD) **no**: ver `docs/partes/lista-y-cotizacion.md`, `docs/partes/libreria-etiquetas.md`. La fecha `20261222150000` está reservada para las cuentas de proveedores.
+Hasta la 16 están aplicadas en el proyecto alojado (2026-12-22). La 17, la 18 y `20261223120000_sources_dwfx_svg.sql` (PDF, DWFx y SVG de CAD) **no**: ver `docs/partes/lista-y-cotizacion.md`, `docs/partes/libreria-etiquetas.md`. Tampoco la de las cuentas de proveedores.
 
 Una migración nueva va con marca de tiempo posterior y su prueba en `../tests/`. Ver `../README.md`.

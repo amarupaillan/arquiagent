@@ -5,9 +5,8 @@ import { useState } from "react";
 
 import type { Candidate } from "../../lib/library/types";
 import { ask } from "../plan/request";
-import { productPath } from "./library-view";
 import { ActButton, buttonLook, Notice, Tags } from "./parts";
-import { dimsNote, dimsText, licenseText, type TagText } from "./say";
+import { dimsNote, dimsText, licenseText, priceText, productPath, type TagText } from "./say";
 import { ProductThumb } from "./thumb";
 
 /** Una opción encontrada. Según lo que falte: permitir el sitio, abrir la página o elegirla. */
@@ -56,6 +55,9 @@ export function CandidateCard({
             : candidate.dimsUnclear
               ? { tone: "doubt", text: "Dos medidas distintas" }
               : { tone: "bad", text: "Sin medidas" },
+          ...(candidate.price
+            ? [{ tone: "plain" as const, text: priceText(candidate.price) }]
+            : []),
           ...(candidate.ready ? [{ tone: "blue" as const, text: "Con modelo 3D" }] : []),
           ...(candidate.file && !candidate.ready
             ? [{ tone: "plain" as const, text: `Archivo ${candidate.file.format.toUpperCase()}` }]

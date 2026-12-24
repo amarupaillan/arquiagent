@@ -118,7 +118,8 @@ export async function findAtSuppliers(
           return { supplier: { ...supplier, state, found: candidates.length }, candidates };
         } catch (error) {
           if (!(error instanceof WebError)) throw error;
-          return { supplier: { ...supplier, state: error.reason, found: 0 }, candidates: [] };
+          const state = error.reason === "limit" ? "limit" : "failed";
+          return { supplier: { ...supplier, state, found: 0 }, candidates: [] };
         }
       },
     ),

@@ -23,8 +23,9 @@ export interface Web {
 
 /** Por qué no se pudo buscar en internet. */
 export class WebError extends Error {
-  readonly reason: "limit" | "failed";
-  constructor(reason: "limit" | "failed") {
+  /** `not_connected`: esto necesita un servicio que no está conectado. */
+  readonly reason: "limit" | "failed" | "not_connected";
+  constructor(reason: WebError["reason"]) {
     super(reason);
     this.name = "WebError";
     this.reason = reason;
@@ -57,7 +58,15 @@ const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 
 const Found = z.object({
   data: z.object({
-    web: z.array(z.object({ url: z.string(), title: z.string().nullish() })).default([]),
+    web: z
+      .array(
+        z.object({
+          url: z.string(),
+          title: z.string().nullish(),
+          description: z.string().nullish(),
+        }),
+      )
+      .default([]),
   }),
   creditsUsed: z.number().nonnegative().optional(),
 });
@@ -157,7 +166,11 @@ export function firecrawl(
     search: (query) =>
       call("search", { query, limit: RESULTS, sources: ["web"] }, (raw) => {
         const { data, creditsUsed } = Found.parse(raw);
-        const value = data.web.map(({ url, title }) => ({ url, title: title ?? "" }));
+        const value = data.web.map(({ url, title, description }) => ({
+          url,
+          title: title ?? "",
+          ...(description ? { about: description } : {}),
+        }));
         return { value, credits: creditsUsed };
       }),
     pages: (site, words) =>

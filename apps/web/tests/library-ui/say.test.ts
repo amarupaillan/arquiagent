@@ -9,8 +9,10 @@ import {
   internetNotice,
   makerOf,
   missingText,
+  factLines,
   originTag,
   partsOf,
+  photoPage,
   supplierLines,
   tagsOf,
 } from "../../components/library/say";
@@ -43,6 +45,16 @@ describe("palabras de la librería", () => {
       "Sin medidas",
     ]);
     expect(texts({ ...oven, confirmed: true })).toEqual(["Confirmado"]);
+  });
+
+  it("la foto que no se guardó se enlaza, y solo si es una página segura", () => {
+    const at = (spec: string) => photoPage({ ...oven, facts: [{ type: "photo", spec }] });
+    const href = "https://www.unox.com/es/horno";
+    expect(at(href)).toEqual({ href, site: "unox.com" });
+    for (const bad of ["javascript:alert(1)", "http://unox.com/", "sin foto"]) {
+      expect(at(bad)).toBeNull();
+    }
+    expect(photoPage(oven)).toBeNull();
   });
 
   it("dice de quién es, o que es genérica", () => {
@@ -132,4 +144,23 @@ describe("medidas escritas", () => {
     const read = readDims(typedOf(oven.dims), oven.dims);
     expect(read.kind === "dims" && sameDims(read.dims, oven.dims)).toBe(true);
   });
+});
+
+it("la ficha dice lo que lleva, lo que no lleva y lo que no se sabe", () => {
+  const lines = factLines([
+    { type: "power", spec: "400 V, trifásico" },
+    { type: "power", spec: "10,8 kW" },
+    { type: "none", spec: "gas" },
+    { type: "note", spec: "Falta el peso." },
+  ]);
+  expect(Object.fromEntries(lines)).toMatchObject({
+    Electricidad: "400 V, trifásico · 10,8 kW",
+    Gas: "No lleva",
+    Desagüe: "Sin dato",
+    Peso: "Sin dato",
+  });
+});
+
+it("una ficha que no es del fabricante no dice que tiene un 3D", () => {
+  expect(originTag({ tag: "file", brand: "Unox", model3d: null }).text).toBe("Sin certificar");
 });
