@@ -7,6 +7,7 @@ import logging
 import sys
 from pathlib import Path
 
+from cad_worker.plan_import.code_list import read_code_list
 from cad_worker.plan_import.model import Refused
 from cad_worker.plan_import.photo import to_jpeg
 from cad_worker.plan_import.read import answer
@@ -18,7 +19,13 @@ def main() -> int:
     logging.disable(logging.CRITICAL)
     try:
         request = json.loads(sys.stdin.buffer.read())
-        body = to_jpeg(Path(request["path"])) if request["kind"] == "photo" else answer(request)
+        path = Path(request["path"])
+        if request["kind"] == "photo":
+            body = to_jpeg(path)
+        elif request["kind"] == "codes":
+            body = read_code_list(path, request["as"])
+        else:
+            body = answer(request)
         out = json.dumps(body, ensure_ascii=False, allow_nan=False)
         code = 0
     except Refused as exc:

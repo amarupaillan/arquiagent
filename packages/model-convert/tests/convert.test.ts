@@ -196,7 +196,8 @@ it("stops when it takes too long, and refuses what an iPad cannot move", async (
   expect(await convertModel(file("horno.fbx"), "fbx", { milliseconds: 20 })).toEqual({
     why: "too_slow",
   });
-  expect(await convertModel(file("horno.obj"), "obj", { megabytes: 40 })).toEqual({
+  // The memory is looked at every 100 ms: a small file would finish before the first look.
+  expect(await convertModel(file("horno.step.gz"), "step", { megabytes: 80 })).toEqual({
     why: "out_of_memory",
   });
   const faces = "f 1 2 3\n".repeat(400_001);

@@ -93,6 +93,7 @@ const DEFAULTS = {
     mount: null,
     dims_mm: null,
     dims_source: null,
+    requirements: [],
     price: null,
     model_asset_id: null,
     photo_asset_id: null,
@@ -108,6 +109,19 @@ const DEFAULTS = {
   },
   source_allowlist: { org_id: null, domain: "", purpose: null, name: null },
   library_search: { org_id: null, query: "", candidates: [], created_by: null },
+  supplier_account: {
+    org_id: null,
+    user_id: null,
+    site: "",
+    login: null,
+    catalog: null,
+    secret: null,
+    state: "new",
+    saved_at: null,
+    used_at: null,
+    terms_at: null,
+    permission: null,
+  },
   quote_line: {
     org_id: null,
     project_id: null,
@@ -197,6 +211,7 @@ function blankTables(): DemoTables {
       ),
     ],
     library_search: [],
+    supplier_account: [],
     quote_line: [],
   };
 }

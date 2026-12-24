@@ -3,29 +3,42 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { openQuestions, questionKey } from "../../../lib/imports/answers";
+import { type CodeList, matchList, PLAN_CODE } from "../../../lib/imports/code-names";
 import { type Changes, scaleSettled } from "../../../lib/imports/changes";
+import type { LooseText } from "../../../lib/imports/contract";
 import type { CadKind } from "../../../lib/imports/file-kind";
 import { Button } from "../../ui/button";
 import type { Point } from "../geometry";
 import { describePiece } from "../pieces";
 import { ask } from "../request";
 import {
+  answering,
+  besideOf,
   blockedBy,
   checking,
-  naming,
+  namingAll,
   previewOf,
   removing,
+  type Reply,
   retyping,
+  sameCode,
+  suggestedNames,
+  withListedNames,
   withProposedNames,
 } from "./edits";
 import { Notice, Problem, Waiting } from "./notices";
 import { pageImage } from "./page-image";
 import { PageStrip } from "./page-strip";
+import { ListButton } from "./list-button";
 import { PieceCard } from "./piece-card";
 import { type Mode, PreviewCanvas } from "./preview-canvas";
+import { AskButton, QuestionCard } from "./questions";
 import { ReviewList } from "./review-list";
 import { FIELD, ScaleEditor, ScaleSummary } from "./scale-panel";
 import { formFor, useImport } from "./use-import";
+
+const NONE: LooseText["at"] = [];
 
 interface ImportScreenProps {
   file: File;
@@ -54,11 +67,26 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
   // Si el primer intento creó el plano pero no alcanzó a guardar lo leído, el siguiente sigue en ese.
   const [plan, setPlan] = useState<string | null>(null);
   const nameId = useId();
+  const drawn = useRef<HTMLDivElement>(null);
+  /** La pregunta que se está contestando, y si falta tocar el equipo en el plano. */
+  const [asked, setAsked] = useState<string | null>(null);
+  const [aiming, setAiming] = useState(false);
+  /** El listado que dice qué es cada código, si lo subió. */
+  const [list, setList] = useState<CodeList | null>(null);
 
   const preview = useMemo(() => (reading ? previewOf(reading, changes) : null), [reading, changes]);
   const area = shown?.request.area ?? null;
   const pages = reading?.pages.filter((page) => page.content !== "empty") ?? [];
   const blocked = blockedBy(reading, changes, preview, work.reading);
+  const open = reading?.status === "ready" ? openQuestions(reading, changes) : [];
+  const question = open.find((item) => questionKey(item) === asked) ?? null;
+  const beside =
+    question && preview && reading?.scale
+      ? besideOf(preview, question, reading.scale.mm_per_unit)
+      : [];
+  const coded =
+    reading?.questions.some((item) => item.kind === "code") ||
+    reading?.pieces.some((item) => item.clues.some((clue) => PLAN_CODE.test(clue)));
   const piece = preview?.pieces.find((item) => item.id === picked) ?? null;
   const drawable = reading?.status === "ready" || reading?.status === "needs_scale";
 
@@ -78,13 +106,49 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
   };
   const readAgain: typeof work.read = (request) => {
     look();
-    setPicked(null);
+    show(null);
+    setList(null);
     setFailed(null);
     work.read(request);
   };
   const change = (next: Changes): void => {
     setFailed(null);
     work.change(next);
+  };
+
+  const takeList = (next: CodeList): void => {
+    if (!reading) return;
+    setFailed(null);
+    setList(next);
+    work.revise(reading, (now) => withListedNames(reading, now, next));
+  };
+  const show = (next: LooseText | null): void => {
+    setAsked(next && questionKey(next));
+    setAiming(false);
+    setPicked(null);
+  };
+  const start = (): void => {
+    look();
+    show(open[0] ?? null);
+    // El botón queda más abajo que el plano: la pregunta se contesta mirándolo.
+    drawn.current?.scrollIntoView({ block: "start" });
+  };
+  const reply = (answer: Reply): void => {
+    if (!question || !reading) return;
+    const next = open[(open.indexOf(question) + 1) % open.length];
+    const now = answering(changes, question, answer);
+    // El listado ya puede decir qué es el código recién unido.
+    change(list ? withListedNames(reading, now, list) : now);
+    show(next && next !== question ? next : null);
+  };
+  const pick = (id: string | null): void => {
+    if (!question || !aiming) {
+      setPicked(id);
+      return;
+    }
+    // Un muro o una puerta no lleva ese texto: se sigue esperando.
+    const target = preview?.pieces.find((item) => item.id === id);
+    if (target?.kind === "equipment") reply({ as: "piece", ids: [target.id] });
   };
 
   const create = async (): Promise<void> => {
@@ -98,13 +162,13 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
     const { page, trace } = shown.reading;
     const photo = await pageImage(file, kind, page, trace, area);
     if (photo) form.set("photo", photo, "pagina.jpg");
-    const reply = await ask<{ id: string }>("/api/planos/importar", { method: "POST", body: form });
-    if (reply.ok) {
-      router.push(`/planos/${reply.data.id}`);
+    const sent = await ask<{ id: string }>("/api/planos/importar", { method: "POST", body: form });
+    if (sent.ok) {
+      router.push(`/planos/${sent.data.id}`);
       return;
     }
-    setPlan(reply.data.id ?? plan);
-    setFailed(reply.message);
+    setPlan(sent.data.id ?? plan);
+    setFailed(sent.message);
     setCreating(false);
   };
 
@@ -127,7 +191,10 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
           />
         ) : null}
 
-        <div className="border-line-strong relative h-[62dvh] min-h-80 overflow-hidden rounded-xl border">
+        <div
+          ref={drawn}
+          className="border-line-strong relative h-[62dvh] min-h-80 overflow-hidden rounded-xl border"
+        >
           {reading && preview && drawable ? (
             <div className={`absolute inset-0 ${work.reading ? "opacity-40" : ""}`}>
               <PreviewCanvas
@@ -138,7 +205,9 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
                 preview={preview}
                 mode={work.reading || creating ? "look" : mode}
                 selected={picked}
-                onPick={setPicked}
+                onPick={pick}
+                asked={question && !creating ? question.at : NONE}
+                beside={aiming ? [] : beside}
                 points={points}
                 onPoints={setPoints}
                 onArea={(next) => readAgain({ area: next })}
@@ -242,7 +311,9 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             piece={piece}
             size={(preview && describePiece(preview.doc, piece.id)?.size) ?? null}
             doubtful={preview?.doubts.some((item) => item.id === piece.id) ?? false}
-            onName={(next) => change(naming(changes, piece.id, next))}
+            names={suggestedNames(piece.clues, preview?.pieces ?? [], changes, list)}
+            alike={sameCode(piece, preview?.doubts ?? []).length}
+            onName={(next) => change(namingAll(changes, piece, preview?.doubts ?? [], next))}
             onType={(type) => change(retyping(changes, piece.id, type))}
             onCheck={() => change(checking(changes, piece.id))}
             onRemove={() => {
@@ -250,6 +321,19 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
               setPicked(null);
             }}
             onClose={() => setPicked(null)}
+          />
+        ) : question && preview && mode === "look" && !work.reading && !creating ? (
+          <QuestionCard
+            key={questionKey(question)}
+            question={question}
+            left={open.length}
+            beside={beside}
+            names={suggestedNames([question.subject], preview.pieces, changes, list)}
+            aiming={aiming}
+            onAim={setAiming}
+            onAnswer={reply}
+            onLater={() => show(open[(open.indexOf(question) + 1) % open.length] ?? null)}
+            onClose={() => show(null)}
           />
         ) : null}
       </div>
@@ -283,6 +367,13 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             <p className="text-ink-soft">
               En gris, su archivo. En azul, lo que entendí. Toque una pieza para corregirla.
             </p>
+            {coded ? (
+              <ListButton
+                list={list}
+                listed={list && matchList(preview.pieces, reading.questions, list)}
+                onList={takeList}
+              />
+            ) : null}
             <ReviewList
               // Al leer de nuevo, parte de cero.
               key={JSON.stringify(shown?.request)}
@@ -292,6 +383,9 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
               onPick={setPicked}
               onNames={(names) => work.revise(reading, (now) => withProposedNames(now, names))}
             />
+            {question ? null : (
+              <AskButton open={open.length} answered={changes.answers.length} onStart={start} />
+            )}
           </>
         ) : null}
         <div className="space-y-1.5">
