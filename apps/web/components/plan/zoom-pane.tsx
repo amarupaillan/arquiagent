@@ -278,7 +278,7 @@ export function ZoomPane({
       tabIndex={focusable ? 0 : undefined}
       aria-label={label}
       role="group"
-      className="focus-visible:outline-ring h-full min-h-0 w-full min-w-0 overflow-auto overscroll-contain [touch-action:pan-x_pan-y] focus-visible:outline-3 focus-visible:-outline-offset-3"
+      className="focus-visible:outline-ring h-full min-h-0 w-full min-w-0 overflow-auto overscroll-contain [overflow-anchor:none] [touch-action:pan-x_pan-y] focus-visible:outline-3 focus-visible:-outline-offset-3"
     >
       <div className="relative" style={{ width: size, height: size }}>
         {children}

@@ -33,6 +33,7 @@ import type { Trace } from "./traces";
 import { useLaidOut } from "./use-laid-out";
 import { type Zoom, ZoomPane } from "./zoom-pane";
 
+const AT_START = { left: 0, top: 0 };
 /** Alto mínimo de letra en la pantalla, px. */
 const MIN_TEXT_PX = 14;
 /** Un lápiz que se mueve menos que esto está tocando, px. */
@@ -154,16 +155,15 @@ export function PlanCanvas(props: PlanCanvasProps) {
   const { findings } = props;
   /** El lápiz siempre dibuja y su "clic" no llega: si solo tocó un número, se abre aquí. */
   const penOn = useRef<{ index: number; x: number; y: number } | null>(null);
-  const spots = useMemo(
-    () => (findings ? markSpots(findings.list, pieces) : []),
-    [findings, pieces],
-  );
+  // La lista, y no `findings`: ese objeto llega nuevo en cada movimiento.
+  const listed = findings?.list;
+  const spots = useMemo(() => (listed ? markSpots(listed, pieces) : []), [listed, pieces]);
   const target = findings?.picked ?? null;
   const measured = zoom.size.width > 0;
   const pickFinding = useStable((index: number) => findings?.onPick(index));
-  // En px del dibujo completo, contados desde su esquina: no cambian al recorrerlo.
-  const x0 = matrix.x + zoom.scroll.left;
-  const y0 = matrix.y + zoom.scroll.top;
+  // En px del dibujo completo, contados desde su esquina: se calculan sin el recorrido para que no
+  // cambien ni en el último decimal al recorrerlo.
+  const { x: x0, y: y0 } = matrixOf(frame.view, { ...zoom, scroll: AT_START });
   const marks = useMemo(
     () =>
       spots.map((spot) => ({
