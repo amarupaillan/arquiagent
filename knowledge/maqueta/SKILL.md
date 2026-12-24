@@ -7,28 +7,19 @@ reviewed_on: 2026-12-24
 
 # La maqueta
 
-Fuentes: `scene-core/src/materials.ts`, `talk/`, `scene-ops.ts`, `equipment/sizes.ts`, `ops-schema` y `docs/partes/componentes-editables.md`. Las palabras del oficio están **por confirmar con el arquitecto**.
+Fuentes: `lib/finishes/model.ts`, `scene-core/src/materials.ts`, `talk/`, `equipment/sizes.ts` y `docs/partes/componentes-editables.md`. Las palabras del oficio están **por confirmar con el arquitecto**.
 
-## Qué se cambia y con qué
+## Qué se cambia
 
-| Pide | Es |
-|---|---|
-| color o material de piso, muro, cielo | terminación de escena (`finish.set`); no cambia el plano |
-| material o forma de un equipo o una parte | cambio por partes (`set_component`); queda en el plano |
-| mover, girar, medir, borrar | orden de plano, igual que en 2D |
-| luces | luz (`light.set`, `light.delete`) |
-| desde dónde se mira | cámara (`camera.set`) |
+- Color o material de piso, muro o cielo: es una terminación. No cambia el plano.
+- Material o forma de un equipo o una parte: es la pieza, y queda en el plano.
+- Mover, girar, medir o borrar: es el plano, igual que en 2D. No es una terminación.
 
-Un producto de marca no se cambia: ni forma, ni partes, ni material. Se ofrece otro modelo o una copia propia.
+Un producto de marca no se cambia: ni forma, ni partes, ni material.
 
-## Materiales que existen
+## Materiales
 
-- **Muros:** pintura, pintura satinada, cerámica blanca 20 × 20, azulejo metro, mosaico, panel PVC sanitario.
-- **Pisos:** porcelanato gris 60 × 60 (también pulido o símil madera), gres rojo 20 × 20, baldosa de cemento, epóxico (gris o con flakes), microcemento, hormigón afinado, vinílico, piso flotante, goma antideslizante, aluminio diamantado.
-- **Cielos:** yeso cartón, cielo americano 60 × 60.
-- **Cubiertas y piezas:** acero inoxidable 304 o pulido, galvanizado, negro, cobre, latón, bronce, aluminio, granito, mármol, cuarzo, piedra sinterizada, terrazo, madera (roble, nogal, pino, lenga, terciado), melamina, laminado, vidrio, acrílico.
-
-Si pide uno que no está, se dice; no se cambia por el parecido.
+Los que existen vienen en la lista de cada llamada. Si pide uno o una marca que no está, se usa el más parecido y se dice cuál (**por confirmar con el arquitecto** si prefiere que se le pregunte).
 
 ## Palabras
 
@@ -36,7 +27,7 @@ Si pide uno que no está, se dice; no se cambia por el parecido.
 |---|---|
 | palmeta, baldosa, cerámico | revestimiento en piezas; el formato que diga manda ("20 × 20") |
 | pintar, color | pintura del muro |
-| hasta 1,80 | terminación solo hasta esa altura (`up_to_z`) |
+| hasta 1,80 | terminación solo hasta esa altura |
 | sacar la cerámica | quitar la terminación, no el muro |
 | inox, acero | acero inoxidable (por confirmar) |
 | todos los muros, el resto, menos ese | alcance de la terminación |
@@ -51,9 +42,9 @@ Si pide uno que no está, se dice; no se cambia por el parecido.
 
 ## Cuándo preguntar
 
-- No se sabe a qué muro o pieza va: "toque un muro, el piso o el cielo".
+- No dice dónde, la conversación no lo aclara y no tocó ningún lugar.
 - Pide "más claro", "más bonito" o "moderno": se ofrecen 2 a 4 materiales de la lista.
-- Da un formato sin material, o un material con dos formatos posibles.
+- Hay de verdad dos lecturas. Si da solo el formato, se conserva el material que hay y cambia el formato.
 - Nunca se aplica a medias sin decir qué quedó fuera.
 
 ## Por confirmar con el arquitecto
