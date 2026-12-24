@@ -78,3 +78,4 @@ Segunda tanda, en orden de menos a más choques con la rama de A: `respaldo-base
 - 2026-12-24 01:43 · Catálogo: los 155 DWG revisados; 151 abren en 3D con su forma real y 4 son planos 2D. Rama dwg-3d
 - 2026-12-24 01:45 · **Catálogo** · **151 de los 155 DWG 3D de los proveedores abren con su forma real** (`dwg-3d`, c2d0a23), con un traductor propio de ACIS a STEP; los otros 4 son planos 2D. Falta: medidas contra ficha, carga por carpeta y probarlo en el Mac.
 - 2026-12-24 01:47 · Catálogo: claude/recorrer-portal al día con main y con los dos puntos del Revisor resueltos
+- 2026-12-24 01:49 · Catálogo: medidas de 17 equipos contra su ficha: 9 calzan (2 enteros, 7 en el cuerpo), 8 difieren 14-73 mm. dwg-3d en e0dabdb
