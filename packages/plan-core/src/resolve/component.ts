@@ -302,6 +302,13 @@ class Steps {
             setPart(now, { verb: "set_part", id, part: "splashback", on: !hidden }),
           );
         }
+      } else if (change.part === "shelf" && hidden === false && piece.build?.shelf === false) {
+        this.run((now) => setPart(now, { verb: "set_part", id, part: "shelf", on: true }));
+        // Si además estaba oculta como parte, ese cambio también tiene que llegar.
+        if (piece.component?.parts.shelf?.hidden) {
+          rest.push(change);
+          continue;
+        }
       } else {
         rest.push(change);
         continue;

@@ -46,6 +46,13 @@ function run(doc: Doc, fields: Partial<SetComponent>): { doc: Doc; said: string 
 }
 
 describe("cambiar una pieza por sus partes", () => {
+  it("un mesón sin repisa la recupera al pedirla por partes", () => {
+    const bare = kitchen("Mesón de trabajo", { build: { shelf: false } });
+    const { doc, said } = run(bare, { changes: [{ part: "shelf", hidden: false }] });
+    expect(doc.equipment.ex?.build?.shelf).toBeUndefined();
+    expect(said).toBe("Cambié el mesón de trabajo. Le puse una repisa abajo al mesón de trabajo.");
+  });
+
   it("repisa sólida de acero a rejilla: mismas medidas, y dice qué cambió", () => {
     const before = kitchen("Repisa mural", { footprint: { w: 1200, d: 350 } });
     const { doc, said } = run(before, {
