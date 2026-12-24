@@ -51,10 +51,19 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   command: {
     file: "understand/interpret.ts",
     now: correcting,
-    why: "Falta maqueta, cuando mira la maqueta.",
+    trial: ({ surface }) => (surface === "scene" ? ["maqueta"] : []),
+    why: "Falta un banco de frases dichas en la maqueta para medir la suya.",
   },
-  component: { file: "understand/component.ts", why: "Faltan componentes y maqueta." },
-  finish: { file: "finishes/model.ts", why: "Falta maqueta." },
+  component: {
+    file: "understand/component.ts",
+    trial: () => ["componentes"],
+    why: "Falta con qué medirla: no hay evals/ de cambiar una pieza.",
+  },
+  finish: {
+    file: "finishes/model.ts",
+    trial: () => ["maqueta"],
+    why: "Se mide con evals/finishes.ts --guides.",
+  },
   library_photo: { file: "library/identify.ts", why: "Falta equipos-de-cocina." },
   import_names: {
     file: "imports/names.ts",

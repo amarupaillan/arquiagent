@@ -8,6 +8,8 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 | [cielos-y-cenefas](cielos-y-cenefas/SKILL.md) | Cielos, cenefas y sus cantos | sketch, plan, section, scene | si nombra o toca un cielo o una cenefa |
 | [leer-croquis](leer-croquis/SKILL.md) | Símbolos y medidas de un croquis a mano | sketch | sin conectar: falta medirla |
 | [cocina-industrial](cocina-industrial/SKILL.md) | Lo que el reglamento chileno pide a una cocina, con su artículo | sketch, plan | sin conectar: falta medirla |
+| [maqueta](maqueta/SKILL.md) | Terminaciones, alturas, piezas y palabras al editar la maqueta | scene | sin conectar: falta medirla |
+| [componentes](componentes/SKILL.md) | Cómo se arma una pieza a medida | scene, plan | sin conectar: falta medirla |
 
 ## Reglas para escribir aquí
 
@@ -19,6 +21,6 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 
 ## Conectar una guía nueva
 
-1. Agregarla a `SKILLS` y a `pickSkills` en `apps/web/lib/understand/knowledge.ts`, y a la tabla de arriba.
+1. Agregarla a `SKILLS` en `apps/web/lib/understand/knowledge.ts` y a la tabla de arriba.
 2. En `guides.ts`, ponerla en `trial` de las llamadas que la necesitan. Ahí solo la usan las mediciones: la app sigue igual.
 3. Medir con y sin ella. Si cumple la regla de `docs/partes/expertos.md`, pasarla a `now`.

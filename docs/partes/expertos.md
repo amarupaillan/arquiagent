@@ -19,7 +19,7 @@ Modelo: el que trae el código. Las variables del Mac pueden cambiarlo; desde aq
 | 1 | Leer la foto de un croquis, y las frases que no son cortas | `lib/sketch/read.ts` | Opus 5.5 (`AI_MODEL_SKETCH`); si llega al límite, Sonnet 5.5 | ninguna | `leer-croquis` y `cocina-industrial` con foto; `corregir-plano` sin foto; `cielos-y-cenefas` si los nombra |
 | 2 | Segunda mirada a los números del croquis | `lib/sketch/second-look.ts` | Sonnet 5.6 (`AI_MODEL_SKETCH_CHECK`) | ninguna | ninguna: solo copia cifras, y tiene que hacerlo sin saber qué esperar |
 | 3 | Orden corta: "córrela 50" | `lib/understand/interpret.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | `corregir-plano`; `cielos-y-cenefas` si toca o nombra uno | `maqueta`, si mira la maqueta |
-| 4 | Cambiar cómo está hecha una pieza | `lib/understand/component.ts` | Haiku 5.5; el reintento, `AI_MODEL_COMMAND_RETRY` | ninguna | `componentes`; `maqueta` |
+| 4 | Cambiar cómo está hecha una pieza | `lib/understand/component.ts` | Haiku 5.5; el reintento, `AI_MODEL_COMMAND_RETRY` | ninguna | `componentes` |
 | 5 | Terminaciones: "el piso gris 20x20" | `lib/finishes/model.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | ninguna | `maqueta` |
 | 6 | Reconocer un equipo por su foto | `lib/library/identify.ts` | Sonnet 5.6 (`AI_MODEL_LIBRARY`) | ninguna | `equipos-de-cocina` |
 | 7 | Nombrar equipos de un plano importado, solo con sus textos | `lib/imports/names.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | ninguna | `equipos-de-cocina`, `leer-plano-equipos` |
@@ -89,8 +89,8 @@ Con tan pocos casos esto detecta mejoras grandes, no diferencias finas. Si queda
 | Llamada | Ya existe | Falta |
 |---|---|---|
 | 1 Croquis | `evals/sketch/measure.ts`: 24 croquis dibujados con respuesta conocida; `--guides` agrega las guías y `--take` repite | Croquis reales del arquitecto; casos con mesones e islas |
-| 3 Orden corta | `evals/ordenes.ts`: 205 frases, con reserva; `--no-guides` corre sin guías | Nada |
-| 5 Terminaciones | `evals/finishes.ts` | Una opción para correr con guía |
+| 3 Orden corta | `evals/ordenes.ts`: 205 frases, con reserva; `--no-guides` corre sin guías | Frases dichas mirando la maqueta, para `maqueta` |
+| 5 Terminaciones | `evals/finishes.ts`: 16 frases; `--guides` agrega `maqueta` | Más frases, y una reserva |
 | 9 Resolver | `evals/resolver.ts` (rama de la mesa): 30 frases | Correrlo con IA de verdad |
 | 4 Pieza, 6 Foto, 7 Nombres | nada | Todo. Para 7 sirven los textos de FVDM y SANAGUS, con el nombre correcto puesto por una persona |
 
@@ -110,14 +110,27 @@ Después, lo mismo con `--take 2` y `--take 3`, y otros nombres.
 2. **Conectar `leer-croquis` y `cocina-industrial`** al croquis, apagadas hasta medir. Hecho.
 3. **Medir** esas dos en el Mac.
 4. **`equipos-de-cocina`** (Catálogo) en las llamadas 6 y 7.
-5. **`maqueta` y `componentes`** en 3, 4, 5 y 9, cuando estén escritas.
+5. **`maqueta` y `componentes`** en 3, 4, 5 y 9: en el mapa, apagadas. Falta resolver las contradicciones de abajo y medir.
 6. **`leer-plano-*`**, cuando Lector tenga una llamada que mire el plano.
+
+## `maqueta` y `componentes`: qué revisar antes de medir
+
+Las dos están en el mapa, sin encender: `maqueta` en terminaciones y en la orden corta sobre la maqueta; `componentes` en cambiar una pieza. Al compararlas con los prompts aparecen contradicciones. Con dos reglas opuestas el modelo elige cualquiera, así que las resuelve primero su dueño, Maqueta y componentes:
+
+| Guía | Dice | El prompt dice |
+|---|---|---|
+| `maqueta` | Un material que no está se dice y no se cambia por el parecido | Terminaciones: usa el más parecido y lo dice |
+| `maqueta` | `finish.set`, `finish.clear`, `up_to_z` | Terminaciones responde con `changes`, `clear` y `up_to_mm`: nombrar otros campos invita a respuestas inválidas |
+| `maqueta` | Repite la lista de materiales | Ya sale del catálogo, siempre al día: conviene borrarla de la guía |
+| `componentes` | "La primera" repisa: preguntar si es arriba o abajo | Sin más señas, la primera es la de arriba |
+| `componentes` | "Sácale las patas": preguntar de qué se sostiene | Lo más probable se hace, no se pregunta |
+| `componentes` | Inclinado o curvo: se dice que no se puede | Un pedido raro se intenta parecido y se avisa en `approx` |
 
 ## Qué necesita cada chat
 
 - **Lector:** el coordinador decidió usar las dos cosas: reglas para muros y vanos, y una IA que mire recortes para lo que las reglas no saben. Al crear esa llamada, poner su archivo en `plan_crops`. Las palabras de "silla" ya están en las reglas del lector (`plan_import/names.py`): convendría ver primero por qué no actuaron en FVDM.
 - **Catálogo:** `equipos-de-cocina` es la que más rinde al principio, porque ya hay dos llamadas esperándola.
-- **Maqueta y componentes:** al escribir `componentes`, traer con fuente las medidas supuestas que hoy están en el prompt de la pieza.
+- **Maqueta y componentes:** resolver la tabla de arriba y, en `componentes`, traer con fuente las medidas supuestas que hoy están en el prompt de la pieza.
 - **Render e Instalaciones:** sus guías no tienen todavía quién las reciba. Conviene definir la llamada antes de escribirlas.
 
 ## Sin comprobar
