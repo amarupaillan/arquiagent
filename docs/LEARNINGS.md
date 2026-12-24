@@ -96,3 +96,5 @@ Formato: `- AAAA-MM-DD · área · qué pasó · regla para la próxima vez`.
 - **Un navegador nuevo también tiene que salir por el túnel** (`agent/cdp.ts`): Obscura no deja interceptar pedidos como Playwright, así que el corte mientras la clave está escrita se hace ahí.
 - **Un intento que puede bloquear una cuenta se anota antes de hacerlo**, no después: si algo se corta al medio, nadie sabría que se hizo.
 - **Una ficha abierta no prueba que el equipo se siga vendiendo.** Una de la lista de 120 decía "Discontinued" y nombraba a su reemplazo · al agregar un modelo, buscar esa palabra en su página.
+- 2026-12-24 · lectura de CAD · `ezdwg` 0.24.0 atribuye mal el bloque de lo que está en el modelo o en la hoja, y al pasar a DXF pierde sólidos y bloques · el lugar se toma de `decode_entity_placements` y el 3D se lee directo del DWG (`cad_worker.equipment`), sin pasar por DXF.
+- 2026-12-24 · 3D de fabricantes · un DWG puede declarar pulgadas y venir en milímetros, venir acostado o tener el acero en rojo, y convertirse sin ningún error · además de contar los que abren, se miran todos en una lámina y se revisan sus medidas.

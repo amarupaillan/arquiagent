@@ -192,6 +192,34 @@ it("a damaged, empty or foreign file is an answer, not a breakdown", async () =>
   expect(await convertModel(new Uint8Array(51 * 1024 * 1024), "obj")).toEqual({ why: "too_big" });
 });
 
+it("joins the loose triangles and the solids of a DWG, both in millimetres", async () => {
+  const floor = new Float32Array([0, 0, -500, 100, 0, -500, 0, 100, -500]);
+  const answer = {
+    meshes: [{ color: [1, 0, 0], position: Buffer.from(floor.buffer).toString("base64") }],
+    step: new TextDecoder().decode(file("horno.step.gz")),
+  };
+  const parts = (value: object) => new TextEncoder().encode(JSON.stringify(value));
+  const heights = async (value: object, format: "parts" | "step") => {
+    const made = await convertModel(
+      format === "step" ? file("horno.step.gz") : parts(value),
+      format,
+    );
+    if (!("glb" in made)) throw new Error(made.why);
+    const glb = Buffer.from(made.glb);
+    const { accessors } = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) as {
+      accessors: Array<{ min?: number[]; max?: number[] }>;
+    };
+    const has = accessors.flatMap(({ min, max }) => (min && max ? [[min[1]!, max[1]!]] : []));
+    return [Math.min(...has.map(([low]) => low!)), Math.max(...has.map(([, high]) => high!))];
+  };
+  const [, top] = await heights({}, "step");
+  const both = await heights(answer, "parts");
+  expect(both[0]).toBeCloseTo(-0.5);
+  expect(both[1]).toBeCloseTo(top!);
+  expect(await convertModel(parts({ meshes: [], step: null }), "parts")).toEqual({ why: "empty" });
+  expect(await convertModel(parts({ step: 3 }), "parts")).toEqual({ why: "damaged" });
+});
+
 it("stops when it takes too long, and refuses what an iPad cannot move", async () => {
   expect(await convertModel(file("horno.fbx"), "fbx", { milliseconds: 20 })).toEqual({
     why: "too_slow",

@@ -127,3 +127,7 @@ El contrato de las operaciones vive en el repo (`packages/ops-schema`, D42). `te
 - **PDF (W31)**: las pruebas usan PDF sintéticos (D32). Los recintos no son operaciones. No se leen cotas en pies y pulgadas ni textos en otras escalas. No hay detección de puertas sin arco ni de ventanas. Las curvas con tramos rectos y Bézier en el mismo trazo cuentan solo como arco.
 - **Tramas**: tres líneas paralelas a igual distancia se leen como trama. Si las exteriores quedan a 400 mm o menos sale un solo muro entre ellas; si quedan más lejos (por ejemplo, dos muros de 250 mm que comparten una cara), no sale ninguno y queda el aviso en `read_notes`.
 - **Memoria en macOS**: el único límite es el vigía, que mide `phys_footprint` cada 50 ms. Entre dos mediciones el hijo puede pasar el tope en lo que alcance a reservar en ese intervalo; no hay un tope del núcleo como `RLIMIT_AS` en Linux.
+
+## Leer el 3D de un equipo (`src/cad_worker/equipment/`)
+
+`python -I -m cad_worker.equipment < pedido.json > respuesta.json` recibe `{"path": …}` de un DWG y devuelve sus caras como triángulos y sus sólidos ACIS como STEP, todo en milímetros. `packages/model-convert` lo pasa a GLB. Si no puede, sale con 2 y dice por qué: `flat` (es un dibujo plano), `too_heavy` o `damaged`. Detalle en [`docs/catalogo/dwg-3d.md`](../../docs/catalogo/dwg-3d.md).
