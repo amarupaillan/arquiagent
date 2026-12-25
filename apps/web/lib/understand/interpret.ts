@@ -6,6 +6,7 @@ import { DailyLimitError } from "../costs/shared.ts";
 import { checkAdds } from "./adding.ts";
 import { type CheckInput, fitsAsOption, judge } from "./check.ts";
 import { draftOf } from "./draft.ts";
+import { withGuides } from "./guides.ts";
 import { labelOf } from "./labels.ts";
 import { buildCommandPrompt, buildCommandRetry, COMMAND_SYSTEM, type Example } from "./prompt.ts";
 import { plain } from "./quantities.ts";
@@ -84,7 +85,7 @@ export async function interpretCommand(
     spent: { ...spent, ms: Math.round(clock() - started) },
   });
 
-  const system = [COMMAND_SYSTEM, ...(deps.knowledge ?? [])].join("\n\n");
+  const system = withGuides(COMMAND_SYSTEM, deps.knowledge ?? []);
   const prompt = buildCommandPrompt(input);
   let next = prompt;
   let reason: EscalateReason = "invalid";

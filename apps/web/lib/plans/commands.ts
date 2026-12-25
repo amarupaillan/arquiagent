@@ -128,7 +128,6 @@ async function refuseBrand(db: Db, member: Member, before: Doc, after: Doc): Pro
     .map((id) => [before.equipment[id]?.catalog_id, after.equipment[id]] as const)
     .filter(([was, now]) => now !== undefined && was !== now.catalog_id)
     .flatMap(([was, now]) => [was ?? [], now?.catalog_id ?? []].flat());
-  if (dressed.length === 0 && swapped.length === 0) return;
   const worn = dressed.flatMap(({ catalog_id }) => catalog_id ?? []);
   const ids = [...new Set([...worn, ...swapped])].filter((id) => z.uuid().safeParse(id).success);
   const products = ids.length === 0 ? [] : await listProducts(db, member, { ids });

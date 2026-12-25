@@ -259,11 +259,16 @@ describe("lo que las reglas no entienden completo", () => {
   });
 
   it("si no se pudo poner, lo dice en la franja", async () => {
-    const { say } = await open(doc(), () => {
+    const { say, calls } = await open(doc(), () => {
       throw new Error("caída");
     });
     await say("piso de porcelanato 20x20 tipo mantequilla").catch(() => undefined);
+    // Un segundo después lo pide de nuevo sola. Sin esperarla, ese pedido cae en otra prueba.
+    const asked = () => calls.filter(({ path }) => path === "terminacion");
+    await vi.waitFor(() => expect(asked()).toHaveLength(2), 10_000);
+    await does(() => undefined);
     expect(place.proposal).toBeNull();
+    expect(strip() + String(seen.chat!.problem)).toContain("No hay conexión");
   });
 });
 

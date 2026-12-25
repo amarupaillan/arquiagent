@@ -313,6 +313,33 @@ describe("cambios en la librería", () => {
     expect((await order(raw(move))).kind).toBe("proposed");
   });
 
+  it("un equipo de marca leído del plano: se corrige su medida, no su forma ni su material", async () => {
+    await sketch();
+    const at = { x: 1500, y: 1500 };
+    const footprint = { w: 850, d: 800 };
+    const read: Op = {
+      op: "equipment.place",
+      id: "rat",
+      label: "Horno Rational",
+      category: "horno",
+      position: at,
+      rotation: 0,
+      footprint,
+      height: 1000,
+    };
+    expect((await order(raw(read))).kind).toBe("proposed");
+    await accept();
+    const wrong: Op[] = [
+      { op: "finish.set", target: "rat", finish: { material: "cobre" } },
+      { op: "equipment.set", id: "rat", patch: { build: { stand: "wall" } } },
+    ];
+    for (const op of wrong) {
+      await expect(order(raw(op)), JSON.stringify(op)).rejects.toMatchObject({ code: "CANNOT" });
+    }
+    const size: Op = { op: "equipment.set", id: "rat", patch: { height: 1014 } };
+    expect((await order(raw(size))).kind).toBe("proposed");
+  });
+
   it("si la página no decía las medidas, se completan una vez", async () => {
     unox({ dims_mm: null });
     expect((await changeProduct(db, member, ID, { dims })).dims).toEqual(dims);

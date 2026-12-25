@@ -20,6 +20,13 @@ export interface LockedPiece {
 const equipmentOf = (op: Op): string | null =>
   op.op === "finish.set" ? (targetParts(op.target).piece.split("/")[0] ?? null) : null;
 
+/**
+ * Un original del plano: un producto de la librería, o una pieza que nombra una marca ("Horno Rational",
+ * leído de un plano) aunque no se sepa todavía qué producto es. A esa se le corrigen las medidas, que
+ * se leyeron y pueden estar mal; ni su forma ni su material.
+ */
+const isOriginal = (piece: Equipment): boolean => isLocked(piece) || brandIn(piece.label) !== null;
+
 type Dressed = Pick<PlanDoc, "equipment" | "finishes">;
 
 /** Lo que una pieza tiene puesto, ella o una parte suya. */
@@ -37,20 +44,20 @@ const wornBy = (plan: Dressed, id: string): string =>
 export const newlyDressed = (before: Dressed, after: Dressed): PlanDoc["equipment"][string][] =>
   Object.values(after.equipment).filter((piece) => {
     const worn = wornBy(after, piece.id);
-    if (piece.catalog_id === undefined || worn === "[]") return false;
+    if (!isOriginal(piece) || worn === "[]") return false;
     const same = before.equipment[piece.id]?.catalog_id === piece.catalog_id;
     return !same || worn !== wornBy(before, piece.id);
   });
 
 /**
- * La pieza, si es un producto de verdad. Se sabe por el plano (`catalog_id`), aunque la librería no
- * responda. Una forma de uso libre no se cambia por partes, pero entera sí toma otro material.
+ * La pieza, si es un producto de verdad. Se sabe por el plano (`catalog_id` o su nombre), aunque la
+ * librería no responda. Una forma de uso libre no se cambia por partes, pero entera sí toma otro material.
  */
 export const lockedPiece = (
   piece: PlanDoc["equipment"][string] | undefined,
   products: readonly Product[],
 ): LockedPiece | null => {
-  if (!piece || !isLocked(piece)) return null;
+  if (!piece || !isOriginal(piece)) return null;
   const product = products.find((item) => item.id === piece.catalog_id);
   if (product && standingOf(product) === "free") return null;
   return { id: piece.id, label: piece.label };
@@ -70,6 +77,10 @@ export function lockedIn(
   return null;
 }
 
+/** Las partes que se le dieron en ArquiAgent. */
+const shapeOf = (piece: Equipment | undefined): string =>
+  [piece?.build, piece?.component].map((part) => (part ? JSON.stringify(part) : "")).join("");
+
 /**
  * Un cambio que deja un original a medias: sigue nombrando la marca sin serlo, o dice ser un producto y
  * no mide lo que su ficha. null: ninguno. Cómo se ve lo cuida `newlyDressed`; que siga igual, `plan-core`.
@@ -82,6 +93,10 @@ export function halfOriginal(
   const { min } = LIMITS.equipmentSideMm;
   for (const piece of Object.values(after.equipment)) {
     const was = before.equipment[piece.id];
+    const isRead = piece.catalog_id === undefined && brandIn(piece.label) !== null;
+    if (was && isRead && shapeOf(piece) !== "" && shapeOf(piece) !== shapeOf(was)) {
+      return lockedText({ id: piece.id, label: piece.label });
+    }
     if (was?.catalog_id === piece.catalog_id) continue;
     if (piece.catalog_id === undefined) {
       const old = products.find((item) => item.id === was?.catalog_id);

@@ -32,7 +32,7 @@ Pedido de Amaru del 2026-12-24: un equipo de marca es un original y no se modifi
 
 - **En la librería** no se le cambia el nombre ni las medidas. Si la ficha no las traía, se completan una vez.
 - **En el plano** no se le cambia forma, partes, medidas ni material. Se mueve, se gira, se quita, se cambia por otro modelo o se copia. La copia pierde la marca (`halfOriginal`): nada puede llamarse Rational sin serlo.
-- **Un equipo de marca leído de un plano** ("Horno Rational", sin producto detrás) no se guarda como pieza propia. En el plano se puede corregir su medida, porque es una lectura y no un original.
+- **Un equipo de marca leído de un plano** ("Horno Rational", sin producto detrás) no se guarda como pieza propia. En el plano se corrige su medida, porque se leyó y puede estar mal; su forma y su material no se cambian.
 - La base cuida sola lo que viene del sitio del fabricante. Lo de distribuidores lo cuida la app.
 
 Antes, los equipos con ficha de distribuidor (44 de los 120 más usados) se podían cambiar.

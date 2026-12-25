@@ -9,7 +9,8 @@ import type { CorrectionStore } from "../corrections/store.ts";
 import type { Drawing } from "./component.ts";
 import type { InterpretDeps } from "./interpret.ts";
 import { onFloor } from "./floor.ts";
-import { loadSkills, pickSkills } from "./knowledge.ts";
+import { guidesFor } from "./guides.ts";
+import { loadSkills } from "./knowledge.ts";
 import { piecesOf } from "./pieces.ts";
 import { type Answer, understand, type Understood } from "./route.ts";
 import type { QuickContext } from "./quick.ts";
@@ -90,7 +91,7 @@ export async function takeOrder(
   }
   const surface = body.view.kind;
   const types = [...new Set(selected.map((piece) => piece.type))];
-  const skills = pickSkills({ surface, said: body.said, types });
+  const skills = guidesFor("command", { surface, said: body.said, types });
   let similarIds: string[] = [];
   let loaded: Promise<string[]> | undefined;
   const lessonsOnce = (): Promise<string[]> => (loaded ??= deps.lessons());

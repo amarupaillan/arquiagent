@@ -24,6 +24,7 @@ import {
 import { z } from "zod";
 
 import { DailyLimitError } from "../costs/shared.ts";
+import { systemFor } from "../understand/guides.ts";
 import type { Turn } from "./talk.ts";
 import { USUAL_MARGIN_MM, USUAL_ZONE_MM, zonePolygon } from "./zones.ts";
 
@@ -211,13 +212,14 @@ export async function readFinish(
 ): Promise<FinishReading> {
   const places = placesOf(input.talk.plan);
   const prompt = promptOf(input, places);
+  const system = await systemFor("finish", FINISH_SYSTEM);
   let next = prompt;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     let output: unknown;
     try {
       const response = await deps.ai.generateObject({
         model: deps.model,
-        system: FINISH_SYSTEM,
+        system,
         prompt: next,
         schema: SCHEMA,
         toolName: "change_finishes",

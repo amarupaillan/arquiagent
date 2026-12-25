@@ -78,9 +78,14 @@ function passages(
   to: number,
 ): Pair[] {
   const pairs: Pair[] = [];
+  const boxes = items.map(({ shape }) => boxOf(shape));
   items.forEach((a, i) => {
-    for (const b of items.slice(i + 1)) {
+    for (let j = i + 1; j < items.length; j += 1) {
+      const b = items[j] as Obstacle;
       if (a.wall && b.wall) continue;
+      // Las figuras nunca están más cerca que sus cajas: con las cajas lejos no hay qué medir. Sin
+      // esto, un plano de cientos de equipos medía cada par y la mesa demoraba en abrir.
+      if (apartBy(boxes[i] as Box, boxes[j] as Box) >= to - SLACK_MM) continue;
       const gap = gapBetween(a.shape, b.shape);
       if (gap.mm < from(a, b) || gap.mm >= to - SLACK_MM) continue;
       // El mesón que lleva adentro a uno de los dos no está entre ellos.
@@ -96,6 +101,22 @@ function passages(
   });
   return pairs.sort((x, y) => x.gap.mm - y.gap.mm || compareText(x.a.id + x.b.id, y.a.id + y.b.id));
 }
+
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+function boxOf(shape: readonly Point[]): Box {
+  const xs = shape.map((p) => p.x);
+  const ys = shape.map((p) => p.y);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+const apartBy = (a: Box, b: Box): number =>
+  Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
 
 /** Junta los pares que dan al mismo pasillo: los que comparten una pieza por el mismo lado. */
 function groupBySide(pairs: readonly Pair[]): Pair[][] {
