@@ -5,6 +5,8 @@ from __future__ import annotations
 import base64
 import io
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -53,3 +55,25 @@ def test_too_many_or_upside_down_zones_are_refused(tmp_path: Path) -> None:
         ask(tmp_path, [], [0, 0, 10, 10], MAX_CROPS + 1)
     with pytest.raises(Refused):
         ask(tmp_path, [], [10, 0, 0, 10])
+
+
+def test_the_app_gets_one_image_per_zone_from_the_reader(tmp_path: Path) -> None:
+    """El camino entero que usa la app: proceso aparte, con un muro ya leído pintado."""
+    wall = [[10, 30], [90, 30], [90, 45], [10, 45]]
+    zones = [{"id": f"z{n}", "box": [0, 0, 100, 50], "marks": []} for n in (1, 2)]
+    path = tmp_path / "plano.crops"
+    path.write_text(json.dumps({"trace": TRACE, "walls": [wall], "crops": zones}))
+    done = subprocess.run(
+        [sys.executable, "-I", "-m", "cad_worker.plan_import"],
+        input=json.dumps({"path": str(path), "kind": "crops"}).encode(),
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    out = json.loads(done.stdout)
+    assert (out["version"], out["kind"]) == (1, "crops")
+    assert [crop["id"] for crop in out["crops"]] == ["z1", "z2"]
+    image = Image.open(io.BytesIO(base64.b64decode(out["crops"][0]["png"]))).convert("RGB")
+    inside_the_wall = image.getpixel((LONG_SIDE // 5, LONG_SIDE * 38 // 100))
+    assert inside_the_wall == (0xCF, 0xD8, 0xE6)

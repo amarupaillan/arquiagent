@@ -1,5 +1,7 @@
 import type { ObjectRequest } from "@arquiagent/ai-adapter";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { Reading } from "../../lib/imports/contract";
@@ -80,17 +82,38 @@ describe("qué se le muestra a la IA", () => {
     expect(first?.written).toContain("COCINA");
   });
 
-  it("el lector dibuja los recortes", async () => {
-    const plan = unnamed([2000, 2000]);
-    const { crops } = planCrops(plan, 16);
-    const images = await drawCrops(cropOrder(plan, crops));
-    expect([...images.keys()]).toEqual(["z1"]);
-    expect(
-      Buffer.from(images.get("z1") ?? "", "base64")
-        .subarray(1, 4)
-        .toString(),
-    ).toBe("PNG");
-  }, 30_000);
+  // El dibujo de verdad lo prueba `services/cad-worker/tests/test_plan_crops.py`.
+  it("le manda al lector los recortes y recibe una imagen por cada uno", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "crops-program-"));
+    try {
+      const at = (name: string) => join(folder, name);
+      const program = [
+        "#!/bin/sh",
+        `cat > "${at("request.json")}"`,
+        `cp "$(sed -E 's/.*"path":"([^"]*)".*/\\1/' "${at("request.json")}")" "${at("order.json")}"`,
+        `cat "${at("reply.json")}"`,
+      ];
+      writeFileSync(at("python"), `${program.join("\n")}\n`, { mode: 0o700 });
+      writeFileSync(
+        at("reply.json"),
+        JSON.stringify({ version: 1, kind: "crops", crops: [{ id: "z1", png: "aGk=" }] }),
+      );
+      const env = { CAD_PYTHON: at("python"), PATH: "/usr/bin:/bin" };
+      const plan = unnamed([2000, 2000]);
+      const order = cropOrder(plan, planCrops(plan, 16).crops);
+
+      expect(await drawCrops(order, { env })).toEqual(new Map([["z1", "aGk="]]));
+      const read = (name: string): unknown => JSON.parse(readFileSync(at(name), "utf8"));
+      expect(read("request.json")).toMatchObject({ kind: "crops" });
+      expect(read("order.json")).toEqual(JSON.parse(JSON.stringify(order)));
+      expect(order.crops[0]).toMatchObject({ id: "z1", marks: [{ n: 1 }, { n: 2 }] });
+
+      writeFileSync(at("reply.json"), JSON.stringify({ version: 1, kind: "crops" }));
+      await expect(drawCrops(order, { env })).rejects.toMatchObject({ code: "READ_FAILED" });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("lo que contesta la IA", () => {
