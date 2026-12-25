@@ -571,6 +571,8 @@ def _by_leader(
     waiting = [i for i, p in enumerate(pieces) if not p.name and p.kind == "equipment"]
     known = [i for i, p in enumerate(pieces) if p.kind == "equipment"]
     guides = _Guides([ln for ln in lines if ln.block < 0 and ln.length <= 4000])
+    # Cientos de piezas por cientos de puntas: se busca por lugar, no una por una.
+    placed = STRtree([shapes[i] for i in known])
     for label in _paragraphs(labels):
         if ROOMS.fullmatch(plain(label.text)):
             rest.append(label)
@@ -582,7 +584,7 @@ def _by_leader(
             label.at[0] + (half if abs(label.angle) < 45 else 1.8 * label.size),
             label.at[1] + (1.8 * label.size if abs(label.angle) < 45 else half),
         )
-        target = _pointed(near, guides, shapes, known)
+        target = _pointed(near, guides, shapes, known, placed)
         sure = target is not None
         if target is None and (equipment_name(label.text) or code_of(label.text) in codes):
             close = [i for i in waiting if shapes[i].intersects(near)]
@@ -613,20 +615,24 @@ class _Guides:
 
     def touching(self, x0: float, y0: float, x1: float, y1: float) -> list[Line]:
         """Las que tienen una punta en la caja, en el orden del dibujo."""
-        found = {
-            i
-            for cx in range(int(x0 // self.CELL), int(x1 // self.CELL) + 1)
-            for cy in range(int(y0 // self.CELL), int(y1 // self.CELL) + 1)
-            for i in self.cells.get((cx, cy), ())
-            if any(
-                x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for p in (self.lines[i].a, self.lines[i].b)
-            )
-        }
-        return [self.lines[i] for i in sorted(found)]
+        found = set()
+        lines = self.lines
+        for cx in range(int(x0 // self.CELL), int(x1 // self.CELL) + 1):
+            for cy in range(int(y0 // self.CELL), int(y1 // self.CELL) + 1):
+                for i in self.cells.get((cx, cy), ()):
+                    ln = lines[i]
+                    (ax, ay), (bx, by) = ln.a, ln.b
+                    if (x0 <= ax <= x1 and y0 <= ay <= y1) or (x0 <= bx <= x1 and y0 <= by <= y1):
+                        found.add(i)
+        return [lines[i] for i in sorted(found)]
 
 
 def _pointed(
-    near: Polygon, guides: _Guides, shapes: Sequence[Polygon], waiting: Sequence[int]
+    near: Polygon,
+    guides: _Guides,
+    shapes: Sequence[Polygon],
+    known: Sequence[int],
+    placed: STRtree,
 ) -> int | None:
     """La pieza donde termina la línea guía que sale del texto. Puede traer un quiebre."""
     x0, y0, x1, y1 = near.bounds
@@ -645,7 +651,7 @@ def _pointed(
                 continue  # una esquina de otra cosa, no el quiebre de una guía
             for end in (*ends, tip):
                 spot = box(end[0] - 40, end[1] - 40, end[0] + 40, end[1] + 40)
-                hit = [i for i in waiting if shapes[i].intersects(spot)]
+                hit = [known[int(j)] for j in sorted(placed.query(spot, predicate="intersects"))]
                 if hit and not near.intersects(shapes[hit[0]]):
                     return min(hit, key=lambda i: shapes[i].area)
     return None
