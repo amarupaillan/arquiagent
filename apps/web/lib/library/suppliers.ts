@@ -1,6 +1,6 @@
 import type { WebResult } from "./firecrawl.ts";
 import { type Kind, kindOf, plain } from "./kinds.ts";
-import { modelOf } from "./page.ts";
+import { modelOf } from "./model-code.ts";
 import { isNever, publicUrl, siteOf } from "./sites.ts";
 
 /** Una empresa en cuyo sitio se buscan los equipos. */

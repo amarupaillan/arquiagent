@@ -10,6 +10,21 @@ Rama `claude/festive-hypatia-xmb9zr`. Junta `equipos-nuevos` y `scraper-catalogo
 - **Precio aproximado.** Con una foto sale junto a los resultados. Por nombre, con el botón "Ver cuánto vale, más o menos". Muestra el rango, si es el mismo modelo o parecidos, y la página de cada precio.
 - **Avance.** Proveedores muestra cuántos de los 120 equipos más usados tienen ficha y 3D, y qué falta en cada uno. La lista está en `docs/catalogo/lista-equipos.md`.
 
+## Recorrer el portal entero
+
+**Proveedores → Recorrer el portal.** Entra una vez con la cuenta y revisa página por página. Guarda cada equipo apenas lo encuentra, con su ficha en PDF, hasta 6 fotos y su 3D, por confirmar.
+
+- **Formato.** Baja un solo 3D por equipo, en este orden: GLB, STEP, FBX, OBJ, DWG, Revit. Si uno no abre, prueba el siguiente. Un ZIP se abre y se usa el mejor 3D que trae.
+- **Detener y seguir.** Se detiene en cualquier momento. "Seguir donde quedó" no repite páginas ni descargas, tampoco si se reinició el servidor.
+- **Avance.** Muestra páginas revisadas y por revisar, lo guardado, y "Para ver a mano": lo que no bajó, con su enlace y el motivo.
+- **Permiso.** De cualquier marca pide quién lo dio y cuándo. Queda anotado en cada archivo.
+- **Ritmo.** 2 segundos entre páginas y 250 páginas por visita. Respeta el `robots.txt`.
+- **Se detiene solo** si el portal pide un captcha, cierra la sesión, contesta que está frenando al programa, o falla varias veces seguidas. No insiste.
+
+El avance está en la carpeta de datos (`suppliers/<organización>/<sitio>.<persona>.tour.json`), sin la clave. El código está en `portal/agent/tour.ts` y `equipment.ts`.
+
+Se puede probar en la demostración: agregar la empresa `example.com`, con usuario y clave `prueba` y la página `https://portal.example.com/ingreso`.
+
 ## Qué se sumó a `scraper-catalogos`
 
 Su pantalla, su recorrido por catálogo y su guardado siguen igual. Cambió esto:
@@ -28,10 +43,11 @@ Paso a paso en `docs/catalogo/conectar-rational.md`.
 - El ingreso reconoce formularios comunes: clave directa, en dos pasos y con código. El de Rational puede pedir ajustes.
 - Se detiene ante captchas, y si la página de ingreso lleva a otra dirección no escribe la clave.
 - Los archivos que un portal arma con código en la página, sin un enlace, no se bajan.
-- ZIP, DWG y Revit se guardan, pero la maqueta usa la forma genérica.
+- DWG y Revit se guardan, pero la maqueta usa la forma genérica. "Buscar 3D" tampoco abre los ZIP; el recorrido sí.
 - Los precios que se ven dentro de un portal no se leen.
-- Si el servidor se reinicia a mitad de una visita, se pierde y hay que pedirla de nuevo.
-- No tiene botón para detenerla.
+- Si el servidor se reinicia a mitad de una búsqueda, hay que pedirla de nuevo. El recorrido sí se puede seguir.
+- El recorrido lee las medidas en la página. Las que están solo dentro del PDF no se leen: ese PDF queda guardado como ficha.
+- Las fotos y los archivos que el portal tiene en otro sitio no se bajan.
 
 ## Qué se miró en GitHub
 
@@ -56,3 +72,7 @@ CHROME_BIN=… OBSCURA_BIN=… ARQUIAGENT_BROWSER_PATH=… pnpm --filter @arquia
 ```
 
 Sin esas rutas se saltan las del navegador que falte. El portal de mentira cubre: ingreso directo, en dos pasos, con código y dibujado con código; clave mala con un solo intento; captcha, formulario ajeno y redirección sin escribir la clave.
+
+## El primer recorrido con una cuenta real
+
+Se hace con Amaru mirando, en un solo portal y con pocas páginas, y se detiene a mano. Antes de recorrer más se revisa con esa persona la lista de enlaces saltados y el historial de la cuenta: que no haya ningún pedido, cambio ni aviso que no hizo nadie. Las pruebas usan portales inventados: no muestran todo lo que un portal real puede tener.

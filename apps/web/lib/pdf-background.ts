@@ -3,7 +3,7 @@ import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 
 let workerReady = false;
 
-function ensureWorker(): void {
+export function ensureWorker(): void {
   if (workerReady) return;
   GlobalWorkerOptions.workerSrc = new URL(
     "pdfjs-dist/build/pdf.worker.min.mjs",

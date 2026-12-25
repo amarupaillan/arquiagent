@@ -10,7 +10,8 @@ export const LIMITS = {
 } as const;
 
 export const FORMATS = ["step", "obj", "fbx"] as const;
-export type Format = (typeof FORMATS)[number];
+/** `parts` is not a file of a manufacturer: it is what `cad_worker.equipment` took out of a DWG. */
+export type Format = (typeof FORMATS)[number] | "parts";
 
 export type Failure = "too_big" | "too_heavy" | "too_slow" | "out_of_memory" | "damaged" | "empty";
 
