@@ -113,7 +113,12 @@ export async function fakePortal(mode: Mode = "plain"): Promise<FakePortal> {
      <table><tr><th>Dimensions</th><th>Metric</th></tr>
        <tr><td>Width</td><td>850 mm</td></tr><tr><td>Depth</td><td>775 mm</td></tr>
        <tr><td>Height</td><td>804 mm</td></tr></table>
-     <p>3D model <a href="/files/classic.glb">Download GLB 3D</a></p>`,
+     <p>3D model <a href="/files/classic.glb">Download GLB 3D</a></p>
+     <p><a href="/docs/classic-data-sheet.pdf">Data sheet PDF</a>
+        <a href="/docs/classic-manual.pdf">Installation manual PDF</a></p>
+     <img src="/photo/front-640.svg"><img src="/photo/icon-40.svg">
+     <img src="/logo-lazy.png"><img src="/photo/lazy.jpg">
+     <a href="/products/other"><img src="/photo/other-640.svg"></a>`,
   );
   const home = page(
     "Partner portal",
@@ -176,6 +181,12 @@ export async function fakePortal(mode: Mode = "plain"): Promise<FakePortal> {
         return go("/login", { "Set-Cookie": "session=; Path=/; Max-Age=0" });
     }
     if (!open) return go("/login");
+    const side = /^\/photo\/[a-z]+-(\d+)\.svg$/.exec(url.pathname)?.[1];
+    if (side !== undefined) {
+      response.writeHead(200, { "Content-Type": "image/svg+xml" });
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"/>`;
+      return void response.end(svg);
+    }
     switch (url.pathname) {
       case "/home":
         return html(home);

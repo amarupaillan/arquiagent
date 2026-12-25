@@ -22,6 +22,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # plan-core mide cuánto tarda en dibujar. Con los demás paquetes corriendo al lado mide la carga
+      # de la máquina, así que va primero y solo; `pnpm test` toma ese resultado del caché de turbo.
+      - run: pnpm exec turbo run test --filter=@arquiagent/plan-core
       - run: pnpm test
         env:
           # El Chrome que trae la máquina. Sin esto, las pruebas del navegador se saltan sin avisar.
