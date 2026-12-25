@@ -11,7 +11,7 @@ import { MAX_PHOTOS, type PhotoPlace, PhotosFull, type PhotoStore } from "../pho
 import { PhotoFacts } from "../photos/types.ts";
 import type { RenderBudget } from "./budget.ts";
 import type { BundleOrder } from "./bundle.ts";
-import { EngineBusy, EngineError, type RenderEngine } from "./engine.ts";
+import { EngineBusy, EngineError, EngineMismatch, type RenderEngine } from "./engine.ts";
 import { isActive, pixelsOf, RenderJob, RenderOrder } from "./types.ts";
 
 /**
@@ -88,6 +88,13 @@ const FULL_MESSAGE = `Este plano ya tiene ${MAX_PHOTOS} fotos, que es lo más qu
 const TRIES = 3;
 /** Sin una sola respuesta en este tiempo, se da por perdido. */
 const SILENCE_MS = 24 * 60 * 60_000;
+/** En Modal se corta a los 7 minutos, y en este computador a los 20. */
+const PATIENCE_MS = 30 * 60_000;
+/**
+ * El tercero de la fila espera a dos, de hasta 14 minutos cada uno. Más que esto es que el motor no
+ * logra partir: Modal lo intentaría sin fin, y cada intento se paga.
+ */
+const QUEUE_MS = 45 * 60_000;
 
 export interface DeskParts {
   root: string;
@@ -99,8 +106,10 @@ export interface DeskParts {
   now?: () => Date;
   /** Cada cuánto se pregunta cómo va. */
   every?: number;
-  /** Cuánto puede llevar calculándose. En cola espera seis veces eso. */
+  /** Cuánto puede llevar calculándose. */
   patience?: number;
+  /** Cuánto puede llevar en la cola. */
+  queue?: number;
   /** Cuánto se espera al motor si no contesta nada. */
   silence?: number;
 }
@@ -118,7 +127,8 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
   const {
     now = () => new Date(),
     every = 5_000,
-    patience = 60 * 60_000,
+    patience = PATIENCE_MS,
+    queue = QUEUE_MS,
     silence = SILENCE_MS,
   } = parts;
 
@@ -217,6 +227,13 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
           continue;
         }
         report("render_send_failed", error);
+        if (error instanceof EngineMismatch) {
+          const message =
+            "No mandé la foto: el programa que las hace en Modal no es el de esta versión de la app, y podría costar más. Avísele a Amaru.";
+          // Si antes se perdió una respuesta, no se sabe si ese llegó.
+          await fail(place, job, message, tries > 1 ? job.most : 0);
+          return null;
+        }
         if (error instanceof EngineError && error.status < 500) {
           const key = error.status === 401 || error.status === 403;
           const what = key ? "Modal no aceptó la llave." : "Modal no aceptó esta escena.";
@@ -249,7 +266,7 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
         if (seen.state !== current.state) await update(place, job.id, { state: seen.state });
         else {
           const waited = now().getTime() - Date.parse(current.since ?? current.at);
-          if (waited > patience * (seen.state === "queued" ? 6 : 1)) {
+          if (waited > (seen.state === "queued" ? queue : patience)) {
             await engine.cancel(call).catch(() => undefined);
             return await fail(place, job, "Demoró demasiado y lo detuve.", job.most);
           }

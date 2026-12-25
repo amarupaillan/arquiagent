@@ -10,16 +10,18 @@ from render_worker.door import Gone, Waiting, create_door  # noqa: E402
 
 
 class Fake:
-    gpu = "T4"
+    limits: dict[str, str | int] = {"gpu": "T4", "most": 420}
 
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.sent: list[str] = []
         self.cancelled: list[str] = []
         self.orders: dict[str, str] = {}
         self.running: set[str] = set()
         self.answer: Any = Waiting()
 
-    async def spawn(self, block: bytes) -> str:
+    async def spawn(self, block: bytes, order: str) -> str:
+        self.sent.append(order)
         self.calls.append(f"fc-0000000{len(self.calls)}")
         return self.calls[-1]
 
@@ -51,16 +53,18 @@ def test_an_order_starts_one_render_even_if_it_is_sent_again() -> None:
     assert (first.status_code, first.json()) == (202, {"id": "fc-00000000"})
     assert door.post("/renders", content=pack(), headers=ORDER).json() == first.json()
     assert cloud.calls == ["fc-00000000"]
+    # The render gets the name of the order: by it, it knows that it began before.
+    assert cloud.sent == [ORDER["X-Render-Order"]]
     other = {"X-Render-Order": "20261223T000000-abcdef02"}
     assert door.post("/renders", content=pack(), headers=other).json() == {"id": "fc-00000001"}
 
 
 def test_the_same_order_twice_at_once_leaves_the_first() -> None:
     class Slow(Fake):
-        async def spawn(self, block: bytes) -> str:
+        async def spawn(self, block: bytes, order: str) -> str:
             # The other one got there while this one was starting.
             self.orders[ORDER["X-Render-Order"]] = "fc-firstfirst"
-            return await super().spawn(block)
+            return await super().spawn(block, order)
 
     cloud = Slow()
     reply = TestClient(create_door(cloud)).post("/renders", content=pack(), headers=ORDER)
@@ -102,4 +106,4 @@ def test_says_how_it_goes_and_brings_the_photo() -> None:
     assert door.get(see).status_code == 410
     assert door.delete(see).status_code == 204
     assert cloud.cancelled == ["fc-00000000"]
-    assert door.get("/health").json() == {"ok": True, "gpu": "T4"}
+    assert door.get("/health").json() == {"ok": True, "gpu": "T4", "most": 420}

@@ -63,4 +63,4 @@ Para apagarlo: `uv run --group modal modal app stop arquiagent-render`.
 
 ## Límites de lo que puede costar un pedido
 
-Una tarjeta a la vez, sin reintentos, 240 s para partir, 540 s para calcular, 20 s de espera antes de apagarse, y 4 núcleos con 16 GB como máximo. `apps/web/lib/renders/engine.ts` calcula con esos números lo más caro posible, y una prueba compara los segundos. Si cambia la tarjeta, los núcleos o la memoria, se cambia también ahí.
+Una tarjeta a la vez, cada pedido se calcula una sola vez aunque Modal lo parta de nuevo (`once.py`), 180 s para partir, 420 s para calcular, 20 s de espera antes de apagarse, y 4 núcleos con 16 GB como máximo. `apps/web/lib/renders/engine.ts` calcula con esos números lo más caro posible, y una prueba compara los segundos. Si cambia algo de eso, se cambia también ahí y se publica de nuevo: antes de cada foto la app compara con lo publicado, y si no calza no la manda. Lo que corta todo es el tope de la cuenta en Modal.

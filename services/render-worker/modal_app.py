@@ -4,8 +4,11 @@
 
 The door only opens with a proxy token of the workspace (`Modal-Key` and `Modal-Secret`); without it
 Modal answers 401 before any of this runs, and nothing is charged for a card. Limits of what one
-order can cost: a single card at a time, no retries, a time after which it is cut, and no more
-processor nor memory than what is asked for.
+order can cost: a single card at a time, a time after which it is cut, no more processor nor memory
+than what is asked for, and `once`. That last one is needed because `retries=0` is not enough: Modal
+starts an order again if it takes the machine away or the container dies, and with a card that
+cannot be turned off (modal.com/docs/guide/preemption). The second time it stops without rendering.
+What cuts everything, whatever happens, is the budget of the account.
 """
 
 from __future__ import annotations
@@ -21,19 +24,24 @@ HERE = Path(__file__).parent
 if modal.is_local():
     sys.path.insert(0, str(HERE / "src"))
 
-# The cheapest one: with these seconds, an order never goes over USD 0.20.
+# The cheapest one. With these seconds an order and one more start, if Modal takes the machine away,
+# add up to USD 0.195.
 GPU = "T4"
+CORES = 4
+GIB = 16
 # Bringing Blender up, and the longest a render may take after that. The app counts both for its cap
 # (`apps/web/lib/renders/engine.ts`): change them together.
-START_SECONDS = 240
-MOST_SECONDS = 540
+START_SECONDS = 180
+MOST_SECONDS = 420
 # What is left for the final pass after building the scene, cleaning the grain and saving.
-RENDER_SECONDS = 420
+RENDER_SECONDS = 300
 # How long the card waits for another photo before it goes away. It is paid too.
 IDLE_SECONDS = 20
 
 app = modal.App("arquiagent-render")
 steps = modal.Dict.from_name("arquiagent-render-steps", create_if_missing=True)
+# The orders that began to render (`once`).
+begun = modal.Dict.from_name("arquiagent-render-begun", create_if_missing=True)
 # The call each order got: one whose answer was lost on the way is not rendered, nor paid, twice.
 orders = modal.Dict.from_name("arquiagent-render-orders", create_if_missing=True)
 
@@ -53,15 +61,21 @@ door = base.uv_pip_install("fastapi==0.168.1", "starlette==1.10.0").add_local_py
     image=blender,
     gpu=GPU,
     # What is asked for and the most it can take: without the second, more is used and charged.
-    cpu=(4, 4),
-    memory=(16384, 16384),
+    cpu=(CORES, CORES),
+    memory=(GIB * 1024, GIB * 1024),
     startup_timeout=START_SECONDS,
     timeout=MOST_SECONDS,
     scaledown_window=IDLE_SECONDS,
     max_containers=1,
     retries=0,
 )
-def render(block: bytes) -> dict[str, Any]:
+def render(block: bytes, order: str) -> dict[str, Any]:
+    from render_worker.once import once
+
+    return once(begun, order, lambda: photo_of(block))
+
+
+def photo_of(block: bytes) -> dict[str, Any]:
     import tempfile
 
     from render_worker.bundle import read_bundle, unpack
@@ -97,10 +111,17 @@ def web() -> Any:
     from render_worker.door import Gone, Waiting, create_door
 
     class Modal:
-        gpu = GPU
+        limits = {
+            "gpu": GPU,
+            "cores": CORES,
+            "gib": GIB,
+            "start": START_SECONDS,
+            "most": MOST_SECONDS,
+            "idle": IDLE_SECONDS,
+        }
 
-        async def spawn(self, block: bytes) -> str:
-            return str((await render.spawn.aio(block)).object_id)
+        async def spawn(self, block: bytes, order: str) -> str:
+            return str((await render.spawn.aio(block, order)).object_id)
 
         async def result(self, call: str) -> dict[str, Any]:
             try:

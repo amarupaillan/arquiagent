@@ -43,14 +43,22 @@ const SAMPLES = { borrador: 64, normal: 128, grande: 128 } as const;
 // ---------- Modal ----------
 
 /**
- * USD por segundo de una T4 con 4 núcleos y 16 GiB (modal.com/pricing, 2026-12-23). Si cambia la
- * tarjeta en `modal_app.py`, cambia aquí.
+ * La tarjeta y los segundos con que se saca la cuenta. Son los de `modal_app.py`, y antes de mandar
+ * cada foto se comprueba que lo publicado tenga estos mismos.
  */
-export const MODAL_USD_PER_SECOND = 0.00015 + 4 * 0.0000131 + 16 * 0.00000222;
+const MODAL_LIMITS = { gpu: "T4", cores: 4, gib: 16, start: 180, most: 420, idle: 20 } as const;
+/** USD por segundo de esa tarjeta, con sus núcleos y memoria (modal.com/pricing, 2026-12-23). */
+export const MODAL_USD_PER_SECOND =
+  0.00015 + MODAL_LIMITS.cores * 0.0000131 + MODAL_LIMITS.gib * 0.00000222;
 /** Partir, cargar Blender y esperar un poco antes de apagarse también se paga. Es un aproximado. */
 const AROUND_SECONDS = 60;
-/** `START_SECONDS`, `MOST_SECONDS` e `IDLE_SECONDS` de `modal_app.py`: más que eso no puede correr. */
-export const MODAL_MOST_USD = roundUp((240 + 540 + 20) * MODAL_USD_PER_SECOND);
+/**
+ * Partir, calcular y apagarse, más otra partida: si Modal quita la máquina a medio camino, el pedido
+ * parte de nuevo, ve que ya había empezado y se detiene (`render_worker/once.py`). Si la quitara dos
+ * veces, cada partida de más puede sumar hasta USD 0,05; ahí corta el tope de la cuenta en Modal.
+ */
+const { start, most, idle } = MODAL_LIMITS;
+export const MODAL_MOST_USD = roundUp((start + most + idle + start + idle) * MODAL_USD_PER_SECOND);
 
 const SEND_MS = 120_000;
 const ASK_MS = 60_000;
@@ -82,6 +90,12 @@ export function modalEngine(
     biggest: 3840,
     samples: SAMPLES,
     async start(bundle, ticket) {
+      const health = await ask("/health", {}, ASK_MS);
+      if (!health.ok) throw new EngineError(health.status);
+      const there = (await health.json()) as Record<string, unknown>;
+      for (const [name, value] of Object.entries(MODAL_LIMITS)) {
+        if (there[name] !== value) throw new EngineMismatch();
+      }
       const reply = await ask(
         "/renders",
         {
@@ -128,6 +142,14 @@ export class EngineError extends Error {
     super(`render engine answered ${status}`);
     this.name = "EngineError";
     this.status = status;
+  }
+}
+
+/** Lo publicado en Modal no es lo que la app sabe cobrar: podría costar más que lo apartado. */
+export class EngineMismatch extends Error {
+  constructor() {
+    super("the published render engine has other limits");
+    this.name = "EngineMismatch";
   }
 }
 
