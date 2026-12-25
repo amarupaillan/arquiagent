@@ -503,14 +503,44 @@ describe("delete, set_state y las demás", () => {
     const sink = run(doc, { verb: "replace", id: "e1", label: "Lavamanos" }).doc;
     expect(sink.equipment.e1).not.toHaveProperty("group");
     expect(sink.facts).not.toHaveProperty(["e1.label"]);
+    const bought = run(doc, { verb: "replace", id: "e1", label: "Mesa", catalog_id: "p1" }).doc;
+    expect(bought.equipment.e1).not.toHaveProperty("group");
     const stool = run(doc, { verb: "replace", id: "e1", label: "Piso alto" }).doc;
     expect(stool.equipment.e1?.group).toBe("furniture");
     expect(stool.facts).not.toHaveProperty(["e1.label"]);
   });
 
   it("reconoce un nombre de mueble, y no confunde un mesón con una mesa", () => {
-    const furniture = ["Silla", "Sillas de escritorio", "Mesa", "Mesas comedor", "Árbol", "Bancas"];
-    const equipment = ["Mesa de trabajo", "Mesa fría", "Mesón", "Lavamanos", "Equipo", "Repisa"];
+    const furniture = [
+      ...[
+        "Silla",
+        "Sillas de escritorio",
+        "Silla alta",
+        "Mesa",
+        "Mesas comedor",
+        "Mesa de comedor",
+      ],
+      ...["Mesa redonda", "Mesa para 4 personas", "Mesa 2", "Árbol", "Árboles", "Planta", "Bancas"],
+    ];
+    const equipment = [
+      ...[
+        "Mesa de trabajo",
+        "Mesa fría",
+        "Mesas frías",
+        "Mesa con lavafondos",
+        "Mesa de prelavado",
+      ],
+      ...["Mesa fregadero", "Mesa mural", "Mesa con repisa", "Mesa con respaldo", "Mesa central"],
+      ...[
+        "Mesa de corte",
+        "Mesa bain marie",
+        "Mesa pastelera",
+        "Mesa autoservicio",
+        "Mesa neutra",
+        "Mesa rectangular",
+      ],
+      ...["Planta de tratamiento", "Banco de hielo", "Mesón", "Lavamanos", "Equipo", "Repisa", ""],
+    ];
     expect(furniture.filter((name) => !isFurnitureName(name))).toEqual([]);
     expect(equipment.filter(isFurnitureName)).toEqual([]);
   });

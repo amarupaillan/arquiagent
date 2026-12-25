@@ -51,7 +51,9 @@ export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
   const piece = own(doc.equipment, id);
   if (piece) {
-    const moved = piece.group !== undefined && !isFurnitureName(label);
+    // Lo del catálogo se compra: siempre es equipo.
+    const moved =
+      piece.group !== undefined && (catalog_id !== undefined || !isFurnitureName(label));
     const patch = {
       ...(moved ? { group: null } : {}),
       label,
