@@ -144,7 +144,8 @@
                           "type": "object",
                           "properties": {
                             "along": { "type": "string", "enum": ["x", "y", "z"] },
-                            "count": { "type": "integer", "minimum": 2, "maximum": 60 }
+                            "count": { "type": "integer", "minimum": 2, "maximum": 60 },
+                            "gap": { "type": "number", "minimum": 0, "maximum": 10000 }
                           },
                           "required": ["along", "count"],
                           "additionalProperties": false
@@ -295,7 +296,8 @@
                           "type": "object",
                           "properties": {
                             "along": { "type": "string", "enum": ["x", "y", "z"] },
-                            "count": { "type": "integer", "minimum": 2, "maximum": 60 }
+                            "count": { "type": "integer", "minimum": 2, "maximum": 60 },
+                            "gap": { "type": "number", "minimum": 0, "maximum": 10000 }
                           },
                           "required": ["along", "count"],
                           "additionalProperties": false
@@ -607,7 +609,8 @@
             "properties": {
               "stand": { "type": "string", "enum": ["wall", "base"] },
               "shelf": { "type": "boolean" },
-              "splashback": { "type": "boolean" }
+              "splashback": { "type": "boolean" },
+              "blank": { "type": "boolean", "const": true }
             },
             "additionalProperties": false
           },
@@ -719,7 +722,8 @@
                           "type": "object",
                           "properties": {
                             "along": { "type": "string", "enum": ["x", "y", "z"] },
-                            "count": { "type": "integer", "minimum": 2, "maximum": 60 }
+                            "count": { "type": "integer", "minimum": 2, "maximum": 60 },
+                            "gap": { "type": "number", "minimum": 0, "maximum": 10000 }
                           },
                           "required": ["along", "count"],
                           "additionalProperties": false
