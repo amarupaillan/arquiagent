@@ -109,6 +109,17 @@ describe("guardar solo lo que se hizo", () => {
     expect(all[1]).toEqual(first);
   });
 
+  it("un original leído de un plano no se deja en blanco", async () => {
+    await sketch();
+    await accept();
+    await order(set({ label: "Horno Rational" }));
+    await accept();
+    await expect(order(set({ build: { blank: true }, component: null }))).rejects.toThrow(
+      "no se modifica",
+    );
+    expect((await plan()).doc.equipment.e1?.build).toBeUndefined();
+  });
+
   it("una pieza en blanco sin nada puesto no se guarda", async () => {
     await sketch();
     await accept();
