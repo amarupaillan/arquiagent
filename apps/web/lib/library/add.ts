@@ -6,8 +6,9 @@ import { runCommands } from "../plans/run-command.ts";
 import { kindOfProduct, madeOf } from "./component.ts";
 import { canonical, GENERIC, isVague, matches, plain } from "./kinds.ts";
 import { bestMatch, SAME_MM } from "./match.ts";
-import { isOwn, labelOf, whyNot } from "./place.ts";
+import { labelOf, whyNot } from "./place.ts";
 import { locate, type Place, type Scene, type Spot, type Wish } from "./spots.ts";
+import { isOwn } from "./tags.ts";
 import type { Dims, Product } from "./types.ts";
 
 /** Lo que se contesta a "pon una freidora acá": el cambio, una pregunta o por qué no se puede. */

@@ -117,6 +117,18 @@ describe("guardar solo lo que se hizo", () => {
     expect(await saved()).toHaveLength(1);
   });
 
+  it("un mesón hecho para un horno de marca se guarda y se sigue cambiando", async () => {
+    await sketch();
+    await accept();
+    await order(set({ label: "Mesón para horno Rational", build: { shelf: false } }));
+    await accept();
+    expect(await saved()).toHaveLength(2);
+    expect((await saved()).map((item) => item.tag)).toEqual(["own", "ai"]);
+    await order(raw({ op: "finish.set", target: "e1", finish: { material: "cobre" } }));
+    await accept();
+    expect(Object.keys((await plan()).doc.finishes ?? {})).toEqual(["e1"]);
+  });
+
   it("mover, deshacer y volver a lo mismo no agrega nada", async () => {
     await sketch();
     await accept();
@@ -292,6 +304,60 @@ describe("cambios en la librería", () => {
     await removeProduct(db, member, ID);
     unox();
     expect((await changeProduct(db, member, ID, { confirmed: true })).confirmed).toBe(true);
+  });
+
+  it("con la ficha de un distribuidor también es un original: ni en la librería ni en el plano", async () => {
+    unox({
+      source_key: "web:https://maigas.cl/x",
+      source_url: "https://maigas.cl/x",
+      brand: "Rational",
+    });
+    await expect(changeProduct(db, member, ID, { dims })).rejects.toMatchObject({ code: "LOCKED" });
+    await sketch();
+    await accept();
+    const product = (await listProducts(db, member)).find((item) => item.id === ID)!;
+    const at = { x: 1500, y: 1500 };
+    const put = placeProduct((await plan()).doc, product, { id: "rat", at })!;
+    expect((await order(...put)).kind).toBe("proposed");
+    await accept();
+    const wrong: Op[] = [
+      { op: "finish.set", target: "rat", finish: { material: "cobre" } },
+      { op: "equipment.set", id: "rat", patch: { height: 700 } },
+      { op: "equipment.set", id: "rat", patch: { catalog_id: null } },
+    ];
+    for (const op of wrong) {
+      await expect(order(raw(op)), JSON.stringify(op)).rejects.toMatchObject({ code: "CANNOT" });
+    }
+    // Moverlo sí se puede.
+    const move: Op = { op: "equipment.move", id: "rat", position: { x: 1700, y: 1500 } };
+    expect((await order(raw(move))).kind).toBe("proposed");
+  });
+
+  it("un equipo de marca leído del plano: se corrige su medida, no su forma ni su material", async () => {
+    await sketch();
+    const at = { x: 1500, y: 1500 };
+    const footprint = { w: 850, d: 800 };
+    const read: Op = {
+      op: "equipment.place",
+      id: "rat",
+      label: "Horno Rational",
+      category: "horno",
+      position: at,
+      rotation: 0,
+      footprint,
+      height: 1000,
+    };
+    expect((await order(raw(read))).kind).toBe("proposed");
+    await accept();
+    const wrong: Op[] = [
+      { op: "finish.set", target: "rat", finish: { material: "cobre" } },
+      { op: "equipment.set", id: "rat", patch: { build: { stand: "wall" } } },
+    ];
+    for (const op of wrong) {
+      await expect(order(raw(op)), JSON.stringify(op)).rejects.toMatchObject({ code: "CANNOT" });
+    }
+    const size: Op = { op: "equipment.set", id: "rat", patch: { height: 1014 } };
+    expect((await order(raw(size))).kind).toBe("proposed");
   });
 
   it("si la página no decía las medidas, se completan una vez", async () => {

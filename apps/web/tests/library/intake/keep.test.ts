@@ -129,7 +129,7 @@ describe("guardar los archivos que trae la persona", () => {
 
   it("un Revit se guarda y se dice que la maqueta no lo abre; uno que sí abre lo reemplaza", async () => {
     const { product, note } = await keep(RFA, "HL-600.rfa");
-    expect(note).toMatch(/RFA.*STEP, FBX u OBJ/);
+    expect(note).toMatch(/RFA original.*sigue viendo como antes/);
     expect((await getProduct(db, member, product.id)).model3d).toMatchObject({ ready: false });
     await keep(new Uint8Array(GLB), "HL-600.glb");
     expect((await getProduct(db, member, product.id)).model3d).toMatchObject({ ready: true });

@@ -269,6 +269,8 @@ describe("terminaciones de un equipo de marca", () => {
         id: PRODUCT,
         tag: brand === null ? "file" : "certified",
         brand,
+        name: "Mesón",
+        source: brand === null ? { site: "polyhaven.com", url: "https://polyhaven.com/a/x" } : null,
         generic: false,
         model3d: { url: "/x", ready: true },
       },
@@ -317,7 +319,7 @@ describe("terminaciones de un equipo de marca", () => {
     }
   });
 
-  it("un archivo 3D sin marca y el piso sí se cambian", async () => {
+  it("un archivo 3D de uso libre y el piso sí se cambian", async () => {
     branded(null);
     const answer = await propose(copper("e1"), {}, ana, resolveCommand);
     expect(answer).toMatchObject({ kind: "proposed", said: expect.stringMatching(/^Cobre en/) });

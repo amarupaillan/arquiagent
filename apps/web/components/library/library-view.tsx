@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useDeferredValue, useId, useState } from "react";
 
 import { matches } from "../../lib/library/kinds";
-import { FAMILIES, type Product, TAGS } from "../../lib/library/types";
+import { standingOf } from "../../lib/library/tags";
+import { FAMILIES, type Product, STANDINGS } from "../../lib/library/types";
 import { MenuIcon } from "../menu/icons";
 import { buttonLook, FIELD, Tags } from "./parts";
 import {
@@ -13,9 +14,9 @@ import {
   inFilter,
   type LibraryFilter,
   makerOf,
-  ORIGIN_NAMES,
   type OriginFilter,
   originTag,
+  STANDING_NAMES,
   productPath,
   tagsOf,
 } from "./say";
@@ -42,7 +43,9 @@ export function LibraryView({ products, canDraw }: { products: Product[]; canDra
   const originId = useId();
   const shown = products.filter(
     (item) =>
-      inFilter(item, filter) && (origin === "all" || item.tag === origin) && matches(item, wanted),
+      inFilter(item, filter) &&
+      (origin === "all" || standingOf(item) === origin) &&
+      matches(item, wanted),
   );
   const narrowed = wanted.trim() !== "" || filter !== "all" || origin !== "all";
 
@@ -85,18 +88,20 @@ export function LibraryView({ products, canDraw }: { products: Product[]; canDra
           ))}
         </div>
         <label htmlFor={originId} className="sr-only">
-          De dónde salió
+          Si se puede editar
         </label>
         <select
           id={originId}
           value={origin}
-          onChange={(event) => setOrigin(TAGS.find((tag) => tag === event.target.value) ?? "all")}
+          onChange={(event) =>
+            setOrigin(STANDINGS.find((item) => item === event.target.value) ?? "all")
+          }
           className={`${FIELD} sm:w-56`}
         >
-          <option value="all">De cualquier origen</option>
-          {TAGS.map((tag) => (
-            <option key={tag} value={tag}>
-              {ORIGIN_NAMES[tag]}
+          <option value="all">Editables y no editables</option>
+          {STANDINGS.map((standing) => (
+            <option key={standing} value={standing}>
+              {STANDING_NAMES[standing]}
             </option>
           ))}
         </select>

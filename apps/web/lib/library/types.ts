@@ -22,6 +22,13 @@ export interface Dims {
 export const TAGS = ["certified", "file", "own", "ai", "base"] as const;
 export type ProductTag = (typeof TAGS)[number];
 
+/**
+ * Si se puede cambiar. `original`: equipo de una marca, no se modifica. `unsure`: no se sabe si lo es, y
+ * mientras tanto tampoco. Lo demás es propio o libre, y se edita. Lo decide `standingOf`.
+ */
+export const STANDINGS = ["original", "unsure", "own", "ai", "free", "base"] as const;
+export type Standing = (typeof STANDINGS)[number];
+
 /** Un producto de la librería, como lo ve la pantalla. */
 export interface Product {
   /** Id de la base, o `base:<tipo>` si es una pieza genérica. */

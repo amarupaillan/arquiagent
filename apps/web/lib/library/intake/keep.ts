@@ -243,9 +243,7 @@ function noteOf(
   { confirmed }: Product,
 ): string | null {
   if (kind === "model" && !ready) {
-    return /^(?:rfa|dwg|skp)$/.test(format)
-      ? `Guardé el ${format.toUpperCase()}, pero la maqueta no lo abre. Pida ese 3D en STEP, FBX u OBJ.`
-      : `Guardé el ${format.toUpperCase()}, pero no pude pasarlo a la maqueta. Pídalo de nuevo o en otro formato.`;
+    return `Guardé el ${format.toUpperCase()} original, pero no pude pasarlo a la maqueta. El equipo se sigue viendo como antes.`;
   }
   // Un producto confirmado no se cambia: el archivo queda guardado junto a él.
   return confirmed && kind !== "photo"

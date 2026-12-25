@@ -342,8 +342,9 @@ describe("equipos de marca", () => {
     expect(finishes()).toEqual({ e2: { material: "cobre" } });
   });
 
-  it("un archivo 3D sin marca cambia entero, y si se pide una parte lo pregunta", async () => {
-    products = [{ ...product(), tag: "file", brand: null }];
+  it("un archivo 3D de uso libre cambia entero, y si se pide una parte lo pregunta", async () => {
+    const source = { site: "polyhaven.com", url: "https://polyhaven.com/a/x" };
+    products = [{ ...product(), tag: "file", brand: null, source }];
     const { say } = await open(branded());
     await say("la cubierta del mesón de cobre");
     expect(place.proposal).toBeNull();
