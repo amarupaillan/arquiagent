@@ -122,6 +122,28 @@ describe("cambiar cómo está hecha una pieza", () => {
     expect(piece.height).toBe(40);
   });
 
+  it.each(["Lavafondos 2 tazas", "Mesón"])("%s sin respaldo: se le puede poner", async (label) => {
+    const doc = withPiece(label, { height: 900 });
+    const { answer, calls, prompts } = await say(
+      { said: "ponle un respaldo de cobre contra el muro", doc },
+      { changes: [{ part: "splashback", hidden: false, material: "cobre" }] },
+    );
+    expect(prompts[0]).toMatch(/splashback[^\n]*sacada/);
+    expect(calls).toHaveLength(1);
+    const { piece } = done(answer, doc);
+    expect(piece.build?.splashback).toBe(true);
+    expect(piece.component?.parts.splashback).toEqual({ material: "cobre" });
+  });
+
+  it("a un mesón sin patas se le pueden poner; una estantería no lleva respaldo", () => {
+    const bare = withPiece("Mesón", { height: 900, build: { stand: { kind: "base" } } });
+    const legs = planDrawingOf.parts(bare, "ex").filter(({ group }) => group === "leg");
+    expect(legs.length).toBeGreaterThan(0);
+    expect(legs.every(({ hidden }) => hidden)).toBe(true);
+    const shelves = planDrawingOf.parts(withPiece("Estantería"), "ex");
+    expect(shelves.some(({ group }) => group === "splashback")).toBe(false);
+  });
+
   it("si la IA pierde un número que él dijo, se le devuelve y no se hace a medias", async () => {
     const doc = withPiece("Estantería");
     const { answer, calls, prompts } = await say(
