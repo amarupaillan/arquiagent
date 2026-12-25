@@ -108,6 +108,30 @@ def _start_thread(target: Callable[..., None], *args: object) -> threading.Threa
     return thread
 
 
+def _hold_signals() -> Callable[[], None]:
+    """Guarda SIGTERM y SIGINT hasta llamar lo devuelto, que los entrega. Así no interrumpen entre
+    que el hijo parte y queda quien lo mata. Con una máscara no basta: otro hilo puede recibir la
+    señal, y el hijo la heredaría. Fuera del hilo principal no hay nada que guardar: los
+    manejadores de Python nunca interrumpen ahí."""
+    if threading.current_thread() is not threading.main_thread():
+        return lambda: None
+    held: list[int] = []
+    before: dict[int, Callable[..., object]] = {}
+    for number in (signal.SIGINT, signal.SIGTERM):
+        handler = signal.getsignal(number)
+        if callable(handler):  # sin manejador de Python no hay excepción que retener
+            before[number] = handler
+            signal.signal(number, lambda got, _frame: held.append(got))
+
+    def release() -> None:
+        while before:
+            signal.signal(*before.popitem())
+        while held:
+            signal.raise_signal(held.pop())
+
+    return release
+
+
 def run_sandboxed(
     script: Path,
     payload: bytes,
@@ -128,23 +152,33 @@ def run_sandboxed(
         str(cpu_seconds),
         str(script),
     ]
-    proc = subprocess.Popen(
-        argv,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env=_child_env(),
-        start_new_session=True,
-    )
-    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
     deadline = time.monotonic() + timeout_s
     out = bytearray()
     err = bytearray()
     overflow = threading.Event()
-    stdout_reader = _start_thread(_read_capped, proc.stdout, max_output_bytes, out, overflow)
-    stderr_reader = _start_thread(_read_tail, proc.stderr, STDERR_TAIL_BYTES, err)
-    feeder = _start_thread(_feed, proc.stdin, payload)
+    started: list[tuple[threading.Thread, IO[bytes]]] = []
+    release = _hold_signals()
     try:
+        proc = subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=_child_env(),
+            start_new_session=True,
+        )
+    except BaseException:
+        release()
+        raise
+    try:
+        release()  # lo que llegó mientras partía: ya hay quien mate al hijo
+        assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+        stdout_reader = _start_thread(_read_capped, proc.stdout, max_output_bytes, out, overflow)
+        started.append((stdout_reader, proc.stdout))
+        started.append(
+            (_start_thread(_read_tail, proc.stderr, STDERR_TAIL_BYTES, err), proc.stderr)
+        )
+        started.append((_start_thread(_feed, proc.stdin, payload), proc.stdin))
         # El lector de stdout termina cuando el hijo cierra stdout (al salir) o al pasarse del tope.
         stdout_reader.join(max(deadline - time.monotonic(), 0.0))
         if overflow.is_set():
@@ -156,17 +190,17 @@ def run_sandboxed(
         except subprocess.TimeoutExpired:
             raise CutOff(f"la importación del PDF superó {timeout_s:g} s y se cortó") from None
     finally:
-        if proc.returncode is None:  # sigue vivo: tiempo, tope o una excepción en el worker
-            _kill_group(proc)
-            proc.wait()
-        for thread, stream in (
-            (feeder, proc.stdin),
-            (stdout_reader, proc.stdout),
-            (stderr_reader, proc.stderr),
-        ):
-            thread.join(_THREAD_JOIN_S)
-            if not thread.is_alive():
-                stream.close()
+        release = _hold_signals()  # una segunda señal no puede cortar la limpieza a medias
+        try:
+            if proc.returncode is None:  # sigue vivo: tiempo, tope o una excepción en el worker
+                _kill_group(proc)
+                proc.wait()
+            for thread, stream in started:
+                thread.join(_THREAD_JOIN_S)
+                if not thread.is_alive():
+                    stream.close()
+        finally:
+            release()
     if proc.returncode == 0:
         return bytes(out)
     if proc.returncode == MEMORY_EXIT_CODE:
