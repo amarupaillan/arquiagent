@@ -2,7 +2,7 @@
 name: componentes
 description: Cómo se arma una pieza a medida: partes, uniones y espesores
 surface: [scene, plan]
-reviewed_on: 2026-12-24
+reviewed_on: 2026-12-25
 ---
 
 # Piezas a medida
@@ -42,6 +42,35 @@ Lisa, rejilla, barras, perforada, solo marco, correderas para bandejas o ganchos
 ## Lo que no se puede todavía
 
 Piezas inclinadas o curvas, girar una parte, plegados de plancha y despiece de taller. Lo raro igual se intenta: se dibuja lo más parecido y se dice en `approx` en qué se aparta.
+
+## Medidas de referencia (con fuente)
+
+Sirven para preguntar o avisar. No se ponen solas en una pieza: si él no dijo la medida, se usa el dibujo de siempre.
+
+| Tema | Referencia | Fuente |
+|---|---|---|
+| Cubierta de mesón comercial | superficie a unos 865 mm, respaldo de 100 mm | un catálogo, `acero.md` |
+| Equipo fijo de piso | sellado al piso o con patas de 150 mm libres | FDA Food Code §4-402.12 |
+| Equipo fijo sobre mesón | sellado o con patas de 100 mm | FDA Food Code §4-402.12 |
+| Junta con muro o equipo vecino | sellada, o separación de hasta 1 mm, o espacio para limpiar | FDA Food Code §4-402.11 |
+| Pasillo entre máquinas | no menos de 1500 mm | DS 594, art. 8 (Chile) |
+| Campana de techo o muro | sobresale 150 mm por lado abierto; borde a 1200 mm o menos sobre la cocción | IMC 2024 §507.1.6.1 (EE. UU.) |
+| Trabajo de pie liviano | 50 a 100 mm bajo el codo | CCOHS; `alturas.md` |
+
+## Errores comunes
+
+- Repisa sin apoyo, o pata que no llega al piso.
+- Dar por dicho un espesor, una calidad de acero o una altura que es del dibujo.
+- Tomar una norma de EE. UU. como exigencia chilena: se nombra de dónde es.
+- Cambiar un producto de marca.
+
+## Casos resueltos
+
+- "Un mesón de 180 con repisa y respaldo" → mesón de 1800 con `shelf` y `splashback`; fondo y alto quedan como supuestos.
+- "Ponle las patas más altas" → pregunta cuánto, o cambia el alto si lo dijo.
+- "Pega la campana a 1,90" → borde inferior a 1900; no se comenta nada salvo que quede a más de 1200 sobre la cocción.
+
+Detalle, con páginas: `acero.md`, `higiene.md`, `alturas.md`, `campanas.md`. La app carga solo esta guía.
 
 ## Uniones y estructura (por confirmar con el arquitecto)
 
