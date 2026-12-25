@@ -197,7 +197,12 @@ export function toReview(pieces: readonly ImportPiece[], changes: Changes): Impo
     ...changes.checked,
     ...[...settled, ...changes.openings].map((item) => item.id),
   ]);
-  return pieces.filter((piece) => piece.sure === "assumed" && !seen.has(piece.id));
+  // Un nombre no confirma que sea un mueble: eso lo saca de la cotización, y se dice a propósito.
+  const confirmed = new Set(changes.checked);
+  return pieces.filter(
+    ({ id: own, kind, sure }) =>
+      sure === "assumed" && !(isGrouped(kind) ? confirmed : seen).has(own),
+  );
 }
 
 /** Operaciones que dejan marcado en el plano (con ≈) lo que sigue por revisar. */

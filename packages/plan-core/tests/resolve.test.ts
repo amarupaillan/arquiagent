@@ -507,7 +507,8 @@ describe("delete, set_state y las demás", () => {
     expect(bought.equipment.e1).not.toHaveProperty("group");
     const stool = run(doc, { verb: "replace", id: "e1", label: "Piso alto" }).doc;
     expect(stool.equipment.e1?.group).toBe("furniture");
-    expect(stool.facts).not.toHaveProperty(["e1.label"]);
+    // El nombre solo no confirma que sea un mueble.
+    expect(stool.facts["e1.label"]?.sure).toBe("assumed");
   });
 
   it("reconoce un nombre de mueble, y no confunde un mesón con una mesa", () => {

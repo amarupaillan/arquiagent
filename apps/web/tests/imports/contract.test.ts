@@ -105,6 +105,16 @@ describe("contrato con el lector", () => {
     expect(washed).not.toHaveProperty("group");
     expect(sink.pieces.find(({ id }) => id === "f1")?.kind).toBe("equipment");
 
+    // Un nombre de mueble no resuelve la duda: solo "Está bien así" la resuelve.
+    const unsure = { ...piece, id: "f1", name: "Silla", sure: "assumed" as const };
+    const table = Changes.parse({ names: [{ id: "f1", name: "Mesa redonda" }] });
+    expect(toReview([unsure], table)).toHaveLength(1);
+    expect(toReview([unsure], { ...table, checked: ["f1"] })).toEqual([]);
+    for (const name of ["Mesa con lavafondos", "Mesa de prelavado", "Mesas frías"]) {
+      const { ops } = corrected(read, Changes.parse({ names: [{ id: "f1", name }] }));
+      expect(ops.find((op) => "id" in op && op.id === "f1")).not.toHaveProperty("group");
+    }
+
     // "Es un equipo": deja de ser mueble y queda por nombrar.
     const changes = Changes.parse({ equipment: ["f1", "w1"] });
     const moved = corrected(read, changes);

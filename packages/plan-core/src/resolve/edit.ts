@@ -65,9 +65,10 @@ export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
     };
     // Un producto de la librería viene con sus materiales: los que se le pusieron eran de la anterior.
     const cleared = catalog_id === undefined ? [] : clearFinishes(doc, id);
-    // Dicho qué es, su nombre deja de ser una duda.
+    // Dicho qué equipo es, su nombre deja de ser una duda. Con nombre de mueble la duda sigue: solo
+    // confirmarlo a propósito lo saca de la cotización.
     const known: Op[] =
-      doc.facts[`${id}.label`]?.sure === "assumed"
+      doc.facts[`${id}.label`]?.sure === "assumed" && (piece.group === undefined || moved)
         ? [{ op: "fact.set", key: `${id}.label`, fact: null }]
         : [];
     return { ops: [...cleared, { op: "equipment.set", id, patch }, ...known], said };
