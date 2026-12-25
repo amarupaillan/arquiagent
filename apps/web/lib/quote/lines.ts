@@ -136,6 +136,7 @@ function equipmentItem(doc: Doc, piece: Equipment, materials: readonly string[])
     build?.shelf === undefined ? null : build.shelf ? "con repisa" : "sin repisa",
     build?.splashback === undefined ? null : build.splashback ? "con respaldo" : "sin respaldo",
     materials.length > 0 ? `en ${materials.join(" y ")}` : null,
+    isDoubtfulFurniture(doc, id) ? "por confirmar: puede ser un mueble" : null,
   ].filter((part) => part !== null);
   const assumed = (["footprint", "height"] as const).some(
     (field) => doc.facts[`${id}.${field}`]?.sure === "assumed",
