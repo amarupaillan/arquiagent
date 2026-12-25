@@ -352,6 +352,8 @@ def test_the_filling_at_the_end_is_not_damage() -> None:
     assert len(read_sab(whole + b"\0" * 20)) == 11
     # Coreco pierde hasta 28 letras del último registro y las deja en cero.
     assert len(read_sab(whole[:-6] + b"\0" * 6)) == 10
+    with pytest.raises(BadSolid):  # Más que eso ya no es relleno: falta parte del equipo.
+        read_sab(whole[:-200] + b"\0" * 200)
 
 
 def test_a_cut_solid_is_refused() -> None:

@@ -20,6 +20,8 @@ _TEXTS = {7: "<B", 8: "<H", 9: "<I", 18: "<I"}
 MAX_RECORDS = 2_000_000
 # Desde ACIS 7 cada registro lleva además su número y su historia. Coreco todavía guarda en ACIS 4.
 WITH_HISTORY = 700
+# Ceros al final que se aceptan como relleno. Al archivo que más perdió, de Coreco, le faltan 28.
+MAX_FILLING = 64
 
 
 class BadSolid(ValueError):
@@ -124,6 +126,8 @@ def _records(data: bytes) -> list[Record]:
     depth = 0
     while at < len(data):
         if data[at] == 0 and not any(data[at:]):
+            if len(data) - at > MAX_FILLING:
+                raise BadSolid("el sólido está cortado")
             break  # Quien lo guardó cortó las últimas letras y rellenó: falta solo ese registro.
         one = token()
         depth += (one[0] == "{") - (one[0] == "}")
