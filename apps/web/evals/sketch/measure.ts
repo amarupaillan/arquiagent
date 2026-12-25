@@ -3,12 +3,13 @@
  *
  *   node apps/web/evals/sketch/measure.ts <fotos> --name antes [--half held] [--only a01]
  *     [--model claude-opus-5-5] [--effort low] [--system archivo.ts] [--max-calls 150]
- *     [--parallel 2] [--check claude-sonnet-5-6]
+ *     [--parallel 2] [--check claude-sonnet-5-6] [--guides] [--take 1]
  *
  * Cada respuesta queda guardada en <fotos>/llamadas: repetir una medición después de cambiar
  * `read.ts` solo paga lo que el código nuevo pregunta distinto. `--system` toma las instrucciones
  * de otra versión de `prompt.ts`, para comparar. `--check` agrega la segunda mirada a los números y
- * la guarda aparte. Con `--dry` no llama a nadie.
+ * la guarda aparte. `--guides` agrega las guías de `knowledge/` que están sin medir. `--take 2` y
+ * `--take 3` preguntan de nuevo lo mismo, porque la IA no contesta siempre igual. Con `--dry` no llama a nadie.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,6 +28,7 @@ import { render } from "@arquiagent/plan-core";
 
 import { readSketch, type SketchAi, type SketchResult } from "../../lib/sketch/read.ts";
 import { compareLooks, lookAgain } from "../../lib/sketch/second-look.ts";
+import { systemFor } from "../../lib/understand/guides.ts";
 import { SKETCHES } from "./plans.ts";
 import { type Alarms, alarmsOf, scoreReading, type Score } from "./score.ts";
 import { type SketchSpec, truthOf } from "./spec.ts";
@@ -43,6 +45,8 @@ const { positionals, values } = parseArgs({
     "max-calls": { type: "string", default: "150" },
     parallel: { type: "string", default: "2" },
     check: { type: "string" },
+    guides: { type: "boolean", default: false },
+    take: { type: "string", default: "1" },
     dry: { type: "boolean", default: false },
   },
 });
@@ -57,6 +61,7 @@ const system =
     ? undefined
     : ((await import(pathToFileURL(resolve(values.system)).href)) as { SKETCH_SYSTEM: string })
         .SKETCH_SYSTEM;
+const root = resolve(import.meta.dirname, "../../../../knowledge");
 const cli = createClaudeCliProvider({ timeoutMs: 300_000 });
 let pending = 0;
 
@@ -68,10 +73,18 @@ interface Call {
 }
 
 /** Responde desde lo guardado; si no está, llama y lo guarda. Cuenta las llamadas de todas las veces. */
-function recorded(spent: Call[]): SketchAi {
+function recorded(spent: Call[], said?: string): SketchAi {
   return {
     async generateObject(original) {
-      const request: ObjectRequest = system === undefined ? original : { ...original, system };
+      // Solo la lectura: la segunda mirada (sin `said`) siempre usa sus instrucciones.
+      const general = said === undefined ? original.system : (system ?? original.system);
+      const request: ObjectRequest = {
+        ...original,
+        system:
+          said !== undefined && values.guides
+            ? await systemFor("sketch", general, { said, photo: true }, { trial: true, root })
+            : general,
+      };
       const key = createHash("sha256")
         .update(
           JSON.stringify([
@@ -81,6 +94,7 @@ function recorded(spent: Call[]): SketchAi {
             request.prompt,
             request.schema,
             request.image?.base64,
+            ...(values.take === "1" ? [] : [values.take]),
           ]),
         )
         .digest("hex")
@@ -189,7 +203,7 @@ async function work(): Promise<void> {
           history: [],
         },
         {
-          ai: recorded(spent),
+          ai: recorded(spent, spec.said),
           model: values.model,
           effort: values.effort as NonNullable<ObjectRequest["effort"]>,
         },

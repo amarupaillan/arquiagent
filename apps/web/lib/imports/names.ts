@@ -7,6 +7,7 @@ import { DailyLimitError, limitedAi } from "../costs/shared";
 import { fakeAi } from "../demo/flag";
 import { withoutDialect } from "../sketch/reply";
 import { PlanError } from "../plans/errors";
+import { systemFor } from "../understand/guides";
 
 /** Equipos sin nombre claro que se le preguntan a la IA de una vez. */
 export const NAMES_MAX = 60;
@@ -83,7 +84,7 @@ export async function proposeNames(
   try {
     const { output } = await config.ai.generateObject({
       model: config.model,
-      system: SYSTEM,
+      system: await systemFor("import_names", SYSTEM),
       prompt: JSON.stringify(asked),
       schema: SCHEMA,
       toolName: "name_equipment",
