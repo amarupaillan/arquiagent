@@ -22,7 +22,7 @@ import {
   queryOf,
   readCandidate,
 } from "./finder";
-import { convertFile } from "./convert-file";
+import { convertFile, type Told } from "./convert-file";
 import { type Web, WebError } from "./firecrawl";
 import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
@@ -77,6 +77,8 @@ export const FileMeta = z.object({
   bounds: z.object({ min: Triple, max: Triple }).nullable().catch(null).default(null),
   /** Lo que publica el fabricante, si se convirtió. */
   original: z.object({ format: z.string(), path: z.string() }).optional().catch(undefined),
+  /** Lo que avisó la conversión. */
+  told: z.enum(["flat", "partial"]).optional().catch(undefined),
 });
 
 type Db1<T extends "catalog_item" | "asset" | "library_search"> =
@@ -134,6 +136,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
           format: meta.data.format,
           ready: meta.data.bounds !== null,
           bounds: meta.data.bounds,
+          ...(meta.data.told === "partial" ? { partial: true } : {}),
           original: meta.data.original
             ? { url: `${at}/original`, format: meta.data.original.format }
             : null,
@@ -782,12 +785,21 @@ async function storeFile(
   const original = await upload(db, member, bytes, format);
   if (original === null) return null;
   // El original se guarda siempre. Si se pudo convertir, lo que se abre es el GLB.
-  const glb = kind === "model" ? await convert?.(bytes, format, candidate.dims) : null;
+  let told: Told | undefined;
+  const glb =
+    kind === "model"
+      ? await convert?.(bytes, format, candidate.dims, (said) => (told = said))
+      : null;
   const bounds = glb ? readyBounds(glb) : format === "glb" ? readyBounds(bytes) : null;
   const converted = glb && bounds ? await upload(db, member, glb, "glb") : null;
   const path = converted ?? original;
   const meta = converted
-    ? { format: "glb", bounds, original: { format, path: original, sha256: sha256(bytes) } }
+    ? {
+        format: "glb",
+        bounds,
+        original: { format, path: original, sha256: sha256(bytes) },
+        ...(told ? { told } : {}),
+      }
     : { format, ...(format === "glb" ? { bounds } : {}) };
   const { data, error } = await db
     .from("asset")

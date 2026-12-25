@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 
+import { type FolderAsked, foldersToAsk } from "../../lib/library/intake/folders";
 import type { IntakeRequest, Kept } from "../../lib/library/intake/keep";
 import {
+  brandsOf,
   type Fresh,
   FRESH,
   type Group,
@@ -61,6 +63,7 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
   const [files, setFiles] = useState<readonly Found[]>([]);
   const [closed, setClosed] = useState<readonly Closed[]>([]);
   const [rows, setRows] = useState<readonly Row[]>([]);
+  const [folders, setFolders] = useState<readonly FolderAsked[]>([]);
   const [said, setSaid] = useState<Readonly<Record<string, string>>>({});
   const [done, setDone] = useState<readonly Done[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -95,14 +98,33 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
     const loose = found.map(({ id, path }) => ({ id, path, text: texts.current.get(id) }));
     setFiles(found);
     setClosed(bad);
-    setRows(
-      sortFiles(loose, known).map((group) => ({
-        group,
-        choice: choiceOf(group.target),
-        fresh: group.guess,
-      })),
+    setFolders(
+      foldersToAsk(
+        loose.map(({ path }) => path),
+        brandsOf(known),
+      ),
     );
+    setRows(rowsOf(sortFiles(loose, known)));
     setStep({ at: found.length > 0 ? "sorting" : "finished" });
+  };
+
+  /** Con la marca de una carpeta se reparte otra vez, sin perder lo que ya se contestó. */
+  const tellFolders = (told: Readonly<Record<string, string>>): void => {
+    const loose = files.map(({ id, path }) => ({ id, path, text: texts.current.get(id) }));
+    const answered = new Map(
+      rows.flatMap((row) =>
+        row.choice === choiceOf(row.group.target) && row.fresh === row.group.guess
+          ? []
+          : [[row.group.files.join(" "), row] as const],
+      ),
+    );
+    setRows(
+      rowsOf(sortFiles(loose, known, told)).map((row) => {
+        const before = answered.get(row.group.files.join(" "));
+        return before ? { ...row, choice: before.choice, fresh: before.fresh } : row;
+      }),
+    );
+    setFolders([]);
   };
 
   // Los nuevos que se reconocieron también se pueden elegir para lo dudoso.
@@ -117,7 +139,7 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
   const brandOf = ({ choice, fresh }: Row): string | null =>
     choice === NEW ? fresh.brand.trim() || null : byKey.get(choice)?.brand?.trim() || null;
   const brands = [...new Set(rows.flatMap((row) => brandOf(row) ?? []))].sort();
-  const unanswered = rows.filter(({ choice, fresh }) => {
+  const missing = rows.filter(({ choice, fresh }) => {
     if (choice === SKIP) return false;
     // El equipo nuevo que se eligió pudo cambiar después, o quedar a medias.
     const item = choice === NEW ? fresh : byKey.get(choice);
@@ -125,7 +147,8 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
       !item ||
       ((choice === NEW || choice.startsWith(FRESH)) && !(item.brand?.trim() && item.model?.trim()))
     );
-  }).length;
+  });
+  const unanswered = missing.length;
   const unsaid = brands.filter((brand) => (said[brand] ?? "").trim().length < MIN_PERMISSION);
   const kept = new Set(done.map(({ file }) => file.id));
   const failed = new Set(closed.map(({ path }) => path));
@@ -187,8 +210,14 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
     void pickedFrom(event.dataTransfer).then(read);
   };
 
+  // Lo que espera la marca de su carpeta no se pregunta también archivo por archivo.
+  const waits = ({ group }: Row): boolean =>
+    group.doubt === "new" &&
+    group.files.some((id) =>
+      folders.some(({ folder }) => byId.get(id)?.path.startsWith(`${folder}/`)),
+    );
   const [doubts, clear] = [
-    rows.filter(({ group }) => group.doubt !== null),
+    rows.filter((row) => row.group.doubt !== null && !waits(row)),
     rows.filter(({ group }) => group.doubt === null),
   ];
   const row = (item: Row) => (
@@ -247,11 +276,14 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
 
         {step.at === "sorting" || step.at === "saving" ? (
           <>
+            {folders.length > 0 ? (
+              <FolderBrands folders={folders} disabled={busy} onTell={tellFolders} />
+            ) : null}
             {doubts.length > 0 ? (
               <section aria-label="Preguntas" className="space-y-2">
                 <h3 className="font-semibold">
-                  {unanswered > 0
-                    ? `Me falta saber de qué equipo son (${unanswered})`
+                  {doubts.some((row) => missing.includes(row))
+                    ? `Me falta saber de qué equipo son (${doubts.filter((row) => missing.includes(row)).length})`
                     : "Preguntas"}
                 </h3>
                 <ul className="space-y-2">{doubts.map(row)}</ul>
@@ -341,6 +373,62 @@ function targetOf(
     };
   }
   return choice.startsWith(SHEET) ? { sheet: choice.slice(SHEET.length) } : { product: choice };
+}
+
+const rowsOf = (groups: readonly Group[]): Row[] =>
+  groups.map((group) => ({ group, choice: choiceOf(group.target), fresh: group.guess }));
+
+/** De qué marca es cada carpeta: se contesta una vez, y no por cada archivo. */
+function FolderBrands({
+  folders,
+  disabled,
+  onTell,
+}: {
+  folders: readonly FolderAsked[];
+  disabled: boolean;
+  onTell: (told: Readonly<Record<string, string>>) => void;
+}) {
+  const [told, setTold] = useState<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries(folders.map(({ folder, guess }) => [folder, guess])),
+  );
+  return (
+    <fieldset className="bg-paper-deep space-y-2 rounded-lg p-3">
+      <legend className="float-left mb-2 w-full font-semibold">
+        ¿De qué marca {folders.length === 1 ? "es esta carpeta" : "son estas carpetas"}?
+      </legend>
+      {folders.map(({ folder, files }) => (
+        <label key={folder} className="clear-both block">
+          <span className="mb-1 block text-sm break-words">
+            {folder.split("/").slice(-2).join(" › ")} ·{" "}
+            {files === 1 ? "1 archivo" : `${files} archivos`}
+          </span>
+          <input
+            value={told[folder] ?? ""}
+            maxLength={60}
+            disabled={disabled}
+            autoComplete="off"
+            onChange={(event) => {
+              const { value } = event.target;
+              setTold((before) => ({ ...before, [folder]: value }));
+            }}
+            className={FIELD}
+          />
+        </label>
+      ))}
+      <div className="flex flex-wrap gap-2">
+        <ActButton
+          look="dark"
+          disabled={disabled || Object.values(told).every((brand) => brand.trim() === "")}
+          onClick={() => onTell(told)}
+        >
+          Usar en toda la carpeta
+        </ActButton>
+        <ActButton disabled={disabled} onClick={() => onTell({})}>
+          Hay varias marcas
+        </ActButton>
+      </div>
+    </fieldset>
+  );
 }
 
 const QUESTIONS: Record<NonNullable<Group["doubt"]>, string> = {
@@ -518,12 +606,13 @@ function Summary({ done }: { done: readonly Done[] }) {
 function countText(done: readonly Done[]): string {
   const words = [
     ["model", "3D", "3D"],
+    ["flat", "dibujo", "dibujos"],
     ["datasheet", "ficha", "fichas"],
     ["photo", "foto", "fotos"],
   ] as const;
   return words
     .flatMap(([kind, one, many]) => {
-      const count = done.filter(({ kept }) => kept.kind === kind).length;
+      const count = done.filter(({ kept }) => (kept.flat ? "flat" : kept.kind) === kind).length;
       return count > 0 ? [`${count} ${count === 1 ? one : many}`] : [];
     })
     .join(", ");

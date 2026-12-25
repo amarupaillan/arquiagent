@@ -1,5 +1,6 @@
 import { plain } from "../kinds.ts";
 import { codesOf, modelOf } from "../model-code.ts";
+import { shelfOf } from "./folders.ts";
 
 /** Marca que distingue a uno de la lista, que todavía no está en la librería. */
 export const SHEET = "sheet:";
@@ -93,8 +94,13 @@ const MAX_OPTIONS = 6;
  * Reparte los archivos por equipo. Lo que no está claro queda como pregunta, nunca adivinado. Se pasa
  * dos veces: un equipo nuevo que se reconoció por su 3D sirve para entender la ficha que venía al lado.
  */
-export function sortFiles(files: readonly Loose[], known: readonly Known[]): Group[] {
-  const first = sortOnce(files, known, new Map());
+export function sortFiles(
+  files: readonly Loose[],
+  known: readonly Known[],
+  /** De qué marca es cada carpeta, según la persona. */
+  told: Readonly<Record<string, string>> = {},
+): Group[] {
+  const first = sortOnce(files, known, new Map(), told);
   const paths = new Map(files.map(({ id, path }) => [id, folderOf(path)]));
   const fresh = first.flatMap(({ id, target }): Known[] =>
     target && "fresh" in target ? [{ key: id, ...target.fresh }] : [],
@@ -106,8 +112,12 @@ export function sortFiles(files: readonly Loose[], known: readonly Known[]): Gro
       inFolder.set(folder, (inFolder.get(folder) ?? new Set()).add(id));
     }
   }
-  return sortOnce(files, [...known, ...fresh], inFolder);
+  return sortOnce(files, [...known, ...fresh], inFolder, told);
 }
+/** Las marcas que ya se conocen, para reconocerlas en una carpeta. */
+export const brandsOf = (known: readonly Known[]): string[] => [
+  ...new Set(known.flatMap(({ brand }) => (brand ? [brand] : []))),
+];
 const folderOf = (path: string): string => path.split("/").slice(0, -1).join("/");
 
 function sortOnce(
@@ -115,6 +125,7 @@ function sortOnce(
   known: readonly Known[],
   /** Los equipos ya reconocidos en cada carpeta. */
   inFolder: ReadonlyMap<string, ReadonlySet<string>>,
+  told: Readonly<Record<string, string>>,
 ): Group[] {
   const byCode = new Map<string, Known[]>();
   for (const item of known) {
@@ -123,7 +134,7 @@ function sortOnce(
       byCode.set(code, [...(byCode.get(code) ?? []), item]);
     }
   }
-  const brands = [...new Set(known.flatMap(({ brand }) => (brand ? [brand] : [])))];
+  const brands = brandsOf(known);
   const groups = new Map<string, Group>();
 
   for (const file of files) {
@@ -146,8 +157,20 @@ function sortOnce(
     // La carpeta más cercana manda sobre las de afuera.
     const places = [stem, ...parts.reverse()];
     const said = ` ${plain(places.join(" "))} `;
-    const named = brands.filter((brand) => said.includes(` ${plain(brand)} `));
-    const guess = guessOf(places, named, file.text);
+    const shelf = shelfOf(file.path, brands, told);
+    const named = shelf?.brand
+      ? [shelf.brand]
+      : brands.filter((brand) => said.includes(` ${plain(brand)} `));
+    const read = guessOf(places, named, file.text);
+    // El PDF y la foto dicen más que el modelo en su nombre: "XM-33 manual de uso".
+    const isModel = kindOfFile(file.path) === "model";
+    const guess: Fresh = shelf
+      ? {
+          brand: shelf.brand,
+          model: isModel ? shelf.model : read.model || shelf.model,
+          name: shelf.name,
+        }
+      : read;
     // Los archivos de un mismo equipo sin reconocer se preguntan una sola vez.
     const same = plain(`${guess.brand} ${guess.model || guess.name}`) || file.id;
 

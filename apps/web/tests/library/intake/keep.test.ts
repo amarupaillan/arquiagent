@@ -145,6 +145,55 @@ describe("guardar los archivos que trae la persona", () => {
     expect((await getProduct(db, member, product.id)).model3d).toBeNull();
   });
 
+  it("un DWG con volumen es el 3D aunque su nombre no lo diga, y da las medidas hasta que llega la ficha", async () => {
+    const { product, ready, note } = await keepFile(
+      db,
+      member,
+      bytesOf("AC1032 con volumen"),
+      { target: fresh, permission, path: "HL-600.dwg" },
+      { convert: async () => new Uint8Array(GLB) },
+    );
+    expect([ready, note]).toEqual([true, null]);
+    const now = await getProduct(db, member, product.id);
+    expect(now.model3d).toMatchObject({ ready: true, original: { format: "dwg" } });
+    const { min, max } = now.model3d!.bounds!;
+    const [w, h, d] = [0, 1, 2].map((i) => Math.round((max[i]! - min[i]!) * 1000));
+    expect(now.dims).toEqual({ w, d, h });
+    const text = "Hobart HL-600\nWidth 750 mm\nDepth 783 mm\nHeight 843 mm";
+    await keep(PDF, "HL-600.pdf", { text });
+    expect((await getProduct(db, member, product.id)).dims).toEqual({ w: 750, d: 783, h: 843 });
+  });
+
+  it("dice cuando es un dibujo plano, y cuando al 3D le faltan partes", async () => {
+    const as = (path: string, said: "flat" | "partial", glb: Uint8Array | null) =>
+      keepFile(
+        db,
+        member,
+        bytesOf(`AC1032 ${path}`),
+        { target: { ...fresh, model: path }, permission, path: `${path} 3D.dwg` },
+        {
+          convert: async (_bytes, _format, _dims, tell) => {
+            tell?.(said);
+            return glb;
+          },
+        },
+      );
+    for (const repeated of [false, true]) {
+      const flat = await as("P-100", "flat", null);
+      expect(flat.repeated).toBe(repeated);
+      expect(flat.flat).toBe(true);
+      if (!repeated) expect(flat.note).toContain("plano");
+      expect((await getProduct(db, member, flat.product.id)).model3d).toBeNull();
+      expect(await filesFor(db, member, flat.product.id)).toMatchObject([{ flat: true }]);
+    }
+    const partial = await as("P-200", "partial", new Uint8Array(GLB));
+    expect(partial.note).toContain("partes");
+    expect((await getProduct(db, member, partial.product.id)).model3d).toMatchObject({
+      ready: true,
+      partial: true,
+    });
+  });
+
   it("la ficha pone las medidas que faltan solo si nombra el modelo", async () => {
     const sizes = "Width 750 mm\nDepth 783 mm\nHeight 843 mm\nVoltage: 400 V";
     const other = await keep(PDF, "a.pdf", { text: `Hobart HL-800\n${sizes}` });
