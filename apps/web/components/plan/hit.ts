@@ -1,12 +1,7 @@
+import { reachPx } from "../../lib/reach";
 import { boxOf, distanceTo, type Point } from "./geometry";
 import type { Piece } from "./pieces";
 
-/** Alrededor de lo delgado (muros, vanos, un pilar) el toque vale a esta distancia, px. */
-export const THIN_REACH_PX = 24;
-/** Alrededor de lo grande basta con el temblor del dedo. */
-const REACH_PX = 10;
-/** Bajo este ancho en la pantalla, una pieza es difícil de tocar. */
-const THIN_PX = 48;
 /** Dos toques más cerca que esto son en el mismo lugar. */
 const SAME_SPOT_PX = 18;
 
@@ -24,7 +19,7 @@ export function hitsAt(pieces: readonly Piece[], at: Point, pxPerMm: number): st
       if (distance === 0) found.push({ id: piece.id, tier: 2, distance: 0, rank: piece.area });
       continue;
     }
-    if (distance > reachOf(piece, pxPerMm)) continue;
+    if (distance > reachPx(boxOf(piece.shapes.flat()), piece.area, pxPerMm)) continue;
     // Lo colgado se ve encima, pero una cenefa grande no puede tapar todo lo que tiene debajo.
     const rank = piece.area * (piece.overhead && piece.kind === "equipment" ? 0.4 : 1);
     found.push({ id: piece.id, tier: distance === 0 ? 0 : 1, distance, rank });
@@ -32,14 +27,6 @@ export function hitsAt(pieces: readonly Piece[], at: Point, pxPerMm: number): st
   return found
     .sort((a, b) => a.tier - b.tier || a.distance - b.distance || a.rank - b.rank)
     .map((hit) => hit.id);
-}
-
-function reachOf(piece: Piece, pxPerMm: number): number {
-  const box = boxOf(piece.shapes.flat());
-  // En diagonal la caja engaña: el ancho de verdad de un muro es su área partida por su largo.
-  const length = Math.hypot(box.x1 - box.x0, box.y1 - box.y0);
-  const width = Math.min(box.x1 - box.x0, box.y1 - box.y0, (piece.area / length) * 1.5);
-  return width * pxPerMm < THIN_PX ? THIN_REACH_PX : REACH_PX;
 }
 
 export interface Tap {

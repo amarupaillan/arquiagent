@@ -1,4 +1,5 @@
 import type { Drawing } from "@arquiagent/plan-core";
+import { memo } from "react";
 
 import { metres, squareMetres } from "./format";
 import { labelBox, layoutTexts, type PlacedLabel } from "./label-layout";
@@ -67,8 +68,11 @@ export function planFrame(drawing: Drawing, minTextMm: number): PlanFrame {
 export const viewBoxOf = (view: Drawing["bounds"]): string =>
   `${view.min_x} ${view.min_y} ${view.max_x - view.min_x} ${view.max_y - view.min_y}`;
 
-/** El plano en SVG. Dibuja las mismas figuras que el PDF y el DXF (`planDrawing`). */
-export function PlanView({
+/**
+ * El plano en SVG. Dibuja las mismas figuras que el PDF y el DXF (`planDrawing`). Solo se vuelve a
+ * dibujar si cambia algo suyo: recorrer el plano no lo toca.
+ */
+export const PlanView = memo(function PlanView({
   drawing,
   changed = [],
   ghosts = null,
@@ -302,7 +306,7 @@ export function PlanView({
       )}
     </svg>
   );
-}
+});
 
 /** Los límites del plano, más lo que ocupan los nombres que quedaron afuera. */
 function grow(bounds: Drawing["bounds"], labels: readonly PlacedLabel[]): Drawing["bounds"] {

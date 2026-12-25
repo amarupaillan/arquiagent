@@ -17,6 +17,7 @@ import {
   spacesOf,
 } from "@arquiagent/scene-core";
 
+import { Batch, UNDRAWN } from "./batch.ts";
 import { floorAt, type Grip, gripAt, slideOf } from "./carry.ts";
 import { Fingers, type Touch } from "./fingers.ts";
 import { INK } from "./ink.ts";
@@ -213,7 +214,11 @@ export function createViewer(options: ViewerOptions): Viewer {
   const marks = new THREE.Group();
   const tints = new THREE.Group();
   const past = new THREE.Group();
-  world.add(sun, sun.target, lamps, model, ghost, marks, tints, past);
+  const joinedInto = new THREE.Group();
+  world.add(sun, sun.target, lamps, model, ghost, marks, tints, past, joinedInto);
+  /** What steps aside when the view turns goes apart, so the rest is not joined again for it. */
+  const shell = new Batch(THREE, joinedInto);
+  const rest = new Batch(THREE, joinedInto);
 
   const pieces = new Map<string, Piece>();
   const materials = new MaterialShelf(THREE, renderer, options.textureSize ?? 512);
@@ -254,8 +259,15 @@ export function createViewer(options: ViewerOptions): Viewer {
       camera.lookAt(target.x, target.y, target.z);
       openUp(position);
     }
+    join();
     renderer.render(world, camera);
     options.onView?.();
+  };
+  const SHELL = new Set(["wall", "opening", "ceiling"]);
+  const join = (): void => {
+    const all = [...pieces.values(), ...ghosts];
+    shell.update(all.filter(({ solid }) => SHELL.has(solid.entity_type)));
+    rest.update(all.filter(({ solid }) => !SHELL.has(solid.entity_type)));
   };
   const resize = new ResizeObserver(() => {
     const { clientWidth: w, clientHeight: h } = container;
@@ -964,6 +976,7 @@ export function createViewer(options: ViewerOptions): Viewer {
   canvas.addEventListener("contextmenu", noMenu);
 
   const ray = new THREE.Raycaster();
+  ray.layers.enable(UNDRAWN);
   const pickAt: Viewer["pickAt"] = (x, y) => {
     if (frame !== 0) {
       cancelAnimationFrame(frame);
@@ -1136,6 +1149,8 @@ export function createViewer(options: ViewerOptions): Viewer {
       clearEcho();
       clearStands(stands);
       stock.dispose();
+      shell.clear();
+      rest.clear();
       for (const piece of pieces.values()) drop(piece);
       pieces.clear();
       for (const made of [
