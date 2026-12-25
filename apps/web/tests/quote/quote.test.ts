@@ -297,5 +297,8 @@ describe("lo que no se cotiza", () => {
       piece("c", "Planta", { group: "plant" }),
     );
     expect(itemsOf(doc).map((item) => item.name)).toHaveLength(1);
+    // Solo parece un mueble: sigue en la lista hasta que alguien lo confirme.
+    const unsure: Doc = { ...doc, facts: { "b.label": { source: "import", sure: "assumed" } } };
+    expect(itemsOf(unsure).map((item) => item.name)).toHaveLength(2);
   });
 });

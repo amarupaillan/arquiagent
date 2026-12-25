@@ -978,7 +978,10 @@ export function Workspace(props: WorkspaceProps) {
     }
   };
   const readHeld = useEffectEvent((): void => {
-    for (const { result, marks } of waiting.current.splice(0)) readMark(result, marks);
+    const held = waiting.current.splice(0);
+    for (const { result, marks } of held) readMark(result, marks);
+    // Leer la marca limpia los avisos, y que no se guardó lo anterior se tiene que saber.
+    if (held.length > 0 && problem !== null) setProblem(problem);
   });
   useEffect(() => {
     if (deciding === null) readHeld();

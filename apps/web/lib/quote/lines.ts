@@ -78,8 +78,11 @@ export function itemsOf(doc: Doc): Item[] {
   const scene = sceneOf(doc);
   return [
     ...Object.values(doc.equipment)
-      // Las sillas y las plantas del comedor no son equipos de la cocina.
-      .filter((piece) => piece.group === undefined)
+      // Las sillas y las plantas del comedor no son equipos de la cocina. Lo que solo parece un
+      // mueble sigue en la lista hasta que alguien lo confirme: puede ser un mesón.
+      .filter(
+        ({ id, group }) => group === undefined || doc.facts[`${id}.label`]?.sure === "assumed",
+      )
       .map((piece) =>
         // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
         equipmentItem(

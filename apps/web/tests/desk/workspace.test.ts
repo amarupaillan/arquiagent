@@ -368,6 +368,30 @@ describe("defectos", () => {
     expect(seen.canvas!.selected).toBe("v1");
   });
 
+  it.each([
+    ["una orden", { kind: "command", command: { verb: "delete", id: "v1" } }],
+    ["una que no se entiende", { kind: "unknown", nearby: [] }],
+    ["una selección", { kind: "select", ids: ["v1"] }],
+  ])("si no se guardó, el aviso queda aunque haya una marca en espera: %s", async (_, mark) => {
+    let saved: (reply: unknown) => void = () => undefined;
+    server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+      decidir: () => new Promise((resolve) => (saved = resolve)),
+    });
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() =>
+      seen.cards!.onCommand({ verb: "move_by", id: "v1", direction: "right", mm: 200 }),
+    );
+    await does(() => seen.bar!.onAccept());
+    await does(() => seen.ink!.onReading(mark, []));
+    await does(() => saved(refused("CONFLICT", "No se pudo guardar.")));
+    expect(textOf(seen.sheet!.footer) + String(seen.chat!.problem)).toContain(
+      "No se pudo guardar.",
+    );
+  });
+
   it("si contestan que ya estaba hecho, la frase no queda en espera", async () => {
     server({
       ...quiet,
