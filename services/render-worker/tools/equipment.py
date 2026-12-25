@@ -15,13 +15,16 @@ from __future__ import annotations
 
 import argparse
 import math
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import bpy
 from mathutils import Vector
 
 STEEL, DARK, IRON, RUBBER = "acero-inox-304", "acero-negro", "fierro-fundido", "goma-negra"
+Point = tuple[float, float, float]
 # True while the version for the screen is drawn: no round edges, and no tiny parts.
 light = False
 PLAIN = {
@@ -35,7 +38,7 @@ PLAIN = {
 }
 
 
-def material(name: str):
+def material(name: str) -> Any:
     made = bpy.data.materials.get(name)
     if made:
         return made
@@ -48,9 +51,9 @@ def material(name: str):
         into["Transmission Weight"].default_value = 1
         return made
     if name.startswith("luz-"):
-        color = {"luz-calida": (1, 0.72, 0.4, 1), "luz-pantalla": (0.75, 0.88, 1, 1)}[name]
+        glow = {"luz-calida": (1, 0.72, 0.4, 1), "luz-pantalla": (0.75, 0.88, 1, 1)}[name]
         into["Base Color"].default_value = (0, 0, 0, 1)
-        into["Emission Color"].default_value = color
+        into["Emission Color"].default_value = glow
         into["Emission Strength"].default_value = 12 if name == "luz-calida" else 1.6
         return made
     color, metal, rough = PLAIN[name]
@@ -60,7 +63,7 @@ def material(name: str):
     return made
 
 
-def finish(thing, look: str, round_mm: float, steps: int = 2, flat_faces: bool = False):
+def finish(thing: Any, look: str, round_mm: float, steps: int = 2, flat_faces: bool = False) -> Any:
     thing.data.materials.append(material(look))
     for face in thing.data.polygons:
         face.use_smooth = not flat_faces
@@ -80,7 +83,16 @@ def finish(thing, look: str, round_mm: float, steps: int = 2, flat_faces: bool =
     return thing
 
 
-def box(x0, x1, y0, y1, z0, z1, look=STEEL, soft=1.5):
+def box(
+    x0: float,
+    x1: float,
+    y0: float,
+    y1: float,
+    z0: float,
+    z1: float,
+    look: str = STEEL,
+    soft: float = 1.5,
+) -> Any:
     """Millimetres. `y0` is the front one."""
     bpy.ops.mesh.primitive_cube_add(size=1)
     made = bpy.context.object
@@ -91,7 +103,16 @@ def box(x0, x1, y0, y1, z0, z1, look=STEEL, soft=1.5):
     return finish(made, look, least, flat_faces=light or not soft)
 
 
-def drum(at, r, long, axis="z", look=STEEL, soft=1.0, top=None, sides=48):
+def drum(
+    at: Point,
+    r: float,
+    long: float,
+    axis: str = "z",
+    look: str = STEEL,
+    soft: float = 1.0,
+    top: float | None = None,
+    sides: int = 48,
+) -> Any:
     """A cylinder that starts at `at` and goes `long` along the axis. `top`: its other radius."""
     if light:
         sides = 16 if r > 30 else 8
@@ -109,7 +130,7 @@ def drum(at, r, long, axis="z", look=STEEL, soft=1.0, top=None, sides=48):
     return finish(made, look, soft)
 
 
-def ring(at, r, thick, axis="z", look=STEEL):
+def ring(at: Point, r: float, thick: float, axis: str = "z", look: str = STEEL) -> Any:
     bpy.ops.mesh.primitive_torus_add(
         major_radius=r / 1000,
         minor_radius=thick / 1000,
@@ -121,7 +142,7 @@ def ring(at, r, thick, axis="z", look=STEEL):
     return finish(bpy.context.object, look, 0)
 
 
-def rod(points, r, look=STEEL, turn=0.0):
+def rod(points: Sequence[Point], r: float, look: str = STEEL, turn: float = 0.0) -> Any:
     """A bent bar through the points, with round corners of radius `turn`."""
     path = [Vector(p) / 1000 for p in points]
     smooth = [path[0]]
@@ -148,7 +169,7 @@ def rod(points, r, look=STEEL, turn=0.0):
     return finish(bpy.context.object, look, 0)
 
 
-def words(text, x, y, z, high, look="luz-pantalla"):
+def words(text: str, x: float, y: float, z: float, high: float, look: str = "luz-pantalla") -> Any:
     bpy.ops.object.text_add(location=(x / 1000, y / 1000, z / 1000), rotation=(math.pi / 2, 0, 0))
     made = bpy.context.object
     made.data.body = text
@@ -159,7 +180,17 @@ def words(text, x, y, z, high, look="luz-pantalla"):
     return finish(bpy.context.object, look, 0)
 
 
-def frame(x0, x1, y0, y1, z0, z1, wide, look=STEEL, soft=2.0):
+def frame(
+    x0: float,
+    x1: float,
+    y0: float,
+    y1: float,
+    z0: float,
+    z1: float,
+    wide: float,
+    look: str = STEEL,
+    soft: float = 2.0,
+) -> None:
     """Four bars around a hole, seen from the front."""
     box(x0, x0 + wide, y0, y1, z0, z1, look, soft)
     box(x1 - wide, x1, y0, y1, z0, z1, look, soft)
@@ -167,17 +198,19 @@ def frame(x0, x1, y0, y1, z0, z1, wide, look=STEEL, soft=2.0):
     box(x0 + wide - 0.5, x1 - wide + 0.5, y0, y1, z1 - wide, z1, look, soft)
 
 
-def bolt(x, y, z, look=STEEL):
+def bolt(x: float, y: float, z: float, look: str = STEEL) -> None:
     if not light:
         drum((x, y, z), 5, -2.5, "y", look, 0.8, sides=24)
 
 
-def bolt_side(x, y, z, way):
+def bolt_side(x: float, y: float, z: float, way: float) -> None:
     if not light:
         drum((x, y, z), 5, 2.5 * way, "x", STEEL, 0.8, sides=24)
 
 
-def shell(x0, x1, y0, y1, z0, z1, thick, look):
+def shell(
+    x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, thick: float, look: str
+) -> None:
     """A box open at the front."""
     box(x0, x0 + thick, y0, y1, z0, z1, look, 1)
     box(x1 - thick, x1, y0, y1, z0, z1, look, 1)
@@ -186,7 +219,9 @@ def shell(x0, x1, y0, y1, z0, z1, thick, look):
     box(x0, x1, y1 - thick, y1, z0, z1, look, 1)
 
 
-def pan(x, z, y0, y1, wide, deep=40, look=STEEL):
+def pan(
+    x: float, z: float, y0: float, y1: float, wide: float, deep: float = 40, look: str = STEEL
+) -> None:
     """A GN pan: a lip around and a tray that hangs from it."""
     a, b = x - wide / 2, x + wide / 2
     frame_parts = (
@@ -205,14 +240,17 @@ def pan(x, z, y0, y1, wide, deep=40, look=STEEL):
     box(a + 10, b - 10, y0 + 10, y1 - 10, shell_z, shell_z + 2, look, 0.5)
 
 
-def at_least(**sizes):
+def at_least(**sizes: tuple[int, int]) -> None:
     for name, (given, least) in sizes.items():
         if given < least:
             raise ValueError(f"{name}: {given} mm, and this drawing needs {least}")
 
 
-def oven(wide=850, deep=775, high=1014, stand=700) -> None:
+def oven(wide: int = 850, deep: int = 775, high: int = 1014, stand: int = 700) -> None:
     """Combi oven of trays, on an open stand."""
+    # The marks of a loop may fall on half a millimetre.
+    x: float
+    z: float
     at_least(wide=(wide, 750), deep=(deep, 600), high=(high, 750), stand=(stand, 300))
     front, back, base, top = -deep // 2, deep // 2, stand, stand + high
     left, right = -wide // 2, wide // 2
@@ -333,8 +371,13 @@ def oven(wide=850, deep=775, high=1014, stand=700) -> None:
             drum((x, y, base + 16), 20, -18, look=RUBBER, soft=3)
 
 
-def cooker(wide=800, deep=900, high=850) -> None:
+def cooker(wide: int = 800, deep: int = 900, high: int = 850) -> None:
     """Open burners on an oven: two for every 400 of width."""
+    # The marks of a loop may fall on half a millimetre.
+    x: float
+    y: float
+    y0: float
+    y1: float
     at_least(wide=(wide, 400), deep=(deep, 700), high=(high, 800))
     left, right, front, back = -wide // 2, wide // 2, -deep // 2, deep // 2
     pairs = max(1, round(wide / 400))
@@ -427,8 +470,8 @@ def cooker(wide=800, deep=900, high=850) -> None:
     box(left, right, back - 78, back, z - 4, high + 90, STEEL, 6)
     for a in range(left + 70, right - 230, 230):
         box(a, a + 200, back - 62, back - 18, high + 88, high + 91.5, "negro-brillante", 1)
-        for bar in range(0 if light else 8):
-            q = a + 14 + bar * 24
+        for slot in range(0 if light else 8):
+            q = a + 14 + slot * 24
             box(q, q + 4, back - 64, back - 16, high + 88, high + 94, STEEL, 1)
     for side, way in ((right, 1), (left, -1)):
         for y in (front + 130, back - 40):
@@ -445,7 +488,7 @@ def stack() -> None:
         pan(k % 2 * 3, 65 + k * 14, -265, 265, 325, 63)
 
 
-def export(draw, out: Path, *, for_screen: bool = False) -> int:
+def export(draw: Callable[[], None], out: Path, *, for_screen: bool = False) -> int:
     global light
     light = for_screen
     bpy.ops.wm.read_factory_settings(use_empty=True)

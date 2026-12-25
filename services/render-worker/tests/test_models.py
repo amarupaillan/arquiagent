@@ -1,5 +1,7 @@
 """A model that names a material as one of ours wears ours. It needs Blender, and not a picture."""
 
+from typing import Any
+
 import pytest
 
 bpy = pytest.importorskip("bpy")
@@ -8,7 +10,7 @@ from render_worker.scene import OURS, wear_ours  # noqa: E402
 
 
 @pytest.fixture
-def cube():
+def cube() -> Any:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ours = bpy.data.materials.new("acero-inox-304")
     ours[OURS] = True
@@ -25,13 +27,13 @@ def cube():
         ("vidrio-horno", "vidrio-horno"),
     ],
 )
-def test_wears_ours_only_when_it_is_ours(cube, own, worn):
+def test_wears_ours_only_when_it_is_ours(cube: Any, own: str, worn: str) -> None:
     cube.data.materials.append(bpy.data.materials.new(own))
     wear_ours(cube)
     assert cube.material_slots[0].material.name == worn
 
 
-def test_an_empty_slot_stays_empty(cube):
+def test_an_empty_slot_stays_empty(cube: Any) -> None:
     cube.data.materials.append(None)
     wear_ours(cube)
     assert cube.material_slots[0].material is None

@@ -33,7 +33,7 @@ def main() -> int:
         print(f"bundle: {error}", file=sys.stderr)
         return 2
     # Blender takes seconds to load: only when there is something to render.
-    from render_worker.scene import render_frames, render_photo
+    from render_worker.scene import Frames, Photo, render_frames, render_photo
 
     video = "walk" in bundle.settings
     if video != (args.out.suffix == ".mp4"):
@@ -48,6 +48,7 @@ def main() -> int:
         "natural": args.natural,
         "on_step": lambda step: print(f"step {step}", flush=True),
     }
+    done: Photo | Frames
     with tempfile.TemporaryDirectory(prefix="arquiagent-render-") as folder:
         unpack(bundle, Path(folder))
         out = args.out.resolve()

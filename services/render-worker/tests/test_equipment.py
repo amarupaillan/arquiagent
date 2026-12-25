@@ -1,6 +1,7 @@
 """The equipment we draw keeps the sizes it is asked for. It needs Blender, and not a picture."""
 
 import sys
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -15,7 +16,9 @@ import equipment  # noqa: E402
 MOST_ON_SCREEN = 8000
 
 
-def drawn(draw, out: Path, *, for_screen: bool):
+def drawn(
+    draw: Callable[[], None], out: Path, *, for_screen: bool
+) -> tuple[int, list[tuple[float, float]]]:
     """Triangles, and the least and the most of x, y (up) and z of the file, mm."""
     count = equipment.export(draw, out, for_screen=for_screen)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -40,7 +43,9 @@ def drawn(draw, out: Path, *, for_screen: bool):
         (equipment.cooker, (1200, 900, 850)),
     ],
 )
-def test_both_versions_have_the_size_asked_for(draw, size, tmp_path):
+def test_both_versions_have_the_size_asked_for(
+    draw: Callable[..., None], size: tuple[int, ...], tmp_path: Path
+) -> None:
     sized = partial(draw, *size)
     light, small = drawn(sized, tmp_path / "light.glb", for_screen=True)
     whole, big = drawn(sized, tmp_path / "whole.glb", for_screen=False)
@@ -54,6 +59,6 @@ def test_both_versions_have_the_size_asked_for(draw, size, tmp_path):
     assert floor == pytest.approx(0, abs=1)
 
 
-def test_what_does_not_fit_is_said():
+def test_what_does_not_fit_is_said() -> None:
     with pytest.raises(ValueError, match="wide: 300"):
         equipment.cooker(300)
