@@ -1,7 +1,7 @@
 "use client";
 
 import type { Drawing } from "@arquiagent/plan-core";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, memo, useRef, useState } from "react";
 
 import { distanceText } from "./format";
 import type { Point } from "./geometry";
@@ -40,7 +40,7 @@ const text = (polygon: readonly Point[]): string =>
  * y la lista de piezas para el teclado. Con Tab se llega al plano, con las flechas se pasa de una
  * pieza a otra y con Enter se elige.
  */
-export function SelectionLayer(props: SelectionLayerProps) {
+export const SelectionLayer = memo(function SelectionLayer(props: SelectionLayerProps) {
   const { view, scale, pieces, selected, marked, traces } = props;
   const px = (value: number): number => value / scale;
   const [current, setCurrent] = useState<string | null>(null);
@@ -140,7 +140,7 @@ export function SelectionLayer(props: SelectionLayerProps) {
       )}
     </svg>
   );
-}
+});
 
 /** Dónde estaba, una flecha hasta donde quedó y cuánto se corrió. */
 function TraceMark({ trace, px }: { trace: Trace; px: (value: number) => number }) {

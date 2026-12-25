@@ -1,3 +1,4 @@
+import { reachPx } from "../reach";
 import type { Command, Target } from "./contract";
 import {
   add,
@@ -447,15 +448,44 @@ function loopIds(context: Context, polygon: readonly Pt[]): string[] {
   return under.map((target) => target.id);
 }
 
-/** Tocar una pieza con el lápiz la elige. */
+/**
+ * Tocar una pieza con el lápiz la elige: la que está bajo la punta y, si no hay ninguna, la más cercana
+ * dentro del mismo margen del mouse y el dedo.
+ */
 function readDot(context: Context): Reading {
   const at = context.shapes.at(-1)?.path[0];
   if (!at) return context.unknown;
-  const ids = context.scene.targets
+  const tappable = context.scene.targets
     .filter((target) => ["equipment", "element", "opening"].includes(target.kind))
-    .filter((target) => distanceTo(at, target) < 0)
-    .map((target) => target.id);
-  return ids.length > 0 ? { kind: "select", ids } : context.unknown;
+    .map((target) => ({ target, away: distanceTo(at, target) }));
+  const under = tappable.filter(({ away }) => away < 0).map(({ target }) => target.id);
+  if (under.length > 0) return { kind: "select", ids: under };
+  // La escena ya está en px de pantalla.
+  const [near] = context.scene.targets
+    .filter((target) => ["equipment", "element", "opening"].includes(target.kind))
+    .flatMap((target) => {
+      // Como el mouse y el dedo: de una puerta, el margen se mide al vano y no a la hoja abierta.
+      const shapes = target.kind === "opening" ? target.shapes.slice(0, 1) : target.shapes;
+      const away = distanceTo(at, { ...target, shapes });
+      return away <= reachOfShapes(shapes) ? [{ target, away }] : [];
+    })
+    .sort((a, b) => a.away - b.away);
+  return near ? { kind: "select", ids: [near.target.id] } : context.unknown;
+}
+
+/** El margen de una pieza cuyas figuras ya están en px de pantalla. */
+function reachOfShapes(shapes: InkTarget["shapes"]): number {
+  const points = shapes.flat();
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const box = {
+    x0: Math.min(...xs),
+    y0: Math.min(...ys),
+    x1: Math.max(...xs),
+    y1: Math.max(...ys),
+  };
+  const area = shapes.reduce((sum, shape) => sum + Math.abs(polygonArea(shape)), 0);
+  return reachPx(box, area, 1);
 }
 
 // ---------- Mover y girar ----------
