@@ -34,6 +34,8 @@ export const Changes = z.strictObject({
     .array(z.strictObject({ id, type: z.enum(["door", "window", "pass"]) }))
     .max(20_000)
     .default([]),
+  /** Lo que se leyó como mueble o planta, y la persona dice que es un equipo. */
+  equipment: z.array(id).max(20_000).default([]),
   /** Piezas dudosas que la persona miró y dio por buenas. */
   checked: z.array(id).max(20_000).default([]),
   /** Lo que contestó sobre lo escrito que no se pudo unir a una pieza. */
@@ -48,6 +50,7 @@ export const NO_CHANGES: Changes = {
   removed: [],
   names: [],
   openings: [],
+  equipment: [],
   checked: [],
   answers: [],
   scale_ok: null,
@@ -70,7 +73,8 @@ export function corrected(
   reading: Pick<Reading, "ops" | "pieces" | "questions" | "scale">,
   changes: Changes,
 ): Pick<Reading, "ops" | "pieces"> {
-  const { ops, pieces } = answered(reading, changes.answers);
+  // Antes que las respuestas: un código solo se une a un equipo.
+  const { ops, pieces } = answered(asEquipment(reading, changes.equipment), changes.answers);
   const gone = new Set(changes.removed);
   // Un muro se lleva sus puertas y ventanas.
   for (const op of ops) {
@@ -90,6 +94,38 @@ export function corrected(
       const name = named ? names.get(piece.id) : undefined;
       return [{ ...piece, ...(type ? { kind: type } : {}), ...(name ? { name } : {}) }];
     }),
+  };
+}
+
+/** ¿Se leyó como algo que no va en la lista de equipos ni en la cotización? */
+export const isGrouped = (kind: ImportPiece["kind"]): boolean =>
+  kind === "furniture" || kind === "plant";
+
+/** Pasa a equipo lo que se leyó como mueble. Queda sin nombre: "Silla" era lo que se creía. */
+function asEquipment<T extends Pick<Reading, "ops" | "pieces">>(reading: T, ids: string[]): T {
+  const chosen = new Set(ids);
+  const moved = new Set(
+    reading.pieces.flatMap(({ id, kind }) => (chosen.has(id) && isGrouped(kind) ? [id] : [])),
+  );
+  if (moved.size === 0) return reading;
+  return {
+    ...reading,
+    ops: reading.ops.map((op) => {
+      if (op.op !== "equipment.place" || !moved.has(op.id ?? "")) return op;
+      const { group: _group, ...rest } = op;
+      return { ...rest, label: UNNAMED };
+    }),
+    pieces: reading.pieces.map((piece) =>
+      moved.has(piece.id)
+        ? {
+            ...piece,
+            kind: "equipment",
+            name: UNNAMED,
+            sure: "assumed",
+            why: "falta decir qué equipo es",
+          }
+        : piece,
+    ),
   };
 }
 

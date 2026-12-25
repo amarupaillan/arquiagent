@@ -93,7 +93,7 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 
 ## Mobiliario y plantas
 
-Una silla, una mesa o una planta va como `equipment.place` con `group: "furniture"` o `group: "plant"`, y su pieza con el mismo `kind`. Sin `group` es un equipo de la cocina. Lo que lleva código o nombre escrito es siempre equipo. Un ventanal de más de 6 m va en varias ventanas seguidas.
+Una silla, una mesa o una planta va como `equipment.place` con `group: "furniture"` o `group: "plant"`, y su pieza con el mismo `kind`. Sin `group` es un equipo de la cocina. Lo que lleva código o nombre escrito es siempre equipo. Una silla o una mesa contra un muro, una silla sin mesa y una mesa con una sola silla van con `sure: "assumed"`. Si la persona dice que es un equipo (`Changes.equipment`), pierde su `group`. Un ventanal de más de 6 m va en varias ventanas seguidas.
 
 ## Avance (opcional)
 

@@ -215,3 +215,48 @@ def test_the_tray_rail_of_a_serving_island_is_not_a_wall() -> None:
     tubes = [Line((3000, y), (5830, y), works) for y in edges]
     out = read([*room(), *island, *tubes])
     assert sum(op["op"] == "wall.add" for op in out["ops"]) == 4
+
+
+def said(out: dict[str, Any]) -> list[tuple[str, str]]:
+    return [(p["name"], p["sure"]) for p in out["pieces"] if p["kind"] == "furniture"]
+
+
+@pytest.mark.parametrize(("w", "d"), [(450, 350), (500, 450), (400, 350), (600, 550)])
+def test_a_basin_with_its_splashback_is_at_most_a_doubtful_chair(w: float, d: float) -> None:
+    back = rect(3000, 100, w, 50)
+    lines = [*room(), *ring(back), *ring(rect(3080, 220, w - 160, d - 140))]
+    lines += [Line((x, 150), (x, 150 + d), EQ) for x in (3000, 3000 + w)]
+    lines.append(Line((3000, 150 + d), (3000 + w, 150 + d), EQ))
+    out = read(lines, [Shape(tuple(back), EQ)])
+    assert out["ops"] and all(sure == "assumed" for _, sure in said(out))
+
+
+def test_a_chair_alone_is_doubtful() -> None:
+    lines, shapes = chair((4000, 3000))
+    assert said(read([*room(), *lines], shapes)) == [("Silla", "assumed")]
+
+
+@pytest.mark.parametrize(("y", "chairs"), [(100, 1), (100, 2), (3000, 1)])
+def test_a_worktop_with_a_chair_is_a_doubtful_table(y: float, chairs: int) -> None:
+    lines, shapes = [*room(), *ring(rect(3000, y, 1500, 600))], []
+    for n in range(chairs):
+        more, back = chair((3400 + 700 * n, y + 900), 180.0)
+        lines += more
+        shapes += back
+    out = said(read(lines, shapes))
+    assert ("Mesa", "assumed") in out
+    assert ("Mesa", "read") not in out
+
+
+@pytest.mark.parametrize(
+    ("layer", "kind"),
+    [
+        ("A-MUROS JARDIN INFANTIL", "wall"),
+        ("Muro jardinera", "wall"),
+        ("A-PUERTAS JARDIN", "door"),
+        ("A-EQUIPOS JARDIN INFANTIL", ""),
+        ("Jardines", "plant"),
+    ],
+)
+def test_a_garden_word_does_not_take_the_layer_of_something_else(layer: str, kind: str) -> None:
+    assert layer_kind(layer) == kind

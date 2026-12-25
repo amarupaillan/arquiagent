@@ -30,6 +30,9 @@ REACH_MM = 200.0  # de la silla a su mesa
 PLANT_MM = (150.0, 6000.0)
 BUSH_MM = 1200.0
 LEAF_GAP_MM = 25.0
+AGAINST_MM = 150.0  # del muro: ahí también van los lavamanos con salpicadero y los mesones
+CHAIR_DOUBT = "parece una silla, pero también puede ser un equipo"
+TABLE_DOUBT = "parece una mesa, pero también puede ser un mesón"
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,8 +62,27 @@ def find_furniture(drawing: Drawing, walls: BaseGeometry, pieces: list[Piece]) -
             continue
         if not known and any(_faces(seat, shape) for seat in seats):
             piece.kind, piece.name, piece.sure, piece.why = "furniture", TABLE, True, ""
+            around = sum(_faces(s, shape) and not _backed(s, walls) for s in seats)
+            if around < 2 or shape.distance(walls) <= AGAINST_MM:
+                piece.sure, piece.why = False, TABLE_DOUBT
         out.append(piece)
-    return [*out, *_long_tables(drawing, seats), *(s.piece for s in seats), *_plants(drawing, plan)]
+    out += _long_tables(drawing, seats)
+    tables = [p.polygon for p in out if p.kind == "furniture"]
+    for seat in seats:
+        # La base en estrella no se confunde. Un respaldo y dos cantos, sí.
+        if seat.front is not None and (
+            _backed(seat, walls) or not any(_faces(seat, t) for t in tables)
+        ):
+            seat.piece.sure, seat.piece.why = False, CHAIR_DOUBT
+    return [*out, *(s.piece for s in seats), *_plants(drawing, plan)]
+
+
+def _backed(seat: Seat, walls: BaseGeometry) -> bool:
+    """¿Tiene el respaldo contra un muro?"""
+    if seat.front is None:
+        return False
+    (x, y), (fx, fy), half = seat.piece.center, seat.front, seat.piece.d / 2
+    return bool(Dot(x - fx * half, y - fy * half).distance(walls) <= AGAINST_MM)
 
 
 def _long_tables(drawing: Drawing, seats: Sequence[Seat]) -> list[Piece]:
@@ -273,13 +295,18 @@ def _plants(drawing: Drawing, plan: Polygon) -> list[Piece]:
 def _whole_bushes(groups: list[Polygon]) -> list[Polygon]:
     """Un arbusto puede venir en dos partes que casi se tocan. Un árbol no se junta con nada."""
     rest = sorted(groups, key=lambda g: (g.area, g.bounds))
+    tree = STRtree(rest)
+    used: set[int] = set()
     out: list[Polygon] = []
-    while rest:
-        shape = rest.pop(0)
-        for other in sorted(rest, key=shape.distance):
-            x0, y0, x1, y1 = shape.union(other).bounds
-            if shape.distance(other) <= 60.0 and max(x1 - x0, y1 - y0) <= BUSH_MM:
-                rest.remove(other)
+    for number, shape in enumerate(rest):
+        if number in used:
+            continue
+        near = [int(n) for n in tree.query(shape, predicate="dwithin", distance=60.0)]
+        near = [n for n in near if n > number and n not in used]
+        for n in sorted(near, key=lambda n: (shape.distance(rest[n]), n)):
+            x0, y0, x1, y1 = shape.union(rest[n]).bounds
+            if max(x1 - x0, y1 - y0) <= BUSH_MM:
+                used.add(n)
                 shape = box(x0, y0, x1, y1)
                 break
         out.append(shape)
