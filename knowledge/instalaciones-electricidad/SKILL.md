@@ -31,7 +31,8 @@ Lo proyecta y declara un instalador autorizado por la SEC. Aquí no se calculan 
 ## Agua cerca
 
 - **Húmedo:** hay condensación. Cajas, enchufes y equipos IPX1 o más, sin tapas metálicas (RIC 11, 5.5.1).
-- **Mojado:** gotas gruesas o vaho por períodos largos. Enchufes y mandos afuera, o IPX4; diferencial de 30 mA, y de 10 mA para aparatos portátiles (RIC 11, 5.6).
+- **Mojado:** gotas gruesas, aunque sea a ratos, o vaho por períodos largos. Enchufes y mandos afuera, o IPX4; diferencial de 30 mA, y de 10 mA para aparatos portátiles (RIC 11, 5.6).
+- **Lavamanos o similares**, dentro o fuera de un baño: no va enchufe común a menos de 0,30 m al lado ni hasta 0,30 m por encima (RIC 11, 6.4.1.3 c y 6.4.3). Si vale para un lavafondos lo confirma el instalador.
 - El pliego nombra lavanderías, no cocinas. Si el lavado de vajilla cae ahí lo define el instalador: se avisa y se pregunta, no se afirma.
 
 ## Tablero
@@ -55,7 +56,7 @@ Con partes energizadas a la vista hay que dejar espacio delante, de 0,90 a 1,50 
 
 El Reglamento Sanitario pide aparte 540 lux donde se inspecciona, 220 en sala de trabajo y 110 en lo demás (RSA 34). Rige el más exigente.
 
-Restaurantes, cafeterías y bares llevan sistema de emergencia (RIC 8, 6.1). Dónde va cada equipo de emergencia lo define el proyecto.
+Restaurantes, cafeterías y bares llevan sistema de emergencia (RIC 8, 6.1). Los puntos mínimos están en `instalaciones-incendio`.
 
 ## Se pregunta
 
@@ -66,4 +67,4 @@ Restaurantes, cafeterías y bares llevan sistema de emergencia (RIC 8, 6.1). Dó
 
 ## Sin comprobar
 
-- Altura de enchufe sobre mesón y distancia a un lavafondos: los pliegos leídos no dan número para una cocina industrial.
+- Altura de enchufe sobre mesón: los pliegos leídos no dan número para una cocina industrial.

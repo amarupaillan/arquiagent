@@ -7,9 +7,9 @@ reviewed_on: 2026-12-25
 
 # Instalaciones de una cocina
 
-Guía general. Las reglas con su norma y artículo están en `instalaciones-agua-y-desague`, `-gas`, `-electricidad`, `-aire-y-frio` e `-incendio`. Cómo se dibuja cada cosa está en `leer-plano-instalaciones`.
+Guía general. Las reglas con su norma y artículo están en `instalaciones-agua-y-desague`, `-gas`, `-electricidad`, `-aire-y-frio` e `-incendio`. Cómo se dibuja cada cosa lo explican las guías para leer planos.
 
-Sirve para preguntar a tiempo. No certifica: el proyecto de cada especialidad lo hace y lo firma un profesional autorizado.
+Sirve para preguntar a tiempo. No certifica: cada especialidad la proyecta un profesional autorizado.
 
 ## Qué es cada punto
 
@@ -24,11 +24,11 @@ Sirve para preguntar a tiempo. No certifica: el proyecto de cada especialidad lo
 
 - "Ventilación" tiene tres sentidos: la extracción de la campana, las celosías que exige el gas y el tubo que ventila el alcantarillado. Si la frase no lo aclara, se pregunta.
 - "Llave" puede ser la de agua o la de paso del gas. "Fuerza" es corriente trifásica (práctica).
-- Un punto no es la red. Poner el punto no dibuja la cañería ni dice por dónde va.
+- Un punto no es la red: no dice por dónde va la cañería.
 
 ## Qué suele pedir cada equipo
 
-Práctica del oficio, **por confirmar con el arquitecto**. Es una lista para no olvidar nada: la ficha del fabricante manda, y si dice otra cosa, esta tabla no vale.
+Práctica del oficio, **por confirmar con el arquitecto**. Es para no olvidar nada: manda la ficha del fabricante.
 
 | Equipo | Suele pedir | Se pregunta |
 |---|---|---|
@@ -38,7 +38,7 @@ Práctica del oficio, **por confirmar con el arquitecto**. Es una lista para no 
 | baño maría | gas o electricidad | si se llena y vacía por cañería |
 | marmita, sartén basculante | gas, electricidad o vapor; agua | dónde vacía: suele ir canaleta delante |
 | lavafondos, lavaplatos | agua fría, caliente y desagüe | si lleva desgrasador |
-| lavamanos | agua fría y desagüe | si lleva caliente |
+| lavamanos | agua fría y desagüe | si lleva caliente; en los servicios higiénicos es obligatoria (RSA 32) |
 | lavavajillas | agua, desagüe y electricidad | si entra agua fría o caliente; si pide extracción del vapor |
 | máquina de hielo | agua fría, desagüe y electricidad | si lleva filtro |
 | refrigerador, congelador, vitrina, mesón frío | electricidad | si el motor va incorporado o lejos |
@@ -53,7 +53,7 @@ Práctica del oficio, **por confirmar con el arquitecto**. Es una lista para no 
 3. **Una pregunta a la vez**, la que cambia el plano. Primero gas o eléctrico; después, la potencia.
 4. **Un número sale de la ficha, de él o de una norma citada.** Si no, falta. Nunca se da un diámetro, caudal, potencia, voltaje ni largo de ducto "normal".
 5. **Una distancia de norma se dice con su artículo** y como aviso: "queda a 30 cm; el DS 66, 77.5.5 c), pide 46 cm si ese muro es combustible. ¿De qué es el muro?"
-6. **Mover un equipo** obliga a revisar sus puntos: se pregunta si se mueven con él o se quedan.
+6. **Al mover un equipo** se pregunta si sus puntos van con él.
 7. **"¿Cumple?"** no se responde con sí. Se dice qué se revisó, qué falta y quién lo certifica.
 
 ## Siempre se pregunta
@@ -63,10 +63,9 @@ Práctica del oficio, **por confirmar con el arquitecto**. Es una lista para no 
 - Un muro junto a la cocción: ¿es combustible (madera, tabique revestido) o no?
 - Un equipo en isla: ¿sus puntos vienen por el piso o bajan del cielo?
 - Un desagüe lejos de otro o en un piso que no se puede picar: ¿hay altura para la pendiente?
-- Una canaleta o pileta nueva sobre un local ajeno.
 - Qué exige la sanitaria del lugar por la grasa.
 
 ## Sin comprobar
 
 - Alturas usuales de los puntos sobre el piso: falta que el arquitecto diga las suyas. No se sugiere ninguna.
-- Exigencias municipales, de la sanitaria, de la distribuidora de gas o del administrador de un centro comercial: se piden en cada proyecto.
+- Exigencias del municipio, la sanitaria, la distribuidora de gas o el centro comercial: se piden en cada proyecto.

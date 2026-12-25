@@ -21,7 +21,7 @@ No se mueve ni se saca nada de incendio sin preguntar, aunque estorbe.
 | 420 m² | 20A | 15 m |
 
 - Cantidad: superficie dividida por lo que cubre, hacia arriba. Después se revisa el recorrido, que puede pedir más (artículo 46).
-- Con riesgo de fuego de líquidos inflamables (clase B), 10B o más cada uno (artículo 46).
+- Clase B son los líquidos inflamables **y las grasas** (artículo 50). Donde hay ese riesgo, como en freidoras, 10B o más cada uno (artículo 46).
 - A la vista, sin nada delante, con su base a 1,30 m o menos (artículo 47).
 
 El recorrido se mide caminando, no en línea recta a través de muros y equipos.
@@ -39,6 +39,8 @@ El recorrido se mide caminando, no en línea recta a través de muros y equipos.
 |---|---|
 | luz de emergencia en vías de escape: 7 pisos o más, o locales de reunión para 300 personas o más | OGUC 4.3.10 |
 | restaurantes, cafeterías y bares: sistema de emergencia, sin mínimo de personas | RIC 8, 6.1 |
+| luz de seguridad: a 2 m o menos de extintores y alarmas, sobre cada salida de emergencia, en cambios de dirección, peldaños y tablero general | RIC 8, 10.7 |
+| extinción automática en centros comerciales cerrados con carga de ocupación sobre 1.000 personas | OGUC 4.10.11 |
 | detección automática y alarma: 5 pisos o más con carga de ocupación sobre 200 personas | OGUC 4.3.8 |
 | corte de gas de fácil acceso para bomberos | OGUC 4.3.23 |
 
@@ -56,4 +58,4 @@ El recorrido se mide caminando, no en línea recta a través de muros y equipos.
 ## Sin comprobar
 
 - Protección contra el fuego de muros y puertas de la cocina: depende del edificio; la define el arquitecto con la OGUC, título 4, capítulo 3.
-- Clase K en la norma chilena vigente: no se leyó.
+- Clase K: el artículo 50 del DS 594 llega hasta la clase D. No se leyó otra norma chilena que la trate.
