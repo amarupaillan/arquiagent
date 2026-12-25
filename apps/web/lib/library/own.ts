@@ -39,6 +39,8 @@ export function newComponents(before: Doc, after: Doc, ops: readonly Op[]): Map<
   for (const piece of Object.values(after.equipment)) {
     if (piece.catalog_id !== undefined || piece.state === "demolish") continue;
     if (classifyEquipment(piece) === "unknown" && !hasParts(piece)) continue;
+    // Dejada en blanco y sin nada puesto todavía no es una pieza.
+    if (piece.build?.blank && Object.keys(piece.component?.parts ?? {}).length === 0) continue;
     const key = componentKey(piece);
     const old = Object.hasOwn(before.equipment, piece.id) ? before.equipment[piece.id] : undefined;
     // De una copia recién hecha, lo de antes era el producto de marca y no estaba guardado como propio.

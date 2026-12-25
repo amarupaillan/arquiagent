@@ -109,6 +109,14 @@ describe("guardar solo lo que se hizo", () => {
     expect(all[1]).toEqual(first);
   });
 
+  it("una pieza en blanco sin nada puesto no se guarda", async () => {
+    await sketch();
+    await accept();
+    await order(set({ build: { blank: true }, component: null }));
+    await accept();
+    expect(await saved()).toHaveLength(1);
+  });
+
   it("mover, deshacer y volver a lo mismo no agrega nada", async () => {
     await sketch();
     await accept();

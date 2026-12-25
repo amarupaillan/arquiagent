@@ -7,7 +7,7 @@ import { kindOf, type Turn } from "./component-talk.ts";
 import { tokenize, toMm } from "./quantities.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMPONENT_PROMPT_VERSION = "partes-2";
+export const COMPONENT_PROMPT_VERSION = "partes-3";
 
 /** Una parte tal como se dibuja hoy. La entrega `scene-core`, que es quien la dibuja. */
 export interface DrawnPart {
@@ -75,7 +75,7 @@ Puedes pedir cualquier cambio con estos campos; no hay una lista cerrada:
 - material: un id corto en minúsculas con guiones (acero-inox, cobre, laton, aluminio, acero-galvanizado, madera, granito, marmol, vidrio, plastico). El de toda la pieza va en edit.material y no en cada parte.
 - hidden: true la saca, false la pone. Así se ponen las que aparecen como "sacada" (por ejemplo splashback).
 - z: altura de su borde de abajo desde la base de la pieza. size: w ancho, d fondo, h alto. shift: correrla x a la derecha, y al frente, z hacia arriba.
-- shape: para agregar una parte que la pieza no trae (un gancho al costado, una baranda, un estante lateral). Invéntale un id en inglés y ponle name en español. x, y, z dicen dónde va: at start (izquierda, atrás, abajo), center, end (derecha, frente, arriba), before o after (por fuera de ese borde); gap es la distancia y size la medida. axis es hacia dónde corre un tubo; repeat, varias iguales.
+- shape: para agregar una parte que la pieza no trae (un gancho al costado, una baranda, un estante lateral). Invéntale un id en inglés y ponle name en español. x, y, z dicen dónde va: at start (izquierda, atrás, abajo), center, end (derecha, frente, arriba), before o after (por fuera de ese borde); gap es la distancia y size la medida. axis es hacia dónde corre un tubo; repeat, varias iguales: along el eje y count cuántas; gap, el espacio libre exacto entre una y la siguiente en mm, solo si dijo la separación (sin gap se reparten en la pieza).
 - cut: true, en una shape de tipo box: en vez de poner material lo saca. Es una hendidura o un calado en una cubierta; se llama notch_1.
 - joint: las uniones entre los pilares o patas y los niveles. Se muestran con hidden false.
 - Un muro (tipo muro) tiene core, su construcción; cladding, el revestimiento; paint, la pintura: a cada uno se le da material. Su width es el largo y su depth, el espesor. Un desagüe es drain_1 y una ventilación, vent_1: un tube con axis y, x desde la izquierda, z desde el piso e y con at center y sin size, para que lo atraviese. Si no dijo dónde o de qué diámetro, usa 300 desde la izquierda, a 400 del piso y de 50 el desagüe, a 2000 y de 100 la ventilación, y approx "ubicación y medidas supuestas".
