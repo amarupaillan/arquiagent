@@ -91,19 +91,14 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 
 `sure: true` pide, a la vez: tres cotas o más que calcen, con dos valores distintos o más; la mitad de las cotas de acuerdo; y que no haya otra lectura igual de buena. Si «3200» puede ser milímetros o centímetros, si el archivo declara otra unidad que la de sus cotas o si se leyó solo un trozo sin unidad declarada, va `sure: false` y la pantalla pregunta el tamaño. En metros, un entero suelto («1», «2») no cuenta como cota: suele ser el número o la cantidad de un equipo.
 
-## Avance y zonas (opcionales)
+## Avance (opcional)
 
-El pedido puede traer además dos rutas de la carpeta temporal:
+El pedido puede traer además `progress_path`, una ruta de la carpeta temporal: el lector va
+agregando ahí una línea JSON por cada pasada o zona terminada, con la forma de
+`docs/coordinacion/contratos/lectura-por-capas.md`. El aviso `open` trae además
+`sheet: {page, pages, scale, trace}`. La respuesta completa manda sobre los avisos. Sin escala no
+hay avisos.
 
-- `progress_path`: el lector va agregando ahí una línea JSON por aviso mientras trabaja. Primero
-  `{"t": "start", "page", "pages", "scale", "trace"}` (la hoja abierta y su escala) y después
-  `{"t": "layer", "pass": "structure", "ops", "pieces"}` (muros y vanos, iguales a los del final).
-  La respuesta completa manda sobre los avisos. Sin escala no hay avisos.
-- `zones_dir`: deja un `zona-<id>.png` por zona con dibujo y agrega a la respuesta
-  `"zones": [{"id": "z1", "core": [x0, y0, x1, y1], "box": [x0, y0, x1, y1], "file": "zona-z1.png"}]`
-  en unidades del trazo (`zones.py`). `box` es el recorte: el núcleo más 1 m compartido con las
-  vecinas. Un hallazgo es de la zona cuyo `core` contiene su centro.
-
-La pantalla pide el avance con `Accept: application/x-ndjson` y recibe esos avisos, más `beat` cada
-15 s y, al final, `{"t": "done", "reading"}` o `{"t": "error", "error"}`
+La pantalla pide el avance con `Accept: application/x-ndjson` y recibe esos avisos, más
+`{"t": "beat"}` cada 15 s y, al final, `{"t": "done", "reading"}` o `{"t": "error", "error"}`
 (`apps/web/lib/imports/progress.ts`).

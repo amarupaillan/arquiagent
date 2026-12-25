@@ -49,9 +49,9 @@ export async function readPlan(
     let reply: Reply<Reading> | null = null;
     const split = lineSplitter((line) => {
       const event = JSON.parse(line) as StreamEvent;
-      if (event.t === "done") reply = { ok: true, data: event.reading };
+      if (!("t" in event)) onProgress(event);
+      else if (event.t === "done") reply = { ok: true, data: event.reading };
       else if (event.t === "error") reply = failure(event.error.message, event.error.code);
-      else if (event.t !== "beat") onProgress(event);
     });
     const reader = response.body.getReader();
     const decoder = new TextDecoder();

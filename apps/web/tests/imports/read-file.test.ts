@@ -53,8 +53,10 @@ describe("correr el lector", { timeout: 30_000 }, () => {
     writeFileSync(
       join(folder, "walls.json"),
       JSON.stringify({
-        t: "layer",
-        pass: "structure",
+        step: "structure",
+        zone: null,
+        zones: null,
+        found: { walls: 1, openings: 0, equipment: 0, furniture: 0 },
         ops: [{ ...wall, thickness: 150, kind: "existing" }],
         pieces: [],
       }) + '\n{"t":"otra cosa"}\n',
@@ -64,8 +66,8 @@ describe("correr el lector", { timeout: 30_000 }, () => {
 cat "${folder}/ok.json"`,
     );
     const seen: string[] = [];
-    await run(python, { onProgress: (event) => seen.push(event.t) });
-    expect(seen).toEqual(["layer"]);
+    await run(python, { onProgress: (event) => seen.push(event.step) });
+    expect(seen).toEqual(["structure"]);
     clean();
   });
 

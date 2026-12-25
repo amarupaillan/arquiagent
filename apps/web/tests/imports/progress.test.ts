@@ -19,19 +19,32 @@ import { reading } from "./fixture";
 vi.mock("server-only", () => ({}));
 
 const whole = reading();
+const found = { walls: 0, openings: 0, equipment: 0, furniture: 0 };
 const start: ReaderEvent = {
-  t: "start",
-  page: whole.page,
-  pages: whole.pages,
-  scale: whole.scale!,
-  trace: whole.trace,
+  step: "open",
+  zone: null,
+  zones: null,
+  found,
+  ops: [],
+  pieces: [],
+  sheet: { page: whole.page, pages: whole.pages, scale: whole.scale!, trace: whole.trace },
 };
 const walls: ReaderEvent = {
-  t: "layer",
-  pass: "structure",
+  step: "structure",
+  zone: null,
+  zones: null,
+  found: { ...found, walls: 4, openings: 1 },
   ops: whole.ops.filter((op) => op.op === "wall.add" || op.op === "opening.add"),
   pieces: whole.pieces.filter((piece) => piece.kind === "wall" || piece.kind === "door"),
 };
+const zone = (at: number, equipment: number): ReaderEvent => ({
+  step: "equipment",
+  zone: at,
+  zones: 8,
+  found: { ...walls.found, equipment },
+  ops: [],
+  pieces: [],
+});
 
 describe("el avance de una lectura", () => {
   it("junta las líneas que llegan cortadas", () => {
@@ -53,6 +66,10 @@ describe("el avance de una lectura", () => {
       "Muros: 4 · Puertas, ventanas y vanos: 1",
       "Buscando equipos…",
     ]);
+    const third = progressed(built, Event.parse(zone(3, 57)));
+    expect(third.ops).toBe(built.ops);
+    expect(stepsOf(third).at(-1)).toBe("Equipos: 57 · zona 3 de 8");
+    expect(stepsOf(progressed(third, zone(8, 90))).at(-1)).toBe("Buscando mobiliario…");
   });
 });
 
@@ -73,7 +90,12 @@ describe("contestar con el avance", () => {
     }, asked);
     expect(response.headers.get("content-type")).toBe(NDJSON);
     const sent = await events(response);
-    expect(sent.map((event) => event.t)).toEqual(["beat", "start", "layer", "done"]);
+    expect(sent.map((event) => ("t" in event ? event.t : event.step))).toEqual([
+      "beat",
+      "open",
+      "structure",
+      "done",
+    ]);
   });
 
   it("dice en una línea por qué no se pudo, sin contar lo de adentro", async () => {
@@ -120,7 +142,7 @@ describe("pedir la lectura desde la pantalla", () => {
     );
     const seen: ReaderEvent[] = [];
     expect(await read(seen)).toEqual({ ok: true, data: whole });
-    expect(seen.map((event) => event.t)).toEqual(["start"]);
+    expect(seen.map((event) => event.step)).toEqual(["open"]);
   });
 
   it("entiende un rechazo de antes de leer y una respuesta cortada", async () => {

@@ -1,21 +1,21 @@
 import type { ReactNode } from "react";
 
-import type { ImportPiece } from "../../../lib/imports/contract";
 import type { Progress } from "../../../lib/imports/progress";
 import { Button } from "../../ui/button";
 
 /** Lo encontrado y lo que se está buscando. Solo se cuenta lo que ya llegó. */
-export function stepsOf({ sheet, layers }: Progress): string[] {
-  if (!sheet) return ["Abriendo la hoja…"];
-  const pieces = layers.flatMap((layer) => layer.pieces);
-  const count = (...kinds: ImportPiece["kind"][]): number =>
-    pieces.filter((piece) => kinds.includes(piece.kind)).length;
-  const done = new Set(layers.map((layer) => layer.pass));
-  if (!done.has("structure")) return ["Hoja abierta.", "Buscando muros…"];
-  return [
-    `Muros: ${count("wall")} · Puertas, ventanas y vanos: ${count("door", "window", "pass")}`,
-    done.has("equipment") ? `Equipos: ${count("equipment")}` : "Buscando equipos…",
-  ];
+export function stepsOf({ last }: Progress): string[] {
+  if (!last) return ["Abriendo la hoja…"];
+  const { step, zone, zones, found } = last;
+  if (step === "open") return ["Hoja abierta.", "Buscando muros…"];
+  const walls = `Muros: ${found.walls} · Puertas, ventanas y vanos: ${found.openings}`;
+  if (step === "structure") return [walls, "Buscando equipos…"];
+  const part = zone !== null && zones !== null && zone < zones ? ` · zona ${zone} de ${zones}` : "";
+  const equipment = `Equipos: ${found.equipment}`;
+  if (step === "equipment") {
+    return part ? [walls, equipment + part] : [walls, equipment, "Buscando mobiliario…"];
+  }
+  return [walls, equipment, `Mobiliario: ${found.furniture}${part}`];
 }
 
 export function Waiting({ slow, progress }: { slow: boolean; progress: Progress }) {

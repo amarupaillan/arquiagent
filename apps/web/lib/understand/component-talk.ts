@@ -20,6 +20,8 @@ export interface TalkInput {
   /** Ids de lo seleccionado o tocado. */
   selected: readonly string[];
   recent?: readonly Turn[] | undefined;
+  /** Pregunta que contesta: ahí "la segunda" es una de las opciones. */
+  asked?: string | undefined;
 }
 
 /**
@@ -27,12 +29,18 @@ export interface TalkInput {
  * entiende la IA, y no hay una lista cerrada de cambios.
  */
 const MADE_OF =
-  /\b(?:rejillas?|enrejad[oa]s?|mallas?|varillas?|barrotes?|perforad[oa]s?|agujeros?|hoyos?|lis[oa]s?|solid[oa]s?|maciz[oa]s?|material(?:es)?|acero|inox(?:idable)?|cobre|bronce|laton|aluminio|fierro|hierro|galvanizad[oa]s?|madera|melamina|granito|marmol|cuarzo|vidrio|plastico|policarbonato|teflon|esmaltad[oa]s?|satinad[oa]s?|pulid[oa]s?|cromad[oa]s?|construccion)\b/;
+  /\b(?:rejillas?|enrejad[oa]s?|mallas?|varillas?|barrotes?|perforad[oa]s?|agujer(?:os?|itos?)|hoy(?:os?|itos?)|lis[oa]s?|solid[oa]s?|maciz[oa]s?|material(?:es)?|acero|inox(?:idable)?|cobre|bronce|laton|aluminio|fierro|hierro|galvanizad[oa]s?|madera|melamina|granito|marmol|cuarzo|vidrio|plastico|policarbonato|teflon|esmaltad[oa]s?|satinad[oa]s?|pulid[oa]s?|cromad[oa]s?|construccion)\b/;
 const PARTS =
-  /\b(?:partes?|nivel(?:es)?|repisas?|repisitas?|entrepanos?|estantes?|bandejas?|bandejer[oa]s?|ganch(?:o|os|ito|itos)|correderas?|guias?|rieles?|barras?|tazas?|cubetas?|pocetas?|piletas?|senos?|escurridor(?:es)?|llaves?|grifos?|griferias?|monomandos?|duchas?|desagues?|patas?|patitas?|ruedas?|rueditas?|parantes?|puertas?|puertitas?|cajon(?:es|era|eras)?|manillas?|tirador(?:es)?|respaldos?|salpicader[oa]s?|antisalpicaduras?|cubiertas?|tapas?|zocalos?|filtros?|quemador(?:es)?|perillas?|parrillas?|canastillos?|marcos?|hojas?|vidrios?|bordes?|pestanas?|faldon(?:es)?|refuerzos?|soportes?|paneles?|laterales?|fondos? de|luces|luz|ductos?)\b/;
+  /\b(?:partes?|nivel(?:es)?|repisas?|repisitas?|entrepanos?|estantes?|bandejas?|bandejer[oa]s?|ganch(?:o|os|ito|itos)|correderas?|guias?|rieles?|barras?|tazas?|cubetas?|pocetas?|piletas?|senos?|escurridor(?:es)?|llaves?|grifos?|griferias?|monomandos?|duchas?|desagues?|patas?|patitas?|ruedas?|rueditas?|parantes?|puertas?|puertitas?|cajon(?:es|era|eras)?|manillas?|tirador(?:es)?|respaldos?|salpicader[oa]s?|antisalpicaduras?|cubiertas?|tapas?|zocalos?|filtros?|quemador(?:es)?|perillas?|parrillas?|canastillos?|marcos?|hojas?|vidrios?|bordes?|pestanas?|faldon(?:es)?|refuerzos?|soportes?|panel(?:es)?|lateral(?:es)?|separador(?:es)?|division(?:es)?|barandas?|barandillas?|travesanos?|hendiduras?|calados?|fondos? de|luces|luz|ductos?)\b/;
 /** Sigue hablando de lo mismo: "no, la segunda", "que sea de 20", "más separadas". */
 const FOLLOWS =
   /^(?:no\b|si\b|pero|y |mejor|ahora|tambien|solo|que |la |el |las |los |de |con |sin |mas |menos |igual|otr[oa]|en |a |ponle|ponles|dejala|dejalo|hazl[oa]|cambial[oa]|sacale|quitale|agregale|son |eran |falt|sobra)|^\S+$/;
+/** Una parte por su orden, sin decir cuál: "la segunda", "la del medio". Solo con la pieza elegida. */
+const BY_ORDER =
+  /(?<!\b(?:a|de|con|contra|hasta|como) )\b(?:la|el|las|los) (?:primer[ao]?s?|segund[ao]s?|tercer[ao]?s?|cuart[ao]s?|quint[ao]s?|ultim[ao]s?|del? (?:al )?medio|del centro|de (?:mas )?(?:arriba|abajo))\b/;
+/** "Que la divida en dos", con una pieza elegida, es de la pieza si no nombra un muro ni un recinto. */
+const WALL_OR_ROOM =
+  /\b(?:muros?|muritos?|pared(?:es)?|murallas?|tabiques?|recintos?|piezas?|salas?)\b/;
 /** Correr, girar o alinear la pieza entera no es cambiarla por dentro. */
 const PLACES =
   /\b(?:corr[ea]|muev[ea]|gir[ea]|rot[ea]|aline[ae]|desplaz[ae]|centr[ae]|arrim[ae]|acerc[ae]|alej[ae])(?:l[aeo]s?)?\b/;
@@ -66,14 +74,14 @@ export interface Talk {
 }
 
 /** ¿Habla de cómo está hecha una pieza que ya está? null: no, que la frase siga su camino. */
-export function componentTalk({ said, doc, selected, recent = [] }: TalkInput): Talk | null {
+export function componentTalk({ said, doc, selected, recent = [], asked }: TalkInput): Talk | null {
   const pieces = piecesOf(doc).filter((piece) => EDITABLE.has(piece.type));
   const byId = new Map(pieces.map((piece) => [piece.id, piece]));
   const chosen = selected.filter((id) => byId.has(id));
   const last = recent.at(-1);
   const before = (last?.ids ?? []).filter((id) => byId.has(id));
   const text = plain(said).trim();
-  if (asksWall(said)) return null;
+  if (asksWall(said) && !splitsPiece(text, doc, chosen)) return null;
   const wall = wallTalk(text, doc, selected, pieces);
   if (wall) return wall;
   if (ROOM.test(text.replace(FROM_ROOM, " "))) return null;
@@ -83,15 +91,21 @@ export function componentTalk({ said, doc, selected, recent = [] }: TalkInput): 
   const ids = named.length > 0 ? keepChosen(named, chosen) : chosen.length > 0 ? chosen : before;
   if (ids.length === 0) return null;
 
-  // Lo que se dijo para nombrarla ("la repisa de acero") no es un cambio.
-  const names = new Set(ids.flatMap((id) => nameTokens(byId.get(id)?.name ?? "")));
+  // Lo que se dijo para nombrarla ("la repisa de acero") no es un cambio. Si está elegida y no la
+  // nombró, "una sola taza" habla de sus partes aunque se llame "lavafondos 2 tazas".
+  const names = new Set(
+    named.length > 0 ? ids.flatMap((id) => nameTokens(byId.get(id)?.name ?? "")) : [],
+  );
   const rest = text
     .split(/[^a-z0-9]+/)
     .filter((word) => !nameTokens(word).some((token) => names.has(token)))
     .join(" ");
   const inside = MADE_OF.test(rest) || PARTS.test(rest);
   if (PLACES.test(text) && !inside) return null;
-  if (inside) return { ids, told: named.length > 0 || chosen.length > 0 };
+  const chosenPart =
+    !asked && named.length === 0 && chosen.some((id) => doc.equipment[id]) && !PLACES.test(text);
+  if (inside || (chosenPart && (BY_ORDER.test(text) || asksWall(said))))
+    return { ids, told: named.length > 0 || chosen.length > 0 };
 
   const follows =
     before.length > 0 && text.split(/\s+/).length <= SHORT_WORDS && FOLLOWS.test(text);
@@ -99,6 +113,15 @@ export function componentTalk({ said, doc, selected, recent = [] }: TalkInput): 
   if (named.length > 0 && !named.some((id) => before.includes(id))) return null;
   if (chosen.length > 0 && !chosen.some((id) => before.includes(id))) return null;
   return { ids: before, told: false };
+}
+
+/** Pide dividir algo en dos con un equipo elegido, sin nombrar un muro ni un recinto. */
+function splitsPiece(text: string, doc: PlanDoc, chosen: readonly string[]): boolean {
+  if (!chosen.some((id) => doc.equipment[id]) || WALL_OR_ROOM.test(text)) return false;
+  const words = new Set(nameTokens(text));
+  return !Object.values(doc.spaces).some(({ name }) =>
+    nameTokens(name).some((token) => words.has(token)),
+  );
 }
 
 function wallTalk(

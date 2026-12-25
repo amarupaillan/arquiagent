@@ -78,9 +78,10 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
 
   const preview = useMemo(() => (reading ? previewOf(reading, changes) : null), [reading, changes]);
   // Mientras se lee, se va dibujando lo que ya llegó.
+  const { sheet, ops, pieces: seen } = work.progress;
   const soFar = useMemo(
-    () => (work.reading ? partialReading(kind, work.progress) : null),
-    [kind, work.reading, work.progress],
+    () => (work.reading ? partialReading(kind, { sheet, ops, pieces: seen }) : null),
+    [kind, work.reading, sheet, ops, seen],
   );
   const drawing = useMemo(() => (soFar ? previewOf(soFar, NO_CHANGES) : null), [soFar]);
   const area = shown?.request.area ?? null;

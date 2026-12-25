@@ -75,6 +75,40 @@ function done(answer: Understood | Answer, doc: PlanDoc) {
 }
 const grid = { kind: "grid" };
 
+describe("con la pieza elegida, lo dicho llega primero a quien cambia piezas", () => {
+  const nothing = { other: "no es de la pieza" };
+  it.each([
+    ["Estantería", "ponle un separador vertical al medio"],
+    ["Estantería", "que un panel la divida en dos"],
+    ["Estantería", "la del medio sácala"],
+    ["Estantería", "la segunda de arriba para abajo con hoyitos"],
+    ["Lavafondos 2 tazas", "que tenga una sola taza"],
+    ["Mesón", "ponle una baranda por atrás, a todo el largo"],
+    ["Mesón", "ciérrale el costado izquierdo con un panel"],
+  ])("%s: «%s»", async (label, said) => {
+    const { calls } = await say({ said, doc: withPiece(label) }, nothing);
+    expect(calls[0]?.toolName).toBe("change_piece");
+  });
+
+  it.each([
+    "agrega un muro al medio",
+    "divide la bodega en dos",
+    "pon un tabique que divida en dos",
+    "córrela 50 a la derecha",
+    "ponla al lado de la del medio",
+    "bórrala",
+  ])("«%s» sigue su camino", async (said) => {
+    const { calls } = await say({ said, doc: withPiece("Estantería") }, nothing);
+    expect(calls.map((call) => call.toolName)).not.toContain("change_piece");
+  });
+
+  it("al contestar una pregunta, «la segunda» es una opción", () => {
+    const talk = { said: "la segunda", doc: withPiece("Estantería"), selected: ["ex"] };
+    expect(componentTalk(talk)?.ids).toEqual(["ex"]);
+    expect(componentTalk({ ...talk, asked: "¿Cuál puerta?" })).toBeNull();
+  });
+});
+
 describe("cambiar cómo está hecha una pieza", () => {
   it("la repisa sólida pasa a rejilla con las mismas medidas", async () => {
     const doc = withPiece("Repisa mural", { height: 40, base_z: 1500, mount: "wall" });
@@ -86,6 +120,28 @@ describe("cambiar cómo está hecha una pieza", () => {
     expect(piece.component?.parts.shelf?.surface).toEqual(grid);
     expect(piece.footprint).toEqual(doc.equipment.ex?.footprint);
     expect(piece.height).toBe(40);
+  });
+
+  it.each(["Lavafondos 2 tazas", "Mesón"])("%s sin respaldo: se le puede poner", async (label) => {
+    const doc = withPiece(label, { height: 900 });
+    const { answer, calls, prompts } = await say(
+      { said: "ponle un respaldo de cobre contra el muro", doc },
+      { changes: [{ part: "splashback", hidden: false, material: "cobre" }] },
+    );
+    expect(prompts[0]).toMatch(/splashback[^\n]*sacada/);
+    expect(calls).toHaveLength(1);
+    const { piece } = done(answer, doc);
+    expect(piece.build?.splashback).toBe(true);
+    expect(piece.component?.parts.splashback).toEqual({ material: "cobre" });
+  });
+
+  it("a un mesón sin patas se le pueden poner; una estantería no lleva respaldo", () => {
+    const bare = withPiece("Mesón", { height: 900, build: { stand: { kind: "base" } } });
+    const legs = planDrawingOf.parts(bare, "ex").filter(({ group }) => group === "leg");
+    expect(legs.length).toBeGreaterThan(0);
+    expect(legs.every(({ hidden }) => hidden)).toBe(true);
+    const shelves = planDrawingOf.parts(withPiece("Estantería"), "ex");
+    expect(shelves.some(({ group }) => group === "splashback")).toBe(false);
   });
 
   it("si la IA pierde un número que él dijo, se le devuelve y no se hace a medias", async () => {
