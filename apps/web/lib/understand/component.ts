@@ -77,7 +77,7 @@ export async function interpretComponent(
     spent: { ...spent, ms: Math.round(clock() - started) },
   });
   const prompt = buildComponentPrompt({ ...input, ids: input.talk.ids, parts: deps.drawing.parts });
-  const system = await systemFor("component", COMPONENT_SYSTEM);
+  const system = await systemFor("component", COMPONENT_SYSTEM, { said: input.said });
   let next = prompt;
   let answered = false;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {

@@ -2,6 +2,8 @@
 
 Encargo 12, parte B (2026-12-24), sobre `main` e38a0a3.
 
+**Cómo se mide y se enciende ahora:** [`medir-expertos.md`](medir-expertos.md).
+
 **Estado:** el mapa está construido y todas las llamadas pasan por él. Ningún modelo recibe hoy algo distinto de antes. `leer-croquis` y `cocina-industrial` quedaron conectadas solo para medir: se encienden cuando la medición lo apruebe. No se ha llamado a ninguna IA.
 
 ## Lo principal

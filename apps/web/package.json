@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "medir": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON evals/medir.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

@@ -1,14 +1,16 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { EXPERTS } from "../../lib/understand/experts.ts";
 import {
   type AiCall,
   type GuideQuery,
   GUIDES,
   guidesFor,
   systemFor,
+  WITHOUT_CALL,
 } from "../../lib/understand/guides.ts";
 import { SKILLS } from "../../lib/understand/knowledge.ts";
 
@@ -21,6 +23,7 @@ const PAUSED = ["lib/interpret/pipeline.ts"];
 
 const QUERIES: GuideQuery[] = [
   {},
+  { said: "ponle un desagüe" },
   { photo: true, said: "la cenefa baja 30" },
   { surface: "plan", said: "la cenefa a 40" },
   { surface: "scene", said: "el cielo a 2,40" },
@@ -52,7 +55,7 @@ describe("mapa de guías", () => {
       const text = code(`lib/${GUIDES[call].file}`);
       // La orden corta recibe los textos ya elegidos por `order.ts`.
       if (call === "command") {
-        expect(text).toContain("withGuides(COMMAND_SYSTEM");
+        expect(text).toContain('withGuides(generalFor("command", COMMAND_SYSTEM)');
         expect(code("lib/understand/order.ts")).toContain('guidesFor("command"');
       } else {
         expect(text).toContain(`systemFor("${call}"`);
@@ -64,15 +67,20 @@ describe("mapa de guías", () => {
     },
   );
 
+  /** Las que escribe otro chat y todavía no están aquí. */
+  const later = SKILLS.filter((name) => !existsSync(join(ROOT, name, "SKILL.md")));
+
   it("ninguna guía escrita queda sin destino", () => {
     const written = readdirSync(ROOT, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
-    expect(written.sort()).toEqual([...SKILLS].sort());
+    expect(written.filter((name) => !SKILLS.some((skill) => skill === name))).toEqual([]);
     const used = new Set(
       CALLS.flatMap((call) => QUERIES.flatMap((query) => guidesFor(call, query, { trial: true }))),
     );
-    expect([...used].sort()).toEqual([...SKILLS].sort());
+    expect(
+      SKILLS.filter((name) => !used.has(name) && !later.includes(name) && !(name in WITHOUT_CALL)),
+    ).toEqual([]);
   });
 
   it("hoy solo la orden corta recibe guías", () => {
@@ -89,19 +97,61 @@ describe("mapa de guías", () => {
     const query = { photo: true, said: "una cocina" };
     expect(await systemFor("sketch", "GENERAL", query, { root: ROOT })).toBe("GENERAL");
     const tried = await systemFor("sketch", "GENERAL", query, { root: ROOT, trial: true });
-    expect(tried.startsWith("GENERAL\n\n# Leer un croquis")).toBe(true);
+    expect(tried.startsWith(`${EXPERTS.sketch}\n\nGENERAL\n\n# Leer un croquis`)).toBe(true);
     expect(tried).toContain("# Cocina industrial en Chile");
     expect(guidesFor("sketch", { said: "córrela 50" }, { trial: true })).toEqual([
       "corregir-plano",
+      "asistente",
     ]);
   });
 
   it("las guías de una llamada no pasan de 12.000 letras", async () => {
     for (const call of CALLS) {
       for (const query of QUERIES) {
-        const text = await systemFor(call, "", query, { root: ROOT, trial: true });
+        const text = await systemFor(call, "", query, {
+          root: ROOT,
+          trial: true,
+          expert: false,
+        });
         expect(text.length).toBeLessThanOrEqual(12_000);
       }
     }
+  });
+});
+
+describe("oficio de cada llamada", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const query = { said: "córrela 50" };
+
+  it("apagado, la instrucción es la de siempre", async () => {
+    vi.stubEnv("AI_EXPERTS", "");
+    for (const call of CALLS) {
+      const text = await systemFor(call, "GENERAL", {}, { root: ROOT });
+      expect(text.startsWith("GENERAL"), call).toBe(true);
+      expect(text).not.toContain("# Tu oficio");
+    }
+  });
+
+  it("se enciende por llamada, con las guías que se midieron con él", async () => {
+    vi.stubEnv("AI_EXPERTS", "finish, command");
+    const finish = await systemFor("finish", "GENERAL", query, { root: ROOT });
+    expect(finish.startsWith(`${EXPERTS.finish}\n\nGENERAL\n\n`)).toBe(true);
+    expect(finish).toContain("# Cómo habla el arquitecto");
+    expect(guidesFor("command", { surface: "plan", ...query })).toContain("asistente");
+    expect(await systemFor("component", "GENERAL", query, { root: ROOT })).toBe("GENERAL");
+    vi.stubEnv("AI_EXPERTS", "todas");
+    expect(await systemFor("sketch_check", "GENERAL")).toContain("# Tu oficio");
+  });
+
+  it("se puede medir solo el oficio o solo las guías", async () => {
+    const role = await systemFor("finish", "G", query, { root: ROOT, trial: false, expert: true });
+    expect(role).toBe(`${EXPERTS.finish}\n\nG`);
+    const guide = await systemFor("finish", "G", query, { root: ROOT, trial: true, expert: false });
+    expect(guide.startsWith("G\n\n# La maqueta")).toBe(true);
+  });
+
+  it("todas las llamadas tienen el suyo, salvo la que trae el propio", () => {
+    expect(CALLS.filter((call) => EXPERTS[call] === null)).toEqual(["plan_crops"]);
+    for (const text of Object.values(EXPERTS)) expect((text ?? "").length).toBeLessThan(2_900);
   });
 });

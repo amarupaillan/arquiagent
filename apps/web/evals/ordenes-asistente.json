@@ -1,0 +1,223 @@
+{
+  "about": "Frases SINTÉTICAS con la forma de hablar anotada en knowledge/asistente: ordena preguntando, reclama, da el resultado y no la diferencia, junta dos pedidos. No reemplazan al arquitecto.",
+  "cases": [
+    {
+      "said": "puedes correr el refrigerador 30 a la derecha",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e1",
+            "direction": "right",
+            "mm": 300
+          }
+        ]
+      }
+    },
+    {
+      "said": "me puedes dejar la ventana en metro veinte",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "v1",
+            "dimension": "width",
+            "mm": 1200
+          }
+        ]
+      }
+    },
+    {
+      "said": "¿y si la puerta pasa a ser de ochenta?",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 800
+          }
+        ]
+      },
+      "held": true
+    },
+    {
+      "said": "la puerta pasa de noventa a un metro",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 1000
+          }
+        ]
+      }
+    },
+    {
+      "said": "no aparece",
+      "selected": ["e1"],
+      "expect": "no_change"
+    },
+    {
+      "said": "no aparece la puerta que te pedí",
+      "selected": [],
+      "expect": "no_change",
+      "held": true
+    },
+    {
+      "said": "oye y el pilar por qué está ahí",
+      "selected": [],
+      "expect": "no_change"
+    },
+    {
+      "said": "eso no era, yo te dije la ventana",
+      "selected": ["p1"],
+      "expect": "no_change"
+    },
+    {
+      "said": "el refri déjalo a 50 de la pared de la derecha",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "snap_to",
+            "id": "e1",
+            "target": {
+              "kind": "wall",
+              "wall_id": "w2"
+            },
+            "gap": 500
+          }
+        ]
+      }
+    },
+    {
+      "said": "el refri tíralo 50 a la derecha, hacia la pared",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e1",
+            "direction": "right",
+            "mm": 500
+          }
+        ]
+      },
+      "held": true
+    },
+    {
+      "said": "la ventana de uno ochenta que quede de uno cincuenta y la puerta de un metro",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "v1",
+            "dimension": "width",
+            "mm": 1500
+          },
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 1000
+          }
+        ]
+      }
+    },
+    {
+      "said": "córreme el refrigerador 30 a la izquierda y el pilar 20 para abajo",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "e1",
+            "direction": "left",
+            "mm": 300
+          },
+          {
+            "verb": "move_by",
+            "id": "k1",
+            "direction": "down",
+            "mm": 200
+          }
+        ]
+      },
+      "held": true
+    },
+    {
+      "said": "puedes darle media vuelta al refrigerador",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "rotate",
+            "id": "e1",
+            "by_deg": 180
+          }
+        ]
+      }
+    },
+    {
+      "said": "todo queda igual menos la puerta, que la quiero de 80",
+      "selected": [],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 800
+          }
+        ]
+      }
+    },
+    {
+      "said": "al tiro te digo, primero córrela 20 a la derecha",
+      "selected": ["v1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "move_by",
+            "id": "v1",
+            "direction": "right",
+            "mm": 200
+          }
+        ]
+      },
+      "held": true
+    },
+    {
+      "said": "ese refrigerador está muy encima, sepáralo un poco",
+      "selected": ["e1"],
+      "expect": "no_change"
+    },
+    {
+      "said": "la puerta más para acá",
+      "selected": ["p1"],
+      "expect": "no_change",
+      "held": true
+    },
+    {
+      "said": "no la corras, hazla más angosta, de 70",
+      "selected": ["p1"],
+      "expect": {
+        "commands": [
+          {
+            "verb": "resize",
+            "id": "p1",
+            "dimension": "width",
+            "mm": 700
+          }
+        ]
+      }
+    }
+  ]
+}

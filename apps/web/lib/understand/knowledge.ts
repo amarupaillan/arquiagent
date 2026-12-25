@@ -6,7 +6,20 @@ import type { Command, Correction } from "@arquiagent/plan-contract";
 import { plain } from "./quantities.ts";
 import type { PieceType } from "./types.ts";
 
+/** Las que escribe otro chat ya están aquí, aunque su carpeta no haya llegado. */
 export const SKILLS = [
+  "asistente",
+  "equipos-de-cocina",
+  "leer-plano-oficio",
+  "leer-plano-dibujo",
+  "leer-plano-capas",
+  "leer-plano-estructura",
+  "leer-plano-equipos",
+  "leer-plano-autoservicio",
+  "leer-plano-mobiliario",
+  "leer-plano-instalaciones",
+  "instalaciones",
+  "foto-final",
   "corregir-plano",
   "leer-croquis",
   "cocina-industrial",
@@ -93,11 +106,14 @@ export async function loadSkills(
           (text) => parseSkill(text)?.body ?? null,
           () => null,
         );
+      if (!cache.has(file)) {
+        // Una vez basta: la misma llamada se repite cientos de veces.
+        void found.then((body) => {
+          if (body === null) console.error(JSON.stringify({ event: "skill_missing", name }));
+        });
+      }
       cache.set(file, found);
-      return found.then((body) => {
-        if (body === null) console.error(JSON.stringify({ event: "skill_missing", name }));
-        return body;
-      });
+      return found;
     }),
   );
   return texts.filter((text) => text !== null);
