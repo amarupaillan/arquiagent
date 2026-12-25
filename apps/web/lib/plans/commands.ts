@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
-import { lockedPiece, lockedText, newlyDressed } from "../library/locked";
+import { halfOriginal, lockedPiece, lockedText, newlyDressed } from "../library/locked";
 import { listProducts } from "../library/store";
 import { PlanError } from "./errors";
 import { coalesce, continues, type Resolver, runCommands } from "./run-command";
@@ -122,16 +122,21 @@ export function proposeCommand(
   });
 }
 
-/** El 3D de un fabricante no cambia de material, lo pida quien lo pida. */
+/** Un original no cambia de material ni queda a medias, lo pida quien lo pida. */
 async function refuseBrand(db: Db, member: Member, before: Doc, after: Doc): Promise<void> {
   const dressed = newlyDressed(before as unknown as PlanDoc, after as unknown as PlanDoc);
-  const ids = [...new Set(dressed.flatMap(({ catalog_id }) => catalog_id ?? []))].filter(
-    (id) => z.uuid().safeParse(id).success,
-  );
-  if (dressed.length === 0) return;
+  // Las que dejan de ser un producto, o pasan a ser otro.
+  const swapped = [...new Set([...Object.keys(before.equipment), ...Object.keys(after.equipment)])]
+    .map((id) => [before.equipment[id]?.catalog_id, after.equipment[id]] as const)
+    .filter(([was, now]) => now !== undefined && was !== now.catalog_id)
+    .flatMap(([was, now]) => [was ?? [], now?.catalog_id ?? []].flat());
+  const worn = dressed.flatMap(({ catalog_id }) => catalog_id ?? []);
+  const ids = [...new Set([...worn, ...swapped])].filter((id) => z.uuid().safeParse(id).success);
   const products = ids.length === 0 ? [] : await listProducts(db, member, { ids });
   const locked = dressed.map((piece) => lockedPiece(piece, products)).find((found) => found);
   if (locked) throw new PlanError(422, "CANNOT", lockedText(locked));
+  const half = halfOriginal(before as unknown as PlanDoc, after as unknown as PlanDoc, products);
+  if (half !== null) throw new PlanError(422, "CANNOT", half);
 }
 
 /** Órdenes de la propuesta pendiente, si esta es otro toque del mismo ajuste. */

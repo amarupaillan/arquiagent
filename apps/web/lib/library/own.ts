@@ -9,6 +9,7 @@ import { CAN_DRAW } from "../auth/roles";
 import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
 import type { Db } from "../plans/store";
+import { brandIn } from "./brands";
 import {
   componentText,
   dimsOf,
@@ -39,6 +40,8 @@ export function newComponents(before: Doc, after: Doc, ops: readonly Op[]): Map<
   for (const piece of Object.values(after.equipment)) {
     if (piece.catalog_id !== undefined || piece.state === "demolish") continue;
     if (classifyEquipment(piece) === "unknown" && !hasParts(piece)) continue;
+    // "Horno Rational" leído de un plano no es un componente propio: falta traer el original.
+    if (brandIn(piece.label) !== null) continue;
     const key = componentKey(piece);
     const old = Object.hasOwn(before.equipment, piece.id) ? before.equipment[piece.id] : undefined;
     // De una copia recién hecha, lo de antes era el producto de marca y no estaba guardado como propio.

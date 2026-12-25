@@ -19,6 +19,9 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 | [leer-plano-mobiliario](leer-plano-mobiliario/SKILL.md) | Mesas, sillas, oficina, baños y plantas | plan | sin conectar: según lo escrito en la zona |
 | [leer-plano-instalaciones](leer-plano-instalaciones/SKILL.md) | Agua, desagüe, electricidad, extracción e incendio | plan | sin conectar: según lo escrito en la zona |
 | [leer-plano-glosario](leer-plano-glosario/SKILL.md) | Términos y siglas chilenas de obra y cocina | plan | sin conectar: solo las líneas que aparecen escritas en la zona |
+| [equipos-de-cocina](equipos-de-cocina/SKILL.md) | Qué es equipo y qué es mueble, medidas de fichas reales y conexiones | sketch, plan | sin conectar: falta medirla |
+| [equipos-familias](equipos-familias/SKILL.md) | Familias y subfamilias, cómo se ven en planta y cómo se lee su nombre | sketch, plan | sin conectar: falta medirla |
+| [equipos-instalacion](equipos-instalacion/SKILL.md) | Agua, desagüe, gas, kW, extracción, separaciones y bandejas, con su ficha o manual | sketch, plan | sin conectar: falta medirla |
 | [instalaciones](instalaciones/SKILL.md) | Qué es cada punto, qué suele pedir cada equipo y cuándo preguntar | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
 | [instalaciones-agua-y-desague](instalaciones-agua-y-desague/SKILL.md) | Agua, desagüe, canaletas, cámaras y grasa (RIDAA, RSA, DS 609) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
 | [instalaciones-gas](instalaciones-gas/SKILL.md) | Arranques, distancias, ventilación y cilindros (DS 66) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
