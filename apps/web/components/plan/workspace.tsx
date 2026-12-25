@@ -17,7 +17,7 @@ import {
   useTransition,
 } from "react";
 
-import { type Place, placeCommand, type Reading, recognise } from "../../lib/ink/recognise";
+import { dotAt, type Place, placeCommand, type Reading, recognise } from "../../lib/ink/recognise";
 import type { Stroke } from "../../lib/ink/strokes";
 import type { FinishReading } from "../../lib/finishes/model";
 import { leftText, readForAll } from "../../lib/finishes/rules";
@@ -30,7 +30,7 @@ import { forPart } from "../designer/said";
 import { componentTalk, justOk, type Turn } from "../../lib/understand/component-talk";
 import { FLOOR_ID } from "../../lib/understand/floor";
 import { asksWall } from "../../lib/understand/new-wall";
-import { saysUndo } from "../../lib/understand/quick";
+import { saysCancel, saysUndo } from "../../lib/understand/quick";
 import {
   aboutLight,
   aboutPlan,
@@ -326,7 +326,7 @@ export function Workspace(props: WorkspaceProps) {
   const written = plan.messages.findLast((item) => item.reply?.details.measurements.length)?.reply
     ?.details.measurements;
   // Se revisa solo, con cada cambio: son cuentas de pocos milisegundos y sin IA.
-  const findings = useReview(shown.doc, written);
+  const { findings, pending: reviewPending } = useReview(shown.doc, written);
   const found = now ? findings.filter(isMarked).length : 0;
   // Si el plano cambió, se sigue al mismo aviso; si ya no está, se suelta.
   const at = finding === null ? -1 : findings.findIndex((item) => sameFinding(item, finding));
@@ -385,11 +385,13 @@ export function Workspace(props: WorkspaceProps) {
     command: Command,
     said = saidFor(command, shown.doc),
     correction?: string | undefined,
+    hand?: true,
   ): boolean => {
     // Con el "antes" puesto se puede contestar una pregunta: `quiet` vuelve a lo de ahora.
     if (locked || looking !== null) return false;
     quiet();
-    return commands.propose(command, said, "id" in command ? [command.id] : [], correction);
+    const ids = "id" in command ? [command.id] : [];
+    return commands.propose(command, said, ids, correction, undefined, hand);
   };
 
   const {
@@ -901,6 +903,15 @@ export function Workspace(props: WorkspaceProps) {
     // Lo que conteste se lee en la conversación.
     setTab("conversacion");
     setFinding(null);
+    // Con una pregunta a la vista, "cancela" la deja atrás: no deshace lo que ya estaba dado por bueno.
+    if (photo === null && saysCancel(words)) {
+      if (doubt !== null || asking !== null) {
+        quiet();
+        note(words, "Listo, no cambié nada.");
+        return true;
+      }
+      if (openQuestion(plan.messages) !== null) return toReader(words, photo);
+    }
     // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
     // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
     // Un "sí" a lo que se le preguntó recién sobre su frase tampoco es para la pregunta de antes.
@@ -950,7 +961,14 @@ export function Workspace(props: WorkspaceProps) {
     write();
   };
 
+  /** Marcas hechas mientras se guardaba algo que no cambia el dibujo: se leen al terminar. */
+  const waiting = useRef<Array<{ result: Reading; marks: Stroke[] }>>([]);
   const readMark = (result: Reading, marks: Stroke[]): void => {
+    if (deciding === "aceptar" || deciding === "reintentar") {
+      waiting.current.push({ result, marks });
+      return;
+    }
+    // Al deshacer o volver atrás el plano es otro: lo marcado puede ya no estar.
     if (deciding !== null) {
       ink.current?.dismiss(marks);
       setProblem("Todavía estaba guardando lo anterior. Haga la marca de nuevo.");
@@ -991,6 +1009,15 @@ export function Workspace(props: WorkspaceProps) {
         });
     }
   };
+  const readHeld = useEffectEvent((): void => {
+    const held = waiting.current.splice(0);
+    for (const { result, marks } of held) readMark(result, marks);
+    // Leer la marca limpia los avisos, y que no se guardó lo anterior se tiene que saber.
+    if (held.length > 0 && problem !== null) setProblem(problem);
+  });
+  useEffect(() => {
+    if (deciding === null) readHeld();
+  }, [deciding]);
   /** Lo que rodeó en la maqueta. */
   const lasso = (ids: readonly string[]): void => {
     if (!aiming) readMark({ kind: "select", ids: [...ids] }, []);
@@ -1461,7 +1488,7 @@ export function Workspace(props: WorkspaceProps) {
                     part={designing.part}
                     disabled={locked}
                     onPart={(part) => setDesign({ id: designing.id, part })}
-                    onCommand={(command) => void run(command)}
+                    onCommand={(command) => void run(command, undefined, undefined, true)}
                     onClose={() => setDesign(null)}
                   />
                 ) : inScene && props.scene ? (
@@ -1563,7 +1590,7 @@ export function Workspace(props: WorkspaceProps) {
                         if (edit) setDim({ edit, at });
                         else setProblem(SHARED_DIM);
                       }}
-                      overlay={() =>
+                      overlay={(frame) =>
                         canDraw ? (
                           <InkLayer
                             ref={ink}
@@ -1578,7 +1605,12 @@ export function Workspace(props: WorkspaceProps) {
                               aiming !== null ||
                               placing.product !== null
                             }
-                            onReading={readMark}
+                            // La cota bajo la punta gana, como con el mouse.
+                            onReading={(result, marks) => {
+                              const at = dotAt(marks, frame.pxPerMm);
+                              if (at && frame.tapDim(at)) return ink.current?.dismiss(marks);
+                              readMark(result, marks);
+                            }}
                             onStrokesChange={(now) => setStrokes(now.length)}
                           />
                         ) : null
@@ -1723,6 +1755,7 @@ export function Workspace(props: WorkspaceProps) {
             ) : (
               <ReviewPanel
                 findings={findings}
+                pending={reviewPending}
                 picked={pointedAt}
                 onPick={(index) => {
                   // Todo lo que esconde los números se suelta: tocar la lista siempre lleva al problema.

@@ -290,7 +290,13 @@ export function keepProposal(
 export { keepProposal as versionToExport };
 
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
-export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
+export async function acceptPending(
+  db: Db,
+  member: Member,
+  plan: PlanSnapshot,
+  /** `passing`: un paso en medio de algo que todavía se está armando; no va a la librería. */
+  { passing = false }: { passing?: boolean } = {},
+): Promise<string> {
   const pending = pendingOf(plan);
   if (!pending || !plan.current) {
     if (!plan.current) throw new PlanError(409, "EMPTY", "Todavía no hay un plano.");
@@ -317,6 +323,7 @@ export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot):
     console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: pending.id }));
   }
   await learnAccepted(member.orgId, plan, pending, revisionId);
+  if (passing) return revisionId;
   await keepComponents(db, member, {
     before: plan.base,
     after: plan.doc,

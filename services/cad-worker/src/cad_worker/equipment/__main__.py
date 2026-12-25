@@ -7,7 +7,7 @@ import signal
 import sys
 from pathlib import Path
 
-from cad_worker.pdf_import.sandbox import run_sandboxed
+from cad_worker.pdf_import.sandbox import CutOff, run_sandboxed
 
 MAX_REQUEST_BYTES = 64 * 1024
 TIMEOUT_S = 60.0
@@ -34,6 +34,8 @@ def main() -> int:
         reason = str(exc)
         print(reason, file=sys.stderr)
         known = reason if reason in ("flat", "too_heavy") else "damaged"
+        if isinstance(exc, CutOff):
+            known = "too_heavy"
         out, code = json.dumps({"why": known}).encode("ascii"), 2
     sys.stdout.buffer.write(out)
     sys.stdout.buffer.flush()

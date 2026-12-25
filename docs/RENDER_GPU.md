@@ -27,16 +27,25 @@ Se descartó antes en el Mac por lento, no por calidad. En la nube eso cambia.
 |---|---|---|---|---|
 | MacBook M2, solo procesador | 1280 × 1042, 160 rayos | 6 min 9 s | nada | **Medido** desde la app, de punta a punta |
 | MacBook M2, solo procesador | 640 × 520, 96 rayos | 37 s | nada | **Medido** |
-| Modal, L40S | cualquiera | sin medir | USD 0,00064 por segundo | **Calculado** con los precios publicados el 2026-12-22 |
+| Modal, T4 | 1920 × 1200, 1024 rayos | 4 min 28 s | USD 0,065 | **Medido**, con el cobro de Modal |
+| Modal, T4 | 1920 × 1200, 128 rayos | 49 s | USD 0,015 | **Medido**, con el cobro de Modal |
 
-En Modal, un minuto y medio de cálculo más la partida costaría cerca de USD 0,10. Es una estimación: nunca se ha corrido ahí. Lo más que se aparta por render es USD 0,56 (860 segundos).
+Lo que se aparta por render es USD 0,20: 820 segundos de una T4 con 4 núcleos y 16 GB, a USD 0,00024 por segundo. Son 180 para partir, 420 para calcular y 20 antes de apagarse, más otra partida de 200. Un 4K debería demorar unos 4 minutos (**calculado**); falta medirlo.
+
+**Por qué otra partida:** Modal puede quitar la máquina a medio camino y partir el pedido de nuevo, aunque diga `retries=0`; con tarjeta gráfica eso no se puede apagar ([documentación](https://modal.com/docs/guide/preemption)). `render_worker/once.py` anota cada pedido antes de calcular: la segunda vez se detiene y la foto queda como fallida. Lo que esto **no** asegura: si Modal quita la máquina dos veces, cada partida de más puede sumar hasta USD 0,05.
+
+**Rayos por punto:** 128 en Normal y 4K, 64 en Borrador, siempre con limpieza de ruido. Medido con el procesador: 128 demoran 4 veces menos que 512 y solo pierden algo de detalle en los reflejos del vidrio. El Borrador sirve para mirar luz y cámara; en Modal ahorra poco, porque partir y apagarse se paga igual.
+
+**Luz y acero** (`natural` en `services/render-worker`): acero cepillado calculado, paneles más suaves y sol por la ventana más grande. El sol es **supuesto**: el plano no dice dónde está el norte.
 
 ## Control del gasto
 
 - **Tope mensual** de la app: USD 10, o lo que diga `RENDER_MONTHLY_CAP_USD`. Es uno para toda la app. Queda en `costs/renders.jsonl`.
-- **Tope de la cuenta en Modal** (*workspace budget*): el que corta de verdad. Se pone antes de publicar.
+- **Tope de la cuenta en Modal** (*workspace budget*): el que corta de verdad, pase lo que pase con un pedido. Se pone antes de publicar, en *Usage & Billing*.
 - Antes de mandar se aparta lo más caro posible; al terminar se cambia por un costo aproximado, calculado con los segundos. No es la factura de Modal.
-- El mismo pedido no se paga dos veces, ni si se pierde la respuesta y se vuelve a mandar.
+- El mismo pedido no se calcula dos veces, ni si se pierde la respuesta y se vuelve a mandar.
+- Antes de mandar, la app comprueba que lo publicado en Modal tenga la tarjeta y los segundos con que saca la cuenta. Si no calzan, no manda la foto y lo dice.
+- Si en 45 minutos no parte, la app lo saca de la cola: Modal intenta partir sin fin, y cada intento se paga.
 - Si se cancela, cuenta el tiempo desde que se mandó. Si no se sabe qué pasó, cuenta lo más caro.
 - Nunca pasa solo de Modal al computador ni al revés.
 - El tope vive en el proceso de la app: supone una sola app andando.

@@ -23,7 +23,8 @@ export type AiCall =
   | "import_names"
   | "import_code_list"
   | "plan_crops"
-  | "services";
+  | "services"
+  | "photo_review";
 
 export type GuideQuery = Partial<SkillQuery> & {
   /** El pedido lleva una foto. */
@@ -85,6 +86,11 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
     file: null,
     trial: ({ said }) => pickServiceSkills(said),
     why: "Responderá sobre agua, desagüe, gas, electricidad, extracción e incendio. Casos en knowledge/instalaciones/casos.md.",
+  },
+  photo_review: {
+    file: null,
+    trial: () => ["foto-final"],
+    why: "Mirará una foto terminada y dirá qué se ve falso. La define Render.",
   },
 };
 

@@ -41,6 +41,19 @@ const BY_ORDER =
 /** "Que la divida en dos", con una pieza elegida, es de la pieza si no nombra un muro ni un recinto. */
 const WALL_OR_ROOM =
   /\b(?:muros?|muritos?|pared(?:es)?|murallas?|tabiques?|recintos?|piezas?|salas?)\b/;
+/**
+ * "Divide el comedor" es del recinto. "Dividida en dos espacios" y "para la bodega" siguen siendo de la
+ * pieza: ante la duda va a ella, que si no es suya la devuelve; al revés, nadie corrige el error.
+ */
+const THIS_ROOM =
+  /(?:(?<!\b(?:de|para|con) )\b(?:el|la|este|esta|ese|esa|al)|\b(?:mitad|medio|centro) (?:del|de (?:la|este|esta|ese|esa))) (?:(?:cocina|comedor|bano|bodega|despensa|pasillo|local)\b|(?:espacio|area|zona)\b(?! (?:de|del|entre|que|libre|interior|central|inferior|superior)\b))/;
+/** "Divídela": habla de lo elegido, salvo que antes haya nombrado el recinto ("el comedor, divídelo"). */
+const SPLIT_IT = /\b(?:divid|separ)[a-z]*l[ao]s?\b/;
+const splitsRoom = (text: string): boolean => {
+  const room = text.search(THIS_ROOM);
+  const it = text.search(SPLIT_IT);
+  return room >= 0 && (it < 0 || room < it);
+};
 /** Correr, girar o alinear la pieza entera no es cambiarla por dentro. */
 const PLACES =
   /\b(?:corr[ea]|muev[ea]|gir[ea]|rot[ea]|aline[ae]|desplaz[ae]|centr[ae]|arrim[ae]|acerc[ae]|alej[ae])(?:l[aeo]s?)?\b/;
@@ -117,7 +130,9 @@ export function componentTalk({ said, doc, selected, recent = [], asked }: TalkI
 
 /** Pide dividir algo en dos con un equipo elegido, sin nombrar un muro ni un recinto. */
 function splitsPiece(text: string, doc: PlanDoc, chosen: readonly string[]): boolean {
-  if (!chosen.some((id) => doc.equipment[id]) || WALL_OR_ROOM.test(text)) return false;
+  if (!chosen.some((id) => doc.equipment[id]) || WALL_OR_ROOM.test(text) || splitsRoom(text)) {
+    return false;
+  }
   const words = new Set(nameTokens(text));
   return !Object.values(doc.spaces).some(({ name }) =>
     nameTokens(name).some((token) => words.has(token)),

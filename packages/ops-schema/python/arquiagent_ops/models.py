@@ -852,6 +852,7 @@ class EquipmentPlaceOp(BaseModel):
     base_z: Annotated[float | None, Field(ge=-5000.0, le=15000.0)] = None
     mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
     category: Annotated[str | None, Field(max_length=60, min_length=1)] = None
+    group: Literal["furniture", "plant"] | None = None
     state: WallKind | None = None
     moved_from: MovedFrom | None = None
     attach: Attach | None = None
@@ -883,6 +884,7 @@ class EquipmentPatch(BaseModel):
     base_z: BaseZ | None = None
     mount: Literal["floor", "counter", "wall", "ceiling"] | None = None
     category: Category | None = None
+    group: Literal["furniture", "plant"] | None = None
     state: WallKind | None = None
     moved_from: MovedFrom | None = None
     attach: Attach | None = None

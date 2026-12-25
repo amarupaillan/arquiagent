@@ -2,6 +2,8 @@ import type { Op } from "@arquiagent/ops-schema";
 import { apply, type Doc, planDrawing, resolveCommand } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
+import type { Command } from "@arquiagent/plan-contract";
+import { isEquipment, isFurniture, saidFor } from "../components/plan/say";
 import { dimEdit } from "../components/plan/dim-target";
 import { CHECKED, reviewPlan } from "../components/plan/review";
 import { tracesOf } from "../components/plan/traces";
@@ -104,6 +106,38 @@ describe("corregir una cota", () => {
 
 describe("Revíselo", () => {
   const texts = (doc: Doc) => reviewPlan(doc).map((finding) => finding.text);
+
+  it("lo que solo parece un mueble se avisa hasta que alguien diga qué es", () => {
+    const doc = withOps(
+      kitchen(),
+      {
+        op: "equipment.place",
+        id: "f1",
+        label: "Mesa",
+        position: { x: 2700, y: 2400 },
+        rotation: 0,
+        footprint: { w: 800, d: 800 },
+        group: "furniture",
+      },
+      { op: "fact.set", key: "f1.label", fact: { source: "import", sure: "assumed" } },
+    );
+    const doubt = "«Mesa» parece un mueble, pero puede ser un equipo.";
+    const told = (from: Doc, command: Command) => {
+      const ran = runCommands(from, [command], PLAN_VIEW, resolveCommand);
+      if (ran.kind !== "ops") throw new Error(ran.kind);
+      return ran;
+    };
+    expect(texts(doc).join()).toContain(doubt);
+    const settled = told(doc, isFurniture("f1"));
+    expect(settled.said).toBe("Quedó como mueble: no va en la lista de equipos.");
+    expect(texts(settled.doc).join()).not.toContain(doubt);
+    expect(settled.doc.equipment.f1?.group).toBe("furniture");
+    const moved = told(doc, isEquipment("f1"));
+    expect(moved.said).toContain("Ahora es un equipo.");
+    expect(moved.doc.equipment.f1).not.toHaveProperty("group");
+    expect(saidFor(isEquipment("f1"), doc)).toBe("Es un equipo: Mesa");
+    expect(saidFor(isFurniture("f1"), doc)).toBe("Es un mueble: Mesa");
+  });
 
   it("dice lo que choca con nombres, nunca con ids", () => {
     const doc = withOps(

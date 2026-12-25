@@ -80,7 +80,9 @@ export function proposeCommand(
     }
 
     await refuseBrand(db, member, earlier ? plan.base : plan.doc, ran.doc);
-    const revisionId = earlier ? plan.current.id : await acceptPending(db, member, plan);
+    const revisionId = earlier
+      ? plan.current.id
+      : await acceptPending(db, member, plan, { passing: stillShaping(plan, input) });
     const intentId =
       (earlier && ownIntentOf(plan, pending?.intent_id ?? null, member)) ??
       (
@@ -141,6 +143,20 @@ function adjusting(plan: PlanSnapshot, input: NewCommand): Command[] | null {
   return input.commands.every((command) => continues(order.commands, command))
     ? order.commands
     : null;
+}
+
+/** Otro gesto del diseñador sobre la misma pieza: la forma anterior no es con la que se queda. */
+function stillShaping(plan: PlanSnapshot, input: NewCommand): boolean {
+  const pending = pendingOf(plan);
+  const order = pending ? readDetails(pending.details).order : undefined;
+  if (input.source !== "hand" || order?.source !== "hand") return false;
+  const pieces = (commands: readonly Command[]): string =>
+    canonicalJson(
+      commands.flatMap((c) =>
+        c.verb === "raw" ? c.ops.map((op) => ("id" in op ? op.id : null)) : "id" in c ? c.id : null,
+      ),
+    );
+  return pieces(order.commands) === pieces(input.commands);
 }
 
 /** La base solo acepta respuestas a un mensaje propio: si lo empezó otra persona, va uno nuevo. */

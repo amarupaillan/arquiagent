@@ -19,6 +19,7 @@ export const SKILLS = [
   "instalaciones-electricidad",
   "instalaciones-aire-y-frio",
   "instalaciones-incendio",
+  "foto-final",
 ] as const;
 export type SkillName = (typeof SKILLS)[number];
 

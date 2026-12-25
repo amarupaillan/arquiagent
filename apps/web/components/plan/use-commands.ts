@@ -55,6 +55,8 @@ interface Queued {
   correction?: string | undefined;
   /** Salió de la librería: el servidor busca el producto y calcula sus órdenes de nuevo. */
   placed?: Placed | undefined;
+  /** Un gesto del diseñador: se guarda como un cambio aparte. */
+  hand?: true | undefined;
 }
 
 /** Lo que se le manda al servidor por un cambio. */
@@ -155,11 +157,12 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
 
   /** Cómo quedaría con esa orden, tal como la calcularía `propose`. No cambia nada. */
   const work = useCallback(
-    (command: Command) => {
+    (command: Command, hand = false) => {
       const now = newest.current.shown;
       const from = view();
       // "A la derecha" después de girar la maqueta es otro lado: no se junta con lo anterior.
       const earlier =
+        !hand &&
         now.order?.source === "button" &&
         sameView(now.order.view, from) &&
         continues(now.order.commands, command)
@@ -183,10 +186,11 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
       ids: string[],
       correction?: string,
       placed?: Placed,
+      hand?: true,
     ): boolean => {
       setProblem(null);
       setQuestion(null);
-      const { from, earlier, commands, base, ran } = work(command);
+      const { from, earlier, commands, base, ran } = work(command, hand);
       if (ran.kind === "question") {
         setQuestion({ text: ran.text, options: ran.options, ids, said, correction });
         return false;
@@ -206,17 +210,23 @@ export function useCommands({ planId, seen, saved, view, resolve, refresh }: Opt
               base,
               doc: ran.doc,
               said: ran.said,
-              order: { commands, view: from, source: "button" },
+              order: { commands, view: from, source: hand ? "hand" : "button" },
             };
       newest.current.shown = next;
       setLocal({ shown: next, seen: null });
 
       const tail = queue.current.at(-1);
-      if (tail && sameView(tail.view, from) && continues([tail.command], command)) {
+      if (
+        !hand &&
+        tail &&
+        !tail.hand &&
+        sameView(tail.view, from) &&
+        continues([tail.command], command)
+      ) {
         const together = coalesce([tail.command, command]);
         queue.current.splice(-1, 1, ...together.map((item) => ({ ...tail, command: item })));
       } else {
-        queue.current.push({ command, view: from, said, selected: ids, correction, placed });
+        queue.current.push({ command, view: from, said, selected: ids, correction, placed, hand });
       }
       sending.current ??= flush().finally(() => {
         sending.current = null;

@@ -54,7 +54,8 @@ export interface Floor {
 export function floorOf(doc: Doc): Floor {
   const all = sortedIds(doc.equipment).flatMap((id): Piece[] => {
     const item = doc.equipment[id];
-    if (item === undefined || item.state === "demolish") return [];
+    // Una silla se corre: no cuenta para los pasos de la cocina.
+    if (item === undefined || item.state === "demolish" || item.group !== undefined) return [];
     return [{ id, item, kind: classifyEquipment(item), shape: equipmentPolygon(item) }];
   });
   const above = (piece: Piece): boolean =>

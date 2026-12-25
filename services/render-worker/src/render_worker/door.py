@@ -26,9 +26,10 @@ class Gone(Exception):
 
 
 class Cloud(Protocol):
-    gpu: str
+    limits: dict[str, str | int]
+    """The card and the seconds an order can take: what the app needs to know its cost."""
 
-    async def spawn(self, block: bytes) -> str: ...
+    async def spawn(self, block: bytes, order: str) -> str: ...
     async def result(self, call: str) -> dict[str, Any]:
         """Raises Waiting, Gone, or whatever broke the render."""
         ...
@@ -51,8 +52,8 @@ def create_door(cloud: Cloud) -> FastAPI:
 
     @api.get("/health")
     async def health() -> dict[str, Any]:
-        """Whether the address and the token are right. It starts no card."""
-        return {"ok": True, "gpu": cloud.gpu}
+        """Whether the address and the token are right, and what it can cost. It starts no card."""
+        return {"ok": True, **cloud.limits}
 
     @api.post("/renders", status_code=202)
     async def start(request: Request) -> dict[str, Any]:
@@ -69,10 +70,13 @@ def create_door(cloud: Cloud) -> FastAPI:
         block = await request.body()
         try:
             # A bad order is turned down here, before a card is started for it.
-            read_bundle(block)
+            bundle = read_bundle(block)
         except BadBundle as error:
             raise HTTPException(422, detail=str(error)) from error
-        call = await cloud.spawn(block)
+        if "walk" in bundle.settings:
+            # It would come back as a photo, and the cap of the app counts photos.
+            raise HTTPException(422, detail="videos are not made here yet")
+        call = await cloud.spawn(block, order)
         if not await cloud.keep_order(order, call):
             # The same order came twice at once: the first one stays.
             await cloud.cancel(call)
