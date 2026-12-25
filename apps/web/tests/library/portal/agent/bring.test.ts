@@ -12,6 +12,7 @@ import { demoClient } from "../../../../lib/demo/client";
 import { DEMO_ORG, DEMO_USER, demoStore } from "../../../../lib/demo/store";
 import { listProducts, saveOption } from "../../../../lib/library/store";
 import type { Candidate } from "../../../../lib/library/types";
+import { oneAtATime } from "../../../../lib/plans/jobs";
 import type { Db } from "../../../../lib/plans/store";
 import { accountsOf, mayDownload } from "../../../../lib/library/portal/accounts";
 import type { Vault } from "../../../../lib/library/portal/vault";
@@ -133,6 +134,37 @@ describe("traer de un portal", () => {
       dims: { w: 850, d: 842, h: 754 },
       model3d: { ready: true },
     });
+  });
+
+  it("mientras baja y convierte se puede guardar, y lo que se guardó ahí no se repite", async () => {
+    await ready();
+    let isFree = false;
+    const result = await bring(
+      depsFor(fakeBrowser(), {
+        download: async (url) => {
+          // Si el portal tuviera tomado el turno de guardar, esto no terminaría nunca.
+          await oneAtATime("libreria:guardar", async () => {
+            isFree = true;
+            await db.from("catalog_item").insert({
+              org_id: member.orgId,
+              name: "iCombi Pro 6-1/1",
+              category: "horno",
+              brand: "Rational",
+              model: "iCombi Pro 6-1/1",
+              source_url: "https://www.rational-online.com/icombi",
+              source_key: "web:https://www.rational-online.com/icombi",
+            });
+          });
+          return fileFor(url);
+        },
+      }),
+    );
+    expect(isFree).toBe(true);
+    expect(result.completed.map((one) => one.name)).toContain("iCombi Pro 6-1/1");
+    const names = demoStore()
+      .read()
+      .catalog_item.map((row) => row.name);
+    expect(names.filter((name) => name === "iCombi Pro 10-1/1")).toHaveLength(1);
   });
 
   it("un archivo que comparten dos modelos se guarda una vez, y uno que no es 3D no entra", async () => {

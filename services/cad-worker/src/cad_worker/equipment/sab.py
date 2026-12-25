@@ -18,6 +18,8 @@ Token = tuple[str, Any]
 _NUMBERS = {2: ("i", "<b"), 3: ("i", "<h"), 5: ("d", "<f"), 6: ("d", "<d"), 23: ("i", "<q")}
 _TEXTS = {7: "<B", 8: "<H", 9: "<I", 18: "<I"}
 MAX_RECORDS = 2_000_000
+# Desde ACIS 7 cada registro lleva además su número y su historia. Coreco todavía guarda en ACIS 4.
+WITH_HISTORY = 700
 
 
 class BadSolid(ValueError):
@@ -40,6 +42,15 @@ class Record:
         return [value for this, value in self.tokens if this == kind]
 
 
+def _as_new(name: str, tokens: list[Token]) -> list[Token]:
+    """Un registro antiguo, con los huecos que los nuevos llevan después del primer puntero: un
+    número y, salvo en los atributos, la historia. Así lo demás se lee en un solo lugar."""
+    if not tokens or tokens[0][0] != "$":
+        return tokens
+    gap: list[Token] = [("i", -1)] if name.endswith("attrib") else [("i", -1), ("$", -1)]
+    return [tokens[0], *gap, *tokens[1:]]
+
+
 def read_sab(data: bytes) -> list[Record]:
     if data[4:14] != b" BinaryFil" and data[3:13] != b" BinaryFil":
         raise BadSolid("no es SAB")
@@ -54,6 +65,7 @@ def _records(data: bytes) -> list[Record]:
     at = 15
     wide = data[14:15] == b"8"
     whole, size = ("<q", 8) if wide else ("<i", 4)
+    version = int(struct.unpack_from(whole, data, at)[0])
     at += 4 * size
 
     def take(form: str) -> tuple[Any, ...]:
@@ -111,6 +123,8 @@ def _records(data: bytes) -> list[Record]:
     now: list[Token] = []
     depth = 0
     while at < len(data):
+        if data[at] == 0 and not any(data[at:]):
+            break  # Quien lo guardó cortó las últimas letras y rellenó: falta solo ese registro.
         one = token()
         depth += (one[0] == "{") - (one[0] == "}")
         if one[0] != "#" or depth > 0:
@@ -122,7 +136,8 @@ def _records(data: bytes) -> list[Record]:
         name = "-".join(str(value) for _, value in now[: names + 1])
         if name.startswith("End-of-"):
             break
-        records.append(Record(name, now[names + 1 :]))
+        tokens = now[names + 1 :]
+        records.append(Record(name, tokens if version >= WITH_HISTORY else _as_new(name, tokens)))
         now = []
         if len(records) > MAX_RECORDS:
             raise BadSolid("demasiadas piezas")

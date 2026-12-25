@@ -83,7 +83,7 @@ Greenheck es la única marca que dice que entrega STEP, a pedido.
 | Viene en | Qué se puede hacer |
 |---|---|
 | Revit (.rfa) | Pedir STEP a la marca. Si no lo entrega, alguien con Revit puede exportarlo a FBX, con permiso |
-| DWG con sólidos de AutoCAD | Pedir STEP. También se podría hacer un conversor; falta analizar los dos archivos de muestra |
+| DWG con sólidos de AutoCAD | Se abre directo (ver [`dwg-3d.md`](dwg-3d.md)) |
 | DWG con líneas | No sirve para la maqueta |
 | STEP, FBX, OBJ o GLB | Se carga directo |
 

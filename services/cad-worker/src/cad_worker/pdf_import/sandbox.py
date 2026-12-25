@@ -50,6 +50,10 @@ BOOTSTRAP_SCRIPT = Path(__file__).with_name("bootstrap.py")
 CHILD_SCRIPT = Path(__file__).with_name("child.py")
 
 
+class CutOff(ValueError):
+    """Se cortó por tiempo, memoria o tamaño de la respuesta: el archivo puede estar sano."""
+
+
 def _child_env() -> dict[str, str]:
     """Entorno del hijo: nada del worker. Un solo hilo para BLAS y OpenMP (numpy, vía shapely):
     el análisis es secuencial y cada hilo reserva memoria virtual que cuenta para `RLIMIT_AS`."""
@@ -144,13 +148,13 @@ def run_sandboxed(
         # El lector de stdout termina cuando el hijo cierra stdout (al salir) o al pasarse del tope.
         stdout_reader.join(max(deadline - time.monotonic(), 0.0))
         if overflow.is_set():
-            raise ValueError(
+            raise CutOff(
                 f"la importación del PDF devolvió más de {max_output_bytes // MIB} MiB y se cortó"
             )
         try:
             proc.wait(timeout=max(deadline - time.monotonic(), 0.0))
         except subprocess.TimeoutExpired:
-            raise ValueError(f"la importación del PDF superó {timeout_s:g} s y se cortó") from None
+            raise CutOff(f"la importación del PDF superó {timeout_s:g} s y se cortó") from None
     finally:
         if proc.returncode is None:  # sigue vivo: tiempo, tope o una excepción en el worker
             _kill_group(proc)
@@ -166,7 +170,7 @@ def run_sandboxed(
     if proc.returncode == 0:
         return bytes(out)
     if proc.returncode == MEMORY_EXIT_CODE:
-        raise ValueError(
+        raise CutOff(
             f"la importación del PDF superó el límite de memoria "
             f"({memory_bytes // MIB} MiB) y se cortó"
         )
@@ -175,7 +179,7 @@ def run_sandboxed(
         if message is not None:
             raise ValueError(message)
     if proc.returncode == -signal.SIGXCPU:
-        raise ValueError(f"la importación del PDF superó {cpu_seconds} s de CPU y se cortó")
+        raise CutOff(f"la importación del PDF superó {cpu_seconds} s de CPU y se cortó")
     if proc.returncode < 0:
         raise ValueError(f"la importación del PDF terminó por la señal {-proc.returncode}")
     detail = _last_line(bytes(err))

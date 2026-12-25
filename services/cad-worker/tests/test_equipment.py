@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import math
+import re
 import struct
 import subprocess
 import sys
@@ -13,11 +15,14 @@ from typing import Any
 
 import ezdwg
 import pytest
+from cad_worker.equipment import __main__ as command
+from cad_worker.equipment import datastore
 from cad_worker.equipment import scene as scene_module
 from cad_worker.equipment.place import Place, insertion
 from cad_worker.equipment.sab import BadSolid, Token, Vec, read_sab
 from cad_worker.equipment.scene import GREY, NoVolume, _is_oversized, _material, read_scene
 from cad_worker.equipment.step import StepFile, add_solid
+from cad_worker.pdf_import.sandbox import CutOff
 from ezdxf.acis.entities import export_sab
 from ezdxf.acis.mesh import body_from_mesh
 from ezdxf.render import forms
@@ -128,9 +133,13 @@ def test_a_cube_written_by_another_program() -> None:
     assert text.count("EDGE_CURVE") == 12
 
 
-def _sab(records: list[tuple[str, list[Token]]]) -> bytes:
-    """Escribe SAB como lo hace AutoCAD, para no depender de archivos de nadie."""
-    out = bytearray(b"ASM BinaryFile4" + struct.pack("<4i", 21800, 0, 1, 0))
+Records = list[tuple[str, list[Token]]]
+
+
+def _sab(records: Records, *, version: int = 21800, paint: dict[int, int] | None = None) -> bytes:
+    """Escribe SAB como lo hace AutoCAD, para no depender de archivos de nadie. `paint` dice qué
+    registro lleva qué atributo."""
+    out = bytearray(b"ASM BinaryFile4" + struct.pack("<4i", version, 0, 1, 0))
 
     def put(kind: str, value: Any) -> None:
         match kind:
@@ -157,43 +166,49 @@ def _sab(records: list[tuple[str, list[Token]]]) -> bytes:
         ("d", 1e-9),
     ):
         put(*token)
-    for name, tokens in records:
+    for at, (name, tokens) in enumerate(records):
         *parts, last = name.split("-")
         for part in parts:
             put("part", part)
         put("id", last)
-        for token in [("$", -1), ("i", -1), ("$", -1), *tokens]:
+        # Los antiguos no llevan ni número ni historia; los atributos nunca llevan historia.
+        extra: list[Token] = [] if version < 700 else [("i", -1), ("$", -1)]
+        if name.endswith("attrib"):
+            extra = extra[:1]
+        for token in [("$", (paint or {}).get(at, -1)), *extra, *tokens]:
             put(*token)
         put("#", None)
     return bytes(out)
 
 
 def _disc(curve: tuple[str, list[Token]], surface: tuple[str, list[Token]]) -> bytes:
+    return _sab(_records(curve, surface))
+
+
+def _records(curve: tuple[str, list[Token]], surface: tuple[str, list[Token]]) -> Records:
     """Una sola cara con un borde cerrado."""
-    return _sab(
-        [
-            ("body", [("$", 1), ("$", -1), ("$", -1)]),
-            ("lump", [("$", -1), ("$", 2), ("$", 0)]),
-            ("shell", [("$", -1), ("$", -1), ("$", 3), ("$", -1), ("$", 1)]),
-            (
-                "face",
-                [("$", -1), ("$", 4), ("$", 2), ("$", -1), ("$", 9), ("b", False), ("b", False)],
-            ),
-            ("loop", [("$", -1), ("$", 5), ("$", 3)]),
-            (
-                "coedge",
-                [("$", 5), ("$", 5), ("$", -1), ("$", 6), ("b", False), ("$", 4), ("$", -1)],
-            ),
-            (
-                "edge",
-                [("$", 7), ("d", 0.0), ("$", 7), ("d", 6.28), ("$", 5), ("$", 10), ("b", False)],
-            ),
-            ("vertex", [("$", 6), ("i", 0), ("$", 8)]),
-            ("point", [("v", (5.0, 0.0, 0.0))]),
-            surface,
-            curve,
-        ]
-    )
+    return [
+        ("body", [("$", 1), ("$", -1), ("$", -1)]),
+        ("lump", [("$", -1), ("$", 2), ("$", 0)]),
+        ("shell", [("$", -1), ("$", -1), ("$", 3), ("$", -1), ("$", 1)]),
+        (
+            "face",
+            [("$", -1), ("$", 4), ("$", 2), ("$", -1), ("$", 9), ("b", False), ("b", False)],
+        ),
+        ("loop", [("$", -1), ("$", 5), ("$", 3)]),
+        (
+            "coedge",
+            [("$", 5), ("$", 5), ("$", -1), ("$", 6), ("b", False), ("$", 4), ("$", -1)],
+        ),
+        (
+            "edge",
+            [("$", 7), ("d", 0.0), ("$", 7), ("d", 6.28), ("$", 5), ("$", 10), ("b", False)],
+        ),
+        ("vertex", [("$", 6), ("i", 0), ("$", 8)]),
+        ("point", [("v", (5.0, 0.0, 0.0))]),
+        surface,
+        curve,
+    ]
 
 
 PLANE = ("plane-surface", [("v", ZERO), ("v", UP), ("v", (1.0, 0.0, 0.0)), ("b", False)])
@@ -267,11 +282,118 @@ def test_what_is_not_understood_is_counted_and_the_rest_stays() -> None:
     assert (out.faces, out.skipped, out.shells) == (0, 1, [])
 
 
+def test_a_face_that_fails_gives_back_only_what_it_wrote() -> None:
+    """La cara del medio alcanza a escribir un borde que también usa la última, y después falla."""
+    records = _records(CIRCLE, PLANE)
+    name, tokens = records[3]
+    records[3] = (name, [("$", 11), *tokens[1:]])
+
+    def coedge(after: int, edge: int) -> tuple[str, list[Token]]:
+        links = [("$", after), ("$", after), ("$", -1), ("$", edge)]
+        return "coedge", [*links, ("b", False), ("$", -1), ("$", -1)]
+
+    edge = records[6]
+    records += [
+        (name, [("$", 12), ("$", 13), *tokens[2:]]),
+        (name, [("$", -1), ("$", 14), *tokens[2:]]),
+        ("loop", [("$", -1), ("$", 15), ("$", 11)]),
+        ("loop", [("$", -1), ("$", 17), ("$", 12)]),
+        coedge(16, 18),
+        coedge(15, 19),
+        coedge(17, 18),
+        edge,
+        (edge[0], [*edge[1][:5], ("$", 9), *edge[1][6:]]),
+    ]
+    out = StepFile()
+    add_solid(out, read_sab(_sab(records)), Place(), RED)
+    assert (out.faces, out.skipped) == (2, 1)
+    text = out.text()
+    assert text.count("EDGE_CURVE") == 2
+    written = set(re.findall(r"^#(\d+)=", text, re.M))
+    assert set(re.findall(r"#(\d+)", text)) == written
+
+
+def test_an_old_solid_reads_like_a_new_one() -> None:
+    """Coreco guarda en ACIS 4: sus registros no llevan ni número ni historia."""
+    records = _records(CIRCLE, PLANE)
+    blue = [("$", -1), ("$", -1), ("$", 3), ("d", 0.0), ("d", 0.0), ("d", 1.0)]
+    records.append(("rgb_color-st-attrib", blue))
+    texts = []
+    for version in (400, 21800):
+        out = StepFile()
+        add_solid(out, read_sab(_sab(records, version=version, paint={3: 11})), Place(), RED)
+        assert (out.faces, out.skipped) == (1, 0)
+        texts.append(out.text())
+    assert texts[0] == texts[1]
+    assert "COLOUR_RGB('',0.,0.,1.)" in texts[0]
+
+
+def test_running_out_of_time_or_memory_is_not_a_damaged_file(
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    def cut(*_: object, **__: object) -> bytes:
+        raise CutOff("superó 60 s y se cortó")
+
+    monkeypatch.setattr(command, "run_sandboxed", cut)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"{}")))
+    monkeypatch.setattr("signal.signal", lambda *_: None)
+    assert command.main() == 2
+    assert json.loads(capsysbinary.readouterr().out) == {"why": "too_heavy"}
+
+
+def test_a_plane_that_does_not_say_where_it_starts() -> None:
+    for normal in (UP, (1.0, 0.0, 0.0)):
+        plane = ("plane-surface", [("v", ZERO), ("v", normal), ("v", ZERO), ("b", False)])
+        assert "=PLANE(" in _step(_disc(CIRCLE, plane))
+
+
+def test_the_filling_at_the_end_is_not_damage() -> None:
+    whole = _disc(CIRCLE, PLANE)
+    assert len(read_sab(whole + b"\0" * 20)) == 11
+    # Coreco pierde hasta 28 letras del último registro y las deja en cero.
+    assert len(read_sab(whole[:-6] + b"\0" * 6)) == 10
+
+
 def test_a_cut_solid_is_refused() -> None:
     data = _disc(CIRCLE, PLANE)
     for bad in (b"", b"nada", data[: len(data) // 2 + 3], data[:40] + b"\xff" + data[41:]):
         with pytest.raises(BadSolid):
             read_sab(bad)
+
+
+def test_solids_in_a_later_stretch_or_cut_in_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un almacén inventado: un sólido corto y uno en dos páginas."""
+    short, long = b"ACIS BinaryFile corto", b"ASM BinaryFile4" + bytes(range(100))
+
+    def segment(name: bytes, body: bytes, base: int = 0) -> bytes:
+        head = struct.pack("<2s6s7i", b"\xac\xd5", name, 0, 0, 0, 0, 1, 0, 0)
+        return (head + struct.pack("<i", base) + b"\x55" * 8 + body).ljust(256, b"\0")
+
+    def store(pages: tuple[int, int]) -> bytes:
+        cut = struct.pack("<IQI5I", 0xBB106BB1, len(long), 2, 40, 0, 0, 0, 0)
+        cut += b"".join(struct.pack("<II", page, 0) for page in pages)
+        records = struct.pack("<IIQI", 20, 1, 7, 0) + struct.pack("<IIQI", 20, 1, 9, 32)
+        held = (struct.pack("<I", len(short)) + short).ljust(32, b"\0") + cut
+        body = records.ljust(48, b"\0") + held
+        halves = [
+            segment(b"blob01", struct.pack("<QQiiQ", len(long), 0, i, 2, len(half)) + half)
+            for i, half in enumerate((long[:60], long[60:]))
+        ]
+        parts = [segment(b"_data_", body, base=6), *halves]
+        table = b"".join(struct.pack("<QI", 64 + 256 * i, 256) for i in range(3))
+        head = struct.pack("<4s13i", b"jard", 64, 0, 0, 0, 0, 64 + 256 * 3, 0, 3, 0, 0, 0, 0, 0)
+        return head.ljust(64, b"\0") + b"".join(parts) + segment(b"segidx", table)
+
+    data = store((1, 2))
+    monkeypatch.setattr("ezdwg.raw.list_section_locators", lambda _: [(datastore.SECTION, 0)])
+    monkeypatch.setattr("ezdwg.raw.read_section_bytes", lambda *_: data)
+    assert datastore.stored_solids("a.dwg") == {7: short, 9: long}
+    # Una página que no está o un archivo cortado: ese sólido falta y los demás siguen.
+    data = store((1, 90))
+    assert datastore.stored_solids("a.dwg") == {7: short}
+    for size in range(0, len(data), 37):
+        data = store((1, 2))[:size]
+        assert set(datastore.stored_solids("a.dwg")) <= {7, 9}
 
 
 def test_a_part_exported_lying_down_is_stood_up() -> None:
@@ -287,6 +409,9 @@ def test_a_part_exported_lying_down_is_stood_up() -> None:
     # El alto (Y) sube, y el frente (Z) mira a -Y, como en cualquier plano.
     assert place.point((0, 1000, 0)) == pytest.approx((0, 0, 1))
     assert place.point((0, 0, 1000)) == pytest.approx((0, -1, 0))
+    # Coreco no firma los sólidos: se conoce por el nombre del bloque, que trae otros adentro.
+    reader.inserts = {1: [scene_module._Insert("sgBrepBlock__7", turned)]}
+    assert reader.standing("modelo").after(reader.inserts[1][0].place) == place
     # Sin esa firma se respeta cómo está puesto.
     reader.inserts = {1: [scene_module._Insert("pieza", turned)]}
     reader.solid_data = {2: b"ASM BinaryFile4 otro programa"}

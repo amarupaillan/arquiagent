@@ -15,6 +15,7 @@ import ezdwg
 from ezdwg import raw
 from ezdxf.colors import aci2rgb
 
+from cad_worker.equipment.datastore import stored_solids
 from cad_worker.equipment.place import Place, insertion
 from cad_worker.equipment.sab import BadSolid, Record, Vec, read_sab
 from cad_worker.equipment.step import Color, StepFile, add_solid
@@ -29,6 +30,8 @@ BIGGEST_MM = 8000.0
 SMALLEST_MM = 50.0
 # Quien exporta desde un programa de piezas deja esta firma, y el equipo parado sobre el eje Y.
 EXPORTER = b"Open Design Alliance ACIS Builder"
+# Otro programa de piezas, el de Coreco, se reconoce por el nombre del bloque que lo junta todo.
+EXPORTER_BLOCK = "SGBREPBLOCK__"
 GREY: Color = (0.72, 0.73, 0.75)
 MAX_DEPTH = 24
 MAX_TRIANGLES = 400_000
@@ -186,7 +189,9 @@ class _Reader:
         solids = [one for one in self.blocks.get(inserts[0].name, []) if one.kind in SOLIDS]
         data = self.data(solids[0].handle) if solids else None
         scale = inserts[0].place.scale
-        if data is None or scale is None or EXPORTER not in data[:200]:
+        signed = data is not None and EXPORTER in data[:200]
+        signed = signed or inserts[0].name.upper().startswith(EXPORTER_BLOCK)
+        if scale is None or not signed:
             return Place()
         self.inserts[inside[0].handle] = [_Insert(inserts[0].name, _grown(scale))]
         return Place((1, 0, 0), (0, 0, 1), (0, -1, 0))
@@ -194,7 +199,13 @@ class _Reader:
     def data(self, handle: int) -> bytes | None:
         if self.solid_data is None:
             found = raw.decode_acis_data(self.file)
-            self.solid_data = {h: data for h, _, kind, data in found if kind == "sab"}
+            read = {h: data for h, _, kind, data in found if kind == "sab"}
+            missing = any(
+                one.kind in SOLIDS and one.handle not in read
+                for inside in self.blocks.values()
+                for one in inside
+            )
+            self.solid_data = (stored_solids(self.file) | read) if missing else read
         return self.solid_data.get(handle)
 
     def walk(
