@@ -233,8 +233,8 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
           </label>
           <p className="text-ink-soft mt-2 text-[0.8125rem]">
             En el computador también puede arrastrar aquí los archivos o una carpeta. Sirven fotos,
-            fichas en PDF y 3D en DWG, STEP, FBX, OBJ o GLB. Los de Revit se guardan, pero la maqueta
-            todavía no los abre. Hasta 50 MB cada uno.
+            fichas en PDF y 3D en DWG, STEP, FBX, OBJ o GLB. Los de Revit se guardan, pero la
+            maqueta todavía no los abre. Hasta 50 MB cada uno.
           </p>
         </div>
 
