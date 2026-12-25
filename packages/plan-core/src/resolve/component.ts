@@ -125,6 +125,9 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
   if (piece && isLocked(piece)) {
     askOwnCopy(context, piece, (next) => setComponent(next, command).ops);
   }
+  const added = command.changes.some((c) => c.count !== undefined || c.shape !== undefined);
+  if (piece?.group !== undefined && added)
+    stop("A un mueble o una planta no se le agregan partes.");
   if (wall) onlyDrawable(command.changes);
   const kind = piece && classifyEquipment(piece);
   const steps = new Steps(context);

@@ -6,6 +6,7 @@ import {
   type Doc,
   emptyDoc,
   interiorRooms,
+  isDoubtfulFurniture,
   partName,
 } from "@arquiagent/plan-core";
 
@@ -13,7 +14,7 @@ import { boundsOf } from "./component/shape.ts";
 import { drawWall, wallMaterial } from "./component/wall.ts";
 import { placeAlong } from "./equipment/kit.ts";
 import { equipmentSolids } from "./equipment.ts";
-import { shortHash } from "./hash.ts";
+import { shortHash, withMaterial } from "./hash.ts";
 import { alongWall, ASSUMED, box, makeSolid } from "./make.ts";
 import { lampSolids, ownLamps } from "./lamps.ts";
 import { meshSolid, meshVolume } from "./mesh.ts";
@@ -136,7 +137,11 @@ export function planSolids(plan: PlanDoc, options: PlanSolidsOptions = {}): Soli
     ...byId(plan.elements)
       .filter((e) => inPhase(e.state ?? "new", phase))
       .flatMap((e) => elementSolids(e, ceilings, warnings)),
-    ...byId(plan.equipment).flatMap((e) => equipmentAt(e, phase, options, ceilings, warnings)),
+    ...byId(plan.equipment).flatMap((e) => {
+      const solids = equipmentAt(e, phase, options, ceilings, warnings);
+      // Lo que solo parece un mueble y nadie confirmó se ve sin material, distinto del resto.
+      return isDoubtfulFurniture(plan, e.id) ? solids.map(undecided) : solids;
+    }),
   ];
   // The lamps are part of the design: today they are not there.
   if (phase !== "today" && plan.lights !== undefined) {
@@ -167,6 +172,14 @@ const KIND: Readonly<Record<EntityType, string>> = {
   element: "Una pieza",
   light: "Una luz",
 };
+
+const UNDECIDED = "sin-definir";
+const undecided = (solid: Solid): Solid => ({
+  ...solid,
+  material: UNDECIDED,
+  assumed: true,
+  hash: withMaterial(solid.hash, UNDECIDED),
+});
 
 const skipped = (what: string, id: string, why: string): SolidWarning => ({
   code: "SKIPPED",

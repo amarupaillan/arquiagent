@@ -947,7 +947,7 @@ export const LEAVES: Material = {
 
 /** What a piece looks like until somebody chooses. */
 export const usualMaterial = (solid: { readonly id: string; readonly look: string }): Material =>
-  TAP.test(solid.id) ? CHROME : solid.id.includes("/foliage_") ? LEAVES : lookMaterial(solid.look);
+  TAP.test(solid.id) ? CHROME : solid.id.endsWith("/foliage") ? LEAVES : lookMaterial(solid.look);
 
 // ---------------------------------------------------------------------------------------------
 // From a finish to its material.
