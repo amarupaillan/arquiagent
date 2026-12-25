@@ -24,12 +24,12 @@ Leídos con el lector de esta rama. No se subieron por la pantalla.
 
 | Plano, a hoja completa | Escala | Resultado |
 |---|---|---|
-| FVDM | 1:75, 12 de 15 cotas | 93 muros, 30 puertas, 19 ventanas, 18 pilares, 248 equipos |
-| SANAGUS | 1:75, 52 de 60 cotas | 138 muros, 28 puertas, 37 ventanas, 18 pilares, 206 equipos |
+| Plano A | 1:75, 12 de 15 cotas | 93 muros, 30 puertas, 19 ventanas, 18 pilares, 248 equipos |
+| Plano B | 1:75, 52 de 60 cotas | 138 muros, 28 puertas, 37 ventanas, 18 pilares, 206 equipos |
 
 Se dibujó lo leído encima de cada hoja y calza. Lo que el lector todavía no toma está en `docs/handoff/importador-planos-reales.md`.
 
-Los PDF son de clientes y no están en esta rama, sino en `claude/focused-gates-4lw8ev`.
+Los PDF son de clientes y no están en el repositorio.
 
 ## Falta
 

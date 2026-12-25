@@ -76,6 +76,8 @@ export interface ViewerOptions {
   readonly textureSize?: number;
   /** Nothing is painted behind the model: what the page has under it is seen. */
   readonly seeThrough?: boolean;
+  /** Only the things of the plan, without the floor under them: one piece seen on its own. */
+  readonly noFloor?: boolean;
 }
 
 export interface Stance {
@@ -418,12 +420,17 @@ export function createViewer(options: ViewerOptions): Viewer {
     piece.edges.geometry.dispose();
   };
 
+  const seen = (solids: readonly Solid[]): readonly Solid[] =>
+    options.noFloor ? solids.filter((solid) => solid.entity_type !== "floor") : solids;
+
   const show: Viewer["show"] = (plan, scene, { phase = shown?.phase ?? "design" } = {}) => {
     const started = performance.now();
     clearProposal();
     const empty = pieces.size === 0;
     shown = { plan, scene, phase };
-    const { solids, warnings } = planSolids(plan, { phase });
+    const raised = planSolids(plan, { phase });
+    const { warnings } = raised;
+    const solids = seen(raised.solids);
     const context = patchContext(plan, phase);
     spaces = spacesOf(plan, phase);
     const looks = JSON.stringify(scene.materials);
@@ -630,7 +637,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       return [];
     }
     proposal = { plan, scene };
-    const { solids } = planSolids(plan, { phase: shown.phase });
+    const solids = seen(planSolids(plan, { phase: shown.phase }).solids);
     const context = patchContext(plan, shown.phase);
     const after = new Map(solids.map((s) => [s.id, s]));
     const entities = new Set<string>();

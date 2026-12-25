@@ -1,5 +1,6 @@
 "use client";
 
+import { groupOf } from "@arquiagent/ops-schema";
 import type { Command } from "@arquiagent/plan-contract";
 import {
   type Doc,
@@ -55,6 +56,33 @@ export function ComponentSheet(props: ComponentSheetProps) {
 }
 
 const formOf = (doc: Doc, id: string): PieceForm | null => pieceForm(doc, id, pieceParts(doc, id));
+
+const find = (nodes: readonly FormNode[], id: string): FormNode | undefined => {
+  for (const node of nodes) {
+    const found = node.id === id ? node : find(node.children, id);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+/** Las casillas de una sola parte, para tenerlas al lado de la que se tocó. */
+export function PartCard({
+  doc,
+  id,
+  part,
+  disabled,
+  onCommand,
+}: Omit<ComponentSheetProps, "onPick"> & { part: string }) {
+  const form = useMemo(() => formOf(doc, id), [doc, id]);
+  if (form === null) return null;
+  // Si la ficha no la nombra sola, se muestra la de su grupo.
+  const node = find(form.nodes, part) ?? find(form.nodes, groupOf(part));
+  if (!node || node.fields.length === 0) {
+    return <p className="text-ink-soft">Para cambiarla, dígalo o use Propiedades.</p>;
+  }
+  const shared = { disabled, locked: form.locked, wall: false, onCommand, onPick: () => undefined };
+  return <Fields of={node.name} fields={node.fields} {...shared} />;
+}
 
 interface Shared {
   disabled: boolean;
