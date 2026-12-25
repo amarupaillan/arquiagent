@@ -421,7 +421,7 @@ function Files({ product, files }: { product: string; files: readonly ItemFile[]
           </ul>
         ) : null}
         {permissions.map((said) => (
-          <p key={said} className="text-ink-soft text-[0.8125rem]">
+          <p key={said} className="text-ink-soft text-sm">
             Permiso: {said}
           </p>
         ))}
