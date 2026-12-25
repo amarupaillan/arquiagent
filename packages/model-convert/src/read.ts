@@ -17,7 +17,8 @@ import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 
 import { type Part, Parts, Refused } from "./glb.ts";
 import type { Format, Size } from "./limits.ts";
-import { readStep } from "./step.ts";
+import { readParts } from "./parts.ts";
+import { readStep, type Take } from "./step.ts";
 
 const GREY: Part["color"] = [0.72, 0.73, 0.75];
 /** Z up to Y up. What looked to -Y, the usual front of a drawing, looks to +Z, the front of glTF. */
@@ -26,10 +27,10 @@ const Z_UP = new Matrix4().makeRotationX(-Math.PI / 2);
 /** Metres and Y up when the file says its units. An OBJ never does: it keeps the numbers it had. */
 export async function toGlb(bytes: Uint8Array, format: Format, like?: Size): Promise<Uint8Array> {
   const parts = new Parts();
-  if (format === "step") {
-    await readStep(bytes, (color, position, normal) =>
-      parts.add(color ?? GREY, position.flatMap(upright), normal.flatMap(upright)),
-    );
+  const take: Take = (color, position, normal) =>
+    parts.add(color ?? GREY, position.flatMap(upright), normal.flatMap(upright));
+  if (format === "step" || format === "parts") {
+    await (format === "step" ? readStep : readParts)(bytes, take);
     return parts.toGlb();
   }
   const root = format === "fbx" ? readFbx(bytes) : readObj(bytes, like);

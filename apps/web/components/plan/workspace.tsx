@@ -1,8 +1,8 @@
 "use client";
 
-import type { Op } from "@arquiagent/ops-schema";
+import { isLocked, type Op } from "@arquiagent/ops-schema";
 import type { Command, PlanDoc, View } from "@arquiagent/plan-contract";
-import { type Doc, type Drawing, resolveCommand } from "@arquiagent/plan-core";
+import { type Doc, type Drawing, partName, resolveCommand } from "@arquiagent/plan-core";
 import { type FinishOp, planOps } from "@arquiagent/scene-core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,6 +26,7 @@ import type { JobView } from "../../lib/plans/jobs";
 import { markedForDemolition, removedShapes } from "../../lib/plans/removed";
 import { PLAN_VIEW, type Resolver } from "../../lib/plans/run-command";
 import { changedIds, type PlanMessage, type PlanVersion } from "../../lib/plans/state";
+import { forPart } from "../designer/said";
 import { componentTalk, justOk, type Turn } from "../../lib/understand/component-talk";
 import { FLOOR_ID } from "../../lib/understand/floor";
 import { asksWall } from "../../lib/understand/new-wall";
@@ -44,6 +45,7 @@ import { placedText, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { LibraryPanel } from "../library/library-panel";
 import { Button } from "../ui/button";
+import { Designer } from "../designer/designer";
 import { ActionBar, BarButton } from "./action-bar";
 import { answersOpen, openQuestion, startsNew } from "./answers";
 import { type Aside, ChatPanel, type Draft, Progress } from "./chat-panel";
@@ -188,6 +190,8 @@ export function Workspace(props: WorkspaceProps) {
   const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [exported, setExported] = useState<string | null>(null);
   const [picked, setPicked] = useState<readonly string[]>([]);
+  /** La pieza abierta en el diseñador y la parte que tocó. */
+  const [design, setDesign] = useState<{ id: string; part: string | null } | null>(null);
   /** Un lugar vacío que tocó en el plano, en mm: el "acá" de lo que diga. */
   const [touched, setTouched] = useState<{ id: string; at: Point } | null>(null);
   const [doubt, setDoubt] = useState<Doubt | null>(null);
@@ -332,6 +336,21 @@ export function Workspace(props: WorkspaceProps) {
   const held = picked.filter((id) => describePiece(shown.doc, id) !== null);
   const spot = space === "plano" && looking === null ? touched : null;
   const chosen = held.length === 1 ? (held[0] as string) : null;
+  // Elegir otra cosa cierra el diseñador; si no, volvería a abrirse solo al elegir la pieza.
+  if (design !== null && design.id !== chosen) setDesign(null);
+  // Sigue abierto mientras la pieza sea propia y se mire lo de ahora.
+  const own = chosen !== null ? shown.doc.equipment[chosen] : undefined;
+  const designing =
+    design !== null && design.id === chosen && own && !isLocked(own) ? design : null;
+  const sculpting = designing !== null && looking === null && canDraw;
+  const partQuote =
+    sculpting && designing.part !== null
+      ? {
+          id: `part:${designing.part}`,
+          name: own?.component?.parts[designing.part]?.name ?? partName(designing.part, {}),
+          size: "",
+        }
+      : null;
 
   // ---------- Lo que se hace ----------
 
@@ -874,7 +893,9 @@ export function Workspace(props: WorkspaceProps) {
   };
 
   /** Lo escrito y lo hablado siguen el mismo camino. */
-  const send = async (said: string, photo: PreparedPhoto | null): Promise<boolean> => {
+  const send = async (words: string, photo: PreparedPhoto | null): Promise<boolean> => {
+    // Con una parte tocada en el diseñador, lo que dice es de ella.
+    const said = partQuote ? forPart(words, shown.doc, partQuote.name) : words;
     // Lo recuperado ya está en la caja: que no vuelva a aparecer si la caja se abre de nuevo.
     setUnsent((before) => ({ ...before, text: "" }));
     // Lo que conteste se lee en la conversación.
@@ -1448,7 +1469,18 @@ export function Workspace(props: WorkspaceProps) {
               banner={banner}
               footer={footer}
               scene={
-                inScene && props.scene ? (
+                sculpting ? (
+                  <Designer
+                    doc={shown.doc}
+                    base={pending ? shown.base : shown.doc}
+                    id={designing.id}
+                    part={designing.part}
+                    disabled={locked}
+                    onPart={(part) => setDesign({ id: designing.id, part })}
+                    onCommand={(command) => void run(command)}
+                    onClose={() => setDesign(null)}
+                  />
+                ) : inScene && props.scene ? (
                   <>
                     <ScenePane
                       onPick={pick}
@@ -1665,8 +1697,13 @@ export function Workspace(props: WorkspaceProps) {
             focus={writing}
             unsent={unsent}
             learned={learned}
-            about={[...quotesOf(shown.doc, held), ...(spot ? [SPOT] : [])]}
+            about={[
+              ...quotesOf(shown.doc, held),
+              ...(partQuote ? [partQuote] : []),
+              ...(spot ? [SPOT] : []),
+            ]}
             onForget={(id) => {
+              if (id === partQuote?.id) return setDesign((now) => now && { ...now, part: null });
               if (id === SPOT.id) return setTouched(null);
               if (doubt?.ids.includes(id)) clearDoubt();
               letGo();
@@ -1691,6 +1728,9 @@ export function Workspace(props: WorkspaceProps) {
                 onCommand={run}
                 onTool={setTool}
                 onPick={(id) => (id === null ? letGo() : pick(id))}
+                onDesign={
+                  canDraw && looking === null ? (id) => setDesign({ id, part: null }) : undefined
+                }
               />
             ) : tab === "historial" ? (
               <History
