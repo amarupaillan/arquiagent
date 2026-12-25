@@ -124,8 +124,11 @@ export function modalEngine(
         const seconds = Math.max(0, Number(reply.headers.get("x-render-seconds")) || 0);
         return { state: "ready", image, seconds, usd: cost(seconds) };
       }
-      const { state } = (await reply.json()) as { state?: unknown };
+      const { state, why } = (await reply.json()) as { state?: unknown; why?: unknown };
       if (state === "queued" || state === "rendering") return { state };
+      if (why === "cut") {
+        return { state: "failed", reason: "Modal cortó la foto. Puede pedirla de nuevo." };
+      }
       return { state: "failed", reason: "Blender no pudo terminarlo en Modal." };
     },
     async cancel(id) {

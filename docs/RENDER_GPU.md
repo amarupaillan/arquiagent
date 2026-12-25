@@ -45,7 +45,7 @@ Lo que se aparta por render es USD 0,20: 820 segundos de una T4 con 4 núcleos y
 - Antes de mandar se aparta lo más caro posible; al terminar se cambia por un costo aproximado, calculado con los segundos. No es la factura de Modal.
 - El mismo pedido no se calcula dos veces, ni si se pierde la respuesta y se vuelve a mandar.
 - Antes de mandar, la app comprueba que lo publicado en Modal tenga la tarjeta y los segundos con que saca la cuenta. Si no calzan, no manda la foto y lo dice.
-- Si en 45 minutos no parte, la app lo saca de la cola: Modal intenta partir sin fin, y cada intento se paga.
+- Si en 45 minutos no parte, la app lo saca de la cola: Modal intenta partir sin fin, y cada intento se paga. Así un pedido que no parte puede costar hasta unos USD 0,64 (45 minutos de tarjeta, **calculado**). Con la app apagada nadie lo saca: ahí solo corta el tope de la cuenta en Modal, y por eso va puesto antes de publicar.
 - Si se cancela, cuenta el tiempo desde que se mandó. Si no se sabe qué pasó, cuenta lo más caro.
 - Nunca pasa solo de Modal al computador ni al revés.
 - El tope vive en el proceso de la app: supone una sola app andando.

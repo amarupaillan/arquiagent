@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from render_worker.bundle import MOST_BYTES, BadBundle, read_bundle
+from render_worker.once import AlreadyBegun
 
 CALL = re.compile(r"^fc-[A-Za-z0-9]{8,64}$")
 ORDER = re.compile(r"^[A-Za-z0-9-]{8,64}$")
@@ -93,6 +94,8 @@ def create_door(cloud: Cloud) -> FastAPI:
             return JSONResponse({"state": state}, status_code=202)
         except Gone:
             raise HTTPException(410) from None
+        except AlreadyBegun:
+            return JSONResponse({"state": "failed", "why": "cut"})
         except Exception:
             # What went wrong stays in the log of Modal: the app only needs to know that it did.
             return JSONResponse({"state": "failed"})
