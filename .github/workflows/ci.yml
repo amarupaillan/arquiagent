@@ -23,6 +23,9 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+        env:
+          # El Chrome que trae la máquina. Sin esto, las pruebas del navegador se saltan sin avisar.
+          CHROME_BIN: /usr/bin/google-chrome
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: "1"

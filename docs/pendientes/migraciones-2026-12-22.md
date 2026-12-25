@@ -7,6 +7,7 @@
 | `supabase/paquete/cotizacion-aplicar.sql` | precios de la cotización | **pendiente**; va antes que las etiquetas |
 | `supabase/paquete/etiquetas-aplicar.sql` | etiquetas de la librería y componentes propios | **pendiente**; ver `docs/partes/libreria-etiquetas.md` |
 | `supabase/paquete/etapa-0-aplicar.sql` | cotización, etiquetas y originales DWFx y SVG, todo junto | **pendiente; es el que se pega**. Reemplaza a los dos de arriba y se puede pegar dos veces |
+| `supabase/paquete/proveedores-aplicar.sql` | cuentas de los portales de proveedores, con la clave cifrada | **pendiente**; se pega después de `etapa-0-aplicar.sql` y se puede pegar dos veces |
 
 El primero se comprobó en la base real, solo leyendo:
 

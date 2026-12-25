@@ -103,6 +103,7 @@ export async function understand(
       ...[touchedPiece(input)].filter((id) => id !== undefined),
     ],
     recent: input.recent,
+    asked: input.asked,
   });
   if (talk?.which && deps.ai && deps.drawing) {
     const message =

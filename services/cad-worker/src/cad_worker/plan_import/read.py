@@ -48,12 +48,10 @@ UNREADABLE = "No encontré muros en este dibujo. Pruebe con otra página o lea s
 
 
 Tell = Callable[[dict[str, Any]], None]
+"""Recibe cada aviso de avance (`docs/coordinacion/contratos/lectura-por-capas.md`)."""
 
 
 def answer(request: dict[str, Any], tell: Tell | None = None) -> dict[str, Any]:
-    """`tell` recibe el avance de cada pasada (`CONTRATO.md`)."""
-    progress = _Progress(tell)
-    progress.say("open")
     path, kind = Path(request["path"]), str(request["kind"])
     paper = kind in SHEETS
     if kind in ("dxf", "dwg"):
@@ -118,6 +116,8 @@ def answer(request: dict[str, Any], tell: Tell | None = None) -> dict[str, Any]:
         return out
     out["scale"] = _tell(scale, kind, paper)
     out["dims"] = _dims(dims, scale)
+    progress = _Progress(tell)
+    progress.say("open", sheet={key: out[key] for key in ("page", "pages", "scale", "trace")})
     _recognise(drawing, scale, out, progress)
     return out
 
@@ -552,7 +552,9 @@ class _Progress:
         self.tell = tell
         self.found = {"walls": 0, "openings": 0, "equipment": 0, "furniture": 0}
 
-    def say(self, step: str, out: dict[str, Any] | None = None, since: int = 0) -> None:
+    def say(
+        self, step: str, out: dict[str, Any] | None = None, since: int = 0, **more: Any
+    ) -> None:
         new = out["pieces"][since:] if out else []
         for piece in new:
             key = COUNTED.get(piece["kind"])
@@ -568,6 +570,7 @@ class _Progress:
                     "found": dict(self.found),
                     "ops": [op for op in out["ops"] if op["id"] in ids] if out else [],
                     "pieces": new,
+                    **more,
                 }
             )
 
@@ -612,6 +615,7 @@ def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any], progress: _Progr
     for wall in walls:
         wall.openings.sort(key=lambda o: o.lo)
     _write_walls(walls, out)
+    # Los muros ya no cambian: se muestran mientras se buscan los equipos, que demora lo mismo.
     progress.say("structure", out)
     done = len(out["pieces"])
     found = find_pieces(drawing, walls, _opening_blocks(drawing, walls))

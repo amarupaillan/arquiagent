@@ -74,6 +74,9 @@ export const STILL: Stretch = { scale: { x: 1, y: 1, z: 1 }, move: { x: 0, y: 0,
 export const isStill = ({ scale, move }: Stretch): boolean =>
   AXES.every((axis) => scale[axis] === 1 && move[axis] === 0);
 
+/** Thinner than this, in mm, the points around a tube are one and the same for the mesh. */
+const THINNEST = 0.005;
+
 /**
  * Stretches and moves a shape drawn in the frame of its piece, where everything runs along an axis.
  * A tube stays round: across, it follows the axis that changes.
@@ -110,7 +113,8 @@ export function stretched(shape: SimpleShape, by: Stretch): SimpleShape {
   const changed = across.filter((k) => k !== 1);
   const k = changed.length === 0 ? 1 : changed.reduce((a, b) => a + b, 0) / changed.length;
   const at = (p: Vec3): Vec3 => ({ x: x(p.x), y: y(p.y), z: z(p.z) });
-  return { ...shape, from: at(from), to: at(to), r0: shape.r0 * k, r1: shape.r1 * k };
+  const thick = (r: number): number => (r > 0 ? Math.max(r * k, THINNEST) : r);
+  return { ...shape, from: at(from), to: at(to), r0: thick(shape.r0), r1: thick(shape.r1) };
 }
 
 export const stretchedShape = (shape: Shape, by: Stretch): Shape =>

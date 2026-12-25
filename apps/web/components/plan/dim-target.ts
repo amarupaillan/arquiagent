@@ -1,7 +1,8 @@
 import type { Command } from "@arquiagent/plan-contract";
-import { clearLengthsOf, type Doc, type Drawing } from "@arquiagent/plan-core";
+import type { Doc, Drawing } from "@arquiagent/plan-core";
 
 import type { Point } from "./geometry";
+import { clearLengths } from "./pieces";
 
 type Dim = Drawing["dims"][number];
 type Direction = Extract<Command, { verb: "move_by" }>["direction"];
@@ -70,7 +71,7 @@ export function dimEdit(doc: Doc, dim: Dim): DimEdit | null {
   }
 
   const host = hosts.find((wall) =>
-    clearLengthsOf(doc, wall.id).some((length) => Math.abs(length - dim.value) <= CLOSE_MM),
+    clearLengths(doc, wall.id).some((length) => Math.abs(length - dim.value) <= CLOSE_MM),
   );
   if (!host) return null;
   // Un muro que da a dos recintos no cambia de largo: lo que se corre es el que los divide.

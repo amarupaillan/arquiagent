@@ -7,6 +7,7 @@ import { DailyLimitError, limitedAi } from "../costs/shared";
 import { fakeAi } from "../demo/flag";
 import { PlanError } from "../plans/errors";
 import { withoutDialect } from "../sketch/reply";
+import { systemFor } from "../understand/guides";
 import { CodeList, tidyCode } from "./code-names";
 import { fileKind, HEAD_BYTES } from "./file-kind";
 import type { NamesAi } from "./names";
@@ -93,7 +94,7 @@ async function readPhoto(bytes: Uint8Array, config: NamesAi | null): Promise<Cod
   try {
     const { output } = await config.ai.generateObject({
       model: config.model,
-      system: SYSTEM,
+      system: await systemFor("import_code_list", SYSTEM),
       prompt: "Copia el listado de la foto.",
       image: { mediaType: "image/jpeg", base64: Buffer.from(bytes).toString("base64") },
       schema: SCHEMA,

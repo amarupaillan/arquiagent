@@ -2,8 +2,12 @@
  * Mide la lectura de terminaciones con la IA chica, con frases que las reglas no entienden completas.
  * Gasta de verdad: se corre a mano, desde `apps/web`.
  *
- *   AI_PROVIDER=claude-cli node evals/finishes.ts
+ *   AI_PROVIDER=claude-cli node evals/finishes.ts [--guides]
+ *
+ * `--guides` agrega las guías de `knowledge/` que están sin medir.
  */
+import { resolve } from "node:path";
+
 import { selectAiProvider } from "@arquiagent/ai-adapter";
 import simple from "@arquiagent/plan-contract/fixtures/cocina-simple.json" with { type: "json" };
 import { readPlan } from "@arquiagent/plan-contract";
@@ -12,6 +16,10 @@ import { colourNamed, sceneOf } from "@arquiagent/scene-core";
 import { readByRules } from "../lib/finishes/rules.ts";
 import { readFinish } from "../lib/finishes/model.ts";
 import type { Turn } from "../lib/finishes/talk.ts";
+import { systemFor } from "../lib/understand/guides.ts";
+
+const GUIDES = process.argv.includes("--guides");
+const ROOT = resolve(import.meta.dirname, "../../../knowledge");
 
 interface Case {
   said: string;
@@ -63,6 +71,14 @@ const CASES: Case[] = [
     said: "alrededor del lavaplatos algo antideslizante de goma, unos 80 cm",
     has: ["zone.add", "goma"],
   },
+  // De knowledge/maqueta/casos.md. La primera es de Amaru.
+  {
+    said: "Puedes poner un pavimento porcelanato gris oscuro con palmeta 20x20",
+    has: ["porcelanato", '"w":200', '"h":200'],
+  },
+  { said: "cerámica blanca en los muros hasta 1,80", has: ["walls", "1800"] },
+  { said: "sube la campana 10", has: [], kind: "other" },
+  { said: "que se vea más moderno", has: [], kind: "question" },
 ];
 
 const read = readPlan(structuredClone(simple));
@@ -89,7 +105,12 @@ async function measure({ said, turns = [], has, kind = "ops" }: Case) {
       model,
       ai: {
         generateObject: async (request) => {
-          const response = await provider!.generateObject(request);
+          const response = await provider!.generateObject({
+            ...request,
+            system: GUIDES
+              ? await systemFor("finish", request.system, { said }, { trial: true, root: ROOT })
+              : request.system,
+          });
           spent.calls += 1;
           spent.input += response.usage.inputTokens;
           spent.output += response.usage.outputTokens;

@@ -1,4 +1,5 @@
 import type { Drawing } from "@arquiagent/plan-core";
+import { memo } from "react";
 
 import { type Box, boxOf, type Point } from "./geometry";
 import { matrixOf } from "./matrix";
@@ -81,7 +82,7 @@ export function spreadMarks(spots: readonly MarkSpot[]): MarkSpot[] {
  * Un número sobre cada problema, el mismo de la lista. Tocarlo lo abre ahí. Va dentro del contenedor
  * del lápiz: un trazo o un gesto que parte sobre un número sigue siendo un trazo o un gesto.
  */
-export function FindingMarks({
+export const FindingMarks = memo(function FindingMarks({
   spots,
   picked,
   onPick,
@@ -123,4 +124,4 @@ export function FindingMarks({
       ))}
     </div>
   );
-}
+});
