@@ -8,7 +8,7 @@ import type { Db } from "../../../plans/store";
 import type { Supplier } from "../../suppliers";
 import type { Vault } from "../vault";
 import { fetchFile } from "../../fetch-file";
-import { textCarries } from "../leak";
+import { textCarries, urlCarries } from "../leak";
 import { type BringDeps, bringFromPortal, type BringStep, type Brought, inPortal } from "./bring";
 import { newTour, tour, type Tour, type TourLimits } from "./tour";
 import { writeTour } from "./tour-store";
@@ -136,6 +136,9 @@ export const startTour = (
             ...inside,
             recipe,
             signal: how.signal,
+            leaks: (text) =>
+              textCarries(text, password) ||
+              (URL.canParse(text) && urlCarries(new URL(text), password)),
             robots: deps.robots ?? robotsAt,
             save: async (next) => {
               // Pase lo que pase en una página, la clave no llega al archivo.

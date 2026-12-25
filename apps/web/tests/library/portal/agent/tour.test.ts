@@ -13,7 +13,8 @@ import { filesFor } from "../../../../lib/library/intake/keep";
 import { accountsOf } from "../../../../lib/library/portal/accounts";
 import { demoTour } from "../../../../lib/library/portal/agent/demo";
 import { equipmentOn } from "../../../../lib/library/portal/agent/equipment";
-import type { Snapshot } from "../../../../lib/library/portal/agent/page-scripts";
+import { gather } from "../../../../lib/library/portal/agent/gather";
+import { COUNT_LINKS, type Snapshot } from "../../../../lib/library/portal/agent/page-scripts";
 import {
   haltRun,
   runOf,
@@ -60,6 +61,10 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+const HOME = [
+  { href: `${AT}/productos/hornos`, text: "Hornos", near: "" },
+  { href: `${AT}/productos/frio`, text: "Refrigeradores", near: "" },
+];
 const go = async (deps: TourDeps) => {
   const supplier = { site: SITE, name: "Portal de prueba" };
   startTour({ db, member, supplier, vault }, await readTour(member, SITE), permission, deps);
@@ -150,15 +155,72 @@ describe("recorrer un portal entero", () => {
     ["pide un captcha", { captcha: true }, "CAPTCHA"],
     ["cierra la sesión", { password: true }, "SIGNED_OUT"],
     ["frena al programa", { title: "429 Too Many Requests" }, "REFUSED"],
-  ])("si el portal %s, para y no insiste", async (_, change, code) => {
+  ])("si el portal %s, para, la anota y al seguir no la abre de nuevo", async (_, change, code) => {
     const hits: string[] = [];
     const onOpen = (path: string) => (path === "/productos/frio" ? change : undefined);
     await go(demoTour({ restMs: 0, hits, onOpen }));
     expect(await over()).toMatchObject({ step: "failed", problem: { code } });
     expect(hits.at(-1)).toBe("/productos/frio");
-    // La página donde paró queda pendiente.
-    const { queue } = (await readTour(member, SITE)) ?? { queue: [] };
-    expect(queue.some(({ url }) => url.endsWith("/productos/frio"))).toBe(true);
+    const { queue, problems } = (await readTour(member, SITE))!;
+    expect(queue.some(({ url }) => url.endsWith("/productos/frio"))).toBe(false);
+    expect(problems).toMatchObject([{ url: `${AT}/productos/frio` }]);
+
+    // El portal sigue igual: la visita que viene termina con lo demás, sin tocar esa página.
+    hits.length = 0;
+    await go(demoTour({ restMs: 0, hits, onOpen }));
+    expect(await over()).toMatchObject({ step: "done", more: false });
+    expect(hits).not.toContain("/productos/frio");
+    expect(await own()).toHaveLength(2);
+  });
+
+  it("si una página muestra la clave, no guarda nada de ella y sigue con las demás", async () => {
+    const password = "Clave-9%x";
+    const login = `${AT}/ingreso`;
+    await vault.connect(member.orgId, SITE, { user: "prueba", password, login });
+    const onOpen = (path: string) =>
+      path === "/productos/horno-pb-100" ? { title: `Horno PB-100 ${password}` } : undefined;
+    await go(demoTour({ restMs: 0, onOpen, password }));
+    expect(await over()).toMatchObject({ step: "failed", problem: { code: "LEAK" } });
+    expect((await own()).map(({ model }) => model)).not.toContain("PB-100");
+    expect(JSON.stringify(demoStore().read())).not.toContain(password);
+
+    await go(demoTour({ restMs: 0, onOpen, password }));
+    expect(await over()).toMatchObject({ step: "done", more: false });
+    expect((await own()).map(({ model }) => model).sort()).toEqual(["PB-200", "PB-300", "PB-400"]);
+  });
+
+  it("solo abre lo que parece catálogo: ningún botón que haga algo con la cuenta", async () => {
+    const texts = [
+      "Aceptar condiciones",
+      "Desactivar usuario",
+      "Enviar solicitud",
+      "Reset key",
+      "Agregar a favoritos",
+      "Desconectar",
+      "Log off",
+      "Cambiar clave",
+      "Nueva contraseña",
+      "Dar de baja",
+      "Continuar",
+      "Mi equipo de trabajo: invitar",
+    ];
+    // Uno por un camino cualquiera y otro dentro del catálogo, donde la dirección parece un equipo.
+    const links = texts.flatMap((text, at) =>
+      [`/accion/${at}`, `/productos/horno-pb-100/${at}`].map((path) => ({
+        href: `${AT}${path}`,
+        text,
+        near: `Horno combi PB-100 ${text}`,
+      })),
+    );
+    const hits: string[] = [];
+    const onOpen = (path: string) =>
+      path === "/inicio" ? { links: [...links, ...HOME] } : undefined;
+    await go(demoTour({ restMs: 0, hits, onOpen }));
+    expect(await over()).toMatchObject({ step: "done", more: false });
+    // "Continuar" no dice que haga algo, y está en la dirección de un equipo: es el único que se abre.
+    const at = texts.indexOf("Continuar");
+    expect(hits.filter((path) => /\/\d+$/.test(path))).toEqual([`/productos/horno-pb-100/${at}`]);
+    expect(await own()).toHaveLength(4);
   });
 
   it("si los archivos dejan de bajar, para", async () => {
@@ -211,6 +273,35 @@ describe("recorrer un portal entero", () => {
     expect(oven).toMatchObject({ dims: { w: 1, d: 2, h: 3 }, model3d: { ready: true } });
     expect(demoStore().read().asset.length).toBeGreaterThan(3);
   });
+});
+
+it("buscando un equipo, tampoco toca los botones que están a su lado", async () => {
+  const near = "Horno combi HX-10 Desactivar Enviar solicitud ★ Ver más";
+  const link = (path: string, text: string) => ({ href: `${AT}${path}`, text, near });
+  const opened: string[] = [];
+  const shot: Snapshot = {
+    href: `${AT}/inicio`,
+    title: "Mis equipos",
+    image: null,
+    markdown: "",
+    links: [
+      link("/accion/1", "Enviar solicitud"),
+      link("/accion/2", "Siguiente paso"),
+      link("/accion/3", ""),
+      link("/pide?id=4", "Solicitar descarga Revit 3D"),
+      link("/x/5", "Ver más"),
+    ],
+  };
+  const page = {
+    goto: (url: string) => Promise.resolve((opened.push(new URL(url).pathname), url)),
+    cookies: () => Promise.resolve([]),
+    run: <T>(script: string) =>
+      Promise.resolve((script === COUNT_LINKS ? shot.links.length : shot) as T),
+  };
+  const recipe = { brand: "X", login: `${AT}/`, origins: [AT], start: [`${AT}/inicio`] };
+  const { items } = await gather(page, recipe, "Horno combi HX-10", reach, { restMs: 0 });
+  expect(opened).toEqual(["/inicio", "/x/5"]);
+  expect(items).toEqual([]);
 });
 
 describe("qué equipos hay en una página", () => {

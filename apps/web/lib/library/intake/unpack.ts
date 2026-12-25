@@ -22,8 +22,8 @@ export interface Unpacked {
 const MB = 1024 * 1024;
 export const FILE_MAX = 50 * MB;
 const PHOTO_MAX = 10 * MB;
-/** Un ZIP dentro de otro se abre en memoria. */
-const INNER_ZIP_MAX = 500 * MB;
+/** Un ZIP dentro de otro se abre en memoria y ahí queda: el tope es de todos juntos. */
+const INNER_ZIPS_MAX = 250 * MB;
 export const FILES_MAX = 2000;
 
 const ZIP_SAYS: Readonly<Record<ZipError["why"], string>> = {
@@ -45,7 +45,12 @@ export interface Picked {
 }
 
 /** Abre los ZIP, incluso uno dentro de otro, y aparta lo que no sirve. No sube nada. */
-export async function unpack(picked: readonly Picked[], from = 0): Promise<Unpacked> {
+export async function unpack(
+  picked: readonly Picked[],
+  from = 0,
+  innerMax = INNER_ZIPS_MAX,
+): Promise<Unpacked> {
+  let left = innerMax;
   const found: Found[] = [];
   const closed: Closed[] = [];
 
@@ -69,8 +74,15 @@ export async function unpack(picked: readonly Picked[], from = 0): Promise<Unpac
         if (!isZip(entry.path)) take(full, entry.size, () => entry.open(FILE_MAX));
         else if (inside)
           closed.push({ path: full, why: "Es un ZIP dentro de otro ZIP. Ábralo antes." });
-        else {
-          await entry.open(INNER_ZIP_MAX).then(
+        else if (entry.size > left) {
+          closed.push({
+            path: full,
+            why: "Los ZIP que vienen dentro pesan demasiado juntos. Ábralo antes, o tráigalo aparte.",
+          });
+        } else {
+          // Se cuenta antes de abrirlo: uno dañado también gastó memoria.
+          left -= entry.size;
+          await entry.open(entry.size).then(
             (inner) => openZip(full, inner, true),
             (error: unknown) => closed.push({ path: full, why: whyClosed(error) }),
           );

@@ -9,6 +9,7 @@ import type { Db } from "../../../plans/store";
 import type { Supplier } from "../../suppliers";
 import type { AccountState, Vault } from "../vault";
 import { needsWritten } from "../written";
+import { textCarries } from "../leak";
 import { BrowserError, cookieHeader, type PortalBrowser, type PortalPage } from "./browser";
 import { browserSetup, launchBrowser } from "./cdp";
 import { gather, type GatherOptions, type PortalItem } from "./gather";
@@ -192,8 +193,11 @@ export function bringFromPortal(
   how: Visit,
   deps: BringDeps = {},
 ): Promise<Brought> {
-  return inPortal(who, how, deps, async ({ page, recipe, reach, download }) => {
+  return inPortal(who, how, deps, async ({ page, recipe, reach, download, password }) => {
     const { items } = await gather(page, recipe, said, reach, deps.gather);
+    if (textCarries(JSON.stringify(items), password)) {
+      throw stop("PORTAL", "El portal mostró su clave en una página. Paré y no guardé nada.");
+    }
     how.onStep("saving");
     return keep(who.db, who.member, recipe, items, download, how.signal);
   });

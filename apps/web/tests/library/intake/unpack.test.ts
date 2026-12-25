@@ -65,6 +65,17 @@ describe("abrir un ZIP", () => {
 });
 
 describe("lo que trae la persona", () => {
+  it("los ZIP de adentro tienen un tope entre todos: muchos chicos no llenan la memoria", async () => {
+    const big = zipOf([{ path: "relleno.glb", data: Buffer.alloc(400_000), store: true }]);
+    const data = Buffer.from(await big.arrayBuffer());
+    const bomb = zipOf(["a", "b", "c", "d"].map((name) => ({ path: `${name}.zip`, data })));
+    expect(bomb.size).toBeLessThan(10_000);
+    const { found, closed } = await unpack([pick("x.zip", bomb)], 0, 1_000_000);
+    expect(found.map(({ path }) => path)).toEqual(["x/a/relleno.glb", "x/b/relleno.glb"]);
+    expect(closed.map(({ path }) => path)).toEqual(["x/c.zip", "x/d.zip"]);
+    expect(closed[0]?.why).toContain("pesan demasiado juntos");
+  });
+
   it("abre un ZIP dentro de otro y dice por qué aparta lo demás", async () => {
     const deep = zipOf([{ path: "x.obj", data: "v 1 2 3" }]);
     const inner = zipOf([

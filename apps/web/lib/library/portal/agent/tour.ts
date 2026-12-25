@@ -11,9 +11,9 @@ import { isProductPath } from "../../suppliers";
 import { keyOf } from "../crawl";
 import { readRobots } from "../robots";
 import { type Equipment, equipmentOn } from "./equipment";
-import { CATALOG, decoded, fileOf, NEVER, SECTION, visit } from "./gather";
+import { CATALOG, decoded, fileOf, isAction, SECTION, visit } from "./gather";
 import { LOOK, type Look, type Snapshot } from "./page-scripts";
-import type { PortalPage } from "./browser";
+import { BrowserError, type PortalPage } from "./browser";
 import type { Reach, Recipe } from "./recipes";
 
 interface Stop {
@@ -72,6 +72,20 @@ const REFUSED =
   /^\s*(?:\d{3}\s*[-–:|]?\s*)?(?:access denied|forbidden|too many requests|request blocked|attention required|just a moment|acceso denegado|demasiadas solicitudes)\b|^\s*(?:403|429)\b/i;
 
 const stop = (code: string, message: string): PlanError => new PlanError(409, code, message);
+const LEAK = "LEAK";
+/** Paró por algo de esa página. Que falle la base o se corte la red no cuenta: se abre otra vez. */
+const isItsFault = (error: unknown): boolean =>
+  error instanceof BrowserError ||
+  (error instanceof PlanError && ["REFUSED", "CAPTCHA", "SIGNED_OUT", LEAK].includes(error.code));
+const WHY: Readonly<Record<string, string>> = {
+  REFUSED: "El portal no dejó seguir en esta página. Mírela a mano.",
+  CAPTCHA: "Pide demostrar que hay una persona. Mírela a mano.",
+  SIGNED_OUT: "Aquí el portal pidió la clave otra vez. Mírela a mano.",
+  [LEAK]: "Mostraba su clave, así que no guardé nada de ella.",
+};
+const whyLeft = (error: unknown): string =>
+  (error instanceof PlanError ? WHY[error.code] : undefined) ??
+  "El navegador se cerró al abrirla. Mírela a mano.";
 export const STOPPED = "STOPPED";
 export const isStopped = (error: unknown): boolean =>
   error instanceof PlanError && error.code === STOPPED;
@@ -90,6 +104,7 @@ export async function tour(
     download,
     robots,
     signal,
+    leaks,
     save,
   }: {
     page: PortalPage;
@@ -98,6 +113,8 @@ export async function tour(
     download: (url: string) => Promise<Uint8Array | null>;
     robots: (url: URL) => Promise<string | null>;
     signal: AbortSignal;
+    /** Un texto que trae la clave de la cuenta: no se guarda ni se abre. */
+    leaks: (text: string) => boolean;
     save: (now: Tour) => Promise<void>;
   },
   now: Tour,
@@ -147,30 +164,51 @@ export async function tour(
       if (pages > 0) await rest(restMs, signal);
       halted();
       pages += 1;
-      const shot = await visit(page, url, reach);
-      halted();
-      await check(page, shot, recipe);
-      if (shot) {
-        badPages = 0;
-        seen.add(keyOf(new URL(shot.href)));
-        for (const item of equipmentOn(shot, reach)) {
-          await keepItem(item);
+      try {
+        await look(url, next.depth);
+      } catch (error) {
+        // Lo que la detuvo volvería a pasar en la misma página, y cada intento entra con la cuenta real.
+        if (!signal.aborted && isItsFault(error)) {
+          problem("Página del portal", whyLeft(error), next.url);
+          await done(next);
         }
-        follow(shot, next.depth);
-      } else {
-        badPages += 1;
-        if (badPages >= IN_ROW) {
-          throw stop("PORTAL", "El portal dejó de contestar. Pruebe a seguir en un rato.");
-        }
+        throw error;
       }
       now.opened += 1;
     }
-    now.queue = now.queue.filter((one) => one !== next);
+    await done(next);
+  }
+  return { more: now.queue.length > 0 };
+
+  async function look(url: URL, depth: number): Promise<void> {
+    const shot = await visit(page, url, reach);
+    halted();
+    await check(page, shot, recipe);
+    if (!shot) {
+      badPages += 1;
+      if (badPages < IN_ROW) return;
+      throw stop("PORTAL", "El portal dejó de contestar. Pruebe a seguir en un rato.");
+    }
+    badPages = 0;
+    const items = equipmentOn(shot, reach);
+    // Antes de guardar nada de esta página.
+    if (leaks(JSON.stringify([shot.href, items]))) {
+      throw stop(
+        LEAK,
+        "El portal mostró su clave en una página. Paré, y de esa página no guardé nada.",
+      );
+    }
+    seen.add(keyOf(new URL(shot.href)));
+    follow(shot, depth);
+    for (const item of items) await keepItem(item);
+  }
+
+  async function done(stopped: Stop): Promise<void> {
+    now.queue = now.queue.filter((one) => one !== stopped);
     now.seen = [...seen];
     now.at = new Date().toISOString();
     await save(now);
   }
-  return { more: now.queue.length > 0 };
 
   function follow(shot: Snapshot, depth: number): void {
     if (depth >= MAX_DEPTH) return;
@@ -180,15 +218,13 @@ export async function tour(
       const key = keyOf(url);
       if (seen.has(key) || now.queue.length >= MAX_QUEUE) continue;
       const words = plain(`${link.text} ${decoded(url)}`);
-      if (NEVER.test(words)) continue;
-      const path = isProductPath(url);
+      if (isAction(words) || leaks(url.href)) continue;
       const score =
-        (path === true ? 8 : 0) +
+        (isProductPath(url) === true ? 8 : 0) +
         (kindOf(words) !== null ? 6 : 0) +
         (SECTION.test(words) ? 5 : 0) +
-        (CATALOG.test(words) ? 4 : 0) +
-        // Lo demás del portal se mira al final, y sin alejarse mucho.
-        (path === false && depth < 3 ? 1 : 0);
+        (CATALOG.test(words) ? 4 : 0);
+      // Solo lo que parece catálogo, equipo o descarga. Lo demás puede hacer algo con la cuenta.
       if (score === 0) continue;
       seen.add(key);
       now.queue.push({ url: url.href, score: score - depth * 0.25, depth: depth + 1 });
@@ -286,15 +322,19 @@ const nameIn = (url: string, format?: Format3d): string => {
 };
 
 const MAX_INSIDE = 3;
+/** Esto corre en el mismo computador que la app, que puede tener 8 GB. */
+const INNER_MAX = 100 * 1024 * 1024;
 /** El archivo, o si es un ZIP los 3D que trae, el que mejor se abre primero. */
 async function insideOf(
   bytes: Uint8Array,
   path: string,
 ): Promise<Array<[string, () => Promise<Uint8Array>]>> {
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return [[path, () => Promise.resolve(bytes)]];
-  const { found } = await unpack([
-    { path: "archivo.zip", file: new Blob([new Uint8Array(bytes)]) },
-  ]);
+  const { found } = await unpack(
+    [{ path: "archivo.zip", file: new Blob([new Uint8Array(bytes)]) }],
+    0,
+    INNER_MAX,
+  );
   const rank = (file: Found): number => {
     const ext = file.path.split(".").at(-1)?.toLowerCase() ?? "";
     const at = FORMATS.indexOf((ext === "stp" ? "step" : ext) as Format3d);

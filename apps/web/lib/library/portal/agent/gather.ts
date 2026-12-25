@@ -3,7 +3,7 @@ import { modelOf } from "../../model-code.ts";
 import { type Format3d, format3d, FORMATS, type Page, readPage, titleOf } from "../../page.ts";
 import { readDims } from "../../dims.ts";
 import { siteOf } from "../../sites.ts";
-import { wantedOf } from "../../suppliers.ts";
+import { isProductPath, wantedOf } from "../../suppliers.ts";
 import type { Dims, Family, Mount } from "../../types.ts";
 import { BrowserError, type PortalPage } from "./browser.ts";
 import { COUNT_LINKS, type PageLink, type Snapshot, SNAPSHOT } from "./page-scripts.ts";
@@ -43,7 +43,14 @@ const MAX_LINKS = 1_500;
 
 /** Enlaces que hacen algo o que no llevan a una ficha. Solo se mira: no se compra ni se cambia nada. */
 export const NEVER =
-  /\b(?:log ?out|sign ?out|log-?off|abmeld|cerrar sesion|salir|delete|remove|borrar|eliminar|unsubscribe|cart|basket|checkout|order|pedido|bestell|compra|buy|quote|cotiza|profile|perfil|account|settings|password|contact|privacy|cookie|imprint|legal|career|news|event|training|webinar)/;
+  /\b(?:log ?(?:out|off)|sign ?(?:out|off)|abmeld|cerrar sesion|salir|delete|remove|borrar|eliminar|unsubscribe|cart|basket|checkout|order|pedido|bestell|compra|buy|quote|cotiza|profile|perfil|account|settings|password|clave|contrasena|contact|privacy|cookie|imprint|legal|career|news|event|training|webinar)/;
+/** Botones que cambian algo. Una dirección que solo se abre puede bastar para hacerlo. */
+const ACTS =
+  /\b(?:acept|accept|agree\b|agreg|anad|add\b|activar|activat|desactiv|deactivat|enable|disable|apply|aplicar|approv|aprob|assign|asignar|cancel|confirm|conectar|connect|desconect|disconnect|crear|create|dar de|edit(?:ar)?\b|envi(?:ar|e)\b|send|submit|fav\b|favou?rit|wish ?list|follow\b|seguir\b|invit|join|like\b|me gusta|marcar|mark as|modific|publi(?:car|sh)|rechaz|reject|regist(?:rar|ro|er)|renov|renew|request|solicit|reset|restablec|share|compart|subir|upload|suscri|subscribe|transfer|updat|actualiz)/;
+export const isAction = (words: string): boolean => NEVER.test(words) || ACTS.test(words);
+/** "Ver más", junto a lo que se pidió. */
+const READS =
+  /^(?:ver|view|see|show|open|abrir|detalles?|details?|mas|more|info|informacion|information|leer|read|ficha|mehr|ansehen|anzeigen)\b/;
 /** Partes del portal donde suelen estar los archivos. */
 export const SECTION =
   /\b(?:cad|bim|revit|3d|dwg|drawings?|planos?|planning|planificacion|downloads?|descargas?)\b/;
@@ -100,9 +107,12 @@ export async function gather(
       const url = reach.open(link.href, shot.href);
       if (!url || fileOf(link, url)) continue;
       const words = plain(`${link.text} ${decoded(url)}`);
-      if (NEVER.test(words)) continue;
+      if (isAction(words)) continue;
+      // Un botón que no dice qué hace no se abre solo por estar al lado de lo pedido.
+      const text = plain(link.text);
+      const opens = text === "" ? isProductPath(url) === true : READS.test(text);
       const score =
-        (isWanted(words) ? 12 : isNear(words) || isNear(link.near) ? 8 : 0) +
+        (isWanted(words) ? 12 : isNear(words) || (opens && isNear(link.near)) ? 8 : 0) +
         (SECTION.test(words) ? 5 : 0) +
         (CATALOG.test(words) ? 3 : 0);
       add(url, score === 0 ? 0 : score - stop.depth * 0.5, stop.depth + 1);
@@ -160,6 +170,7 @@ export function fileOf(link: PageLink, url: URL): Format3d | null {
   if (sure) return sure;
   if (/\.[a-z\d]{2,5}$/i.test(url.pathname)) return null;
   const words = plain(link.text);
+  if (ACTS.test(`${words} ${plain(decoded(url))}`)) return null;
   const drops = /\b(?:download|descargar?|bajar|herunterladen)\b/;
   if (!drops.test(words) && !drops.test(plain(decoded(url)))) return null;
   // Lo del propio enlace manda: en la fila pueden estar los botones de otros formatos.

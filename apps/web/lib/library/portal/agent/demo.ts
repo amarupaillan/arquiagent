@@ -123,11 +123,13 @@ export function demoTour({
   restMs = 1_200,
   hits = [],
   onOpen = () => undefined,
+  password = DEMO_PORTAL.password,
 }: {
   restMs?: number;
   hits?: string[];
   /** Para cambiar lo que contesta una página en las pruebas. */
-  onOpen?: (path: string) => Partial<Look & Pick<Snapshot, "title">> | undefined;
+  onOpen?: (path: string) => Partial<Look & Pick<Snapshot, "title" | "links">> | undefined;
+  password?: string;
 } = {}): TourDeps {
   let here = "/ingreso";
   let inside = false;
@@ -147,7 +149,7 @@ export function demoTour({
           ...change(),
         };
       case FILL_LOGIN:
-        inside = args[1] === DEMO_PORTAL.user && args[2] === DEMO_PORTAL.password;
+        inside = args[1] === DEMO_PORTAL.user && args[2] === password;
         if (inside) here = "/inicio";
         return "sent";
       case COUNT_LINKS:
