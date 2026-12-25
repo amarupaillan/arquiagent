@@ -80,7 +80,7 @@ El lector separa tres capas y las avisa en orden: muros y vanos, equipos, y mobi
 - **Plantas:** solo por el nombre de la capa ("PAISAJISMO", "VEGETACIÓN"…). Un arbusto pegado a un árbol sale junto con él.
 - **Ventanales** de más de 6 m: van en paños. El tramo del mismo muro donde no hay nada dibujado queda como paso por revisar.
 
-En FVDM encuentra 210 sillas en el comedor, y la lámina dice 210 personas. Las sillas y plantas no se cotizan, no cuentan como estorbo en los pasos de la cocina y no llevan nombre escrito en el plano. Falta probar cuánto pesan en el iPad y qué forma toman en la maqueta.
+En uno de los dos planos reales encuentra todas las sillas que anuncia la lámina del comedor. Las sillas y plantas no se cotizan, no cuentan como estorbo en los pasos de la cocina y no llevan nombre escrito en el plano. Falta probar cuánto pesan en el iPad y qué forma toman en la maqueta.
 
 ## Lo que falta en el lector
 

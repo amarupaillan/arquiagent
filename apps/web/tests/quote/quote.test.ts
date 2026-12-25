@@ -1,4 +1,4 @@
-import { type Doc, emptyDoc } from "@arquiagent/plan-core";
+import { apply, type Doc, emptyDoc, resolveCommand } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
 import { quoteChanges } from "../../lib/quote/changes";
@@ -301,5 +301,18 @@ describe("lo que no se cotiza", () => {
     const unsure: Doc = { ...doc, facts: { "b.label": { source: "import", sure: "assumed" } } };
     expect(itemsOf(unsure)).toHaveLength(2);
     expect(itemsOf(unsure).find(({ id }) => id === "b")?.detail).toContain("por confirmar");
+    // Con nombre de equipo se cotiza aunque su grupo diga otra cosa, venga de donde venga el cambio.
+    expect(itemsOf(docWith(piece("b", "Mesa de trabajo", { group: "furniture" })))).toHaveLength(1);
+    const table = docWith(piece("b", "Mesa", { group: "furniture" }));
+    const renamed = resolveCommand(
+      table,
+      { verb: "set_component", id: "b", changes: [], label: "Mesa de trabajo" },
+      { kind: "plan", rotation_deg: 0 },
+    );
+    if (renamed.kind !== "ops") throw new Error(renamed.kind);
+    const after = apply(table, renamed.ops);
+    if (!after.ok) throw new Error(after.error.message);
+    expect(after.value.equipment.b).not.toHaveProperty("group");
+    expect(itemsOf(after.value)).toHaveLength(1);
   });
 });

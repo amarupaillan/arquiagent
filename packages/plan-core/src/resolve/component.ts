@@ -13,6 +13,7 @@ import { apply } from "../apply.ts";
 import { canonicalJson } from "../doc.ts";
 import { editWords } from "../edit-words.ts";
 import { clearFinishes, finishPiece } from "../finishes.ts";
+import { renaming } from "../furniture.ts";
 import { classifyEquipment, type EquipmentKind } from "../kinds.ts";
 import { capital, human, nameOf } from "../names.ts";
 import { byPart } from "../part-names.ts";
@@ -169,7 +170,8 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
   const { label } = command;
   // Un nombre que la haría otro equipo cambiaría su forma sin que nadie lo pidiera.
   if (piece && label && label !== piece.label && classifyEquipment({ label }) === kind) {
-    steps.add([{ op: "equipment.set", id, patch: { label } }], `Ahora se llama «${label}».`);
+    const { patch, facts } = renaming(doc, piece, label);
+    steps.add([{ op: "equipment.set", id, patch }, ...facts], `Ahora se llama «${label}».`);
   }
   const missing = command.missing ?? [];
   if (steps.ops.length === 0) {
