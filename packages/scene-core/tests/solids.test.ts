@@ -339,6 +339,84 @@ describe("hash", () => {
   });
 });
 
+interface Vault {
+  w: number;
+  d: number;
+  dir: number;
+  h0: number;
+  h1: number;
+  bulge: number;
+  kind: "chamfer" | "round" | "square";
+  at: number;
+}
+
+/** A room under a curved ceiling, with a soffit and a window on wall w1. */
+function vaulted({ w, d, dir, h0, h1, bulge, kind, at }: Vault) {
+  const plan = room(w, d);
+  plan.spaces["r1"] = { id: "r1", name: "Cocina", anchor: { x: w / 2, y: d / 2 } };
+  plan.ceilings["c1"] = {
+    id: "c1",
+    space_id: "r1",
+    shape: {
+      kind: "profile",
+      origin: { x: w / 2, y: d / 2 },
+      dir_deg: dir,
+      points: [
+        { u: -w / 3, h: h0, bulge },
+        { u: w / 3, h: h1 },
+      ],
+    },
+  };
+  const x = 75 + (at / 100) * (w - 900);
+  plan.soffits["s1"] = {
+    id: "s1",
+    polygon: [
+      { x, y: 75 },
+      { x: x + 700, y: 75 },
+      { x: x + 700, y: 400 },
+      { x: x + 350, y: 500 },
+      { x: x + 350, y: 900 },
+      { x, y: 900 },
+    ],
+    drop: 250,
+    edge: { kind: kind as "chamfer", size: 60 },
+  };
+  plan.openings["v1"] = {
+    id: "v1",
+    wall_id: "w1",
+    offset: x,
+    width: 800,
+    type: "window",
+    sill: 900,
+    head: 2600,
+  };
+  return plan;
+}
+
+function expectClosed(plan: PlanDoc): void {
+  for (const solid of planSolids(plan).solids) {
+    const mesh = meshSolid(solid);
+    expect(openEdges(mesh), solid.id).toBe(0);
+    expect(meshVolume(mesh), solid.id).toBeGreaterThan(0);
+  }
+}
+
+// Found by the random test below (seed -1636322660): a very curved ceiling over a wall.
+it("a very curved ceiling leaves every wall closed", () => {
+  expectClosed(
+    vaulted({
+      w: 8771,
+      d: 8952,
+      dir: 48,
+      h0: 2201,
+      h1: 4196,
+      bulge: -0.8949362061341698,
+      kind: "chamfer",
+      at: 0,
+    }),
+  );
+});
+
 describe("any soffit and any room", () => {
   it(
     "stays closed with worked edges, slopes and notches",
@@ -354,49 +432,7 @@ describe("any soffit and any room", () => {
           fc.constantFrom("chamfer", "round", "square"),
           fc.integer({ min: 0, max: 100 }),
           (w, d, dir, h0, h1, bulge, kind, at) => {
-            const plan = room(w, d);
-            plan.spaces["r1"] = { id: "r1", name: "Cocina", anchor: { x: w / 2, y: d / 2 } };
-            plan.ceilings["c1"] = {
-              id: "c1",
-              space_id: "r1",
-              shape: {
-                kind: "profile",
-                origin: { x: w / 2, y: d / 2 },
-                dir_deg: dir,
-                points: [
-                  { u: -w / 3, h: h0, bulge },
-                  { u: w / 3, h: h1 },
-                ],
-              },
-            };
-            const x = 75 + (at / 100) * (w - 900);
-            plan.soffits["s1"] = {
-              id: "s1",
-              polygon: [
-                { x, y: 75 },
-                { x: x + 700, y: 75 },
-                { x: x + 700, y: 400 },
-                { x: x + 350, y: 500 },
-                { x: x + 350, y: 900 },
-                { x, y: 900 },
-              ],
-              drop: 250,
-              edge: { kind: kind as "chamfer", size: 60 },
-            };
-            plan.openings["v1"] = {
-              id: "v1",
-              wall_id: "w1",
-              offset: x,
-              width: 800,
-              type: "window",
-              sill: 900,
-              head: 2600,
-            };
-            for (const solid of planSolids(plan).solids) {
-              const mesh = meshSolid(solid);
-              expect(openEdges(mesh), solid.id).toBe(0);
-              expect(meshVolume(mesh), solid.id).toBeGreaterThan(0);
-            }
+            expectClosed(vaulted({ w, d, dir, h0, h1, bulge, kind: kind as Vault["kind"], at }));
           },
         ),
         { numRuns: 150 },

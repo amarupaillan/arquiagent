@@ -52,3 +52,27 @@ export function renaming(
     facts: settled ? [{ op: "fact.set", key, fact: null }] : [],
   };
 }
+
+export type FurnitureShape = "chair" | "office_chair" | "table" | "plant";
+
+/** Con qué forma propia se dibuja un mueble o una planta. `undefined`: como cualquier equipo. */
+export function furnitureShape(eq: {
+  readonly label: string;
+  readonly group?: "furniture" | "plant" | undefined;
+}): FurnitureShape | undefined {
+  if (eq.group === "plant") return "plant";
+  if (eq.group !== "furniture") return undefined;
+  const words = plain(eq.label);
+  if (/\bsillas?\b/.test(words)) {
+    return /\b(escritorio|oficina)\b/.test(words) ? "office_chair" : "chair";
+  }
+  return /\b(mesas?|mesitas?)\b/.test(words) ? "table" : undefined;
+}
+
+/** Las partes que trae cada forma: las únicas que se le pueden cambiar. */
+export const FURNITURE_PARTS: Readonly<Record<FurnitureShape, readonly string[]>> = {
+  chair: ["body"],
+  office_chair: ["body"],
+  table: ["top", "legs"],
+  plant: ["pot", "foliage"],
+};
