@@ -1,6 +1,6 @@
 # Contrato · Leer el plano por capas, con progreso
 
-Lector ↔ Rendimiento. Encargo 12, parte A. **Propuesto por Lector el 2026-12-24; falta el sí de Rendimiento.**
+Lector ↔ Rendimiento. Encargo 12, parte A. **Acordado por los dos.** Rendimiento dijo que sí el 2026-12-24 con tres puntos, ya incluidos aquí.
 
 ## Lo que se midió antes de decidir (`main` e38a0a3, hoja completa, en la nube)
 
@@ -26,9 +26,9 @@ Cada pasada recibe lo que dejaron las anteriores y no lo cambia.
 
 ## Zonas (Rendimiento)
 
-- `zones(plan, …) -> list[Zone]`, con el rectángulo propio (`core`) y el rectángulo con borde (`reach`), en mm. Los `core` cubren la planta sin pisarse.
+- `zones(extent) -> list[Zone]`, en `plan_import/zones.py`; máximo 16, con el rectángulo propio (`core`) y el rectángulo con borde (`reach`), en mm. Los `core` cubren la planta sin pisarse.
 - El borde es de **5 m**, el lado máximo de una pieza. Así una pieza siempre cabe entera en el `reach` de su zona.
-- **Una pieza es de la zona cuyo `core` tiene su centro.** Con esa regla no hay repetidas ni hay que unir nada después.
+- **Una pieza es de la zona cuyo `core` tiene su centro** (`Zone.owns(point)`). Con esa regla no hay repetidas ni hay que unir nada después.
 - El resultado tiene que ser el mismo que leyendo todo junto. Es la prueba del contrato.
 
 ## Progreso
@@ -39,6 +39,9 @@ El lector llama `tell(event)`; cómo viaja hasta la pantalla es de Rendimiento. 
 {"step": "equipment", "zone": 3, "zones": 8, "found": {"walls": 42, "openings": 31, "equipment": 57, "furniture": 0}, "ops": [], "pieces": []}
 ```
 
+- El evento de `open` lleva además `sheet`, el tamaño de la hoja.
+- Cada evento sale cuando termina esa pasada o esa zona, no antes.
+- Hasta el navegador viaja como NDJSON, una línea por evento (`apps/web/lib/imports/progress.ts`).
 - `zone` y `zones` son `null` en las pasadas sin zonas. `found` es el total hasta ahí.
 - `ops` y `pieces` traen **solo lo nuevo** y ya vienen en mm, para ir dibujándolo. Es un adelanto: los `id` definitivos y lo que se guarda salen de la respuesta final.
 - No lleva porcentaje inventado. Mientras se abre el archivo se dice eso, sin barra.
