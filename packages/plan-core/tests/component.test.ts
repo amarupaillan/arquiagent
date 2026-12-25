@@ -58,6 +58,33 @@ describe("cambiar una pieza por sus partes", () => {
     expect(round.facts["ex.label"]?.sure).toBe("assumed");
   });
 
+  it("a un mueble no se le agregan partes: se dice, no se hace como que se hizo", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    expect(resolve(table, { changes: [{ part: "shelf", count: 2 }] })).toMatchObject({
+      kind: "error",
+      message: "A un mueble o una planta no se le agregan partes.",
+    });
+  });
+
+  it("de un mueble solo se cambian las partes que se dibujan", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    expect(resolve(table, { changes: [{ part: "leg_1", hidden: true }] })).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining("la cubierta y las patas"),
+    });
+    expect(resolve(table, { changes: [{ part: "leg", hidden: true }] })).toMatchObject({
+      kind: "ops",
+      said: expect.stringContaining("Las patas"),
+    });
+  });
+
+  it("si el nombre nuevo lo vuelve equipo, ya se le pueden agregar", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    const done = run(table, { label: "Mesa de trabajo", changes: [{ part: "shelf", count: 2 }] });
+    expect(done.doc.equipment.ex).toMatchObject({ label: "Mesa de trabajo" });
+    expect(done.doc.equipment.ex?.group).toBeUndefined();
+  });
+
   it("un mesón sin repisa la recupera al pedirla por partes", () => {
     const bare = kitchen("Mesón de trabajo", { build: { shelf: false } });
     const { doc, said } = run(bare, { changes: [{ part: "shelf", hidden: false }] });
