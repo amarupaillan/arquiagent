@@ -4,15 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { APP_NAME } from "../../lib/app-name";
-import type { Tint } from "../../lib/plans/when";
-import { BrandMark } from "../brand";
+import { Logo } from "../brand";
 import { MenuIcon, type MenuIconName } from "./icons";
 
 export interface SidePlan {
   id: string;
   name: string;
-  tint: Tint;
 }
 
 interface SideNavProps {
@@ -78,7 +75,7 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
         onClick={() => setOpen(false)}
         aria-current={active ? "page" : undefined}
         className={`flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 font-medium ${
-          active ? "bg-sheet text-ink shadow-card" : "text-ink-soft hover:bg-ink/5 hover:text-ink"
+          active ? "bg-paper-deep text-ink" : "text-ink-soft hover:bg-ink/5 hover:text-ink"
         }`}
       >
         <MenuIcon name={icon} />
@@ -89,7 +86,10 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
 
   return (
     <>
-      <div inert={open} className="flex items-center gap-1 px-2 pt-2 sm:hidden">
+      <div
+        inert={open}
+        className="bg-chrome flex items-center justify-between px-2 py-1.5 sm:hidden"
+      >
         <button
           ref={opener}
           type="button"
@@ -101,6 +101,7 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
           <MenuIcon name="menu" className="size-5" />
           Menú
         </button>
+        <Logo className="mr-2 h-7" />
       </div>
       {open ? (
         <div
@@ -113,18 +114,17 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
         ref={panel}
         id="menu-lateral"
         aria-label="Principal"
-        className={`border-ink/8 flex-col gap-0.5 overflow-y-auto border-r px-2.5 pt-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:sticky sm:top-0 sm:flex sm:h-dvh sm:bg-white/50 ${
-          open ? "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] bg-[#f3f4f6]" : "hidden"
+        className={`border-ink/8 flex-col gap-0.5 overflow-y-auto border-r px-2.5 pt-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:sticky sm:top-0 sm:flex bg-chrome sm:h-dvh ${
+          open ? "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] bg-chrome" : "hidden"
         }`}
       >
         <div className="flex items-center justify-between pb-2.5">
           <Link
             href="/inicio"
             onClick={() => setOpen(false)}
-            className="flex min-h-11 items-center gap-2.5 rounded-lg px-2 text-[0.9375rem] font-semibold tracking-tight"
+            className="flex min-h-11 items-center rounded-lg px-2"
           >
-            <BrandMark className="size-[26px]" />
-            {APP_NAME}
+            <Logo className="h-8" />
           </Link>
           {open ? (
             <button
@@ -165,10 +165,6 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
             title={plan.name}
             className="text-ink-soft hover:bg-ink/5 hover:text-ink flex min-h-11 items-center gap-2.5 rounded-lg px-2.5"
           >
-            <span
-              aria-hidden="true"
-              className={`cover cover-${plan.tint} h-5 w-[26px] shrink-0 rounded`}
-            />
             <span className="truncate">{plan.name}</span>
           </Link>
         ))}

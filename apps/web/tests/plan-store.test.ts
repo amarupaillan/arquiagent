@@ -455,7 +455,7 @@ describe("aceptar, deshacer y exportar", () => {
   const actions = (who: Member, seen: string) => [
     () => decide(as(who), who, planId, "aceptar", seen),
     () => decide(as(who), who, planId, "deshacer", seen),
-    () => versionToExport(as(who), who, planId, seen),
+    () => versionToExport(as(who), who, planId, seen, "con"),
   ];
 
   it("no hacen nada si la pantalla quedó atrás", async () => {
@@ -467,19 +467,49 @@ describe("aceptar, deshacer y exportar", () => {
     expect(base.tables).toEqual(before);
   });
 
-  it("exportar guarda la propuesta que está en pantalla y se puede repetir", async () => {
+  it("exportar con el cambio lo acepta, y se puede repetir", async () => {
     await say("un muro");
     const seen = await seenNow();
-    const version = await versionToExport(as(ana), ana, planId, seen);
-    expect(await versionToExport(as(ana), ana, planId, seen)).toBe(version);
+    const version = await versionToExport(as(ana), ana, planId, seen, "con");
+    expect(await versionToExport(as(ana), ana, planId, seen, "con")).toBe(version);
     const now = await plan();
     expect([now.current?.id, now.pendingId, wallIds(now)]).toEqual([version, null, ["w1"]]);
+  });
+
+  it("con un cambio sin responder no exporta hasta saber si va (D53)", async () => {
+    await say("la sala");
+    await say("un muro");
+    const before = structuredClone(base.tables);
+    expect(await codeOf(versionToExport(as(ana), ana, planId, await seenNow(), null))).toBe(
+      "PENDING",
+    );
+    expect(base.tables).toEqual(before);
+  });
+
+  it("exportar sin el cambio usa el plano aceptado y la propuesta sigue esperando (D53)", async () => {
+    await say("la sala");
+    await say("un muro");
+    const old = await plan();
+    const before = structuredClone(base.tables);
+    const version = await versionToExport(as(ana), ana, planId, await seenNow(), "sin");
+    expect(version).toBe(old.current?.id);
+    expect(base.tables).toEqual(before);
+    expect((await plan()).pendingId).toBe(old.pendingId);
+  });
+
+  it("sin nada pendiente exporta sin preguntar", async () => {
+    await say("un muro");
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    const version = await versionToExport(as(ana), ana, planId, await seenNow(), null);
+    expect(version).toBe((await plan()).current?.id);
   });
 
   it("los dos botones de exportar a la vez dan la misma versión", async () => {
     await say("un muro");
     const seen = await seenNow();
-    const both = await Promise.all([1, 2].map(() => versionToExport(as(ana), ana, planId, seen)));
+    const both = await Promise.all(
+      [1, 2].map(() => versionToExport(as(ana), ana, planId, seen, "con")),
+    );
     expect(both[0]).toBe(both[1]);
   });
 
@@ -487,7 +517,7 @@ describe("aceptar, deshacer y exportar", () => {
     await say("la sala");
     await say("un muro");
     const seen = await seenNow();
-    await versionToExport(as(ana), ana, planId, seen);
+    await versionToExport(as(ana), ana, planId, seen, "con");
     await decide(as(ana), ana, planId, "deshacer", seen);
     const now = await plan();
     expect([wallIds(now), now.messages.at(-1)?.reply?.outcome]).toEqual([["w1"], "undone"]);
@@ -773,7 +803,7 @@ describe("un plano que la app no entiende", () => {
       sendMessage(as(ana), ana, planId, { said: "otro", photo: null, seen }),
       decide(as(ana), ana, planId, "aceptar", seen),
       decide(as(ana), ana, planId, "deshacer", seen),
-      versionToExport(as(ana), ana, planId, seen),
+      versionToExport(as(ana), ana, planId, seen, "con"),
       restoreVersion(as(ana), ana, planId, versions[0]!.id, seen),
       retryLast(as(ana), ana, planId),
     ];

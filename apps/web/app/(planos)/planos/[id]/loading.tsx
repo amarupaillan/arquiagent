@@ -6,7 +6,7 @@ export default function Loading() {
       <p role="status" className="sr-only">
         Abriendo el plano
       </p>
-      <div className="glass flex min-h-15 items-center gap-3 px-3">
+      <div className="bg-chrome border-line flex min-h-15 border-b items-center gap-3 px-3">
         <div className={`${block} size-9`} />
         <div className={`${block} h-5 w-56`} />
       </div>

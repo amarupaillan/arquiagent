@@ -5,7 +5,7 @@ import { type ReadDims, SIDES, type TypedDims } from "./dims";
 import type { TagText, Tone } from "./say";
 
 const LOOKS = {
-  dark: "bg-ink text-white enabled:hover:bg-ink/85",
+  dark: "bg-ink text-on-ink enabled:hover:bg-ink/85",
   light: "bg-sheet border border-line-strong/60 enabled:hover:bg-paper-deep",
   bare: "enabled:hover:bg-ink/5",
   red: "text-redline enabled:hover:bg-redline-soft",
@@ -30,7 +30,7 @@ export function ActButton({
 
 const TONES: Record<Tone, string> = {
   plain: "bg-ink/6 text-ink-soft",
-  good: "bg-[#e2f2e9] text-[#17613a]",
+  good: "bg-good-soft text-good",
   doubt: "bg-doubt-soft text-doubt",
   bad: "bg-redline-soft text-redline",
   blue: "bg-pencil-soft text-pencil",
@@ -43,7 +43,7 @@ export function Tags({ tags, label }: { tags: readonly TagText[]; label?: string
       {tags.map(({ tone, text, locked }) => (
         <li
           key={text}
-          className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}
         >
           {locked ? <MenuIcon name="lock" className="size-3" /> : null}
           {text}
@@ -90,7 +90,7 @@ export function DimsFields({
       <div className="grid grid-cols-3 gap-2">
         {SIDES.map(([side, name]) => (
           <label key={side} className="block">
-            <span className="text-ink-soft mb-1 block text-[0.8125rem]">{name} (cm)</span>
+            <span className="text-ink-soft mb-1 block text-sm">{name} (cm)</span>
             <input
               value={typed[side]}
               inputMode="decimal"
@@ -104,7 +104,7 @@ export function DimsFields({
         ))}
       </div>
       {read.kind === "wrong" ? (
-        <p role="status" className="text-redline mt-1.5 text-[0.8125rem]">
+        <p role="status" className="text-redline mt-1.5 text-sm">
           {read.message}
         </p>
       ) : null}

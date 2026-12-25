@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils";
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("bg-card text-card-foreground shadow-card rounded-xl border", className)}
+      className={cn("bg-card text-card-foreground shadow-card rounded-xl", className)}
       {...props}
     />
   );
@@ -16,9 +16,7 @@ export function CardHeader({ className, ...props }: ComponentProps<"div">) {
 }
 
 export function CardTitle({ className, ...props }: ComponentProps<"h2">) {
-  return (
-    <h2 className={cn("font-plan text-2xl leading-tight font-medium", className)} {...props} />
-  );
+  return <h2 className={cn("font-title text-3xl leading-none", className)} {...props} />;
 }
 
 export function CardDescription({ className, ...props }: ComponentProps<"p">) {

@@ -66,7 +66,7 @@ export function Properties(props: PropertiesProps) {
 
 const STATES: PieceState[] = ["existing", "new", "demolish"];
 const ACTION =
-  "border-ink/12 hover:bg-white flex min-h-10 pointer-coarse:min-h-12 items-center justify-center gap-1.5 rounded-lg border bg-white/80 px-3 text-base font-medium whitespace-nowrap disabled:opacity-40";
+  "border-ink/12 hover:bg-paper-deep flex min-h-10 pointer-coarse:min-h-12 items-center justify-center gap-1.5 rounded-lg border bg-field px-3 text-base font-medium whitespace-nowrap disabled:opacity-40";
 
 function PieceSheet({
   doc,
@@ -310,7 +310,7 @@ function PlanSheet({
     <div className="px-3 pt-1 pb-3">
       <dl className="grid grid-cols-3 gap-1.5">
         {facts.map(([label, value]) => (
-          <div key={label} className="rounded-lg bg-white/75 px-2.5 py-2">
+          <div key={label} className="rounded-lg bg-field px-2.5 py-2">
             <dt className="text-ink-soft text-sm">{label}</dt>
             <dd className="text-xl font-semibold">{value}</dd>
           </div>

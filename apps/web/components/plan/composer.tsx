@@ -70,7 +70,7 @@ export function Composer({
         void submit();
       }}
     >
-      <div className="focus-within:border-ink rounded-xl border border-ink/14 bg-white p-1">
+      <div className="focus-within:border-ink rounded-xl border border-ink/14 bg-field p-1">
         <QuoteBar quotes={about} onForget={onForget} />
         {photo ? (
           <div className="relative m-1 w-fit">
@@ -89,7 +89,7 @@ export function Composer({
                 URL.revokeObjectURL(photo.url);
                 clear();
               }}
-              className="bg-ink absolute -top-2 -right-4 flex size-12 items-center justify-center rounded-full text-white"
+              className="bg-ink absolute -top-2 -right-4 flex size-12 items-center justify-center rounded-full text-on-ink"
             >
               <CloseIcon />
             </button>
@@ -138,7 +138,7 @@ export function Composer({
             type="submit"
             aria-label="Enviar"
             disabled={!ready}
-            className="bg-ink flex size-12 shrink-0 items-center justify-center rounded-lg text-white disabled:opacity-35"
+            className="bg-ink flex size-12 shrink-0 items-center justify-center rounded-lg text-on-ink disabled:opacity-35"
           >
             <SendIcon />
           </button>

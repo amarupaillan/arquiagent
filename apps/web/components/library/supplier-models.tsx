@@ -47,7 +47,7 @@ export function TermsCheck({
       </label>
       {lacksPermission(desk) ? (
         <label className="block">
-          <span className="text-ink-soft mb-1 block text-[0.8125rem]">
+          <span className="text-ink-soft mb-1 block text-sm">
             Quién dio el permiso, y con qué fecha
           </span>
           <input
@@ -135,7 +135,7 @@ export function ModelsForm({
           className={FIELD}
         />
       </label>
-      <p className="text-ink-soft text-[0.8125rem]">
+      <p className="text-ink-soft text-sm">
         Entro con su cuenta, bajo hasta 10 archivos y los dejo en la librería, por confirmar. No
         repito los que ya están.
       </p>
@@ -175,7 +175,7 @@ export function ModelsStatus({
           }}
         >
           <label className="min-w-40">
-            <span className="text-ink-soft mb-1 block text-[0.8125rem]">
+            <span className="text-ink-soft mb-1 block text-sm">
               Escríbalo aquí. Espero tres minutos.
             </span>
             <input
@@ -203,7 +203,7 @@ export function ModelsStatus({
                 {name}
               </Link>
               {ready ? null : (
-                <span className="text-ink-soft text-[0.8125rem]">
+                <span className="text-ink-soft text-sm">
                   {" "}
                   · el archivo quedó guardado, pero no se puede dibujar todavía
                 </span>

@@ -1,6 +1,6 @@
 # Traspaso: Diseño (`claude/sharp-mayer-2ctw94`)
 
-Actualizado: 2026-12-23. Al día con `claude/nifty-sagan-v4eh6o` (`a69a8d0`). Lo propio de esta rama son solo documentos: no cambia ninguna pantalla. Sin PR.
+Actualizado: 2026-12-25. Al día con `main` (`64927ca`). Sin PR.
 
 ## Objetivo
 
@@ -12,10 +12,22 @@ Que cualquiera pueda usar la app. Pedido original: [`docs/diseno/encargo-origina
 - [Plan](../../diseno/plan.md): reordenado por gravedad y revisado contra la meta nueva.
 - [Skills](../../diseno/skills.md) revisadas e instaladas solo en la nube.
 
+- **Aspecto nuevo en toda la app** (pedido de Amaru del 24): logo en vectores, letras, tema oscuro y lámina clara. Todo en [sistema visual](../../diseno/sistema-visual.md).
+- **PDF y DXF preguntan "¿Va con el cambio o sin él?"** (D53): `versionToExport` en `lib/plans/store.ts`, `components/plan/export-button.tsx`.
+
 ## Falta
 
-1. Esperar el aviso del coordinador de que la segunda tanda está en `main`. Ahí se pone la rama al día, se repite la prueba y se parte por el paso 1.
-2. Construir el cambio de D53, ya decidido por Amaru y anotado en `docs/DECISIONS.md`: con una propuesta pendiente, sacar PDF o DXF pregunta "¿Va con el cambio o sin él?". Es ese paso 1.
+1. Cerrar "¿Lo dejo ahí?" en el asistente cuando el cambio ya se aceptó.
+2. Seguir el [plan](../../diseno/plan.md) pantalla por pantalla, desde el paso 2.
+3. Verlo en el iPad de verdad, con lápiz. En la nube se probó con Chrome del tamaño de un iPad.
+
+## Al unir con otras ramas
+
+- **Colores:** `text-white` pasó a `text-on-ink`, y `bg-white` a `bg-field` o `bg-sheet`. Una pantalla nueva que traiga los antiguos se ve mal sobre oscuro.
+- **Planos:** todo dibujo va dentro de `.drafting-grid`, `.cover` o `.lamina`.
+- **`workspace.tsx` y `properties.tsx`** (Maqueta): solo cambian clases, dos datos de `ExportButton` y una importación.
+- **`import/`** (Lector y Rendimiento): solo cambian clases.
+- Salieron `tintOf` y su prueba: las portadas ya no llevan color.
 
 ## Para las otras sesiones
 

@@ -106,7 +106,7 @@ export function TalkButton({
     <div className="relative">
       {state.phase === "ready" ? null : (
         <div
-          className={`glass bg-white/95! absolute z-30 w-[min(26rem,calc(100vw-2rem))] space-y-2 rounded-xl p-3 ${
+          className={`glass absolute z-30 w-[min(26rem,calc(100vw-2rem))] space-y-2 rounded-xl p-3 ${
             below
               ? "shadow-lift top-[calc(100%+0.75rem)] right-0"
               : "bottom-[calc(100%+1.25rem)] left-1/2 -translate-x-1/2"
@@ -164,8 +164,8 @@ export function TalkButton({
         title="Mantenga apretado mientras habla, o toque una vez para empezar"
         className={`flex min-h-13 min-w-27 touch-none items-center justify-center gap-2 rounded-lg border-2 px-3 text-lg font-medium whitespace-nowrap select-none sm:min-w-38 [-webkit-touch-callout:none] disabled:opacity-45 aria-disabled:opacity-45 ${
           listening
-            ? "border-redline bg-redline text-white"
-            : "border-ink bg-ink hover:bg-ink/88 text-white"
+            ? "border-redline bg-redline text-on-ink"
+            : "border-ink bg-ink hover:bg-ink/88 text-on-ink"
         }`}
       >
         {listening ? <Level value={state.level} /> : <MicrophoneIcon />}
@@ -223,7 +223,7 @@ function Review({
         rows={2}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        className="border-input bg-paper focus-visible:outline-ring w-full resize-none rounded-xl border px-3.5 py-2.5 text-lg focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
+        className="border-input bg-paper focus-visible:outline-ring w-full resize-none rounded-xl border px-3.5 py-2.5 text-lg focus-visible:bg-field focus-visible:outline-3 focus-visible:outline-offset-1"
       />
       <div className="flex gap-3">
         <Button type="submit" size="lg" className="flex-1" disabled={draft.trim() === ""}>
@@ -244,7 +244,7 @@ function Level({ value }: { value: number }) {
       {[0.5, 0.8, 1, 0.8, 0.5].map((share, index) => (
         <span
           key={index}
-          className="h-full w-1.5 origin-center rounded-full bg-white transition-transform duration-100 motion-reduce:transition-none"
+          className="h-full w-1.5 origin-center rounded-full bg-field transition-transform duration-100 motion-reduce:transition-none"
           style={{ transform: `scaleY(${Math.max(0.15, value * share)})` }}
         />
       ))}

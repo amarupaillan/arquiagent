@@ -51,7 +51,7 @@ export function ActionButton({
         {children}
       </Button>
       {problem ? (
-        <p role="alert" className="bg-redline-soft text-redline rounded-lg p-2.5 text-[0.8125rem]">
+        <p role="alert" className="bg-redline-soft text-redline rounded-lg p-2.5 text-sm">
           {problem}
         </p>
       ) : null}
@@ -103,7 +103,7 @@ export function ConfirmButton({
         aria-describedby={`${id}-text`}
         className="bg-sheet text-ink shadow-lift m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl p-5 backdrop:bg-black/40"
       >
-        <h2 id={`${id}-title`} className="text-[1.0625rem] font-semibold break-words">
+        <h2 id={`${id}-title`} className="text-lg font-semibold break-words">
           {title}
         </h2>
         <p id={`${id}-text`} className="text-ink-soft mt-1.5">

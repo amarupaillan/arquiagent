@@ -29,7 +29,7 @@ export function DeskHeader({
   children: ReactNode;
 }) {
   return (
-    <header className="glass relative z-20 flex min-h-15 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 sm:px-3">
+    <header className="bg-chrome border-line relative border-b z-20 flex min-h-15 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 sm:px-3">
       <div className="flex min-w-[min(9rem,100%)] flex-1 items-center gap-1">
         <Link
           href="/planos"

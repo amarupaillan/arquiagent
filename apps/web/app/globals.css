@@ -1,38 +1,80 @@
 @import "tailwindcss";
 
 /*
- * Tema de la mesa de dibujo (sin marca; ver CONTEXT.md). La regla que ordena todo: lo que la IA
- * propone va en lápiz azul y lo aceptado va en tinta. El azul no se usa para nada más.
+ * Sistema visual (docs/diseno/sistema-visual.md). La herramienta es negra, blanca y gris, como el logo.
+ * El color significa algo y no se usa para nada más: azul, lo que propone la IA; rojo, lo que se borra o
+ * no calza; ámbar, lo que está por confirmar; verde, lo que ya quedó.
+ *
+ * Hay dos superficies. La herramienta es oscura. La lámina, donde va el plano, es clara. Cada una
+ * declara todos los colores: así un panel sobre la lámina vuelve a ser oscuro sin tocar sus piezas.
  */
-/*
- * Tema de la mesa de dibujo. Papel crema, tinta oscura y una sola marca de color: el rojo de la
- * corrección, que se usa poco (la marca, lo que se bota y lo que no calza). La regla que ordena el
- * plano: lo que la IA propone va en lápiz azul y lo aceptado va en tinta. El azul no se usa para nada
- * más. Detalle en docs/diseno/README.md.
- */
-:root {
-  --paper: #f5f3ee; /* papel: el fondo de la app */
-  --paper-deep: #ebe7de; /* papel doblado: lo que dijo el arquitecto, hover */
-  --steel: #e6eaec; /* acero: queda para las pantallas antiguas */
-  --sheet: #ffffff; /* lámina */
-  --ink: #17222a; /* tinta: texto y plano aceptado */
-  --ink-soft: #4d5a63;
-  --line: #dcd8ce; /* línea fina de separación */
-  --line-strong: #8a877d; /* borde de campos y botones: se ve sin color (3:1) */
-  --grid: rgb(23 34 42 / 0.05);
-  --pencil: #1d66c2; /* lápiz azul: propuesta */
-  --pencil-soft: #e4eefb;
-  --redline: #b3372b; /* la marca, lo que se bota y lo que no calza */
-  --redline-soft: #fbe9e6;
-  --doubt: #7d5200;
-  --doubt-soft: #fff0cd;
-
+:root,
+.glass {
+  color-scheme: dark;
+  --paper: #17181a;
+  --paper-deep: #2a2c2f;
+  --sheet: #212326;
+  --field: #2d3033;
+  --chrome: #000000;
+  --ink: #f3f4f4;
+  --ink-soft: #b0b5ba;
+  --on-ink: #0a0a0a;
+  --line: #393c40;
+  --line-strong: #858b91;
+  --grid: rgb(255 255 255 / 0.05);
+  --pencil: #86b7ff;
+  --pencil-soft: #1b3352;
+  --redline: #ff9384;
+  --redline-soft: #4a211c;
+  --doubt: #f2bd5c;
+  --doubt-soft: #40300f;
+  --good: #8fd6ab;
+  --good-soft: #183a27;
+  --gauge: #ff9a5c;
+}
+.drafting-grid,
+.cover,
+.lamina {
+  color-scheme: light;
+  --paper: #f4f5f5;
+  --paper-deep: #e6e8e9;
+  --sheet: #ffffff;
+  --field: #ffffff;
+  --chrome: #ffffff;
+  --ink: #111213;
+  --ink-soft: #50555a;
+  --on-ink: #ffffff;
+  --line: #d5d8da;
+  --line-strong: #7c8287;
+  --grid: rgb(17 18 19 / 0.05);
+  --pencil: #1d4ed8;
+  --pencil-soft: #e8effe;
+  --redline: #b42318;
+  --redline-soft: #fdecea;
+  --doubt: #8a5300;
+  --doubt-soft: #fdf2dc;
+  --good: #17613a;
+  --good-soft: #e2f2e9;
+  --gauge: #c2410c;
+}
+.glass,
+.drafting-grid,
+.cover,
+.lamina {
+  color: var(--ink);
+}
+/* Los nombres de los componentes base. Se calculan en cada superficie, no solo en la raíz. */
+:root,
+.glass,
+.drafting-grid,
+.cover,
+.lamina {
   --background: var(--paper);
   --foreground: var(--ink);
   --card: var(--sheet);
   --card-foreground: var(--ink);
   --primary: var(--ink);
-  --primary-foreground: #ffffff;
+  --primary-foreground: var(--on-ink);
   --muted: var(--paper-deep);
   --muted-foreground: var(--ink-soft);
   --accent: var(--paper-deep);
@@ -59,26 +101,40 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --color-steel: var(--steel);
   --color-paper: var(--paper);
   --color-paper-deep: var(--paper-deep);
   --color-line-strong: var(--line-strong);
   --color-sheet: var(--sheet);
+  --color-field: var(--field);
+  --color-chrome: var(--chrome);
   --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
   --color-ink-soft: var(--ink-soft);
   --color-line: var(--line);
   --color-pencil: var(--pencil);
   --color-pencil-soft: var(--pencil-soft);
   --color-redline: var(--redline);
   --color-redline-soft: var(--redline-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
   --color-doubt: var(--doubt);
   --color-doubt-soft: var(--doubt-soft);
 
-  --font-sans: var(--font-barlow), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-plan: var(--font-barlow-condensed), var(--font-barlow), system-ui, sans-serif;
+  --font-sans: var(--font-plex), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-plan: var(--font-plex), system-ui, sans-serif;
+  --font-title: var(--font-jaro), var(--font-plex), system-ui, sans-serif;
 
-  --shadow-card: 0 1px 2px rgb(23 34 42 / 0.06), 0 4px 14px rgb(23 34 42 / 0.06);
-  --shadow-lift: 0 2px 4px rgb(23 34 42 / 0.08), 0 10px 28px rgb(23 34 42 / 0.1);
+  /* Esquinas casi rectas, como el logo. Redondo queda solo para los números de los avisos. */
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+
+  /* Las superficies se separan con una línea. La sombra queda para lo que flota. */
+  --shadow-xs: none;
+  --shadow-card: 0 0 0 1px var(--line);
+  --shadow-lift: 0 0 0 1px var(--line-strong), 0 16px 40px rgb(0 0 0 / 0.45);
 }
 
 @layer base {
@@ -89,8 +145,9 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 1.0625rem;
+    font-size: 1rem;
     line-height: 1.45;
+    font-feature-settings: "tnum";
     -webkit-text-size-adjust: 100%;
   }
   button,
@@ -104,13 +161,24 @@
   }
 }
 
-/* Cuadriculado suave de la lámina, como el papel milimetrado del croquis. */
+/* La lámina, con un cuadriculado suave. */
 .drafting-grid {
-  background-color: var(--sheet);
+  background-color: var(--paper);
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 24px 24px;
+}
+
+/* La portada de un plano: su dibujo sobre la lámina. */
+.cover {
+  background: var(--paper-deep);
+}
+
+/* Barras y paneles. Se llaman así desde que eran de vidrio; hoy son una superficie lisa. */
+.glass {
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 /* Mientras la IA lee: una línea de lápiz que recorre el borde de la lámina. */

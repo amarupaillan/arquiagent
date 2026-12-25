@@ -145,7 +145,7 @@ export function NewPlanForm() {
           </>
         ) : (
           <>
-            <span className="bg-ink flex size-13 items-center justify-center rounded-full text-white [&_svg]:size-6">
+            <span className="bg-ink flex size-13 items-center justify-center rounded-full text-on-ink [&_svg]:size-6">
               <CameraIcon />
             </span>
             <span className="text-lg font-semibold">
@@ -179,7 +179,7 @@ export function NewPlanForm() {
         <div className="space-y-2">
           <div className="flex items-center gap-2.5">
             <Step n={2} />
-            <label htmlFor={saidId} className="block text-[0.9375rem] font-semibold">
+            <label htmlFor={saidId} className="block text-base font-semibold">
               Cuénteme qué es
             </label>
           </div>
@@ -197,7 +197,7 @@ export function NewPlanForm() {
         <div className="space-y-2">
           <div className="flex items-center gap-2.5">
             <Step n={3} />
-            <label htmlFor={nameId} className="block text-[0.9375rem] font-semibold">
+            <label htmlFor={nameId} className="block text-base font-semibold">
               Nombre del plano, si quiere
             </label>
           </div>
@@ -236,7 +236,7 @@ function Step({ n, className = "" }: { n: number; className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`bg-paper-deep text-ink font-plan flex size-6 shrink-0 items-center justify-center rounded-full text-[0.8125rem] font-medium ${className}`}
+      className={`bg-paper-deep text-ink font-plan flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-medium ${className}`}
     >
       {n}
     </span>

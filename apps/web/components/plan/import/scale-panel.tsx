@@ -201,7 +201,7 @@ function Choice({
       aria-pressed={picked}
       onClick={onPick}
       className={`min-h-12 min-w-16 rounded-lg border px-3 text-base font-medium ${
-        picked ? "bg-ink border-ink text-white" : "border-input bg-sheet hover:bg-paper-deep"
+        picked ? "bg-ink border-ink text-on-ink" : "border-input bg-sheet hover:bg-paper-deep"
       }`}
     >
       {children}

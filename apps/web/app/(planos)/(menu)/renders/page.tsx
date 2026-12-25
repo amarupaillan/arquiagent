@@ -144,7 +144,7 @@ function Filter({ href, on, children }: { href: string; on: boolean; children: s
       href={href}
       aria-current={on ? "page" : undefined}
       className={`inline-flex min-h-11 max-w-full items-center rounded-lg px-3.5 font-medium ${
-        on ? "bg-ink text-white" : "bg-sheet shadow-card hover:bg-paper-deep"
+        on ? "bg-ink text-on-ink" : "bg-sheet shadow-card hover:bg-paper-deep"
       }`}
     >
       <span className="truncate">{children}</span>
@@ -163,7 +163,7 @@ function Empty({
 }) {
   return (
     <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
-      <h2 className="text-[1.0625rem] font-semibold">{title}</h2>
+      <h2 className="text-lg font-semibold">{title}</h2>
       <p className="max-w-prose">{children}</p>
       {action}
     </div>

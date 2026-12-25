@@ -68,8 +68,8 @@ export function SupplierPanel({
   return (
     <section aria-label="Sus empresas" className="bg-sheet shadow-card space-y-2.5 rounded-xl p-3">
       <div>
-        <h2 className="text-[0.9375rem] font-semibold tracking-tight">Sus empresas</h2>
-        <p className="text-ink-soft text-[0.8125rem]">
+        <h2 className="text-base font-semibold tracking-tight">Sus empresas</h2>
+        <p className="text-ink-soft text-sm">
           {suppliers.length === 0
             ? "Dígalas de una vez en la caja de arriba: «Estas son las empresas: True, Rational y Unox»."
             : "Primero busco en sus sitios."}
@@ -83,7 +83,7 @@ export function SupplierPanel({
           >
             <span>
               <span className="font-medium">{supplier.name}</span>{" "}
-              <span className="text-ink-soft text-[0.8125rem]">{supplier.site}</span>
+              <span className="text-ink-soft text-sm">{supplier.site}</span>
             </span>
             <button
               type="button"
@@ -178,7 +178,7 @@ function AddSupplier({
     >
       <div className="grid gap-2 sm:grid-cols-2">
         <label>
-          <span className="text-ink-soft mb-1 block text-[0.8125rem]">Nombre</span>
+          <span className="text-ink-soft mb-1 block text-sm">Nombre</span>
           <input
             value={name}
             maxLength={60}
@@ -191,7 +191,7 @@ function AddSupplier({
           />
         </label>
         <label>
-          <span className="text-ink-soft mb-1 block text-[0.8125rem]">
+          <span className="text-ink-soft mb-1 block text-sm">
             Dirección de su sitio, si la sabe
           </span>
           <input

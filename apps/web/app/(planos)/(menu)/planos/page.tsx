@@ -34,7 +34,7 @@ export default async function PlansPage() {
       </PageHead>
       {plans.length === 0 ? (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
-          <h2 className="text-[1.0625rem] font-semibold">Todavía no hay planos</h2>
+          <h2 className="text-lg font-semibold">Todavía no hay planos</h2>
           <p className="max-w-prose">
             Sáquele una foto a un croquis, cuénteme qué es y lo paso a plano con sus medidas.
           </p>
@@ -60,7 +60,7 @@ export default async function PlansPage() {
                   title={`¿Mandar «${plan.name}» a la papelera?`}
                   text="Sale de sus planos y se puede recuperar cuando quiera. No se borra nada."
                   confirm="Mandar a la papelera"
-                  className="text-ink-soft hover:text-ink absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-lg bg-white/75 hover:bg-white"
+                  className="text-ink-soft hover:text-ink absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-lg bg-field hover:bg-paper-deep"
                 >
                   <MenuIcon name="trash" />
                 </ConfirmButton>

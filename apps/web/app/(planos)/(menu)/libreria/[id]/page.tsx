@@ -30,7 +30,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const link = ({ id, name }: { id: string; name: string }) => ({ id, name });
   return (
     <>
-      <PageHead title={product.name} text={makerOf(product)}>
+      <PageHead named title={product.name} text={makerOf(product)}>
         <LinkButton href="/libreria" icon="back" outline>
           Librería
         </LinkButton>

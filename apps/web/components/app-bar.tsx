@@ -1,16 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { BrandMark, Wordmark } from "./brand";
+import { BrandMark, Logo } from "./brand";
 
 /**
  * La misma cabecera en todas las pantallas de la app: marca a la izquierda, acciones a la derecha,
- * 64 px de alto y fondo de lámina.
+ * 64 px de alto y fondo negro.
  */
 export function AppBar({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <header
-      className={`bg-sheet border-line relative z-20 flex min-h-16 shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-5 ${className}`}
+      className={`bg-chrome border-line relative z-20 flex min-h-16 shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-5 ${className}`}
     >
       {children}
     </header>
@@ -25,7 +25,7 @@ export function HomeLink({ compact = false }: { compact?: boolean }) {
       aria-label="ArquiAgent, inicio"
       className="hover:bg-paper flex min-h-12 shrink-0 items-center rounded-lg px-1.5"
     >
-      {compact ? <BrandMark /> : <Wordmark textClassName="max-sm:hidden" />}
+      {compact ? <BrandMark /> : <Logo />}
     </Link>
   );
 }

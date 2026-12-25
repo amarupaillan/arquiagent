@@ -5,7 +5,7 @@ export default function MenuLoading() {
       <div className="bg-ink/8 h-7 w-44 rounded-md" />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {[1, 2, 3].map((key) => (
-          <div key={key} className="shadow-card h-56 rounded-xl bg-white/60" />
+          <div key={key} className="shadow-card h-56 rounded-xl bg-field" />
         ))}
       </div>
     </div>

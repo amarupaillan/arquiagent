@@ -76,7 +76,7 @@ export function History({
                   looking === version.id ? "bg-paper-deep" : "enabled:hover:bg-paper"
                 }`}
               >
-                <span className="border-line bg-sheet block h-18 w-24 shrink-0 overflow-hidden rounded-lg border">
+                <span className="lamina border-line bg-sheet block h-18 w-24 shrink-0 overflow-hidden rounded-lg border">
                   {doc ? (
                     <Thumbnail doc={doc} />
                   ) : docs.kind === "loading" ? (

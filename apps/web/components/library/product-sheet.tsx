@@ -135,7 +135,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             ) : null}
           </div>
           {!product.photo ? (
-            <p className="text-ink-soft mt-2 text-[0.8125rem]">
+            <p className="text-ink-soft mt-2 text-sm">
               {product.generic ? "Dibujo de muestra." : "Sin foto: este es el dibujo de su tipo."}
               {photo ? (
                 <>
@@ -166,7 +166,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             ))}
           </dl>
           {product.source || license ? (
-            <div className="border-line/70 space-y-1 border-t px-3.5 py-3 text-[0.8125rem]">
+            <div className="border-line/70 space-y-1 border-t px-3.5 py-3 text-sm">
               {product.source ? (
                 <p>
                   De{" "}
@@ -212,7 +212,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
 
       <div className="grid min-w-0 gap-3.5">
         <section className="bg-sheet shadow-card space-y-3 rounded-xl p-3.5">
-          <h2 className="text-[0.9375rem] font-semibold tracking-tight">Medidas</h2>
+          <h2 className="text-base font-semibold tracking-tight">Medidas</h2>
           {product.generic ? (
             <Notice>
               Son medidas de muestra, no de un producto de verdad. En el plano puede cambiarlas.
@@ -242,7 +242,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
           )}
           {editable && !locked ? (
             <label className="block">
-              <span className="text-ink-soft mb-1 block text-[0.8125rem]">Nombre</span>
+              <span className="text-ink-soft mb-1 block text-sm">Nombre</span>
               <input
                 value={name}
                 maxLength={120}
@@ -293,7 +293,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
                 ) : null}
               </div>
               {product.dims !== null && !changed ? (
-                <p className="text-ink-soft text-[0.8125rem]">
+                <p className="text-ink-soft text-sm">
                   Una vez confirmado, no se cambia ni se quita de la librería.
                 </p>
               ) : null}
@@ -379,10 +379,7 @@ function Facts({ facts }: { facts: readonly ProductFact[] }) {
         ))}
       </dl>
       {notes.map(({ spec }) => (
-        <p
-          key={spec}
-          className="text-ink-soft border-line/70 border-t px-3.5 py-3 text-[0.8125rem]"
-        >
+        <p key={spec} className="text-ink-soft border-line/70 border-t px-3.5 py-3 text-sm">
           {spec}
         </p>
       ))}

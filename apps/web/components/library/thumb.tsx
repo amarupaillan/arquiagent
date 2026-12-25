@@ -45,7 +45,7 @@ export function ProductThumb({
         <MenuIcon name="box" className="text-ink-soft size-8" />
       )}
       {stand ? (
-        <span className="bg-sheet/85 text-ink-soft absolute bottom-1.5 left-1.5 rounded-[5px] px-1.5 text-xs">
+        <span className="bg-sheet/85 text-ink-soft absolute bottom-1.5 left-1.5 rounded-md px-1.5 text-xs">
           {src ? "Dibujo, sin foto" : "Sin foto"}
         </span>
       ) : null}

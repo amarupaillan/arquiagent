@@ -1,40 +1,49 @@
 import { APP_NAME } from "../lib/app-name";
+import { HORIZONTAL, MARK, STACKED } from "./brand-paths";
 
-/**
- * Marca de la app: una esquina de muro en tinta y un trazo de corrección en rojo. Va en la cabecera
- * de todas las pantallas y en las de ingreso.
- */
+const viewBox = ({ x, y, width, height }: typeof STACKED.box): string =>
+  `${x} ${y} ${width} ${height}`;
+
+function MarkShape() {
+  return (
+    <>
+      <path d={MARK.lines} fill="none" stroke="currentColor" strokeWidth={MARK.stroke} />
+      <path d={MARK.stub} fill="currentColor" />
+    </>
+  );
+}
+
+/** El isotipo: dos muros en isométrica. Toma el color del texto que lo rodea. */
 export function BrandMark({ className = "size-8" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden="true" className={`shrink-0 ${className}`}>
-      <rect width="32" height="32" rx="8" fill="var(--ink)" />
-      <path
-        d="M9.5 8.5v15h15"
-        fill="none"
-        stroke="#ffffff"
-        strokeWidth="3.2"
-        strokeLinecap="square"
-      />
-      <path d="M15 18.5l8.5-8.5" stroke="var(--redline)" strokeWidth="3.2" strokeLinecap="round" />
+    <svg viewBox={viewBox(MARK.box)} aria-hidden="true" className={`shrink-0 ${className}`}>
+      <MarkShape />
     </svg>
   );
 }
 
-export function Wordmark({
-  className = "",
-  textClassName = "",
+/** El logo completo. `stacked`: en dos líneas, para el ingreso; si no, en una, para las cabeceras. */
+export function Logo({
+  stacked = false,
+  className = "h-8",
 }: {
+  stacked?: boolean;
   className?: string;
-  textClassName?: string;
 }) {
+  const { box, letters } = stacked ? STACKED : HORIZONTAL;
   return (
-    <span className={`flex items-center gap-2.5 ${className}`}>
-      <BrandMark />
-      <span
-        className={`font-plan text-ink text-[1.375rem] leading-none font-medium tracking-tight ${textClassName}`}
-      >
-        {APP_NAME}
-      </span>
-    </span>
+    <svg
+      viewBox={viewBox(box)}
+      role="img"
+      aria-label={APP_NAME}
+      className={`text-ink w-auto shrink-0 ${className}`}
+    >
+      <MarkShape />
+      <g fill="currentColor" fillRule="evenodd">
+        {letters.map(({ d, x, y }) => (
+          <path key={`${x} ${y}`} d={d} transform={`translate(${x} ${y})`} />
+        ))}
+      </g>
+    </svg>
   );
 }

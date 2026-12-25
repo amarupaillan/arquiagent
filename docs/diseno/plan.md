@@ -2,7 +2,7 @@
 
 Actualizado: 2026-12-23, tercera versión. Sale de la [auditoría](auditoria.md) y de la meta de Amaru (`docs/coordinacion/plan-maestro.md`, sección 1, en la rama `coordinacion`).
 
-**Ninguna pantalla cambia todavía.** Se parte cuando el coordinador avise que la segunda tanda está en `main` (etapa 9 del plan maestro).
+**En marcha desde el 2026-12-25.** Listo: el aspecto nuevo en toda la app ([sistema visual](sistema-visual.md)) y la pregunta antes de sacar PDF o DXF (paso 1, salvo cerrar la pregunta del chat).
 
 **Qué cambió desde la primera versión:** el centro ahora es elegir una pieza y ver sus partes a la derecha. Antes el plan dejaba las partes plegadas y el panel cerrado: era al revés. Y los pasos quedaron ordenados por gravedad.
 
@@ -201,8 +201,6 @@ Cada paso es un cambio chico con su propio PR, capturas de antes y después, y l
 | 10 | 1 | Nuevo plano | 22 |
 
 La letra más grande (24) y el aspecto (25) no esperan al final: cada pantalla que se toca sale ya con ellos.
-
-El paso 1 lo construye Diseño cuando el coordinador avise que la segunda tanda está en `main`.
 
 ## La prueba del principiante
 

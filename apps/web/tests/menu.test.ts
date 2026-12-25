@@ -7,7 +7,7 @@ import { HOME_PATH } from "../lib/auth/access";
 import { homeOf } from "../lib/plans/home";
 import type { PlanCard } from "../lib/plans/list";
 import { factsOf } from "../lib/plans/facts";
-import { greeting, longDay, tintOf, when } from "../lib/plans/when";
+import { greeting, longDay, when } from "../lib/plans/when";
 import { kitchen } from "./stub-resolve";
 
 let path = "/inicio";
@@ -66,12 +66,6 @@ describe("lo que muestra el inicio", () => {
     expect(empty.drawing).toBeNull();
     expect(empty.text).toEqual(["Versión 1"]);
   });
-
-  it("cada plano conserva siempre el mismo color", () => {
-    expect(tintOf("plano-1")).toBe(tintOf("plano-1"));
-    const tints = new Set(Array.from({ length: 40 }, (_, index) => tintOf(`plano-${index}`)));
-    expect(tints.size).toBe(5);
-  });
 });
 
 describe("menú lateral", () => {
@@ -80,7 +74,7 @@ describe("menú lateral", () => {
       createElement(SideNav, {
         canDraw,
         who: "Arquitecto",
-        plans: [{ id: "p1", name: "Cocina <b>Lomas</b>", tint: "a" as const }],
+        plans: [{ id: "p1", name: "Cocina <b>Lomas</b>" }],
       }),
     );
   beforeEach(() => {

@@ -43,7 +43,7 @@ export function AddSheets({ count }: { count: number }) {
           <ActButton look="dark" disabled={busy} onClick={() => void add()}>
             {busy ? "Agregando…" : `Agregar ${count === 1 ? "la ficha" : `las ${count} fichas`}`}
           </ActButton>
-          <p className="text-ink-soft text-[0.8125rem]">
+          <p className="text-ink-soft text-sm">
             No usa internet ni gasta créditos. Lo que ya está en la librería no se repite.
           </p>
         </>

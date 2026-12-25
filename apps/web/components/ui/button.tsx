@@ -13,7 +13,7 @@ const buttonVariants = cva(
         outline:
           "border border-input bg-card text-ink hover:bg-accent hover:text-accent-foreground",
         ghost: "text-ink hover:bg-accent hover:text-accent-foreground",
-        destructive: "bg-destructive text-white hover:bg-destructive/90",
+        destructive: "bg-destructive text-on-ink hover:bg-destructive/90",
       },
       size: {
         // Para el iPad: todo botón mide al menos 48 px de alto (docs/PRODUCT.md).

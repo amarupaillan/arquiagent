@@ -78,8 +78,8 @@ export function Said({
   const answers = photo ? null : answersOnly(text, asked);
   if (answers) {
     return (
-      <div className="bg-ink ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm px-3 py-2 text-white">
-        <p className="text-sm text-[#c9ccd2]">
+      <div className="bg-paper-deep ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm px-3 py-2">
+        <p className="text-sm text-ink-soft">
           {answers.length === 1 ? "Su respuesta" : "Sus respuestas"}
         </p>
         {answers.map((answer, index) => (
@@ -91,7 +91,7 @@ export function Said({
     );
   }
   return (
-    <div className="bg-ink ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm px-3 py-2 text-white">
+    <div className="bg-paper-deep ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm px-3 py-2">
       <QuoteLine quotes={quotes} />
       {photo ? (
         <Image
@@ -237,7 +237,7 @@ function QuestionList({
                     }}
                     className={`flex min-h-12 items-center gap-3 rounded-lg border px-4 py-2 text-left font-medium ${
                       chosen
-                        ? "border-ink bg-ink text-white"
+                        ? "border-ink bg-ink text-on-ink"
                         : "border-input hover:bg-paper-deep bg-sheet"
                     }`}
                   >
@@ -248,7 +248,7 @@ function QuestionList({
                           chosen ? "border-white" : "border-line-strong"
                         }`}
                       >
-                        {chosen ? <span className="size-2.5 rounded-full bg-white" /> : null}
+                        {chosen ? <span className="size-2.5 rounded-full bg-field" /> : null}
                       </span>
                     ) : null}
                     {option}
