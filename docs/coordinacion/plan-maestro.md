@@ -64,7 +64,7 @@ Dueño: integrador. Una por una, cada una con su PR. Antes de unir, su dueño la
 | 2 | `claude/festive-hypatia-xmb9zr` (portales; trae `scraper-catalogos`) | 6 | Un cambio a la base |
 | 3 | `claude/blissful-mayer-xtxlrn` (barra izquierda y asistente) | 7 | La mesa de trabajo |
 | 4 | `claude/gallant-johnson-5ts552` (instalaciones y desniveles) | 36 | Un solo dato para desagüe y ventilación: manda el punto de instalación. Los archivos generados se vuelven a generar |
-| 5 | `claude/focused-gates-4lw8ev` (render) | 1 | Sus documentos y el recorrido en video. El motor queda apagado |
+| 5 | `una rama de pruebas ya borrada` (render) | 1 | Sus documentos y el recorrido en video. El motor queda apagado |
 | 6 | Cambios sin guardar de "Tres trabajos" | sin medir | Primero tienen que estar en una rama |
 
 **Terminada cuando:** las seis están en `main` con pruebas en verde y Amaru las ve en el iPad.
@@ -219,5 +219,5 @@ Dueño: chat "Levanta". Carpetas: `apps/levanta/**`, `services/model-worker/**`,
 
 - **Quién actualiza el Mac.** Las sesiones de la nube no llegan al Mac. Aplicar cambios a la base y actualizar la app lo tiene que hacer un hilo de T3 en el Mac o Amaru. Falta definirlo.
 - **Nada se ha probado en el iPad de verdad** ni con la IA real: lápiz, micrófono y frases. Cada etapa cierra con esa prueba.
-- **Los PDF de clientes están en una rama de GitHub** (`claude/focused-gates-4lw8ev`). El repo es privado, pero la regla del proyecto es que no vayan en git. No deben llegar a `main`.
+- **Los PDF de clientes están en una rama de GitHub** (`una rama de pruebas ya borrada`). El repo es privado, pero la regla del proyecto es que no vayan en git. No deben llegar a `main`.
 - **Un plano guardado con luces o con tipos de puerta no lo abre la versión anterior de la app.** Después de la etapa 0 no se vuelve atrás sin restaurar el respaldo.

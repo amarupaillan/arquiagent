@@ -19,7 +19,7 @@ Orden: de lo que más mejora la foto a lo que menos. Es mi juicio mirando la ima
 
 ## Lo que Render ya hizo
 
-En `claude/focused-gates-4lw8ev`, con el procesador y sin gastar. Se enciende con `--natural`; no viene puesto. Antes y después, con la misma cámara: `spikes/s7-render-plano-real/realismo-antes.jpg` y `realismo-despues.jpg`. El "antes" usa los materiales y la luz de la foto de Modal, pero con la cámara nueva. El "después" lleva además cerámica, piso y cielo supuestos.
+En `una rama de pruebas ya borrada`, con el procesador y sin gastar. Se enciende con `--natural`; no viene puesto. Antes y después, con la misma cámara: `una carpeta de pruebas ya borradarealismo-antes.jpg` y `realismo-despues.jpg`. El "antes" usa los materiales y la luz de la foto de Modal, pero con la cámara nueva. El "después" lleva además cerámica, piso y cielo supuestos.
 
 El sol es **supuesto**: el plano no dice dónde está el norte. Habría que preguntarlo.
 
@@ -32,7 +32,7 @@ El sol es **supuesto**: el plano no dice dónde está el norte. Habría que preg
 
 ## ¿Sculta lo hace mejor? No: no hace fotos
 
-Probado con `sculta-3d` 0.4.6 de npm, el mismo número de versión del commit fijado (no es ese commit exacto), con la misma cocina y sin gastar. Imagen al lado de la de Blender: `spikes/s7-render-plano-real/sculta-y-blender.jpg`.
+Probado con `sculta-3d` 0.4.6 de npm, el mismo número de versión del commit fijado (no es ese commit exacto), con la misma cocina y sin gastar. Imagen al lado de la de Blender: `una carpeta de pruebas ya borradasculta-y-blender.jpg`.
 
 - Entrega un dibujo azul de las formas, con sombreado simple. Demoró medio segundo.
 - No deja poner la cámara adentro. Solo tiene vistas fijas: frente, atrás, lados, arriba, en ángulo, o cuatro juntas (`docs/reference/cli.md` del paquete, opción `--view`).
@@ -85,7 +85,7 @@ Si algún día se prueba: pasada suave, equipos tapados para que no los toque, c
 
 ## Prueba: equipos modelados por nosotros y objetos (2026-12-23)
 
-**Funciona, y es lo que más cambió la foto.** Un horno de 10 bandejas y una cocina de 4 quemadores, sin marca y con el tamaño de una ficha, más ollas, tablas, bandejas y una caja. Procesador, sin gasto, misma cocina y misma cámara: `spikes/s7-render-plano-real/detalle-cocina.jpg`; de cerca, `detalle-horno.jpg` y `detalle-quemadores.jpg`. Antes: `realismo-despues.jpg`.
+**Funciona, y es lo que más cambió la foto.** Un horno de 10 bandejas y una cocina de 4 quemadores, sin marca y con el tamaño de una ficha, más ollas, tablas, bandejas y una caja. Procesador, sin gasto, misma cocina y misma cámara: `una carpeta de pruebas ya borradadetalle-cocina.jpg`; de cerca, `detalle-horno.jpg` y `detalle-quemadores.jpg`. Antes: `realismo-despues.jpg`.
 
 | | Horno | Cocina |
 |---|---|---|

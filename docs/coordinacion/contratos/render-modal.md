@@ -1,6 +1,6 @@
 # Contrato: lo que recibe el render (foto y video)
 
-Dueña: Render (`claude/focused-gates-4lw8ev`). Desde 2026-12-23. Cambiarlo exige un aviso en `../avisos.md`.
+Dueña: Render (`una rama de pruebas ya borrada`). Desde 2026-12-23. Cambiarlo exige un aviso en `../avisos.md`.
 
 El formato no depende del motor. Quien lo usa llama a `sceneBundle` de `packages/scene-render/src/bundle.ts` y no arma el paquete a mano.
 

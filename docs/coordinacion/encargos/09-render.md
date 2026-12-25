@@ -1,6 +1,6 @@
 # Encargo: Render
 
-- **Chat:** "Modal render test con plano CAD" → **Render**. Rama `claude/focused-gates-4lw8ev`.
+- **Chat:** "Modal render test con plano CAD" → **Render**. Rama `una rama de pruebas ya borrada`.
 - **Meta de Amaru (23 dic):** el render pregunta primero lo que necesita (texturas, luces), usa el 3D real de los equipos de marca y es de nivel mundial: reemplaza a un equipo de render. No debe parecer hecho con IA.
 
 ## Contexto que necesitas

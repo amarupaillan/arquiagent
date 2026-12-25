@@ -19,7 +19,7 @@
 6. Pide la revisión al Revisor en `pedidos.md` y corrige lo que encuentre.
 7. Une el PR. Si el comando pide permiso, lo aprueba Amaru con un toque: no busques otro camino para saltarlo.
 8. Escribe en `avisos.md`: "`main` actualizado a <commit>; para el Mac: `supabase/paquete/etapa-0-aplicar.sql`".
-9. Segunda tanda, en este orden y cada una con su PR: `convertir-3d`, catálogo (`claude/festive-hypatia-xmb9zr`), asistente (`claude/blissful-mayer-xtxlrn`), instalaciones (`claude/gallant-johnson-5ts552`), render (`claude/focused-gates-4lw8ev`) y la rama que deje "Tres trabajos". Cada dueño la pone al día y avisa; tú no resuelves sus choques.
+9. Segunda tanda, en este orden y cada una con su PR: `convertir-3d`, catálogo (`claude/festive-hypatia-xmb9zr`), asistente (`claude/blissful-mayer-xtxlrn`), instalaciones (`claude/gallant-johnson-5ts552`), render (`una rama de pruebas ya borrada`) y la rama que deje "Tres trabajos". Cada dueño la pone al día y avisa; tú no resuelves sus choques.
 
 ## No toques
 
