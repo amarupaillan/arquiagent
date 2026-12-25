@@ -5,7 +5,7 @@ import { type ReadDims, SIDES, type TypedDims } from "./dims";
 import type { TagText, Tone } from "./say";
 
 const LOOKS = {
-  dark: "bg-ink text-on-ink enabled:hover:bg-ink/85",
+  dark: "acento font-semibold",
   light: "bg-sheet border border-line-strong/60 enabled:hover:bg-paper-deep",
   bare: "enabled:hover:bg-ink/5",
   red: "text-redline enabled:hover:bg-redline-soft",

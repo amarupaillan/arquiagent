@@ -11,7 +11,7 @@ export default async function MenuLayout({ children }: { children: ReactNode }) 
   // Si la lista falla, el menú igual sirve; la página que la necesita avisa por su cuenta.
   const [{ member }, plans] = await Promise.all([myAccess(), myPlans().catch(() => [])]);
   return (
-    <div className="menu-theme sm:grid sm:grid-cols-[min(11.875rem,42vw)_minmax(0,1fr)] lg:grid-cols-[min(14.125rem,42vw)_minmax(0,1fr)]">
+    <div className="menu-theme hoja sm:grid sm:grid-cols-[min(11.875rem,42vw)_minmax(0,1fr)] lg:grid-cols-[min(14.125rem,42vw)_minmax(0,1fr)]">
       <SideNav
         canDraw={member !== null && CAN_DRAW.includes(member.role)}
         who={member?.displayName ?? member?.email ?? "Mi cuenta"}

@@ -44,7 +44,7 @@ export function PhotoSides({ photo, drawing, model }: Props) {
       {side === "Foto" ? (
         photo
       ) : side === "Plano" && drawing !== null ? (
-        <div className="lamina bg-sheet p-4">{drawing}</div>
+        <div className="p-4">{drawing}</div>
       ) : side === "Maqueta" && model !== null ? (
         <Model {...model} />
       ) : (

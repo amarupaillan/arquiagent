@@ -12,7 +12,7 @@ Que cualquiera pueda usar la app. Pedido original: [`docs/diseno/encargo-origina
 - [Plan](../../diseno/plan.md): reordenado por gravedad y revisado contra la meta nueva.
 - [Skills](../../diseno/skills.md) revisadas e instaladas solo en la nube.
 
-- **Aspecto nuevo en toda la app** (pedido de Amaru del 24): logo en vectores, letras, tema oscuro y lámina clara. Todo en [sistema visual](../../diseno/sistema-visual.md).
+- **Aspecto nuevo en toda la app** (pedido de Amaru del 24): logo en vectores, letras, estilo de plano técnico en negro, con degradado de grano como acento. Todo en [sistema visual](../../diseno/sistema-visual.md).
 - **PDF y DXF preguntan "¿Va con el cambio o sin él?"** (D53): `versionToExport` en `lib/plans/store.ts`, `components/plan/export-button.tsx`.
 
 ## Falta
@@ -24,7 +24,8 @@ Que cualquiera pueda usar la app. Pedido original: [`docs/diseno/encargo-origina
 ## Al unir con otras ramas
 
 - **Colores:** `text-white` pasó a `text-on-ink`, y `bg-white` a `bg-field` o `bg-sheet`. Una pantalla nueva que traiga los antiguos se ve mal sobre oscuro.
-- **Planos:** todo dibujo va dentro de `.drafting-grid`, `.cover` o `.lamina`.
+- **Planos:** el dibujo es blanco sobre negro. Usa los colores del sistema (`--ink`, `--sheet`), nunca fijos.
+- **Botón principal:** clase `acento`, en vez de `bg-ink`.
 - **`workspace.tsx` y `properties.tsx`** (Maqueta): solo cambian clases, dos datos de `ExportButton` y una importación.
 - **`import/`** (Lector y Rendimiento): solo cambian clases.
 - Salieron `tintOf` y su prueba: las portadas ya no llevan color.

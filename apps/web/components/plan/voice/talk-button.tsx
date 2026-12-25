@@ -165,7 +165,7 @@ export function TalkButton({
         className={`flex min-h-13 min-w-27 touch-none items-center justify-center gap-2 rounded-lg border-2 px-3 text-lg font-medium whitespace-nowrap select-none sm:min-w-38 [-webkit-touch-callout:none] disabled:opacity-45 aria-disabled:opacity-45 ${
           listening
             ? "border-redline bg-redline text-on-ink"
-            : "border-ink bg-ink hover:bg-ink/88 text-on-ink"
+            : "acento border-transparent font-semibold"
         }`}
       >
         {listening ? <Level value={state.level} /> : <MicrophoneIcon />}

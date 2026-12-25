@@ -75,7 +75,9 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
         onClick={() => setOpen(false)}
         aria-current={active ? "page" : undefined}
         className={`flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 font-medium ${
-          active ? "bg-paper-deep text-ink" : "text-ink-soft hover:bg-ink/5 hover:text-ink"
+          active
+            ? "bg-paper-deep text-ink before:acento relative before:absolute before:inset-y-0 before:left-0 before:w-1.5 before:content-['']"
+            : "text-ink-soft hover:bg-ink/5 hover:text-ink"
         }`}
       >
         <MenuIcon name={icon} />
@@ -114,7 +116,7 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
         ref={panel}
         id="menu-lateral"
         aria-label="Principal"
-        className={`border-ink/8 flex-col gap-0.5 overflow-y-auto border-r px-2.5 pt-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:sticky sm:top-0 sm:flex bg-chrome sm:h-dvh ${
+        className={`border-line-strong flex-col gap-0.5 overflow-y-auto border-r px-2.5 pt-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:sticky sm:top-0 sm:flex bg-chrome sm:h-dvh ${
           open ? "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] bg-chrome" : "hidden"
         }`}
       >

@@ -77,7 +77,7 @@ export function PreviewCanvas({
 
   return (
     // Los equipos van sin relleno: así se ve el dibujo original que tienen debajo.
-    <div className="lamina bg-sheet absolute inset-0 [&_svg[role=img]>polygon]:fill-transparent">
+    <div className="bg-paper absolute inset-0 [&_svg[role=img]>polygon]:fill-transparent">
       <PlanCanvas
         name="leído del archivo"
         plan={plan}

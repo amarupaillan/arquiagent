@@ -18,12 +18,6 @@
   stroke-width: 1.6;
 }
 
-/* El plano va sobre la lámina, con una trama de puntos muy suave. */
-.desk-theme .drafting-grid {
-  background-image: radial-gradient(rgb(17 18 19 / 0.14) 1px, transparent 1.2px);
-  background-size: 28px 28px;
-}
-
 /* Un grupo de botones donde solo uno está puesto. */
 .seg {
   display: flex;
@@ -31,6 +25,7 @@
   padding: 2px;
   border-radius: var(--radius-xl);
   background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .seg > button {
   min-height: 2.5rem;

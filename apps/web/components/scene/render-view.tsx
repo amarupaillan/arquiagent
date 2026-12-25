@@ -453,7 +453,7 @@ export function RenderView(props: Props) {
       ) : null}
 
       <div
-        className={`bg-ink absolute inset-0 z-10 ${taking === null ? "hidden" : ""}`}
+        className={`bg-black absolute inset-0 z-10 ${taking === null ? "hidden" : ""}`}
         aria-hidden={taking === null}
       >
         <div ref={paper} className="absolute inset-0" />

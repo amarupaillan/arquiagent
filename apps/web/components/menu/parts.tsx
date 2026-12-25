@@ -17,20 +17,23 @@ export function PageHead({
   children?: ReactNode;
 }) {
   return (
-    <div className="mb-4.5 flex flex-wrap items-center gap-x-4 gap-y-3">
-      <div className="min-w-[min(12rem,100%)] flex-1">
-        <h1
-          className={
-            named
-              ? "text-2xl leading-tight font-semibold"
-              : "font-title text-[1.875rem] leading-none"
-          }
-        >
-          {title}
-        </h1>
-        {text ? <p className="text-ink-soft mt-0.5 text-sm">{text}</p> : null}
+    <div className="mb-7">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="min-w-[min(12rem,100%)] flex-1">
+          <h1
+            className={
+              named
+                ? "text-2xl leading-tight font-semibold"
+                : "font-title text-4xl leading-none uppercase"
+            }
+          >
+            {title}
+          </h1>
+          {text ? <p className="text-ink-soft mt-0.5 text-sm">{text}</p> : null}
+        </div>
+        {children}
       </div>
-      {children}
+      <div aria-hidden="true" className="cota mt-3" />
     </div>
   );
 }
@@ -39,12 +42,15 @@ export function LinkButton({
   href,
   icon,
   outline = false,
+  onAccent = false,
   children,
 }: {
   href: string;
   icon?: MenuIconName;
   /** Para volver, o para lo que no es lo principal de la página. */
   outline?: boolean;
+  /** Encima de un degradado: negro, para que se distinga. */
+  onAccent?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -52,8 +58,10 @@ export function LinkButton({
       href={href}
       className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-medium whitespace-nowrap ${
         outline
-          ? "bg-sheet border-line hover:bg-paper-deep border"
-          : "bg-ink hover:bg-ink/85 text-on-ink"
+          ? "bg-sheet border-line-strong hover:bg-paper-deep border"
+          : onAccent
+            ? "bg-black font-semibold text-white hover:bg-black/80"
+            : "acento font-semibold"
       }`}
     >
       {icon ? <MenuIcon name={icon} /> : null}

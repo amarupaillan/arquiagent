@@ -60,13 +60,13 @@ export default async function HomePage() {
       <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-3.5">
           {canDraw ? (
-            <section className="bg-sheet shadow-card rounded-xl p-5">
-              <h2 className="font-title text-2xl leading-tight">Empezar un plano</h2>
-              <p className="mt-1 mb-4 max-w-prose text-ink-soft">
+            <section className="acento shadow-card rounded-xl p-6">
+              <h2 className="font-title text-4xl leading-none uppercase">Empezar un plano</h2>
+              <p className="mt-2 mb-5 max-w-prose font-medium">
                 Con la foto de un croquis, o contándome qué es. Le propongo el plano con sus medidas
                 y le pregunto lo que no entienda.
               </p>
-              <LinkButton href="/planos/nuevo" icon="camera">
+              <LinkButton href="/planos/nuevo" icon="camera" onAccent>
                 Nuevo plano
               </LinkButton>
             </section>

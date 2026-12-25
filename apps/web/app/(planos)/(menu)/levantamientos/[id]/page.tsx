@@ -109,7 +109,7 @@ export default async function SurveyPage({ params }: Props) {
       {facts && result ? (
         <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
           <div className="grid min-w-0 gap-3.5">
-            <div className="lamina bg-sheet shadow-card rounded-xl p-4">
+            <div className="bg-sheet shadow-card rounded-xl p-4">
               <SurveyDrawing
                 facts={facts}
                 result={result}

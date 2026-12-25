@@ -145,7 +145,7 @@ export function NewPlanForm() {
           </>
         ) : (
           <>
-            <span className="bg-ink flex size-13 items-center justify-center rounded-full text-on-ink [&_svg]:size-6">
+            <span className="acento flex size-13 items-center justify-center rounded-full [&_svg]:size-6">
               <CameraIcon />
             </span>
             <span className="text-lg font-semibold">

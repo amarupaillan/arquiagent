@@ -1,39 +1,41 @@
 @import "tailwindcss";
 
 /*
- * Sistema visual (docs/diseno/sistema-visual.md). La herramienta es negra, blanca y gris, como el logo.
- * El color significa algo y no se usa para nada más: azul, lo que propone la IA; rojo, lo que se borra o
- * no calza; ámbar, lo que está por confirmar; verde, lo que ya quedó.
+ * Sistema visual (docs/diseno/sistema-visual.md): un plano técnico de los 90, en negro. Líneas blancas
+ * finas que se pasan de las esquinas, grilla, cotas, y degradados con grano como único adorno.
  *
- * Hay dos superficies. La herramienta es oscura. La lámina, donde va el plano, es clara. Cada una
- * declara todos los colores: así un panel sobre la lámina vuelve a ser oscuro sin tocar sus piezas.
+ * En el dibujo y en los avisos el color significa algo: azul, lo que propone la IA; rojo, lo que se borra
+ * o no calza; ámbar, lo que está por confirmar; verde, lo que ya quedó.
+ *
+ * Hay dos superficies y cada una declara todos los colores. La de siempre es negra, también el plano.
+ * `.lamina` es papel: lo que se imprime y lo que se compara.
  */
 :root,
-.glass {
+.glass,
+.drafting-grid,
+.cover {
   color-scheme: dark;
-  --paper: #17181a;
-  --paper-deep: #2a2c2f;
-  --sheet: #212326;
-  --field: #2d3033;
+  --paper: #000000;
+  --paper-deep: #262626;
+  --sheet: #080808;
+  --field: #141414;
   --chrome: #000000;
-  --ink: #f3f4f4;
-  --ink-soft: #b0b5ba;
-  --on-ink: #0a0a0a;
-  --line: #393c40;
-  --line-strong: #858b91;
-  --grid: rgb(255 255 255 / 0.05);
-  --pencil: #86b7ff;
-  --pencil-soft: #1b3352;
-  --redline: #ff9384;
-  --redline-soft: #4a211c;
-  --doubt: #f2bd5c;
-  --doubt-soft: #40300f;
-  --good: #8fd6ab;
-  --good-soft: #183a27;
+  --ink: #ffffff;
+  --ink-soft: #cfcfcf;
+  --on-ink: #000000;
+  --line: #5c5c5c;
+  --line-strong: #b4b4b4;
+  --grid: rgb(255 255 255 / 0.15);
+  --pencil: #7fb8ff;
+  --pencil-soft: #0f2f57;
+  --redline: #ff8a7a;
+  --redline-soft: #4d150e;
+  --doubt: #ffc34d;
+  --doubt-soft: #3d2b05;
+  --good: #7fe3a4;
+  --good-soft: #0d3a20;
   --gauge: #ff9a5c;
 }
-.drafting-grid,
-.cover,
 .lamina {
   color-scheme: light;
   --paper: #f4f5f5;
@@ -124,17 +126,16 @@
   --font-plan: var(--font-plex), system-ui, sans-serif;
   --font-title: var(--font-jaro), var(--font-plex), system-ui, sans-serif;
 
-  /* Esquinas casi rectas, como el logo. Redondo queda solo para los números de los avisos. */
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 4px;
-  --radius-xl: 6px;
-  --radius-2xl: 8px;
+  /* Esquinas rectas, como el logo. Redondo queda solo para los números de los avisos. */
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
 
-  /* Las superficies se separan con una línea. La sombra queda para lo que flota. */
+  /* Las superficies se separan con trazos (`shadow-card`, más abajo). Sombra, solo lo que flota. */
   --shadow-xs: none;
-  --shadow-card: 0 0 0 1px var(--line);
-  --shadow-lift: 0 0 0 1px var(--line-strong), 0 16px 40px rgb(0 0 0 / 0.45);
+  --shadow-lift: 0 0 0 1px var(--line-strong), 0 18px 48px rgb(0 0 0 / 0.8);
 }
 
 @layer base {
@@ -161,24 +162,117 @@
   }
 }
 
-/* La lámina, con un cuadriculado suave. */
+/* Las imágenes del sistema. Son dibujos en el mismo CSS: no se baja ningún archivo. */
+:root {
+  /* Un recuadro cuyas líneas se cruzan y siguen de largo, como trazado con regla. */
+  --trazo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='23'%3E%3Cpath d='M7.5 0V23M15.5 0V23M0 7.5H23M0 15.5H23' stroke='white' stroke-opacity='.85'/%3E%3C/svg%3E");
+  --marca: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60.5 55V66M55 60.5H66' stroke='white' stroke-opacity='.45'/%3E%3C/svg%3E");
+  --grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.6 0 0 0 -1.2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E");
+  --acento:
+    var(--grano) 0 0 / 180px, radial-gradient(130% 170% at 100% 0, #4cc3ff 0, transparent 58%),
+    radial-gradient(120% 160% at 0 100%, #ff5a26 0, transparent 66%), #ffb43d;
+}
+.lamina {
+  --trazo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='23'%3E%3Cpath d='M7.5 0V23M15.5 0V23M0 7.5H23M0 15.5H23' stroke='black' stroke-opacity='.7'/%3E%3C/svg%3E");
+}
+
+/*
+ * Marco de tarjetas y paneles: una línea que se pasa 7 px en cada esquina. Va con border-image, que se
+ * dibuja por fuera de la caja aunque esta recorte su contenido.
+ */
+@utility shadow-card {
+  border: 1px solid var(--line);
+  border-image: var(--trazo) 8 / 8px / 7px stretch;
+}
+
+/* Lo más importante de la pantalla: degradado con grano y letra negra. Uno o dos por pantalla. */
+@utility acento {
+  background: var(--acento);
+  color: #000;
+  &:hover {
+    filter: brightness(1.08);
+  }
+  &:active {
+    filter: brightness(0.92);
+  }
+}
+
+/* La hoja de trabajo: cuadrícula fina, con una línea más marcada cada cinco. */
+.hoja,
 .drafting-grid {
   background-color: var(--paper);
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 24px 24px;
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size:
+    120px 120px,
+    120px 120px,
+    24px 24px,
+    24px 24px;
 }
 
-/* La portada de un plano: su dibujo sobre la lámina. */
+/* En las páginas, además, una marca de registro donde se cruzan las líneas principales. */
+.hoja {
+  background-image:
+    var(--marca), linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-position:
+    -60px -60px,
+    0 0,
+    0 0,
+    0 0,
+    0 0;
+  background-size:
+    120px 120px,
+    120px 120px,
+    120px 120px,
+    24px 24px,
+    24px 24px;
+}
+
+/* Una cota debajo del título: la línea con sus dos marcas, que también se pasan. */
+.cota {
+  position: relative;
+  height: 13px;
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 1px no-repeat;
+}
+.cota::before,
+.cota::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 13px;
+  height: 13px;
+  background: linear-gradient(
+    to bottom right,
+    transparent calc(50% - 0.8px),
+    var(--ink) calc(50% - 0.8px),
+    var(--ink) calc(50% + 0.8px),
+    transparent calc(50% + 0.8px)
+  );
+  transform: scaleX(-1);
+}
+.cota::before {
+  left: 0;
+}
+.cota::after {
+  right: 0;
+}
+
+/* La portada de un plano: su dibujo sobre la hoja. */
 .cover {
-  background: var(--paper-deep);
+  background: var(--paper);
 }
 
-/* Barras y paneles. Se llaman así desde que eran de vidrio; hoy son una superficie lisa. */
+/* Barras y paneles. Se llaman así desde que eran de vidrio; hoy son una superficie lisa con su marco. */
 .glass {
   background: var(--sheet);
-  box-shadow: 0 0 0 1px var(--line);
+  border: 1px solid var(--line);
+  border-image: var(--trazo) 8 / 8px / 7px stretch;
 }
 
 /* Mientras la IA lee: una línea de lápiz que recorre el borde de la lámina. */

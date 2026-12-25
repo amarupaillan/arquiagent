@@ -62,7 +62,7 @@ export function ActionBar(props: ActionBarProps) {
           <button
             type="button"
             onClick={props.onWrite}
-            className="bg-ink hover:bg-ink/85 flex min-h-13 items-center justify-center gap-2 rounded-lg px-5 font-medium whitespace-nowrap text-on-ink"
+            className="acento flex min-h-13 items-center justify-center gap-2 rounded-lg px-5 font-semibold whitespace-nowrap"
           >
             <KeyboardIcon />
             Escribir un cambio
