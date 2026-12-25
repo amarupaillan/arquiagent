@@ -6,7 +6,7 @@ import { plain } from "./kinds.ts";
  * Marcas de equipos de cocina que se reconocen en un nombre. No están las que además son una palabra
  * corriente ("Metro", "Imperial", "Roaster"): con ellas un mesón de 1 metro parecería de marca.
  */
-const BRANDS = [
+export const BRANDS = [
   "Advance Tabco",
   "Alto-Shaam",
   "Ansul",

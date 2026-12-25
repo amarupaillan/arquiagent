@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { ModelBounds } from "@arquiagent/scene-core";
 import { z } from "zod";
 
 import type { Member } from "../../auth/session";
@@ -7,7 +8,7 @@ import type { Json } from "../../database.types";
 import { PlanError } from "../../plans/errors";
 import { oneAtATime } from "../../plans/jobs";
 import type { Db } from "../../plans/store";
-import { convertFile } from "../convert-file";
+import { convertFile, type Told } from "../convert-file";
 import { readDims } from "../dims";
 import { formatOf, IMAGE_TYPES } from "../fetch-file";
 import { readyBounds } from "../glb";
@@ -19,7 +20,9 @@ import { keyOfItem } from "../portal/agent/gather";
 import { MIN_PERMISSION } from "../portal/written";
 import { ROWS } from "../sheets";
 import {
+  DimsInput,
   FileMeta,
+  FROM_MODEL,
   getProduct,
   listProducts,
   MODEL_MAX,
@@ -59,6 +62,8 @@ export interface Kept {
   repeated: boolean;
   /** Es un 3D y la maqueta lo abre. */
   ready: boolean;
+  /** Es un DWG sin volumen: un dibujo, y no un 3D. */
+  flat: boolean;
   /** Algo que la persona tiene que saber. */
   note: string | null;
 }
@@ -67,6 +72,7 @@ export interface ItemFile {
   id: string;
   kind: Kept["kind"];
   format: string;
+  flat: boolean;
   /** Cómo se llamaba. */
   file: string;
   /** Quién dio el permiso y cuándo, como lo escribió la persona. */
@@ -77,6 +83,7 @@ const Stored = z.object({
   format: z.string(),
   file: z.string().default(""),
   original: z.object({ format: z.string() }).optional().catch(undefined),
+  told: z.string().optional().catch(undefined),
   permission: z.object({ said: z.string() }).optional().catch(undefined),
 });
 const KINDS: readonly string[] = ["model", "photo", "datasheet"];
@@ -94,13 +101,14 @@ export async function filesFor(db: Db, member: Member, item: string): Promise<It
   return data.flatMap(({ id, kind, meta }) => {
     const said = Stored.safeParse(meta);
     if (!said.success || !KINDS.includes(kind)) return [];
-    const { format, file, original, permission } = said.data;
+    const { format, file, original, permission, told } = said.data;
     const name = file.split("/").at(-1) ?? "";
     return [
       {
         id,
         kind: kind as Kept["kind"],
         format: original?.format ?? format,
+        flat: told === "flat",
         file: name,
         permission: permission?.said ?? null,
       },
@@ -155,22 +163,32 @@ export async function keepFile(
   const product = await oneAtATime("libreria:guardar", () => productFor(db, member, target));
   const about = { id: product.id, name: product.name };
   const hash = sha256(bytes);
-  // Un DWG que no dice ser 3D puede ser el plano: se guarda, y no cuenta como el 3D del equipo.
-  const solid = format !== "dwg" || /3-?d/i.test(path);
+  // Un DWG puede ser el plano: se guarda, y cuenta como el 3D del equipo si tiene volumen.
+  const solid = (ready: boolean, told?: Told): boolean =>
+    format !== "dwg" || ready || (told !== "flat" && /3-?d/i.test(path));
   const before = await alreadyIn(db, member, product.id, hash);
   if (before) {
     // Si la vez anterior se cortó antes de anotarlo en el equipo, queda anotado ahora.
     await link(db, member, product.id, {
       kind,
-      id: solid ? before.id : null,
+      id: solid(before.ready, before.told) ? before.id : null,
       ready: before.ready,
     });
-    return { product: about, kind, repeated: true, ready: before.ready, note: null };
+    return {
+      product: about,
+      kind,
+      repeated: true,
+      ready: before.ready,
+      flat: before.told === "flat",
+      note: null,
+    };
   }
 
   const original = await upload(db, member, bytes, format);
   if (original === null) throw unavailable();
-  const glb = kind === "model" ? await convert(bytes, format, product.dims) : null;
+  let told: Told | undefined;
+  const glb =
+    kind === "model" ? await convert(bytes, format, product.dims, (said) => (told = said)) : null;
   const bounds = kind !== "model" ? null : readyBounds(glb ?? (format === "glb" ? bytes : EMPTY));
   const converted = glb && bounds ? await upload(db, member, glb, "glb") : null;
   const { data, error } = await db
@@ -188,6 +206,7 @@ export async function keepFile(
         format: converted ? "glb" : format,
         ...(kind === "model" ? { bounds } : {}),
         ...(converted ? { original: { format, path: original, sha256: hash } } : {}),
+        ...(told ? { told } : {}),
         item: product.id,
         file: path.slice(-200),
         ...(from ? { from: from.url } : {}),
@@ -200,10 +219,14 @@ export async function keepFile(
   if (error || !data) throw unavailable();
 
   const ready = bounds !== null;
+  // Un OBJ nunca dice en qué unidad está ni para dónde es arriba, y a un 3D incompleto le puede faltar la
+  // pata o el ducto: de ahí no sale una medida.
+  const measures = format !== "obj" && told !== "partial";
   await link(db, member, product.id, {
     kind,
-    id: solid ? data.id : null,
+    id: solid(ready, told) ? data.id : null,
     ready,
+    size: bounds && measures ? sizeOf(bounds) : null,
     facts: text ? factsIn(text, product, path) : null,
   });
   return {
@@ -211,10 +234,20 @@ export async function keepFile(
     kind,
     repeated: false,
     ready,
-    note: noteOf(kind, format, ready, product),
+    flat: told === "flat",
+    note: noteOf(kind, format, ready, told, product),
   };
 }
 const EMPTY = new Uint8Array();
+
+/** Las medidas del 3D, que viene en metros y con el alto en Y. Todas o ninguna. */
+function sizeOf({ min, max }: ModelBounds): Product["dims"] {
+  const [w, h, d] = [0, 1, 2].map((axis) =>
+    Math.round(((max[axis] ?? 0) - (min[axis] ?? 0)) * 1000),
+  );
+  const dims = DimsInput.safeParse({ w, d, h });
+  return dims.success ? dims.data : null;
+}
 
 /** Manda lo que el archivo trae adentro. El nombre solo se mira donde el contenido no alcanza. */
 function kindOfBytes(bytes: Uint8Array, path: string): { kind: Kept["kind"]; format: string } {
@@ -240,10 +273,24 @@ function noteOf(
   kind: Kept["kind"],
   format: string,
   ready: boolean,
-  { confirmed }: Product,
+  told: Told | undefined,
+  { confirmed, dims }: Product,
 ): string | null {
+  if (told === "flat") {
+    return "Es un dibujo plano, sin volumen: lo guardé en su ficha, y no cuenta como su 3D.";
+  }
   if (kind === "model" && !ready) {
     return `Guardé el ${format.toUpperCase()} original, pero no pude pasarlo a la maqueta. El equipo se sigue viendo como antes.`;
+  }
+  if (told === "partial") {
+    const said = "Al convertirlo se perdieron algunas partes. El original quedó completo.";
+    return dims ? said : `${said} Por eso no tomé sus medidas: tráigame su ficha o escríbalas.`;
+  }
+  if (format === "obj" && dims === null) {
+    return "Un OBJ no dice en qué unidad está: no tomé sus medidas. Tráigame su ficha o escríbalas.";
+  }
+  if (told === "unitless" && dims === null) {
+    return "El archivo no dice en qué unidad está. Lo leí en milímetros: revise sus medidas.";
   }
   // Un producto confirmado no se cambia: el archivo queda guardado junto a él.
   return confirmed && kind !== "photo"
@@ -256,7 +303,7 @@ async function alreadyIn(
   member: Member,
   item: string,
   hash: string,
-): Promise<{ id: string; ready: boolean } | null> {
+): Promise<{ id: string; ready: boolean; told: Told | undefined } | null> {
   for (const column of ["sha256", "meta->original->>sha256"] as const) {
     const { data, error } = await db
       .from("asset")
@@ -269,7 +316,11 @@ async function alreadyIn(
     const [file] = data;
     if (file) {
       const meta = FileMeta.safeParse(file.meta);
-      return { id: file.id, ready: meta.success && meta.data.bounds !== null };
+      return {
+        id: file.id,
+        ready: meta.success && meta.data.bounds !== null,
+        told: meta.data?.told,
+      };
     }
   }
   return null;
@@ -364,14 +415,21 @@ export async function link(
   db: Db,
   member: Member,
   id: string,
-  file: { kind: Kept["kind"]; id: string | null; ready?: boolean; facts?: Facts | null },
+  file: {
+    kind: Kept["kind"];
+    id: string | null;
+    ready?: boolean;
+    facts?: Facts | null;
+    /** Lo que mide su 3D. Vale mientras no se sepa lo que dice su ficha. */
+    size?: Product["dims"];
+  },
 ): Promise<void> {
   await oneAtATime("libreria:guardar", async () => {
     const now = await getProduct(db, member, id);
     if (now.confirmed) return;
     const { data: row, error: unread } = await db
       .from("catalog_item")
-      .select("datasheet_asset_id")
+      .select("datasheet_asset_id, dims_source")
       .eq("id", id)
       .eq("org_id", member.orgId)
       .maybeSingle();
@@ -383,9 +441,11 @@ export async function link(
       ...(file.id && file.kind === "datasheet" && !row.datasheet_asset_id
         ? { datasheet_asset_id: file.id }
         : {}),
-      ...(file.facts?.dims && now.dims === null
+      ...(file.facts?.dims && (now.dims === null || row.dims_source === FROM_MODEL)
         ? { dims_mm: file.facts.dims as unknown as Json, dims_source: file.facts.dimsSource }
-        : {}),
+        : file.size && now.dims === null
+          ? { dims_mm: file.size as unknown as Json, dims_source: FROM_MODEL }
+          : {}),
       ...(file.facts?.needs.length && !now.facts?.length
         ? { requirements: file.facts.needs as unknown as Json }
         : {}),

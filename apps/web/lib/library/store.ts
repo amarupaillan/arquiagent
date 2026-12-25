@@ -22,7 +22,7 @@ import {
   queryOf,
   readCandidate,
 } from "./finder";
-import { convertFile } from "./convert-file";
+import { convertFile, TOLD, type Told } from "./convert-file";
 import { type Web, WebError } from "./firecrawl";
 import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
@@ -64,10 +64,13 @@ const notFound = (): PlanError => new PlanError(404, "NOT_FOUND", "Ese producto 
 // ── Productos ──────────────────────────────────────────────────
 
 const ITEM =
-  "id, category, name, brand, model, family, mount, dims_mm, model_asset_id, photo_asset_id, source_url, source_key, status, requirements";
+  "id, category, name, brand, model, family, mount, dims_mm, dims_source, model_asset_id, photo_asset_id, source_url, source_key, status, requirements";
 /** Las columnas de `20261222170000_library_tags.sql`. Sin esa migración la librería se lista igual. */
 const TAGGED = `${ITEM}, tag, component, build`;
 const FILE = "id, license, license_url, attribution, storage_path, meta";
+
+/** De dónde salieron unas medidas que nadie escribió ni leyó en una ficha. */
+export const FROM_MODEL = "Medidas del archivo 3D de la marca";
 
 const Side = z.number().int().min(1).max(15_000);
 export const DimsInput = z.strictObject({ w: Side, d: Side, h: Side });
@@ -77,6 +80,8 @@ export const FileMeta = z.object({
   bounds: z.object({ min: Triple, max: Triple }).nullable().catch(null).default(null),
   /** Lo que publica el fabricante, si se convirtió. */
   original: z.object({ format: z.string(), path: z.string() }).optional().catch(undefined),
+  /** Lo que avisó la conversión. */
+  told: z.enum(TOLD).optional().catch(undefined),
 });
 
 type Db1<T extends "catalog_item" | "asset" | "library_search"> =
@@ -91,6 +96,7 @@ type Item = Pick<
   | "family"
   | "mount"
   | "dims_mm"
+  | "dims_source"
   | "model_asset_id"
   | "photo_asset_id"
   | "source_url"
@@ -126,6 +132,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
     family: FAMILIES.find((family) => family === item.family) ?? "equipment",
     category: item.category,
     dims: dims.success ? dims.data : null,
+    ...(dims.success && item.dims_source === FROM_MODEL ? { dimsFromModel: true } : {}),
     mount: item.mount as Mount | null,
     photo: photo ? `${at}/foto` : null,
     model3d: meta?.success
@@ -134,6 +141,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
           format: meta.data.format,
           ready: meta.data.bounds !== null,
           bounds: meta.data.bounds,
+          ...(meta.data.told === "partial" ? { partial: true } : {}),
           original: meta.data.original
             ? { url: `${at}/original`, format: meta.data.original.format }
             : null,
@@ -782,12 +790,21 @@ async function storeFile(
   const original = await upload(db, member, bytes, format);
   if (original === null) return null;
   // El original se guarda siempre. Si se pudo convertir, lo que se abre es el GLB.
-  const glb = kind === "model" ? await convert?.(bytes, format, candidate.dims) : null;
+  let told: Told | undefined;
+  const glb =
+    kind === "model"
+      ? await convert?.(bytes, format, candidate.dims, (said) => (told = said))
+      : null;
   const bounds = glb ? readyBounds(glb) : format === "glb" ? readyBounds(bytes) : null;
   const converted = glb && bounds ? await upload(db, member, glb, "glb") : null;
   const path = converted ?? original;
   const meta = converted
-    ? { format: "glb", bounds, original: { format, path: original, sha256: sha256(bytes) } }
+    ? {
+        format: "glb",
+        bounds,
+        original: { format, path: original, sha256: sha256(bytes) },
+        ...(told ? { told } : {}),
+      }
     : { format, ...(format === "glb" ? { bounds } : {}) };
   const { data, error } = await db
     .from("asset")

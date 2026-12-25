@@ -41,6 +41,8 @@ export interface Product {
   category: string;
   /** null: falta. Hay que preguntarla antes de ponerlo en el plano. */
   dims: Dims | null;
+  /** Las medidas se tomaron de su archivo 3D: nadie las escribió ni las leyó en una ficha. */
+  dimsFromModel?: boolean;
   mount: Mount | null;
   /** Dirección de la foto dentro de la app. */
   photo: string | null;
@@ -77,6 +79,8 @@ export interface ProductModel {
   /** Se puede mostrar en la maqueta. Si no, se dibuja la forma genérica con las medidas reales. */
   ready: boolean;
   bounds: ModelBounds | null;
+  /** Al convertirlo se perdieron partes: se ve, pero incompleto. */
+  partial?: boolean;
   /** Lo que publicó el fabricante, cuando lo que se muestra es una conversión. */
   original?: { url: string; format: string } | null;
 }

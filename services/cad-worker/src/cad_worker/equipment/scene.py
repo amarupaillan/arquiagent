@@ -74,6 +74,8 @@ class Scene:
     lost: int = 0
     solids: int = 0
     meshes: int = 0
+    # No dice en qué unidad está, o la que dice no puede ser: se leyó en milímetros.
+    unitless: bool = False
 
     def add(self, corners: Iterable[Vec], color: Color) -> None:
         self.triangles.setdefault(color, []).extend(corners)
@@ -104,6 +106,7 @@ class Scene:
                 "solids": self.solids,
                 "lostSolids": self.lost,
                 "lostFaces": self.step.skipped,
+                "unitless": self.unitless,
             },
         }
 
@@ -142,9 +145,10 @@ class _Reader:
     def read(self) -> Scene:
         file = self.file
         try:
-            unit = MILLIMETRES.get(int(ezdwg.read(file).insunits or 0), 1.0)
+            declared = int(ezdwg.read(file).insunits or 0)
         except (ValueError, KeyError):
-            unit = 1.0
+            declared = 0
+        unit = MILLIMETRES.get(declared, 1.0)
         _, _, entities, _, layers, names, heads = raw.decode_document_graph(file)
         head = dict(heads).get("model_space_block_header")
         block_of = dict(names)
@@ -174,6 +178,8 @@ class _Reader:
         if unit != 1.0 and _is_oversized(self.scene.size(), unit):
             self.scene = Scene()
             self.walk(model, place, GREY, None, (model,))
+            declared = 0
+        self.scene.unitless = declared == 0 or declared not in MILLIMETRES
         return self.scene
 
     def standing(self, model: str) -> Place:

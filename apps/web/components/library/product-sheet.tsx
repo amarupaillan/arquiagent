@@ -116,9 +116,11 @@ export function ProductSheet({
         ? own
           ? "Se dibuja con sus partes y sus medidas"
           : "Forma genérica, con sus medidas"
-        : product.model3d.ready
-          ? "Con su modelo 3D"
-          : `Forma genérica. Hay un archivo ${product.model3d.format.toUpperCase()} guardado`,
+        : product.model3d.partial
+          ? "3D de la marca. Al convertirlo se perdieron algunas partes; el original está completo"
+          : product.model3d.ready
+            ? "Con su modelo 3D"
+            : `Forma genérica. Hay un archivo ${product.model3d.format.toUpperCase()} guardado`,
     ],
   ];
   const license = files.some(({ permission }) => permission !== null)
@@ -234,6 +236,7 @@ export function ProductSheet({
               {product.brand
                 ? "Es un producto de marca: ni sus medidas ni sus partes se modifican."
                 : "No se sabe si es de una marca. Mientras tanto no se modifica."}
+              {product.dimsFromModel ? " Las medidas salieron de su archivo 3D." : ""}
               {product.confirmed ? "" : " Compárelas con la ficha del fabricante y confírmelas."}
             </Notice>
           ) : own ? (
@@ -252,7 +255,10 @@ export function ProductSheet({
                 : "Todavía no se saben sus medidas, y sin ellas no se puede poner en un plano."}
             </Notice>
           ) : (
-            <Notice tone="doubt">Por confirmar. Compárelas con la ficha del fabricante.</Notice>
+            <Notice tone="doubt">
+              Por confirmar.{product.dimsFromModel ? " Salieron de su archivo 3D." : ""} Compárelas
+              con la ficha del fabricante.
+            </Notice>
           )}
           {editable && !locked ? (
             <label className="block">
@@ -408,14 +414,14 @@ function Files({ product, files }: { product: string; files: readonly ItemFile[]
         ) : null}
         {others.length > 0 ? (
           <ul>
-            {others.map(({ id, kind, format, file }) => (
+            {others.map(({ id, kind, format, file, flat }) => (
               <li key={id}>
                 <a
                   href={url(id)}
                   className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4"
                 >
                   <span className="break-all">
-                    {FILE_NAMES[kind]}: {file || format.toUpperCase()}
+                    {flat ? "Dibujo" : FILE_NAMES[kind]}: {file || format.toUpperCase()}
                   </span>
                 </a>
               </li>

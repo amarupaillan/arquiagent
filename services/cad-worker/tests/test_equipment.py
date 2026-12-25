@@ -64,7 +64,8 @@ def test_faces_come_out_where_they_are(tmp_path: Path) -> None:
     code, answer = _command(_write(tmp_path / "a.dwg"))
     assert code == 0
     assert answer["step"] is None
-    assert answer["read"] == {"meshes": 1, "solids": 0, "lostSolids": 0, "lostFaces": 0}
+    lost = {"lostSolids": 0, "lostFaces": 0}
+    assert answer["read"] == {"meshes": 1, "solids": 0, **lost, "unitless": True}
     points = _points(answer)
     assert len(points) == 6
     assert set(points) == {(0, 0, 900), (600, 0, 900), (600, 400, 900), (0, 400, 900)}
