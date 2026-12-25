@@ -4,6 +4,7 @@ import {
   type Doc,
   type EquipmentKind,
   isDoubtfulFurniture,
+  isLeftOut,
   plain,
 } from "@arquiagent/plan-core";
 import {
@@ -86,7 +87,7 @@ export function itemsOf(doc: Doc): Item[] {
     ...Object.values(doc.equipment)
       // Las sillas y las plantas del comedor no son equipos de la cocina. Lo que solo parece un
       // mueble sigue en la lista hasta que alguien lo confirme: puede ser un mesón.
-      .filter(({ id, group }) => group === undefined || isDoubtfulFurniture(doc, id))
+      .filter((piece) => !isLeftOut(doc, piece))
       .map((piece) =>
         // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
         equipmentItem(
