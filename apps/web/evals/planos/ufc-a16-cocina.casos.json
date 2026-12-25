@@ -1,0 +1,55 @@
+{
+  "written": ["COCINA CALIENTE"],
+  "cases": [
+    {
+      "is": ["equipment"],
+      "called": "freidor",
+      "what": "freidora"
+    },
+    {
+      "is": ["equipment"],
+      "called": "cocina|horno|anafe|fog",
+      "what": "cocina con horno"
+    },
+    {
+      "is": ["structure"],
+      "called": "ventan|pasa",
+      "what": "ventanilla pasaplatos"
+    },
+    {
+      "is": ["equipment"],
+      "called": "congel|refriger|freezer|frio|camara",
+      "what": "congelador"
+    },
+    {
+      "is": ["equipment", "furniture"],
+      "called": "estant|rack|repisa",
+      "what": "estantería"
+    },
+    {
+      "is": ["part", "equipment"],
+      "called": "taza|lavafondo|poceta|fregadero|lavaplato",
+      "what": "taza de lavado en el mesón"
+    },
+    {
+      "is": ["equipment"],
+      "called": "batidor|mezclador|amasad",
+      "what": "batidora de sobremesa"
+    },
+    {
+      "is": ["equipment"],
+      "called": "cortador|fiambr|rebanador",
+      "what": "cortadora de fiambre"
+    },
+    {
+      "is": ["equipment"],
+      "called": "procesador|cutter|picador|cortador",
+      "what": "procesadora"
+    },
+    {
+      "is": ["equipment", "part", "furniture"],
+      "called": "repisa|estante",
+      "what": "repisa"
+    }
+  ]
+}

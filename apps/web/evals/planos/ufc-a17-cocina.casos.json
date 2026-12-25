@@ -1,0 +1,55 @@
+{
+  "written": ["COCINA CALIENTE"],
+  "cases": [
+    {
+      "is": ["equipment"],
+      "called": "pelador",
+      "what": "peladora de papas"
+    },
+    {
+      "is": ["part", "equipment"],
+      "called": "taza|lava|poceta|fregadero",
+      "what": "dos tazas de lavado"
+    },
+    {
+      "is": ["sanitary", "equipment"],
+      "called": "lavaman",
+      "what": "lavamanos"
+    },
+    {
+      "is": ["equipment"],
+      "called": "marmita|olla",
+      "what": "marmita"
+    },
+    {
+      "is": ["equipment"],
+      "called": "batidor|mezclador|amasad",
+      "what": "batidora de pie"
+    },
+    {
+      "is": ["equipment"],
+      "called": "cortador|fiambr|rebanador",
+      "what": "cortadora de fiambre"
+    },
+    {
+      "is": ["equipment"],
+      "called": "tolva|contenedor|carro|basurero|ingrediente",
+      "what": "carro de ingredientes bajo el mesón"
+    },
+    {
+      "is": ["equipment", "part", "furniture"],
+      "called": "cuchill|repisa|barra",
+      "what": "portacuchillos"
+    },
+    {
+      "is": ["structure"],
+      "called": "muro|mure|tabique",
+      "what": "murete entre equipos"
+    },
+    {
+      "is": ["equipment"],
+      "called": "refriger|congel|fri|camara",
+      "what": "refrigerador"
+    }
+  ]
+}
