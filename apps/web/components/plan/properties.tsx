@@ -1,7 +1,7 @@
 "use client";
 
 import type { Command } from "@arquiagent/plan-contract";
-import { type Doc, type Drawing, type Gap } from "@arquiagent/plan-core";
+import { type Doc, type Drawing, type Gap, isDoubtfulFurniture } from "@arquiagent/plan-core";
 import type { FinishOp } from "@arquiagent/scene-core";
 import { lazy, Suspense, useMemo } from "react";
 
@@ -20,6 +20,7 @@ import {
   STATE_NAMES,
 } from "./pieces";
 import { squareMetres } from "./plan-view";
+import { isEquipment, isFurniture } from "./say";
 
 interface PropertiesProps {
   doc: Doc;
@@ -196,6 +197,30 @@ function PieceSheet({
             </div>
           </Section>
         ) : null}
+        {doc.equipment[id]?.group === undefined ? null : (
+          <Section title="¿Qué es?">
+            <div className="flex flex-wrap gap-1.5">
+              {isDoubtfulFurniture(doc, id) ? (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  className={ACTION}
+                  onClick={() => onCommand(isFurniture(id))}
+                >
+                  Es un mueble
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={disabled}
+                className={ACTION}
+                onClick={() => onCommand(isEquipment(id))}
+              >
+                Es un equipo
+              </button>
+            </div>
+          </Section>
+        )}
         {info.kind === "space" ? null : (
           <Section title="En la obra">
             <div role="group" aria-label="Qué pasa con esta pieza en la obra" className="seg">

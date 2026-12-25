@@ -93,7 +93,7 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 
 ## Mobiliario y plantas
 
-Una silla, una mesa o una planta va como `equipment.place` con `group: "furniture"` o `group: "plant"`, y su pieza con el mismo `kind`. Sin `group` es un equipo de la cocina. Lo que lleva código o nombre escrito es siempre equipo. Un ventanal de más de 6 m va en varias ventanas seguidas.
+Una silla, una mesa o una planta va como `equipment.place` con `group: "furniture"` o `group: "plant"`, y su pieza con el mismo `kind`. Sin `group` es un equipo de la cocina. Lo que lleva código o nombre escrito es siempre equipo. Una silla o una mesa contra un muro, una silla sin mesa y una mesa con una sola silla van con `sure: "assumed"`, y siguen en la cotización hasta que alguien las confirme. Si la persona dice que es un equipo (`Changes.equipment`) o le pone un nombre que no es de mueble (`isFurnitureName`, en `plan-core`), pierde su `group`. Lo que quedó dudoso se ve con su nombre en el plano ya creado, sale en «Revíselo» y se confirma en Propiedades. Un ventanal de más de 6 m va en varias ventanas seguidas.
 
 ## Avance (opcional)
 
@@ -101,7 +101,7 @@ El pedido puede traer además `progress_path`, una ruta de la carpeta temporal: 
 agregando ahí una línea JSON por cada pasada o zona terminada, con la forma de
 `docs/coordinacion/contratos/lectura-por-capas.md`. El aviso `open` trae además
 `sheet: {page, pages, scale, trace}`. La respuesta completa manda sobre los avisos. Sin escala no
-hay avisos.
+hay avisos. Hoy la lectura va por pasadas: `zones.py` existe, pero `read.py` todavía no lo usa.
 
 La pantalla pide el avance con `Accept: application/x-ndjson` y recibe esos avisos, más
 `{"t": "beat"}` cada 15 s y, al final, `{"t": "done", "reading"}` o `{"t": "error", "error"}`

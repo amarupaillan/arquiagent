@@ -929,7 +929,14 @@ export function Workspace(props: WorkspaceProps) {
     write();
   };
 
+  /** Marcas hechas mientras se guardaba algo que no cambia el dibujo: se leen al terminar. */
+  const waiting = useRef<Array<{ result: Reading; marks: Stroke[] }>>([]);
   const readMark = (result: Reading, marks: Stroke[]): void => {
+    if (deciding === "aceptar" || deciding === "reintentar") {
+      waiting.current.push({ result, marks });
+      return;
+    }
+    // Al deshacer o volver atrás el plano es otro: lo marcado puede ya no estar.
     if (deciding !== null) {
       ink.current?.dismiss(marks);
       setProblem("Todavía estaba guardando lo anterior. Haga la marca de nuevo.");
@@ -970,6 +977,15 @@ export function Workspace(props: WorkspaceProps) {
         });
     }
   };
+  const readHeld = useEffectEvent((): void => {
+    const held = waiting.current.splice(0);
+    for (const { result, marks } of held) readMark(result, marks);
+    // Leer la marca limpia los avisos, y que no se guardó lo anterior se tiene que saber.
+    if (held.length > 0 && problem !== null) setProblem(problem);
+  });
+  useEffect(() => {
+    if (deciding === null) readHeld();
+  }, [deciding]);
   /** Lo que rodeó en la maqueta. */
   const lasso = (ids: readonly string[]): void => {
     if (!aiming) readMark({ kind: "select", ids: [...ids] }, []);

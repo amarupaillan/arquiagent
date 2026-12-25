@@ -3,6 +3,7 @@ import {
   type Doc,
   draftDrawing,
   hoodsWithoutHeight,
+  isDoubtfulFurniture,
   KITCHEN_RULES,
   looseEnds,
   type MeasureTarget,
@@ -111,6 +112,15 @@ export function reviewPlan(doc: Doc, written: readonly Written[] = []): Finding[
       level: "look",
       text: `El croquis dice ${item.text} (${item.what}) y ahora mide ${metres(check.actual)}. Si lo cambió usted, está bien.`,
       ids: idsOfTarget(item.target),
+    });
+  }
+
+  const unsure = Object.keys(doc.equipment).filter((id) => isDoubtfulFurniture(doc, id));
+  for (const id of unsure) {
+    findings.push({
+      level: "look",
+      text: `${capital(the(id))} parece un mueble, pero puede ser un equipo. Tóquelo y dígalo en Propiedades.`,
+      ids: [id],
     });
   }
 

@@ -1,3 +1,4 @@
+import { isFurnitureName } from "../furniture.ts";
 import type { Op } from "@arquiagent/ops-schema";
 
 import { clearFinishes } from "../finishes.ts";
@@ -48,8 +49,13 @@ export function setEdge({ doc }: Ask, { id, edge, mm }: CommandOf<"set_edge">): 
 export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const { id, label, catalog_id } = command;
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
-  if (own(doc.equipment, id)) {
+  const piece = own(doc.equipment, id);
+  if (piece) {
+    // Lo del catálogo se compra: siempre es equipo.
+    const moved =
+      piece.group !== undefined && (catalog_id !== undefined || !isFurnitureName(label));
     const patch = {
+      ...(moved ? { group: null } : {}),
       label,
       catalog_id: catalog_id ?? null,
       category: null,
@@ -59,7 +65,13 @@ export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
     };
     // Un producto de la librería viene con sus materiales: los que se le pusieron eran de la anterior.
     const cleared = catalog_id === undefined ? [] : clearFinishes(doc, id);
-    return { ops: [...cleared, { op: "equipment.set", id, patch }], said };
+    // Dicho qué equipo es, su nombre deja de ser una duda. Con nombre de mueble la duda sigue: solo
+    // confirmarlo a propósito lo saca de la cotización.
+    const known: Op[] =
+      doc.facts[`${id}.label`]?.sure === "assumed" && (piece.group === undefined || moved)
+        ? [{ op: "fact.set", key: `${id}.label`, fact: null }]
+        : [];
+    return { ops: [...cleared, { op: "equipment.set", id, patch }, ...known], said };
   }
   if (own(doc.elements, id) && catalog_id === undefined) {
     return { ops: [{ op: "element.set", id, patch: { label } }], said };

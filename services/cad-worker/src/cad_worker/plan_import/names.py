@@ -16,7 +16,6 @@ def plain(text: str) -> str:
 _LAYERS = {
     # Escaleras, ascensores y ductos del edificio: ni muro ni equipo.
     "building": r"\bescaleras?\b|\bstairs?\b|\bascensor(es)?\b|\belevator|\bshafts?\b",
-    "plant": r"\bpaisa|\bvegetacion\b|\bjardin|\barbol(es)?\b|\barbustos?\b|\bl plnt|\blandscape",
     "wall": r"\bmuros?\b|\bwalls?\b|\btabiques?\b|\bmur\b|\balbanil|\bpared"
     r"|\bse construyen?\b|\ba construir\b",  # así marca la oficina los tabiques nuevos
     "door": r"\bpuertas?\b|\bdoors?\b|\bptas?\b",
@@ -26,6 +25,9 @@ _LAYERS = {
     "hatch": r"\bachurad|\bhatch|\btramas?\b|\bpatt|\bceramic|\bpavimento|\bpiso|\bfloor",
     "title": r"\bvineta\b|\bmarco\b|\btitle|\bttlb\b|\blamina\b|\bformato\b|\bborder",
     "column": r"\bpilar(es)?\b|\bcolumnas?\b|\bcols?\b|\bestructura\b",
+    # Al final: "Muro jardinera" es un muro. Y un jardín infantil es un edificio.
+    "plant": r"\bpaisa|\bvegetacion\b|\bjardin(?!(es)? infantil)|\barbol(es)?\b|\barbustos?\b"
+    r"|\bl plnt|\blandscape",
 }
 _LAYER_RULES = [(kind, re.compile(rule)) for kind, rule in _LAYERS.items()]
 

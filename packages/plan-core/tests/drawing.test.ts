@@ -273,5 +273,7 @@ describe("mobiliario del comedor", () => {
       ["f1", ""],
     ]);
     expect(floorOf(doc).pieces.map((item) => item.id)).toEqual(["e1"]);
+    doc.facts["f1.label"] = { source: "import", sure: "assumed" };
+    expect(planDrawing(doc).equipment[1]?.label).toBe("Silla");
   });
 });

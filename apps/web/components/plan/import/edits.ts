@@ -56,6 +56,13 @@ export const retyping = (changes: Changes, id: string, type: OpeningKind): Chang
   ...changes,
   openings: [...others(changes.openings, id), { id, type }],
 });
+/** No es un mueble: es un equipo. Lo que se había dicho de él como mueble ya no vale. */
+export const asEquipment = (changes: Changes, id: string): Changes => ({
+  ...changes,
+  equipment: [...new Set([...changes.equipment, id])],
+  names: others(changes.names, id),
+  checked: changes.checked.filter((other) => other !== id),
+});
 export const checking = (changes: Changes, id: string): Changes => ({
   ...changes,
   checked: [...new Set([...changes.checked, id])],

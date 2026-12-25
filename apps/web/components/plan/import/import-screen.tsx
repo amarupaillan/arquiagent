@@ -17,6 +17,7 @@ import {
   answering,
   besideOf,
   blockedBy,
+  asEquipment,
   checking,
   namingAll,
   previewOf,
@@ -341,6 +342,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             alike={sameCode(piece, preview?.doubts ?? []).length}
             onName={(next) => change(namingAll(changes, piece, preview?.doubts ?? [], next))}
             onType={(type) => change(retyping(changes, piece.id, type))}
+            onEquipment={() => change(asEquipment(changes, piece.id))}
             onCheck={() => change(checking(changes, piece.id))}
             onRemove={() => {
               change(removing(changes, piece.id));
