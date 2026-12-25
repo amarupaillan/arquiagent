@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { type Changes, NO_CHANGES } from "../../../lib/imports/changes";
 import { type Reading, type ReadRequest, WHOLE } from "../../../lib/imports/contract";
-import { ask } from "../request";
+import { NOT_YET, type Progress, progressed } from "../../../lib/imports/progress";
+import { readPlan } from "./read-plan";
 
 export interface Shown {
   /** Con qué se leyó: crear el plano manda lo mismo. */
@@ -16,6 +17,8 @@ export interface ImportState {
   shown: Shown | null;
   /** Se está leyendo. Lo anterior sigue a la vista. */
   reading: boolean;
+  /** Lo que ya se sabe de lo que se está leyendo. */
+  progress: Progress;
   /** Va a demorar más de lo normal. */
   slow: boolean;
   problem: string | null;
@@ -47,6 +50,7 @@ export function useImport(file: File): ImportState {
   const [shown, setShown] = useState<Shown | null>(null);
   const [reading, setReading] = useState(true);
   const [slow, setSlow] = useState(false);
+  const [progress, setProgress] = useState<Progress>(NOT_YET);
   const [problem, setProblem] = useState<string | null>(null);
   const [history, setHistory] = useState<Changes[]>([NO_CHANGES]);
   const running = useRef<AbortController | null>(null);
@@ -62,13 +66,12 @@ export function useImport(file: File): ImportState {
       setReading(true);
       setSlow(false);
       setProblem(null);
+      setProgress(NOT_YET);
       const timer = setTimeout(() => {
         if (running.current === mine) setSlow(true);
       }, SLOW_MS);
-      const reply = await ask<Reading>("/api/planos/importar/leer", {
-        method: "POST",
-        body: formFor(file, request),
-        signal: mine.signal,
+      const reply = await readPlan(formFor(file, request), mine.signal, (event) => {
+        if (running.current === mine) setProgress((now) => progressed(now, event));
       });
       clearTimeout(timer);
       if (running.current !== mine) return;
@@ -98,6 +101,7 @@ export function useImport(file: File): ImportState {
   return {
     shown,
     reading,
+    progress,
     slow,
     problem,
     changes: history.at(-1) ?? NO_CHANGES,

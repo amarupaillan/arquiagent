@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import simple from "../../../../packages/plan-contract/fixtures/cocina-simple.json";
 import ell from "../../../../packages/plan-contract/fixtures/cocina-en-l.json";
 import { Command, readPlan } from "../../../../packages/plan-contract/src/index";
-import { readInk, type Reading, recognise } from "../../lib/ink/recognise";
+import { dotAt, readInk, type Reading, recognise } from "../../lib/ink/recognise";
 import type { Stroke } from "../../lib/ink/strokes";
 import { arc, headOf, type Pt } from "./hand";
 
@@ -359,6 +359,11 @@ describe("readInk", () => {
     expect(readInk([tap(2000, 2600)], kitchen, at100)).toEqual([]);
   });
 
+  it("tells a tap from a stroke, so a dimension under it can be opened", () => {
+    expect(dotAt([line(p(100, 200), p(110, 210))], 0.1)).toEqual({ x: 100, y: 200 });
+    expect(dotAt([line(p(100, 200), p(900, 200))], 0.1)).toBeNull();
+  });
+
   describe("a tap that falls a little outside", () => {
     // A 1:100 en pantalla, 1 px son 10 mm.
     const dot = (x: number, y: number): Stroke => line(p(x, y), p(x + 1, y + 1));
@@ -377,6 +382,12 @@ describe("readInk", () => {
       // El lavaplatos llega hasta y = 700.
       for (const px of [2, 8]) expect(picked(2500, 700 + px * 10), `${px} px`).toEqual(["e1"]);
       expect(picked(2500, 700 + 120)).toEqual([]);
+    });
+
+    it("takes the wall when the tip is on it, beside a door", () => {
+      // El vano va de x = 500 a 1400; a la derecha sigue el muro.
+      expect(picked(1450, 4075)).toEqual(["w3"]);
+      expect(picked(950, 4075)).toEqual(["p1"]);
     });
 
     it("takes the one under the tip, and between two the closest", () => {

@@ -1,5 +1,12 @@
 import { type Element, type Equipment, LIMITS } from "@arquiagent/ops-schema";
-import { classifyEquipment, type Doc, type EquipmentKind, plain } from "@arquiagent/plan-core";
+import {
+  classifyEquipment,
+  type Doc,
+  type EquipmentKind,
+  isDoubtfulFurniture,
+  isLeftOut,
+  plain,
+} from "@arquiagent/plan-core";
 import {
   equipmentSolids,
   finishName,
@@ -77,14 +84,18 @@ const ELEMENTS = { counter: "Mesón de obra", duct: "Ducto", plinth: "Zócalo" }
 export function itemsOf(doc: Doc): Item[] {
   const scene = sceneOf(doc);
   return [
-    ...Object.values(doc.equipment).map((piece) =>
-      // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
-      equipmentItem(
-        doc,
-        piece,
-        piece.catalog_id === undefined ? chosenMaterials(scene, piece) : [],
+    ...Object.values(doc.equipment)
+      // Las sillas y las plantas del comedor no son equipos de la cocina. Lo que solo parece un
+      // mueble sigue en la lista hasta que alguien lo confirme: puede ser un mesón.
+      .filter((piece) => !isLeftOut(doc, piece))
+      .map((piece) =>
+        // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
+        equipmentItem(
+          doc,
+          piece,
+          piece.catalog_id === undefined ? chosenMaterials(scene, piece) : [],
+        ),
       ),
-    ),
     ...Object.values(doc.elements).flatMap(elementItem),
   ];
 }
@@ -126,6 +137,7 @@ function equipmentItem(doc: Doc, piece: Equipment, materials: readonly string[])
     build?.shelf === undefined ? null : build.shelf ? "con repisa" : "sin repisa",
     build?.splashback === undefined ? null : build.splashback ? "con respaldo" : "sin respaldo",
     materials.length > 0 ? `en ${materials.join(" y ")}` : null,
+    isDoubtfulFurniture(doc, id) ? "por confirmar: puede ser un mueble" : null,
   ].filter((part) => part !== null);
   const assumed = (["footprint", "height"] as const).some(
     (field) => doc.facts[`${id}.${field}`]?.sure === "assumed",

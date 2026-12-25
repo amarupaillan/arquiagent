@@ -6,13 +6,28 @@ import json
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 from cad_worker.plan_import.code_list import read_code_list
 from cad_worker.plan_import.model import Refused
 from cad_worker.plan_import.photo import to_jpeg
-from cad_worker.plan_import.read import answer
+from cad_worker.plan_import.read import Tell, answer
 
 BROKEN = "Ese archivo trae datos que no pude leer. Guárdelo de nuevo en su CAD y vuelva a subirlo."
+
+
+def _teller(path: str | None) -> Tell | None:
+    """Cada avance, en su línea, al final del archivo que mira la app."""
+
+    if not path:
+        return None
+
+    def tell(event: dict[str, Any]) -> None:
+        line = json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n"
+        with Path(path).open("ab") as log:
+            log.write(line.encode("utf-8", "replace"))
+
+    return tell
 
 
 def main() -> int:
@@ -25,7 +40,7 @@ def main() -> int:
         elif request["kind"] == "codes":
             body = read_code_list(path, request["as"])
         else:
-            body = answer(request)
+            body = answer(request, _teller(request.get("progress_path")))
         out = json.dumps(body, ensure_ascii=False, allow_nan=False)
         code = 0
     except Refused as exc:

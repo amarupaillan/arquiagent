@@ -22,7 +22,10 @@ export function ReviewPanel({
   findings,
   picked,
   onPick,
+  pending = false,
 }: {
+  /** Todavía se está revisando el plano como está ahora. */
+  pending?: boolean;
   findings: readonly Finding[];
   picked: number | null;
   onPick: (index: number) => void;
@@ -37,7 +40,11 @@ export function ReviewPanel({
   );
   return (
     <div className="space-y-4 px-3.5 py-2">
-      {findings.length === 0 ? (
+      {findings.length === 0 && pending ? (
+        <p className="text-lg font-semibold" role="status">
+          Revisando…
+        </p>
+      ) : findings.length === 0 ? (
         <p className="text-lg font-semibold">No encontré nada que corregir.</p>
       ) : (
         <p className="text-lg">

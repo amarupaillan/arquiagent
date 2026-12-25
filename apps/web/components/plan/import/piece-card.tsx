@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 
-import type { OpeningKind } from "../../../lib/imports/changes";
+import { isGrouped, isNamed, type OpeningKind } from "../../../lib/imports/changes";
 import type { ImportPiece } from "../../../lib/imports/contract";
 import { kindName } from "../../../lib/imports/tell";
 import { Button } from "../../ui/button";
@@ -25,6 +25,7 @@ export function PieceCard({
   names,
   onName,
   onType,
+  onEquipment,
   onCheck,
   onRemove,
   onClose,
@@ -39,13 +40,15 @@ export function PieceCard({
   names: readonly string[];
   onName: (name: string) => void;
   onType: (type: OpeningKind) => void;
+  /** No es un mueble: es un equipo. */
+  onEquipment: () => void;
   onCheck: () => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState(piece.name);
   const field = useId();
-  const named = piece.kind === "equipment" || piece.kind === "room";
+  const named = isNamed(piece.kind);
   const opening = OPENINGS.some(([type]) => type === piece.kind);
   const fresh = name.trim() !== "" && name.trim() !== piece.name;
 
@@ -129,6 +132,11 @@ export function PieceCard({
         {doubtful ? (
           <Button type="button" variant="outline" onClick={onCheck}>
             Está bien así
+          </Button>
+        ) : null}
+        {isGrouped(piece.kind) ? (
+          <Button type="button" variant="outline" onClick={onEquipment}>
+            Es un equipo
           </Button>
         ) : null}
         <Button type="button" variant="outline" className="text-redline" onClick={onRemove}>

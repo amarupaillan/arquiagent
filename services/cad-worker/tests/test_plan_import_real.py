@@ -16,8 +16,14 @@ from cad_worker.plan_import.glass import add_glass
 from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Shape
 from cad_worker.plan_import.names import layer_kind
 from cad_worker.plan_import.pdf_source import _spaced, read_pdf
-from cad_worker.plan_import.pieces import Found, _Guides
-from cad_worker.plan_import.read import _recognise, _whole_leaves, _whole_squares, _write
+from cad_worker.plan_import.pieces import _Guides
+from cad_worker.plan_import.read import (
+    _Progress,
+    _recognise,
+    _whole_leaves,
+    _whole_squares,
+    _write_walls,
+)
 from cad_worker.plan_import.scale import (
     PT_MM,
     DimText,
@@ -151,7 +157,7 @@ def _room(x: float, y: float, w: float, d: float, layer: str = "A-MUROS") -> lis
 def _read(lines: list[Line]) -> dict[str, Any]:
     out: dict[str, Any] = {"kind": "dxf", "notes": [], "ops": [], "pieces": []}
     drawing = Drawing(width=60_000.0, height=60_000.0, lines=lines, unit_mm=1.0)
-    _recognise(drawing, Scale(1.0, "units", "mm"), out)
+    _recognise(drawing, Scale(1.0, "units", "mm"), out, _Progress(None))
     return out
 
 
@@ -245,7 +251,7 @@ def _coded(labels: list[tuple[str, float, float]], lines: list[Line]) -> dict[st
         unit_mm=1.0,
     )
     out: dict[str, Any] = {"kind": "dxf", "ops": [], "pieces": [], "notes": []}
-    _recognise(drawing, Scale(1.0, "ratio"), out)
+    _recognise(drawing, Scale(1.0, "ratio"), out, _Progress(None))
     return out
 
 
@@ -430,7 +436,7 @@ def test_a_stair_is_not_equipment() -> None:
 
 def _said(walls: list[Wall]) -> list[tuple[str, str]]:
     out: dict[str, Any] = {"ops": [], "pieces": [], "notes": []}
-    _write(walls, Found([], [], []), out)
+    _write_walls(walls, out)
     return [(p["sure"], p["why"]) for p in out["pieces"] if p["kind"] == "wall"]
 
 

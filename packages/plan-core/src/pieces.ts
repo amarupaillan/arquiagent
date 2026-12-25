@@ -102,6 +102,7 @@ export function equipmentPlace({ doc }: Ctx, op: Extract<Op, { op: "equipment.pl
         base_z: op.base_z,
         mount: op.mount,
         category: op.category,
+        group: op.group,
         state: op.state,
         moved_from: op.moved_from,
         attach: op.attach,
