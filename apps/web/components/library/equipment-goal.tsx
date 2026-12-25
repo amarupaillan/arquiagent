@@ -31,7 +31,7 @@ export function EquipmentGoal({ goal, toAdd }: { goal: Goal; toAdd: number }) {
             ] as const
           ).map(([label, count]) => (
             <div key={label} className="bg-paper-deep rounded-lg px-3 py-2">
-              <dt className="text-ink-soft text-[0.8125rem]">{label}</dt>
+              <dt className="text-ink-soft text-sm">{label}</dt>
               <dd className="text-xl font-semibold tabular-nums">{count}</dd>
             </div>
           ))}
@@ -61,12 +61,12 @@ function GroupRows({ group, rows }: { group: Group; rows: readonly GoalRow[] }) 
     <details className="border-line border-t">
       <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
         <span className="font-medium">{GROUPS[group]}</span>
-        <span className="text-ink-soft text-[0.8125rem] tabular-nums">
+        <span className="text-ink-soft text-sm tabular-nums">
           {done} de {rows.length} con ficha
         </span>
       </summary>
       <div className="overflow-x-auto pb-3">
-        <table className="w-full min-w-[34rem] text-left text-[0.8125rem]">
+        <table className="w-full min-w-[34rem] text-left text-sm">
           <thead className="text-ink-soft">
             <tr>
               {["Equipo", "Marca y modelo", "Ficha", "3D", "Qué falta"].map((title) => (

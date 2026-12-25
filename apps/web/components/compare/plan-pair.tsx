@@ -89,7 +89,7 @@ export function PlanPair({
       mark.kind === "moved" ? { ...mark, hollow: true } : mark,
     );
     return (
-      <figure className="bg-sheet shadow-card rounded-xl p-2">
+      <figure className="lamina bg-sheet shadow-card rounded-xl p-2">
         <figcaption className="px-2 pt-1 font-medium">
           {after.name}, con lo que cambió desde la {before.name.toLowerCase()}
         </figcaption>
@@ -108,7 +108,7 @@ export function PlanPair({
           [now, after.name],
         ] as const
       ).map(([side, name], index) => (
-        <figure key={index} className="bg-sheet shadow-card min-w-0 rounded-xl p-2">
+        <figure key={index} className="lamina bg-sheet shadow-card min-w-0 rounded-xl p-2">
           <figcaption className="px-2 pt-1 font-medium">{name}</figcaption>
           {drawn(side.drawing) ? (
             <div className="relative">

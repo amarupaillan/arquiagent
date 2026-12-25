@@ -254,7 +254,7 @@ function Choices(props: {
             type="button"
             aria-pressed={item.id === props.current}
             onClick={() => props.onPick(item.id)}
-            className="hover:bg-ink/6 aria-pressed:bg-ink flex min-h-12 w-full flex-col justify-center rounded-lg px-3 py-1 text-left aria-pressed:text-white"
+            className="hover:bg-ink/6 aria-pressed:bg-ink flex min-h-12 w-full flex-col justify-center rounded-lg px-3 py-1 text-left aria-pressed:text-on-ink"
           >
             <span className="font-medium">{item.name}</span>
             <span className="text-sm opacity-80">{item.about}</span>

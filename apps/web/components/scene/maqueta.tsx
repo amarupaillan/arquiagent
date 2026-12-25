@@ -127,7 +127,7 @@ export function Maqueta({
         made = createViewer({
           three,
           container,
-          // El fondo con grano de la mesa se ve detrás.
+          // El fondo oscuro de la mesa se ve detrás.
           seeThrough: true,
           noFloor,
           onPick: (hit) => select.current(hit?.entity_id ?? null, hit),

@@ -118,8 +118,8 @@ function Desk({ desk, onChange }: { desk: SupplierDesk; onChange: (desk: Supplie
     <section aria-label={name} className="bg-sheet shadow-card space-y-3 rounded-xl p-3.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-[min(10rem,100%)] flex-1">
-          <h2 className="text-[1.0625rem] font-semibold tracking-tight">{name}</h2>
-          <p className="text-ink-soft text-[0.8125rem]">{site}</p>
+          <h2 className="text-lg font-semibold tracking-tight">{name}</h2>
+          <p className="text-ink-soft text-sm">{site}</p>
         </div>
         <Tags tags={[accountTag(account)]} label="Cuenta" />
         {working ? (
@@ -286,7 +286,7 @@ function AccountForm({
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         <label>
-          <span className="text-ink-soft mb-1 block text-[0.8125rem]">Usuario o correo</span>
+          <span className="text-ink-soft mb-1 block text-sm">Usuario o correo</span>
           <input
             value={user}
             maxLength={200}
@@ -300,7 +300,7 @@ function AccountForm({
         </label>
         <div>
           <label>
-            <span className="text-ink-soft mb-1 block text-[0.8125rem]">Clave</span>
+            <span className="text-ink-soft mb-1 block text-sm">Clave</span>
             <input
               type={show ? "text" : "password"}
               value={password}
@@ -314,7 +314,7 @@ function AccountForm({
               className={FIELD}
             />
           </label>
-          <label className="flex min-h-11 items-center gap-2 text-[0.8125rem]">
+          <label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={show}
@@ -326,7 +326,7 @@ function AccountForm({
         </div>
       </div>
       <label className="block">
-        <span className="text-ink-soft mb-1 block text-[0.8125rem]">
+        <span className="text-ink-soft mb-1 block text-sm">
           Página donde usted escribe esa clave
         </span>
         <input
@@ -341,7 +341,7 @@ function AccountForm({
           className={FIELD}
         />
       </label>
-      <p className="text-ink-soft text-[0.8125rem]">
+      <p className="text-ink-soft text-sm">
         La clave queda cifrada en la base de datos y no se vuelve a mostrar. Es solo suya. Solo la
         escribo en esa página.
       </p>
@@ -430,9 +430,7 @@ function BringForm({
         </div>
       </fieldset>
       <label className="block">
-        <span className="text-ink-soft mb-1 block text-[0.8125rem]">
-          Página del catálogo, si la sabe
-        </span>
+        <span className="text-ink-soft mb-1 block text-sm">Página del catálogo, si la sabe</span>
         <input
           value={catalog}
           maxLength={2000}
@@ -624,7 +622,7 @@ function BroughtCard({
           ]}
         />
         {item.needs.length > 0 ? (
-          <ul className="text-ink-soft text-[0.8125rem]">
+          <ul className="text-ink-soft text-sm">
             {item.needs.map((need) => (
               <li key={`${need.type}${need.source}`}>{needText(need)}</li>
             ))}
@@ -634,7 +632,7 @@ function BroughtCard({
           href={item.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="text-ink-soft inline-flex min-h-11 items-center text-[0.8125rem] underline underline-offset-4"
+          className="text-ink-soft inline-flex min-h-11 items-center text-sm underline underline-offset-4"
         >
           Ver en el sitio
         </a>

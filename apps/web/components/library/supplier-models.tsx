@@ -54,7 +54,7 @@ export function TermsCheck({
       </label>
       {lacksPermission(desk, always) ? (
         <label className="block">
-          <span className="text-ink-soft mb-1 block text-[0.8125rem]">
+          <span className="text-ink-soft mb-1 block text-sm">
             Quién dio el permiso, y con qué fecha
           </span>
           <input
@@ -142,7 +142,7 @@ export function ModelsForm({
           className={FIELD}
         />
       </label>
-      <p className="text-ink-soft text-[0.8125rem]">
+      <p className="text-ink-soft text-sm">
         Entro con su cuenta, bajo hasta 10 archivos y los dejo en la librería, por confirmar. No
         repito los que ya están.
       </p>
@@ -201,7 +201,7 @@ export function TourForm({
         Entro con su cuenta, reviso el portal página por página y guardo cada equipo con su ficha,
         sus fotos y su 3D, por confirmar. Prefiero STEP, FBX u OBJ. Lo que ya está no lo repito.
       </p>
-      <p className="text-ink-soft text-[0.8125rem]">
+      <p className="text-ink-soft text-sm">
         Va lento a propósito, para no cargar el portal. Puede cerrar esta página y volver, o
         detenerlo y seguir otro día. No compra ni cambia nada.
       </p>
@@ -234,7 +234,7 @@ export function TourStatus({ tour, working }: { tour: TourView; working: boolean
           className="accent-ink h-2 w-full"
         />
       ) : null}
-      <p className="text-[0.8125rem]">{tourText(tour)}</p>
+      <p className="text-sm">{tourText(tour)}</p>
       {items.length > 0 ? (
         <details>
           <summary className="min-h-11 cursor-pointer content-center font-medium">
@@ -249,7 +249,7 @@ export function TourStatus({ tour, working }: { tour: TourView; working: boolean
                 >
                   {item.name}
                 </Link>
-                <span className="text-ink-soft text-[0.8125rem]">
+                <span className="text-ink-soft text-sm">
                   {[
                     item.ready ? "3D" : item.models > 0 ? "3D que la maqueta no abre" : "sin 3D",
                     item.sheets > 0 ? "ficha" : "sin ficha",
@@ -266,7 +266,7 @@ export function TourStatus({ tour, working }: { tour: TourView; working: boolean
           <summary className="min-h-11 cursor-pointer content-center font-medium">
             Para ver a mano ({problems.length})
           </summary>
-          <ul className="space-y-1.5 text-[0.8125rem]">
+          <ul className="space-y-1.5 text-sm">
             {problems.map(({ title, why, url }) => (
               <li key={url}>
                 <a
@@ -314,7 +314,7 @@ export function ModelsStatus({
           }}
         >
           <label className="min-w-40">
-            <span className="text-ink-soft mb-1 block text-[0.8125rem]">
+            <span className="text-ink-soft mb-1 block text-sm">
               Escríbalo aquí. Espero tres minutos.
             </span>
             <input
@@ -342,7 +342,7 @@ export function ModelsStatus({
                 {name}
               </Link>
               {ready ? null : (
-                <span className="text-ink-soft text-[0.8125rem]">
+                <span className="text-ink-soft text-sm">
                   {" "}
                   · el archivo quedó guardado, pero no se puede dibujar todavía
                 </span>

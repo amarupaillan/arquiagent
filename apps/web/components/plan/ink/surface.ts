@@ -1,5 +1,6 @@
 import { FADE_MS, PenController, type PenInput, type PenSettings } from "../../../lib/ink/pen";
 import type { InkReading } from "../../../lib/ink/recognise";
+import { onTheme } from "../../../lib/theme";
 import { toSnapshotSvg, snapshotFrame } from "../../../lib/ink/snapshot";
 import { type InkPoint, mmFor, pxPerMm, type Stroke } from "../../../lib/ink/strokes";
 import type { Pt } from "../../../lib/ink/geometry";
@@ -198,6 +199,8 @@ export function createInkSurface(canvas: HTMLCanvasElement, hooks: SurfaceHooks)
   host.addEventListener("dragstart", quiet, { signal });
   scroller?.addEventListener("scroll", repaint, { signal, passive: true });
   window.addEventListener("resize", repaint, { signal });
+  // Al pasar de negro a blanco, lo ya rayado toma el color nuevo.
+  signal.addEventListener("abort", onTheme(repaint), { once: true });
   const sizes = new ResizeObserver(repaint);
   sizes.observe(host);
   if (scroller) sizes.observe(scroller);
@@ -306,7 +309,11 @@ async function snapshotPng(
 ): Promise<Blob | null> {
   const serializer = new XMLSerializer();
   const markup = [...svg.childNodes].map((node) => serializer.serializeToString(node)).join("");
-  const styles = getComputedStyle(svg);
+  // En la pantalla el plano es blanco sobre negro. La IA lo recibe como papel: tinta sobre blanco.
+  const paper = document.createElement("span");
+  paper.className = "lamina";
+  document.body.append(paper);
+  const styles = getComputedStyle(paper);
   const names = new Set(
     [...markup.matchAll(/var\((--[a-z0-9-]+)/g)].map((match) => match[1] ?? ""),
   );
@@ -314,6 +321,7 @@ async function snapshotPng(
   const colours = Object.fromEntries(
     [...names].map((name) => [name, styles.getPropertyValue(name)] as const),
   );
+  paper.remove();
   const frame = snapshotFrame(strokes, scale);
   const image = new Image(frame.width, frame.height);
   const source = toSnapshotSvg({ plan: markup, strokes, pxPerMm: scale, colours });

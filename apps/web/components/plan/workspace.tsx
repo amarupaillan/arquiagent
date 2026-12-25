@@ -43,6 +43,7 @@ import {
 import { lockedAnswer, lockedIn, wholeOnly } from "../../lib/library/locked";
 import { placedText, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
+import { hasPlan } from "../../lib/sketch/prompt";
 import { LibraryPanel } from "../library/library-panel";
 import { Button } from "../ui/button";
 import { Designer } from "../designer/designer";
@@ -1424,6 +1425,8 @@ export function Workspace(props: WorkspaceProps) {
                 seen={plan.seen}
                 format={format}
                 disabled={locked || commands.saving || commands.ahead}
+                pending={plan.pendingId !== null}
+                savedPlan={hasPlan(plan.base)}
                 onExport={() => setExported(plan.seen)}
               />
             ))
@@ -1801,7 +1804,7 @@ function BannerButton({ onPress, children }: { onPress: () => void; children: Re
     <button
       type="button"
       onClick={onPress}
-      className="min-h-12 rounded-lg px-4 font-medium text-white underline-offset-4 hover:underline"
+      className="min-h-12 rounded-lg px-4 font-medium text-on-ink underline-offset-4 hover:underline"
     >
       {children}
     </button>

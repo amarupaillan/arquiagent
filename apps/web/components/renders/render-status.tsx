@@ -13,7 +13,7 @@ export function RenderStatus({ planId, renders }: { planId: string; renders: Ren
   return (
     <div
       role="status"
-      className="glass bg-white/94! flex max-w-full flex-wrap items-center gap-x-2 rounded-xl py-1 pr-1 pl-3.5"
+      className="glass flex max-w-full flex-wrap items-center gap-x-2 rounded-xl py-1 pr-1 pl-3.5"
     >
       {active ? (
         <span aria-hidden="true" className="bg-doubt size-2 animate-pulse rounded-full" />

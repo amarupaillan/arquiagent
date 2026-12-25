@@ -63,6 +63,7 @@ export default async function QuotePage({
   return (
     <>
       <PageHead
+        named
         title={view.name}
         text={`Equipos y cotización · versión ${view.version.seq}${isLast ? ", la última" : ""}`}
       >
@@ -93,7 +94,7 @@ export default async function QuotePage({
           <GroupPanel key={group.group} group={group} actions={actions} />
         ))}
         <StayingPanel view={view} />
-        <p className="text-ink-soft text-[0.8125rem]">
+        <p className="text-ink-soft text-sm">
           Los precios son netos, en pesos. La lista sale del plano: al aceptar un cambio se
           actualiza sola.
         </p>
@@ -127,7 +128,7 @@ function Files({ view: { planId, name, version, against, quote } }: { view: Quot
             key={format}
             className="bg-sheet shadow-card grid grid-cols-[3rem_1fr_1fr] items-center gap-1.5 rounded-xl p-2.5"
           >
-            <span className="pl-1 text-[0.8125rem] font-semibold">{title}</span>
+            <span className="pl-1 text-sm font-semibold">{title}</span>
             <Button asChild variant="outline" className="min-h-11 px-2 text-sm">
               <a
                 href={href}
@@ -169,13 +170,13 @@ function Versions({ view: { version, against, versions }, now }: { view: QuoteVi
       method="get"
       className="bg-sheet shadow-card flex flex-wrap items-end gap-3 rounded-xl p-3.5"
     >
-      <label className="min-w-0 flex-1 basis-44 text-[0.8125rem] font-medium">
+      <label className="min-w-0 flex-1 basis-44 text-sm font-medium">
         Ver
         <select name="version" defaultValue={version.id} className={field}>
           {options(versions)}
         </select>
       </label>
-      <label className="min-w-0 flex-1 basis-44 text-[0.8125rem] font-medium">
+      <label className="min-w-0 flex-1 basis-44 text-sm font-medium">
         Comparar con
         <select name="contra" defaultValue={against?.id} className={field}>
           {options(versions.slice(1))}

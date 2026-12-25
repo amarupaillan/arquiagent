@@ -183,7 +183,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
   };
 
   return (
-    <div className="grid gap-3.5 text-[0.9375rem] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div className="grid gap-3.5 text-base lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="min-w-40 flex-1 text-base font-semibold break-words">{file.name}</p>

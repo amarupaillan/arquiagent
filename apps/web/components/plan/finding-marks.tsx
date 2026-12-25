@@ -114,7 +114,7 @@ export const FindingMarks = memo(function FindingMarks({
           style={{ left: at.x, top: at.y }}
         >
           <span
-            className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-sm font-semibold text-white tabular-nums ring-2 ring-white ${COLOURS[level]} ${
+            className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-sm font-semibold text-on-ink tabular-nums ring-2 ring-white ${COLOURS[level]} ${
               picked === index ? "scale-125" : ""
             }`}
           >

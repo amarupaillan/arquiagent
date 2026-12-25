@@ -100,7 +100,10 @@ export function ScenePair({
         {(over && both ? (["after"] as const) : (["before", "after"] as const)).map((side) => {
           const version = side === "before" ? before : after;
           return (
-            <figure key={side} className="bg-sheet shadow-card min-w-0 overflow-hidden rounded-xl">
+            <figure
+              key={side}
+              className="lamina bg-sheet shadow-card min-w-0 overflow-hidden rounded-xl"
+            >
               <figcaption className="px-4 pt-3 pb-1 font-medium">
                 {over && both
                   ? `${after.name}. Lo tenue es cómo estaba en la ${before.name.toLowerCase()}`
@@ -230,7 +233,7 @@ function Pane({
         {badges.map(({ n, kind, id, x, y }) => (
           <span
             key={`${n} ${id}`}
-            className="absolute grid size-5.5 -translate-1/2 place-items-center rounded-full border border-white text-xs font-semibold text-white"
+            className="absolute grid size-5.5 -translate-1/2 place-items-center rounded-full border border-white text-xs font-semibold text-on-ink"
             style={{ left: x, top: y, background: LOOK[kind].colour }}
           >
             {n}
