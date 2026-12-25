@@ -1,6 +1,6 @@
 # Diseñador de componentes
 
-Encargo 12, parte D. Escrito el 2026-12-24 leyendo el código de `main` (e38a0a3). **Es diseño: no hay nada construido.** Nada de esto se ha probado en un iPad.
+Encargo 12, parte D. Escrito el 2026-12-24 leyendo el código de `main` (e38a0a3). **Los pasos 1 y 2 están construidos** (ver abajo); los pasos 3 a 5, no. Nada se ha probado en un iPad.
 
 ## Lo que ya existe
 
@@ -53,8 +53,28 @@ Cada paso se entrega y se prueba solo, en el iPad, con lápiz.
 
 - Mismo árbol de partes; no se escribe un modelador libre de mallas. Sin Blender dentro de la app.
 - "Unir" es imán más posición respecto de los bordes. Un anclaje parte-a-parte solo si el paso 2 muestra que no basta.
-- El diseñador muestra mm. La ficha de hoy muestra cm: hay que dejar una sola unidad a la vista.
+- Muestra cm con un decimal, como la ficha y el resto de la app: es la medida exacta al milímetro y no mezcla dos unidades en la pantalla.
 
 ## Carpetas y choques
 
 Nuevo: `apps/web/components/designer/**`. Toca `scene-view` (vistas planas y manillas), `plan-core/src/resolve/component.ts` y, en el paso 3, `ops-schema`. Antes del paso 1 conviene que estén unidas las ramas de Instalaciones que tocan las mismas carpetas.
+
+## Paso 1: cómo quedó
+
+Plano o maqueta → tocar un equipo propio → Propiedades → **Editar pieza**. La pieza ocupa el lugar del plano; el panel, el chat, "Está bien" y "Deshacer" son los de siempre.
+
+- Vistas planas dibujadas como SVG (`pieceView` de `scene-core/src/views.ts`); el 3D es el visor de la maqueta, sin piso.
+- Al tocar una parte salen sus casillas y queda citada en el chat: lo que diga va con su nombre delante.
+- No hace falta cambiar el esquema.
+
+Probado en Chrome sin pantalla, con la demostración: abrir un mesón, tocar la repisa, subirla a 35 cm, verla en azul, "Está bien", y la vista 3D. **Sin probar:** iPad, lápiz real, voz, IA real, una estantería y una pieza girada en la maqueta.
+
+## Paso 2: cómo quedó
+
+- En Frente, Costado y Arriba, una parte se arrastra tomándola y se estira con los puntos azules. Se pega a los bordes de las otras partes; si no, avanza de 5 en 5 mm. Un segundo dedo la suelta donde estaba.
+- Las manillas salen solo en los lados largos (más de 48 px en pantalla): el espesor de una repisa se cambia en sus casillas o hablando.
+- "Copiar parte" deja otra al lado; "Quitar parte" la saca.
+- Todo es `set_component` (`scene-core/src/component/edit.ts`). La copia es una parte agregada, así que sigue a ras de su borde cuando la pieza cambia de tamaño.
+- **Distinto del plan:** "Deshacer" no saca un solo arrastre. Saca todo lo que no se ha aceptado, como en el resto de la app. Para guardar un paso, "Está bien".
+
+Probado en Chrome sin pantalla, con ratón: arrastrar una repisa, copiarla, quitar la copia y deshacer. Que la copia siga a ras al agrandar la pieza está en las pruebas. **Sin probar:** iPad, lápiz, dedos y estirar en pantalla.

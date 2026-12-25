@@ -93,7 +93,7 @@ Con tan pocos casos esto detecta mejoras grandes, no diferencias finas. Si queda
 | 5 Terminaciones | `evals/finishes.ts`: 16 frases; `--guides` agrega `maqueta` | Más frases, y una reserva |
 | 9 Resolver | `evals/resolver.ts` (rama de la mesa): 30 frases | Correrlo con IA de verdad |
 | 4 Pieza | `evals/componentes.ts`: 18 frases, 6 en reserva; corre sin y con `componentes` y dice si entra | Frases reales del arquitecto |
-| 6 Foto, 7 Nombres | nada | Todo. Para 7 sirven los textos de FVDM y SANAGUS, con el nombre correcto puesto por una persona |
+| 6 Foto, 7 Nombres | nada | Todo. Para 7 sirven los textos de Plano A y Plano B, con el nombre correcto puesto por una persona |
 
 Se mide en el Mac de Amaru, con su suscripción: en la nube no hay claves. No tiene costo de API, pero ocupa parte de su límite de uso. La primera medición sería la llamada 1 con `leer-croquis`: 24 croquis, 3 veces, con y sin guía. Son 144 lecturas y a veces una corrección más por lectura; conviene partir con 9 croquis (54 lecturas):
 
@@ -144,7 +144,7 @@ node apps/web/evals/componentes.ts --quiet --out componentes.json
 
 ## Qué necesita cada chat
 
-- **Lector:** el coordinador decidió usar las dos cosas: reglas para muros y vanos, y una IA que mire recortes para lo que las reglas no saben. Al crear esa llamada, poner su archivo en `plan_crops`. Las palabras de "silla" ya están en las reglas del lector (`plan_import/names.py`): convendría ver primero por qué no actuaron en FVDM.
+- **Lector:** el coordinador decidió usar las dos cosas: reglas para muros y vanos, y una IA que mire recortes para lo que las reglas no saben. Al crear esa llamada, poner su archivo en `plan_crops`. Las palabras de "silla" ya están en las reglas del lector (`plan_import/names.py`): convendría ver primero por qué no actuaron en Plano A.
 - **Catálogo:** `equipos-de-cocina` es la que más rinde al principio, porque ya hay dos llamadas esperándola.
 - **Maqueta y componentes:** resolver la tabla de arriba y, en `componentes`, traer con fuente las medidas supuestas que hoy están en el prompt de la pieza.
 - **Render e Instalaciones:** sus guías no tienen todavía quién las reciba. Conviene definir la llamada antes de escribirlas.

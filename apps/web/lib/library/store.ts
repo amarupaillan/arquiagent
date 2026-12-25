@@ -28,7 +28,7 @@ import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
 import { GENERIC, kindOf, matches, plain } from "./kinds";
 import { lacksColumns } from "./own";
-import { modelOf } from "./page";
+import { modelOf } from "./model-code";
 import { downloadPolyHaven } from "./polyhaven";
 import { netPesos } from "./price";
 import { type Quote, quoteFor } from "./quote";
@@ -72,7 +72,7 @@ const FILE = "id, license, license_url, attribution, storage_path, meta";
 const Side = z.number().int().min(1).max(15_000);
 export const DimsInput = z.strictObject({ w: Side, d: Side, h: Side });
 const Triple = z.tuple([z.number(), z.number(), z.number()]);
-const Meta = z.object({
+export const FileMeta = z.object({
   format: z.string(),
   bounds: z.object({ min: Triple, max: Triple }).nullable().catch(null).default(null),
   /** Lo que publica el fabricante, si se convirtió. */
@@ -109,7 +109,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
   const dims = DimsInput.safeParse(item.dims_mm);
   const model = files.get(item.model_asset_id ?? "");
   const photo = files.get(item.photo_asset_id ?? "");
-  const meta = model ? Meta.safeParse(model.meta) : null;
+  const meta = model ? FileMeta.safeParse(model.meta) : null;
   const url = item.source_url === null ? null : publicUrl(item.source_url);
   const credit = model ?? photo;
   const at = `/api/libreria/${item.id}/archivo`;
@@ -296,7 +296,7 @@ export async function openFile(
   if (!item) throw notFound();
   const files = await filesOf(db, member, [item]);
   const file = files.get((which === "foto" ? item.photo_asset_id : item.model_asset_id) ?? "");
-  const meta = file ? Meta.safeParse(file.meta) : null;
+  const meta = file ? FileMeta.safeParse(file.meta) : null;
   if (!file || !meta?.success) throw notFound();
   const { original } = meta.data;
   if (which === "original" && !original) throw notFound();
@@ -461,7 +461,7 @@ async function markSaved(
   return candidates.map((item, i) => ({ ...item, saved: saved[i] ?? null }));
 }
 
-async function savedAs(db: Db, member: Member, key: string): Promise<string | null> {
+export async function savedAs(db: Db, member: Member, key: string): Promise<string | null> {
   const { data, error } = await db
     .from("catalog_item")
     .select("id")
@@ -893,10 +893,10 @@ export function addFromPortal(
 /** "iCombi Pro 6-1/1" y "ICOMBI PRO 6 1/1" son el mismo. */
 const codeOf = (text: string): string => plain(text).replace(/ /g, "");
 
-async function sameProduct(
+export async function sameProduct(
   db: Db,
   member: Member,
-  item: PortalItem,
+  item: Pick<PortalItem, "page" | "model" | "title">,
   brand: string,
 ): Promise<string | null> {
   const { data, error } = await db
@@ -936,10 +936,11 @@ async function sameFile(db: Db, member: Member, bytes: Uint8Array): Promise<stri
   return null;
 }
 
-const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+export const sha256 = (bytes: Uint8Array): string =>
+  createHash("sha256").update(bytes).digest("hex");
 
 /** Dónde quedó el archivo. null: no se pudo guardar. */
-async function upload(
+export async function upload(
   db: Db,
   member: Member,
   bytes: Uint8Array,

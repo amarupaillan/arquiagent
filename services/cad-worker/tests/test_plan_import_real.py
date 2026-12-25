@@ -1,4 +1,4 @@
-"""Lo que enseñaron dos planos de verdad (S7, rama `claude/focused-gates-4lw8ev`).
+"""Lo que enseñaron dos planos de verdad (S7).
 
 Los planos son de clientes y no están aquí: cada falla se repite con un dibujo mínimo inventado."""
 
@@ -34,7 +34,7 @@ from tests.pdf_fixtures import write_content_pdf
 
 
 def test_the_name_of_a_referenced_file_does_not_change_the_kind_of_a_layer() -> None:
-    assert layer_kind("XREF_PISO_-1|A-WALL") == layer_kind("A-WALL") == "wall"
+    assert layer_kind("XREF_BASE|A-WALL") == layer_kind("A-WALL") == "wall"
 
 
 def test_a_narrow_one_does_not_split_a_number() -> None:
@@ -97,7 +97,7 @@ def test_lines_are_found_by_their_ends() -> None:
     assert _Guides(lines).touching(1000.0, -5.0, 1200.0, 5.0) == []
 
 
-# ---------- Hojas completas: FVDM y SANAGUS ----------
+# ---------- Hojas completas: Plano A y Plano B ----------
 
 
 def test_what_the_pdf_clips_is_not_part_of_the_plan(tmp_path: Path) -> None:
