@@ -108,36 +108,46 @@ export function openEdges(mesh: Pick<SolidMesh, "indices">): number {
 
 type Tri = readonly [Vec3, Vec3, Vec3];
 
-/** Vertices closer than this are the same one. Far above the rounding error, far below a real gap. */
-const GRID = 1e-5;
+/**
+ * Vertices closer than this on every axis are the same one: the same distance under which the
+ * geometry takes two points for one. Far above the rounding error, far below a real gap.
+ */
+const WELD = NEAR;
+/** Cell the vertices are filed in. Much larger than WELD, so one cell is nearly always enough. */
+const CELL = 100 * NEAR;
+
+/** The cells that can hold a coordinate within WELD of this one. */
+const cellsNear = (n: number): number[] => {
+  const low = Math.floor((n - WELD) / CELL);
+  const high = Math.floor((n + WELD) / CELL);
+  return low === high ? [low] : [low, high];
+};
 
 class Builder {
-  private readonly vertices = new Map<string, number>();
+  private readonly cells = new Map<string, number[]>();
   private readonly positions: number[] = [];
   private readonly faces = new Map<string, { face: FaceName; cut?: string; indices: number[] }>();
 
-  private vertex(p: Vec3): number {
-    // A coordinate near the edge of its cell is looked up in the next one too.
-    const cells = (n: number): number[] => {
-      const at = n / GRID;
-      const cell = Math.round(at);
-      const off = at - cell;
-      return Math.abs(off) > 0.4 ? [cell, cell + Math.sign(off)] : [cell];
-    };
-    let key: string | undefined;
-    for (const x of cells(p.x)) {
-      for (const y of cells(p.y)) {
-        for (const z of cells(p.z)) {
-          const candidate = `${x},${y},${z}`;
-          key ??= candidate;
-          const found = this.vertices.get(candidate);
+  private vertex(point: Vec3): number {
+    const p = { x: point.x, y: point.y === 0 ? 0 : -point.y, z: point.z };
+    const same = (i: number): boolean =>
+      Math.abs((this.positions[i * 3] as number) - p.x) <= WELD &&
+      Math.abs((this.positions[i * 3 + 1] as number) - p.y) <= WELD &&
+      Math.abs((this.positions[i * 3 + 2] as number) - p.z) <= WELD;
+    for (const x of cellsNear(p.x)) {
+      for (const y of cellsNear(p.y)) {
+        for (const z of cellsNear(p.z)) {
+          const found = this.cells.get(`${x},${y},${z}`)?.find(same);
           if (found !== undefined) return found;
         }
       }
     }
     const index = this.positions.length / 3;
-    this.vertices.set(key as string, index);
-    this.positions.push(p.x, p.y === 0 ? 0 : -p.y, p.z);
+    const key = [p.x, p.y, p.z].map((n) => Math.floor(n / CELL)).join(",");
+    const filed = this.cells.get(key);
+    if (filed === undefined) this.cells.set(key, [index]);
+    else filed.push(index);
+    this.positions.push(p.x, p.y, p.z);
     return index;
   }
 
