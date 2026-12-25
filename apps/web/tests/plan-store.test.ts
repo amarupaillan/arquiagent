@@ -497,6 +497,15 @@ describe("aceptar, deshacer y exportar", () => {
     expect((await plan()).pendingId).toBe(old.pendingId);
   });
 
+  it("sin el cambio y sin plano aceptado no exporta ni acepta la propuesta", async () => {
+    await say("un muro");
+    const before = structuredClone(base.tables);
+    expect(await codeOf(versionToExport(as(ana), ana, planId, await seenNow(), "sin"))).toBe(
+      "EMPTY",
+    );
+    expect(base.tables).toEqual(before);
+  });
+
   it("sin nada pendiente exporta sin preguntar", async () => {
     await say("un muro");
     await decide(as(ana), ana, planId, "aceptar", await seenNow());

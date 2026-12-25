@@ -16,7 +16,7 @@ import { keepComponents } from "../library/own";
 import { listProducts } from "../library/store";
 import type { Product } from "../library/types";
 import { updatedExactlyOne } from "../projects/updates";
-import type { Exchange } from "../sketch/prompt";
+import { type Exchange, hasPlan } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
@@ -311,7 +311,12 @@ export function versionToExport(
         "Hay un cambio sin responder. Vuelva al plano y diga si el archivo va con el cambio o sin él.",
       );
     }
-    if (change === "sin" && plan.current) return plan.current.id;
+    if (change === "sin") {
+      if (!plan.current || !hasPlan(plan.base)) {
+        throw new PlanError(409, "EMPTY", "Todavía no hay un plano aceptado, sin el cambio.");
+      }
+      return plan.current.id;
+    }
     return acceptPending(db, member, plan);
   });
 }
