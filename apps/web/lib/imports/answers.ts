@@ -1,7 +1,7 @@
 import type { Op } from "@arquiagent/ops-schema";
 
-import type { Answer, Changes } from "./changes";
-import type { ImportPiece, LooseText, Reading } from "./contract";
+import type { Answer, Changes } from "./changes.ts";
+import type { ImportPiece, LooseText, Reading } from "./contract.ts";
 
 /** Lo escrito en la planta que el lector no supo a qué unir, y lo que contestó la persona. */
 

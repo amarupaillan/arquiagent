@@ -1,0 +1,40 @@
+{
+  "written": ["LAVADO DE LOZA"],
+  "cases": [
+    {
+      "is": ["equipment"],
+      "called": "lavavaj|lavaloz|lava",
+      "what": "lavavajillas de arrastre"
+    },
+    {
+      "is": ["equipment"],
+      "called": "cinta|transport",
+      "what": "cinta transportadora"
+    },
+    {
+      "is": ["structure"],
+      "called": "ventan|recep|pasa",
+      "what": "ventanilla de bandejas"
+    },
+    {
+      "is": ["equipment"],
+      "called": "carro|dolly|plataforma|porta|rack",
+      "what": "carros"
+    },
+    {
+      "is": ["sanitary", "equipment"],
+      "called": "lavaman",
+      "what": "lavamanos"
+    },
+    {
+      "is": ["equipment", "sanitary"],
+      "called": "lava|taza|fregadero|pileta|poceta",
+      "what": "lavadero de aseo"
+    },
+    {
+      "is": ["structure"],
+      "called": "puerta",
+      "what": "puerta de vaivén"
+    }
+  ]
+}

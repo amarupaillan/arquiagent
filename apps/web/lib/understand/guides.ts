@@ -29,6 +29,10 @@ export type AiCall =
 export type GuideQuery = Partial<SkillQuery> & {
   /** El pedido lleva una foto. */
   photo?: boolean;
+  /** Lo que dicen los textos y códigos de un recorte de plano. */
+  written?: readonly string[];
+  /** El pedido lleva los nombres de las capas. */
+  layers?: boolean;
 };
 
 export interface CallGuides {
@@ -44,6 +48,49 @@ export interface CallGuides {
 
 const correcting = ({ surface = "plan", ...rest }: GuideQuery): SkillName[] =>
   pickSkills({ surface, ...rest });
+
+/**
+ * Cuántas guías, además de la de oficio. Un recorte es denso y lleva su tope aparte (`GUIDE_LETTERS`):
+ * partirlas más dejaría fuera los casos resueltos, que son lo que más enseña.
+ */
+const PLAN_GUIDES = 2;
+const ABOUT: ReadonlyArray<readonly [SkillName, RegExp]> = [
+  [
+    "leer-plano-autoservicio",
+    /autoservicio|salad|ensalada|bandeja|cubierto|postre|sopa|jugo|aliño|tazon|grab|\bcaja\b|control/,
+  ],
+  [
+    "leer-plano-mobiliario",
+    /baño|\bwc\b|locker|camarin|vestidor|oficina|comedor|hombres|mujeres|personas|servicios higienicos/,
+  ],
+  ["leer-plano-estructura", /\bsube\b|\bbaja\b|shaft|ascensor|montacarga|escalera|antepecho|losa/],
+  [
+    "leer-plano-instalaciones",
+    /tablero|desag|\bred\b|deteccion|ducto|generador|kva|incendio|cañeria|gabinete|biodigestor/,
+  ],
+  [
+    "leer-plano-equipos",
+    /cocina|lavado|bodega|camara|preelab|reposteria|\b[a-z]{1,2}\d{1,3}[a-z]?\b/,
+  ],
+];
+
+/** La de oficio y las dos que más nombran los textos de esa zona. */
+function planGuides({ written = [], layers = false }: GuideQuery): SkillName[] {
+  if (layers) return ["leer-plano-oficio", "leer-plano-capas"];
+  const words = written.map((text) => text.normalize("NFC").toLowerCase());
+  const scored = ABOUT.map(([name, about]) => ({
+    name,
+    // Sin tildes en las vocales, con la eñe.
+    count: words.filter((text) => about.test(text.replace(/[áéíóú]/g, (v) => VOWELS[v] ?? v)))
+      .length,
+  })).filter(({ count }) => count > 0);
+  const best = scored.sort((a, b) => b.count - a.count).slice(0, PLAN_GUIDES);
+  // Un dibujo sin nada escrito se entiende por sus líneas.
+  const names = best.length > 0 ? best.map(({ name }) => name) : UNWRITTEN;
+  return ["leer-plano-oficio", ...names];
+}
+const VOWELS: Readonly<Record<string, string>> = { á: "a", é: "e", í: "i", ó: "o", ú: "u" };
+const UNWRITTEN: readonly SkillName[] = ["leer-plano-dibujo", "leer-plano-estructura"];
 
 export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   sketch: {
@@ -85,8 +132,9 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   },
   import_code_list: { file: "imports/code-list.ts", why: "Copia un listado sin interpretarlo." },
   plan_crops: {
-    file: null,
-    why: "Mirará recortes de un plano importado. La define Lector, con leer-plano-*.",
+    file: "imports/crops.ts",
+    trial: (query) => planGuides(query),
+    why: "Se mide con evals/plano.ts. Con capas todavía no se le pregunta: el trazo no las trae.",
   },
   services: {
     file: null,
@@ -99,6 +147,9 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
     why: "Mirará una foto terminada y dirá qué se ve falso. La define Render.",
   },
 };
+
+/** Letras de guías por llamada. Cada mil son unos 300 tokens. */
+export const GUIDE_LETTERS = (call: AiCall): number => (call === "plan_crops" ? 17_000 : 12_000);
 
 export interface GuideOptions {
   /** Agrega las que están sin medir. Solo para `evals/`. */

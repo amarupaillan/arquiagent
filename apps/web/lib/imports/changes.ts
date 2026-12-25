@@ -2,8 +2,8 @@ import type { Op } from "@arquiagent/ops-schema";
 import { isFurnitureName } from "@arquiagent/plan-core";
 import { z } from "zod";
 
-import { answered, isMade } from "./answers";
-import type { ImportPiece, Reading } from "./contract";
+import { answered, isMade } from "./answers.ts";
+import type { ImportPiece, Reading } from "./contract.ts";
 
 /** Lo que la persona corrigió en la vista previa. Es lo único que el servidor le cree al navegador. */
 const id = z.string().min(1).max(64);

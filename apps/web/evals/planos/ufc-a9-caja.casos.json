@@ -1,0 +1,25 @@
+{
+  "written": ["AUTOSERVICIO", "CAJA"],
+  "cases": [
+    {
+      "is": ["part"],
+      "called": "riel|bandeja|desliza",
+      "what": "riel de bandejas"
+    },
+    {
+      "is": ["furniture"],
+      "called": "piso|taburete|silla|asiento",
+      "what": "piso del cajero"
+    },
+    {
+      "is": ["equipment"],
+      "called": "caja|registradora|pos|pago",
+      "what": "caja registradora"
+    },
+    {
+      "is": ["equipment", "part"],
+      "called": "aliño|cubierto|vaso|dispens|condiment|servillet",
+      "what": "dispensadores de cubiertos y aliños"
+    }
+  ]
+}

@@ -11,6 +11,7 @@
     "lint": "turbo run lint && prettier --check .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "medir:plano": "node apps/web/evals/plano.ts",
     "format": "prettier --write ."
   },
   "devDependencies": {

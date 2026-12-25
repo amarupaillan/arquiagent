@@ -106,3 +106,7 @@ hay avisos. Hoy la lectura va por pasadas: `zones.py` existe, pero `read.py` tod
 La pantalla pide el avance con `Accept: application/x-ndjson` y recibe esos avisos, más
 `{"t": "beat"}` cada 15 s y, al final, `{"t": "done", "reading"}` o `{"t": "error", "error"}`
 (`apps/web/lib/imports/progress.ts`).
+
+## Recortes para la IA
+
+`kind: "crops"`. `path` es un JSON: `{"trace": …, "walls": [[[x, y]…]…], "crops": [{"id", "box": [x0, y0, x1, y1], "marks": [{"n", "points": [[x, y]…]}]}]}`, todo en unidades del trazo. Un solo punto en `points` es un texto sin pieza. Responde `{"version": 1, "kind": "crops", "crops": [{"id", "png": "…base64"}]}`. Máximo 16 recortes. El lector solo dibuja: la llamada a la IA la hace la app (`apps/web/lib/imports/crops.ts`).

@@ -1,0 +1,40 @@
+{
+  "written": ["AUTOSERVICIO"],
+  "cases": [
+    {
+      "is": ["part"],
+      "called": "riel|bandeja|desliza",
+      "what": "riel de bandejas"
+    },
+    {
+      "is": ["equipment"],
+      "called": "calient|pasa",
+      "what": "gabinete caliente de paso"
+    },
+    {
+      "is": ["equipment"],
+      "called": "cubierto|dispens|carro|loza|vajilla",
+      "what": "dispensador de loza"
+    },
+    {
+      "is": ["equipment"],
+      "called": "bandeja|dispens|carro",
+      "what": "dispensadores de bandejas"
+    },
+    {
+      "is": ["equipment"],
+      "called": "fri|ensalad",
+      "what": "mesón frío"
+    },
+    {
+      "is": ["equipment"],
+      "called": "dispens|pan",
+      "what": "dispensador de pan"
+    },
+    {
+      "is": ["structure"],
+      "called": "puerta",
+      "what": "puerta"
+    }
+  ]
+}
