@@ -4,15 +4,15 @@
 
 | Hoja completa, sin elegir zona         | Antes (612c550)             | Ahora                                                                                        |
 | -------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
-| FVDM                                   | Pedía la escala             | 1:75 (12 de 15 cotas); 93 muros, 30 puertas, 19 ventanas, 12 pasos, 18 pilares, 248 equipos  |
-| SANAGUS                                | 1:75, solo el ala izquierda | 1:75 (52 de 60 cotas); 138 muros, 28 puertas, 37 ventanas, 18 pasos, 18 pilares, 206 equipos |
-| Tiempo del proceso acotado, en la nube | FVDM 31 s                   | 22 a 25 s cada uno (tope: 110 s)                                                             |
+| Plano A                              | Pedía la escala             | 1:75 (12 de 15 cotas); 93 muros, 30 puertas, 19 ventanas, 12 pasos, 18 pilares, 248 equipos  |
+| Plano B                                | 1:75, solo el ala izquierda | 1:75 (52 de 60 cotas); 138 muros, 28 puertas, 37 ventanas, 18 pasos, 18 pilares, 206 equipos |
+| Tiempo del proceso acotado, en la nube | Plano A 31 s                   | 22 a 25 s cada uno (tope: 110 s)                                                             |
 
 `proposedFrom` acepta las dos lecturas: el plano se puede crear. No se probó en el iPad ni contra Supabase.
 
 ## Qué se arregló
 
-- **Recorte del PDF.** FVDM trae muros recortados que no se ven ni se imprimen; ya no se leen.
+- **Recorte del PDF.** Plano A trae muros recortados que no se ven ni se imprimen; ya no se leen.
 - **`SE CONSTRUYE` es muro.** Ahí dibuja la oficina los tabiques nuevos. La capa de estructura también puede ser cara de muro.
 - **Escala con dos dibujos en la hoja.** Manda el que más mide sobre el papel; no cuentan los números de la grilla.
 - **Alas separadas.** Un grupo de muros a menos de 2,5 m del plano, o dentro de su contorno, es del mismo plano.
@@ -26,27 +26,27 @@ Se anotó a mano, mirando cada PDF, dónde hay muros, vanos y pilares. También 
 
 |         | Muros           | Vanos           | Pilares | Equipos con su código |
 | ------- | --------------- | --------------- | ------- | --------------------- |
-| FVDM    | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9  | 239 de 263 (91 %)     |
-| SANAGUS | 74 de 80 (92 %) | 32 de 35 (91 %) | 1 de 1  | 186 de 202 (92 %)     |
+| Plano A    | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9  | 239 de 263 (91 %)     |
+| Plano B | 74 de 80 (92 %) | 32 de 35 (91 %) | 1 de 1  | 186 de 202 (92 %)     |
 
-Lo que sobra (el lector lo puso y no está anotado): FVDM, 2 muros, 7 vanos y 1 código; SANAGUS, 5 muros, 13 vanos y 2 códigos. Además hay 26 y 31 equipos sin código, que pueden ser de verdad y no se juzgan.
+Lo que sobra (el lector lo puso y no está anotado): Plano A, 2 muros, 7 vanos y 1 código; Plano B, 5 muros, 13 vanos y 2 códigos. Además hay 26 y 31 equipos sin código, que pueden ser de verdad y no se juzgan.
 
 Hasta el 23-12 los códigos se contaban con la misma función del lector (`find_codes`). Al contarlos aparte aparecieron tres que se saltaba por ir con letra más chica (L11 dos veces y L30); ya los lee.
 
-Un muro deducido de las líneas de una ventana, o supuesto donde solo hay una puerta, sale `assumed` con su motivo, también si alarga uno dibujado: 19 en FVDM y 19 en SANAGUS.
+Un muro deducido de las líneas de una ventana, o supuesto donde solo hay una puerta, sale `assumed` con su motivo, también si alarga uno dibujado: 19 en Plano A y 19 en Plano B.
 
 Antes de los arreglos de vidrios, puertas y pasos: muros 85 % y 79 %, vanos 73 % y 58 %.
 
 - Comando, desde `services/cad-worker`: `uv run python -m tests.plan_import_real_score plano.pdf verdad.json`. Dice por zona qué falta y qué sobra. Los dos `verdad.json` son de planos de clientes: no van a git.
 - La lista cubre las zonas de cocina, no la hoja entera, y la anotó la misma sesión que escribió el lector. Al revisar los fallos contra la hoja se corrigieron tres anotaciones: una ventana tapiada, una puerta anotada dos veces y dos ventanas anotadas como una.
 - "Equipo bien" es que el código está en su pieza. El **tipo** no se sabe: ninguna de las dos hojas trae el listado, y un mismo número no es siempre lo mismo. Sale como "Equipo K23" y se pregunta. Al ponerle nombre a uno, lo toman los que llevan el mismo código.
-- Lo escrito que no se pudo unir a una pieza sale en `questions` (35 en FVDM, 48 en SANAGUS), una vez por texto.
+- Lo escrito que no se pudo unir a una pieza sale en `questions` (35 en Plano A, 48 en Plano B), una vez por texto.
 
 Nuevo en el lector: fachadas y mamparas de vidrio, muro con forro, muros diagonales cortos, puertas entre pilares, de hojas desiguales y correderas, pasos con cortina de aire, y escaleras y ascensores que ya no salen como equipos.
 
 ## Traba para usarlo: el dibujo tarda más de medio minuto
 
-`planDrawing` (`packages/plan-core`) tarda 34 s con SANAGUS y unos 70 s con FVDM, en la nube. La pantalla de revisión lo llama en cada corrección. El 99 % se va en `placeLabels` (`labels.ts`, `cheapest` y `hits`), que compara todos los textos con todos. Leer el archivo toma 25 a 31 s; aplicar las piezas, 0,01 s. Pedido hecho en `coordinacion/pedidos.md`.
+`planDrawing` (`packages/plan-core`) tarda 34 s con Plano B y unos 70 s con Plano A, en la nube. La pantalla de revisión lo llama en cada corrección. El 99 % se va en `placeLabels` (`labels.ts`, `cheapest` y `hits`), que compara todos los textos con todos. Leer el archivo toma 25 a 31 s; aplicar las piezas, 0,01 s. Pedido hecho en `coordinacion/pedidos.md`.
 
 ## Las preguntas se contestan en la misma pantalla
 
@@ -84,8 +84,8 @@ En uno de los dos planos reales encuentra todas las sillas que anuncia la lámin
 
 ## Lo que falta en el lector
 
-- FVDM: la esquina diagonal de "entrega bandejas", con su puerta, y el muro inclinado del lavado de carros.
-- SANAGUS: el muro que baja junto al autoservicio, el tabique del baño oriente y el paso entre la cocina caliente y el autoservicio. Sobran tres muros delgados, que son el contorno de un mueble.
+- Plano A: 4 muros y 3 vanos anotados que no se leen. Plano B: 6 muros y 3 vanos. Los muros diagonales y los tabiques cortos son los que más fallan.
+- En Plano B, tres de los muros que sobran son el contorno de un mueble.
 - Campanas (K200, K250, R200…) y máquinas chicas sobre un mesón: su código sale como pregunta.
 - Dos plantas distintas a menos de 2,5 m una de la otra se leerían juntas: ahí sirve "Leer solo una parte".
 - Los textos recortados del PDF se siguen leyendo.

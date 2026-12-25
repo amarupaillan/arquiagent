@@ -103,7 +103,7 @@ def test_lines_are_found_by_their_ends() -> None:
     assert _Guides(lines).touching(1000.0, -5.0, 1200.0, 5.0) == []
 
 
-# ---------- Hojas completas: FVDM y SANAGUS ----------
+# ---------- Hojas completas: Plano A y Plano B ----------
 
 
 def test_what_the_pdf_clips_is_not_part_of_the_plan(tmp_path: Path) -> None:

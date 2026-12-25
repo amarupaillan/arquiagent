@@ -13,6 +13,15 @@ export const SKILLS = [
   "cielos-y-cenefas",
   "maqueta",
   "componentes",
+  "leer-plano-oficio",
+  "leer-plano-dibujo",
+  "leer-plano-capas",
+  "leer-plano-estructura",
+  "leer-plano-equipos",
+  "leer-plano-autoservicio",
+  "leer-plano-mobiliario",
+  "leer-plano-instalaciones",
+  "leer-plano-glosario",
 ] as const;
 export type SkillName = (typeof SKILLS)[number];
 

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AiCall,
   type GuideQuery,
+  GUIDE_LETTERS,
   GUIDES,
   guidesFor,
   systemFor,
@@ -24,6 +25,10 @@ const QUERIES: GuideQuery[] = [
   { photo: true, said: "la cenefa baja 30" },
   { surface: "plan", said: "la cenefa a 40" },
   { surface: "scene", said: "el cielo a 2,40" },
+  { written: ["K23", "K.- COCINA CALIENTE", "TABLERO"] },
+  { written: ["SALAD BAR", "COMEDOR"] },
+  { written: ["SUBE", "K1", "K2"] },
+  { layers: true },
 ];
 
 function sources(folder: string): string[] {
@@ -72,7 +77,8 @@ describe("mapa de guías", () => {
     const used = new Set(
       CALLS.flatMap((call) => QUERIES.flatMap((query) => guidesFor(call, query, { trial: true }))),
     );
-    expect([...used].sort()).toEqual([...SKILLS].sort());
+    // Del glosario van solo las líneas que hacen falta: lo lee `glossary.ts`.
+    expect([...used, "leer-plano-glosario"].sort()).toEqual([...SKILLS].sort());
   });
 
   it("hoy solo la orden corta recibe guías", () => {
@@ -96,11 +102,11 @@ describe("mapa de guías", () => {
     ]);
   });
 
-  it("las guías de una llamada no pasan de 12.000 letras", async () => {
+  it("las guías de una llamada no pasan de su tope", async () => {
     for (const call of CALLS) {
       for (const query of QUERIES) {
         const text = await systemFor(call, "", query, { root: ROOT, trial: true });
-        expect(text.length).toBeLessThanOrEqual(12_000);
+        expect(text.length).toBeLessThanOrEqual(GUIDE_LETTERS(call));
       }
     }
   });

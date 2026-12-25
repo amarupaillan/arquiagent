@@ -1,7 +1,7 @@
 import { Op } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
-import { CAD_KINDS } from "./file-kind";
+import { CAD_KINDS } from "./file-kind.ts";
 
 /**
  * Pedido y respuesta del lector de planos, versión 1. El contrato está en
@@ -136,6 +136,13 @@ export const Converted = z.strictObject({
   version: z.literal(1),
   kind: z.literal("photo"),
   jpeg: z.base64().min(1),
+});
+
+/** Recortes del trazo con sus dudas numeradas. */
+export const Crops = z.strictObject({
+  version: z.literal(1),
+  kind: z.literal("crops"),
+  crops: z.array(z.strictObject({ id: z.string().min(1), png: z.base64().min(1) })),
 });
 
 /** Cómo rechaza un archivo (código de salida 2). */
