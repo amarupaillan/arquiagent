@@ -11,6 +11,8 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 | [maqueta](maqueta/SKILL.md) | Terminaciones, alturas, piezas y palabras al editar la maqueta | scene | sin conectar: falta medirla |
 | [componentes](componentes/SKILL.md) | Cómo se arma una pieza a medida | scene, plan | sin conectar: falta medirla |
 | [equipos-de-cocina](equipos-de-cocina/SKILL.md) | Qué es equipo y qué es mueble, medidas de fichas reales y conexiones | sketch, plan | sin conectar: falta medirla |
+| [equipos-familias](equipos-familias/SKILL.md) | Familias y subfamilias, cómo se ven en planta y cómo se lee su nombre | sketch, plan | sin conectar: falta medirla |
+| [equipos-instalacion](equipos-instalacion/SKILL.md) | Agua, desagüe, gas, kW, extracción, separaciones y bandejas, con su ficha o manual | sketch, plan | sin conectar: falta medirla |
 
 ## Reglas para escribir aquí
 

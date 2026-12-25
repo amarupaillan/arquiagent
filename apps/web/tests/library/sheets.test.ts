@@ -195,3 +195,47 @@ it("las medidas de la guía `equipos-de-cocina` son las de estas fichas", () => 
   }
   expect(checked).toBeGreaterThanOrEqual(8);
 });
+
+it("cada cifra de `equipos-familias` y `equipos-instalacion` está en la ficha que nombra", () => {
+  const read = (name: string): string[] =>
+    readFileSync(
+      resolve(import.meta.dirname, `../../../../knowledge/${name}/SKILL.md`),
+      "utf8",
+    ).split("\n");
+  // Conexiones: el modelo va en la segunda columna y sus números tienen que estar en lo que pide.
+  const text = read("equipos-instalacion");
+  const from = text.findIndex((line) => line.startsWith("## Conexiones leídas"));
+  const to = text.findIndex((line, i) => i > from && line.startsWith("## "));
+  const rows = text.slice(from, to).filter((line) => /^\| [^-]/.test(line));
+  const wrong: string[] = [];
+  for (const line of rows.slice(1)) {
+    const [, , model = "", asks = ""] = line.split("|").map((cell) => cell.trim());
+    const sheet = SHEETS.find((one) => model === `${one.brand} ${one.model}`);
+    if (!sheet) {
+      wrong.push(`${model}: no está`);
+      continue;
+    }
+    const said = JSON.stringify([sheet.needs, sheet.note]);
+    // "2 tomas" y "de 6 bandejas" son palabras; se miran las cifras con su unidad.
+    for (const [figure = ""] of asks.matchAll(
+      /\d[\d.,/ ]*(?=\s?(?:"|kW|W\b|V\b|BTU|mm|m³|°C|A\b|CFM))/g,
+    )) {
+      for (const part of figure.trim().split(/ |-/)) {
+        if (!said.includes(part)) wrong.push(`${model}: ${part}`);
+      }
+    }
+  }
+  // Familias: "914 × 686 (Vulcan VCRB36)".
+  let sized = 0;
+  for (const line of read("equipos-familias")) {
+    for (const [, w, d, name = ""] of line.matchAll(/(\d+) × (\d+)[ ,]\(?([A-Z][^)×]+)\)/g)) {
+      const code = name.split(" ").at(-1) ?? "";
+      const sheet = SHEETS.find((one) => `${one.brand} ${one.model}`.includes(code));
+      if (sheet?.dims?.w !== Number(w) || sheet.dims.d !== Number(d)) wrong.push(`${name} ${w}`);
+      sized += 1;
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(rows.length).toBeGreaterThan(20);
+  expect(sized).toBeGreaterThanOrEqual(12);
+});

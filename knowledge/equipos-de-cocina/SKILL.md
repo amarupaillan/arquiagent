@@ -2,10 +2,12 @@
 name: equipos-de-cocina
 description: Qué es un equipo de cocina y qué es un mueble, cuánto miden de verdad y qué hay que llevarles
 surface: [sketch, plan]
-reviewed_on: 2026-12-24
+reviewed_on: 2026-12-25
 ---
 
 # Equipos de cocina
+
+Cómo se reconoce cada familia y cómo se lee un nombre: `equipos-familias`. Qué pide cada una y cuánto se separa: `equipos-instalacion`.
 
 Medidas y conexiones: fichas de los 120 equipos más usados, leídas el 2026-12-23, cada dato con su frase y su página (`apps/web/lib/library/sheets.json`). Son modelos reales, no un estándar: sirven para reconocer y para dudar, **nunca para poner una medida que él no dijo**.
 
