@@ -55,6 +55,8 @@ export interface Kit {
   /** Parts drawn inside go where `host` goes. */
   carriedBy(host: string, draw: () => void): void;
   box(name: string, look: Look, x: Range, y: Range, z: Range): void;
+  /** Upright prism over a convex outline. */
+  prism(name: string, look: Look, footprint: readonly Vec2[], z: Range): void;
   /** Cylinder or cone along one axis, `at` on the other two (in x, y, z order). */
   tube(
     name: string,
@@ -141,12 +143,19 @@ export function createKit(
       host = before;
     },
     box(name, look, x, y, z) {
-      const footprint = [
-        { x: x[0], y: y[0] },
-        { x: x[1], y: y[0] },
-        { x: x[1], y: y[1] },
-        { x: x[0], y: y[1] },
-      ];
+      this.prism(
+        name,
+        look,
+        [
+          { x: x[0], y: y[0] },
+          { x: x[1], y: y[0] },
+          { x: x[1], y: y[1] },
+          { x: x[0], y: y[1] },
+        ],
+        z,
+      );
+    },
+    prism(name, look, footprint, z) {
       add(name, look, {
         kind: "prism",
         footprint,

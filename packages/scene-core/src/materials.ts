@@ -934,10 +934,20 @@ export const CHROME: Material = {
   licence: "own",
 };
 const TAP = /\/(faucet|tap)_/;
+/** The leaves of a plant: not in the catalogue either. */
+export const LEAVES: Material = {
+  key: "follaje",
+  name: "Follaje",
+  group: "other",
+  color: [0.12, 0.25, 0.08],
+  metalness: 0,
+  roughness: 0.9,
+  licence: "own",
+};
 
 /** What a piece looks like until somebody chooses. */
 export const usualMaterial = (solid: { readonly id: string; readonly look: string }): Material =>
-  TAP.test(solid.id) ? CHROME : lookMaterial(solid.look);
+  TAP.test(solid.id) ? CHROME : solid.id.includes("/foliage_") ? LEAVES : lookMaterial(solid.look);
 
 // ---------------------------------------------------------------------------------------------
 // From a finish to its material.
