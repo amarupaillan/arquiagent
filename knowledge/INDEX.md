@@ -10,6 +10,12 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 | [cocina-industrial](cocina-industrial/SKILL.md) | Lo que el reglamento chileno pide a una cocina, con su artículo | sketch, plan | sin conectar: falta medirla |
 | [maqueta](maqueta/SKILL.md) | Terminaciones, alturas, piezas y palabras al editar la maqueta | scene | sin conectar: falta medirla |
 | [componentes](componentes/SKILL.md) | Cómo se arma una pieza a medida | scene, plan | sin conectar: falta medirla |
+| [instalaciones](instalaciones/SKILL.md) | Qué es cada punto, qué suele pedir cada equipo y cuándo preguntar | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-agua-y-desague](instalaciones-agua-y-desague/SKILL.md) | Agua, desagüe, canaletas, cámaras y grasa (RIDAA, RSA, DS 609) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-gas](instalaciones-gas/SKILL.md) | Arranques, distancias, ventilación y cilindros (DS 66) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-electricidad](instalaciones-electricidad/SKILL.md) | Enchufes, circuitos, tableros, zonas húmedas y luz (RIC) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-aire-y-frio](instalaciones-aire-y-frio/SKILL.md) | Campanas, ductos, inyección y frío (OGUC, DS 594, RSA) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-incendio](instalaciones-incendio/SKILL.md) | Extintores, red húmeda y emergencia (DS 594, RIDAA, OGUC) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
 | [foto-final](foto-final/SKILL.md) | Luz, cámara y materiales de la foto, y qué la hace verse falsa | render | sin conectar: falta la llamada que mire la foto |
 
 ## Reglas para escribir aquí

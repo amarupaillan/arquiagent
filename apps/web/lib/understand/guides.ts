@@ -1,4 +1,10 @@
-import { loadSkills, pickSkills, type SkillName, type SkillQuery } from "./knowledge.ts";
+import {
+  loadSkills,
+  pickServiceSkills,
+  pickSkills,
+  type SkillName,
+  type SkillQuery,
+} from "./knowledge.ts";
 
 /**
  * Qué guías de `knowledge/` recibe cada llamada a la IA. Toda llamada está aquí, también la que no
@@ -17,6 +23,7 @@ export type AiCall =
   | "import_names"
   | "import_code_list"
   | "plan_crops"
+  | "services"
   | "photo_review";
 
 export type GuideQuery = Partial<SkillQuery> & {
@@ -74,6 +81,11 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   plan_crops: {
     file: null,
     why: "Mirará recortes de un plano importado. La define Lector, con leer-plano-*.",
+  },
+  services: {
+    file: null,
+    trial: ({ said }) => pickServiceSkills(said),
+    why: "Responderá sobre agua, desagüe, gas, electricidad, extracción e incendio. Casos en knowledge/instalaciones/casos.md.",
   },
   photo_review: {
     file: null,
