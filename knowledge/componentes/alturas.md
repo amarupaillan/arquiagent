@@ -20,6 +20,9 @@ Las dos fuentes no coinciden en el trabajo pesado: no se elige una por él.
 
 DS 594 art. 8 [3] p. 8: pasillos lo bastante amplios para moverse seguro, y los espacios entre máquinas por donde circulen personas **no menos de 150 cm**.
 
+- No vale para cualquier pasillo: el resto no tiene medida en el artículo.
+- Artículo 1 transitorio [3] p. 92: no se aplica a los lugares de trabajo que ya funcionaban cuando se publicó la exigencia. En un local en uso, se pregunta desde cuándo funciona.
+
 ## Por confirmar con el arquitecto
 
 - La altura de mesón que usa (la maqueta dibuja 900 cuando el plano no la dice).
@@ -28,7 +31,7 @@ DS 594 art. 8 [3] p. 8: pasillos lo bastante amplios para moverse seguro, y los 
 ## Cuándo preguntar y casos resueltos
 
 - "Mesón de amasado" sin altura → se deja la de dibujo y se avisa que amasar suele pedir uno más bajo.
-- Entre dos líneas de equipos quedan 110 cm → se avisa que el DS 594 pide 150 entre máquinas; no se mueve nada.
+- Entre dos líneas de equipos quedan 110 cm → en un local nuevo, se avisa que el DS 594 pide 150 entre máquinas; no se mueve nada.
 - "Repisa a 2,10" sobre un mesón → se pone; se avisa que queda sobre el hombro de casi cualquiera.
 
 ## Fuentes

@@ -53,9 +53,11 @@ Sirven para preguntar o avisar. No se ponen solas en una pieza: si él no dijo l
 | Equipo fijo de piso | sellado al piso o con patas de 150 mm libres | FDA Food Code §4-402.12 |
 | Equipo fijo sobre mesón | sellado o con patas de 100 mm | FDA Food Code §4-402.12 |
 | Junta con muro o equipo vecino | sellada, o separación de hasta 1 mm, o espacio para limpiar | FDA Food Code §4-402.11 |
-| Pasillo entre máquinas | no menos de 1500 mm | DS 594, art. 8 (Chile) |
+| Pasillo entre máquinas | no menos de 1500 mm | DS 594, art. 8 y 1 transitorio (Chile); ver abajo |
 | Campana de techo o muro | sobresale 150 mm por lado abierto; borde a 1200 mm o menos sobre la cocción | IMC 2024 §507.1.6.1 (EE. UU.) |
 | Trabajo de pie liviano | 50 a 100 mm bajo el codo | CCOHS; `alturas.md` |
+
+Los 1500 mm son solo entre máquinas por donde circulen personas: no valen para cualquier pasillo. El artículo 1 transitorio exceptúa los lugares de trabajo que ya funcionaban cuando se publicó la exigencia.
 
 ## Errores comunes
 
