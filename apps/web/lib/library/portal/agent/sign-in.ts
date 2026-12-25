@@ -59,7 +59,8 @@ export async function signIn(
     const code = await askCode();
     if (code === null) return "code_missed";
     const typed = await page.run<Filled>(FILL_CODE, recipe.origins, code);
-    if (typed !== "sent") return typed === "moved" ? "moved" : "code_missed";
+    // La clave ya salió: aunque el código pida ir a otra parte, no se puede decir que no se mandó.
+    if (typed !== "sent") return typed === "moved" ? "unproven" : "code_missed";
     look = await after(page, settleMs, pollMs);
     if (look.code) return "code_missed";
   }
