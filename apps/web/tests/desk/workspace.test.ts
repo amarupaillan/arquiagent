@@ -40,9 +40,14 @@ vi.mock("../../components/plan/sheet.tsx", () => ({
     props.photoOnly ? null : (props.children as (zoom: unknown) => null)({}),
   ),
 }));
+/** El marco del lienzo: la cota bajo un toque la decide cada prueba. */
+const frame = vi.hoisted(() => ({
+  pxPerMm: 0.1,
+  tapDim: (() => false) as (at: object) => boolean,
+}));
 vi.mock("../../components/plan/plan-canvas.tsx", () => ({
   PlanCanvas: stub("canvas", (props) => [
-    (props.overlay as () => null)(),
+    (props.overlay as (of: typeof frame) => null)(frame),
     (props.floating as (place: unknown) => null)({}),
   ]),
 }));
@@ -100,6 +105,18 @@ describe("la mesa de verdad, sin navegador", () => {
     await does(() => seen.canvas!.onPick("v1"));
     expect(seen.panel!.tab).toBe("conversacion");
     expect(seen.cards!.strip).toBe("always");
+  });
+
+  it("un toque del lápiz sobre una cota la abre y no elige lo que hay al lado", async () => {
+    server(quiet);
+    await open();
+    const touched: object[] = [];
+    frame.tapDim = (at) => touched.push(at) > 0;
+    const dot = { id: "d", pointer: "pen", points: [{ x: 950, y: 4200, p: 0.5, t: 0 }] };
+    await does(() => seen.ink!.onReading({ kind: "select", ids: ["p1"] }, [dot]));
+    frame.tapDim = () => false;
+    expect(touched).toEqual([{ x: 950, y: 4200 }]);
+    expect(seen.canvas!.selected).toBeNull();
   });
 
   it("encerrar una pieza con el lápiz también abre sus propiedades", async () => {
