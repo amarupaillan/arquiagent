@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { convexOverlap, type Point } from "../src/geometry.ts";
 import { type Doc, type Drawing, emptyDoc, planDrawing, validate } from "../src/index.ts";
 import { isOverhead } from "../src/labels.ts";
+import { floorOf } from "../src/norms/pieces.ts";
 
 function wall(doc: Doc, id: string, a: Point, b: Point, thickness = 150): void {
   doc.walls[id] = { id, a, b, thickness, kind: "existing" };
@@ -257,5 +258,20 @@ describe("equipos uno sobre otro", () => {
     ];
     expect(hanging.filter((label) => !isOverhead(label))).toEqual([]);
     expect(standing.filter((label) => isOverhead(label))).toEqual([]);
+  });
+});
+
+describe("mobiliario del comedor", () => {
+  it("una silla se dibuja sin su nombre y no angosta los pasos", () => {
+    const doc = twoRooms();
+    equipment(doc, "e1", "Horno", [600, 600, 800, 800]);
+    equipment(doc, "f1", "Silla", [2400, 800, 430, 300]);
+    (doc.equipment.f1 as Equipment).group = "furniture";
+    const drawn = planDrawing(doc).equipment;
+    expect(drawn.map((item) => [item.id, item.label])).toEqual([
+      ["e1", "Horno"],
+      ["f1", ""],
+    ]);
+    expect(floorOf(doc).pieces.map((item) => item.id)).toEqual(["e1"]);
   });
 });

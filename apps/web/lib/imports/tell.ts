@@ -10,6 +10,8 @@ const KINDS: Record<ImportPiece["kind"], readonly [string, string]> = {
   pass: ["paso", "pasos"],
   equipment: ["equipo", "equipos"],
   column: ["pilar", "pilares"],
+  furniture: ["mueble", "muebles"],
+  plant: ["planta", "plantas"],
   room: ["nombre de recinto", "nombres de recinto"],
 };
 export const kindName = (kind: ImportPiece["kind"]): string => {

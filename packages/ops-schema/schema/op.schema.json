@@ -865,6 +865,10 @@
           "minLength": 1,
           "maxLength": 60
         },
+        "group": {
+          "type": "string",
+          "enum": ["furniture", "plant"]
+        },
         "state": {
           "$ref": "#/$defs/WallKind"
         },
@@ -1334,6 +1338,17 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["furniture", "plant"]
             },
             {
               "type": "null"

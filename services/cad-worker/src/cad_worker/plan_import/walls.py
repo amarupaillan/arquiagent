@@ -584,7 +584,8 @@ def _windows(wall: Wall, details: list[_Group]) -> None:
 def _curtains(wall: Wall, glass: list[_Group]) -> None:
     """Un ventanal más largo que un vano: va en paños iguales. `glass` es solo lo de su capa."""
     for lo, hi in _merge(_inner_runs(wall, glass, 280.0), 10.0):
-        if hi - lo <= OPENING_MM[1] or any(o.lo < hi - 20 and o.hi > lo + 20 for o in wall.openings):
+        taken = any(o.lo < hi - 20 and o.hi > lo + 20 for o in wall.openings)
+        if taken or hi - lo <= OPENING_MM[1]:
             continue
         wall.openings.extend(split_window(max(lo, wall.lo), min(hi, wall.hi)))
 

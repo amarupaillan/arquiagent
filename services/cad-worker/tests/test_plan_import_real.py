@@ -16,8 +16,14 @@ from cad_worker.plan_import.glass import add_glass
 from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Shape
 from cad_worker.plan_import.names import layer_kind
 from cad_worker.plan_import.pdf_source import _spaced, read_pdf
-from cad_worker.plan_import.pieces import Found, _Guides
-from cad_worker.plan_import.read import _recognise, _whole_leaves, _whole_squares, answer, _write_pieces, _Progress
+from cad_worker.plan_import.pieces import _Guides
+from cad_worker.plan_import.read import (
+    _Progress,
+    _recognise,
+    _whole_leaves,
+    _whole_squares,
+    _write_walls,
+)
 from cad_worker.plan_import.scale import (
     PT_MM,
     DimText,
@@ -430,7 +436,7 @@ def test_a_stair_is_not_equipment() -> None:
 
 def _said(walls: list[Wall]) -> list[tuple[str, str]]:
     out: dict[str, Any] = {"ops": [], "pieces": [], "notes": []}
-    _write(walls, Found([], [], []), out)
+    _write_walls(walls, out)
     return [(p["sure"], p["why"]) for p in out["pieces"] if p["kind"] == "wall"]
 
 

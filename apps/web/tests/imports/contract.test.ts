@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { Changes, corrected } from "../../lib/imports/changes";
 import { Reading, ReadRequest } from "../../lib/imports/contract";
 import { fileKind, IMPORT_MAX_BYTES, refusal } from "../../lib/imports/file-kind";
 import { planNameFrom, shownName } from "../../lib/imports/form";
@@ -71,6 +72,31 @@ describe("contrato con el lector", () => {
 
   it("acepta una lectura completa", () => {
     expect(Reading.parse(JSON.parse(JSON.stringify(reading())))).toEqual(reading());
+  });
+
+  it("una silla es mobiliario: se cuenta aparte y se puede llamar de otra forma", () => {
+    const base = reading();
+    const chair = {
+      op: "equipment.place" as const,
+      id: "f1",
+      label: "Silla",
+      position: { x: 2000, y: 2000 },
+      rotation: 0,
+      footprint: { w: 430, d: 300 },
+      group: "furniture" as const,
+    };
+    const piece = { kind: "furniture" as const, sure: "read" as const, why: "", clues: [] };
+    const read = Reading.parse({
+      ...base,
+      ops: [...base.ops, chair],
+      pieces: [...base.pieces, { ...piece, id: "f1", name: "Silla" }],
+    });
+    expect(countOf(read.pieces)).toContain("1 mueble");
+    const fixed = corrected(read, Changes.parse({ names: [{ id: "f1", name: "Piso alto" }] }));
+    expect(fixed.ops.find((op) => "id" in op && op.id === "f1")).toMatchObject({
+      label: "Piso alto",
+      group: "furniture",
+    });
   });
 
   it("rechaza lo que no calza", () => {

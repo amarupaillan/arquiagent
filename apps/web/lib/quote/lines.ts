@@ -77,14 +77,17 @@ const ELEMENTS = { counter: "Mesón de obra", duct: "Ducto", plinth: "Zócalo" }
 export function itemsOf(doc: Doc): Item[] {
   const scene = sceneOf(doc);
   return [
-    ...Object.values(doc.equipment).map((piece) =>
-      // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
-      equipmentItem(
-        doc,
-        piece,
-        piece.catalog_id === undefined ? chosenMaterials(scene, piece) : [],
+    ...Object.values(doc.equipment)
+      // Las sillas y las plantas del comedor no son equipos de la cocina.
+      .filter((piece) => piece.group === undefined)
+      .map((piece) =>
+        // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
+        equipmentItem(
+          doc,
+          piece,
+          piece.catalog_id === undefined ? chosenMaterials(scene, piece) : [],
+        ),
       ),
-    ),
     ...Object.values(doc.elements).flatMap(elementItem),
   ];
 }

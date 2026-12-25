@@ -54,7 +54,7 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
   "pieces": [                       // una por cada id de ops (muros, vanos, equipos, pilares, nombres de recinto)
     {
       "id": "e3",
-      "kind": "equipment",          // "wall" | "door" | "window" | "pass" | "equipment" | "column" | "room"
+      "kind": "equipment",          // "wall" | "door" | "window" | "pass" | "equipment" | "furniture" | "plant" | "column" | "room"
       "name": "Cocina 4 quemadores",  // equipos y recintos; "" en el resto
       "sure": "read",               // "read" | "assumed" (assumed: revisar)
       "why": "",                    // si es assumed, por qué, en español y corto
@@ -90,6 +90,10 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 ## Cuándo la escala es segura
 
 `sure: true` pide, a la vez: tres cotas o más que calcen, con dos valores distintos o más; la mitad de las cotas de acuerdo; y que no haya otra lectura igual de buena. Si «3200» puede ser milímetros o centímetros, si el archivo declara otra unidad que la de sus cotas o si se leyó solo un trozo sin unidad declarada, va `sure: false` y la pantalla pregunta el tamaño. En metros, un entero suelto («1», «2») no cuenta como cota: suele ser el número o la cantidad de un equipo.
+
+## Mobiliario y plantas
+
+Una silla, una mesa o una planta va como `equipment.place` con `group: "furniture"` o `group: "plant"`, y su pieza con el mismo `kind`. Sin `group` es un equipo de la cocina. Lo que lleva código o nombre escrito es siempre equipo. Un ventanal de más de 6 m va en varias ventanas seguidas.
 
 ## Avance (opcional)
 

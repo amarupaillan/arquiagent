@@ -235,3 +235,17 @@ def test_too_many_rows_or_sheets_are_refused(tmp_path: Path) -> None:
             package.writestr(f"xl/worksheets/sheet{number}.xml", f"<worksheet {NS}/>")
     with pytest.raises(Refused, match="demasiado largo"):
         read_code_list(path, "xlsx")
+
+
+def test_a_quantity_like_x2_is_not_a_code() -> None:
+    out = pairs([["K23", "Mesón", "x2"], ["K24", "Horno", "x1"]])
+    assert items(out) == {"K23": "Mesón", "K24": "Horno"}
+
+
+def test_numbered_notes_do_not_replace_the_codes() -> None:
+    notes = [[str(n), text] for n, text in enumerate(NOTES, 1)]
+    out = pairs([["K23", "Mesón"], ["K24", "Horno"], *notes])
+    assert items(out) == {"K23": "Mesón", "K24": "Horno"}
+
+
+NOTES = ["Verificar medidas en obra", "Cotas en metros", "No escalar", "Ver detalle de ductos"]

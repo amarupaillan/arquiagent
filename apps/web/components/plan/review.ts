@@ -117,7 +117,9 @@ export function reviewPlan(doc: Doc, written: readonly Written[] = []): Finding[
   if (doc.level.ceiling_h === undefined && Object.keys(doc.ceilings).length === 0) {
     findings.push({ level: "missing", text: "Falta la altura del cielo.", ids: [] });
   }
-  const flat = Object.values(doc.equipment).filter((item) => item.height === undefined);
+  const flat = Object.values(doc.equipment).filter(
+    (item) => item.height === undefined && item.group === undefined,
+  );
   if (flat.length > 0) {
     findings.push({
       level: "missing",

@@ -151,7 +151,8 @@ export function draftDrawing(doc: Doc, options: DrawingOptions = {}): Draft {
     return {
       id,
       polygon: equipmentPolygon(item),
-      label: item.label,
+      // Cientos de «Silla» taparían el plano: se reconocen por su forma.
+      label: item.group === undefined ? item.label : "",
       center: { x: item.position.x, y: item.position.y },
       rotation: item.rotation,
       w: item.footprint.w,

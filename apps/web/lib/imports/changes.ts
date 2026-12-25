@@ -61,6 +61,10 @@ export const UNNAMED = "Equipo";
 const isOpening = (kind: ImportPiece["kind"]): boolean =>
   kind === "door" || kind === "window" || kind === "pass";
 
+/** ¿La persona le puede cambiar el nombre? */
+export const isNamed = (kind: ImportPiece["kind"]): boolean =>
+  kind === "equipment" || kind === "furniture" || kind === "plant" || kind === "room";
+
 /** Aplica las correcciones sobre lo leído. Lo que ya no existe se salta: una corrección no inventa. */
 export function corrected(
   reading: Pick<Reading, "ops" | "pieces" | "questions" | "scale">,
@@ -82,7 +86,7 @@ export function corrected(
     pieces: pieces.flatMap((piece) => {
       if (gone.has(piece.id)) return [];
       const type = isOpening(piece.kind) ? types.get(piece.id) : undefined;
-      const named = piece.kind === "equipment" || piece.kind === "room";
+      const named = isNamed(piece.kind);
       const name = named ? names.get(piece.id) : undefined;
       return [{ ...piece, ...(type ? { kind: type } : {}), ...(name ? { name } : {}) }];
     }),
@@ -160,7 +164,12 @@ export function toReview(pieces: readonly ImportPiece[], changes: Changes): Impo
 export function doubtOps(ops: readonly Op[], doubts: readonly ImportPiece[]): Op[] {
   const known = new Set(ops.flatMap((op) => (op.op === "fact.set" ? [op.key] : [])));
   return doubts.flatMap((piece): Op[] => {
-    const field = piece.kind === "equipment" ? "label" : isOpening(piece.kind) ? "type" : null;
+    const field =
+      isNamed(piece.kind) && piece.kind !== "room"
+        ? "label"
+        : isOpening(piece.kind)
+          ? "type"
+          : null;
     const key = `${piece.id}.${field}`;
     if (field === null || known.has(key) || !/^[^.\s]+$/.test(piece.id)) return [];
     return [{ op: "fact.set", key, fact: { source: "import", sure: "assumed" } }];

@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 
-import type { OpeningKind } from "../../../lib/imports/changes";
+import { isNamed, type OpeningKind } from "../../../lib/imports/changes";
 import type { ImportPiece } from "../../../lib/imports/contract";
 import { kindName } from "../../../lib/imports/tell";
 import { Button } from "../../ui/button";
@@ -45,7 +45,7 @@ export function PieceCard({
 }) {
   const [name, setName] = useState(piece.name);
   const field = useId();
-  const named = piece.kind === "equipment" || piece.kind === "room";
+  const named = isNamed(piece.kind);
   const opening = OPENINGS.some(([type]) => type === piece.kind);
   const fresh = name.trim() !== "" && name.trim() !== piece.name;
 

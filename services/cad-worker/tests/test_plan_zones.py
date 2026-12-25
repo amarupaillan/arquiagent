@@ -39,8 +39,10 @@ def test_the_reader_tells_the_sheet_and_then_the_walls(tmp_path: Path) -> None:
     SAMPLES[0].write_dxf(source)
     seen: list[dict[str, Any]] = []
     out = answer({"path": str(source), "kind": "dxf"}, seen.append)
-    assert [event["step"] for event in seen] == ["open", "structure"]
+    assert [event["step"] for event in seen] == ["open", "structure", "equipment", "furniture"]
     assert seen[0]["sheet"]["trace"] == out["trace"]
     walls = seen[1]["ops"]
     assert walls and walls == out["ops"][: len(walls)]
     assert seen[1]["found"]["walls"] == sum(op["op"] == "wall.add" for op in out["ops"])
+    assert [op for event in seen for op in event["ops"]] == out["ops"]
+    assert [piece for event in seen for piece in event["pieces"]] == out["pieces"]

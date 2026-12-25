@@ -288,3 +288,14 @@ function file(result: ReturnType<typeof quote>) {
     against: 1,
   };
 }
+
+describe("lo que no se cotiza", () => {
+  it("las sillas y las plantas del comedor quedan fuera", () => {
+    const doc = docWith(
+      oven("a"),
+      piece("b", "Silla", { group: "furniture" }),
+      piece("c", "Planta", { group: "plant" }),
+    );
+    expect(itemsOf(doc).map((item) => item.name)).toHaveLength(1);
+  });
+});
