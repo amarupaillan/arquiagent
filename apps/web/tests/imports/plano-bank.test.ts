@@ -32,5 +32,9 @@ describe("banco público de láminas", () => {
     expect(judge(item, { ...answer, is: "equipment", sure: true })).toBe("wrong");
     expect(judge(item, undefined)).toBe("safe");
     expect(named(item, { ...answer, is: "label", sure: true })).toBeNull();
+    const spices = { ...item, called: "aliño|baño" };
+    const said = (name: string) => named(spices, { ...answer, is: "part", name, sure: true });
+    expect(said("Dispensador de Aliños")).toBe(true);
+    expect(said("olla")).toBe(false);
   });
 });

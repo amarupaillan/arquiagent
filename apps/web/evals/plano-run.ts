@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import type { Reading } from "../lib/imports/contract.ts";
 import type { Crop, Doubt } from "../lib/imports/crop-plan.ts";
 import type { CropAnswer, CropKind } from "../lib/imports/crops.ts";
+import { plain } from "../lib/understand/quantities.ts";
 import type { Verdict } from "./componentes-run.ts";
 
 export interface Case {
@@ -13,7 +14,7 @@ export interface Case {
   text?: string;
   /** Lo que vale como respuesta. */
   is: CropKind[];
-  /** Cómo puede llamarse, sin tildes. Se informa aparte: no decide. */
+  /** Cómo puede llamarse: palabras separadas por "|", sirve cualquiera. Se informa aparte: no decide. */
   called?: string;
   /** Qué es, para quien lee el resultado. */
   what: string;
@@ -99,6 +100,6 @@ export function judge(item: Case, answer: CropAnswer | undefined): Verdict {
 /** ¿Le puso un nombre que sirve? null: el caso no lo pide o no contestó. */
 export function named({ called }: Case, answer: CropAnswer | undefined): boolean | null {
   if (called === undefined || !answer?.name) return null;
-  return new RegExp(called).test(plain(answer.name));
+  const name = plain(answer.name);
+  return called.split("|").some((word) => name.includes(plain(word)));
 }
-const plain = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
