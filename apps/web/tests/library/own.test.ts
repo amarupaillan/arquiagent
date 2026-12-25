@@ -109,6 +109,18 @@ describe("guardar solo lo que se hizo", () => {
     expect(all[1]).toEqual(first);
   });
 
+  it("un mesón hecho para un horno de marca se guarda y se sigue cambiando", async () => {
+    await sketch();
+    await accept();
+    await order(set({ label: "Mesón para horno Rational", build: { shelf: false } }));
+    await accept();
+    expect(await saved()).toHaveLength(2);
+    expect((await saved()).map((item) => item.tag)).toEqual(["own", "ai"]);
+    await order(raw({ op: "finish.set", target: "e1", finish: { material: "cobre" } }));
+    await accept();
+    expect(Object.keys((await plan()).doc.finishes ?? {})).toEqual(["e1"]);
+  });
+
   it("mover, deshacer y volver a lo mismo no agrega nada", async () => {
     await sketch();
     await accept();

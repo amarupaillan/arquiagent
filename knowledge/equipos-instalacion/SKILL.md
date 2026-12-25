@@ -33,7 +33,7 @@ Práctica del oficio, **por confirmar con el arquitecto**.
 | Freidora a gas | Pitco SG14 | gas, 110.000 BTU/h |
 | Freidora eléctrica | Vulcan ER50 | 17 kW, trifásico, y ventilación |
 | Cuece pastas a gas | Electrolux Professional 700XP gas 2 cubas 24,5 L (371442) | gas 1/2", 23 kW; agua 1/2"; desagüe 1" |
-| Marmita basculante | Rational iVario Pro 2-S | 400 V, 21 kW; agua 3/4"; desagüe 40 mm |
+| Sartén basculante multifunción | Rational iVario Pro 2-S | 400 V, 21 kW; agua 3/4"; desagüe 40 mm |
 | Horno de brasa | Josper HJX Pro M120 (Medium) | extracción de 3500 m³/h; campana mínima 1350 x 1320 mm |
 | Lavavajillas de capota | Winterhalter PT-M | 400 V, de 7,9 a 14,7 kW según versión; agua 3/4"; desagüe |
 | Lavavajillas de arrastre | Hobart CLeN CL44eN | trifásico; agua caliente 1/2" a 82 °C; desagüe 2"; extracción 200 y 400 CFM |

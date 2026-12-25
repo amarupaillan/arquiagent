@@ -3,7 +3,7 @@ import { apply, type Doc, emptyDoc, resolveCommand } from "@arquiagent/plan-core
 import { describe, expect, it } from "vitest";
 
 import { GENERIC } from "../../lib/library/kinds";
-import { COPY_LABEL, halfOriginal, lockedAnswer } from "../../lib/library/locked";
+import { COPY_LABEL, halfOriginal, lockedAnswer, lockedPiece } from "../../lib/library/locked";
 import { placeProduct } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { PLAN_VIEW, runCommands } from "../../lib/plans/run-command";
@@ -169,6 +169,20 @@ describe("un producto de marca no se modifica", () => {
     const { w, d, h } = bigger.dims!;
     expect(set({ catalog_id: bigger.id, footprint: { w, d }, height: h })).toBeNull();
     expect(set({ label: "Horno" })).toBeNull();
+  });
+
+  it("un mueble propio para un equipo de marca se cambia; el equipo de marca, no", () => {
+    const named = (label: string) => {
+      const piece = { ...room(own).equipment["e1"]!, label };
+      const build = { ...piece, build: { rows: 2 } };
+      const plan = (one: object) => ({ equipment: { e1: one } }) as never;
+      return [
+        lockedPiece(piece as never, all)?.label ?? null,
+        halfOriginal(plan(piece), plan(build), all),
+      ];
+    };
+    expect(named("Mesón para horno Rational")).toEqual([null, null]);
+    expect(named("Horno Rational")).toEqual(["Horno Rational", expect.stringContaining("marca")]);
   });
 
   it("algo guardado como propio que nombra una marca entra bloqueado al plano", () => {

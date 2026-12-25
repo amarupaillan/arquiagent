@@ -184,6 +184,32 @@ describe("la etiqueta sale del origen", () => {
       expect(brandIn(text), text).toBeNull();
     }
   });
+
+  it("un mueble para un equipo de marca es propio; el equipo de marca para algo, no", () => {
+    const item = { brand: null, source: null };
+    for (const text of [
+      "Mesón para horno Rational",
+      "Mesón de acero para el horno combi Rational iCombi",
+      "Base para horno Unox",
+      "Repisa para licuadora Vitamix",
+      "Soporte para 2 freidoras Pitco",
+    ]) {
+      expect(brandIn(text), text).toBeNull();
+      expect(standingOf({ ...item, tag: "own", name: text }), text).toBe("own");
+      expect(standingOf({ ...item, tag: "file", brand: "Rational", name: text })).toBe("original");
+    }
+    for (const [text, brand] of [
+      ["Horno para pizza Rational", "Rational"],
+      ["Mesa para pizza True", "True"],
+      ["Mesa refrigerada para horno True", "True"],
+      ["Refrigerador para cocina True", "True"],
+      ["Mesón Coreco para horno Rational", "Coreco"],
+      ["Estantería para cocina Cambro", "Cambro"],
+      ["Campana para horno Halton", "Halton"],
+    ] as const) {
+      expect(brandIn(text), text).toBe(brand);
+    }
+  });
 });
 
 it("el texto que se compara no trae nada del plano", () => {

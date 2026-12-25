@@ -1,3 +1,5 @@
+import { classifyEquipment, type EquipmentKind } from "@arquiagent/plan-core";
+
 import { plain } from "./kinds.ts";
 
 /**
@@ -58,8 +60,36 @@ const BRANDS = [
 ] as const;
 const PLAIN = BRANDS.map((name) => [` ${plain(name)} `, name] as const);
 
-/** La marca que nombra un texto, o null: "Horno Rational 6 bandejas" → "Rational". */
+/** Lo que se manda a hacer a medida para un equipo. Campanas y carros no: esas marcas también los venden. */
+const MADE: readonly EquipmentKind[] = [
+  "counter",
+  "wall_shelf",
+  "wire_wall_shelf",
+  "shelving",
+  "wire_shelving",
+];
+const MADE_WORDS = /^(?:base|soporte|mueble|pedestal|tarima|cubierta|plataforma)s?\b/;
+/** Equipos que `plan-core` no distingue, porque no tienen una forma propia. */
+const MACHINES =
+  /^(?:(?:el|la|los|las|un|una|\d+) )?(?:licuadora|cafetera|microondas|marmita|sarten|maquina|procesadora|cortadora|tostador|envasadora)/;
+
+/**
+ * "Mesón para horno Rational" es un mesón propio: la marca es del horno. Vale solo si lo primero se hace
+ * a medida y después de "para" viene un equipo. "Mesa para pizza True" y "Refrigerador para cocina True"
+ * sí son de la marca. "Para cocina" no basta: casi siempre es el lugar, no el equipo.
+ */
+function ofItself(said: string): string {
+  const at = said.indexOf(" para ");
+  if (at < 0) return said;
+  const [piece, other] = [said.slice(0, at).trim(), said.slice(at + 6).trim()];
+  const isMade = MADE.includes(classifyEquipment({ label: piece })) || MADE_WORDS.test(piece);
+  const kind = classifyEquipment({ label: other });
+  const isEquipment = MACHINES.test(other) || (kind !== "unknown" && kind !== "range");
+  return isMade && isEquipment ? ` ${piece} ` : said;
+}
+
+/** De qué marca es lo que nombra un texto, o null: "Horno Rational 6 bandejas" → "Rational". */
 export function brandIn(text: string): string | null {
-  const said = ` ${plain(text)} `;
+  const said = ofItself(` ${plain(text)} `);
   return PLAIN.find(([brand]) => said.includes(brand))?.[1] ?? null;
 }
