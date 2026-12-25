@@ -350,6 +350,7 @@ async function previousDrawn(db: Db, revisions: readonly RevisionLink[]): Promis
 async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
   if (plan.pendingId !== null) {
     await discard(db, member, plan.pendingId);
+    if (plan.current) await keepShaped(db, member, plan, plan.current.id, plan.base);
     return learnUndone(member.orgId, pendingOf(plan) ?? undefined);
   }
   const target = await previousDrawn(db, plan.revisions);
@@ -357,11 +358,36 @@ async function undo(db: Db, member: Member, plan: PlanSnapshot): Promise<void> {
     throw new PlanError(409, "NOTHING_TO_UNDO", "No hay nada más que deshacer.");
   }
   await copyVersion(db, member, plan, plan.current, target, "undo");
+  const { data } = await db.from("revision").select("doc").eq("id", target).maybeSingle();
+  if (data) await keepShaped(db, member, plan, target, docOrEmpty(data.doc));
   const undone = plan.current.id;
   await learnUndone(
     member.orgId,
     plan.proposals.find((row) => row.resulting_revision_id === undone),
   );
+}
+
+/**
+ * Al deshacer un gesto del diseñador, la persona se queda con la forma anterior, que como paso
+ * intermedio no había ido a la librería.
+ */
+async function keepShaped(
+  db: Db,
+  member: Member,
+  plan: PlanSnapshot,
+  revisionId: string,
+  doc: Doc,
+): Promise<void> {
+  const made = plan.proposals.find((row) => row.resulting_revision_id === revisionId);
+  if (!made || readDetails(made.details).order?.source !== "hand") return;
+  const ids = new Set((readOps(made.ops) ?? []).map((op) => ("id" in op ? op.id : undefined)));
+  const equipment = Object.fromEntries(Object.entries(doc.equipment).filter(([id]) => ids.has(id)));
+  await keepComponents(db, member, {
+    before: { ...doc, equipment: {} },
+    after: { ...doc, equipment },
+    ops: [],
+    tag: "own",
+  });
 }
 
 /** Descarta la propuesta pendiente. El plano guardado no cambia. */
