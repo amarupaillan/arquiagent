@@ -30,8 +30,9 @@ export const reach: Reach = {
 export function fakeBrowser({
   right = "buena",
   code = null,
+  codeMoved = false,
   models = ["iCombi Pro 6-1/1", "iCombi Pro 10-1/1"],
-}: { right?: string; code?: string | null; models?: string[] } = {}) {
+}: { right?: string; code?: string | null; codeMoved?: boolean; models?: string[] } = {}) {
   const typed: unknown[][] = [];
   let closed = 0;
   /** Lo que pasó, en orden: con quién se puede hablar y cuándo se escribió la clave. */
@@ -83,6 +84,7 @@ export function fakeBrowser({
                     : { ...base, password: false, code: true };
               return "sent";
             case FILL_CODE:
+              if (codeMoved) return "moved";
               typed.push([...args]);
               if (args[1] === code) look = inside;
               return "sent";

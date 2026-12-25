@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 
 import type { ModelsRun } from "../../lib/library/portal/agent/runs";
-import type { SupplierDesk } from "../../lib/library/portal/service";
+import type { SupplierDesk, TourView } from "../../lib/library/portal/service";
 import { MIN_PERMISSION, needsWritten } from "../../lib/library/portal/written";
 import { productPath } from "./say";
 import { ActButton, FIELD, Notice } from "./parts";
-import { isFinding, modelsText, needsRetry, termsText } from "./supplier-say";
+import { isFinding, modelsText, needsRetry, termsText, tourText } from "./supplier-say";
 
 export interface TermsAnswer {
   allowed: boolean;
@@ -16,19 +16,26 @@ export interface TermsAnswer {
   permission: string;
 }
 type Known = Pick<SupplierDesk, "site" | "name" | "account">;
-const lacksPermission = ({ site, account }: Known): boolean =>
-  needsWritten(site) && account.permission === null;
+/** `always`: se trae todo el portal, y de cualquier marca queda escrito quién lo permitió. */
+const lacksPermission = ({ site, account }: Known, always = false): boolean =>
+  (always || needsWritten(site)) && account.permission === null;
 
-export const termsReady = (desk: Known, { allowed, permission }: TermsAnswer): boolean =>
-  allowed && (!lacksPermission(desk) || permission.trim().length >= MIN_PERMISSION);
+export const termsReady = (
+  desk: Known,
+  { allowed, permission }: TermsAnswer,
+  always = false,
+): boolean =>
+  allowed && (!lacksPermission(desk, always) || permission.trim().length >= MIN_PERMISSION);
 
 /** Que las condiciones del sitio permiten traer sus archivos lo dice una persona, no la app. */
 export function TermsCheck({
   desk,
   answer,
+  always = false,
   onChange,
 }: {
   desk: Known;
+  always?: boolean;
   answer: TermsAnswer;
   onChange: (answer: TermsAnswer) => void;
 }) {
@@ -45,14 +52,14 @@ export function TermsCheck({
         />
         {check}
       </label>
-      {lacksPermission(desk) ? (
+      {lacksPermission(desk, always) ? (
         <label className="block">
           <span className="text-ink-soft mb-1 block text-sm">
             Quién dio el permiso, y con qué fecha
           </span>
           <input
             value={answer.permission}
-            maxLength={500}
+            maxLength={300}
             autoComplete="off"
             placeholder="Correo de Ana Soto, 5 de enero"
             onChange={(event) => onChange({ ...answer, permission: event.target.value })}
@@ -145,6 +152,138 @@ export function ModelsForm({
         {busy ? "Partiendo…" : "Buscar y agregar"}
       </ActButton>
     </form>
+  );
+}
+
+/** Pedir el portal entero: cada equipo con su ficha, sus fotos y su 3D. */
+export function TourForm({
+  desk,
+  busy,
+  onTour,
+}: {
+  desk: Known & Pick<SupplierDesk, "tour">;
+  busy: boolean;
+  onTour: (wanted: {
+    whole: true;
+    fresh: boolean;
+    allowed: boolean;
+    permission: string | null;
+    retry: boolean;
+  }) => Promise<void>;
+}) {
+  const [terms, setTerms] = useState<TermsAnswer>({
+    allowed: desk.account.termsAt !== null,
+    permission: "",
+  });
+  const [retry, setRetry] = useState(false);
+  const doubtful = needsRetry(desk.account) && desk.account.state !== "code";
+  const ready = !busy && (!doubtful || retry) && termsReady(desk, terms, true);
+  const unfinished = desk.tour !== null && desk.tour.left > 0;
+  const go = (fresh: boolean): void => {
+    if (!ready) return;
+    void onTour({
+      whole: true,
+      fresh,
+      allowed: terms.allowed,
+      permission: terms.permission.trim() || null,
+      retry,
+    });
+  };
+  return (
+    <form
+      className="border-line space-y-3 rounded-xl border p-3.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        go(false);
+      }}
+    >
+      <p>
+        Entro con su cuenta, reviso el portal página por página y guardo cada equipo con su ficha,
+        sus fotos y su 3D, por confirmar. Prefiero STEP, FBX u OBJ. Lo que ya está no lo repito.
+      </p>
+      <p className="text-ink-soft text-[0.8125rem]">
+        Va lento a propósito, para no cargar el portal. Puede cerrar esta página y volver, o
+        detenerlo y seguir otro día. No compra ni cambia nada.
+      </p>
+      {doubtful ? <RetryCheck checked={retry} onChange={setRetry} /> : null}
+      <TermsCheck desk={desk} answer={terms} always onChange={setTerms} />
+      <div className="flex flex-wrap gap-2">
+        <ActButton type="submit" look="dark" disabled={!ready}>
+          {busy ? "Partiendo…" : unfinished ? "Seguir donde quedó" : "Recorrer el portal"}
+        </ActButton>
+        {unfinished ? (
+          <ActButton disabled={!ready} onClick={() => go(true)}>
+            Partir de nuevo
+          </ActButton>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+/** Lo que lleva el recorrido: los equipos guardados y lo que hay que bajar a mano. */
+export function TourStatus({ tour, working }: { tour: TourView; working: boolean }) {
+  const { items, problems } = tour;
+  return (
+    <div className="space-y-1">
+      {working ? (
+        <progress
+          aria-label="Páginas del portal"
+          max={tour.opened + tour.left}
+          value={tour.opened}
+          className="accent-ink h-2 w-full"
+        />
+      ) : null}
+      <p className="text-[0.8125rem]">{tourText(tour)}</p>
+      {items.length > 0 ? (
+        <details>
+          <summary className="min-h-11 cursor-pointer content-center font-medium">
+            Lo que guardé
+          </summary>
+          <ul>
+            {items.toReversed().map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center gap-x-2">
+                <Link
+                  href={productPath(item.id)}
+                  className="inline-flex min-h-11 items-center underline underline-offset-4"
+                >
+                  {item.name}
+                </Link>
+                <span className="text-ink-soft text-[0.8125rem]">
+                  {[
+                    item.ready ? "3D" : item.models > 0 ? "3D que la maqueta no abre" : "sin 3D",
+                    item.sheets > 0 ? "ficha" : "sin ficha",
+                    item.photos === 1 ? "1 foto" : `${item.photos} fotos`,
+                  ].join(" · ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {problems.length > 0 ? (
+        <details>
+          <summary className="min-h-11 cursor-pointer content-center font-medium">
+            Para ver a mano ({problems.length})
+          </summary>
+          <ul className="space-y-1.5 text-[0.8125rem]">
+            {problems.map(({ title, why, url }) => (
+              <li key={url}>
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium underline underline-offset-4"
+                >
+                  {title}
+                </a>
+                : {why}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
   );
 }
 

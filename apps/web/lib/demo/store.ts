@@ -97,6 +97,7 @@ const DEFAULTS = {
     price: null,
     model_asset_id: null,
     photo_asset_id: null,
+    datasheet_asset_id: null,
     source_url: null,
     source_key: null,
     status: "draft",
