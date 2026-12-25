@@ -32,4 +32,18 @@ Docker Compose del VPS (Caddy, Raven, workers, arquiagent-mcp, raven-bridge) y d
 
 ## Respaldo de la base
 
-`infra/backup-db.sh` copia la base real a `~/.local/share/arquiagent/backups/`, la restaura en una base temporal de este Mac y compara los conteos. Solo lee. Pide la dirección del "Session pooler" de Supabase y la contraseña de la base; no guarda ninguna. No incluye los archivos de Storage.
+**Sacarlo:** `infra/backup-db.sh`. Pide la dirección del "Session pooler" de Supabase y la contraseña de la base, y no guarda ninguna. Solo lee. Copia la base a `~/.local/share/arquiagent/backups/`, la restaura en una base temporal de este Mac y compara todas las tablas, fila por fila. Se puede usar la app mientras tanto.
+
+| Archivo | Qué es |
+|---|---|
+| `.dump` y `.huella` | Respaldo comprobado. Van juntos: guarde los dos |
+| `.sin-comprobar` | La copia salió, pero la prueba falló. **No es un respaldo**. Al lado quedan sus huellas (`.huella`, `.piezas`) y los mensajes (`.log`), para comprobarla después |
+
+Tiene datos de clientes: no lo suba a git ni lo mande por correo.
+
+**Volver atrás:** `infra/restore-db.sh <archivo.dump>`. Borra lo hecho después de ese respaldo: antes, cierre la app y saque otro. Muestra qué va a cambiar y pide escribir RESTAURAR. Si algo falla, la base queda como estaba.
+
+- Vuelve los datos de ArquiAgent **y de Levanta**, que comparten la base.
+- No toca las cuentas ni los archivos de Storage (fotos), y no deshace migraciones.
+
+**Probar los dos** sin tocar nada real: `infra/test-backup.sh`.

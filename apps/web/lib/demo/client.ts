@@ -202,6 +202,12 @@ class DemoQuery implements PromiseLike<Answer> {
       if (write.kind === "delete") {
         if (!canRemove(this.table, matches, tables)) return refused("42501");
         tables[this.table] = rows.filter((row) => !matches.includes(row));
+        if (this.table === "source_allowlist") {
+          const gone = matches.map((row) => row.domain);
+          tables.supplier_account = tables.supplier_account.filter(
+            (row) => !gone.includes(row.site),
+          );
+        }
         return this.answer(matches);
       }
       if (matches.some((row) => !canDecide(this.table, row, write.values))) return refused("42501");
@@ -262,7 +268,7 @@ const splitColumns = (columns: string): string[] =>
 function pick(rows: readonly DemoRow[], { filters, among, empty, sort, max }: Shape): DemoRow[] {
   const found = rows.filter(
     (row) =>
-      filters.every(([column, value]) => row[column] === value) &&
+      filters.every(([column, value]) => valueAt(row, column) === value) &&
       among.every(([column, values]) => values.includes(row[column])) &&
       empty.every(([column, wanted]) => ((row[column] ?? null) === null) === wanted),
   );
@@ -272,6 +278,12 @@ function pick(rows: readonly DemoRow[], { filters, among, empty, sort, max }: Sh
   }
   return found.slice(0, max);
 }
+
+/** Lee también dentro de un campo JSON: `meta->original->>sha256`. */
+const valueAt = (row: DemoRow, column: string): unknown =>
+  column
+    .split(/->>?/)
+    .reduce<unknown>((value, key) => (value as DemoRow | null | undefined)?.[key], row);
 
 const compare = (a: unknown, b: unknown): number =>
   typeof a === "number" && typeof b === "number" ? a - b : String(a) < String(b) ? -1 : 1;
@@ -293,6 +305,12 @@ function refusedInsert(
     const own = intent?.created_by === DEMO_USER.id && intent.revision_id === values.revision_id;
     return own ? null : "42501";
   }
+  if (table === "supplier_account") {
+    Object.assign(values, { user_id: DEMO_USER.id });
+    const same = (row: DemoRow, column: string): boolean => row[column] === values[column];
+    if (!tables.source_allowlist.some((row) => row.domain === values.site)) return "23503";
+    return tables[table].some((row) => same(row, "org_id") && same(row, "site")) ? "23505" : null;
+  }
   const unique = ({ catalog_item: "source_key", source_allowlist: "domain" } as const)[
     table as "catalog_item" | "source_allowlist"
   ];
@@ -313,6 +331,7 @@ function stampTrash(row: DemoRow, { trashed_at: asked }: DemoRow): void {
 /** Se cambian la papelera de un plano, las búsquedas, los sitios del catálogo, los productos sin confirmar y una propuesta pendiente, firmada. */
 const canDecide = (table: DemoTable, row: DemoRow, values: DemoRow): boolean =>
   table === "library_search" ||
+  table === "supplier_account" ||
   (table === "project" && Object.keys(values).join() === "trashed_at") ||
   (table === "source_allowlist" && row.purpose === "catalog") ||
   (table === "catalog_item" && row.status === "draft") ||

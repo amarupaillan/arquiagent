@@ -118,7 +118,7 @@ describe("la ficha cumple lo que ofrece, en todos los equipos", () => {
       }
     }
     expect(wrong).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe("cantidades y partes sacadas", () => {

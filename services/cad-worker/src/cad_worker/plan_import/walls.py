@@ -23,7 +23,11 @@ JOIN_GAP_MM = 60.0
 OPENING_MM = (300.0, 6000.0)
 PLAIN_GAP_MM = 1800.0  # un corte sin nada adentro más ancho que esto separa dos muros
 LEAF_MM = (400.0, 1500.0)
+SMALL_LEAF_MM = 200.0  # la hoja chica de una puerta desigual, si se ve dibujada
 PATTERN_COUNT = 5
+PANES_MM = 3000.0  # con tanto vidrio en su capa, lo demás no es una ventana
+RAIL_COUNT = 4  # el riel para deslizar bandejas: cuatro líneas a la misma distancia, muy juntas
+RAIL_MM = 110.0
 HATCH_COUNT = 12  # líneas inclinadas, cortas y paralelas: con tantas, es el achurado de un corte
 HATCH_LENGTH_MM = 900.0
 Vec = tuple[float, float]
@@ -36,6 +40,7 @@ class Opening:
     kind: str  # door | window | pass
     swing: str = ""
     hinge: str = ""
+    leaf: str = ""  # sliding: corredera; vacío es batiente
     sure: bool = True
     why: str = ""
 
@@ -51,6 +56,7 @@ class Wall:
     hi: float
     openings: list[Opening] = field(default_factory=list)
     joined: list[bool] = field(default_factory=lambda: [False, False])
+    why: str = ""  # si no está dibujado como muro, de dónde se dedujo: queda por revisar
 
     @property
     def n(self) -> Vec:
@@ -127,9 +133,8 @@ def _groups(lines: Sequence[Line], tol: float) -> list[_Group]:
     cluster: list[tuple[float, Line]] = []
     for item in [*rest, (999.0, None)]:
         if cluster and (item[1] is None or item[0] - cluster[-1][0] > 0.4):
-            short = [c for c in cluster if c[1].length <= HATCH_LENGTH_MM]
-            if len(short) >= HATCH_COUNT:
-                cluster = [c for c in cluster if c[1].length > HATCH_LENGTH_MM]
+            hatch = _hatch([ln for _, ln in cluster])
+            cluster = [c for k, c in enumerate(cluster) if k not in hatch]
             weight = sum(ln.length for _, ln in cluster)
             if weight >= 600.0:
                 mean = sum(a * ln.length for a, ln in cluster) / weight
@@ -142,6 +147,24 @@ def _groups(lines: Sequence[Line], tol: float) -> list[_Group]:
         for angle, members in sorted(buckets.items())
         if (faces := _faces(members, u := _direction(angle), tol))
     ]
+
+
+def _hatch(lines: Sequence[Line]) -> set[int]:
+    """Las del achurado de un corte: cortas, paralelas y juntas. Repartidas por la hoja son
+    las caras de muros diagonales."""
+    cells: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for k, ln in enumerate(lines):
+        if ln.length <= HATCH_LENGTH_MM:
+            x, y = (ln.a[0] + ln.b[0]) / 2, (ln.a[1] + ln.b[1]) / 2
+            cells[int(x // HATCH_LENGTH_MM), int(y // HATCH_LENGTH_MM)].append(k)
+    out: set[int] = set()
+    for (cx, cy), own in cells.items():
+        around = [
+            k for i in (-1, 0, 1) for j in (-1, 0, 1) for k in cells.get((cx + i, cy + j), ())
+        ]
+        if len(around) >= HATCH_COUNT:
+            out.update(own)
+    return out
 
 
 def _direction(angle: float) -> Vec:
@@ -186,6 +209,8 @@ def _without_dashes(
     if not 8.0 <= usual <= 400.0 or alike < 0.6 * len(gaps):
         return runs
     lengths = sorted(hi - lo for lo, hi in dashes)
+    if usual < 0.04 * lengths[len(lengths) // 2]:
+        return runs  # tramos largos casi pegados: un muro dibujado por partes, no una segmentada
     top = max(4 * lengths[len(lengths) // 2], 6 * usual)
     return [r for r in runs if r[1] - r[0] > top]
 
@@ -223,7 +248,8 @@ def _without_pattern(group: _Group) -> _Group:
                 if k >= len(offsets) or offsets[k] > want + slack or k <= chain[-1]:
                     break
                 chain.append(k)
-            if len(chain) >= PATTERN_COUNT and _shared(faces, chain):
+            enough = RAIL_COUNT if step <= RAIL_MM else PATTERN_COUNT
+            if len(chain) >= enough and _shared(faces, chain):
                 dropped.update(chain)
     return _Group(group.u, [f for k, f in enumerate(faces) if k not in dropped])
 
@@ -250,17 +276,23 @@ def find_walls(
     tol: float,
     inner: Sequence[Line] = (),
     thickest: float = THICKNESS_MM[1],
+    *,
+    lined: bool = False,
+    panes: Sequence[Line] = (),
 ) -> list[Wall]:
-    """`lines`: las que pueden ser cara de muro. `inner`: las que además pueden ser vidrio."""
-    arcs = [part for arc in arcs for part in _halves(arc)]
+    """`lines`: las que pueden ser cara de muro. `inner`: las que además pueden ser vidrio. `lined`:
+    el archivo dice cuáles son los muros, así que uno y su forro pueden compartir una cara. `panes`:
+    las que el archivo dice que son de ventanas."""
+    arcs = [part for arc in arcs for part in halves(arc)]
     groups = [_without_pattern(g) for g in _groups(lines, tol)]
     pairs = [(g, _pairs(g, thickest)) for g in groups]
     popular = _popularity([p for _, found in pairs for p in found], tol)
     details = _groups([*lines, *inner], tol)
+    glass = _groups(panes, tol) if sum(ln.length for ln in panes) >= PANES_MM else details
     walls: list[Wall] = []
     for group, found in pairs:
-        bands = _choose(group, found, popular)
-        walls.extend(_chain(bands, group, details, arcs, tol))
+        bands = _choose(group, found, popular, lined)
+        walls.extend(_chain(bands, group, details, glass, arcs, tol))
     walls = _doors_at_corners(walls, arcs)
     join(walls)
     kept = _drop_odd(walls, popular)
@@ -274,7 +306,7 @@ def find_walls(
         _trim(walls, details)
     walls = [w for w in walls if w.length >= 1.0]
     for wall in walls:
-        _windows(wall, details)
+        _windows(wall, glass)
         _loose_doors(wall, arcs)
     return walls
 
@@ -306,8 +338,11 @@ def _popularity(pairs: Sequence[_Pair], tol: float) -> dict[int, float]:
     return {t: sum(weight.get(t + k, 0.0) for k in range(-reach, reach + 1)) for t in list(weight)}
 
 
-def _choose(group: _Group, pairs: Sequence[_Pair], popular: dict[int, float]) -> list[Wall]:
-    """Reparte las líneas entre los muros: cada tramo de línea es cara de uno solo."""
+def _choose(
+    group: _Group, pairs: Sequence[_Pair], popular: dict[int, float], lined: bool
+) -> list[Wall]:
+    """Reparte las líneas entre los muros: cada tramo de línea es cara de uno solo. Con `lined`, dos
+    muros pegados comparten la de en medio; el hueco entre dos muros no es otro."""
     used: dict[int, list[tuple[float, float]]] = defaultdict(list)
     bands: list[Wall] = []
 
@@ -322,7 +357,10 @@ def _choose(group: _Group, pairs: Sequence[_Pair], popular: dict[int, float]) ->
             continue
         lo_off, hi_off = group.faces[pair.i].offset, group.faces[pair.j].offset
         for span in pair.spans:
-            free = _subtract([span], used[pair.i] + used[pair.j])
+            taken = used[pair.i] + used[pair.j]
+            if lined:
+                taken = _both(used[pair.i], used[pair.j])
+            free = _subtract([span], taken)
             free = _subtract(
                 free,
                 [
@@ -340,6 +378,12 @@ def _choose(group: _Group, pairs: Sequence[_Pair], popular: dict[int, float]) ->
                 used[pair.i].append((lo, hi))
                 used[pair.j].append((lo, hi))
     return bands
+
+
+def _both(
+    p: Sequence[tuple[float, float]], q: Sequence[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    return [(lo, hi) for a in p for b in q if (hi := min(a[1], b[1])) - (lo := max(a[0], b[0])) > 1]
 
 
 def _subtract(
@@ -364,7 +408,12 @@ def _subtract(
 
 
 def _chain(
-    bands: list[Wall], group: _Group, details: list[_Group], arcs: Sequence[Arc], tol: float
+    bands: list[Wall],
+    group: _Group,
+    details: list[_Group],
+    glass: list[_Group],
+    arcs: Sequence[Arc],
+    tol: float,
 ) -> list[Wall]:
     """Une los tramos de un mismo muro y decide qué es cada corte."""
     rows: list[list[Wall]] = []
@@ -387,7 +436,7 @@ def _chain(
         row.sort(key=lambda w: w.lo)
         current = row[0]
         for nxt in row[1:]:
-            opening = _gap(current, nxt, group, details, arcs)
+            opening = _gap(current, nxt, group, details, glass, arcs)
             if opening is None:
                 out.append(current)
                 current = nxt
@@ -406,7 +455,12 @@ def _chain(
 
 
 def _gap(
-    left: Wall, right: Wall, group: _Group, details: list[_Group], arcs: Sequence[Arc]
+    left: Wall,
+    right: Wall,
+    group: _Group,
+    details: list[_Group],
+    glass: list[_Group],
+    arcs: Sequence[Arc],
 ) -> Opening | None:
     """Qué hay entre dos tramos: un vano, un cruce (`kind` vacío) o nada (None: son dos muros)."""
     lo, hi = left.hi, right.lo
@@ -417,8 +471,12 @@ def _gap(
     if door is not None:
         return door
     middle = Wall(left.u, left.offset, left.thickness, lo, hi)
-    if width >= OPENING_MM[0] and width <= OPENING_MM[1] and _glass(middle, details, 0.7):
-        return Opening(lo, hi, "window")
+    if width >= OPENING_MM[0]:
+        panes = _merge(_inner_runs(middle, glass, 280.0), 10.0)
+        if width <= OPENING_MM[1] and any(b - a >= 0.7 * width for a, b in panes):
+            return Opening(lo, hi, "window")
+        if sum(b - a for a, b in panes) >= 0.6 * width:
+            return Opening(lo, hi, "")  # varias, con un muro o un pilar entre medio
     faces = [
         any(
             abs(f.offset - (left.offset + side * left.thickness / 2)) <= 6.0
@@ -466,10 +524,6 @@ def _jamb(wall: Wall, at: float, details: list[_Group]) -> bool:
     return False
 
 
-def _glass(wall: Wall, details: list[_Group], share: float) -> bool:
-    return bool(_inner_runs(wall, details, share * wall.length))
-
-
 def _inner_runs(wall: Wall, details: list[_Group], shortest: float) -> list[tuple[float, float]]:
     """Líneas dibujadas dentro del muro, a lo largo: el vidrio de una ventana."""
     margin = max(4.0, 0.08 * wall.thickness)
@@ -507,7 +561,7 @@ def _windows(wall: Wall, details: list[_Group]) -> None:
 # ---------- Puertas ----------
 
 
-def _halves(arc: Arc) -> tuple[Arc, ...]:
+def halves(arc: Arc) -> tuple[Arc, ...]:
     """Una puerta vaivén se dibuja con un solo arco de media vuelta: son dos hojas."""
     if not 150.0 <= arc.sweep_deg <= 200.0:
         return (arc,)
@@ -524,6 +578,8 @@ def _halves(arc: Arc) -> tuple[Arc, ...]:
 
 
 def _is_leaf(arc: Arc) -> bool:
+    if arc.opened:
+        return True
     return LEAF_MM[0] <= arc.radius <= LEAF_MM[1] and 40.0 <= arc.sweep_deg <= 100.0
 
 
@@ -535,7 +591,7 @@ class _Leaf:
     arc: Arc
 
 
-def _leaves(wall: Wall, arcs: Sequence[Arc], slack: float = 70.0) -> list[_Leaf]:
+def leaves_on(wall: Wall, arcs: Sequence[Arc], slack: float = 70.0) -> list[_Leaf]:
     """Hojas con la bisagra y el cierre sobre este muro."""
     out = []
     reach = wall.thickness / 2 + slack
@@ -546,7 +602,10 @@ def _leaves(wall: Wall, arcs: Sequence[Arc], slack: float = 70.0) -> list[_Leaf]
         if abs(off) > reach:
             continue
         ends = [wall.local(arc.start), wall.local(arc.end)]
-        ends.sort(key=lambda p: abs(p[1]))
+        if not arc.opened:
+            ends.sort(key=lambda p: abs(p[1]))
+        elif arc.opened == "start":
+            ends.reverse()
         shut, open_ = ends
         if abs(shut[1]) > reach or abs(open_[1]) < 0.5 * arc.radius:
             continue
@@ -563,20 +622,20 @@ def _door_in(wall: Wall, lo: float, hi: float, arcs: Sequence[Arc]) -> Opening |
     slack = max(80.0, 0.12 * width)
     inside = [
         leaf
-        for leaf in _leaves(wall, arcs)
+        for leaf in leaves_on(wall, arcs)
         if lo - slack <= min(leaf.hinge, leaf.closed) and max(leaf.hinge, leaf.closed) <= hi + slack
     ]
     covered = _merge([sorted_pair(f.hinge, f.closed) for f in inside], 150.0)
     if not covered or covered[0][1] - covered[0][0] < 0.6 * width:
         return None
-    return _door(lo, hi, inside)
+    return door_of(lo, hi, inside)
 
 
 def sorted_pair(a: float, b: float) -> tuple[float, float]:
     return (a, b) if a <= b else (b, a)
 
 
-def _door(lo: float, hi: float, leaves: Sequence[_Leaf]) -> Opening:
+def door_of(lo: float, hi: float, leaves: Sequence[_Leaf]) -> Opening:
     side = "left" if sum(f.side for f in leaves) >= 0 else "right"
     middle = (lo + hi) / 2
     hinges = {"start" if f.hinge < middle else "end" for f in leaves}
@@ -596,7 +655,7 @@ def _loose_doors(wall: Wall, arcs: Sequence[Arc]) -> None:
     """Puertas sobre un muro que se dibujó sin cortar."""
     leaves = [
         f
-        for f in _leaves(wall, arcs)
+        for f in leaves_on(wall, arcs)
         if min(f.hinge, f.closed) >= wall.lo - 60 and max(f.hinge, f.closed) <= wall.hi + 60
     ]
     for lo, hi in _merge([sorted_pair(f.hinge, f.closed) for f in leaves], 60.0):
@@ -607,30 +666,42 @@ def _loose_doors(wall: Wall, arcs: Sequence[Arc]) -> None:
         ]
         if any(o.lo < hi - 20 and o.hi > lo + 20 for o in wall.openings):
             continue
-        wall.openings.append(_door(max(lo, wall.lo), min(hi, wall.hi), inside))
+        wall.openings.append(door_of(max(lo, wall.lo), min(hi, wall.hi), inside))
+
+
+def is_placed(wall: Wall, leaf: _Leaf) -> bool:
+    lo, hi = sorted_pair(leaf.hinge, leaf.closed)
+    return any(
+        o.kind == "door" and min(o.hi, hi) - max(o.lo, lo) >= 0.6 * (hi - lo) for o in wall.openings
+    )
 
 
 def _doors_at_corners(walls: list[Wall], arcs: Sequence[Arc]) -> list[Wall]:
     """Puerta pegada a la esquina: el muro termina donde ella empieza y se alarga hasta el otro."""
+    # Abierta, la hoja también queda en línea con el muro de al lado: esa puerta ya tiene el suyo.
+    placed = {
+        id(leaf.arc) for wall in walls for leaf in leaves_on(wall, arcs) if is_placed(wall, leaf)
+    }
+    free = [arc for arc in arcs if id(arc) not in placed]
     for wall in walls:
-        for leaf in _leaves(wall, arcs):
+        for leaf in leaves_on(wall, free):
             lo, hi = sorted_pair(leaf.hinge, leaf.closed)
             if any(o.lo < hi - 20 and o.hi > lo + 20 for o in wall.openings):
                 continue
             if abs(lo - wall.hi) <= 80:
-                lo, end = wall.hi, _next_wall(wall, hi, walls, 1)
+                lo, end = wall.hi, next_wall(wall, hi, walls, 1)
                 hi = end if end is not None else hi
-                wall.openings.append(_door(lo, hi, [leaf]))
+                wall.openings.append(door_of(lo, hi, [leaf]))
                 wall.hi = hi
             elif abs(hi - wall.lo) <= 80:
-                hi, end = wall.lo, _next_wall(wall, lo, walls, -1)
+                hi, end = wall.lo, next_wall(wall, lo, walls, -1)
                 lo = end if end is not None else lo
-                wall.openings.append(_door(lo, hi, [leaf]))
+                wall.openings.append(door_of(lo, hi, [leaf]))
                 wall.lo = lo
     return walls
 
 
-def _next_wall(wall: Wall, at: float, walls: Sequence[Wall], way: int) -> float | None:
+def next_wall(wall: Wall, at: float, walls: Sequence[Wall], way: int) -> float | None:
     """Cara del muro que cruza a menos de 200 mm del final de la puerta."""
     best: float | None = None
     for other in walls:

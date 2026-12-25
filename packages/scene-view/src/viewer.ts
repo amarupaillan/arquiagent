@@ -17,6 +17,7 @@ import {
   spacesOf,
 } from "@arquiagent/scene-core";
 
+import { Batch, UNDRAWN } from "./batch.ts";
 import { floorAt, type Grip, gripAt, slideOf } from "./carry.ts";
 import { Fingers, type Touch } from "./fingers.ts";
 import { INK } from "./ink.ts";
@@ -75,6 +76,8 @@ export interface ViewerOptions {
   readonly textureSize?: number;
   /** Nothing is painted behind the model: what the page has under it is seen. */
   readonly seeThrough?: boolean;
+  /** Only the things of the plan, without the floor under them: one piece seen on its own. */
+  readonly noFloor?: boolean;
 }
 
 export interface Stance {
@@ -211,7 +214,11 @@ export function createViewer(options: ViewerOptions): Viewer {
   const marks = new THREE.Group();
   const tints = new THREE.Group();
   const past = new THREE.Group();
-  world.add(sun, sun.target, lamps, model, ghost, marks, tints, past);
+  const joinedInto = new THREE.Group();
+  world.add(sun, sun.target, lamps, model, ghost, marks, tints, past, joinedInto);
+  /** What steps aside when the view turns goes apart, so the rest is not joined again for it. */
+  const shell = new Batch(THREE, joinedInto);
+  const rest = new Batch(THREE, joinedInto);
 
   const pieces = new Map<string, Piece>();
   const materials = new MaterialShelf(THREE, renderer, options.textureSize ?? 512);
@@ -252,8 +259,15 @@ export function createViewer(options: ViewerOptions): Viewer {
       camera.lookAt(target.x, target.y, target.z);
       openUp(position);
     }
+    join();
     renderer.render(world, camera);
     options.onView?.();
+  };
+  const SHELL = new Set(["wall", "opening", "ceiling"]);
+  const join = (): void => {
+    const all = [...pieces.values(), ...ghosts];
+    shell.update(all.filter(({ solid }) => SHELL.has(solid.entity_type)));
+    rest.update(all.filter(({ solid }) => !SHELL.has(solid.entity_type)));
   };
   const resize = new ResizeObserver(() => {
     const { clientWidth: w, clientHeight: h } = container;
@@ -406,12 +420,17 @@ export function createViewer(options: ViewerOptions): Viewer {
     piece.edges.geometry.dispose();
   };
 
+  const seen = (solids: readonly Solid[]): readonly Solid[] =>
+    options.noFloor ? solids.filter((solid) => solid.entity_type !== "floor") : solids;
+
   const show: Viewer["show"] = (plan, scene, { phase = shown?.phase ?? "design" } = {}) => {
     const started = performance.now();
     clearProposal();
     const empty = pieces.size === 0;
     shown = { plan, scene, phase };
-    const { solids, warnings } = planSolids(plan, { phase });
+    const raised = planSolids(plan, { phase });
+    const { warnings } = raised;
+    const solids = seen(raised.solids);
     const context = patchContext(plan, phase);
     spaces = spacesOf(plan, phase);
     const looks = JSON.stringify(scene.materials);
@@ -618,7 +637,7 @@ export function createViewer(options: ViewerOptions): Viewer {
       return [];
     }
     proposal = { plan, scene };
-    const { solids } = planSolids(plan, { phase: shown.phase });
+    const solids = seen(planSolids(plan, { phase: shown.phase }).solids);
     const context = patchContext(plan, shown.phase);
     const after = new Map(solids.map((s) => [s.id, s]));
     const entities = new Set<string>();
@@ -957,6 +976,7 @@ export function createViewer(options: ViewerOptions): Viewer {
   canvas.addEventListener("contextmenu", noMenu);
 
   const ray = new THREE.Raycaster();
+  ray.layers.enable(UNDRAWN);
   const pickAt: Viewer["pickAt"] = (x, y) => {
     if (frame !== 0) {
       cancelAnimationFrame(frame);
@@ -1129,6 +1149,8 @@ export function createViewer(options: ViewerOptions): Viewer {
       clearEcho();
       clearStands(stands);
       stock.dispose();
+      shell.clear();
+      rest.clear();
       for (const piece of pieces.values()) drop(piece);
       pieces.clear();
       for (const made of [

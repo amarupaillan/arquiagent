@@ -834,6 +834,47 @@ export type Database = {
           created_at?: string;
         };
       };
+      supplier_account: {
+        Row: {
+          org_id: string;
+          user_id: string;
+          site: string;
+          login: string | null;
+          catalog: string | null;
+          secret: Json | null;
+          state: string;
+          saved_at: string | null;
+          used_at: string | null;
+          terms_at: string | null;
+          permission: string | null;
+        };
+        Insert: {
+          org_id: string;
+          user_id?: string;
+          site: string;
+          login?: string | null;
+          catalog?: string | null;
+          secret?: Json | null;
+          state?: string;
+          saved_at?: string | null;
+          used_at?: string | null;
+          terms_at?: string | null;
+          permission?: string | null;
+        };
+        Update: {
+          org_id?: string;
+          user_id?: string;
+          site?: string;
+          login?: string | null;
+          catalog?: string | null;
+          secret?: Json | null;
+          state?: string;
+          saved_at?: string | null;
+          used_at?: string | null;
+          terms_at?: string | null;
+          permission?: string | null;
+        };
+      };
     };
     Views: {
       agent_task_costs: {

@@ -19,7 +19,7 @@ El dueño pidió construir sin esperar la prueba con croquis reales (etapa 2). E
 
 Unida en `integracion-final`, con el sí del dueño para publicarla (D58). Trae el rediseño (menú, inicio, lista y mesa), corregir hablando, tocando o con el lápiz, la maqueta 3D, el modo Render con fotos y la librería de equipos, que por ahora se usa hablando y no tiene pantalla.
 
-- **Unido el 2026-12-23 en `claude/nifty-sagan-v4eh6o`, todavía fuera de `main`:** materiales y pisos, láminas con cortes y elevaciones, edición de piezas por partes, lápiz para marcar, comparar versiones, revisión de normas, importar PDF y CAD, lista de equipos y cotización, render realista y equipos nuevos con tipos de puerta. Detalle y lo que falta: `docs/handoff/integracion.md`.
+- **Unido el 2026-12-23:** materiales y pisos, láminas con cortes y elevaciones, edición de piezas por partes, lápiz para marcar, comparar versiones, revisión de normas, importar PDF y CAD, lista de equipos y cotización, render realista y equipos nuevos con tipos de puerta. Detalle y lo que falta: `docs/handoff/integracion.md`.
 - **Láminas de fabricación:** salen con «NO FABRICAR TODAVÍA» hasta tener las medidas reales de las piezas.
 - **Antes de publicar:** respaldo de la base con `infra/backup-db.sh` (R-7).
 - **Dónde corre:** en el Mac del dueño, con `infra/local-app.sh start`, y se abre por la red privada con `tailscale serve`.
@@ -34,4 +34,4 @@ Unido en la rama de integración y **apagado**: sin `RENDER_ENGINE` no se puede 
 - **Sin probar:** Modal (falta la cuenta) y el iPad de verdad.
 - **Falta del dueño:** la cuenta de Modal, su tope y la llave (`services/render-worker/README.md`), y aprobar D60.
 - **Ojo:** un plano con luces no lo abre la versión anterior de la app.
-- **Lista y cotización:** la lista de equipos y la cotización de cada plano, que siguen al plano (`docs/partes/lista-y-cotizacion.md`). Para escribir precios falta aplicar `supabase/paquete/cotizacion-aplicar.sql`, después de `papelera-aplicar.sql`.
+- **Lista y cotización:** la lista de equipos y la cotización de cada plano, que siguen al plano (`docs/partes/lista-y-cotizacion.md`). Para escribir precios falta aplicar `supabase/paquete/etapa-0-aplicar.sql`, después de `papelera-aplicar.sql`.

@@ -94,6 +94,8 @@ export interface DrawingOptions {
   textMm?: number;
   /** Alto de letra bajo el cual ya no se lee. Sin él, un 82 % del normal. */
   minTextMm?: number;
+  /** Cuánto se busca lugar para los nombres. Sin él, lo de la pantalla; al papel va `PAPER_EFFORT`. */
+  effort?: number;
 }
 
 /** El plano sin los nombres de los equipos, que son lo caro de acomodar. */
@@ -112,7 +114,7 @@ const minOf = (textMm: number, options: DrawingOptions): number =>
 export function labelDrawing(draft: Draft, options: DrawingOptions = {}): Drawing {
   const { text_mm: textMm, bounds } = draft;
   const sizes = { label: textMm * 0.9, min: minOf(textMm, options), note: textMm };
-  const labels = placeLabels(draft, sizes);
+  const labels = placeLabels(draft, sizes, options.effort);
   const pad = textMm * 0.3;
   const used = boundsOf([
     { x: bounds.min_x + pad, y: bounds.min_y + pad },

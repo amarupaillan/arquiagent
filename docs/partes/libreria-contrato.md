@@ -16,6 +16,8 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 | `PATCH /libreria/[id]`                        | `{ name?, dims?, confirmed?: true }`                                                                                         | `{ product }`. Confirmado ya no se cambia (409). 409 `LOCKED`: es de marca. 409 `VARIANT`: otra medida de uno propio se hace en un plano                                                                               |
 | `DELETE /libreria/[id]`                       |                                                                                                                              | 204. Lo que está en un plano no cambia                                                                                        |
 | `GET /libreria/[id]/archivo/foto` o `/modelo` |                                                                                                                              | el archivo                                                                                                                    |
+| `POST /libreria/buscar/[id]/precio` | | `{ quote }`: precio aproximado de lo que se buscó. Con foto ya viene en `buscar` |
+| `POST /libreria/proveedores/[site]/modelos` | `{ said, allowed, permission? }`, o `{ run, code }` con el código que pidió el portal | 202 `{ desk }`. Entra con la cuenta y guarda los 3D; cómo va se lee en `desk.models` con `GET …/traer` |
 | `POST /planos/[id]/equipo`                    | `{ product, at: {x, y}, rotation?, id?, view, seen, selected? }`; `at` es el centro, en mm del plano; `id`, el de la pieza nueva                              | lo mismo que `/cambio`, más `piece` (id de la pieza nueva). 422 `NO_SIZE`: faltan medidas; 422 `TOO_BIG`: más de 5 m por lado |
 
 ## Qué mostrar
@@ -27,6 +29,14 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 - `internet`: `ok`, `not_connected` (falta la clave), `limit` (se usó el tope del día), `failed`.
 - `ready` o `model3d.ready`: hay archivo 3D para la maqueta. Sin él se dibuja la forma genérica con las medidas reales.
 - `attribution` y `source` se muestran siempre: Poly Haven pide el crédito visible.
+
+## Precios
+
+- `candidate.price`: lo que dice su página, con moneda, si trae IVA (`included`, `excluded`, `unknown`) y la frase de donde salió.
+- `quote.estimate.basis`: `model` es el mismo modelo; `similar`, equipos parecidos de al menos tres sitios. Hay que decir cuál de los dos es.
+- `quote.estimate.offers` trae la página de cada precio y se muestra siempre. `estimate: null`: no hay un precio que sirva; `state` dice por qué.
+- Los números los lee el código, no la IA. Las monedas no se mezclan ni se convierten.
+- `needsPermission` al guardar: no se bajó nada, porque esa empresa pide permiso escrito y no está anotado.
 
 ## Etiquetas
 
@@ -67,5 +77,9 @@ Todo cuelga de `/api`. Los errores vienen como `{ error: { code, message } }` y 
 | `FIRECRAWL_USD_PER_CREDIT`  | precio para el registro de costos    | 0,006                                     |
 | `AI_MODEL_LIBRARY`          | modelo que mira la foto              | `claude-sonnet-5-6`                       |
 | `ARQUIAGENT_DEMO_FIND=real` | que la demostración busque de verdad | usa tres páginas de mentira               |
+| `ARQUIAGENT_ACCOUNTS_KEY_FILE` | dónde está la llave que cifra las cuentas de proveedores | `~/.config/arquiagent/accounts.key`, que se crea sola |
+| `ARQUIAGENT_FIND_BROWSER=1` | buscar en los sitios de la lista con navegador propio | se usa Firecrawl |
+| `PORTAL_BROWSER_BIN` | ruta de Obscura, para buscar 3D con la cuenta | "Buscar 3D" dice que falta el navegador |
+| `PORTAL_BROWSER` | `chrome` si `PORTAL_BROWSER_BIN` es Chrome | se toma como Obscura |
 
 El tope es el mismo de la IA (`AI_DAILY_LIMIT_USD`).

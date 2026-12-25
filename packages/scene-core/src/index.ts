@@ -1,4 +1,5 @@
 export * from "./colours.ts";
+export * from "./component/edit.ts";
 export * from "./described.ts";
 export * from "./equipment.ts";
 export * from "./finishes.ts";
@@ -7,6 +8,7 @@ export { ceilingPanels, outsideHoles, sunThrough } from "./lighting.ts";
 export type { CeilingPanel, Hole, LightRect, SunLight } from "./lighting.ts";
 export * from "./materials.ts";
 export * from "./parts.ts";
+export * from "./views.ts";
 export * from "./patches.ts";
 export * from "./patterns.ts";
 export * from "./plan-scene.ts";

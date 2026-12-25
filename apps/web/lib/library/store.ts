@@ -9,6 +9,8 @@ import type { Member } from "../auth/session";
 import type { Json } from "../database.types";
 import { PlanError } from "../plans/errors";
 import { oneAtATime } from "../plans/jobs";
+import { mayDownload } from "./portal/accounts";
+import { keyOfItem, type PortalItem, siteOfItem } from "./portal/agent/gather";
 import type { Db } from "../plans/store";
 import { fetchFile, formatOf, IMAGE_TYPES } from "./fetch-file";
 import {
@@ -20,13 +22,17 @@ import {
   queryOf,
   readCandidate,
 } from "./finder";
+import { convertFile } from "./convert-file";
 import { type Web, WebError } from "./firecrawl";
 import { readyBounds } from "./glb";
 import type { Identify } from "./identify";
 import { GENERIC, kindOf, matches, plain } from "./kinds";
 import { lacksColumns } from "./own";
 import { isOwn } from "./place";
+import { modelOf } from "./page";
 import { downloadPolyHaven } from "./polyhaven";
+import { netPesos } from "./price";
+import { type Quote, quoteFor } from "./quote";
 import { publicUrl, siteOf } from "./sites";
 import { listSuppliers, MAX_SUPPLIERS } from "./supplier-store";
 import type { Supplier } from "./suppliers";
@@ -59,7 +65,7 @@ const notFound = (): PlanError => new PlanError(404, "NOT_FOUND", "Ese producto 
 // ── Productos ──────────────────────────────────────────────────
 
 const ITEM =
-  "id, category, name, brand, model, family, mount, dims_mm, model_asset_id, photo_asset_id, source_url, source_key, status";
+  "id, category, name, brand, model, family, mount, dims_mm, model_asset_id, photo_asset_id, source_url, source_key, status, requirements";
 /** Las columnas de `20261222170000_library_tags.sql`. Sin esa migración la librería se lista igual. */
 const TAGGED = `${ITEM}, tag, component, build`;
 const FILE = "id, license, license_url, attribution, storage_path, meta";
@@ -70,6 +76,8 @@ const Triple = z.tuple([z.number(), z.number(), z.number()]);
 const Meta = z.object({
   format: z.string(),
   bounds: z.object({ min: Triple, max: Triple }).nullable().catch(null).default(null),
+  /** Lo que publica el fabricante, si se convirtió. */
+  original: z.object({ format: z.string(), path: z.string() }).optional().catch(undefined),
 });
 
 type Db1<T extends "catalog_item" | "asset" | "library_search"> =
@@ -89,8 +97,10 @@ type Item = Pick<
   | "source_url"
   | "source_key"
   | "status"
+  | "requirements"
 > &
   Partial<Pick<Db1<"catalog_item">, "tag" | "component" | "build">>;
+const Facts = z.array(z.object({ type: z.string(), spec: z.string().min(1) })).catch([]);
 type File = Pick<
   Db1<"asset">,
   "id" | "license" | "license_url" | "attribution" | "storage_path" | "meta"
@@ -125,6 +135,9 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
           format: meta.data.format,
           ready: meta.data.bounds !== null,
           bounds: meta.data.bounds,
+          original: meta.data.original
+            ? { url: `${at}/original`, format: meta.data.original.format }
+            : null,
         }
       : null,
     source: url ? { site: siteOf(url), url: url.href } : null,
@@ -133,6 +146,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
     attribution: credit?.attribution ?? null,
     confirmed: item.status === "confirmed",
     generic: false,
+    facts: Facts.parse(item.requirements ?? []),
     ...(component?.success ? { component: component.data } : {}),
     ...(build?.success ? { build: build.data } : {}),
   };
@@ -266,7 +280,7 @@ export async function openFile(
   db: Db,
   member: Member,
   id: string,
-  which: "foto" | "modelo",
+  which: "foto" | "modelo" | "original",
 ): Promise<{ blob: Blob; format: string }> {
   const { data: item } = await db
     .from("catalog_item")
@@ -279,9 +293,15 @@ export async function openFile(
   const file = files.get((which === "foto" ? item.photo_asset_id : item.model_asset_id) ?? "");
   const meta = file ? Meta.safeParse(file.meta) : null;
   if (!file || !meta?.success) throw notFound();
-  const { data: blob, error } = await db.storage.from(BUCKET).download(file.storage_path);
+  const { original } = meta.data;
+  if (which === "original" && !original) throw notFound();
+  const { path, format } =
+    which === "original" && original
+      ? original
+      : { path: file.storage_path, format: meta.data.format };
+  const { data: blob, error } = await db.storage.from(BUCKET).download(path);
   if (error || !blob) throw unavailable();
-  return { blob, format: meta.data.format };
+  return { blob, format };
 }
 
 // ── Buscador ───────────────────────────────────────────────────
@@ -294,12 +314,16 @@ export interface Outside {
   /** Baja un archivo de internet. Se cambia en las pruebas. */
   download?: typeof fetchFile;
   downloadHaven?: typeof downloadPolyHaven;
+  /** Pasa a GLB el archivo del fabricante. Se cambia en las pruebas. */
+  convert?: typeof convertFile;
 }
 
 export interface SearchResult extends Found {
   id: string;
   /** Lo que se buscó, también cuando salió de una foto. */
   query: string;
+  /** Cuánto vale, más o menos. null: no se pidió. */
+  quote: Quote | null;
 }
 
 const NullText = z.string().nullable();
@@ -317,6 +341,14 @@ const StoredCandidate: z.ZodType<Candidate> = z.object({
   dims: DimsInput.nullable(),
   dimsSource: NullText,
   dimsUnclear: z.boolean(),
+  price: z
+    .object({
+      amount: z.number().positive(),
+      currency: z.enum(["CLP", "USD", "EUR"]),
+      vat: z.enum(["included", "excluded", "unknown"]),
+      quote: z.string(),
+    })
+    .nullish(),
   photo: NullText,
   file: z.object({ url: z.string(), format: z.string() }).nullable(),
   ready: z.boolean(),
@@ -347,19 +379,26 @@ export async function searchProducts(
   outside: Outside,
 ): Promise<SearchResult> {
   let query = input.text;
+  let model = modelOf(input.text);
   if (input.photo) {
     if (!outside.identify) {
       throw new PlanError(503, "NO_AI", "Todavía no puedo mirar fotos. Escriba qué es.");
     }
-    query = queryOf(await outside.identify(input.photo, input.text));
+    const seen = await outside.identify(input.photo, input.text);
+    query = queryOf(seen);
+    model = seen.model;
   }
   const suppliers = input.at === "suppliers" ? await listSuppliers(db, member) : input.at;
   if (suppliers?.length === 0) {
     throw new PlanError(409, "NO_SUPPLIERS", "Primero diga en qué empresas busco.");
   }
-  const found = suppliers
-    ? await findAtSuppliers(query, suppliers.slice(0, MAX_SUPPLIERS), outside.web)
-    : await findProducts(query, { ...outside, allowed: await allowedSites(db, member) });
+  const allowed = suppliers && !input.photo ? null : await allowedSites(db, member);
+  const [found, quote] = await Promise.all([
+    suppliers
+      ? findAtSuppliers(query, suppliers.slice(0, MAX_SUPPLIERS), outside.web)
+      : findProducts(query, { ...outside, allowed: allowed ?? new Set() }),
+    allowed && input.photo ? quoteFor(query, model, { web: outside.web, allowed }) : null,
+  ]);
   const candidates = await markSaved(db, member, found.candidates);
   const { data, error } = await db
     .from("library_search")
@@ -367,7 +406,40 @@ export async function searchProducts(
     .select("id")
     .single();
   if (error || !data) throw unavailable();
-  return { id: data.id, query, ...found, candidates };
+  return { id: data.id, query, quote, ...found, candidates };
+}
+
+/** Cuánto vale, más o menos, lo que se buscó. Se pide aparte porque también gasta búsquedas. */
+export async function quoteSearch(
+  db: Db,
+  member: Member,
+  id: string,
+  { web }: Pick<Outside, "web">,
+): Promise<Quote> {
+  const { data, error } = await db
+    .from("library_search")
+    .select("query")
+    .eq("id", id)
+    .eq("org_id", member.orgId)
+    .maybeSingle();
+  if (error) throw unavailable();
+  if (!data) {
+    throw new PlanError(404, "NOT_FOUND", "Esa búsqueda ya no está. Búsquelo de nuevo.");
+  }
+  const allowed = await allowedSites(db, member);
+  return quoteFor(data.query, modelOf(data.query), { web, allowed });
+}
+
+/** Lo guardado, por lo que lo identifica en su fuente. */
+export async function savedKeys(db: Db, member: Member): Promise<Map<string, string>> {
+  const { data, error } = await db
+    .from("catalog_item")
+    .select("id, source_key")
+    .eq("org_id", member.orgId)
+    .order("created_at", { ascending: false })
+    .limit(MAX_PRODUCTS);
+  if (error) throw unavailable();
+  return new Map(data.flatMap((row) => (row.source_key ? [[row.source_key, row.id]] : [])));
 }
 
 const keyOf = (candidate: Candidate): string => `${candidate.origin}:${candidate.url}`;
@@ -495,9 +567,11 @@ export interface Saved {
   repeated: boolean;
   /** Archivos que el sitio ofrecía y no se pudieron bajar. */
   missing: Array<"photo" | "model">;
+  /** No se bajó nada: esa empresa exige un permiso escrito y no está anotado. */
+  needsPermission?: true;
 }
 
-type Downloads = Pick<Outside, "download" | "downloadHaven">;
+type Downloads = Pick<Outside, "download" | "downloadHaven" | "convert">;
 
 /**
  * Guarda en la librería la opción que la persona eligió. Los archivos van primero y el producto al
@@ -515,6 +589,16 @@ export function saveOption(
   return oneAtATime("libreria:guardar", () => save(db, member, input, downloads));
 }
 
+/** Lo mismo, para un equipo que vino del sitio de un proveedor y no de una búsqueda. */
+export const saveCandidate = (
+  db: Db,
+  member: Member,
+  candidate: Candidate,
+  input: Pick<SaveInput, "name" | "category" | "dims"> & { requirements?: Json },
+  downloads: Downloads = {},
+): Promise<Saved> =>
+  oneAtATime("libreria:guardar", () => keep(db, member, candidate, input, downloads));
+
 async function save(
   db: Db,
   member: Member,
@@ -522,6 +606,16 @@ async function save(
   downloads: Downloads,
 ): Promise<Saved> {
   const { candidate } = await openSearch(db, member, input.search, input.option);
+  return keep(db, member, candidate, input, downloads);
+}
+
+async function keep(
+  db: Db,
+  member: Member,
+  candidate: Candidate,
+  input: Pick<SaveInput, "name" | "category" | "dims"> & { requirements?: Json },
+  downloads: Downloads,
+): Promise<Saved> {
   const url = publicUrl(candidate.url);
   if (!url) throw notFound();
   const site = siteOf(url);
@@ -533,18 +627,30 @@ async function save(
         (await allowedSites(db, member)).has(site);
   const key = keyOf(candidate);
   const before = await savedAs(db, member, key);
-  if (before) return complete(db, member, before, open ? candidate : null, site, downloads);
+  const may = candidate.origin === "polyhaven" || (await mayDownload(db, member, site));
+  if (before) {
+    const saved = await complete(
+      db,
+      member,
+      before,
+      open && may ? candidate : null,
+      site,
+      downloads,
+    );
+    return may ? saved : { ...saved, needsPermission: true };
+  }
   if (!open && candidate.state === "found") {
     throw new PlanError(409, "NOT_READ", "Primero abra esa página para ver sus medidas.");
   }
   if (!open) throw new PlanError(409, "SITE", "Primero permita abrir ese sitio.");
 
+  const dims = input.dims ?? candidate.dims;
   const files = await bringFiles(
     db,
     member,
-    candidate,
+    { ...candidate, dims },
     site,
-    { photo: true, model: true },
+    { photo: may, model: may },
     downloads,
   );
   const category = plainCategory(input.category) ?? candidate.category;
@@ -559,12 +665,14 @@ async function save(
       mount: input.category ? (kind?.mount ?? candidate.mount) : candidate.mount,
       brand: candidate.brand,
       model: candidate.model,
-      dims_mm: (input.dims ?? candidate.dims) as unknown as Json,
+      dims_mm: dims as unknown as Json,
       dims_source: input.dims ? null : candidate.dimsSource,
+      ...priceOf(candidate, url),
       photo_asset_id: files.photo,
       model_asset_id: files.model,
       source_url: url.href,
       source_key: key,
+      ...(input.requirements ? { requirements: input.requirements } : {}),
     })
     .select("id")
     .single();
@@ -574,7 +682,19 @@ async function save(
   }
   if (error || !data) throw unavailable();
   const product = await getProduct(db, member, data.id);
+  if (!may) return { product, repeated: false, missing: [], needsPermission: true };
   return { product, repeated: false, missing: missingOf(candidate, product) };
+}
+
+/**
+ * La cotización trata el precio de la librería como neto en pesos: se guarda solo si la página lo dice, y
+ * siempre como estimado.
+ */
+function priceOf({ price }: Candidate, url: URL): { price?: Json } {
+  const amount = price ? netPesos(price) : null;
+  if (amount === null) return {};
+  const date = new Date().toISOString().slice(0, 10);
+  return { price: { amount, currency: "CLP", kind: "estimado", source: url.href, date } };
 }
 
 /** Un producto que ya estaba: se le agrega el archivo que la primera vez no bajó. */
@@ -592,7 +712,9 @@ async function complete(
     return { product, repeated: true, missing };
   }
   const want = { photo: missing.includes("photo"), model: missing.includes("model") };
-  const { photo, model } = await bringFiles(db, member, candidate, site, want, downloads);
+  // Mandan las medidas guardadas: una persona pudo corregirlas.
+  const known = { ...candidate, dims: product.dims ?? candidate.dims };
+  const { photo, model } = await bringFiles(db, member, known, site, want, downloads);
   if (photo === null && model === null) return { product, repeated: true, missing };
   const { error } = await db
     .from("catalog_item")
@@ -620,7 +742,7 @@ async function bringFiles(
   candidate: Candidate,
   site: string,
   want: { photo: boolean; model: boolean },
-  { download = fetchFile, downloadHaven = downloadPolyHaven }: Downloads,
+  { download = fetchFile, downloadHaven = downloadPolyHaven, convert = convertFile }: Downloads,
 ): Promise<{ photo: string | null; model: string | null }> {
   const { photo, file, origin } = candidate;
   const [photoBytes, modelBytes] = await Promise.all([
@@ -633,7 +755,7 @@ async function bringFiles(
   ]);
   const [photoId, modelId] = await Promise.all([
     photoBytes && storeFile(db, member, candidate, "photo", photoBytes),
-    modelBytes && storeFile(db, member, candidate, "model", modelBytes),
+    modelBytes && storeFile(db, member, candidate, "model", modelBytes, convert),
   ]);
   return { photo: photoId, model: modelId };
 }
@@ -645,19 +767,23 @@ const plainCategory = (text: string | undefined): string | undefined =>
 async function storeFile(
   db: Db,
   member: Member,
-  candidate: Candidate,
+  candidate: Pick<Candidate, "title" | "url" | "license" | "licenseUrl" | "attribution" | "dims">,
   kind: "photo" | "model",
   bytes: Uint8Array,
+  convert?: typeof convertFile,
 ): Promise<string | null> {
   const format = formatOf(bytes);
   if (format === null || (kind === "photo") !== Object.hasOwn(IMAGE_TYPES, format)) return null;
-  const path = `${member.orgId}/library/${randomUUID()}.${format}`;
-  const { error: failed } = await db.storage.from(BUCKET).upload(path, bytes, {
-    contentType: IMAGE_TYPES[format] ?? "application/octet-stream",
-    upsert: false,
-  });
-  if (failed) return null;
-  const meta = { format, ...(format === "glb" ? { bounds: readyBounds(bytes) } : {}) };
+  const original = await upload(db, member, bytes, format);
+  if (original === null) return null;
+  // El original se guarda siempre. Si se pudo convertir, lo que se abre es el GLB.
+  const glb = kind === "model" ? await convert?.(bytes, format, candidate.dims) : null;
+  const bounds = glb ? readyBounds(glb) : format === "glb" ? readyBounds(bytes) : null;
+  const converted = glb && bounds ? await upload(db, member, glb, "glb") : null;
+  const path = converted ?? original;
+  const meta = converted
+    ? { format: "glb", bounds, original: { format, path: original, sha256: sha256(bytes) } }
+    : { format, ...(format === "glb" ? { bounds } : {}) };
   const { data, error } = await db
     .from("asset")
     .insert({
@@ -669,11 +795,155 @@ async function storeFile(
       license_url: candidate.licenseUrl,
       attribution: candidate.attribution,
       storage_path: path,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
+      sha256: sha256(converted && glb ? glb : bytes),
       meta: meta as unknown as Json,
       provisional: true,
     })
     .select("id")
     .single();
   return error || !data ? null : data.id;
+}
+
+// ── Portales de proveedores ────────────────────────────────────
+
+export interface FromPortal {
+  result: "added" | "completed" | "repeated";
+  /** null: el archivo no bajó o no es un 3D, y no se guardó nada. */
+  product: Product | null;
+}
+
+/**
+ * Agrega un equipo de un portal con su archivo 3D. Si ya estaba —la misma ficha, o la misma marca y
+ * modelo guardados desde la web pública— no se repite: se le pone el archivo si le faltaba. `fetchModel`
+ * se llama solo si hace falta bajarlo.
+ */
+export function addFromPortal(
+  db: Db,
+  member: Member,
+  item: PortalItem,
+  brand: string,
+  fetchModel: () => Promise<Uint8Array | null>,
+  convert = convertFile,
+): Promise<FromPortal> {
+  return oneAtATime("libreria:guardar", async () => {
+    const key = keyOfItem(item);
+    const before = (await savedAs(db, member, key)) ?? (await sameProduct(db, member, item, brand));
+    const now = before === null ? null : await getProduct(db, member, before);
+    if (now && (now.model3d || now.confirmed)) return { result: "repeated", product: now };
+
+    const bytes = await fetchModel();
+    const about = {
+      title: item.title,
+      url: item.page,
+      license: "manufacturer",
+      licenseUrl: null,
+      attribution: brand,
+      // Mandan las medidas guardadas: una persona pudo corregirlas.
+      dims: now?.dims ?? item.dims,
+    };
+    const model =
+      bytes &&
+      ((await sameFile(db, member, bytes)) ??
+        (await storeFile(db, member, about, "model", bytes, convert)));
+    if (!model) return { result: "added", product: null };
+    if (now) {
+      const { data, error } = await db
+        .from("catalog_item")
+        .update({ model_asset_id: model })
+        .eq("id", now.id)
+        .eq("org_id", member.orgId)
+        .eq("status", "draft")
+        .select("id");
+      if (error) throw unavailable();
+      const product = await getProduct(db, member, now.id);
+      return { result: data.length > 0 ? "completed" : "repeated", product };
+    }
+    const { data, error } = await db
+      .from("catalog_item")
+      .insert({
+        org_id: member.orgId,
+        name: item.title,
+        category: item.category,
+        family: item.family,
+        mount: item.mount,
+        brand,
+        model: item.model,
+        dims_mm: item.dims as unknown as Json,
+        dims_source: item.dimsSource,
+        model_asset_id: model,
+        source_url: item.page,
+        source_key: key,
+      })
+      .select("id")
+      .single();
+    if (error?.code === "23505") {
+      const other = await savedAs(db, member, key);
+      if (other) return { result: "repeated", product: await getProduct(db, member, other) };
+    }
+    if (error || !data) throw unavailable();
+    return { result: "added", product: await getProduct(db, member, data.id) };
+  });
+}
+
+/** "iCombi Pro 6-1/1" y "ICOMBI PRO 6 1/1" son el mismo. */
+const codeOf = (text: string): string => plain(text).replace(/ /g, "");
+
+async function sameProduct(
+  db: Db,
+  member: Member,
+  item: PortalItem,
+  brand: string,
+): Promise<string | null> {
+  const { data, error } = await db
+    .from("catalog_item")
+    .select("id, name, model, source_url")
+    .eq("org_id", member.orgId)
+    .eq("brand", brand);
+  if (error) throw unavailable();
+  const site = siteOfItem(item);
+  const same = data.find((row) => {
+    const url = row.source_url === null ? null : publicUrl(row.source_url);
+    // Uno anotado a mano o de una tienda puede llamarse igual y no ser el mismo.
+    if (!url || siteOf(url) !== site) return false;
+    return item.model && row.model
+      ? codeOf(row.model) === codeOf(item.model)
+      : row.name !== null && codeOf(row.name) === codeOf(item.title);
+  });
+  return same?.id ?? null;
+}
+
+/** Varios modelos pueden traer el mismo archivo: se guarda una sola vez. */
+async function sameFile(db: Db, member: Member, bytes: Uint8Array): Promise<string | null> {
+  const hash = sha256(bytes);
+  // Uno convertido guarda la huella del GLB; la del archivo que se bajó queda aparte.
+  for (const column of ["sha256", "meta->original->>sha256"] as const) {
+    const { data, error } = await db
+      .from("asset")
+      .select("id")
+      .eq("org_id", member.orgId)
+      .eq("kind", "model")
+      .eq("license", "manufacturer")
+      .eq(column, hash)
+      .limit(1);
+    if (error) throw unavailable();
+    if (data[0]) return data[0].id;
+  }
+  return null;
+}
+
+const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/** Dónde quedó el archivo. null: no se pudo guardar. */
+async function upload(
+  db: Db,
+  member: Member,
+  bytes: Uint8Array,
+  format: string,
+): Promise<string | null> {
+  const path = `${member.orgId}/library/${randomUUID()}.${format}`;
+  const { error } = await db.storage.from(BUCKET).upload(path, bytes, {
+    contentType: IMAGE_TYPES[format] ?? "application/octet-stream",
+    upsert: false,
+  });
+  return error ? null : path;
 }

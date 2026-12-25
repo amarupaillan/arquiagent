@@ -16,6 +16,7 @@ import {
   ORIGIN_NAMES,
   type OriginFilter,
   originTag,
+  productPath,
   tagsOf,
 } from "./say";
 import { ProductThumb } from "./thumb";
@@ -28,7 +29,6 @@ const FILTERS: ReadonlyArray<[LibraryFilter, string]> = [
   ["unconfirmed", "Por confirmar"],
 ];
 
-export const productPath = (id: string): string => `/libreria/${encodeURIComponent(id)}`;
 export const searchPath = (text: string): string =>
   `/libreria/buscar?q=${encodeURIComponent(text.trim())}`;
 

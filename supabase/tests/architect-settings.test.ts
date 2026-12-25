@@ -112,7 +112,8 @@ describe("architect: project.settings (D34)", () => {
   });
 });
 
-// Los mismos tipos que SOURCE_ALLOWED_MIME_TYPES (apps/web/lib/projects/source-files.ts).
+// Los de SOURCE_ALLOWED_MIME_TYPES (apps/web/lib/projects/source-files.ts), y además DWFx y SVG: los
+// guarda el importador de planos (migración 20261223120000).
 const SOURCE_MIME_TYPES = [
   "application/acad",
   "application/dxf",
@@ -122,9 +123,11 @@ const SOURCE_MIME_TYPES = [
   "application/x-dxf",
   "image/jpeg",
   "image/png",
+  "image/svg+xml",
   "image/vnd.dwg",
   "image/vnd.dxf",
   "image/webp",
+  "model/vnd.dwfx+xps",
 ];
 
 describe("bucket sources (D35)", () => {
@@ -137,7 +140,7 @@ describe("bucket sources (D35)", () => {
     expect(r.rows[0]!.public).toBe(false);
   });
 
-  it("acepta solo PDF, PNG, JPEG, WEBP, DXF y DWG (sin application/octet-stream)", async () => {
+  it("acepta solo PDF, PNG, JPEG, WEBP, SVG, DXF, DWG y DWFx (sin application/octet-stream)", async () => {
     const r = await c.query<{ allowed_mime_types: string[] }>(
       "select allowed_mime_types from storage.buckets where id = 'sources'",
     );

@@ -1,0 +1,195 @@
+import {
+  type BufferGeometry,
+  Color,
+  Group,
+  Loader,
+  LoadingManager,
+  type Material,
+  Matrix4,
+  type Mesh,
+  ShapeUtils,
+  Texture,
+  Vector2,
+  Vector3,
+} from "three";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
+
+import { type Part, Parts, Refused } from "./glb.ts";
+import type { Format, Size } from "./limits.ts";
+import { readParts } from "./parts.ts";
+import { readStep, type Take } from "./step.ts";
+
+const GREY: Part["color"] = [0.72, 0.73, 0.75];
+/** Z up to Y up. What looked to -Y, the usual front of a drawing, looks to +Z, the front of glTF. */
+const Z_UP = new Matrix4().makeRotationX(-Math.PI / 2);
+
+/** Metres and Y up when the file says its units. An OBJ never does: it keeps the numbers it had. */
+export async function toGlb(bytes: Uint8Array, format: Format, like?: Size): Promise<Uint8Array> {
+  const parts = new Parts();
+  const take: Take = (color, position, normal) =>
+    parts.add(color ?? GREY, position.flatMap(upright), normal.flatMap(upright));
+  if (format === "step" || format === "parts") {
+    await (format === "step" ? readStep : readParts)(bytes, take);
+    return parts.toGlb();
+  }
+  const root = format === "fbx" ? readFbx(bytes) : readObj(bytes, like);
+  root.updateMatrixWorld(true);
+  root.traverse((node) => {
+    if ((node as Mesh).isMesh) addMesh(parts, node as Mesh);
+  });
+  return parts.toGlb();
+}
+
+const upright = ([x, y, z]: readonly [number, number, number]): number[] => [x, z, -y];
+
+/** Pictures are not used, and nothing may be opened for them: every one is a blank. */
+class NoPictures extends Loader<Texture> {
+  override load(): Texture {
+    return new Texture();
+  }
+}
+
+function readFbx(bytes: Uint8Array) {
+  const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const manager = new LoadingManager().addHandler(/./, new NoPictures());
+  // With Z up the loader sets the turn of the root. If that is a group of the file, it wipes the
+  // turn the group had. The matrix still has it, and only this warning says that it happened.
+  let isTurned = false;
+  const { warn } = console;
+  console.warn = (text: unknown) => void (isTurned ||= String(text).includes("Z-UP"));
+  const found = new FBXLoader(manager).parse(file as ArrayBuffer, "");
+  console.warn = warn;
+  found.matrixAutoUpdate = false;
+  const root = new Group().add(found);
+  root.userData = found.userData;
+  if (isTurned) root.applyMatrix4(Z_UP);
+  // FBX counts in centimetres, times the factor the file gives.
+  const factor = Number(root.userData["unitScaleFactor"] ?? 1);
+  root.scale.multiplyScalar((Number.isFinite(factor) && factor > 0 ? factor : 1) / 100);
+  return root;
+}
+
+function readObj(bytes: Uint8Array, like: Size | undefined) {
+  const root = new OBJLoader().parse(inTriangles(new TextDecoder().decode(bytes)));
+  const min = new Vector3(Infinity, Infinity, Infinity);
+  const max = min.clone().negate();
+  root.traverse((node) => {
+    const { geometry } = node as Partial<Mesh>;
+    geometry?.computeBoundingBox();
+    if (!geometry?.boundingBox) return;
+    min.min(geometry.boundingBox.min);
+    max.max(geometry.boundingBox.max);
+  });
+  const { x, y, z } = max.sub(min);
+  // Y up is the custom. Only a product whose size fits lying down, and not at all as it is, says
+  // otherwise: equipment is close to a cube, and turning over a good one is worse.
+  const isLying = like && misfit([x, z, y], like) < 0.06 && misfit([x, y, z], like) > 0.25;
+  if (isLying) root.applyMatrix4(Z_UP);
+  return root;
+}
+
+/** More corners than this in one face is not a drawing. */
+const MAX_CORNERS = 2000;
+
+/**
+ * The loader opens every face like a fan, and that fills the notch of an L. Faces that are not
+ * convex are written again as triangles; the rest stay as they came.
+ */
+function inTriangles(text: string): string {
+  const points: Vector3[] = [];
+  return text
+    .replaceAll("\r\n", "\n")
+    .replaceAll("\\\n", "")
+    .replace(/^[ \t]*(v|f)[ \t]+(.*)$/gm, (line: string, kind: string, rest: string) => {
+      const words = rest.trim().split(/\s+/);
+      if (kind === "v") {
+        points.push(new Vector3(Number(words[0]), Number(words[1]), Number(words[2])));
+        return line;
+      }
+      if (words.length < 4) return line;
+      if (words.length > MAX_CORNERS) throw new Refused("too_heavy");
+      const loop = words.map((word) => {
+        const at = Number.parseInt(word, 10);
+        return points[at < 0 ? points.length + at : at - 1];
+      });
+      if (!loop.every((point) => point !== undefined)) return line;
+      const flat = flatten(loop);
+      if (!flat) return line;
+      return ShapeUtils.triangulateShape(flat, [])
+        .map((corners) => `f ${corners.map((corner) => words[corner]).join(" ")}`)
+        .join("\n");
+    });
+}
+
+/** The face seen from its front. null: convex or without area, and a fan is right. */
+function flatten(loop: readonly Vector3[]): Vector2[] | null {
+  const next = (i: number, by = 1): Vector3 => loop[(i + by) % loop.length]!;
+  const front = new Vector3();
+  for (const [i, a] of loop.entries()) front.add(new Vector3().crossVectors(a, next(i)));
+  if (front.lengthSq() === 0) return null;
+  front.normalize();
+  const turns = loop.map((a, i) => {
+    const [b, c] = [next(i), next(i, 2)];
+    const turn = b.clone().sub(a).cross(c.clone().sub(b)).dot(front);
+    return turn / (a.distanceTo(b) * b.distanceTo(c) || 1);
+  });
+  if (turns.every((turn) => turn > -1e-6)) return null;
+  const across = Math.abs(front.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+  across.cross(front).normalize();
+  const up = new Vector3().crossVectors(front, across);
+  const from = loop[0]!;
+  return loop.map((point) => {
+    const away = point.clone().sub(from);
+    return new Vector2(away.dot(across), away.dot(up));
+  });
+}
+
+/** How far the proportions (across, up, deep) are from the product, turned either way. */
+function misfit([a, up, b]: readonly [number, number, number], { w, d, h }: Size): number {
+  const off = (along: number, deep: number): number => {
+    const logs = [Math.log(along / w), Math.log(up / h), Math.log(deep / d)];
+    return Math.max(...logs) - Math.min(...logs);
+  };
+  const best = Math.min(off(a, b), off(b, a));
+  return Number.isFinite(best) ? best : 0;
+}
+
+function addMesh(parts: Parts, mesh: Mesh): void {
+  const geometry: BufferGeometry = mesh.geometry;
+  const { position, normal } = geometry.attributes;
+  if (!position) return;
+  const index = geometry.index;
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const corners = index?.count ?? position.count;
+  const groups =
+    geometry.groups.length > 0 ? geometry.groups : [{ start: 0, count: corners, materialIndex: 0 }];
+  const place = mesh.matrixWorld;
+  // A mirrored part comes inside out: its corners go the other way round.
+  const order = place.determinant() < 0 ? [0, 2, 1] : [0, 1, 2];
+  const turn = new Matrix4().copy(place).invert().transpose();
+  const point = new Vector3();
+  for (const { start, count, materialIndex = 0 } of groups) {
+    const color = colorOf(materials[materialIndex]);
+    for (let i = start; i + 2 < Math.min(start + count, corners); i += 3) {
+      const p: number[] = [];
+      const n: number[] = [];
+      for (const corner of order.map((k) => i + k)) {
+        const at = index ? index.getX(corner) : corner;
+        if (at >= position.count) throw new Refused("damaged");
+        p.push(...point.fromBufferAttribute(position, at).applyMatrix4(place).toArray());
+        if (normal) {
+          n.push(...point.fromBufferAttribute(normal, at).transformDirection(turn).toArray());
+        }
+      }
+      parts.add(color, p, n);
+    }
+  }
+}
+
+function colorOf(material: Material | undefined): Part["color"] {
+  const color = (material as { color?: unknown } | undefined)?.color;
+  // Without its .mtl an OBJ comes white, which is nobody's choice.
+  if (!(color instanceof Color) || color.getHex() === 0xffffff) return GREY;
+  return [color.r, color.g, color.b];
+}

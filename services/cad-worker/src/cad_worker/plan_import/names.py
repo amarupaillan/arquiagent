@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import cache
 
 
 def plain(text: str) -> str:
@@ -13,7 +14,10 @@ def plain(text: str) -> str:
 
 
 _LAYERS = {
-    "wall": r"\bmuros?\b|\bwalls?\b|\btabiques?\b|\bmur\b|\balbanil|\bpared",
+    # Escaleras, ascensores y ductos del edificio: ni muro ni equipo.
+    "building": r"\bescaleras?\b|\bstairs?\b|\bascensor(es)?\b|\belevator|\bshafts?\b",
+    "wall": r"\bmuros?\b|\bwalls?\b|\btabiques?\b|\bmur\b|\balbanil|\bpared"
+    r"|\bse construyen?\b|\ba construir\b",  # así marca la oficina los tabiques nuevos
     "door": r"\bpuertas?\b|\bdoors?\b|\bptas?\b",
     "window": r"\bventanas?\b|\bwindows?\b|\bglaz|\bvidrios?\b|\bvent\b",
     "dim": r"\bcotas?\b|\bdims?\b|\bacotad|\banno dims",
@@ -25,10 +29,25 @@ _LAYERS = {
 _LAYER_RULES = [(kind, re.compile(rule)) for kind, rule in _LAYERS.items()]
 
 
+@cache  # un plano trae unas decenas de capas y cientos de miles de líneas
 def layer_kind(layer: str) -> str:
     # "planta piso 1|A-WALL": lo de antes es el nombre del archivo referido, no de la capa.
     name = plain(layer.rsplit("|", 1)[-1])
     return next((kind for kind, rule in _LAYER_RULES if rule.search(name)), "")
+
+
+_EQUIPMENT_LAYER = re.compile(
+    r"\bequipos?\b|\beq\b|\bequipment|\bestantes?\b|\bestanterias?\b|\bmuebles?\b|\bmesas?\b"
+    r"|\bmeson(es)?\b|\bfurn|\bfixt|\bartefactos?\b"
+    r"|\bcortinas?\b"
+)
+
+
+@cache
+def is_equipment_layer(layer: str) -> bool:
+    """¿Capa donde se dibujan equipos? La del listado trae solo los globos con sus códigos."""
+    name = plain(layer.rsplit("|", 1)[-1])
+    return bool(_EQUIPMENT_LAYER.search(name)) and "listado" not in name
 
 
 _BLOCKS = {
@@ -48,6 +67,8 @@ def block_kind(name: str) -> str:
 
 # Palabra o abreviatura → nombre. El orden importa: primero lo específico.
 _EQUIPMENT = [
+    (r"cortina ?de ?aire", "Cortina de aire"),
+    (r"evaporador", "Evaporador"),
     (r"lava ?vajillas?|lava ?copas?|\blvj\b|\blv\b", "Lavavajillas"),
     (r"lava ?manos?|\blmo\b|\blm\b", "Lavamanos"),
     (r"lava ?fondos?|lava ?platos?|lava ?ollas?|fregadero|\bsink|\blf\b|\blp\b", "Lavafondos"),
@@ -96,9 +117,18 @@ ROOMS = re.compile(
     r"\b(cocina|cocineta|bodega|despensa|bano|banos|lavado|lavaplatos|comedor|salon|sala|hall|pasillo|acceso|"
     r"recepcion|oficina|camarin(es)?|vestidor|patio|terraza|barra|bar|caja|cuarto|area|zona|despacho|"
     r"produccion|panaderia|pasteleria|camara|basura|servicio|circulacion|kitchen|storage|local|"
-    r"preparacion|porcionado|garzones|logia|lavanderia)\b"
+    r"preparacion|porcionado|garzones|logia|lavanderia|servicios|utility|antecamara|autoservicio)\b"
 )
 _CODE = re.compile(r"^(?:eq|e|n[°ºo.]?)?[\s.\-]*0*(\d{1,3})$", re.I)
+
+
+_LEVEL = re.compile(r"^(?:%%p|[+\-±])\s?\d+(?:[.,]\d+)?$", re.I)
+_AXIS = re.compile(r"^(?:[A-Z]{1,2}|\d{1,2})['´`]\d?$")
+
+
+def is_mark(text: str) -> bool:
+    """Un nivel de piso ("+0.19") o el globo de un eje ("C'2"): no nombran una pieza."""
+    return bool(_LEVEL.match(text.strip()) or _AXIS.match(text.strip()))
 
 
 def equipment_name(text: str) -> str | None:

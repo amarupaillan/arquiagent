@@ -41,7 +41,7 @@ export const isPublicIp = (address: string): boolean =>
  * Resuelve el nombre y se niega si apunta a una red privada. Es la misma resolución que usa la
  * conexión, así que el nombre no puede cambiar de dirección entre la revisión y la descarga.
  */
-const publicLookup: LookupFunction = (hostname, options, callback) => {
+export const publicLookup: LookupFunction = (hostname, options, callback) => {
   lookup(hostname, { ...options, all: true }, (error, addresses) => {
     if (error) return callback(error, "", 0);
     const [first] = addresses;
@@ -63,18 +63,26 @@ export type Open = (url: URL, signal: AbortSignal) => Promise<Opened>;
 /** Poly Haven pide que cada programa diga quién es. Un nombre genérico: no se manda nada nuestro. */
 export const USER_AGENT = "interior-design-library/1.0";
 
-const openHttps: Open = (url, signal) =>
-  new Promise((resolve, reject) => {
-    const headers = { accept: "*/*", "accept-encoding": "identity", "user-agent": USER_AGENT };
-    get(url, { lookup: publicLookup, headers, signal }, (response) => {
-      response.on("error", () => undefined);
-      resolve({
-        status: response.statusCode ?? 0,
-        location: response.headers.location,
-        body: response,
-      });
-    }).on("error", reject);
-  });
+/** `extra`: cabeceras según la dirección. Se piden en cada salto, así una sesión no sigue a otro sitio. */
+export const openHttps =
+  (extra: (url: URL) => Record<string, string> = () => ({})): Open =>
+  (url, signal) =>
+    new Promise((resolve, reject) => {
+      const headers = {
+        ...extra(url),
+        accept: "*/*",
+        "accept-encoding": "identity",
+        "user-agent": USER_AGENT,
+      };
+      get(url, { lookup: publicLookup, headers, signal }, (response) => {
+        response.on("error", () => undefined);
+        resolve({
+          status: response.statusCode ?? 0,
+          location: response.headers.location,
+          body: response,
+        });
+      }).on("error", reject);
+    });
 
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 45_000;
@@ -88,7 +96,7 @@ export async function fetchFile(
   {
     max,
     allowed = () => true,
-    open = openHttps,
+    open = openHttps(),
   }: {
     max: number;
     allowed?: (url: URL) => boolean;
@@ -147,10 +155,21 @@ export function formatOf(bytes: Uint8Array): string | null {
   // Revit guarda sus familias en un contenedor de Microsoft.
   if (ascii(bytes, 0, 4) === "\xd0\xcf\x11\xe0") return "rfa";
   if (ascii(bytes, 0, 12) === "ISO-10303-21") return "step";
-  if (ascii(bytes, 0, 11) === "Kaydara FBX") return "fbx";
+  if (ascii(bytes, 0, 11) === "Kaydara FBX" || /^; FBX \d/.test(ascii(bytes, 0, 7))) return "fbx";
   // SketchUp empieza con su nombre en letras de dos bytes.
   if (ascii(bytes, 0, 4) === "\xff\xfe\xff\x0e" && bytes[4] === 0x53) return "skp";
-  return null;
+  return isObj(bytes) ? "obj" : null;
+}
+
+/** Un OBJ es texto sin nada que lo identifique, salvo sus vértices: "v 1.0 2.0 3.0". */
+function isObj(bytes: Uint8Array): boolean {
+  // Primero suelen venir comentarios, a veces largos.
+  const start = new TextDecoder("latin1")
+    .decode(bytes.subarray(0, 1024 * 1024))
+    .replace(/^\u00ef\u00bb\u00bf/, "");
+  if (start.includes("\0") || !/^(?:#|v[nt]?\s|[ogs]\s|mtllib\s|usemtl\s|\s)/.test(start))
+    return false;
+  return /^[ \t]*v(?:[ \t]+[+-]?\.?\d[\d.eE+-]*){3}/m.test(start);
 }
 
 export const IMAGE_TYPES: Readonly<Record<string, string>> = {

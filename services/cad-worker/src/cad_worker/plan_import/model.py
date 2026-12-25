@@ -31,7 +31,8 @@ class Line:
 
 @dataclass(frozen=True, slots=True)
 class Arc:
-    """Arco abierto. `start` y `end` son sus puntas; `mid`, un punto del medio."""
+    """Arco abierto. `start` y `end` son sus puntas; `mid`, un punto del medio. `opened`: si es el
+    giro de una puerta y se ve la hoja dibujada, en qué punta está ("start" o "end")."""
 
     center: Point
     radius: float
@@ -40,6 +41,7 @@ class Arc:
     end: Point
     layer: str = ""
     block: int = -1
+    opened: str = ""
 
     @property
     def sweep_deg(self) -> float:

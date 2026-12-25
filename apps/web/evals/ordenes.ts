@@ -1,7 +1,7 @@
 /**
  * Prueba de órdenes cortas con el modelo real (usa la suscripción de la CLI `claude`, sin API):
  *
- *   node apps/web/evals/ordenes.ts [--model claude-haiku-5-5] [--effort low] [--set habladas] [--only 8,17] [--max-calls 70] [--out archivo.json] [--quiet] [--model-only]
+ *   node apps/web/evals/ordenes.ts [--model claude-haiku-5-5] [--effort low] [--set habladas] [--only 8,17] [--max-calls 70] [--out archivo.json] [--quiet] [--model-only] [--no-guides]
  *
  * Pasa cada frase por lo mismo que la app: reglas, modelo chico, revisión y el cálculo real de
  * `plan-core`. Lo que importa es que las EQUIVOCADAS sean cero. Preguntar de más también es una
@@ -12,6 +12,7 @@
  * `ordenes-reclamos.json` trae frases que no son una orden clara: ahí nada se puede mover solo.
  * `ordenes-objetos.json` son piezas nuevas descritas con palabras, y otras formas de cambiarlas o
  * sacarlas: con ellas se eligió el modelo de cada pedido.
+ * `--no-guides` corre sin las guías de `knowledge/`, para ver cuánto aportan.
  * `--model-only` se salta las reglas, para comparar modelos con todas las frases. Son frases
  * sintéticas: no reemplazan al arquitecto.
  */
@@ -42,7 +43,8 @@ import { type AddInput, addPieces, type NewPiece, type Said } from "../lib/libra
 import { GENERIC } from "../lib/library/kinds.ts";
 import { asksProduct, sayProduct } from "../lib/library/say.ts";
 import { interpretCommand, type Spent } from "../lib/understand/interpret.ts";
-import { loadSkills, pickSkills } from "../lib/understand/knowledge.ts";
+import { guidesFor } from "../lib/understand/guides.ts";
+import { loadSkills } from "../lib/understand/knowledge.ts";
 import { piecesOf } from "../lib/understand/pieces.ts";
 import { planApplier, planResolver } from "../lib/understand/resolver.ts";
 import {
@@ -112,6 +114,7 @@ const { values } = parseArgs({
     effort: { type: "string", default: "low" },
     quiet: { type: "boolean", default: false },
     "model-only": { type: "boolean", default: false },
+    "no-guides": { type: "boolean", default: false },
     only: { type: "string" },
     "max-calls": { type: "string", default: "70" },
     out: { type: "string" },
@@ -248,10 +251,16 @@ async function run(item: Case, n: number): Promise<Row> {
   const background = async () => ({
     similar: [],
     lessons: [],
-    knowledge: await loadSkills(
-      pickSkills({ surface: "plan", said: item.said, types: selected.map((piece) => piece.type) }),
-      resolve(import.meta.dirname, "../../../knowledge"),
-    ),
+    knowledge: values["no-guides"]
+      ? []
+      : await loadSkills(
+          guidesFor("command", {
+            surface: "plan",
+            said: item.said,
+            types: selected.map((piece) => piece.type),
+          }),
+          resolve(import.meta.dirname, "../../../knowledge"),
+        ),
   });
   const input = { said: item.said, selected, doc, view, awaiting: null };
   let next = 0;

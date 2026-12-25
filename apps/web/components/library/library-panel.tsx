@@ -10,9 +10,8 @@ import { MenuIcon } from "../menu/icons";
 import type { Point } from "../plan/geometry";
 import { track } from "../plan/move/track";
 import { ask } from "../plan/request";
-import { productPath } from "./library-view";
 import { ActButton, buttonLook, FIELD } from "./parts";
-import { dimsText, makerOf } from "./say";
+import { dimsText, makerOf, productPath } from "./say";
 import { drawingOf, ProductThumb } from "./thumb";
 
 interface LibraryPanelProps {

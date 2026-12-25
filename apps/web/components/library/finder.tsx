@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useId, useState } from "react";
 
 import type { SearchResult } from "../../lib/library/store";
 import type { Supplier } from "../../lib/library/suppliers";
+import type { Quote } from "../../lib/library/quote";
 import type { Told } from "../../lib/library/tell";
 import type { Candidate, Product } from "../../lib/library/types";
 import { MenuIcon } from "../menu/icons";
@@ -14,6 +15,7 @@ import { usePhoto } from "../plan/use-photo";
 import { TalkButton } from "../plan/voice/talk-button";
 import { CandidateCard } from "./candidate-card";
 import { ActButton, buttonLook, FIELD, Notice, Tags } from "./parts";
+import { PriceBox } from "./price-box";
 import { SaveDialog } from "./save-dialog";
 import { internetNotice, NOT_CONNECTED, supplierLines } from "./say";
 import { SupplierPanel, UnsureSupplier } from "./suppliers";
@@ -154,6 +156,24 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
       const now = memory.round;
       if (!now) return { round: null, problem: null };
       const searches = now.searches.map((item) => (item.id === search.id ? reply.data : item));
+      return { round: { ...now, searches }, problem: null };
+    });
+
+  /** Con una foto el precio ya viene en la búsqueda. */
+  const price = (search: SearchResult): void =>
+    start(async () => {
+      const reply = await ask<{ quote: Quote }>(
+        `/api/libreria/buscar/${search.id}/precio`,
+        { method: "POST" },
+        FIND_PATIENCE_MS,
+      );
+      const now = memory.round;
+      if (!reply.ok) return { round: null, problem: reply.message };
+      if (!now) return { round: null, problem: null };
+      const { quote } = reply.data;
+      const searches = now.searches.map((item) =>
+        item.id === search.id ? { ...item, quote } : item,
+      );
       return { round: { ...now, searches }, problem: null };
     });
 
@@ -335,6 +355,7 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
               connected={connected}
               planId={planId}
               onWiden={() => widen(search)}
+              onPrice={() => price(search)}
               onRead={(option, read) => setCandidate(search.id, option, () => read)}
               onChoose={(option) => setSaving({ search: search.id, option })}
             />
@@ -404,6 +425,7 @@ function Results({
   connected,
   planId,
   onWiden,
+  onPrice,
   onRead,
   onChoose,
 }: {
@@ -413,6 +435,7 @@ function Results({
   connected: boolean;
   planId: string | null;
   onWiden: () => void;
+  onPrice: () => void;
   onRead: (option: number, read: Candidate) => void;
   onChoose: (option: number) => void;
 }) {
@@ -429,6 +452,13 @@ function Results({
         <Notice tone="doubt" title={notice.title}>
           {notice.text}
         </Notice>
+      ) : null}
+      {search.quote ? (
+        <PriceBox quote={search.quote} />
+      ) : connected ? (
+        <ActButton disabled={busy} onClick={onPrice}>
+          Ver cuánto vale, más o menos
+        </ActButton>
       ) : null}
       {search.candidates.length === 0 && (notice === null || search.internet === "ok") ? (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
@@ -473,7 +503,7 @@ function Results({
 function Searching() {
   return (
     <div role="status" className="space-y-3">
-      <p>Buscando y leyendo las páginas. Con varias empresas puede demorar más de un minuto.</p>
+      <p>Buscando y leyendo las páginas. Puede demorar más de un minuto.</p>
       {[1, 2, 3].map((key) => (
         <div
           key={key}

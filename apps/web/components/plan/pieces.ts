@@ -1,5 +1,5 @@
 import type { Command } from "@arquiagent/plan-contract";
-import { clearLengthsOf, type Doc, type Drawing } from "@arquiagent/plan-core";
+import { type Doc, type Draft, type InteriorRoom, interiorRooms } from "@arquiagent/plan-core";
 
 import { metres, squareMetres } from "./format";
 import { areaOf, boxOf, inside, type Point } from "./geometry";
@@ -54,7 +54,7 @@ const own = <T>(record: Record<string, T>, id: string): T | undefined =>
   Object.hasOwn(record, id) ? record[id] : undefined;
 
 /** Todo lo que se puede elegir. El orden es el de la lista que se recorre con el teclado. */
-export function piecesOf(doc: Doc, drawing: Drawing): Piece[] {
+export function piecesOf(doc: Doc, drawing: Draft): Piece[] {
   const piece = (
     id: string,
     kind: PieceKind,
@@ -129,30 +129,71 @@ function circle(center: Point, radius: number): Point[] {
   });
 }
 
+/**
+ * Lo que sale de un plano entero se calcula una sola vez: cada pieza lo pregunta, y con cientos de
+ * equipos repetirlo trababa la mesa. Los planos de la pantalla no se cambian por dentro (ver
+ * `drawing.ts`).
+ */
+function perDoc<T>(make: (doc: Doc) => T): (doc: Doc) => T {
+  const known = new WeakMap<Doc, T>();
+  return (doc) => {
+    let value = known.get(doc);
+    if (value === undefined) known.set(doc, (value = make(doc)));
+    return value;
+  };
+}
+
+/** Los nombres de los datos supuestos, por el id de su pieza. */
+const assumedNames = perDoc((doc) => {
+  const byId = new Map<string, string[]>();
+  for (const [name, fact] of Object.entries(doc.facts)) {
+    if (fact.sure !== "assumed") continue;
+    const dot = name.indexOf(".");
+    const id = dot < 0 ? name : name.slice(0, dot);
+    const names = byId.get(id);
+    if (names) names.push(name);
+    else byId.set(id, [name]);
+  }
+  return byId;
+});
+
 /** ¿Es un supuesto? Vale para el dato mismo, para el grupo que lo contiene o para una parte. */
 export function isAssumed(doc: Doc, id: string, field: string): boolean {
   const key = `${id}.${field}`;
-  return Object.entries(doc.facts).some(
-    ([name, fact]) =>
-      fact.sure === "assumed" &&
-      (name === key || name.startsWith(`${key}.`) || key.startsWith(`${name}.`)),
+  return (assumedNames(doc).get(id) ?? []).some(
+    (name) => name === key || name.startsWith(`${key}.`) || key.startsWith(`${name}.`),
   );
 }
 
 /** Ids de las piezas con algún dato supuesto. */
 export function assumedIds(doc: Doc): Set<string> {
-  return new Set(
-    Object.entries(doc.facts)
-      .filter(([, fact]) => fact.sure === "assumed")
-      .map(([name]) => name.slice(0, name.indexOf("."))),
-  );
+  return new Set(assumedNames(doc).keys());
+}
+
+const rooms = perDoc<InteriorRoom[]>(interiorRooms);
+
+/** Largos libres de un muro: uno por cada recinto que lo ve. */
+export function clearLengths(doc: Doc, wallId: string): number[] {
+  return rooms(doc)
+    .flatMap((room) => room.sides)
+    .filter((side) => side.wall_ids.includes(wallId))
+    .map((side) => side.length);
 }
 
 const by = (w: number, d: number): string => `${metres(w)} × ${metres(d)} m`;
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
+const described = perDoc(() => new Map<string, PieceInfo | null>());
+
 /** Nombre, medidas y estado de una pieza. null: ya no está en el plano. */
 export function describePiece(doc: Doc, id: string): PieceInfo | null {
+  const known = described(doc);
+  let info = known.get(id);
+  if (info === undefined) known.set(id, (info = readPiece(doc, id)));
+  return info;
+}
+
+function readPiece(doc: Doc, id: string): PieceInfo | null {
   const measure = (
     name: Measure["name"],
     label: string,
@@ -161,9 +202,7 @@ export function describePiece(doc: Doc, id: string): PieceInfo | null {
   ): Measure => ({ name, label, mm: mm ?? null, assumed: isAssumed(doc, id, field) });
   const info = (piece: Omit<PieceInfo, "assumed">): PieceInfo => ({
     ...piece,
-    assumed: Object.keys(doc.facts).some(
-      (key) => key.startsWith(`${id}.`) && doc.facts[key]?.sure === "assumed",
-    ),
+    assumed: assumedNames(doc).has(id),
   });
 
   const equipment = own(doc.equipment, id);
@@ -278,7 +317,7 @@ export function describePiece(doc: Doc, id: string): PieceInfo | null {
 export function wallLength(doc: Doc, id: string): number {
   const wall = own(doc.walls, id);
   if (!wall) return 0;
-  const clear = clearLengthsOf(doc, id);
+  const clear = clearLengths(doc, id);
   return clear.length > 0
     ? Math.max(...clear)
     : Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
