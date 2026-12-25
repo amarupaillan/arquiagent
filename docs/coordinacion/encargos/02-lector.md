@@ -15,7 +15,7 @@
 
 ## Pasos
 
-1. **Puntaje.** Para FVDM y SANAGUS, una lista de lo que de verdad hay en la hoja, hecha mirando el PDF: muros, puertas, ventanas, pilares y equipos, por zona. Solo números y tipos, sin datos del cliente. Un comando que lea el plano y diga cuánto calzó.
+1. **Puntaje.** Para Plano A y Plano B, una lista de lo que de verdad hay en la hoja, hecha mirando el PDF: muros, puertas, ventanas, pilares y equipos, por zona. Solo números y tipos, sin datos del cliente. Un comando que lea el plano y diga cuánto calzó.
 2. **Equipos con nombre.** Hoy casi todos salen como "Equipo". Lee los códigos y el listado que trae el plano y deja cada equipo con su tipo.
 3. **Indicaciones.** Cada texto del plano queda unido a su pieza. El que no se pueda unir sale como pregunta al arquitecto, no se bota.
 4. **Lo que falta:** muros diagonales cortos, fachadas de vidrio, frentes de mesón que salen como muros, peldaños que salen como equipos.

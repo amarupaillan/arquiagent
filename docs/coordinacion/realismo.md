@@ -1,6 +1,6 @@
 # Por qué la foto de Modal parece Roblox
 
-2026-12-23. Lo escribió Render, mirando `reposteria-modal.jpg` (cocina FVDM). Amaru: "La de Modal es mil veces mejor, pero aún así está muy mala. O sea, parece un Roblox."
+2026-12-23. Lo escribió Render, mirando `reposteria-modal.jpg` (cocina Plano A). Amaru: "La de Modal es mil veces mejor, pero aún así está muy mala. O sea, parece un Roblox."
 
 **No es el motor: es lo que le dimos a fotografiar.** Todo es una caja lisa, del mismo gris, con la misma luz por todos lados y sin una sola cosa encima.
 

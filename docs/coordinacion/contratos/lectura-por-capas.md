@@ -6,8 +6,8 @@ Lector ↔ Rendimiento. Encargo 12, parte A. **Acordado por los dos.** Rendimien
 
 | Plano | Total | Abrir el PDF | Buscar piezas | Muros | Memoria máxima |
 |---|---|---|---|---|---|
-| FVDM | 24 s | 10 s | 5 s | 3 s | 545 MB |
-| SANAGUS | 20 s | 4 s | 13 s | 1 s | la misma corrida |
+| Plano A | 24 s | 10 s | 5 s | 3 s | 545 MB |
+| Plano B | 20 s | 4 s | 13 s | 1 s | la misma corrida |
 
 - Leer un PDF o un CAD **no usa IA**: son reglas sobre las líneas y las capas del archivo. Costo por plano: 0. Lo que no sabe se corrige con reglas; las guías sirven para los pasos que sí usan IA.
 - El archivo se abre entero una sola vez: un PDF no se puede abrir por zonas. Los recortes sirven desde ahí en adelante.

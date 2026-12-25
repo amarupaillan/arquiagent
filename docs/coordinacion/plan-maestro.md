@@ -27,7 +27,7 @@ Escrito el 2026-12-23, 16:30 (Chile), por el chat coordinador. Lo que dice de ca
 2. Para entrar a `main`: PR, pruebas de GitHub en verde, revisión de otro chat, y lo une **un solo chat, el integrador**. Amaru no aprueba cada unión.
 3. **La puerta de pruebas hoy está rota:** en `main` fallan las pruebas de la web (una fecha vencida, ya arreglada en la rama de integración), el revisor de dependencias y el recorrido con navegador. Dejarla en verde es parte de la etapa 0.
 4. GitHub no deja bloquear `main` en un repo privado gratis. La regla la cumple el integrador, que mira el resultado de las pruebas antes de unir. Con GitHub Pro la haría cumplir GitHub: es un pago, lo decide Amaru.
-5. Además de las pruebas de GitHub, antes de cada unión a `main` el integrador lee FVDM y SANAGUS y compara con el PDF.
+5. Además de las pruebas de GitHub, antes de cada unión a `main` el integrador lee Plano A y Plano B y compara con el PDF.
 6. **Base de datos:** los cambios que solo agregan se aplican en el Mac después de un respaldo comprobado (`infra/backup-db.sh`). Los que modifican o borran datos se preguntan. *Entendido del "sí" de Amaru de las 16:15; si no era eso, se corrige aquí.*
 
 ## 3. Estado de hoy
@@ -46,7 +46,7 @@ Las etapas 0 y 1 van una tras otra. Desde la 2, las que no comparten carpetas va
 Dueño: integrador (A).
 
 1. Unir C, B y `claude/great-curie-llgijw` en la rama de integración.
-2. Leer FVDM y SANAGUS a hoja completa y comparar con el PDF: todas las alas, escala 1:75.
+2. Leer Plano A y Plano B a hoja completa y comparar con el PDF: todas las alas, escala 1:75.
 3. Abrir PR a `main` y dejar las pruebas de GitHub en verde.
 4. Revisión de otro chat (C).
 5. Unir a `main`.
@@ -76,7 +76,7 @@ Dueño: lector de planos (B). Carpetas: `services/cad-worker/**`, `apps/web/lib/
 1. **Equipos con nombre.** Hoy casi todos salen como "Equipo". Leer los códigos y el listado del plano, y cruzarlos con la librería.
 2. **Indicaciones.** Cada texto del plano queda unido a su pieza, o pasa como pregunta al arquitecto.
 3. **Lo que falta del lector:** muros diagonales cortos, fachadas de vidrio, frentes de mesón que salen como muros, peldaños que salen como equipos.
-4. **Puntaje.** Una lista de lo que de verdad hay en FVDM y en SANAGUS, hecha mirando el PDF, y un número por plano: cuánto se leyó bien.
+4. **Puntaje.** Una lista de lo que de verdad hay en Plano A y en Plano B, hecha mirando el PDF, y un número por plano: cuánto se leyó bien.
 5. Cuando el papá entregue más planos, se suman al puntaje.
 
 **Terminada cuando:** en los dos planos, 9 de cada 10 muros, vanos y equipos quedan bien, y todo lo dudoso sale como pregunta. *Los números los confirma Amaru.*
@@ -129,9 +129,9 @@ Dueño: chat nuevo "Maqueta". Carpetas: `packages/scene-core/**`, `packages/scen
 2. Los componentes propios dejan de ser cajas: cantos, patas, perfiles y uniones.
 3. Texturas reales por material, sombras suaves y luces del plano.
 4. Editar en la maqueta: muros, piso, texturas de pared, luces.
-5. Fluidez: medir cuadros por segundo en el iPad con FVDM completo (248 equipos).
+5. Fluidez: medir cuadros por segundo en el iPad con Plano A completo (248 equipos).
 
-**Terminada cuando:** el papá mira la maqueta de FVDM en el iPad y dice que se parece a la cocina, y se mueve sin pegarse.
+**Terminada cuando:** el papá mira la maqueta de Plano A en el iPad y dice que se parece a la cocina, y se mueve sin pegarse.
 
 ### Etapa 7 · Instalaciones y pruebas
 
@@ -147,7 +147,7 @@ Dueño: chat "Instalaciones" (hoy trabajo E). Parte después de las etapas 1 y 6
 
 Dueño: chat "Render". Carpetas: `services/render-worker/**`, `apps/web/lib/renders/**`.
 
-1. **Decisión pendiente de Amaru:** comparar la misma cocina FVDM con "Foto" de la app en el Mac y con Blender en Modal. Sin esa comparación no se elige motor.
+1. **Decisión pendiente de Amaru:** comparar la misma cocina Plano A con "Foto" de la app en el Mac y con Blender en Modal. Sin esa comparación no se elige motor.
 2. Lista de confirmación antes de mandar: texturas, luces, cámara, tamaño y costo.
 3. Conectar la app a Modal, con tope por render y por mes.
 4. Los equipos de marca entran con su 3D real (depende de la etapa 5).
@@ -198,7 +198,7 @@ Dueño: chat "Levanta". Carpetas: `apps/levanta/**`, `services/model-worker/**`,
 | ArquiAgent mesa F nocturno | **Asistente** | Etapa 4 | "Tu rama entra en la etapa 1, tercera. Ponla al día con `main` cuando el integrador avise. Después, etapa 4." |
 | ArquiAgent instalaciones trabajo E | **Instalaciones** | Etapas 1 y 7 | "Tu rama entra cuarta. Al ponerla al día, deja un solo dato para desagüe y ventilación. Después, etapa 7." |
 | ArquiAgent supplier scraper design | **Catálogo** | Etapa 5 | "Parte por la lista de 120 equipos con sus fuentes. No entres a ningún portal real hasta que Amaru ponga su cuenta de Rational en el Mac." |
-| Modal render test con plano CAD | **Render** | Etapa 8 | "Prepara la comparación de FVDM entre Foto y Blender para correrla en el Mac. No gastes en Modal sin el sí de Amaru." |
+| Modal render test con plano CAD | **Render** | Etapa 8 | "Prepara la comparación de Plano A entre Foto y Blender para correrla en el Mac. No gastes en Modal sin el sí de Amaru." |
 | ArquiAgent design session | **Diseño** | Etapa 9 | "Espera la etapa 1. Mientras, ordena el plan por los problemas de gravedad 4 y 3." |
 | Levanta v2 cloud integration | **Levanta** | L0 a L4 | "Quedaste cortado a las 15:05. Sube lo que tengas a tu rama y sigue con L0 del plan maestro." |
 | ArquiAgent Claude Code Cloud flow test | – | Terminó | Se archiva |

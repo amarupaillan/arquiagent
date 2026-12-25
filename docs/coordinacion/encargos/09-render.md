@@ -10,7 +10,7 @@
 
 ## Pasos
 
-1. Prepara la comparación para el Mac de Amaru: la misma cocina FVDM, la misma cámara, "Foto" de la app al lado de tu foto de Blender. Un solo comando o tres pasos escritos, y dónde queda el resultado.
+1. Prepara la comparación para el Mac de Amaru: la misma cocina Plano A, la misma cámara, "Foto" de la app al lado de tu foto de Blender. Un solo comando o tres pasos escritos, y dónde queda el resultado.
 2. Pon tu rama al día con `origin/claude/nifty-sagan-v4eh6o`. El único choque es `docs/contexto/reglas-y-contexto-amaru.md`.
 3. Los archivos que dejaste en `docs/coordinacion/` de tu rama pásalos a la rama `coordinacion`.
 4. Saca los PDF de clientes del camino a `main`: di en `avisos.md` en qué carpeta están, para que el Integrador no los una.

@@ -2,7 +2,7 @@
 
 Palabras de Amaru: "Debemos hacer un knowledge base de cada parte del software y que realmente sean expertos. Ese es el objetivo ahora." Hoy los modelos "son guaguas, no saben nada".
 
-## Lo que falló en su prueba (plano grande de FVDM, en su Mac)
+## Lo que falló en su prueba (plano grande de Plano A, en su Mac)
 
 | En el plano | Lo que leyó la app |
 |---|---|
@@ -20,7 +20,7 @@ Estos cuatro casos son la primera prueba: cada uno queda como caso fijo, con su 
 3. **Pantalla de carga con progreso real:** qué pasada va, qué zona, cuánto lleva encontrado ("Muros: 42 · Equipos: zona 3 de 8"). El plano se va dibujando a medida que llega cada capa.
 4. Lo que no se reconoce **se pregunta** (regla 4 de `CONTEXT.md`); no se convierte en equipo ni en muro por descarte. Tiene que existir el tipo "mobiliario" y "vegetación" o equivalente en el esquema antes de usarlo (primero `ops-schema`).
 5. Lector es dueño de las pasadas y las guías; Rendimiento, de los recortes, la memoria (Mac de 8 GB, iPad) y la pantalla de progreso. Acuerden el contrato entre los dos en `contratos/` antes de programar.
-6. Medir antes y después en FVDM y SANAGUS, con el mismo método de los 9 de 10, sumando los cuatro casos de arriba. Informar también el tiempo total y el costo por plano.
+6. Medir antes y después en Plano A y Plano B, con el mismo método de los 9 de 10, sumando los cuatro casos de arriba. Informar también el tiempo total y el costo por plano.
 
 ## B. Bases de conocimiento, una por parte del software · cada chat la suya
 

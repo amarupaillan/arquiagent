@@ -13,7 +13,7 @@
 
 1. Une `origin/claude/great-curie-llgijw` (`eced4ef`): trae el respaldo de la base y el cambio de `.claude/settings.json` que deja subir a una rama sin pedir permiso. Sin choques.
 2. Sube lo de C que ya uniste, y une `origin/claude/focused-shannon-ujd3jr` (`b8dcc52`), el lector de B.
-3. Corre todo. Lee FVDM y SANAGUS a hoja completa y compáralos con el PDF, dibujando lo leído encima de la hoja.
+3. Corre todo. Lee Plano A y Plano B a hoja completa y compáralos con el PDF, dibujando lo leído encima de la hoja.
 4. Junta los tres cambios a la base en un solo archivo para pegar, `supabase/paquete/etapa-0-aplicar.sql`, con su `-deshacer.sql`. Que se pueda correr dos veces sin romper nada, y que diga arriba si solo agrega.
 5. Abre el PR a `main`. Deja las pruebas de GitHub en verde: arregla lo que sea del código; lo que no puedas, dilo en `avisos.md`.
 6. Pide la revisión al Revisor en `pedidos.md` y corrige lo que encuentre.
