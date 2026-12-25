@@ -1,3 +1,4 @@
+import { renaming } from "../furniture.ts";
 import type { Op } from "@arquiagent/ops-schema";
 
 import { clearFinishes } from "../finishes.ts";
@@ -48,9 +49,11 @@ export function setEdge({ doc }: Ask, { id, edge, mm }: CommandOf<"set_edge">): 
 export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
   const { id, label, catalog_id } = command;
   const said = `Cambié ${nameOf(doc, id)} por «${label}», en el mismo lugar y con la misma medida.`;
-  if (own(doc.equipment, id)) {
+  const piece = own(doc.equipment, id);
+  if (piece) {
+    const named = renaming(doc, piece, label, catalog_id !== undefined);
     const patch = {
-      label,
+      ...named.patch,
       catalog_id: catalog_id ?? null,
       category: null,
       build: null,
@@ -59,7 +62,7 @@ export function replace({ doc }: Ask, command: CommandOf<"replace">): Draft {
     };
     // Un producto de la librería viene con sus materiales: los que se le pusieron eran de la anterior.
     const cleared = catalog_id === undefined ? [] : clearFinishes(doc, id);
-    return { ops: [...cleared, { op: "equipment.set", id, patch }], said };
+    return { ops: [...cleared, { op: "equipment.set", id, patch }, ...named.facts], said };
   }
   if (own(doc.elements, id) && catalog_id === undefined) {
     return { ops: [{ op: "element.set", id, patch: { label } }], said };

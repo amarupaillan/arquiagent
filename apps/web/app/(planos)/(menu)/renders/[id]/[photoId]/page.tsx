@@ -47,7 +47,7 @@ export default async function RenderPage({ params }: Props) {
   return (
     <>
       <BackLink href="/renders">Renders</BackLink>
-      <PageHead title={plan.name} text={`Render de la versión ${photo.version}`}>
+      <PageHead named title={plan.name} text={`Render de la versión ${photo.version}`}>
         <Button asChild variant="outline" size="touch">
           <a href={url} download={`render-version-${photo.version}.jpg`}>
             Descargar
@@ -81,7 +81,7 @@ export default async function RenderPage({ params }: Props) {
               </p>
             ) : null}
             <Facts rows={facts} />
-            <p className="text-ink-soft border-line/70 border-t px-3.5 py-2.5 text-[0.8125rem]">
+            <p className="text-ink-soft border-line/70 border-t px-3.5 py-2.5 text-sm">
               La luz y la vista de afuera son de muestra.
             </p>
           </Panel>

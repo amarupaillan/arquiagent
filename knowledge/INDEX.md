@@ -13,6 +13,13 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 | [equipos-de-cocina](equipos-de-cocina/SKILL.md) | Qué es equipo y qué es mueble, medidas de fichas reales y conexiones | sketch, plan | sin conectar: falta medirla |
 | [equipos-familias](equipos-familias/SKILL.md) | Familias y subfamilias, cómo se ven en planta y cómo se lee su nombre | sketch, plan | sin conectar: falta medirla |
 | [equipos-instalacion](equipos-instalacion/SKILL.md) | Agua, desagüe, gas, kW, extracción, separaciones y bandejas, con su ficha o manual | sketch, plan | sin conectar: falta medirla |
+| [instalaciones](instalaciones/SKILL.md) | Qué es cada punto, qué suele pedir cada equipo y cuándo preguntar | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-agua-y-desague](instalaciones-agua-y-desague/SKILL.md) | Agua, desagüe, canaletas, cámaras y grasa (RIDAA, RSA, DS 609) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-gas](instalaciones-gas/SKILL.md) | Arranques, distancias, ventilación y cilindros (DS 66) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-electricidad](instalaciones-electricidad/SKILL.md) | Enchufes, circuitos, tableros, zonas húmedas y luz (RIC) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-aire-y-frio](instalaciones-aire-y-frio/SKILL.md) | Campanas, ductos, inyección y frío (OGUC, DS 594, RSA) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [instalaciones-incendio](instalaciones-incendio/SKILL.md) | Extintores, red húmeda y emergencia (DS 594, RIDAA, OGUC) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
+| [foto-final](foto-final/SKILL.md) | Luz, cámara y materiales de la foto, y qué la hace verse falsa | render | sin conectar: falta la llamada que mire la foto |
 
 ## Reglas para escribir aquí
 

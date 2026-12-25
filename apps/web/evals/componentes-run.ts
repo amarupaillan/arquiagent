@@ -10,7 +10,7 @@ import bank from "./componentes.json" with { type: "json" };
 /** Lo que tiene que quedar en la pieza. Solo se mira lo que está puesto aquí. */
 export interface Change {
   material?: string;
-  parts?: Record<string, object>;
+  parts?: Record<string, { hidden?: boolean; [field: string]: unknown }>;
   /** Una parte agregada con esta forma. */
   added?: object;
   /** Cuántas partes agregadas así, contando las repetidas. */
@@ -38,8 +38,9 @@ export const CASES = bank as Case[];
 export type Verdict = "right" | "safe" | "wrong";
 export type Asker = (request: ObjectRequest) => Promise<ObjectResponse>;
 
+/** La estantería mide 1400 para que se dibuje con tres repisas, que es lo que suponen las frases. */
 const PIECES = {
-  estanteria: { label: "Estantería", footprint: { w: 1200, d: 400 }, height: 1800 },
+  estanteria: { label: "Estantería", footprint: { w: 1200, d: 400 }, height: 1400 },
   meson: { label: "Mesón", footprint: { w: 1500, d: 700 }, height: 900 },
   lavafondos: { label: "Lavafondos 2 tazas", footprint: { w: 1400, d: 700 }, height: 900 },
 };
@@ -102,13 +103,20 @@ export function judge(item: Case, answer: Answer): Verdict {
   }
   if (expect === "told") return answer.commands.some(admits) ? "right" : "wrong";
   if (typeof expect === "string") return "wrong";
-  const after = planApplier(planWith(item.piece), answer.ops)?.equipment[ID]?.component;
+  const next = planApplier(planWith(item.piece), answer.ops);
+  if (!next) return "wrong";
+  // Patas, repisa y respaldo se guardan aparte de las partes: si están o no, lo dice el dibujo.
+  const drawn = planDrawingOf.parts(next, ID);
+  const gone = (name: string): boolean =>
+    drawn.filter(({ id, group }) => id === name || group === name).every(({ hidden }) => hidden);
+  const after = next.equipment[ID]?.component ?? { parts: {} };
   const fits = (want: Change): boolean => {
-    if (!after) return false;
     if (want.material !== undefined && after.material !== want.material) return false;
-    const partsFit = Object.entries(want.parts ?? {}).every(([part, spec]) =>
-      (item.same?.find((names) => names.includes(part)) ?? [part]).some((name) =>
-        holds(after.parts[name], spec),
+    const partsFit = Object.entries(want.parts ?? {}).every(([part, { hidden, ...spec }]) =>
+      (item.same?.find((names) => names.includes(part)) ?? [part]).some(
+        (name) =>
+          (hidden === undefined || gone(name) === hidden) &&
+          (Object.keys(spec).length === 0 || holds(after.parts[name], spec)),
       ),
     );
     if (!partsFit) return false;

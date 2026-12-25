@@ -24,7 +24,7 @@ export function StatusMessage({
           <rect x="6" y="6" width="36" height="36" rx="4" stroke="var(--line-strong)" />
           <path d="M16 32l16-16" stroke="var(--redline)" />
         </svg>
-        <h1 className="font-plan text-3xl leading-tight font-medium">{title}</h1>
+        <h1 className="font-title text-3xl leading-tight">{title}</h1>
         {children ? <div className="text-ink-soft mt-3 text-lg">{children}</div> : null}
         <div className="mt-7 flex flex-wrap justify-center gap-3">{actions}</div>
       </div>

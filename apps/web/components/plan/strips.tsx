@@ -285,7 +285,7 @@ export function NoteStrip({ children }: { children: ReactNode }) {
 /** Aviso arriba del plano que pide algo o recuerda qué se está mirando. */
 export function Banner({ text, children }: { text: string; children: ReactNode }) {
   return (
-    <div className="bg-ink relative z-10 mx-2 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3.5 py-1.5 text-white">
+    <div className="bg-ink relative z-10 mx-2 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3.5 py-1.5 text-on-ink">
       <p role="status" className="min-w-40 flex-1 text-lg leading-snug font-medium">
         {text}
       </p>

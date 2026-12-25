@@ -215,7 +215,7 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
           className={`rounded-xl border border-dashed p-4 ${over ? "border-pencil bg-pencil-soft" : "border-line-strong"}`}
         >
           <label
-            className={`bg-ink focus-within:outline-ring inline-flex min-h-11 cursor-pointer items-center rounded-lg px-4 font-medium text-white focus-within:outline-3 focus-within:outline-offset-2 ${busy ? "pointer-events-none opacity-45" : ""}`}
+            className={`acento focus-within:outline-ring inline-flex min-h-11 cursor-pointer items-center rounded-lg px-4 font-semibold focus-within:outline-3 focus-within:outline-offset-2 ${busy ? "pointer-events-none opacity-45" : ""}`}
           >
             Elegir archivos o un ZIP
             <input
@@ -231,7 +231,7 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
               }}
             />
           </label>
-          <p className="text-ink-soft mt-2 text-[0.8125rem]">
+          <p className="text-ink-soft mt-2 text-sm">
             En el computador también puede arrastrar aquí los archivos o una carpeta. Sirven fotos,
             fichas en PDF y 3D en DWG, STEP, FBX, OBJ o GLB. Los de Revit se guardan, pero la
             maqueta todavía no los abre. Hasta 50 MB cada uno.
@@ -303,7 +303,7 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
                   {left.length === 1 ? "1 archivo" : `${left.length} archivos`}
                 </ActButton>
                 {unanswered > 0 || unsaid.length > 0 ? (
-                  <p className="text-ink-soft text-[0.8125rem]">
+                  <p className="text-ink-soft text-sm">
                     Falta{" "}
                     {[
                       ...(unanswered > 0 ? ["contestar de qué equipo son"] : []),
@@ -377,7 +377,7 @@ function GroupRow({
   );
   return (
     <li className="bg-paper-deep space-y-2 rounded-lg p-3">
-      <ul className="text-[0.8125rem]">
+      <ul className="text-sm">
         {files.slice(0, 6).map((file) => (
           <li key={file.id} className="break-all">
             {lastOf(file.path)}
@@ -416,7 +416,7 @@ function GroupRow({
             ] as const
           ).map(([key, label, max]) => (
             <label key={key} className="block">
-              <span className="text-ink-soft mb-1 block text-[0.8125rem]">{label}</span>
+              <span className="text-ink-soft mb-1 block text-sm">{label}</span>
               <input
                 value={fresh[key]}
                 maxLength={max}
@@ -452,10 +452,10 @@ function Permissions({
       <legend className="font-semibold">
         ¿Quién dio el permiso de usar estos archivos, y cuándo?
       </legend>
-      <p className="text-ink-soft text-[0.8125rem]">Queda anotado junto a cada archivo.</p>
+      <p className="text-ink-soft text-sm">Queda anotado junto a cada archivo.</p>
       {brands.map((brand) => (
         <label key={brand} className="block">
-          <span className="mb-1 block text-[0.8125rem]">{brand}</span>
+          <span className="mb-1 block text-sm">{brand}</span>
           <input
             value={said[brand] ?? ""}
             maxLength={300}
@@ -501,7 +501,7 @@ function Summary({ done }: { done: readonly Done[] }) {
               <span className="text-ink-soft"> · {countText(mine)}</span>
               {mine.flatMap(({ file, kept }) =>
                 kept.note ? (
-                  <p key={file.id} className="text-doubt text-[0.8125rem]">
+                  <p key={file.id} className="text-doubt text-sm">
                     {lastOf(file.path)}: {kept.note}
                   </p>
                 ) : (
@@ -537,7 +537,7 @@ function CouldNot({ closed, over }: { closed: readonly Closed[]; over: boolean }
         {over ? "No guardé" : "No voy a guardar"}{" "}
         {closed.length === 1 ? "1 archivo" : `${closed.length} archivos`}
       </summary>
-      <ul className="space-y-1.5 text-[0.8125rem]">
+      <ul className="space-y-1.5 text-sm">
         {closed.map(({ path, why }, i) => (
           <li key={`${i} ${path}`}>
             <span className="font-medium break-all">{path}</span>: {why}

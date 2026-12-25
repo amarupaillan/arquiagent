@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { GENERIC } from "../../lib/library/kinds";
 import { COPY_LABEL, halfOriginal, lockedAnswer, lockedPiece } from "../../lib/library/locked";
-import { placeProduct } from "../../lib/library/place";
+import { placeProduct, swapOps } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
 import { PLAN_VIEW, runCommands } from "../../lib/plans/run-command";
 
@@ -190,4 +190,14 @@ describe("un producto de marca no se modifica", () => {
     expect(room(fake).equipment["e1"]?.catalog_id).toBe(own.id);
     expect(room(own).equipment["e1"]?.catalog_id).toBeUndefined();
   });
+});
+
+it("un producto puesto sobre lo que parecía un mueble es un equipo", () => {
+  const doc = room();
+  doc.equipment["e1"]!.group = "furniture";
+  doc.facts["e1.label"] = { source: "import", sure: "assumed" };
+  const done = apply(doc, swapOps(doc.equipment["e1"]!, bigger)!);
+  if (!done.ok) throw new Error(done.error.message);
+  expect(done.value.equipment["e1"]).not.toHaveProperty("group");
+  expect(done.value.facts).not.toHaveProperty(["e1.label"]);
 });

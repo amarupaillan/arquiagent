@@ -80,7 +80,7 @@ export function CandidateCard({
       <div className="min-w-0 space-y-2">
         <div>
           <h3 className="leading-snug font-medium break-words">{candidate.title}</h3>
-          <p className="text-ink-soft text-[0.8125rem]">
+          <p className="text-ink-soft text-sm">
             {maker ? `${maker} · ` : ""}
             <a
               href={candidate.url}
@@ -94,7 +94,7 @@ export function CandidateCard({
         </div>
         <Tags tags={tags} />
         {state === "read" ? (
-          <p className="text-ink-soft text-[0.8125rem] break-words">
+          <p className="text-ink-soft text-sm break-words">
             {dimsNote(candidate)}
             {license ? (
               <span className="block">
@@ -136,7 +136,7 @@ export function CandidateCard({
                   Poner en el plano
                 </Link>
               ) : null}
-              <span className="self-center text-[0.8125rem] font-medium text-[#17613a]">
+              <span className="self-center text-sm font-medium text-good">
                 Ya está en la librería
               </span>
             </>

@@ -151,8 +151,13 @@ export function swapOps(piece: Equipment, product: Product): Op[] | null {
       category: category.slice(0, MAX_CATEGORY),
       footprint,
       height: dims.h,
+      // Lo que parecía un mueble y se cambió por un producto es un equipo.
+      ...(piece.group === undefined ? {} : { group: null }),
       ...(mount && mount !== piece.mount ? { mount, base_z: null } : {}),
     }),
+    ...(piece.group === undefined
+      ? []
+      : [{ op: "fact.set", key: `${piece.id}.label`, fact: null } satisfies Op]),
     ...factsOf(product, piece.id, { padded: footprint.w !== dims.w || footprint.d !== dims.d }),
   ];
 }

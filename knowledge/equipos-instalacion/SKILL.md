@@ -17,7 +17,7 @@ Práctica del oficio, **por confirmar con el arquitecto**.
 - El voltaje de una ficha de Estados Unidos (115, 120 o 208 V, 60 Hz) no sirve para Chile: se pide la versión de 220 o 380 V, 50 Hz.
 - "Agua" a secas en una ficha no dice si es fría o caliente: se pregunta.
 - Que un equipo sea eléctrico no quita que necesite extracción. Que sea a gas no quita que necesite enchufe.
-- Lo que exige el reglamento chileno está en `cocina-industrial`. Aquí está lo que pide el fabricante.
+- Lo que exige el reglamento chileno está en las guías `instalaciones`. Aquí está lo que pide el fabricante.
 
 ## Conexiones leídas
 

@@ -43,6 +43,7 @@ Variables de entorno, además de las de Supabase:
 
 ### Qué guarda cada mensaje
 
+- **PDF y DXF**: con una propuesta sin responder, la app pregunta "¿Va con el cambio o sin él?" (D53). `POST /exportar` recibe `cambio=con|sin`; sin ese dato responde 409 y no cambia nada.
 - **Corrección nueva**: da por buena la propuesta que estaba en pantalla (D53) y la lectura parte de ahí.
 - **Respuesta a una pregunta** (el formulario lleva `answers`: el id de la propuesta que preguntó): no acepta nada. La lectura nueva se guarda sobre la misma versión con las operaciones pendientes más las suyas, y la anterior queda `superseded`. "Deshacer" descarta todo y "Está bien" lo acepta todo.
 - **Volver a una versión** (`POST /api/planos/[id]/restaurar`, `{ version, seen }`): guarda una versión nueva igual a esa; ninguna se edita ni se borra.

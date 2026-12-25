@@ -20,7 +20,7 @@ export function ChangeList({
   onPick: (n: number | null) => void;
 }) {
   return (
-    <section aria-label="Qué cambió" className="bg-sheet shadow-card rounded-xl p-4">
+    <section aria-label="Qué cambió" className="lamina bg-sheet shadow-card rounded-xl p-4">
       <h2 className="text-xl font-semibold">Qué cambió</h2>
       <p className="mt-0.5">{headline}</p>
       {KINDS.map((kind) => {
@@ -59,7 +59,7 @@ export function ChangeList({
                     }`}
                   >
                     <span
-                      className="grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white"
+                      className="grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-on-ink"
                       style={{ background: LOOK[kind].colour }}
                     >
                       {n}

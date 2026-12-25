@@ -79,7 +79,7 @@ export function LibraryView({ products, canDraw }: { products: Product[]; canDra
               onClick={() => setFilter(value)}
               className={`min-h-11 rounded-lg border px-3 font-medium ${
                 filter === value
-                  ? "bg-ink border-ink text-white"
+                  ? "bg-ink border-ink text-on-ink"
                   : "bg-sheet border-line hover:bg-paper-deep"
               }`}
             >
@@ -119,7 +119,7 @@ export function LibraryView({ products, canDraw }: { products: Product[]; canDra
         </ul>
       ) : (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
-          <h2 className="text-[1.0625rem] font-semibold">
+          <h2 className="text-lg font-semibold">
             {wanted.trim() === ""
               ? "Aquí todavía no hay nada"
               : `«${wanted.trim()}» no está en la librería`}
@@ -165,10 +165,8 @@ export function ProductCard({ product }: { product: Product }) {
       <ProductThumb product={product} className="aspect-[16/10] rounded-lg" />
       <span className="flex flex-1 flex-col gap-0.5 px-0.5">
         <span className="line-clamp-2 leading-snug font-medium">{product.name}</span>
-        <span className="text-ink-soft truncate text-[0.8125rem]">{makerOf(product)}</span>
-        <span className="text-ink-soft text-[0.8125rem] tabular-nums">
-          {dimsText(product.dims)}
-        </span>
+        <span className="text-ink-soft truncate text-sm">{makerOf(product)}</span>
+        <span className="text-ink-soft text-sm tabular-nums">{dimsText(product.dims)}</span>
       </span>
       <span className="px-0.5 pb-0.5">
         <Tags tags={[originTag(product), ...tagsOf(product)]} />

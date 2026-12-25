@@ -3,6 +3,7 @@ import {
   type Doc,
   draftDrawing,
   hoodsWithoutHeight,
+  isDoubtfulFurniture,
   KITCHEN_RULES,
   looseEnds,
   type MeasureTarget,
@@ -114,10 +115,21 @@ export function reviewPlan(doc: Doc, written: readonly Written[] = []): Finding[
     });
   }
 
+  const unsure = Object.keys(doc.equipment).filter((id) => isDoubtfulFurniture(doc, id));
+  for (const id of unsure) {
+    findings.push({
+      level: "look",
+      text: `${capital(the(id))} parece un mueble, pero puede ser un equipo. Tóquelo y dígalo en Propiedades.`,
+      ids: [id],
+    });
+  }
+
   if (doc.level.ceiling_h === undefined && Object.keys(doc.ceilings).length === 0) {
     findings.push({ level: "missing", text: "Falta la altura del cielo.", ids: [] });
   }
-  const flat = Object.values(doc.equipment).filter((item) => item.height === undefined);
+  const flat = Object.values(doc.equipment).filter(
+    (item) => item.height === undefined && item.group === undefined,
+  );
   if (flat.length > 0) {
     findings.push({
       level: "missing",

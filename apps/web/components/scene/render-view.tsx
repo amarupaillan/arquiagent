@@ -417,7 +417,7 @@ export function RenderView(props: Props) {
       ) : null}
 
       {album && taking === null ? (
-        <div className="glass bg-white/94! absolute top-18 right-3 z-10 max-h-[70%] w-[min(22rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-3">
+        <div className="glass absolute top-18 right-3 z-10 max-h-[70%] w-[min(22rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-3">
           <Button
             type="button"
             variant="ghost"
@@ -453,7 +453,7 @@ export function RenderView(props: Props) {
       ) : null}
 
       <div
-        className={`bg-ink absolute inset-0 z-10 ${taking === null ? "hidden" : ""}`}
+        className={`bg-black absolute inset-0 z-10 ${taking === null ? "hidden" : ""}`}
         aria-hidden={taking === null}
       >
         <div ref={paper} className="absolute inset-0" />
@@ -499,7 +499,7 @@ export function RenderView(props: Props) {
       {taking || notice ? (
         <div
           role="status"
-          className="glass bg-white/94! absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
+          className="glass absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
         >
           {taking?.kind === "making" ? (
             <>
@@ -578,7 +578,7 @@ function Choice({
       aria-pressed={on}
       onClick={onPress}
       className={`min-h-12 rounded-md px-3 text-base font-medium ${
-        on ? "bg-ink text-white" : "text-ink"
+        on ? "bg-ink text-on-ink" : "text-ink"
       }`}
     >
       {children}

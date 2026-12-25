@@ -131,13 +131,7 @@ async function answered<T>(path: string, init: RequestInit): Promise<Reply<T>> {
   } catch {
     return { ...failure(OFFLINE), lost: true };
   }
-  if (response.redirected && new URL(response.url).pathname === "/ingresar") {
-    const next = `${window.location.pathname}${window.location.search}`;
-    // Recarga completa a propósito: con la sesión vencida no sirve nada de lo que hay en memoria.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign(`/ingresar?next=${encodeURIComponent(next)}`);
-    return failure("Su sesión venció.");
-  }
+  if (signedOut(response)) return failure("Su sesión venció.");
   // Hecho, y no hay nada que contar: así contesta lo que se borra.
   if (response.status === 204) return { ok: true, data: {} as T };
   const body = (await response.json().catch(() => null)) as
@@ -156,6 +150,16 @@ async function answered<T>(path: string, init: RequestInit): Promise<Reply<T>> {
     message: body?.error?.message ?? UNEXPECTED,
     data: body ?? {},
   };
+}
+
+/** Con la sesión vencida, a ingresar de nuevo. */
+export function signedOut(response: Response): boolean {
+  if (!response.redirected || new URL(response.url).pathname !== "/ingresar") return false;
+  const next = `${window.location.pathname}${window.location.search}`;
+  // Recarga completa a propósito: con la sesión vencida no sirve nada de lo que hay en memoria.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`/ingresar?next=${encodeURIComponent(next)}`);
+  return true;
 }
 
 const failure = (message: string) => ({ ok: false as const, code: null, message, data: {} });

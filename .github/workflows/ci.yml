@@ -67,6 +67,8 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run mypy
+      # render-worker une con ffmpeg los cuadros de un video, y su prueba lo hace de verdad.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: uv run pytest -rs
 
   e2e:

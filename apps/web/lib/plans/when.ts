@@ -45,13 +45,3 @@ export function longDay(now: Date): string {
   const text = longFormat.format(now);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
-
-export const TINTS = ["a", "b", "c", "d", "e"] as const;
-export type Tint = (typeof TINTS)[number];
-
-/** Color de la portada: sale del id, así cada plano conserva siempre el suyo. */
-export function tintOf(id: string): Tint {
-  let sum = 0;
-  for (const letter of id) sum = (sum * 31 + letter.charCodeAt(0)) >>> 0;
-  return TINTS[sum % TINTS.length] as Tint;
-}

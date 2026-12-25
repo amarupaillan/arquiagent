@@ -821,6 +821,9 @@ export interface FromPortal {
  * Agrega un equipo de un portal con su archivo 3D. Si ya estaba —la misma ficha, o la misma marca y
  * modelo guardados desde la web pública— no se repite: se le pone el archivo si le faltaba. `fetchModel`
  * se llama solo si hace falta bajarlo.
+ *
+ * Bajar y convertir va en su propia fila: un equipo con todos sus tornillos demora más de un minuto, y
+ * mientras tanto se sigue pudiendo guardar en la librería.
  */
 export function addFromPortal(
   db: Db,
@@ -830,11 +833,15 @@ export function addFromPortal(
   fetchModel: () => Promise<Uint8Array | null>,
   convert = convertFile,
 ): Promise<FromPortal> {
-  return oneAtATime("libreria:guardar", async () => {
+  return oneAtATime("libreria:portal", async () => {
     const key = keyOfItem(item);
-    const before = (await savedAs(db, member, key)) ?? (await sameProduct(db, member, item, brand));
-    const now = before === null ? null : await getProduct(db, member, before);
-    if (now && (now.model3d || now.confirmed)) return { result: "repeated", product: now };
+    const find = async (): Promise<Product | null> => {
+      const id = (await savedAs(db, member, key)) ?? (await sameProduct(db, member, item, brand));
+      return id === null ? null : getProduct(db, member, id);
+    };
+    const isReady = (one: Product): boolean => Boolean(one.model3d) || one.confirmed;
+    const before = await find();
+    if (before && isReady(before)) return { result: "repeated", product: before };
 
     const bytes = await fetchModel();
     const about = {
@@ -844,49 +851,55 @@ export function addFromPortal(
       licenseUrl: null,
       attribution: brand,
       // Mandan las medidas guardadas: una persona pudo corregirlas.
-      dims: now?.dims ?? item.dims,
+      dims: before?.dims ?? item.dims,
     };
     const model =
       bytes &&
       ((await sameFile(db, member, bytes)) ??
         (await storeFile(db, member, about, "model", bytes, convert)));
     if (!model) return { result: "added", product: null };
-    if (now) {
+
+    return oneAtATime("libreria:guardar", async (): Promise<FromPortal> => {
+      // Mientras se convertía, otra persona pudo guardarlo o confirmarlo.
+      const now = await find();
+      if (now && isReady(now)) return { result: "repeated", product: now };
+      if (now) {
+        const { data, error } = await db
+          .from("catalog_item")
+          .update({ model_asset_id: model })
+          .eq("id", now.id)
+          .eq("org_id", member.orgId)
+          .eq("status", "draft")
+          .select("id");
+        if (error) throw unavailable();
+        const product = await getProduct(db, member, now.id);
+        return { result: data.length > 0 ? "completed" : "repeated", product };
+      }
       const { data, error } = await db
         .from("catalog_item")
-        .update({ model_asset_id: model })
-        .eq("id", now.id)
-        .eq("org_id", member.orgId)
-        .eq("status", "draft")
-        .select("id");
-      if (error) throw unavailable();
-      const product = await getProduct(db, member, now.id);
-      return { result: data.length > 0 ? "completed" : "repeated", product };
-    }
-    const { data, error } = await db
-      .from("catalog_item")
-      .insert({
-        org_id: member.orgId,
-        name: item.title,
-        category: item.category,
-        family: item.family,
-        mount: item.mount,
-        brand,
-        model: item.model,
-        dims_mm: item.dims as unknown as Json,
-        dims_source: item.dimsSource,
-        model_asset_id: model,
-        source_url: item.page,
-        source_key: key,
-      })
-      .select("id")
-      .single();
-    if (error?.code === "23505") {
-      const other = await savedAs(db, member, key);
-      if (other) return { result: "repeated", product: await getProduct(db, member, other) };
-    }
-    if (error || !data) throw unavailable();
-    return { result: "added", product: await getProduct(db, member, data.id) };
+        .insert({
+          org_id: member.orgId,
+          name: item.title,
+          category: item.category,
+          family: item.family,
+          mount: item.mount,
+          brand,
+          model: item.model,
+          dims_mm: item.dims as unknown as Json,
+          dims_source: item.dimsSource,
+          model_asset_id: model,
+          source_url: item.page,
+          source_key: key,
+        })
+        .select("id")
+        .single();
+      if (error?.code === "23505") {
+        const other = await savedAs(db, member, key);
+        if (other) return { result: "repeated", product: await getProduct(db, member, other) };
+      }
+      if (error || !data) throw unavailable();
+      return { result: "added", product: await getProduct(db, member, data.id) };
+    });
   });
 }
 

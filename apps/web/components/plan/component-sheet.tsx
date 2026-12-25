@@ -95,7 +95,7 @@ interface Shared {
 const ROW =
   "flex min-h-10 w-full items-center gap-2 rounded-lg px-1.5 text-left font-medium pointer-coarse:min-h-12";
 const BUTTON =
-  "border-ink/12 hover:bg-white min-h-10 w-full rounded-lg border bg-white/80 px-3 text-base font-medium disabled:opacity-40 pointer-coarse:min-h-12";
+  "border-ink/12 hover:bg-paper-deep min-h-10 w-full rounded-lg border bg-field px-3 text-base font-medium disabled:opacity-40 pointer-coarse:min-h-12";
 
 /** Se abre sola si trae medidas supuestas. Después manda quien la abre: escribir una no la cierra. */
 function Fold({ open: first, children }: { open: boolean; children: ReactNode }) {
@@ -341,7 +341,7 @@ const Choice = ({
   disabled: boolean;
   onChange: (value: string) => void;
 }) => (
-  <label className="border-ink/14 focus-within:outline-ink flex min-h-10 items-center gap-1 rounded-lg border bg-white/85 pl-2.5 focus-within:outline-2 has-disabled:opacity-60 pointer-coarse:min-h-12">
+  <label className="border-ink/14 focus-within:outline-ink flex min-h-10 items-center gap-1 rounded-lg border bg-field pl-2.5 focus-within:outline-2 has-disabled:opacity-60 pointer-coarse:min-h-12">
     <span className="text-ink-soft shrink-0 text-sm">{label}</span>
     <select
       aria-label={name}

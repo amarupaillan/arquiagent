@@ -31,12 +31,12 @@ export function GroupButton({
             }
           })
         }
-        className="text-ink-soft hover:text-ink -ml-1 inline-flex min-h-11 items-center px-1 text-[0.8125rem] underline underline-offset-2 disabled:opacity-60"
+        className="text-ink-soft hover:text-ink -ml-1 inline-flex min-h-11 items-center px-1 text-sm underline underline-offset-2 disabled:opacity-60"
       >
         {children}
       </button>
       {problem ? (
-        <p role="alert" className="text-redline text-[0.8125rem]">
+        <p role="alert" className="text-redline text-sm">
           {problem}
         </p>
       ) : null}

@@ -1500,6 +1500,7 @@
                                 "enum": ["floor", "counter", "wall", "ceiling"]
                               },
                               "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+                              "group": { "type": "string", "enum": ["furniture", "plant"] },
                               "state": {
                                 "type": "string",
                                 "enum": ["existing", "new", "demolish"]
@@ -2265,6 +2266,12 @@
                                   "category": {
                                     "anyOf": [
                                       { "type": "string", "minLength": 1, "maxLength": 60 },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "group": {
+                                    "anyOf": [
+                                      { "type": "string", "enum": ["furniture", "plant"] },
                                       { "type": "null" }
                                     ]
                                   },
@@ -4196,6 +4203,7 @@
                   "base_z": { "type": "number", "minimum": -5000, "maximum": 15000 },
                   "mount": { "type": "string", "enum": ["floor", "counter", "wall", "ceiling"] },
                   "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+                  "group": { "type": "string", "enum": ["furniture", "plant"] },
                   "state": { "type": "string", "enum": ["existing", "new", "demolish"] },
                   "moved_from": {
                     "type": "object",
@@ -4769,6 +4777,12 @@
                       "category": {
                         "anyOf": [
                           { "type": "string", "minLength": 1, "maxLength": 60 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "group": {
+                        "anyOf": [
+                          { "type": "string", "enum": ["furniture", "plant"] },
                           { "type": "null" }
                         ]
                       },
@@ -7229,6 +7243,7 @@
                                 "enum": ["floor", "counter", "wall", "ceiling"]
                               },
                               "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+                              "group": { "type": "string", "enum": ["furniture", "plant"] },
                               "state": {
                                 "type": "string",
                                 "enum": ["existing", "new", "demolish"]
@@ -7994,6 +8009,12 @@
                                   "category": {
                                     "anyOf": [
                                       { "type": "string", "minLength": 1, "maxLength": 60 },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "group": {
+                                    "anyOf": [
+                                      { "type": "string", "enum": ["furniture", "plant"] },
                                       { "type": "null" }
                                     ]
                                   },
@@ -9925,6 +9946,7 @@
                   "base_z": { "type": "number", "minimum": -5000, "maximum": 15000 },
                   "mount": { "type": "string", "enum": ["floor", "counter", "wall", "ceiling"] },
                   "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+                  "group": { "type": "string", "enum": ["furniture", "plant"] },
                   "state": { "type": "string", "enum": ["existing", "new", "demolish"] },
                   "moved_from": {
                     "type": "object",
@@ -10498,6 +10520,12 @@
                       "category": {
                         "anyOf": [
                           { "type": "string", "minLength": 1, "maxLength": 60 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "group": {
+                        "anyOf": [
+                          { "type": "string", "enum": ["furniture", "plant"] },
                           { "type": "null" }
                         ]
                       },

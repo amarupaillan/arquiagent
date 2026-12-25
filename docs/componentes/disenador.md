@@ -75,6 +75,6 @@ Probado en Chrome sin pantalla, con la demostración: abrir un mesón, tocar la 
 - Las manillas salen solo en los lados largos (más de 48 px en pantalla): el espesor de una repisa se cambia en sus casillas o hablando.
 - "Copiar parte" deja otra al lado; "Quitar parte" la saca.
 - Todo es `set_component` (`scene-core/src/component/edit.ts`). La copia es una parte agregada, así que sigue a ras de su borde cuando la pieza cambia de tamaño.
-- **Distinto del plan:** "Deshacer" no saca un solo arrastre. Saca todo lo que no se ha aceptado, como en el resto de la app. Para guardar un paso, "Está bien".
+- "Deshacer" saca un gesto a la vez: cada arrastre, copia o casilla del diseñador es un cambio aparte y da por bueno el anterior.
 
 Probado en Chrome sin pantalla, con ratón: arrastrar una repisa, copiarla, quitar la copia y deshacer. Que la copia siga a ras al agrandar la pieza está en las pruebas. **Sin probar:** iPad, lápiz, dedos y estirar en pantalla.

@@ -49,6 +49,8 @@ export interface OverlayFrame {
   viewBox: string;
   className: string;
   pxPerMm: number;
+  /** Abre la cota cuyo número está en ese punto. false: ahí no hay ninguna. */
+  tapDim: (at: Point) => boolean;
 }
 
 export interface CanvasPlan {
@@ -116,7 +118,14 @@ export function PlanCanvas(props: PlanCanvasProps) {
   );
   const pieces = useMemo(() => piecesOf(plan.doc, plan.drawing), [plan]);
   const matrix = matrixOf(frame.view, zoom);
+  const tapDim = (at: Point): boolean => {
+    const dim = dimAt(drawing, frame, at, matrix.scale);
+    if (!dim) return false;
+    props.onDim(dimEdit(plan.doc, dim), boxToScreen(matrix, boxOf([dim.line_a, dim.line_b])));
+    return true;
+  };
   const over: OverlayFrame = {
+    tapDim,
     viewBox: viewBoxOf(frame.view),
     className: "absolute inset-0 h-full w-full p-3",
     pxPerMm: matrix.scale,
@@ -197,12 +206,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
   };
 
   const tap = (at: Point): void => {
-    const dim = dimAt(drawing, frame, at, matrix.scale);
-    if (dim) {
-      const box = boxToScreen(matrix, boxOf([dim.line_a, dim.line_b]));
-      props.onDim(dimEdit(plan.doc, dim), box);
-      return;
-    }
+    if (tapDim(at)) return;
     // Lo elegido pudo cambiar por otro lado (una pregunta, el teclado): manda lo que está marcado.
     const before = last.current && { at: last.current.at, selected: props.selected };
     const next = selectAt(pieces, at, matrix.scale, before);

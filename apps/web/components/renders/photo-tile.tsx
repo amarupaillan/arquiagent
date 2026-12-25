@@ -32,7 +32,7 @@ export function PhotoTile({ planId, planName, photo, version, now }: Props) {
       />
       <div className="flex flex-1 flex-col gap-0.5 px-3 pt-2.5 pb-3">
         <p className="line-clamp-2 leading-snug font-medium">{planName}</p>
-        <p className="text-ink-soft text-[0.8125rem]">
+        <p className="text-ink-soft text-sm">
           Versión {photo.version} · {when(photo.at, now)}
         </p>
         {photo.render ? (

@@ -1,16 +1,16 @@
 import Link from "next/link";
 
-import { APP_NAME } from "../lib/app-name";
 import type { Member } from "../lib/auth/session";
+import { Logo } from "./brand";
 import { Button } from "./ui/button";
 
 export function AppHeader({ member }: { member: Member }) {
   const isAdmin = member.role === "admin";
   return (
-    <header className="bg-card flex items-center justify-between gap-4 border-b px-4 py-3">
+    <header className="bg-chrome flex items-center justify-between gap-4 border-b px-4 py-3">
       <nav className="flex items-center gap-4 text-sm">
-        <Link href="/proyectos" className="font-semibold">
-          {APP_NAME}
+        <Link href="/proyectos" className="flex min-h-11 items-center">
+          <Logo className="h-7" />
         </Link>
         <Link href="/proyectos" className="text-muted-foreground hover:text-foreground">
           Proyectos

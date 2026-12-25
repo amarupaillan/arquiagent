@@ -78,7 +78,7 @@ export function Floating({
         top: spot?.top ?? 0,
         visibility: spot ? "visible" : "hidden",
       }}
-      className={`${className} glass bg-white/92! absolute z-20 max-h-[calc(100%-16px)] max-w-[calc(100%-16px)] overflow-y-auto rounded-xl`}
+      className={`${className} glass absolute z-20 max-h-[calc(100%-16px)] max-w-[calc(100%-16px)] overflow-y-auto rounded-xl`}
     >
       {children}
     </div>
