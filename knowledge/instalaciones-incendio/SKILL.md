@@ -7,7 +7,7 @@ reviewed_on: 2026-12-25
 
 # Incendio
 
-Fuentes, leídas el 2026-12-25: **DS 594/1999 de Salud** (versión del 20-06-2019), **RIDAA** (DS MOP 50/2002), **OGUC** (marzo de 2026) y **RIC N° 8 de la SEC**. Enlaces en `instalaciones-aire-y-frio` e `instalaciones-agua-y-desague`.
+Fuentes, leídas el 2026-12-25: **DS 594/1999 de Salud** (versión del 20-06-2019), **RIDAA** (DS MOP 50/2002, copia de Essbio, por cotejar con la oficial), **OGUC** (marzo de 2026) y **RIC N° 8 de la SEC**. Enlaces en `instalaciones-aire-y-frio` e `instalaciones-agua-y-desague`.
 
 No se mueve ni se saca nada de incendio sin preguntar, aunque estorbe.
 

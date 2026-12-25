@@ -58,7 +58,7 @@ Práctica del oficio, **por confirmar con el arquitecto**. Es para no olvidar na
 
 ## Siempre se pregunta
 
-- El gas: ¿de cañería o en cilindros (GLP)? Cambia dónde puede ir el equipo y cómo se ventila.
+- El gas: ¿cañería o cilindros? ¿Licuado o natural? Cambia dónde puede ir el equipo y cómo se ventila.
 - Un equipo a gas bajo el nivel de la calle.
 - Un muro junto a la cocción: ¿es combustible (madera, tabique revestido) o no?
 - Un equipo en isla: ¿sus puntos vienen por el piso o bajan del cielo?

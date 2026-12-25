@@ -9,7 +9,7 @@ reviewed_on: 2026-12-25
 
 Fuentes, leídas el 2026-12-25:
 
-- **RIDAA**, DS MOP 50/2002. Articulado en la copia que publica una sanitaria; anexos en la SISS: <https://www.siss.gob.cl/589/articles-7450_recurso_2.pdf>. Vigente en <https://www.bcn.cl/leychile/navegar?idNorma=207101>.
+- **RIDAA**, DS MOP 50/2002. Articulado en la copia de Essbio, por cotejar con la oficial: <https://www.essbio.cl/get-files/VTJGc2RHVmtYMS93N0RKcEhyZ0w0RHFZU25aL2JJaG1WalBoaWdTZ0UzUzZSUUdFdktIU0M1V2FrajJXc3VOZFkvSlFuSnY1bmd6eW55WnNqanplTU5WdURqOTlYMXNlcS9SUFA0UnVRcjQ9>. Anexos en la SISS: <https://www.siss.gob.cl/589/articles-7450_recurso_2.pdf>.
 - **RSA**, DS 977/96 (la misma copia de `cocina-industrial`).
 - **DS MOP 609/1998**, descargas industriales al alcantarillado, versión del 08-09-2004: <https://planesynormas.mma.gob.cl/archivos/DTO-609_20-JUL-1998.pdf>.
 
@@ -38,7 +38,7 @@ Caudal instalado, agua fría e igual en caliente (anexo 3): lavaplatos 12 L/min,
 | Bajo el nivel de la calle | si no sale por gravedad, se eleva con dos bombas como mínimo | RIDAA 95 y 96 |
 | Piso | impermeable y, según el caso, con pendiente al desagüe | RSA 25 a) |
 
-Diámetro mínimo de descarga en un restaurante (anexo 5, clase 3): lavaplatos 75 mm, lavacopas 75, lavatorio 38, pileta con botagua 50, inodoro 100. No vale para una casa: ahí el lavaplatos es 50.
+Diámetro mínimo de descarga en un restaurante (anexo 5, clase 3): lavaplatos 75 mm, lavacopas 75, lavatorio 38, pileta con botagua 50, inodoro 100.
 
 **Altura que come la pendiente:** largo × pendiente. Un desagüe a 6 m al 3 % baja 18 cm. Si va dentro del piso, se pregunta si hay ese espacio.
 
@@ -48,7 +48,7 @@ Diámetro mínimo de descarga en un restaurante (anexo 5, clase 3): lavaplatos 7
 - En los textos leídos no hay un artículo que la exija por su nombre a un restaurante. No se dice "la ley la obliga" ni "no hace falta": se pregunta a la sanitaria.
 - Sí hay un límite: 150 mg/L de aceites y grasas al alcantarillado (DS 609, 4.2 y 4.3), para el establecimiento que supera la carga de su punto 3.4. Si el local la supera lo dice una medición.
 - Práctica, **por confirmar con el arquitecto**: recibe lavafondos y canaletas de cocción, no los baños; queda cerca del lavado y donde se pueda abrir y limpiar sin cruzar la preparación.
-- Su tamaño sale de un cálculo o del fabricante. No se sugiere.
+- Su tamaño lo da un cálculo o el fabricante.
 
 ## Se pregunta
 

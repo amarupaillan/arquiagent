@@ -69,6 +69,5 @@ Para artefactos que toman el aire del recinto. P es la potencia sumada en kW. Lo
 
 ## Se pregunta
 
-- ¿Cañería o cilindros? ¿Licuado o natural?
 - ¿Qué potencia dice la ficha? Sin ella no se calcula ventilación ni volumen.
-- Cocina en isla: ¿por dónde llega el gas y dónde queda la llave?
+- Cocina en isla: ¿dónde queda la llave?
