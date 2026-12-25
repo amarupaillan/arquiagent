@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { ThemeButton } from "../theme-button";
 import { BackIcon, PanelIcon } from "./icons";
 
 export type Space = "plano" | "maqueta" | "render";
@@ -69,6 +70,7 @@ export function DeskHeader({
         ))}
       </div>
       <div className="flex items-center justify-end gap-1.5 sm:flex-1">
+        <ThemeButton />
         {quote ? (
           <Link
             href={quote}

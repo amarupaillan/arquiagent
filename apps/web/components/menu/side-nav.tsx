@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Logo } from "../brand";
+import { ThemeButton } from "../theme-button";
 import { MenuIcon, type MenuIconName } from "./icons";
 
 export interface SidePlan {
@@ -171,10 +172,13 @@ export function SideNav({ plans, canDraw, who }: SideNavProps) {
           </Link>
         ))}
 
+        <div className="mt-auto pt-2">
+          <ThemeButton labelled />
+        </div>
         <form
           action="/auth/salir"
           method="post"
-          className="border-ink/8 mt-auto flex items-center gap-2 border-t pt-2.5"
+          className="border-ink/8 flex items-center gap-2 border-t pt-2.5"
         >
           <span className="min-w-0 flex-1 truncate pl-2" title={who}>
             {who}

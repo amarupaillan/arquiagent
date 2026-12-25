@@ -245,7 +245,7 @@ function QuestionList({
                       <span
                         aria-hidden="true"
                         className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                          chosen ? "border-white" : "border-line-strong"
+                          chosen ? "border-on-ink" : "border-line-strong"
                         }`}
                       >
                         {chosen ? <span className="size-2.5 rounded-full bg-field" /> : null}

@@ -1,5 +1,6 @@
 import { FADE_MS, PenController, type PenInput, type PenSettings } from "../../../lib/ink/pen";
 import type { InkReading } from "../../../lib/ink/recognise";
+import { onTheme } from "../../../lib/theme";
 import { toSnapshotSvg, snapshotFrame } from "../../../lib/ink/snapshot";
 import { type InkPoint, mmFor, pxPerMm, type Stroke } from "../../../lib/ink/strokes";
 import type { Pt } from "../../../lib/ink/geometry";
@@ -198,6 +199,8 @@ export function createInkSurface(canvas: HTMLCanvasElement, hooks: SurfaceHooks)
   host.addEventListener("dragstart", quiet, { signal });
   scroller?.addEventListener("scroll", repaint, { signal, passive: true });
   window.addEventListener("resize", repaint, { signal });
+  // Al pasar de negro a blanco, lo ya rayado toma el color nuevo.
+  signal.addEventListener("abort", onTheme(repaint), { once: true });
   const sizes = new ResizeObserver(repaint);
   sizes.observe(host);
   if (scroller) sizes.observe(scroller);

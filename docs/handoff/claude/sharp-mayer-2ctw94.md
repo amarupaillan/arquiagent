@@ -13,6 +13,7 @@ Que cualquiera pueda usar la app. Pedido original: [`docs/diseno/encargo-origina
 - [Skills](../../diseno/skills.md) revisadas e instaladas solo en la nube.
 
 - **Aspecto nuevo en toda la app** (pedido de Amaru del 24): logo en vectores, letras, estilo de plano técnico en negro, con degradado de grano como acento. Todo en [sistema visual](../../diseno/sistema-visual.md).
+- **Negro o blanco** en toda la app, con un botón (`lib/theme.ts`, `components/theme-button.tsx`).
 - **PDF y DXF preguntan "¿Va con el cambio o sin él?"** (D53): `versionToExport` en `lib/plans/store.ts`, `components/plan/export-button.tsx`.
 
 ## Falta

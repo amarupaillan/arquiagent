@@ -7,13 +7,10 @@
  * En el dibujo y en los avisos el color significa algo: azul, lo que propone la IA; rojo, lo que se borra
  * o no calza; ámbar, lo que está por confirmar; verde, lo que ya quedó.
  *
- * Hay dos superficies y cada una declara todos los colores. La de siempre es negra, también el plano.
- * `.lamina` es papel: lo que se imprime y lo que se compara.
+ * Hay dos juegos de colores y cada uno los declara todos. El de siempre es negro. El claro es papel: lo
+ * usa toda la app cuando la persona lo elige (lib/theme.ts), y siempre lo que se compara (`.lamina`).
  */
-:root,
-.glass,
-.drafting-grid,
-.cover {
+:root {
   color-scheme: dark;
   --paper: #000000;
   --paper-deep: #262626;
@@ -26,6 +23,7 @@
   --line: #5c5c5c;
   --line-strong: #b4b4b4;
   --grid: rgb(255 255 255 / 0.15);
+  --grid-fine: rgb(255 255 255 / 0.045);
   --pencil: #7fb8ff;
   --pencil-soft: #0f2f57;
   --redline: #ff8a7a;
@@ -36,19 +34,20 @@
   --good-soft: #0d3a20;
   --gauge: #ff9a5c;
 }
+:root[data-theme="light"],
 .lamina {
   color-scheme: light;
-  --paper: #f4f5f5;
+  --paper: #ffffff;
   --paper-deep: #e6e8e9;
   --sheet: #ffffff;
   --field: #ffffff;
   --chrome: #ffffff;
-  --ink: #111213;
-  --ink-soft: #50555a;
+  --ink: #000000;
+  --ink-soft: #3f4347;
   --on-ink: #ffffff;
-  --line: #d5d8da;
-  --line-strong: #7c8287;
-  --grid: rgb(17 18 19 / 0.05);
+  --line: #a9aeb2;
+  --line-strong: #5b6065;
+  --grid: rgb(0 0 0 / 0.14);
   --pencil: #1d4ed8;
   --pencil-soft: #e8effe;
   --redline: #b42318;
@@ -58,18 +57,13 @@
   --good: #17613a;
   --good-soft: #e2f2e9;
   --gauge: #c2410c;
+  --grid-fine: rgb(0 0 0 / 0.05);
 }
-.glass,
-.drafting-grid,
-.cover,
 .lamina {
   color: var(--ink);
 }
 /* Los nombres de los componentes base. Se calculan en cada superficie, no solo en la raíz. */
 :root,
-.glass,
-.drafting-grid,
-.cover,
 .lamina {
   --background: var(--paper);
   --foreground: var(--ink);
@@ -172,8 +166,10 @@
     var(--grano) 0 0 / 180px, radial-gradient(130% 170% at 100% 0, #4cc3ff 0, transparent 58%),
     radial-gradient(120% 160% at 0 100%, #ff5a26 0, transparent 66%), #ffb43d;
 }
+:root[data-theme="light"],
 .lamina {
   --trazo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='23'%3E%3Cpath d='M7.5 0V23M15.5 0V23M0 7.5H23M0 15.5H23' stroke='black' stroke-opacity='.7'/%3E%3C/svg%3E");
+  --marca: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60.5 55V66M55 60.5H66' stroke='black' stroke-opacity='.45'/%3E%3C/svg%3E");
 }
 
 /*
@@ -204,8 +200,8 @@
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px),
-    linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+    linear-gradient(var(--grid-fine) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-fine) 1px, transparent 1px);
   background-size:
     120px 120px,
     120px 120px,
@@ -218,8 +214,8 @@
   background-image:
     var(--marca), linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px),
-    linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+    linear-gradient(var(--grid-fine) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-fine) 1px, transparent 1px);
   background-position:
     -60px -60px,
     0 0,
