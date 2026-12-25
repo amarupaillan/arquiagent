@@ -15,6 +15,8 @@ const Body = z.strictObject({
   selected: z.array(Id).max(50).default([]),
   /** Anotación de la frase, si esto contesta una pregunta que salió de ella. */
   correction: z.uuid().optional(),
+  /** Un gesto del diseñador: no se junta con otros, para que se pueda deshacer solo. */
+  hand: z.literal(true).optional(),
 });
 
 /** Un cambio hecho con los botones o el teclado: queda como propuesta, sin IA. */
@@ -27,12 +29,12 @@ export async function POST(
       const id = planIdOrThrow((await context.params).id);
       const body = Body.safeParse(await request.json().catch(() => null));
       if (!body.success) return jsonError(400, "INVALID", "No entendí ese cambio.");
-      const { command, correction, ...rest } = body.data;
+      const { command, correction, hand, ...rest } = body.data;
       return Response.json(
         await proposeCommand(db, member, id, {
           ...rest,
           commands: [command],
-          source: "button",
+          source: hand ? "hand" : "button",
           ...(correction ? { correctionId: correction } : {}),
         }),
       );

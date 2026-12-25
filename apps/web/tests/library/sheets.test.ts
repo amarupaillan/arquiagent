@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { LIMITS } from "@arquiagent/ops-schema";
 import { emptyDoc } from "@arquiagent/plan-core";
@@ -19,7 +19,7 @@ import { needsWritten } from "../../lib/library/portal/written";
 import { pendingOf, ROWS, SHEETS, sheetOf } from "../../lib/library/sheets";
 import { addSheets } from "../../lib/library/sheet-store";
 import { changeProduct, listProducts, removeProduct } from "../../lib/library/store";
-import { tagFor } from "../../lib/library/tags";
+import { standingOf, tagFor } from "../../lib/library/tags";
 import type { Db } from "../../lib/plans/store";
 
 describe("las fichas", () => {
@@ -44,6 +44,14 @@ describe("las fichas", () => {
       }
     },
   );
+
+  it("los 120 son originales: ninguno se edita", () => {
+    expect(ROWS).toHaveLength(120);
+    for (const { item, row } of ROWS) {
+      const product = { tag: tagFor({ ...row }), brand: row.brand, name: item.model };
+      expect(standingOf(product), item.model).toBe("original");
+    }
+  });
 
   it("solo la página del fabricante certifica", () => {
     for (const { item, row } of ROWS) {
@@ -163,4 +171,71 @@ describe("agregarlas a la librería", () => {
     await changeProduct(db, member, id, { confirmed: true });
     expect(await addSheets(db, member)).toEqual({ added: 119, completed: 0 });
   });
+});
+
+it("las medidas de la guía `equipos-de-cocina` son las de estas fichas", () => {
+  const path = resolve(import.meta.dirname, "../../../../knowledge/equipos-de-cocina/SKILL.md");
+  const lines = readFileSync(path, "utf8").split("\n");
+  let checked = 0;
+  for (const type of new Set(ROWS.map(({ item }) => item.type))) {
+    const line = lines.find((text) => text.startsWith(`| ${type} | `) && /\| \d+ \|$/.test(text));
+    if (!line) continue;
+    const dims = ROWS.flatMap(({ item }) =>
+      item.type === type ? (sheetOf(item)?.dims ?? []) : [],
+    );
+    const range = (side: "w" | "d" | "h"): string => {
+      const all = dims.map((size) => size[side]);
+      const [low, high] = [Math.min(...all), Math.max(...all)];
+      return low === high ? `${low}` : `${low} a ${high}`;
+    };
+    expect(line).toBe(
+      `| ${type} | ${range("w")} | ${range("d")} | ${range("h")} | ${dims.length} |`,
+    );
+    checked += 1;
+  }
+  expect(checked).toBeGreaterThanOrEqual(8);
+});
+
+it("cada cifra de `equipos-familias` y `equipos-instalacion` está en la ficha que nombra", () => {
+  const read = (name: string): string[] =>
+    readFileSync(
+      resolve(import.meta.dirname, `../../../../knowledge/${name}/SKILL.md`),
+      "utf8",
+    ).split("\n");
+  // Conexiones: el modelo va en la segunda columna y sus números tienen que estar en lo que pide.
+  const text = read("equipos-instalacion");
+  const from = text.findIndex((line) => line.startsWith("## Conexiones leídas"));
+  const to = text.findIndex((line, i) => i > from && line.startsWith("## "));
+  const rows = text.slice(from, to).filter((line) => /^\| [^-]/.test(line));
+  const wrong: string[] = [];
+  for (const line of rows.slice(1)) {
+    const [, , model = "", asks = ""] = line.split("|").map((cell) => cell.trim());
+    const sheet = SHEETS.find((one) => model === `${one.brand} ${one.model}`);
+    if (!sheet) {
+      wrong.push(`${model}: no está`);
+      continue;
+    }
+    const said = JSON.stringify([sheet.needs, sheet.note]);
+    // "2 tomas" y "de 6 bandejas" son palabras; se miran las cifras con su unidad.
+    for (const [figure = ""] of asks.matchAll(
+      /\d[\d.,/ ]*(?=\s?(?:"|kW|W\b|V\b|BTU|mm|m³|°C|A\b|CFM))/g,
+    )) {
+      for (const part of figure.trim().split(/ |-/)) {
+        if (!said.includes(part)) wrong.push(`${model}: ${part}`);
+      }
+    }
+  }
+  // Familias: "914 × 686 (Vulcan VCRB36)".
+  let sized = 0;
+  for (const line of read("equipos-familias")) {
+    for (const [, w, d, name = ""] of line.matchAll(/(\d+) × (\d+)[ ,]\(?([A-Z][^)×]+)\)/g)) {
+      const code = name.split(" ").at(-1) ?? "";
+      const sheet = SHEETS.find((one) => `${one.brand} ${one.model}`.includes(code));
+      if (sheet?.dims?.w !== Number(w) || sheet.dims.d !== Number(d)) wrong.push(`${name} ${w}`);
+      sized += 1;
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(rows.length).toBeGreaterThan(20);
+  expect(sized).toBeGreaterThanOrEqual(12);
 });

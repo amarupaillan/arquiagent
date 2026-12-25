@@ -5,8 +5,11 @@ import { join, resolve } from "node:path";
 
 import { PlanError } from "../plans/errors";
 import { CodeList } from "./code-names";
-import { Converted, Reading, type ReadRequest, Refused } from "./contract";
+import { Converted, Crops, Reading, type ReadRequest, Refused } from "./contract";
+import type { CropOrder } from "./crop-plan";
 import type { CadKind } from "./file-kind";
+import { follow } from "./follow";
+import { ReaderEvent } from "./progress";
 
 const TIMEOUT_MS = 130_000;
 const KILL_MS = 5_000;
@@ -25,7 +28,12 @@ const failed = (): PlanError =>
     "No pude leer ese archivo. Vuelva a intentarlo o guárdelo de nuevo en su CAD.",
   );
 
-type Options = { env?: Env; signal?: AbortSignal } & Limits;
+type Options = {
+  env?: Env;
+  signal?: AbortSignal;
+  /** Se llama con cada avance del lector mientras todavía está leyendo. */
+  onProgress?: (event: ReaderEvent) => void;
+} & Limits;
 
 /**
  * Lee un plano de CAD con el lector de Python, en un proceso aparte. El archivo se escribe en una carpeta
@@ -63,22 +71,35 @@ export async function readCodeFile(
   return list.data;
 }
 
+/** Dibuja los recortes de un plano ya leído. Devuelve un PNG en base64 por recorte. */
+export async function drawCrops(
+  order: CropOrder,
+  options: Options = {},
+): Promise<Map<string, string>> {
+  const bytes = new TextEncoder().encode(JSON.stringify(order));
+  const drawn = Crops.safeParse(await ask(bytes, "crops", {}, options));
+  if (!drawn.success) throw failed();
+  return new Map(drawn.data.crops.map(({ id, png }) => [id, png]));
+}
+
 async function ask(
   bytes: Uint8Array,
-  kind: CadKind | "photo" | "codes",
+  kind: CadKind | "photo" | "codes" | "crops",
   request: object,
-  { env = process.env, signal, ...limits }: Options,
+  { env = process.env, signal, onProgress, ...limits }: Options,
 ): Promise<unknown> {
   const folder = await mkdtemp(join(tmpdir(), "arquiagent-plano-"));
   try {
     const path = join(folder, `plano.${kind}`);
     await writeFile(path, bytes, { mode: 0o600 });
+    const log = onProgress ? join(folder, "avance.ndjson") : undefined;
+    const watch = log && follow(log, (line) => tellProgress(line, onProgress));
     const { code, out } = await run(
-      JSON.stringify({ path, kind, ...request }),
+      JSON.stringify({ path, kind, ...request, progress_path: log }),
       env,
       limits,
       signal,
-    );
+    ).finally(() => watch && watch.stop());
     if (code === 2) {
       const refused = Refused.safeParse(parse(out));
       if (!refused.success) throw failed();
@@ -89,6 +110,12 @@ async function ask(
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+}
+
+/** Un aviso que no calza se salta: la lectura completa llega igual al final. */
+function tellProgress(line: string, onProgress: Options["onProgress"]): void {
+  const event = ReaderEvent.safeParse(parse(line));
+  if (event.success) onProgress?.(event.data);
 }
 
 function parse(out: string): unknown {

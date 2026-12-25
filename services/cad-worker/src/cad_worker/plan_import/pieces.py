@@ -51,7 +51,7 @@ class Piece:
     sure: bool = True
     why: str = ""
     clues: list[str] = field(default_factory=list)
-    kind: str = "equipment"  # equipment | column
+    kind: str = "equipment"  # equipment | column | furniture | plant
     round: bool = False
 
     @property
@@ -174,12 +174,12 @@ def _from_outlines(drawing: Drawing, plan: Polygon, bodies: Polygon) -> list[Pie
     """Rectángulos y círculos dibujados sueltos."""
     outlines: list[tuple[Polygon, bool, str]] = []
     for shape in drawing.shapes:
-        if shape.block < 0 and len(shape.points) >= 3 and _useful(shape.layer):
+        if shape.block < 0 and len(shape.points) >= 3 and may_be_piece(shape.layer):
             outlines.append((Polygon(shape.points), shape.filled, shape.layer))
     lines = [
         ln
         for ln in drawing.lines
-        if ln.block < 0 and ln.length >= 100.0 and _useful(ln.layer) and _inside(ln, plan)
+        if ln.block < 0 and ln.length >= 100.0 and may_be_piece(ln.layer) and _inside(ln, plan)
     ]
     if len(lines) <= MAX_LOOSE_LINES:
         # Un pelo más largas: dos líneas que se topan en la esquina pueden no tocarse.
@@ -214,7 +214,11 @@ def _from_outlines(drawing: Drawing, plan: Polygon, bodies: Polygon) -> list[Pie
     ]
     found = _without_tiles(found)
     for circle in drawing.circles:
-        if circle.block >= 0 or not 200.0 <= circle.radius <= 1500.0 or not _useful(circle.layer):
+        if (
+            circle.block >= 0
+            or not 200.0 <= circle.radius <= 1500.0
+            or not may_be_piece(circle.layer)
+        ):
             continue
         piece = Piece(circle.center, 2 * circle.radius, 2 * circle.radius, 0.0, round=True)
         if plan.contains(piece.polygon.centroid):
@@ -283,7 +287,8 @@ def _crossed(piece: Piece, slanted: _Guides) -> bool:
     return sum(1 for ln in lines if inside.contains(ln) and ln.length > 0.6 * piece.d) >= 2
 
 
-def _useful(layer: str) -> bool:
+def may_be_piece(layer: str) -> bool:
+    """¿Puede haber un equipo o un mueble en esta capa?"""
     return layer_kind(layer) not in (
         "dim",
         "axis",
@@ -293,6 +298,7 @@ def _useful(layer: str) -> bool:
         "window",
         "wall",
         "building",
+        "plant",
     )
 
 
@@ -315,9 +321,9 @@ def _boxes(polygon: Polygon) -> list[Piece]:
     """El rectángulo que es, o los dos en que se parte una L."""
     if not polygon.is_valid or polygon.area < SIDE_MM[0] * 60 or polygon.area > 4 * MAX_AREA_MM2:
         return []
-    rect = _tight(polygon)
+    rect = tight(polygon)
     if polygon.area >= 0.96 * rect.area and rect.area <= MAX_AREA_MM2:
-        return [_as_piece(rect)]
+        return [as_piece(rect)]
     corners = [p for p in polygon.simplify(5.0).exterior.coords[:-1]]
     if len(corners) != 6:
         return []
@@ -331,15 +337,15 @@ def _boxes(polygon: Polygon) -> list[Piece]:
         far = (here[0] + (here[0] - prev[0]) * k, here[1] + (here[1] - prev[1]) * k)
         cut = LineString([here, far]).buffer(0.01, cap_style="flat")
         parts = [g for g in getattr(polygon.difference(cut), "geoms", []) if g.area > 1000]
-        rects = [_tight(g) for g in parts]
+        rects = [tight(g) for g in parts]
         if len(parts) == 2 and all(
             g.area >= 0.95 * r.area for g, r in zip(parts, rects, strict=True)
         ):
-            return [_as_piece(r) for r in rects]
+            return [as_piece(r) for r in rects]
     return []
 
 
-def _tight(polygon: Polygon) -> Polygon:
+def tight(polygon: Polygon) -> Polygon:
     """El rectángulo más chico que lo contiene, apoyado en uno de sus lados."""
     points = list(polygon.convex_hull.exterior.coords)
     best: tuple[float, Polygon] | None = None
@@ -358,7 +364,7 @@ def _tight(polygon: Polygon) -> Polygon:
     return best[1] if best else polygon
 
 
-def _as_piece(rect: Polygon) -> Piece:
+def as_piece(rect: Polygon) -> Piece:
     a, b, c = list(rect.exterior.coords)[:3]
     w, d = math.dist(a, b), math.dist(b, c)
     angle = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
@@ -499,7 +505,7 @@ def _by_code(
             continue
         target = found[number]
         if target < len(drawn):
-            pieces.append(_as_piece(_tight(drawn[target])))
+            pieces.append(as_piece(tight(drawn[target])))
             held[len(pieces) - 1] = [mark]
         else:
             held[free[target - len(drawn)]] = [mark]
@@ -565,6 +571,8 @@ def _by_leader(
     waiting = [i for i, p in enumerate(pieces) if not p.name and p.kind == "equipment"]
     known = [i for i, p in enumerate(pieces) if p.kind == "equipment"]
     guides = _Guides([ln for ln in lines if ln.block < 0 and ln.length <= 4000])
+    # Cientos de piezas por cientos de puntas: se busca por lugar, no una por una.
+    placed = STRtree([shapes[i] for i in known])
     for label in _paragraphs(labels):
         if ROOMS.fullmatch(plain(label.text)):
             rest.append(label)
@@ -576,7 +584,7 @@ def _by_leader(
             label.at[0] + (half if abs(label.angle) < 45 else 1.8 * label.size),
             label.at[1] + (1.8 * label.size if abs(label.angle) < 45 else half),
         )
-        target = _pointed(near, guides, shapes, known)
+        target = _pointed(near, guides, shapes, known, placed)
         sure = target is not None
         if target is None and (equipment_name(label.text) or code_of(label.text) in codes):
             close = [i for i in waiting if shapes[i].intersects(near)]
@@ -607,20 +615,24 @@ class _Guides:
 
     def touching(self, x0: float, y0: float, x1: float, y1: float) -> list[Line]:
         """Las que tienen una punta en la caja, en el orden del dibujo."""
-        found = {
-            i
-            for cx in range(int(x0 // self.CELL), int(x1 // self.CELL) + 1)
-            for cy in range(int(y0 // self.CELL), int(y1 // self.CELL) + 1)
-            for i in self.cells.get((cx, cy), ())
-            if any(
-                x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for p in (self.lines[i].a, self.lines[i].b)
-            )
-        }
-        return [self.lines[i] for i in sorted(found)]
+        found = set()
+        lines = self.lines
+        for cx in range(int(x0 // self.CELL), int(x1 // self.CELL) + 1):
+            for cy in range(int(y0 // self.CELL), int(y1 // self.CELL) + 1):
+                for i in self.cells.get((cx, cy), ()):
+                    ln = lines[i]
+                    (ax, ay), (bx, by) = ln.a, ln.b
+                    if (x0 <= ax <= x1 and y0 <= ay <= y1) or (x0 <= bx <= x1 and y0 <= by <= y1):
+                        found.add(i)
+        return [lines[i] for i in sorted(found)]
 
 
 def _pointed(
-    near: Polygon, guides: _Guides, shapes: Sequence[Polygon], waiting: Sequence[int]
+    near: Polygon,
+    guides: _Guides,
+    shapes: Sequence[Polygon],
+    known: Sequence[int],
+    placed: STRtree,
 ) -> int | None:
     """La pieza donde termina la línea guía que sale del texto. Puede traer un quiebre."""
     x0, y0, x1, y1 = near.bounds
@@ -639,7 +651,7 @@ def _pointed(
                 continue  # una esquina de otra cosa, no el quiebre de una guía
             for end in (*ends, tip):
                 spot = box(end[0] - 40, end[1] - 40, end[0] + 40, end[1] + 40)
-                hit = [i for i in waiting if shapes[i].intersects(spot)]
+                hit = [known[int(j)] for j in sorted(placed.query(spot, predicate="intersects"))]
                 if hit and not near.intersects(shapes[hit[0]]):
                     return min(hit, key=lambda i: shapes[i].area)
     return None

@@ -1,0 +1,30 @@
+{
+  "written": ["COMEDOR"],
+  "cases": [
+    {
+      "is": ["furniture"],
+      "called": "mesa",
+      "what": "mesa"
+    },
+    {
+      "is": ["furniture"],
+      "called": "silla|asiento",
+      "what": "silla"
+    },
+    {
+      "is": ["furniture"],
+      "called": "mesa|asiento|banca|booth|cubiculo|reservado|butaca",
+      "what": "mesa con asientos fijos"
+    },
+    {
+      "is": ["furniture"],
+      "called": "mesa",
+      "what": "mesa girada con cuatro sillas"
+    },
+    {
+      "is": ["structure"],
+      "called": "muro",
+      "what": "muro"
+    }
+  ]
+}

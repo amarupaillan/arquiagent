@@ -155,6 +155,8 @@ export interface Snapshot {
   /** El texto de la página, con sus tablas y títulos, en el formato que ya leen `page.ts` y `dims.ts`. */
   markdown: string;
   links: PageLink[];
+  /** Fotos del cuerpo de la página. Las que llevan a otra página son de otro equipo, y no van. */
+  images?: string[];
 }
 
 export const COUNT_LINKS = "function () { return document.querySelectorAll('a[href]').length; }";
@@ -187,11 +189,23 @@ export const SNAPSHOT = String.raw`function (maxText, maxLinks) {
   }
   var links = Array.prototype.slice.call(document.querySelectorAll('a[href]'), 0, maxLinks);
   var image = document.querySelector('meta[property="og:image"]');
+  var images = Array.prototype.slice.call(document.images).filter(function (img) {
+    if (img.closest('header, nav, footer, aside')) return false;
+    var link = img.closest('a[href]');
+    if (link && !/\.(jpe?g|png|webp)([?#]|$)/i.test(link.href) && link.href.split('#')[0] !== location.href.split('#')[0]) return false;
+    // Las que se cargan al bajar por la página todavía no tienen tamaño: decide su nombre.
+    if (!img.naturalWidth) return /\.(jpe?g|png|webp)([?#]|$)/i.test(img.src) && !/logo|icon|flag|banner|sprite/i.test(img.src);
+    return img.naturalWidth >= 300 && img.naturalHeight >= 300;
+  }).map(function (img) {
+    var link = img.closest('a[href]');
+    return link && /\.(jpe?g|png|webp)([?#]|$)/i.test(link.href) ? link.href : img.currentSrc || img.src;
+  });
   return {
     href: location.href,
     title: (document.title || '').slice(0, 400),
     image: image ? image.getAttribute('content') : null,
     markdown: document.body ? inside(document.body, 0).slice(0, maxText) : '',
+    images: images.filter(function (src, i) { return src && images.indexOf(src) === i; }).slice(0, 12),
     links: links.map(function (a) {
       var row = a.closest('tr, li, article, [class*=card], [class*=item], [class*=row]');
       return {

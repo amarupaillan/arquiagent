@@ -12,7 +12,8 @@ const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 
 /** `flat`: se leyó bien, y es un dibujo plano. */
 export type DwgFailure = "flat" | "too_heavy" | "damaged";
-export type DwgParts = { parts: Uint8Array } | { why: DwgFailure };
+/** `lost`: caras y sólidos que no se pudieron leer. El equipo se ve, pero incompleto. */
+export type DwgParts = { parts: Uint8Array; lost: number } | { why: DwgFailure };
 
 /**
  * Saca de un DWG lo que tiene volumen, listo para pasarlo a GLB. El archivo viene de afuera: se lee en
@@ -29,12 +30,21 @@ export async function readDwg(
     await writeFile(path, bytes, { mode: 0o600 });
     const { code, out, isTooBig } = await run(python, JSON.stringify({ path }));
     if (isTooBig) return { why: "too_heavy" };
-    if (code === 0) return { parts: new Uint8Array(out) };
+    if (code === 0) return { parts: new Uint8Array(out), lost: lostIn(out) };
     if (code === 2) return { why: reasonOf(out) };
     throw new Error(`cad_worker.equipment: código ${code}`);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+}
+
+/** Va al final de la respuesta, que puede pesar 50 MB: no se lee entera para esto. */
+function lostIn(out: Buffer): number {
+  const end = out.subarray(-300).toString("utf8");
+  return [...end.matchAll(/"lost(?:Solids|Faces)": ?(\d+)/g)].reduce(
+    (sum, [, count]) => sum + Number(count),
+    0,
+  );
 }
 
 function reasonOf(out: Buffer): DwgFailure {

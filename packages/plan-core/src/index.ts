@@ -56,6 +56,13 @@ export {
   type DrawingOpening,
   type DrawingOptions,
 } from "./drawing.ts";
+export {
+  furnitureShape,
+  type FurnitureShape,
+  isDoubtfulFurniture,
+  isFurnitureName,
+  isLeftOut,
+} from "./furniture.ts";
 export type { DrawingLabel } from "./labels.ts";
 export {
   type LabelScene,

@@ -66,7 +66,7 @@ export function LibraryPanel(props: LibraryPanelProps) {
   return (
     <aside
       aria-label="Equipos de la librería"
-      className={`glass z-20 mt-2 ml-2 flex w-64 shrink-0 flex-col rounded-xl max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:w-[min(19rem,85%)] max-sm:bg-white/94! ${
+      className={`glass z-20 mt-2 ml-2 flex w-64 shrink-0 flex-col rounded-xl max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:w-[min(19rem,85%)] max-sm: ${
         props.dragging ? "max-sm:opacity-0" : ""
       }`}
     >
@@ -189,10 +189,8 @@ function Item({
     <>
       <ProductThumb product={product} caption={false} className="h-12 w-14 shrink-0 rounded-md" />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-[0.9375rem] leading-tight font-medium">
-          {product.name}
-        </span>
-        <span className="text-ink-soft block truncate text-[0.8125rem] tabular-nums">
+        <span className="line-clamp-2 text-base leading-tight font-medium">{product.name}</span>
+        <span className="text-ink-soft block truncate text-sm tabular-nums">
           {problem?.code === "TOO_BIG"
             ? "Muy grande para el plano"
             : problem
@@ -200,14 +198,14 @@ function Item({
               : dimsText(product.dims)}
         </span>
         {product.generic ? (
-          <span className="text-ink-soft block text-[0.8125rem]">Medidas supuestas</span>
+          <span className="text-ink-soft block text-sm">Medidas supuestas</span>
         ) : product.photo ? null : (
-          <span className="text-ink-soft block text-[0.8125rem]">
+          <span className="text-ink-soft block text-sm">
             {drawingOf(product) ? "Dibujo, sin foto" : "Sin foto"}
           </span>
         )}
         {product.generic ? null : (
-          <span className="text-ink-soft block truncate text-[0.8125rem]">{makerOf(product)}</span>
+          <span className="text-ink-soft block truncate text-sm">{makerOf(product)}</span>
         )}
       </span>
     </>

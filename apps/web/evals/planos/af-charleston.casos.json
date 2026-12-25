@@ -1,0 +1,59 @@
+{
+  "written": ["AUTOSERVICIO", "COMEDOR"],
+  "cases": [
+    {
+      "is": ["furniture"],
+      "called": "mesa",
+      "what": "mesa redonda",
+      "held": true
+    },
+    {
+      "is": ["furniture"],
+      "called": "silla|asiento",
+      "what": "silla",
+      "held": true
+    },
+    {
+      "is": ["structure"],
+      "called": "pilar|column",
+      "what": "pilar",
+      "held": true
+    },
+    {
+      "is": ["structure"],
+      "called": "muro",
+      "what": "muro",
+      "held": true
+    },
+    {
+      "is": ["equipment"],
+      "called": "isla|barra|mesón|meson",
+      "what": "isla de autoservicio",
+      "held": true
+    },
+    {
+      "is": ["structure"],
+      "called": "puerta",
+      "what": "puerta doble",
+      "held": true
+    },
+    {
+      "is": ["furniture"],
+      "called": "mesa",
+      "what": "mesa contra el tabique",
+      "held": true
+    },
+    {
+      "is": ["structure"],
+      "called": "muro|mure|tabique|baranda|mampara|divis",
+      "what": "tabique bajo",
+      "held": true
+    },
+    {
+      "is": ["structure"],
+      "called": "puerta",
+      "what": "puerta",
+      "held": true
+    }
+  ]
+}

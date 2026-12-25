@@ -16,7 +16,7 @@ import { keepComponents } from "../library/own";
 import { listProducts } from "../library/store";
 import type { Product } from "../library/types";
 import { updatedExactlyOne } from "../projects/updates";
-import type { Exchange } from "../sketch/prompt";
+import { type Exchange, hasPlan } from "../sketch/prompt";
 import { changesPlan, readSketch, SketchError } from "../sketch/read";
 import type { AppDatabase } from "../supabase/database";
 import { sketchAi, type SketchAiConfig } from "./ai";
@@ -272,8 +272,8 @@ export function decide(
 }
 
 /**
- * Da por buena la propuesta que está en pantalla (D53) y dice qué versión quedó vigente. Se puede pedir
- * dos veces: la segunda no crea otra. Exportar parte de aquí: el archivo es siempre de una versión guardada.
+ * Da por buena la propuesta que está en pantalla porque la persona siguió con otra cosa (D53), y dice
+ * qué versión quedó vigente. Se puede pedir dos veces: la segunda no crea otra.
  */
 export function keepProposal(
   db: Db,
@@ -287,10 +287,48 @@ export function keepProposal(
   });
 }
 
-export { keepProposal as versionToExport };
+/** Con una propuesta sin responder, si el archivo va con ella o sin ella. */
+export type WithChange = "con" | "sin";
+
+/**
+ * La versión guardada que va en el archivo (D53). Con una propuesta sin responder hay que decir si va:
+ * "con" la acepta, "sin" deja el plano y la propuesta tal como están. Sin decirlo no se exporta nada.
+ * Se puede pedir dos veces: la segunda no crea otra versión.
+ */
+export function versionToExport(
+  db: Db,
+  member: Member,
+  planId: string,
+  seen: string,
+  change: WithChange | null,
+): Promise<string> {
+  return changing(db, member, planId, async (plan) => {
+    if (!stillCurrent(seen, plan)) throw changedMeanwhile();
+    if (plan.pendingId !== null && change === null) {
+      throw new PlanError(
+        409,
+        "PENDING",
+        "Hay un cambio sin responder. Vuelva al plano y diga si el archivo va con el cambio o sin él.",
+      );
+    }
+    if (change === "sin") {
+      if (!plan.current || !hasPlan(plan.base)) {
+        throw new PlanError(409, "EMPTY", "Todavía no hay un plano aceptado, sin el cambio.");
+      }
+      return plan.current.id;
+    }
+    return acceptPending(db, member, plan);
+  });
+}
 
 /** Pasa la propuesta pendiente al plano: crea una versión nueva y la deja registrada. */
-export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot): Promise<string> {
+export async function acceptPending(
+  db: Db,
+  member: Member,
+  plan: PlanSnapshot,
+  /** `passing`: un paso en medio de algo que todavía se está armando; no va a la librería. */
+  { passing = false }: { passing?: boolean } = {},
+): Promise<string> {
   const pending = pendingOf(plan);
   if (!pending || !plan.current) {
     if (!plan.current) throw new PlanError(409, "EMPTY", "Todavía no hay un plano.");
@@ -317,6 +355,7 @@ export async function acceptPending(db: Db, member: Member, plan: PlanSnapshot):
     console.error(JSON.stringify({ event: "proposal_mark_failed", proposal_id: pending.id }));
   }
   await learnAccepted(member.orgId, plan, pending, revisionId);
+  if (passing) return revisionId;
   await keepComponents(db, member, {
     before: plan.base,
     after: plan.doc,

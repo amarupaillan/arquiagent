@@ -224,12 +224,12 @@ function TraceArrow({
         y={at.y + size * 0.34}
         textAnchor="middle"
         fontSize={size}
-        fill="#ffffff"
+        fill="var(--on-ink)"
         stroke="none"
       >
         {label}
       </text>
-      {short ? arrow("#ffffff") : null}
+      {short ? arrow("var(--on-ink)") : null}
     </>
   );
 }

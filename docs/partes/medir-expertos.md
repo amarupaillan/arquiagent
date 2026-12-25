@@ -33,6 +33,7 @@ Estimado sin llamar a nadie, a precio de API:
 | Cambiar una pieza | 108 | 0,08 |
 | Orden corta | 456 | 0,45 |
 | Copiar la foto de un listado | 18 | 0,64 |
+| Mirar recortes de un plano | 78 | 0,94 |
 | Segunda mirada a los números | 144 | 3,14 |
 | Leer un croquis | 72 | 11,42 |
 
@@ -49,17 +50,20 @@ La tabla dice qué entra, con la regla de [`expertos.md`](expertos.md), y termin
 | `sketch` | con foto, `leer-croquis` y `cocina-industrial`; sin foto, `corregir-plano` y `asistente` |
 | `sketch_check` | ninguna: tiene que mirar sin saber qué esperar |
 | `command` | `corregir-plano` (ya la recibe hoy) y `asistente`; `maqueta` si mira la maqueta |
-| `component` | `componentes`; `instalaciones` si nombra un desagüe, una ventilación, gas, agua o electricidad |
+| `component` | `componentes`; una guía `instalaciones-*`, la del tema, si nombra un desagüe, una ventilación, gas, agua o electricidad |
 | `finish` | `maqueta` y `asistente` |
-| `library_photo` | `equipos-de-cocina` |
-| `import_names` | `equipos-de-cocina` y `leer-plano-equipos` |
+| `library_photo` | `equipos-de-cocina` y `equipos-familias` |
+| `import_names` | `equipos-de-cocina` y `equipos-familias` |
 | `import_code_list` | ninguna: copia sin interpretar |
-| `plan_crops` | `leer-plano-*`, en la rama de Lector, que trae su propio oficio y su medición |
+| `plan_crops` | `leer-plano-oficio` y las dos `leer-plano-*` que más calzan con lo escrito en la zona, más las líneas del glosario que hagan falta. Trae su propio oficio |
+| `services` (no existe todavía) | `instalaciones`, hasta dos de sus temas y `equipos-instalacion` |
+| `photo_review` (no existe todavía) | `foto-final` |
 
-`foto-final` no va a un modelo de lenguaje: la usa quien ajusta el motor de la foto. Si una guía todavía no llega, se mide sin ella y la tabla lo dice: conviene esperar a que estén todas.
+Las guías de instalaciones y `foto-final` no se pueden medir enteras hasta que existan esas dos llamadas. `equipos-instalacion` salió de la orden corta, que solo mueve y mide.
 
 ## Límites
 
+- Los recortes se miden aquí con las láminas públicas de `evals/planos`. Esas láminas están en inglés, así que el glosario chileno no se mide ahí. Con los planos de la oficina, que no están en git, se miden con `pnpm medir:plano corta`. La app todavía no usa esta llamada: ninguna pantalla la llama, y nace apagada (`PLAN_CROPS`).
 - Los casos son inventados, salvo unas pocas frases del dueño y del arquitecto. Sirven para no encender algo que empeora; no reemplazan una prueba con él.
 - El criterio escrito en los oficios es práctica general de dibujo y de obra, **por confirmar con el arquitecto**. No trae medidas ni normas.
 - La lectura de croquis se mide con 12 de los 24 dibujos, porque es la más cara.

@@ -48,7 +48,7 @@ const FILE =
 const NOISE = /^(?:utm_|gclid|fbclid|session|sid$)/i;
 
 /** La misma página con otro rastreo de publicidad es la misma página. */
-function keyOf(url: URL): string {
+export function keyOf(url: URL): string {
   const params = [...url.searchParams].filter(([name]) => !NOISE.test(name)).sort();
   return `${url.hostname}${url.pathname.replace(/\/$/, "").toLowerCase()}?${new URLSearchParams(params)}`;
 }

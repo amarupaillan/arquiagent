@@ -6,17 +6,36 @@ Rama `maqueta-edicion-libre`. Pedido de Amaru del 2026-12-22. Las partes de una 
 
 La etiqueta sale del origen del producto. Nadie la elige en la pantalla.
 
-| Etiqueta | Se ve | Regla | Qué se le cambia en la librería |
-|---|---|---|---|
-| `certified` | Certificado Unox, con candado | `source_key` parte con `web:`, tiene marca y su dirección es la de ese mismo sitio | nada; si la página no decía las medidas, se completan una vez |
-| `file` | Modelo 3D | cualquier otro producto guardado: Poly Haven, o una página que no dice la marca | nombre y medidas, hasta confirmarlo |
-| `own` | Propio | `source_key` parte con `own:` y lo hizo una orden de una persona | el nombre |
-| `ai` | Generado por la IA | `source_key` parte con `own:` y salió de una lectura de la IA | el nombre |
-| `base` | Genérico | piezas de muestra; están en el código y no en la base | nada |
+| Etiqueta    | Se ve                      | Regla                                                                              | Qué se le cambia en la librería                                                      |
+| ----------- | -------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `certified` | Original Unox, con candado | `source_key` parte con `web:`, tiene marca y su dirección es la de ese mismo sitio | nada; si la página no decía las medidas, se completan una vez                        |
+| `file`      | Modelo 3D                  | cualquier otro producto guardado: Poly Haven, o una página que no dice la marca    | nada si dice una marca o no se sabe de quién es; nombre y medidas si es de uso libre |
+| `own`       | Propio                     | `source_key` parte con `own:` y lo hizo una orden de una persona                   | el nombre                                                                            |
+| `ai`        | Generado por la IA         | `source_key` parte con `own:` y salió de una lectura de la IA                      | el nombre                                                                            |
+| `base`      | Genérico                   | piezas de muestra; están en el código y no en la base                              | nada                                                                                 |
 
 - La regla está dos veces, igual: `tagFor` en `apps/web/lib/library/tags.ts` y `private.catalog_tag` en la migración. Si cambia una, cambia la otra.
 - En el plano, `certified` y `file` llevan `catalog_id` y quedan bloqueados. `own` y `ai` llevan `library_id` y siguen como dato por confirmar.
 - **Lo que la etiqueta no garantiza:** la marca es la que dice la página, en un sitio que la persona permitió. Una tienda permitida que declare la marca también queda como certificada.
+
+## Qué se puede editar
+
+Pedido de Amaru del 2026-12-24: un equipo de marca es un original y no se modifica. Lo decide `standingOf` (`lib/library/tags.ts`) con la etiqueta, la marca y el nombre. No hay columna nueva en la base.
+
+| Se ve                                        | Cuándo                                                                                          | ¿Se edita?                            |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Original Rational, con candado               | tiene marca, venga su ficha del fabricante (verde) o de un distribuidor (gris)                  | no                                    |
+| Origen por confirmar, con candado            | un archivo que no dice de quién es, o algo "propio" que nombra una marca conocida (`brands.ts`) | no                                    |
+| Propio, editable · Hecho por la IA, editable | lo demás de `own` y `ai`                                                                        | sí, en el plano                       |
+| Modelo libre                                 | formas CC0 de Poly Haven                                                                        | nombre y medidas; el material, entero |
+| Genérico, editable                           | piezas de muestra                                                                               | sí, en el plano                       |
+
+- **En la librería** no se le cambia el nombre ni las medidas. Si la ficha no las traía, se completan una vez.
+- **En el plano** no se le cambia forma, partes, medidas ni material. Se mueve, se gira, se quita, se cambia por otro modelo o se copia. La copia pierde la marca (`halfOriginal`): nada puede llamarse Rational sin serlo.
+- **Un equipo de marca leído de un plano** ("Horno Rational", sin producto detrás) no se guarda como pieza propia. En el plano se corrige su medida, porque se leyó y puede estar mal; su forma y su material no se cambian.
+- La base cuida sola lo que viene del sitio del fabricante. Lo de distribuidores lo cuida la app.
+
+Antes, los equipos con ficha de distribuidor (44 de los 120 más usados) se podían cambiar.
 
 ## Cuándo dos componentes son el mismo
 
@@ -39,7 +58,7 @@ Al **aceptar** una propuesta: con "Está bien", al seguir corrigiendo o al expor
 
 `matchLibrary` (`lib/library/match.ts`) mira la librería antes de dejar una propuesta de la IA, y "agrega un…" usa la misma búsqueda. Calza lo que es del mismo tipo y mide lo mismo con ±20 mm; el alto, si se dijo.
 
-1. El propio idéntico. 2. El propio que ya está en este plano. 3. El propio guardado más recientemente. 4. El certificado, si es el único; con dos, queda genérica.
+1. El propio idéntico. 2. El propio que ya está en este plano. 3. El propio guardado más recientemente. 4. El original de marca, si es el único; con dos, queda genérica.
 
 - No se guarda cuándo se usó cada uno: "el más reciente" es el que está en el plano o el último guardado.
 - Un propio toma la medida que dijo o dibujó la persona. Si era supuesta, la del componente.

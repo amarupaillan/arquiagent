@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { Changes, corrected, toReview } from "../../lib/imports/changes";
 import { Reading, ReadRequest } from "../../lib/imports/contract";
 import { fileKind, IMPORT_MAX_BYTES, refusal } from "../../lib/imports/file-kind";
 import { planNameFrom, shownName } from "../../lib/imports/form";
@@ -71,6 +72,59 @@ describe("contrato con el lector", () => {
 
   it("acepta una lectura completa", () => {
     expect(Reading.parse(JSON.parse(JSON.stringify(reading())))).toEqual(reading());
+  });
+
+  it("una silla es mobiliario: se cuenta aparte y se puede llamar de otra forma", () => {
+    const base = reading();
+    const chair = {
+      op: "equipment.place" as const,
+      id: "f1",
+      label: "Silla",
+      position: { x: 2000, y: 2000 },
+      rotation: 0,
+      footprint: { w: 430, d: 300 },
+      group: "furniture" as const,
+    };
+    const piece = { kind: "furniture" as const, sure: "read" as const, why: "", clues: [] };
+    const read = Reading.parse({
+      ...base,
+      ops: [...base.ops, chair],
+      pieces: [...base.pieces, { ...piece, id: "f1", name: "Silla" }],
+    });
+    expect(countOf(read.pieces)).toContain("1 mueble");
+    const fixed = corrected(read, Changes.parse({ names: [{ id: "f1", name: "Piso alto" }] }));
+    expect(fixed.ops.find((op) => "id" in op && op.id === "f1")).toMatchObject({
+      label: "Piso alto",
+      group: "furniture",
+    });
+
+    // Un nombre de equipo encima de una silla también lo dice: no puede salir callado de la lista.
+    const sink = corrected(read, Changes.parse({ names: [{ id: "f1", name: "Lavamanos" }] }));
+    const washed = sink.ops.find((op) => "id" in op && op.id === "f1");
+    expect(washed).toMatchObject({ label: "Lavamanos" });
+    expect(washed).not.toHaveProperty("group");
+    expect(sink.pieces.find(({ id }) => id === "f1")?.kind).toBe("equipment");
+
+    // Un nombre de mueble no resuelve la duda: solo "Está bien así" la resuelve.
+    const unsure = { ...piece, id: "f1", name: "Silla", sure: "assumed" as const };
+    const table = Changes.parse({ names: [{ id: "f1", name: "Mesa redonda" }] });
+    expect(toReview([unsure], table)).toHaveLength(1);
+    expect(toReview([unsure], { ...table, checked: ["f1"] })).toEqual([]);
+    for (const name of ["Mesa con lavafondos", "Mesa de prelavado", "Mesas frías"]) {
+      const { ops } = corrected(read, Changes.parse({ names: [{ id: "f1", name }] }));
+      expect(ops.find((op) => "id" in op && op.id === "f1")).not.toHaveProperty("group");
+    }
+
+    // "Es un equipo": deja de ser mueble y queda por nombrar.
+    const changes = Changes.parse({ equipment: ["f1", "w1"] });
+    const moved = corrected(read, changes);
+    const op = moved.ops.find((one) => "id" in one && one.id === "f1");
+    expect(op).toMatchObject({ label: "Equipo" });
+    expect(op).not.toHaveProperty("group");
+    expect(toReview(moved.pieces, changes).map(({ id }) => id)).toContain("f1");
+    expect(moved.pieces.find(({ id }) => id === "w1")?.kind).toBe("wall");
+    const named = Changes.parse({ ...changes, names: [{ id: "f1", name: "Lavamanos" }] });
+    expect(corrected(read, named).ops).toContainEqual({ ...op, label: "Lavamanos" });
   });
 
   it("rechaza lo que no calza", () => {

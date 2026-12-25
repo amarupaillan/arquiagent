@@ -31,10 +31,11 @@ TOO_LONG = "Ese listado es demasiado largo. Guarde solo la parte de los equipos.
 NAME_MAX = 120
 BROKEN = "No pude abrir ese listado: está dañado o tiene clave."
 _CODE = re.compile(r"^([A-Z]{1,2})[ .-]?0*(\d{1,3}) ?([a-zA-Z]?)$")
-_SMALL = re.compile(r"^(?!c?m[23]$)([a-z]{1,2})0*(\d{1,3})([a-z]?)$")  # "k23"; "m2" es una unidad
+# "k23"; "m2" es una unidad y "x2", una cantidad.
+_SMALL = re.compile(r"^(?!c?m[23]$|x\d)([a-z]{1,2})0*(\d{1,3})([a-z]?)$")
 _NUMBER = re.compile(r"^0*(\d{1,3}) ?([a-zA-Z]?)(?:\.0+)?\.?$")
 _LEADING = re.compile(
-    r"^([A-Z]{1,2}[.-]?\d{1,3}[a-z]?|(?!c?m[23]\b)[a-z]{1,2}\d{1,3}[a-z]?|\d{1,3}[a-z]?\.?)"
+    r"^([A-Z]{1,2}[.-]?\d{1,3}[a-z]?|(?!c?m[23]\b|x\d)[a-z]{1,2}\d{1,3}[a-z]?|\d{1,3}[a-z]?\.?)"
     r"[ .:–-]+(?=\S*[^\W\d_]{2})"
 )
 _WORD = re.compile(r"[^\W\d_]{3}")
@@ -140,7 +141,11 @@ def _name_columns(rows: Sequence[Row]) -> list[Column]:
                 assert number is not None
                 bare.append((row, [(first[0], number.group(1) + number.group(2).lower())]))
     named_bare = [(row, marks) for row, marks in bare if any(_is_name(c, marks) for c in row)]
-    if len(named_bare) > len(marked):
+    # Dos filas o más que parten con su código, como "K23 Mesón": los números son notas numeradas.
+    coded = sum(
+        marks[0][0] is row[0] and any(_is_name(c, marks) for c in row) for row, marks in marked
+    )
+    if len(named_bare) > len(marked) and coded < 2:
         # Un "A4" suelto no convierte un listado de números en uno de códigos.
         spans = _spans([marks[0][0] for _, marks in named_bare])
         marked = named_bare + [

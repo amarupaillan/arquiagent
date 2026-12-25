@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import list from "./goal-list.json" with { type: "json" };
 import { plain } from "./kinds.ts";
+import { codesOf } from "./model-code.ts";
 import { needsWritten } from "./portal/written.ts";
 import { siteOf } from "./sites.ts";
 import { knownSupplier } from "./suppliers.ts";
@@ -54,15 +55,6 @@ export interface GoalRow extends GoalItem {
   lack: Lack | null;
 }
 
-/** Los nombres por los que se conoce un modelo, sin espacios ni signos. */
-function codesOf(model: string): Set<string> {
-  // "SkyLine ChillS 101 (727738)": cualquiera de los dos sirve, si el segundo es un código.
-  const inside = [...model.matchAll(/\(([^)]*)\)/g)].map(([, code = ""]) => code);
-  const codes = inside.filter((code) => /^[A-Z\d-]+$/.test(code) && /\d{3}/.test(code));
-  return new Set([model.replace(/\([^)]*\)/g, " "), ...codes].map((name) => joined(plain(name))));
-}
-const joined = (text: string): string => text.replaceAll(" ", "");
-
 /** Si el texto nombra el modelo con palabras completas: "T 49 HC" es "T-49-HC", y "T-49F-HC" no. */
 function names(text: string, codes: ReadonlySet<string>): boolean {
   const words = plain(text).split(" ");
@@ -71,7 +63,8 @@ function names(text: string, codes: ReadonlySet<string>): boolean {
     return words.slice(from).some((word) => codes.has((said += word)));
   });
 }
-function isSame(item: GoalItem, product: Product): boolean {
+/** Si un producto de la librería es ese equipo. */
+export function isSame(item: Pick<GoalItem, "brand" | "model">, product: Product): boolean {
   if (product.generic) return false;
   const own = product.brand === null ? plain(product.name) : plain(product.brand);
   if (!` ${own} `.includes(` ${plain(item.brand)} `) && !plain(item.brand).startsWith(`${own} `)) {

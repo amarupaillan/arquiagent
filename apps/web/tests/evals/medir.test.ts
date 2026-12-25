@@ -12,6 +12,7 @@ import {
   type Ask,
   type Bench,
   benches,
+  dressed,
   measure,
   photoTruth,
   pictures,
@@ -76,7 +77,7 @@ const rightNames = {
 
 describe("medición de los expertos", () => {
   it("hay casos para cada llamada, con una reserva", () => {
-    expect(all).toHaveLength(8);
+    expect(all).toHaveLength(9);
     for (const { call, groups } of all) {
       const held = groups.flatMap(({ cases }) => cases).filter((item) => item.held);
       expect(held.length, call).toBeGreaterThan(0);
@@ -147,6 +148,27 @@ describe("medición de los expertos", () => {
       name: rows[(index + 1) % rows.length]?.name,
     }));
     expect(await group?.run(async () => reply({ items: moved }))).toContain("wrong");
+  });
+
+  it("un recorte de plano lleva sus guías y su glosario solo en lo nuevo", async () => {
+    const seen: ObjectRequest[] = [];
+    const live: Ask = async (request) => {
+      seen.push(request);
+      return reply({ answers: [] });
+    };
+    const measured = await measure(bench("plan_crops"), { ...options(live), times: 1 });
+    expect(measured.rows.length).toBeGreaterThan(0);
+    const guided = seen.filter(({ system }) => system.includes("# "));
+    expect(guided).toHaveLength(seen.length / 2);
+    // Las láminas públicas están en inglés: el glosario se prueba con lo escrito en un plano chileno.
+    const [request] = seen;
+    const group = { cases: [], query: { written: ["N.P.T. +0.15"] }, run: async () => [] };
+    if (!request) throw new Error("No preguntó.");
+    const { prompt } = await dressed(bench("plan_crops"), group, request, "todo");
+    expect(prompt).toContain("quiere_decir");
+    expect((await dressed(bench("plan_crops"), group, request, "prompt")).prompt).toBe(
+      request.prompt,
+    );
   });
 
   it("la verdad de una foto sale de su nombre", () => {

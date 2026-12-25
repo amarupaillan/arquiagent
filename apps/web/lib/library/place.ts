@@ -5,6 +5,7 @@ import { segmentDistance } from "@arquiagent/scene-core";
 
 import { PLAN_VIEW } from "../plans/run-command.ts";
 import { withoutDetail } from "./component.ts";
+import { isOwn } from "./tags.ts";
 import type { Product } from "./types.ts";
 
 type Point = Equipment["position"];
@@ -67,9 +68,6 @@ export function placeProduct(doc: Doc, product: Product, placing: Placing): Comm
 /** Lo que acepta `Equipment.category`. */
 export const MAX_CATEGORY = 60;
 
-/** Lo hizo una persona o la IA: se puede cambiar por partes y sigue siendo un dato por confirmar. */
-export const isOwn = ({ tag }: Pick<Product, "tag">): boolean => tag === "own" || tag === "ai";
-
 /**
  * De qué producto es la pieza. Solo uno de verdad lleva `catalog_id`: con él queda bloqueada y deja de
  * ser provisional. Un componente propio lleva `library_id` y sus partes; una genérica, nada.
@@ -78,10 +76,10 @@ export function originOf(
   product: Product,
 ): Pick<Equipment, "catalog_id" | "library_id" | "build" | "component"> {
   if (product.generic) return {};
-  if (!isOwn(product)) return { catalog_id: product.id };
   const { id, build, component } = product;
   return {
-    library_id: id,
+    // Con `catalog_id` queda bloqueada: también algo "propio" que nombra una marca.
+    ...(isOwn(product) ? { library_id: id } : { catalog_id: id }),
     ...(build ? { build } : {}),
     ...(component ? { component } : {}),
   };
@@ -153,8 +151,13 @@ export function swapOps(piece: Equipment, product: Product): Op[] | null {
       category: category.slice(0, MAX_CATEGORY),
       footprint,
       height: dims.h,
+      // Lo que parecía un mueble y se cambió por un producto es un equipo.
+      ...(piece.group === undefined ? {} : { group: null }),
       ...(mount && mount !== piece.mount ? { mount, base_z: null } : {}),
     }),
+    ...(piece.group === undefined
+      ? []
+      : [{ op: "fact.set", key: `${piece.id}.label`, fact: null } satisfies Op]),
     ...factsOf(product, piece.id, { padded: footprint.w !== dims.w || footprint.d !== dims.d }),
   ];
 }

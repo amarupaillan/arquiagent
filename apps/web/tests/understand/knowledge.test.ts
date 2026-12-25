@@ -1,17 +1,21 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { loadSkills, parseSkill, pickSkills, SKILLS } from "../../lib/understand/knowledge.ts";
+import {
+  loadSkills,
+  parseSkill,
+  pickServiceSkills,
+  pickSkills,
+  SKILLS,
+} from "../../lib/understand/knowledge.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../../../knowledge");
 const read = (name: string): string => readFileSync(resolve(ROOT, name, "SKILL.md"), "utf8");
 
 describe("guías", () => {
-  // Las que escribe otro chat se revisan cuando llegan.
-  const written = SKILLS.filter((name) => existsSync(resolve(ROOT, name, "SKILL.md")));
-  it.each(written)("%s: encabezado completo, corta y en el índice", (name) => {
+  it.each(SKILLS)("%s: encabezado completo, corta y en el índice", (name) => {
     const text = read(name);
     const skill = parseSkill(text);
     expect(skill?.name).toBe(name);
@@ -31,6 +35,20 @@ describe("guías", () => {
     expect(pickSkills({ surface: "plan", verb: "set_edge" })).toContain("cielos-y-cenefas");
     expect(pickSkills({ surface: "sketch" })).toEqual(["leer-croquis", "cocina-industrial"]);
     expect(pickSkills({ surface: "render" })).toEqual([]);
+  });
+
+  it("las de instalaciones se eligen por el tema que nombra", () => {
+    expect(pickServiceSkills("¿qué necesita la marmita?")).toEqual(["instalaciones"]);
+    expect(pickServiceSkills("el Desagüe del lavafondos")).toEqual([
+      "instalaciones",
+      "instalaciones-agua-y-desague",
+    ]);
+    expect(pickServiceSkills("la ventilación del gas")).toEqual([
+      "instalaciones",
+      "instalaciones-gas",
+      "instalaciones-aire-y-frio",
+    ]);
+    expect(pickServiceSkills("gas, agua, enchufe, campana y extintor")).toHaveLength(3);
   });
 
   it("cada guía elegida declara esa superficie", () => {

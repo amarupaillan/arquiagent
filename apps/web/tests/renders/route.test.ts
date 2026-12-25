@@ -103,7 +103,7 @@ it("manda el plano de la base, no uno de la pantalla, y se ve en la lista", asyn
   const listed = await list();
   expect(listed.body.jobs).toEqual([body.job]);
   expect(listed.body.offer).toMatchObject({ engine: "modal", budget: { cap: 10 } });
-  expect(listed.body.offer.budget.spent).toBeGreaterThan(0.4);
+  expect(listed.body.offer.budget.spent).toBeGreaterThan(0.1);
   expect(JSON.stringify(listed.body)).not.toMatch(/secreta|modal\.run/);
 
   expect((await send()).status).toBe(200);

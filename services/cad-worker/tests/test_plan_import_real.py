@@ -1,4 +1,4 @@
-"""Lo que enseñaron dos planos de verdad (S7, rama `claude/focused-gates-4lw8ev`).
+"""Lo que enseñaron dos planos de verdad (S7).
 
 Los planos son de clientes y no están aquí: cada falla se repite con un dibujo mínimo inventado."""
 
@@ -16,8 +16,14 @@ from cad_worker.plan_import.glass import add_glass
 from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Shape
 from cad_worker.plan_import.names import layer_kind
 from cad_worker.plan_import.pdf_source import _spaced, read_pdf
-from cad_worker.plan_import.pieces import Found, _Guides
-from cad_worker.plan_import.read import _recognise, _whole_leaves, _whole_squares, _write
+from cad_worker.plan_import.pieces import _Guides
+from cad_worker.plan_import.read import (
+    _Progress,
+    _recognise,
+    _whole_leaves,
+    _whole_squares,
+    _write_walls,
+)
 from cad_worker.plan_import.scale import (
     PT_MM,
     DimText,
@@ -34,7 +40,7 @@ from tests.pdf_fixtures import write_content_pdf
 
 
 def test_the_name_of_a_referenced_file_does_not_change_the_kind_of_a_layer() -> None:
-    assert layer_kind("XREF_PISO_-1|A-WALL") == layer_kind("A-WALL") == "wall"
+    assert layer_kind("XREF_BASE|A-WALL") == layer_kind("A-WALL") == "wall"
 
 
 def test_a_narrow_one_does_not_split_a_number() -> None:
@@ -97,7 +103,7 @@ def test_lines_are_found_by_their_ends() -> None:
     assert _Guides(lines).touching(1000.0, -5.0, 1200.0, 5.0) == []
 
 
-# ---------- Hojas completas: FVDM y SANAGUS ----------
+# ---------- Hojas completas: Plano A y Plano B ----------
 
 
 def test_what_the_pdf_clips_is_not_part_of_the_plan(tmp_path: Path) -> None:
@@ -151,7 +157,7 @@ def _room(x: float, y: float, w: float, d: float, layer: str = "A-MUROS") -> lis
 def _read(lines: list[Line]) -> dict[str, Any]:
     out: dict[str, Any] = {"kind": "dxf", "notes": [], "ops": [], "pieces": []}
     drawing = Drawing(width=60_000.0, height=60_000.0, lines=lines, unit_mm=1.0)
-    _recognise(drawing, Scale(1.0, "units", "mm"), out)
+    _recognise(drawing, Scale(1.0, "units", "mm"), out, _Progress(None))
     return out
 
 
@@ -245,7 +251,7 @@ def _coded(labels: list[tuple[str, float, float]], lines: list[Line]) -> dict[st
         unit_mm=1.0,
     )
     out: dict[str, Any] = {"kind": "dxf", "ops": [], "pieces": [], "notes": []}
-    _recognise(drawing, Scale(1.0, "ratio"), out)
+    _recognise(drawing, Scale(1.0, "ratio"), out, _Progress(None))
     return out
 
 
@@ -430,7 +436,7 @@ def test_a_stair_is_not_equipment() -> None:
 
 def _said(walls: list[Wall]) -> list[tuple[str, str]]:
     out: dict[str, Any] = {"ops": [], "pieces": [], "notes": []}
-    _write(walls, Found([], [], []), out)
+    _write_walls(walls, out)
     return [(p["sure"], p["why"]) for p in out["pieces"] if p["kind"] == "wall"]
 
 

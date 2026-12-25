@@ -93,7 +93,7 @@ describe("papelera de planos (D57)", () => {
     await expect(loadPlan(db(), SEEDED.simple, member.orgId)).rejects.toMatchObject({
       code: "TRASHED",
     });
-    await expect(versionToExport(db(), member, SEEDED.simple, "x")).rejects.toMatchObject({
+    await expect(versionToExport(db(), member, SEEDED.simple, "x", null)).rejects.toMatchObject({
       code: "TRASHED",
     });
     const response = await GET(new Request(`http://localhost/api?version=${version}&formato=pdf`), {

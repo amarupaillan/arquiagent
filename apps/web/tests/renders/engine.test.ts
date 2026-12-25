@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { monthlyCapUsd } from "../../lib/renders/budget.ts";
 import {
   EngineError,
+  EngineMismatch,
   localEngine,
   MODAL_MOST_USD,
   MODAL_USD_PER_SECOND,
@@ -17,8 +18,12 @@ const URL_ = "https://alguien--arquiagent-render-web.modal.run";
 const CALL = "fc-01ABCDEFGHJK";
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 1]);
 
-const engineThat = (answer: () => Response) => {
-  const send = vi.fn<typeof fetch>(async () => answer());
+const LIMITS = { gpu: "T4", cores: 4, gib: 16, start: 180, most: 420, idle: 20 };
+/** `health`: lo que dice de sí mismo el que está publicado. */
+const engineThat = (answer: () => Response, health: object = LIMITS) => {
+  const send = vi.fn<typeof fetch>(async (url) =>
+    String(url).endsWith("/health") ? Response.json({ ok: true, ...health }) : answer(),
+  );
   return { send, engine: modalEngine({ url: URL_, key: "wk-1", secret: "ws-1" }, send) };
 };
 
@@ -26,7 +31,7 @@ describe("Modal", () => {
   it("manda la escena con la llave, y no la sigue a otra dirección", async () => {
     const { send, engine } = engineThat(() => Response.json({ id: CALL }, { status: 202 }));
     expect(await engine.start(new Uint8Array([1, 2]), "pedido-1")).toBe(CALL);
-    const [url, init] = send.mock.calls[0] ?? [];
+    const [url, init] = send.mock.calls[1] ?? [];
     expect(url).toBe(`${URL_}/renders`);
     expect(init).toMatchObject({ method: "POST", redirect: "error" });
     expect(init?.headers).toMatchObject({
@@ -47,11 +52,15 @@ describe("Modal", () => {
       });
     const ready = await at(photo(JPEG, "120"));
     expect(ready).toMatchObject({ state: "ready", seconds: 120 });
-    expect(ready.state === "ready" && ready.usd).toBeCloseTo(0.115, 2);
-    // Diga lo que diga, nunca cuenta más de lo que se apartó.
+    expect(ready.state === "ready" && ready.usd).toBeCloseTo(0.043, 3);
+    // Diga lo que diga, no cuenta más de lo que se apartó.
     expect(await at(photo(JPEG, "99999"))).toMatchObject({ usd: MODAL_MOST_USD });
     expect(await at(photo(new Uint8Array([1, 2, 3]), "1"))).toMatchObject({ state: "failed" });
     expect(await at(() => Response.json({ state: "failed" }))).toMatchObject({ state: "failed" });
+    expect(await at(() => Response.json({ state: "failed", why: "cut" }))).toEqual({
+      state: "failed",
+      reason: "Modal cortó la foto. Puede pedirla de nuevo.",
+    });
     expect(await at(() => new Response(null, { status: 410 }))).toMatchObject({ state: "failed" });
     // Esto no es que haya fallado el render: se pregunta de nuevo.
     await expect(at(() => new Response(null, { status: 503 }))).rejects.toBeInstanceOf(EngineError);
@@ -62,7 +71,22 @@ describe("Modal", () => {
     await expect(engine.start(JPEG, "pedido-1")).rejects.toThrow();
     await expect(engine.check("../../otra")).rejects.toThrow();
     await expect(engine.cancel("fc-1/../x")).rejects.toThrow();
-    expect(send).toHaveBeenCalledTimes(1);
+    // Preguntar qué hay publicado, y mandar: los otros dos no salieron.
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("si lo publicado no es lo que sabe cobrar, no manda nada", async () => {
+    for (const other of [
+      { gpu: "L40S" }, // el de antes: solo decía la tarjeta
+      { gpu: "T4" },
+      { ...LIMITS, gpu: "L40S" },
+      { ...LIMITS, most: 600 },
+      { ...LIMITS, cores: 8 },
+    ]) {
+      const { send, engine } = engineThat(() => Response.json({ id: CALL }), other);
+      await expect(engine.start(JPEG, "pedido-1")).rejects.toBeInstanceOf(EngineMismatch);
+      expect(send.mock.calls.map(([url]) => url)).toEqual([`${URL_}/health`]);
+    }
   });
 });
 
@@ -127,6 +151,7 @@ describe("este computador", () => {
 });
 
 it("el tamaño sigue la forma de lo que se veía", () => {
+  expect(pixelsOf("borrador", 1.5, 3840)).toEqual({ width: 960, height: 640 });
   expect(pixelsOf("normal", 1.5, 3840)).toEqual({ width: 1920, height: 1280 });
   expect(pixelsOf("grande", 0.75, 3840)).toEqual({ width: 2880, height: 3840 });
   expect(pixelsOf("grande", 4 / 3, 1280)).toEqual({ width: 1280, height: 960 });
@@ -145,16 +170,29 @@ it("en 4K ninguna forma pasa de lo que recibe el worker", () => {
   expect(pixelsOf("grande", 1.28, 3840).width).toBeGreaterThan(3700);
 });
 
-it("lo más caro cuenta el arranque, el render y la espera que dice modal_app.py", () => {
+it("lo más caro cuenta lo que dice modal_app.py, y otra partida si Modal quita la máquina", async () => {
   const app = readFileSync(
     new URL("../../../../services/render-worker/modal_app.py", import.meta.url),
     "utf8",
   );
-  const seconds = [...app.matchAll(/^(START|MOST|IDLE)_SECONDS = (\d+)$/gm)].map((found) =>
-    Number(found[2]),
-  );
-  expect(seconds).toHaveLength(3);
-  const total = seconds.reduce((a, b) => a + b);
+  const says = (name: string): number =>
+    Number(new RegExp(`^${name} = (\\d+)$`, "m").exec(app)?.[1]);
+  const start = says("START_SECONDS");
+  const idle = says("IDLE_SECONDS");
+  const limits = {
+    start,
+    most: says("MOST_SECONDS"),
+    idle,
+    cores: says("CORES"),
+    gib: says("GIB"),
+  };
+  const gpu = /^GPU = "(.+)"$/m.exec(app)?.[1];
+  // Con lo que hoy se publicaría, la app sí manda.
+  const { engine } = engineThat(() => Response.json({ id: CALL }), { gpu, ...limits });
+  expect(await engine.start(JPEG, "pedido-1")).toBe(CALL);
+  // El tope por render que puso el dueño.
+  expect(MODAL_MOST_USD).toBeLessThanOrEqual(0.2);
+  const total = limits.most + 2 * (start + idle);
   expect(MODAL_MOST_USD).toBeGreaterThanOrEqual(total * MODAL_USD_PER_SECOND);
   expect(MODAL_MOST_USD).toBeLessThan(total * MODAL_USD_PER_SECOND + 0.011);
 });

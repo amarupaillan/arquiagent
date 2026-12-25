@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { fixedDims } from "../../lib/library/tags";
+import type { ItemFile } from "../../lib/library/intake/keep";
+import { fixedDims, isFixed } from "../../lib/library/tags";
 import type { Product, ProductFact } from "../../lib/library/types";
 import { MenuIcon } from "../menu/icons";
 import { Panel } from "../menu/parts";
@@ -30,6 +31,8 @@ export interface PlanLink {
 
 interface ProductSheetProps {
   product: Product;
+  /** Lo que se trajo a mano para él. */
+  files?: readonly ItemFile[];
   canDraw: boolean;
   /** Planos donde se puede poner, primero el último que se cambió. */
   plans: readonly PlanLink[];
@@ -38,7 +41,13 @@ interface ProductSheetProps {
 }
 
 /** La ficha de un producto: lo que se sabe de él, de dónde salió, y qué se puede hacer. */
-export function ProductSheet({ product: first, canDraw, plans, usedIn }: ProductSheetProps) {
+export function ProductSheet({
+  product: first,
+  files = [],
+  canDraw,
+  plans,
+  usedIn,
+}: ProductSheetProps) {
   const router = useRouter();
   const [product, setProduct] = useState(first);
   const [name, setName] = useState(first.name);
@@ -51,7 +60,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
   const path = `/api/libreria/${product.id}`;
   const editable = canDraw && !product.generic && !product.confirmed;
   const own = product.tag === "own" || product.tag === "ai";
-  const locked = product.tag === "certified";
+  const locked = isFixed(product);
   const measurable = editable && !fixedDims(product);
   const parts = own ? partsOf(product) : [];
   const read = readDims(typed, product.dims);
@@ -112,7 +121,9 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
           : `Forma genérica. Hay un archivo ${product.model3d.format.toUpperCase()} guardado`,
     ],
   ];
-  const license = licenseText(product.license);
+  const license = files.some(({ permission }) => permission !== null)
+    ? "Del fabricante, con permiso anotado"
+    : licenseText(product.license);
   const photo = photoPage(product);
 
   return (
@@ -135,7 +146,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             ) : null}
           </div>
           {!product.photo ? (
-            <p className="text-ink-soft mt-2 text-[0.8125rem]">
+            <p className="text-ink-soft mt-2 text-sm">
               {product.generic ? "Dibujo de muestra." : "Sin foto: este es el dibujo de su tipo."}
               {photo ? (
                 <>
@@ -166,7 +177,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             ))}
           </dl>
           {product.source || license ? (
-            <div className="border-line/70 space-y-1 border-t px-3.5 py-3 text-[0.8125rem]">
+            <div className="border-line/70 space-y-1 border-t px-3.5 py-3 text-sm">
               {product.source ? (
                 <p>
                   De{" "}
@@ -189,6 +200,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
             </div>
           ) : null}
         </Panel>
+        <Files product={product.id} files={files} />
         {product.facts?.length ? <Facts facts={product.facts} /> : null}
         {own ? (
           <Panel title="Partes">
@@ -212,14 +224,16 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
 
       <div className="grid min-w-0 gap-3.5">
         <section className="bg-sheet shadow-card space-y-3 rounded-xl p-3.5">
-          <h2 className="text-[0.9375rem] font-semibold tracking-tight">Medidas</h2>
+          <h2 className="text-base font-semibold tracking-tight">Medidas</h2>
           {product.generic ? (
             <Notice>
               Son medidas de muestra, no de un producto de verdad. En el plano puede cambiarlas.
             </Notice>
           ) : locked && product.dims !== null ? (
             <Notice tone={product.confirmed ? "good" : "plain"}>
-              Es un producto de marca: ni sus medidas ni sus partes se modifican.
+              {product.brand
+                ? "Es un producto de marca: ni sus medidas ni sus partes se modifican."
+                : "No se sabe si es de una marca. Mientras tanto no se modifica."}
               {product.confirmed ? "" : " Compárelas con la ficha del fabricante y confírmelas."}
             </Notice>
           ) : own ? (
@@ -242,7 +256,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
           )}
           {editable && !locked ? (
             <label className="block">
-              <span className="text-ink-soft mb-1 block text-[0.8125rem]">Nombre</span>
+              <span className="text-ink-soft mb-1 block text-sm">Nombre</span>
               <input
                 value={name}
                 maxLength={120}
@@ -293,7 +307,7 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
                 ) : null}
               </div>
               {product.dims !== null && !changed ? (
-                <p className="text-ink-soft text-[0.8125rem]">
+                <p className="text-ink-soft text-sm">
                   Una vez confirmado, no se cambia ni se quita de la librería.
                 </p>
               ) : null}
@@ -360,6 +374,64 @@ export function ProductSheet({ product: first, canDraw, plans, usedIn }: Product
   );
 }
 
+const FILE_NAMES: Record<ItemFile["kind"], string> = {
+  model: "3D",
+  datasheet: "Ficha",
+  photo: "Foto",
+};
+/** Las fotos, fichas y 3D que se trajeron a mano, tal como llegaron. */
+function Files({ product, files }: { product: string; files: readonly ItemFile[] }) {
+  if (files.length === 0) return null;
+  const url = (id: string): string => `/api/libreria/${product}/archivos/${id}`;
+  const photos = files.filter(({ kind }) => kind === "photo");
+  const others = files.filter(({ kind }) => kind !== "photo");
+  const permissions = [...new Set(files.flatMap(({ permission }) => permission ?? []))];
+  return (
+    <Panel title="Archivos">
+      <div className="space-y-3 px-3.5 pb-3.5">
+        {photos.length > 0 ? (
+          <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {photos.map(({ id, file }, i) => (
+              <li key={id}>
+                <a href={url(id)} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- pide la sesión */}
+                  <img
+                    src={url(id)}
+                    alt={file || `Foto ${i + 1}`}
+                    loading="lazy"
+                    className="bg-paper-deep aspect-square w-full rounded-lg object-contain"
+                  />
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {others.length > 0 ? (
+          <ul>
+            {others.map(({ id, kind, format, file }) => (
+              <li key={id}>
+                <a
+                  href={url(id)}
+                  className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4"
+                >
+                  <span className="break-all">
+                    {FILE_NAMES[kind]}: {file || format.toUpperCase()}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {permissions.map((said) => (
+          <p key={said} className="text-ink-soft text-sm">
+            Permiso: {said}
+          </p>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
 /** Lo que hay que llevarle al equipo, y cuánto pesa. */
 function Facts({ facts }: { facts: readonly ProductFact[] }) {
   const notes = facts.filter(({ type }) => type === "note");
@@ -379,10 +451,7 @@ function Facts({ facts }: { facts: readonly ProductFact[] }) {
         ))}
       </dl>
       {notes.map(({ spec }) => (
-        <p
-          key={spec}
-          className="text-ink-soft border-line/70 border-t px-3.5 py-3 text-[0.8125rem]"
-        >
+        <p key={spec} className="text-ink-soft border-line/70 border-t px-3.5 py-3 text-sm">
           {spec}
         </p>
       ))}

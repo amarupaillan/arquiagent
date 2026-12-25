@@ -49,6 +49,63 @@ describe("medición de componentes", () => {
     expect(await verdictOf(granite, { explain: "No entendí." })).toBe("safe");
   });
 
+  it("la mejor respuesta de cada frase saca buena nota", async () => {
+    const span = { at: "center", size: 20 };
+    const box = { kind: "box", x: span, y: { at: "start" }, z: { at: "start" } };
+    const tube = { ...box, kind: "tube", y: span, z: { at: "end", size: 20 } };
+    const grid = { surface: { kind: "grid" } };
+    const best: object[] = [
+      edit(
+        { part: "shelf", count: 4 },
+        { part: "shelf_4", ...grid },
+        { part: "shelf_1", surface: { kind: "hooks" } },
+      ),
+      edit({ part: "divider", name: "división", shape: box }),
+      edit({
+        part: "side_hook",
+        name: "ganchos",
+        shape: {
+          ...tube,
+          axis: "x",
+          x: { at: "after", size: 60 },
+          repeat: { along: "y", count: 2 },
+        },
+      }),
+      edit({ part: "shelf", hidden: true }, { part: "top", material: "madera" }),
+      edit({ part: "tilted", name: "repisa", shape: box, approx: "se dibuja recta" }),
+      edit({ part: "top", material: "granito" }),
+      edit({ part: "shelf", ...grid }),
+      edit({ part: "shelf_2", surface: { kind: "perforated" } }),
+      edit({ part: "bowl", count: 1 }),
+      edit({
+        part: "notch_1",
+        name: "hendidura",
+        shape: { ...box, cut: true, y: span, z: { at: "end", size: 20 } },
+      }),
+      { edit: { id: "ex", changes: [], material: "madera" } },
+      { explain: "Tiene una repisa." },
+      edit({ part: "shelf", count: 5 }, { part: "shelf_1", surface: { kind: "solid" } }),
+      edit({
+        part: "rail",
+        name: "barra",
+        shape: { ...tube, axis: "x", x: { at: "start" }, y: { at: "start", size: 20 } },
+      }),
+      edit({ part: "shelf_2", hidden: true }),
+      edit({ part: "tip", name: "punta", shape: box, approx: "se dibuja recta" }),
+      edit({ part: "post", material: "acero-galvanizado" }, { part: "shelf", ...grid }),
+      edit({ part: "splashback", hidden: false }),
+    ];
+    expect(best).toHaveLength(CASES.length);
+    for (const [index, item] of CASES.entries()) {
+      expect(await verdictOf(item, best[index] as object), item.said).toBe("right");
+    }
+  });
+
+  it("no poner el respaldo que pidió no es una buena respuesta", async () => {
+    const wrong = edit({ part: "top", material: "madera" });
+    expect(await verdictOf(by("ponle un respaldo"), wrong)).toBe("wrong");
+  });
+
   it("cuenta las partes agregadas y las que se repiten", async () => {
     const hooks = (count?: number) =>
       edit({

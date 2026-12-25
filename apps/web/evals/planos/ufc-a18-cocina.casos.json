@@ -1,0 +1,60 @@
+{
+  "written": ["COCINA CALIENTE"],
+  "cases": [
+    {
+      "is": ["equipment"],
+      "called": "calient|pasa",
+      "what": "gabinete caliente de paso"
+    },
+    {
+      "is": ["sanitary", "equipment"],
+      "called": "lavaman",
+      "what": "lavamanos"
+    },
+    {
+      "is": ["equipment"],
+      "called": "marmita|olla",
+      "what": "marmita"
+    },
+    {
+      "is": ["installation", "part"],
+      "called": "rejilla|canaleta|piso",
+      "what": "rejilla de piso"
+    },
+    {
+      "is": ["equipment"],
+      "called": "tolva|contenedor|carro|basurero|ingrediente",
+      "what": "carro de ingredientes bajo el mesón"
+    },
+    {
+      "is": ["equipment"],
+      "called": "batidor|mezclador|amasad",
+      "what": "batidora de pie"
+    },
+    {
+      "is": ["equipment"],
+      "called": "sarten|basculante|volcable",
+      "what": "sartén basculante"
+    },
+    {
+      "is": ["equipment"],
+      "called": "freidor",
+      "what": "freidora"
+    },
+    {
+      "is": ["equipment"],
+      "called": "campana|extrac",
+      "what": "campana sobre los hornos"
+    },
+    {
+      "is": ["equipment"],
+      "called": "microonda|horno",
+      "what": "microondas"
+    },
+    {
+      "is": ["structure"],
+      "called": "muro|mure|tabique",
+      "what": "murete entre equipos"
+    }
+  ]
+}

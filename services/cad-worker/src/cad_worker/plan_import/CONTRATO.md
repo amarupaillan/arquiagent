@@ -54,7 +54,7 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
   "pieces": [                       // una por cada id de ops (muros, vanos, equipos, pilares, nombres de recinto)
     {
       "id": "e3",
-      "kind": "equipment",          // "wall" | "door" | "window" | "pass" | "equipment" | "column" | "room"
+      "kind": "equipment",          // "wall" | "door" | "window" | "pass" | "equipment" | "furniture" | "plant" | "column" | "room"
       "name": "Cocina 4 quemadores",  // equipos y recintos; "" en el resto
       "sure": "read",               // "read" | "assumed" (assumed: revisar)
       "why": "",                    // si es assumed, por qué, en español y corto
@@ -90,3 +90,23 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 ## Cuándo la escala es segura
 
 `sure: true` pide, a la vez: tres cotas o más que calcen, con dos valores distintos o más; la mitad de las cotas de acuerdo; y que no haya otra lectura igual de buena. Si «3200» puede ser milímetros o centímetros, si el archivo declara otra unidad que la de sus cotas o si se leyó solo un trozo sin unidad declarada, va `sure: false` y la pantalla pregunta el tamaño. En metros, un entero suelto («1», «2») no cuenta como cota: suele ser el número o la cantidad de un equipo.
+
+## Mobiliario y plantas
+
+Una silla, una mesa o una planta va como `equipment.place` con `group: "furniture"` o `group: "plant"`, y su pieza con el mismo `kind`. Sin `group` es un equipo de la cocina. Lo que lleva código o nombre escrito es siempre equipo. Una silla o una mesa contra un muro, una silla sin mesa y una mesa con una sola silla van con `sure: "assumed"`, y siguen en la cotización hasta que alguien las confirme. Si la persona dice que es un equipo (`Changes.equipment`) o le pone un nombre que no es de mueble (`isFurnitureName`, en `plan-core`), pierde su `group`. Lo que quedó dudoso se ve con su nombre en el plano ya creado, sale en «Revíselo» y se confirma en Propiedades. Un ventanal de más de 6 m va en varias ventanas seguidas.
+
+## Avance (opcional)
+
+El pedido puede traer además `progress_path`, una ruta de la carpeta temporal: el lector va
+agregando ahí una línea JSON por cada pasada o zona terminada, con la forma de
+`docs/coordinacion/contratos/lectura-por-capas.md`. El aviso `open` trae además
+`sheet: {page, pages, scale, trace}`. La respuesta completa manda sobre los avisos. Sin escala no
+hay avisos. Hoy la lectura va por pasadas: `zones.py` existe, pero `read.py` todavía no lo usa.
+
+La pantalla pide el avance con `Accept: application/x-ndjson` y recibe esos avisos, más
+`{"t": "beat"}` cada 15 s y, al final, `{"t": "done", "reading"}` o `{"t": "error", "error"}`
+(`apps/web/lib/imports/progress.ts`).
+
+## Recortes para la IA
+
+`kind: "crops"`. `path` es un JSON: `{"trace": …, "walls": [[[x, y]…]…], "crops": [{"id", "box": [x0, y0, x1, y1], "marks": [{"n", "points": [[x, y]…]}]}]}`, todo en unidades del trazo. Un solo punto en `points` es un texto sin pieza. Responde `{"version": 1, "kind": "crops", "crops": [{"id", "png": "…base64"}]}`. Máximo 16 recortes. El lector solo dibuja: la llamada a la IA la hace la app (`apps/web/lib/imports/crops.ts`).

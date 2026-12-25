@@ -1,0 +1,40 @@
+{
+  "written": ["LAVADO DE LOZA"],
+  "cases": [
+    {
+      "is": ["equipment"],
+      "called": "lavavaj|lavaloz|lava|carrusel|cinta",
+      "what": "lavavajillas circular"
+    },
+    {
+      "is": ["equipment", "part", "structure"],
+      "called": "cinta|transport|bandeja|ventan|recep",
+      "what": "cinta de recepción de bandejas"
+    },
+    {
+      "is": ["part", "equipment"],
+      "called": "triturador|desperdicio|basura",
+      "what": "triturador de desperdicios"
+    },
+    {
+      "is": ["equipment", "sanitary"],
+      "called": "lava|taza|fregadero|poceta",
+      "what": "lavadero"
+    },
+    {
+      "is": ["sanitary", "equipment"],
+      "called": "lavaman",
+      "what": "lavamanos"
+    },
+    {
+      "is": ["equipment"],
+      "called": "carro|dolly|plataforma|rack|porta",
+      "what": "carros"
+    },
+    {
+      "is": ["equipment"],
+      "called": "meson|mesa",
+      "what": "mesón"
+    }
+  ]
+}

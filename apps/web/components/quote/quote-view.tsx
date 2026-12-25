@@ -34,10 +34,8 @@ export function Totals({ view: { quote, before } }: { view: QuoteView }) {
       className="bg-sheet shadow-card flex flex-wrap items-end gap-x-8 gap-y-3 rounded-xl p-4"
     >
       <div className="min-w-0 flex-1 basis-48">
-        <p className="text-ink-soft text-[0.8125rem]">{totalLabel(quote)} con IVA</p>
-        <p className="text-[1.75rem] leading-tight font-semibold tracking-tight">
-          {pesos(quote.total)}
-        </p>
+        <p className="text-ink-soft text-sm">{totalLabel(quote)} con IVA</p>
+        <p className="text-3xl leading-tight font-semibold tracking-tight">{pesos(quote.total)}</p>
         {quote.missing > 0 ? (
           <p className="text-doubt mt-1">
             {missingText(quote.missing)}. El total no {quote.missing === 1 ? "lo" : "los"} incluye.
@@ -77,7 +75,7 @@ export function GroupPanel({
         <>
           <div
             aria-hidden="true"
-            className={`${GRID} text-ink-soft px-3.5 pb-1.5 text-[0.8125rem] max-sm:hidden`}
+            className={`${GRID} text-ink-soft px-3.5 pb-1.5 text-sm max-sm:hidden`}
           >
             <span>Cant.</span>
             <span>Detalle</span>
@@ -115,7 +113,7 @@ function LineRow({ line, actions }: { line: QuoteLine; actions: QuoteActions | n
       </span>
       <div className="min-w-0 pt-2.5 max-sm:col-span-2">
         <p className="font-medium break-words">{line.name}</p>
-        <p className="text-ink-soft text-[0.8125rem] break-words">{aboutLine(line)}</p>
+        <p className="text-ink-soft text-sm break-words">{aboutLine(line)}</p>
         {actions ? (
           <GroupButton
             label={`${verb}: ${line.name}`}
@@ -138,7 +136,7 @@ function LineRow({ line, actions }: { line: QuoteLine; actions: QuoteActions | n
         ) : (
           <p className="pt-2.5 text-right">{priceOrMissing(line.unit)}</p>
         )}
-        {note ? <p className="text-ink-soft mt-1 text-right text-[0.8125rem]">{note}</p> : null}
+        {note ? <p className="text-ink-soft mt-1 text-right text-sm">{note}</p> : null}
       </div>
       <p className={`pt-2.5 text-right ${line.total === null ? "text-doubt" : "font-medium"}`}>
         {priceOrMissing(line.total)}
@@ -173,7 +171,7 @@ function ChangeRow({ item }: { item: QuoteChange }) {
         <span className="font-medium">
           {CHANGE_NAMES[item.kind]}: {item.name}
         </span>
-        <span className="text-ink-soft block text-[0.8125rem] break-words">{item.detail}</span>
+        <span className="text-ink-soft block text-sm break-words">{item.detail}</span>
       </span>
       {item.kind === "moved" ? null : (
         <span className={item.delta === null ? "text-doubt" : ""}>
@@ -192,7 +190,7 @@ export function StayingPanel({ view: { quote } }: { view: QuoteView }) {
         {quote.staying.map((item) => (
           <li key={item.id} className="border-line/70 border-t px-3.5 py-2.5">
             {item.name}
-            <span className="text-ink-soft block text-[0.8125rem]">
+            <span className="text-ink-soft block text-sm">
               {stayingText(item.stays)} · {item.detail}
             </span>
           </li>

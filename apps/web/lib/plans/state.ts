@@ -56,8 +56,11 @@ const CheckSchema = z.discriminatedUnion("status", [
 const OrderSchema = z.object({
   commands: z.array(Command).min(1),
   view: View,
-  /** `button`: los toques siguientes sobre la misma pieza se suman a esta propuesta. */
-  source: z.enum(["button", "phrase"]),
+  /**
+   * `button`: los toques siguientes sobre la misma pieza se suman a esta propuesta. `hand`: un gesto
+   * del diseñador, que se deshace solo.
+   */
+  source: z.enum(["button", "hand", "phrase"]),
 });
 export type Order = z.infer<typeof OrderSchema>;
 
@@ -271,7 +274,7 @@ export function toMessages(
       id: intent.id,
       said: intent.transcript ?? "",
       hasPhoto: intent.snapshot_path !== null,
-      about: details.order?.source === "button" ? [] : intent.selected_entity_ids,
+      about: details.order && details.order.source !== "phrase" ? [] : intent.selected_entity_ids,
       at: intent.created_at,
       reply: proposal
         ? {

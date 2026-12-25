@@ -1,0 +1,40 @@
+{
+  "written": ["AUTOSERVICIO"],
+  "cases": [
+    {
+      "is": ["part"],
+      "called": "riel|bandeja|desliza",
+      "what": "riel de bandejas"
+    },
+    {
+      "is": ["equipment"],
+      "called": "bandeja|dispens",
+      "what": "dispensadores de bandejas"
+    },
+    {
+      "is": ["part"],
+      "called": "cubeta|baño|calient|bandeja|gastro|insert",
+      "what": "cubetas del mesón caliente"
+    },
+    {
+      "is": ["equipment", "sanitary"],
+      "called": "lava|taza|fregadero",
+      "what": "lavadero"
+    },
+    {
+      "is": ["equipment"],
+      "called": "fri|refriger|pasa",
+      "what": "gabinete frío de paso"
+    },
+    {
+      "is": ["equipment"],
+      "called": "freidor",
+      "what": "freidoras"
+    },
+    {
+      "is": ["equipment"],
+      "called": "refriger|congel|fri",
+      "what": "refrigerador"
+    }
+  ]
+}

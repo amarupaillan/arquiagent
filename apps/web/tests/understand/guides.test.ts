@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,10 +7,10 @@ import { EXPERTS } from "../../lib/understand/experts.ts";
 import {
   type AiCall,
   type GuideQuery,
+  GUIDE_LETTERS,
   GUIDES,
   guidesFor,
   systemFor,
-  WITHOUT_CALL,
 } from "../../lib/understand/guides.ts";
 import { SKILLS } from "../../lib/understand/knowledge.ts";
 
@@ -27,6 +27,14 @@ const QUERIES: GuideQuery[] = [
   { photo: true, said: "la cenefa baja 30" },
   { surface: "plan", said: "la cenefa a 40" },
   { surface: "scene", said: "el cielo a 2,40" },
+  { written: ["K23", "K.- COCINA CALIENTE", "TABLERO"] },
+  { written: ["SALAD BAR", "COMEDOR"] },
+  { written: ["SUBE", "K1", "K2"] },
+  { layers: true },
+  { surface: "plan", said: "la freidora lleva gas o enchufe" },
+  { surface: "plan", said: "la campana y la canaleta" },
+  { surface: "plan", said: "ese extintor" },
+  { surface: "plan", said: "gas, agua, enchufe, campana y extintor" },
 ];
 
 function sources(folder: string): string[] {
@@ -67,20 +75,16 @@ describe("mapa de guías", () => {
     },
   );
 
-  /** Las que escribe otro chat y todavía no están aquí. */
-  const later = SKILLS.filter((name) => !existsSync(join(ROOT, name, "SKILL.md")));
-
   it("ninguna guía escrita queda sin destino", () => {
     const written = readdirSync(ROOT, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
-    expect(written.filter((name) => !SKILLS.some((skill) => skill === name))).toEqual([]);
+    expect(written.sort()).toEqual([...SKILLS].sort());
     const used = new Set(
       CALLS.flatMap((call) => QUERIES.flatMap((query) => guidesFor(call, query, { trial: true }))),
     );
-    expect(
-      SKILLS.filter((name) => !used.has(name) && !later.includes(name) && !(name in WITHOUT_CALL)),
-    ).toEqual([]);
+    // Del glosario van solo las líneas que hacen falta: lo lee `glossary.ts`.
+    expect([...used, "leer-plano-glosario"].sort()).toEqual([...SKILLS].sort());
   });
 
   it("hoy solo la orden corta recibe guías", () => {
@@ -91,6 +95,12 @@ describe("mapa de guías", () => {
       "corregir-plano",
     ]);
     expect(guidesFor("command", { surface: "render" })).toEqual([]);
+  });
+
+  it("un desagüe en una pieza trae la guía de ese tema, y una rejilla de repisa no", () => {
+    const asked = (said: string) => guidesFor("component", { said }, { trial: true });
+    expect(asked("ponle un desagüe")).toEqual(["componentes", "instalaciones-agua-y-desague"]);
+    expect(asked("la repisa de rejilla")).toEqual(["componentes"]);
   });
 
   it("las que faltan medir solo salen si se piden", async () => {
@@ -105,19 +115,19 @@ describe("mapa de guías", () => {
     ]);
   });
 
-  it("las guías de una llamada no pasan de 12.000 letras", async () => {
+  it("las guías de una llamada no pasan de su tope", async () => {
     for (const call of CALLS) {
       for (const query of QUERIES) {
-        const text = await systemFor(call, "", query, {
-          root: ROOT,
-          trial: true,
-          expert: false,
-        });
-        expect(text.length).toBeLessThanOrEqual(12_000);
+        const options = { root: ROOT, trial: true, expert: false };
+        const text = await systemFor(call, "", query, options);
+        expect(text.length).toBeLessThanOrEqual(GUIDE_LETTERS(call));
       }
     }
   });
 });
+
+/** La de recortes ya parte con el suyo. Las otras dos todavía no existen. */
+const NO_ROLE: AiCall[] = ["plan_crops", "services", "photo_review"];
 
 describe("oficio de cada llamada", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -151,7 +161,7 @@ describe("oficio de cada llamada", () => {
   });
 
   it("todas las llamadas tienen el suyo, salvo la que trae el propio", () => {
-    expect(CALLS.filter((call) => EXPERTS[call] === null)).toEqual(["plan_crops"]);
+    expect(CALLS.filter((call) => EXPERTS[call] === null)).toEqual(NO_ROLE);
     for (const text of Object.values(EXPERTS)) expect((text ?? "").length).toBeLessThan(2_900);
   });
 });

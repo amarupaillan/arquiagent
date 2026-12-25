@@ -50,6 +50,8 @@ describe("contar cómo le fue al buscar 3D", () => {
     id: "1",
     site: "x.com",
     said: "horno",
+    whole: false,
+    more: false,
     step: "done",
     codeUntil: null,
     result: { added: [], completed: [], repeated: [], failed: [] },

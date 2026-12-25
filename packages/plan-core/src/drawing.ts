@@ -3,6 +3,7 @@ import type { Opening, OpeningType, Wall, WallKind } from "@arquiagent/ops-schem
 
 import type { Doc } from "./doc.ts";
 import { sortedIds } from "./doc.ts";
+import { isDoubtfulFurniture } from "./furniture.ts";
 import {
   add,
   convexOverlap,
@@ -151,7 +152,8 @@ export function draftDrawing(doc: Doc, options: DrawingOptions = {}): Draft {
     return {
       id,
       polygon: equipmentPolygon(item),
-      label: item.label,
+      // Cientos de «Silla» taparían el plano: se reconocen por su forma. Lo dudoso sí se nombra.
+      label: item.group === undefined || isDoubtfulFurniture(doc, id) ? item.label : "",
       center: { x: item.position.x, y: item.position.y },
       rotation: item.rotation,
       w: item.footprint.w,

@@ -6,10 +6,14 @@ import type { Command, Correction } from "@arquiagent/plan-contract";
 import { plain } from "./quantities.ts";
 import type { PieceType } from "./types.ts";
 
-/** Las que escribe otro chat ya están aquí, aunque su carpeta no haya llegado. */
 export const SKILLS = [
+  "corregir-plano",
   "asistente",
-  "equipos-de-cocina",
+  "leer-croquis",
+  "cocina-industrial",
+  "cielos-y-cenefas",
+  "maqueta",
+  "componentes",
   "leer-plano-oficio",
   "leer-plano-dibujo",
   "leer-plano-capas",
@@ -18,14 +22,17 @@ export const SKILLS = [
   "leer-plano-autoservicio",
   "leer-plano-mobiliario",
   "leer-plano-instalaciones",
+  "leer-plano-glosario",
+  "equipos-de-cocina",
+  "equipos-familias",
+  "equipos-instalacion",
   "instalaciones",
+  "instalaciones-agua-y-desague",
+  "instalaciones-gas",
+  "instalaciones-electricidad",
+  "instalaciones-aire-y-frio",
+  "instalaciones-incendio",
   "foto-final",
-  "corregir-plano",
-  "leer-croquis",
-  "cocina-industrial",
-  "cielos-y-cenefas",
-  "maqueta",
-  "componentes",
 ] as const;
 export type SkillName = (typeof SKILLS)[number];
 
@@ -55,6 +62,37 @@ export function pickSkills({ surface, said = "", types = [], verb }: SkillQuery)
     names.push("cielos-y-cenefas");
   }
   return names;
+}
+
+/** Las del tema que nombra, en el orden en que se eligen. "Ventilación" también es la del gas. */
+const SERVICE_TOPICS: readonly (readonly [SkillName, RegExp])[] = [
+  [
+    "instalaciones-gas",
+    /\bgas\b|\bglp\b|\blicuado|\bcilindro|\bbalon(?:es)?\b|\bquemador|\bcelosia/,
+  ],
+  [
+    "instalaciones-agua-y-desague",
+    /\bagua|\bdesague|\bdescarga|\bcanaleta|\bpileta|\brejilla|\bsifon|\bgrasa|\bdesgrasador|\balcantarillad|\bcamara de inspeccion/,
+  ],
+  [
+    "instalaciones-electricidad",
+    /\benchuf|\belectric|\bcorriente|\btablero|\btrifasic|\bmonofasic|\binterruptor|\bempalme/,
+  ],
+  [
+    "instalaciones-aire-y-frio",
+    /\bcampana|\bextrac|\binyecc|\bventilaci|\bducto|\bcamara de frio|\bfrigorific|\bcondensador|\bevaporador/,
+  ],
+  [
+    "instalaciones-incendio",
+    /\bincendio|\bextintor|\bred humeda|\brociador|\bemergencia|\bmanguera/,
+  ],
+];
+
+/** La general y a lo más dos temas: con tres se pasa del largo permitido. */
+export function pickServiceSkills(said = ""): SkillName[] {
+  const text = plain(said);
+  const topics = SERVICE_TOPICS.filter(([, words]) => words.test(text)).map(([name]) => name);
+  return ["instalaciones", ...topics.slice(0, 2)];
 }
 
 export interface Skill {

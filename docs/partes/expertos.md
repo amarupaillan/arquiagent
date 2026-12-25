@@ -23,8 +23,8 @@ Modelo: el que trae el código. Las variables del Mac pueden cambiarlo; desde aq
 | 3 | Orden corta: "córrela 50" | `lib/understand/interpret.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | `corregir-plano`; `cielos-y-cenefas` si toca o nombra uno | `maqueta`, si mira la maqueta |
 | 4 | Cambiar cómo está hecha una pieza | `lib/understand/component.ts` | Haiku 5.5; el reintento, `AI_MODEL_COMMAND_RETRY` | ninguna | `componentes` |
 | 5 | Terminaciones: "el piso gris 20x20" | `lib/finishes/model.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | ninguna | `maqueta` |
-| 6 | Reconocer un equipo por su foto | `lib/library/identify.ts` | Sonnet 5.6 (`AI_MODEL_LIBRARY`) | ninguna | `equipos-de-cocina` |
-| 7 | Nombrar equipos de un plano importado, solo con sus textos | `lib/imports/names.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | ninguna | `equipos-de-cocina`, `leer-plano-equipos` |
+| 6 | Reconocer un equipo por su foto | `lib/library/identify.ts` | Sonnet 5.6 (`AI_MODEL_LIBRARY`) | ninguna | `equipos-de-cocina`, `equipos-familias` |
+| 7 | Nombrar equipos de un plano importado, solo con sus textos | `lib/imports/names.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | ninguna | `equipos-de-cocina`, `equipos-familias` |
 | 8 | Copiar la foto de un listado de equipos | `lib/imports/code-list.ts` | Sonnet 5.6 (`AI_MODEL_LIBRARY`) | ninguna | ninguna: copia sin interpretar |
 | 9 | Resolver lo que nadie entendió | `lib/understand/solve/` (rama de la mesa, aún no en `main`) | escalera: chico y después grande | ninguna | `corregir-plano`; `cielos-y-cenefas` si aplica; `maqueta` |
 
@@ -32,8 +32,9 @@ Además:
 
 - `lib/interpret/` (el lápiz antiguo, Haiku 5.5 y Sonnet 5.5) sigue detrás de `/api/interpret`, pero ninguna pantalla lo llama. No se le pone guía.
 - La voz a texto no recibe vocabulario del oficio. El contrato `VoiceProvider` no tiene dónde ponerlo.
-- La foto final no usa un modelo de lenguaje. `foto-final` no tiene hoy quién la reciba.
-- `instalaciones` tampoco, hasta que exista una llamada que trate de eso.
+- La foto final no usa un modelo de lenguaje. `foto-final` está escrita y espera en el mapa a `photo_review`: una llamada que mire la foto terminada y diga qué se ve falso. No existe todavía.
+- `instalaciones` y sus temas esperan a `services`, que tampoco existe. Los temas llegan además a la llamada 4 cuando nombra un desagüe, gas o electricidad.
+- Mirar recortes de un plano importado (`plan_crops`, `lib/imports/crops.ts`) ya existe, apagada, con `leer-plano-*`.
 
 ## Revisión de los prompts generales
 
@@ -58,8 +59,8 @@ Está en `apps/web/lib/understand/guides.ts`.
 
 - **Un solo mapa**, `GUIDES`, con una entrada por llamada. `now` son las guías que recibe hoy; `trial`, las escritas y sin medir, que solo usan las mediciones; `why`, lo que le falta o por qué no lleva.
 - **Una función**, `systemFor`, arma la instrucción: la general primero, siempre igual, y las guías después.
-- **El hueco para Lector** es `plan_crops`: la llamada que mirará recortes del plano, con `leer-plano-*`. Mientras no exista, su archivo es `null`.
-- **Pruebas que no dejan olvidos** (`tests/understand/guides.test.ts`). Fallan si una llamada a la IA no está en el mapa, si una instrucción sale sin pasar por él, si una carpeta de `knowledge/` no tiene destino o si las guías de una llamada pasan de 12.000 letras.
+- **El hueco para Lector** es `plan_crops`: la llamada que mirará recortes del plano, con `leer-plano-*`. Ya existe: `lib/imports/crops.ts`.
+- **Pruebas que no dejan olvidos** (`tests/understand/guides.test.ts`). Fallan si una llamada a la IA no está en el mapa, si una instrucción sale sin pasar por él, si una carpeta de `knowledge/` no tiene destino o si las guías de una llamada pasan de su tope (`GUIDE_LETTERS`).
 - Si falta el archivo de una guía, se avisa en el registro y la app sigue, como antes.
 
 Cómo conectar una guía nueva: `knowledge/INDEX.md`. Falta anotar qué guías y qué versión recibió cada llamada.
@@ -95,7 +96,7 @@ Con tan pocos casos esto detecta mejoras grandes, no diferencias finas. Si queda
 | 5 Terminaciones | `evals/finishes.ts`: 16 frases; `--guides` agrega `maqueta` | Más frases, y una reserva |
 | 9 Resolver | `evals/resolver.ts` (rama de la mesa): 30 frases | Correrlo con IA de verdad |
 | 4 Pieza | `evals/componentes.ts`: 18 frases, 6 en reserva; corre sin y con `componentes` y dice si entra | Frases reales del arquitecto |
-| 6 Foto, 7 Nombres | nada | Todo. Para 7 sirven los textos de los dos planos reales (fuera del repo), con el nombre correcto puesto por una persona |
+| 6 Foto, 7 Nombres | nada | Todo. Para 7 sirven los textos de Plano A y Plano B, con el nombre correcto puesto por una persona |
 
 Se mide en el Mac de Amaru, con su suscripción: en la nube no hay claves. No tiene costo de API, pero ocupa parte de su límite de uso. La primera medición sería la llamada 1 con `leer-croquis`: 24 croquis, 3 veces, con y sin guía. Son 144 lecturas y a veces una corrección más por lectura; conviene partir con 9 croquis (54 lecturas):
 
@@ -113,12 +114,12 @@ Después, lo mismo con `--take 2` y `--take 3`, y otros nombres.
 2. **Conectar `leer-croquis` y `cocina-industrial`** al croquis, apagadas hasta medir. Hecho.
 3. **Medir** esas dos en el Mac.
 4. **`equipos-de-cocina`** (Catálogo) en las llamadas 6 y 7.
-5. **`maqueta` y `componentes`** en 3, 4, 5 y 9: en el mapa, apagadas. Falta resolver las contradicciones de abajo y medir.
+5. **`maqueta` y `componentes`** en 3, 4, 5 y 9: en el mapa, apagadas. Falta que entren las guías corregidas (PR #42) y medir.
 6. **`leer-plano-*`**, cuando Lector tenga una llamada que mire el plano.
 
 ## `maqueta` y `componentes`: qué revisar antes de medir
 
-Las dos están en el mapa, sin encender: `maqueta` en terminaciones y en la orden corta sobre la maqueta; `componentes` en cambiar una pieza. Al compararlas con los prompts aparecen contradicciones. Con dos reglas opuestas el modelo elige cualquiera, así que las resuelve primero su dueño, Maqueta y componentes:
+Las dos están en el mapa, sin encender: `maqueta` en terminaciones y en la orden corta sobre la maqueta; `componentes` en cambiar una pieza. Al compararlas con los prompts aparecieron estas contradicciones. Maqueta y componentes las corrigió en el PR #42: manda el prompt. **No medir antes de que ese PR esté en `main`:** con dos reglas opuestas el modelo elige cualquiera. Lo que se encontró:
 
 | Guía | Dice | El prompt dice |
 |---|---|---|
@@ -135,18 +136,11 @@ Para medir `componentes`, ya corregida, en el Mac (108 llamadas al modelo chico,
 node apps/web/evals/componentes.ts --quiet --out componentes.json
 ```
 
-**Frases que no llegan a esa IA.** Con la pieza elegida, estas se van a otro lado y ninguna guía las arregla. Es un problema de `component-talk.ts` y `new-wall.ts`, sin corregir:
-
-| Frase | Qué pasa hoy |
-|---|---|
-| "ponle un separador vertical al medio" (estantería) | Cree que pide un muro: "¿En qué recinto va el muro?" |
-| "que tenga una sola taza" (lavafondos 2 tazas) | Va a la orden corta, porque "taza" está en el nombre de la pieza |
-| "la del medio sácala", "la segunda de arriba para abajo con hoyitos" | Van a la orden corta |
-| "ponle una baranda por atrás", "ciérrale el costado izquierdo con un panel" | Van a la orden corta |
+**Qué llega a esa IA.** Con un equipo elegido, va primero ahí lo que nombra una parte ("baranda", "panel"), un orden ("la segunda", "la del medio") o dividir la pieza. Mover, girar, borrar y dar medidas siguen por las reglas y la orden corta. Dividir algo que nombra un recinto ("divide el comedor") es un muro. Una palabra que no está en `component-talk.ts` todavía puede perderse: se agrega con su prueba.
 
 ## Qué necesita cada chat
 
-- **Lector:** el coordinador decidió usar las dos cosas: reglas para muros y vanos, y una IA que mire recortes para lo que las reglas no saben. Al crear esa llamada, poner su archivo en `plan_crops`. Las palabras de "silla" ya están en las reglas del lector (`plan_import/names.py`): convendría ver primero por qué no actuaron en el plano real grande.
+- **Lector:** el coordinador decidió usar las dos cosas: reglas para muros y vanos, y una IA que mire recortes para lo que las reglas no saben. Al crear esa llamada, poner su archivo en `plan_crops`. Las palabras de "silla" ya están en las reglas del lector (`plan_import/names.py`): convendría ver primero por qué no actuaron en Plano A.
 - **Catálogo:** `equipos-de-cocina` es la que más rinde al principio, porque ya hay dos llamadas esperándola.
 - **Maqueta y componentes:** resolver la tabla de arriba y, en `componentes`, traer con fuente las medidas supuestas que hoy están en el prompt de la pieza.
 - **Render e Instalaciones:** sus guías no tienen todavía quién las reciba. Conviene definir la llamada antes de escribirlas.

@@ -6,6 +6,7 @@ import { makerOf } from "../../../../../components/library/say";
 import { LinkButton, PageHead } from "../../../../../components/menu/parts";
 import { CAN_DRAW } from "../../../../../lib/auth/roles";
 import { requireMember } from "../../../../../lib/auth/session";
+import { filesFor } from "../../../../../lib/library/intake/keep";
 import { getProduct } from "../../../../../lib/library/store";
 import { PlanError } from "../../../../../lib/plans/errors";
 import { factsOf } from "../../../../../lib/plans/facts";
@@ -26,17 +27,21 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     myPlans(),
   ]);
   if (!product) notFound();
+  const files = product.generic
+    ? []
+    : await filesFor(await createServerSupabase(), member, product.id).catch(() => []);
   const recent = byLastChange(plans);
   const link = ({ id, name }: { id: string; name: string }) => ({ id, name });
   return (
     <>
-      <PageHead title={product.name} text={makerOf(product)}>
+      <PageHead named title={product.name} text={makerOf(product)}>
         <LinkButton href="/libreria" icon="back" outline>
           Librería
         </LinkButton>
       </PageHead>
       <ProductSheet
         product={product}
+        files={files}
         canDraw={CAN_DRAW.includes(member.role)}
         plans={recent.filter((plan) => factsOf(plan).drawing !== null).map(link)}
         usedIn={recent

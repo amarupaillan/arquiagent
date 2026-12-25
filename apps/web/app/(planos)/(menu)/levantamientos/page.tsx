@@ -33,7 +33,7 @@ export default async function SurveysPage() {
         <div className="space-y-6">
           {byProject(surveys).map(([project, pieces]) => (
             <section key={project ?? ""}>
-              <h2 className="pb-2 text-[0.9375rem] font-semibold tracking-tight">
+              <h2 className="pb-2 text-base font-semibold tracking-tight">
                 {project ?? "Sin proyecto"}
               </h2>
               <ul className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -54,7 +54,7 @@ export default async function SurveysPage() {
 function Empty({ title, children }: { title: string; children: string }) {
   return (
     <div className="bg-sheet shadow-card space-y-2 rounded-xl p-6">
-      <h2 className="text-[1.0625rem] font-semibold">{title}</h2>
+      <h2 className="text-lg font-semibold">{title}</h2>
       <p className="max-w-prose">{children}</p>
     </div>
   );

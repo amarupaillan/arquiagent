@@ -13,7 +13,7 @@ export function FormatTable() {
       <summary className="flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
         ¿Qué archivos puedo subir?
       </summary>
-      <table className="w-full text-left text-[0.9375rem]">
+      <table className="w-full text-left text-base">
         {GROUPS.map(([title, formats]) => (
           <tbody key={title}>
             <tr>

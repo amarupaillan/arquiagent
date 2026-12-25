@@ -68,7 +68,7 @@ export default async function SurveyPage({ params }: Props) {
                     className="hover:bg-paper flex min-h-11 items-center gap-3 px-3.5 py-2.5"
                   >
                     <span className="min-w-0 flex-1">{plan.name}</span>
-                    <span className="text-ink-soft text-[0.8125rem]">Medición {seq}</span>
+                    <span className="text-ink-soft text-sm">Medición {seq}</span>
                     <MenuIcon name="chevron" />
                   </Link>
                 ) : (
@@ -86,6 +86,7 @@ export default async function SurveyPage({ params }: Props) {
     <>
       <BackLink href="/levantamientos">Levantamientos</BackLink>
       <PageHead
+        named
         title={survey.name}
         text={[
           survey.projectName,

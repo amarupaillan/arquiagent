@@ -11,6 +11,7 @@ import { createRenderBudget } from "../../lib/renders/budget.ts";
 import {
   EngineBusy,
   EngineError,
+  EngineMismatch,
   type Progress,
   type RenderEngine,
 } from "../../lib/renders/engine.ts";
@@ -49,9 +50,9 @@ function engine(more: Partial<RenderEngine> = {}, says: Array<Progress | Error> 
   const calls = { started: 0, cancelled: [] as string[], tickets: [] as string[] };
   const fake: RenderEngine = {
     name: "modal",
-    most: { normal: 0.4, grande: 0.4 },
+    most: { borrador: 0.4, normal: 0.4, grande: 0.4 },
     biggest: 3840,
-    samples: 64,
+    samples: { borrador: 16, normal: 64, grande: 64 },
     cost: (seconds) => 0.01 + seconds * 0.001,
     start: async (_bundle, ticket) => {
       calls.tickets.push(ticket);
@@ -136,6 +137,20 @@ describe("un render confirmado", () => {
     // Con otro piso ya es otro.
     const other = await mine.order(place, asked({}, finished("roble")));
     expect(other.again).toBe(false);
+    await mine.settled();
+    expect(calls.started).toBe(2);
+  });
+
+  it("el borrador va con sus rayos y no vale por la foto", async () => {
+    const { fake, calls } = engine();
+    const mine = desk(fake);
+    const draft = await mine.order(place, asked({ size: "borrador" }));
+    await mine.settled();
+    const [made] = await mine.list(place);
+    const saved = await createPhotoStore(root).open(place, made?.photo ?? "");
+    expect(saved?.photo).toMatchObject({ width: 960, samples: 16 });
+    const photo = await mine.order(place, asked());
+    expect([draft.again, photo.again]).toEqual([false, false]);
     await mine.settled();
     expect(calls.started).toBe(2);
   });
@@ -400,7 +415,7 @@ describe("si algo se corta", () => {
         return says.shift() ?? done;
       },
     });
-    const mine = desk(fake, { now: () => new Date(time), patience: 100 });
+    const mine = desk(fake, { now: () => new Date(time), patience: 100, queue: 200 });
     await mine.order(place, asked());
     await mine.settled();
     expect(await mine.list(place)).toMatchObject([{ state: "ready" }]);
@@ -429,6 +444,47 @@ describe("si algo se corta", () => {
       { state: "failed", message: expect.stringMatching(/Demoró/) as string },
     ]);
     expect(calls.cancelled).toEqual(["fc-1"]);
+  });
+
+  it("si en la cola no parte nunca, lo saca antes de una hora; tres seguidos alcanzan", async () => {
+    let time = Date.now();
+    const late = (minutes: number, says: Progress[]) =>
+      engine({
+        check: async () => {
+          time += minutes * 60_000;
+          return says.length > 1 ? (says.shift() as Progress) : (says[0] as Progress);
+        },
+      });
+    const stuck = late(5, [{ state: "queued" }]);
+    const from = time;
+    const first = desk(stuck.fake, { now: () => new Date(time) });
+    await first.order(place, asked());
+    await first.settled();
+    expect((await first.list(place))[0]?.message).toMatch(/Demoró/);
+    expect(stuck.calls.cancelled).toEqual(["fc-1"]);
+    expect(time - from).toBeLessThan(60 * 60_000);
+
+    const third = late(20, [
+      { state: "queued" },
+      { state: "queued" },
+      { state: "rendering" },
+      done,
+    ]);
+    const other = desk(third.fake, { now: () => new Date(time) });
+    await other.order(place, asked({ aspect: 1 }));
+    await other.settled();
+    expect((await other.list(place))[0]).toMatchObject({ state: "ready" });
+  });
+
+  it("si lo publicado en Modal es otro, no manda la foto, no cuesta y lo dice", async () => {
+    const { fake } = engine({ start: () => Promise.reject(new EngineMismatch()) });
+    const mine = desk(fake);
+    await mine.order(place, asked());
+    await mine.settled();
+    expect(await mine.list(place)).toMatchObject([
+      { state: "failed", message: expect.stringMatching(/No mandé la foto.*Avísele/) as string },
+    ]);
+    expect(await spent()).toBe(0);
   });
 
   it("la app se reinicia: el que ya iba sigue, y el que no alcanzó a salir se dice", async () => {

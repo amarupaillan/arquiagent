@@ -62,18 +62,18 @@ describe("palabras de la librería", () => {
     expect(makerOf(generic)).toBe("Genérica");
   });
 
-  it("la etiqueta dice de dónde salió, y solo lo certificado lleva candado", () => {
-    expect(originTag(oven)).toEqual({ tone: "good", text: "Certificado Unox", locked: true });
+  it("la etiqueta dice qué es, y lo que no se edita lleva candado", () => {
+    expect(originTag(oven)).toEqual({ tone: "good", text: "Original Unox", locked: true });
     const others = (["own", "ai", "file", "base"] as const).map((tag) =>
-      originTag({ tag, brand: null }),
+      originTag({ tag, brand: null, name: "Horno", source: null }),
     );
     expect(others.map(({ text }) => text)).toEqual([
-      "Propio",
-      "Generado por la IA",
-      "Modelo 3D",
-      "Genérico",
+      "Propio, editable",
+      "Hecho por la IA, editable",
+      "Origen por confirmar",
+      "Genérico, editable",
     ]);
-    expect(others.some(({ locked }) => locked)).toBe(false);
+    expect(others.map(({ locked }) => locked === true)).toEqual([false, false, true, false]);
   });
 
   it("cuenta las partes de un componente propio en palabras", () => {
@@ -161,6 +161,7 @@ it("la ficha dice lo que lleva, lo que no lleva y lo que no se sabe", () => {
   });
 });
 
-it("una ficha que no es del fabricante no dice que tiene un 3D", () => {
-  expect(originTag({ tag: "file", brand: "Unox", model3d: null }).text).toBe("Sin certificar");
+it("con la ficha de un distribuidor también es un original, pero no va en verde", () => {
+  const dealer = { tag: "file", brand: "Unox", name: "Horno", source: null } as const;
+  expect(originTag(dealer)).toEqual({ tone: "plain", text: "Original Unox", locked: true });
 });

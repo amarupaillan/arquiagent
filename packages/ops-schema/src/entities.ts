@@ -122,6 +122,8 @@ export const Equipment = z.strictObject({
   base_z: baseZ.optional(),
   mount: z.enum(["floor", "counter", "wall", "ceiling"]).optional(),
   category: z.string().min(1).max(60).optional(),
+  /** Lo que no es un equipo de cocina: una silla o una mesa del comedor, una planta. */
+  group: z.enum(["furniture", "plant"]).optional(),
   state: State.optional(),
   /** Dónde estaba antes, si es un equipo existente que se cambia de lugar. */
   moved_from: z.strictObject({ position: Pt, rotation: Rotation }).optional(),

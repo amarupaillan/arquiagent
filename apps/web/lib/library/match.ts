@@ -12,8 +12,9 @@ import {
   partsText,
 } from "./component.ts";
 import { plain } from "./kinds.ts";
-import { backShift, factsOf, isOwn, labelOf, MAX_CATEGORY, originOf } from "./place.ts";
+import { backShift, factsOf, labelOf, MAX_CATEGORY, originOf } from "./place.ts";
 import { SUGGESTED } from "./suppliers.ts";
+import { isOwn, standingOf } from "./tags.ts";
 import type { Product } from "./types.ts";
 
 type Place = Extract<Op, { op: "equipment.place" }>;
@@ -29,19 +30,19 @@ export interface Wanted extends Made {
 /**
  * El producto de la librería que ya es esta pieza: mismo tipo, medidas y partes. Primero el propio que
  * es idéntico; después, el propio que ya está en este plano y el guardado más recientemente. Si no hay
- * propio, el certificado, pero solo si es el único: entre dos no se elige por la persona.
+ * propio, el original de marca, pero solo si es el único: entre dos no se elige por la persona.
  */
 export function bestMatch(doc: Doc, want: Wanted, products: readonly Product[]): Product | null {
   const fitting = products.filter((product) => !product.generic && fits(want, product, products));
   const own = fitting.filter(isOwn);
   const text = componentText(want);
   const used = new Set(Object.values(doc.equipment).map((piece) => piece.library_id));
-  const [certified, another] = fitting.filter(({ tag }) => tag === "certified");
+  const [original, another] = fitting.filter((product) => standingOf(product) === "original");
   return (
     own.find((product) => componentText(madeOf(product)) === text) ??
     own.find(({ id }) => used.has(id)) ??
     own[0] ??
-    (certified && !another ? certified : null)
+    (original && !another ? original : null)
   );
 }
 

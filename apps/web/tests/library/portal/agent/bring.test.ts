@@ -12,12 +12,19 @@ import { demoClient } from "../../../../lib/demo/client";
 import { DEMO_ORG, DEMO_USER, demoStore } from "../../../../lib/demo/store";
 import { listProducts, saveOption } from "../../../../lib/library/store";
 import type { Candidate } from "../../../../lib/library/types";
+import { oneAtATime } from "../../../../lib/plans/jobs";
 import type { Db } from "../../../../lib/plans/store";
 import { accountsOf, mayDownload } from "../../../../lib/library/portal/accounts";
 import type { Vault } from "../../../../lib/library/portal/vault";
 import { type BringDeps, bringFromPortal } from "../../../../lib/library/portal/agent/bring";
 import { BrowserError } from "../../../../lib/library/portal/agent/browser";
-import { answerCode, MAX_VISITS, runOf, startRun } from "../../../../lib/library/portal/agent/runs";
+import {
+  answerCode,
+  endRun,
+  MAX_VISITS,
+  runOf,
+  startRun,
+} from "../../../../lib/library/portal/agent/runs";
 import { fakeBrowser, reach, recipe, SITE } from "./fake-browser";
 import { GLB } from "./fake-portal";
 
@@ -133,6 +140,37 @@ describe("traer de un portal", () => {
       dims: { w: 850, d: 842, h: 754 },
       model3d: { ready: true },
     });
+  });
+
+  it("mientras baja y convierte se puede guardar, y lo que se guardó ahí no se repite", async () => {
+    await ready();
+    let isFree = false;
+    const result = await bring(
+      depsFor(fakeBrowser(), {
+        download: async (url) => {
+          // Si el portal tuviera tomado el turno de guardar, esto no terminaría nunca.
+          await oneAtATime("libreria:guardar", async () => {
+            isFree = true;
+            await db.from("catalog_item").insert({
+              org_id: member.orgId,
+              name: "iCombi Pro 6-1/1",
+              category: "horno",
+              brand: "Rational",
+              model: "iCombi Pro 6-1/1",
+              source_url: "https://www.rational-online.com/icombi",
+              source_key: "web:https://www.rational-online.com/icombi",
+            });
+          });
+          return fileFor(url);
+        },
+      }),
+    );
+    expect(isFree).toBe(true);
+    expect(result.completed.map((one) => one.name)).toContain("iCombi Pro 6-1/1");
+    const names = demoStore()
+      .read()
+      .catalog_item.map((row) => row.name);
+    expect(names.filter((name) => name === "iCombi Pro 10-1/1")).toHaveLength(1);
   });
 
   it("un archivo que comparten dos modelos se guarda una vez, y uno que no es 3D no entra", async () => {
@@ -267,6 +305,51 @@ describe("visita con código", () => {
     await until("failed");
     expect(runOf(member, SITE)?.problem?.code).toBe("CODE_MISSED");
     expect(await stateNow()).toBe("code");
+  });
+
+  it("si el código pide ir a otra parte, no dice que la clave no salió", async () => {
+    await ready();
+    const fake = fakeBrowser({ code: "123456", codeMoved: true });
+    const asked = bringFromPortal(
+      who(),
+      "iCombi Pro",
+      { askCode: async () => "123456", onStep: () => undefined },
+      depsFor(fake),
+    );
+    await expect(asked).rejects.toMatchObject({ code: "UNPROVEN" });
+    expect(await stateNow()).toBe("tried");
+  });
+
+  it("al cambiar o quitar la cuenta, la visita se corta y no anota ni guarda nada más", async () => {
+    await ready();
+    const fake = fakeBrowser();
+    let late: (bytes: Uint8Array) => void = () => undefined;
+    const asked: string[] = [];
+    const download = (url: string): Promise<Uint8Array> => {
+      asked.push(url);
+      return new Promise((done) => (late = done));
+    };
+    startRun(who(), "iCombi Pro", depsFor(fake, { download }));
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    // La descarga sigue pendiente, y aun así termina.
+    await endRun(member, SITE);
+    expect(fake.closed()).toBeGreaterThan(0);
+    await vault.connect(member.orgId, SITE, { ...login, password: "nueva" });
+    late(fileFor(asked[0]!));
+    await new Promise((done) => setTimeout(done, 30));
+    expect(asked).toHaveLength(1);
+    expect(await stateNow()).toBe("new");
+    expect((await listProducts(db, member)).filter((p) => p.brand === "Rational")).toEqual([]);
+  });
+
+  it("detenida antes de escribir la clave, no la manda", async () => {
+    await ready();
+    const fake = fakeBrowser();
+    startRun(who(), "iCombi Pro", depsFor(fake));
+    await endRun(member, SITE);
+    expect(fake.typed).toEqual([]);
+    expect(await stateNow()).toBe("new");
+    expect(runOf(member, SITE)?.step).toBe("stopped");
   });
 
   it("tiene un tope de entradas al día", async () => {

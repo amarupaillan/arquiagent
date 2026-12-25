@@ -14,11 +14,13 @@ import {
   type ObjectResponse,
 } from "@arquiagent/ai-adapter";
 
+import { cropLimits, askCrops } from "../lib/imports/crops.ts";
 import { readList } from "../lib/imports/code-list.ts";
 import { proposeNames } from "../lib/imports/names.ts";
 import { seePhoto } from "../lib/library/identify.ts";
 import { readSketch } from "../lib/sketch/read.ts";
 import { lookAgain } from "../lib/sketch/second-look.ts";
+import { glossaryFor } from "../lib/understand/glossary.ts";
 import { type AiCall, type GuideQuery, guidesFor, systemFor } from "../lib/understand/guides.ts";
 import { COMMAND_SYSTEM } from "../lib/understand/prompt.ts";
 import * as pieces from "./componentes-run.ts";
@@ -27,6 +29,7 @@ import * as finishes from "./finishes-run.ts";
 import { type Sheet, SHEETS, sheetPage } from "./listados.ts";
 import names from "./nombres.json" with { type: "json" };
 import { type Bank, type Case as Order, runOrder, SETS } from "./ordenes-run.ts";
+import { judge, platesIn } from "./plano-run.ts";
 import { photoPage } from "./sketch/draw.ts";
 import { SKETCHES } from "./sketch/plans.ts";
 import { scoreReading } from "./sketch/score.ts";
@@ -42,7 +45,7 @@ export interface Group {
   run(ask: Ask): Promise<Verdict[]>;
 }
 export interface Bench {
-  call: Exclude<AiCall, "plan_crops">;
+  call: Exclude<AiCall, "services" | "photo_review">;
   title: string;
   model: string;
   groups: Group[];
@@ -61,6 +64,7 @@ const TOOL: Record<Bench["call"], string> = {
   library_photo: "identify_product",
   import_names: "name_equipment",
   import_code_list: "read_equipment_list",
+  plan_crops: "read_plan_crop",
 };
 
 const one = (name: string, held: boolean, query: GuideQuery, run: Group["run"]): Group => ({
@@ -222,6 +226,28 @@ function equipmentPhotos(folder: string): Group[] {
   );
 }
 
+/** Las láminas públicas. Los planos de la oficina, y los casos con dos respuestas, en `evals/plano.ts`. */
+function planCrops(): Group[] {
+  return platesIn(join(import.meta.dirname, "planos")).map(({ name, image, crop, cases }) => {
+    const clear = cases.flatMap((item, n) => (item.is.length === 1 ? [{ item, n }] : []));
+    return {
+      cases: clear.map(({ item }) => ({ name: `${name}: ${item.what}`, held: item.held ?? false })),
+      query: { written: crop.written },
+      async run(ask) {
+        // El tope lo lleva la medición.
+        const options = { model: cropLimits({}).model, usd: Infinity, trial: false };
+        const { answers } = await askCrops([crop], new Map([[crop.id, image]]), ask, options);
+        return clear.map(({ item, n }) =>
+          judge(
+            item,
+            answers.find(({ id }) => id === crop.doubts[n]?.id),
+          ),
+        );
+      },
+    };
+  });
+}
+
 /** Lo que hay que fotografiar antes de medir: nombre del archivo y página. */
 export const pictures = (): { file: string; page: string }[] => [
   ...SKETCHES.map((spec) => ({ file: `${spec.id}.jpg`, page: photoPage(spec) })),
@@ -282,6 +308,12 @@ export function benches({
       model: SONNET,
       groups: secondLooks(drawn),
     },
+    {
+      call: "plan_crops",
+      title: "Mirar recortes de un plano",
+      model: SONNET,
+      groups: planCrops(),
+    },
     { call: "sketch", title: "Leer un croquis", model: OPUS, groups: sketchReads(drawn) },
   ];
 }
@@ -310,7 +342,12 @@ export async function dressed(
       root: ROOT,
     },
   );
-  return { ...request, system };
+  if (call !== "plan_crops" || variant === "prompt") return { ...request, system };
+  // Con las guías también van las líneas del glosario que explican algo de lo escrito.
+  const meanings = await glossaryFor(query.written ?? [], ROOT);
+  if (meanings.length === 0) return { ...request, system };
+  const asked = JSON.parse(request.prompt) as Record<string, unknown>;
+  return { ...request, system, prompt: JSON.stringify({ ...asked, quiere_decir: meanings }) };
 }
 
 /** No se sigue: se acabó el uso, el tope, o la IA no contesta. Lo ya preguntado queda guardado. */

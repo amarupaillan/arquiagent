@@ -1,0 +1,45 @@
+{
+  "written": ["PASTELERÍA"],
+  "cases": [
+    {
+      "is": ["equipment"],
+      "called": "laminador|sobador|ovilla|formador",
+      "what": "laminadora de masa"
+    },
+    {
+      "is": ["equipment"],
+      "called": "divisor|boleador|ovilla|cortador",
+      "what": "divisora de masa"
+    },
+    {
+      "is": ["equipment"],
+      "called": "horno",
+      "what": "hornos"
+    },
+    {
+      "is": ["equipment"],
+      "called": "ferment|leud|camara|horno",
+      "what": "cámara de fermentación"
+    },
+    {
+      "is": ["equipment"],
+      "called": "tolva|contenedor|carro|basurero|ingrediente",
+      "what": "carros de ingredientes bajo el mesón"
+    },
+    {
+      "is": ["equipment"],
+      "called": "batidor|mezclador|amasad",
+      "what": "batidora de pie"
+    },
+    {
+      "is": ["equipment", "furniture"],
+      "called": "estant|rack|carro|repisa",
+      "what": "carros o estanterías"
+    },
+    {
+      "is": ["installation", "part"],
+      "called": "rejilla|canaleta|piso",
+      "what": "rejilla de piso"
+    }
+  ]
+}

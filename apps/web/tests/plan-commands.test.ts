@@ -21,6 +21,11 @@ import { kitchen, stubResolve } from "./stub-resolve";
 vi.mock("server-only", () => ({}));
 const fake = vi.hoisted(() => ({ products: [] as object[] }));
 vi.mock("../lib/library/store", () => ({ listProducts: async () => fake.products }));
+const keptInLibrary = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../lib/library/own", async (real) => ({
+  ...(await real<typeof import("../lib/library/own")>()),
+  keepComponents: keptInLibrary,
+}));
 
 const person = (userId: string): Member => ({
   userId,
@@ -132,6 +137,33 @@ describe("proponer un cambio con los botones", () => {
     expect([xOf(now), now.pendingId, now.revisions.length]).toEqual([1300, null, 1]);
   });
 
+  it("los gestos del diseñador se deshacen de a uno", async () => {
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(xOf(await plan())).toBe(1320);
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(xOf(await plan())).toBe(1310);
+  });
+
+  it("en la librería queda la forma con que se queda la persona, no cada arrastre", async () => {
+    keptInLibrary.mockClear();
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    expect(keptInLibrary).not.toHaveBeenCalled();
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    expect(keptInLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it("un toque de botón no se junta con un gesto anterior", async () => {
+    await propose(move(10), { source: "hand" });
+    await propose(move(10));
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(xOf(await plan())).toBe(1310);
+  });
+
   it("ir y volver deja el plano como estaba, sin nada pendiente", async () => {
     await propose(move(50));
     const back = await propose(move(50, "e1", "left"));
@@ -237,6 +269,8 @@ describe("terminaciones de un equipo de marca", () => {
         id: PRODUCT,
         tag: brand === null ? "file" : "certified",
         brand,
+        name: "Mesón",
+        source: brand === null ? { site: "polyhaven.com", url: "https://polyhaven.com/a/x" } : null,
         generic: false,
         model3d: { url: "/x", ready: true },
       },
@@ -285,7 +319,7 @@ describe("terminaciones de un equipo de marca", () => {
     }
   });
 
-  it("un archivo 3D sin marca y el piso sí se cambian", async () => {
+  it("un archivo 3D de uso libre y el piso sí se cambian", async () => {
     branded(null);
     const answer = await propose(copper("e1"), {}, ana, resolveCommand);
     expect(answer).toMatchObject({ kind: "proposed", said: expect.stringMatching(/^Cobre en/) });

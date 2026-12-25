@@ -1,4 +1,4 @@
-import { howToExport } from "./formats";
+import { howToExport } from "./formats.ts";
 
 /** Qué archivo es, por su contenido: el nombre y el tipo que declara el navegador no se creen. */
 

@@ -18,7 +18,7 @@ export async function convertFile(
 ): Promise<Uint8Array | null> {
   if (format !== "dwg" && !isConvertible(format)) return null;
   try {
-    const read = format === "dwg" ? await readDwg(bytes) : { parts: bytes };
+    const read = format === "dwg" ? await readDwg(bytes) : { parts: bytes, lost: 0 };
     if ("why" in read) return failed(format, read.why);
     const answer = await convertModel(read.parts, format === "dwg" ? "parts" : (format as Format), {
       like: dims ?? undefined,
@@ -30,7 +30,12 @@ export async function convertFile(
         "../../packages/model-convert/src/main.ts",
       ),
     });
-    if ("glb" in answer) return answer.glb;
+    if ("glb" in answer) {
+      const { lost } = read;
+      if (lost > 0)
+        console.warn(JSON.stringify({ event: "library_convert_partial", format, lost }));
+      return answer.glb;
+    }
     return failed(format, answer.why);
   } catch {
     // Falta el convertidor o Node no lo pudo abrir. El producto se guarda igual.

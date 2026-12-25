@@ -46,6 +46,45 @@ function run(doc: Doc, fields: Partial<SetComponent>): { doc: Doc; said: string 
 }
 
 describe("cambiar una pieza por sus partes", () => {
+  it("una mesa que pasa a llamarse mesa de trabajo deja de ser mueble", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    table.facts["ex.label"] = { source: "import", sure: "assumed" };
+    const worktop = run(table, { label: "Mesa de trabajo" }).doc;
+    expect(worktop.equipment.ex).toMatchObject({ label: "Mesa de trabajo" });
+    expect(worktop.equipment.ex).not.toHaveProperty("group");
+    expect(worktop.facts).not.toHaveProperty(["ex.label"]);
+    const round = run(table, { label: "Mesa redonda" }).doc;
+    expect(round.equipment.ex?.group).toBe("furniture");
+    expect(round.facts["ex.label"]?.sure).toBe("assumed");
+  });
+
+  it("a un mueble no se le agregan partes: se dice, no se hace como que se hizo", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    expect(resolve(table, { changes: [{ part: "shelf", count: 2 }] })).toMatchObject({
+      kind: "error",
+      message: "A un mueble o una planta no se le agregan partes.",
+    });
+  });
+
+  it("de un mueble solo se cambian las partes que se dibujan", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    expect(resolve(table, { changes: [{ part: "leg_1", hidden: true }] })).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining("la cubierta y las patas"),
+    });
+    expect(resolve(table, { changes: [{ part: "leg", hidden: true }] })).toMatchObject({
+      kind: "ops",
+      said: expect.stringContaining("Las patas"),
+    });
+  });
+
+  it("si el nombre nuevo lo vuelve equipo, ya se le pueden agregar", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    const done = run(table, { label: "Mesa de trabajo", changes: [{ part: "shelf", count: 2 }] });
+    expect(done.doc.equipment.ex).toMatchObject({ label: "Mesa de trabajo" });
+    expect(done.doc.equipment.ex?.group).toBeUndefined();
+  });
+
   it("un mesón sin repisa la recupera al pedirla por partes", () => {
     const bare = kitchen("Mesón de trabajo", { build: { shelf: false } });
     const { doc, said } = run(bare, { changes: [{ part: "shelf", hidden: false }] });

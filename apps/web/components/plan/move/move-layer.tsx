@@ -164,7 +164,7 @@ export function MoveLayer(props: MoveLayerProps) {
           onClick={() => mover.onGap(gap)}
           className={`absolute flex h-11 -translate-x-1/2 -translate-y-1/2 items-center ${live ? "" : "pointer-events-auto"}`}
         >
-          <span className="rounded-[5px] bg-[var(--gauge)] px-1.5 text-sm leading-[1.35rem] font-medium whitespace-nowrap text-white tabular-nums">
+          <span className="rounded-md bg-[var(--gauge)] px-1.5 text-sm leading-[1.35rem] font-medium whitespace-nowrap text-on-ink tabular-nums">
             {gapText(gap)}
           </span>
         </button>
@@ -185,7 +185,7 @@ export function MoveLayer(props: MoveLayerProps) {
         <p
           role="status"
           style={{ left: center.x, top: center.y }}
-          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-[5px] px-2 text-sm leading-6 font-medium whitespace-nowrap text-white ${wrong ? "bg-redline" : "bg-pencil"} ${wrong || turning(live, mover) ? "" : "hidden"}`}
+          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-md px-2 text-sm leading-6 font-medium whitespace-nowrap text-on-ink ${wrong ? "bg-redline" : "bg-pencil"} ${wrong || turning(live, mover) ? "" : "hidden"}`}
         >
           {wrong ? "Ahí no cabe" : `${Math.round(live.hold.rotation ?? 0)}°`}
         </p>
@@ -215,7 +215,7 @@ function Handle({
       style={{ left: at.x, top: at.y, width: HANDLE_PX, height: HANDLE_PX }}
       className="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
     >
-      <span className="border-pencil text-pencil flex size-8 items-center justify-center rounded-full border-[1.7px] bg-white [&_svg]:size-4!">
+      <span className="border-pencil text-pencil flex size-8 items-center justify-center rounded-full border-[1.7px] bg-field [&_svg]:size-4!">
         {children}
       </span>
     </div>

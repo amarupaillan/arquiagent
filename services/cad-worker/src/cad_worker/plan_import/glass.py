@@ -9,7 +9,7 @@ from shapely import STRtree, unary_union
 from shapely.geometry import LineString, Polygon
 
 from cad_worker.plan_import.model import Line
-from cad_worker.plan_import.walls import OPENING_MM, Opening, Wall
+from cad_worker.plan_import.walls import Opening, Wall, split_window
 
 REACH_MM = 60.0  # la mitad de lo que separa dos vidrios, o un vidrio de su marco
 THICK_MM = (30.0, 350.0)
@@ -28,7 +28,7 @@ def add_glass(walls: list[Wall], panes: Sequence[Line]) -> list[Wall]:
         body = _body(band)
         if any(_along(w, band) and _body(w).intersection(body).area > 0.3 * body.area for w in out):
             continue
-        band.openings = _windows(band)
+        band.openings = split_window(band.lo, band.hi)
         band.why = GUESSED
         out = absorb(out, band)
     return out
@@ -103,13 +103,6 @@ def _band(lines: Sequence[Line]) -> Wall | None:
     if hi - lo < SHORTEST_MM or not THICK_MM[0] <= thick <= THICK_MM[1] or hi - lo < 3 * thick:
         return None
     return Wall(u, (min(across) + max(across)) / 2, max(50.0, thick), lo, hi)
-
-
-def _windows(band: Wall) -> list[Opening]:
-    """Un vano tiene un ancho máximo: una fachada larga lleva varios."""
-    count = math.ceil(band.length / OPENING_MM[1])
-    step = band.length / count
-    return [Opening(band.lo + i * step, band.lo + (i + 1) * step, "window") for i in range(count)]
 
 
 def _body(wall: Wall) -> Polygon:

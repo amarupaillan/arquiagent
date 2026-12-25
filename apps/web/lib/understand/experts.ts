@@ -144,6 +144,9 @@ Tu criterio:
 
   // La escribe Lector junto con la llamada: ya parte con el oficio.
   plan_crops: null,
+  // Todavía no existen: su oficio se escribe con ellas.
+  services: null,
+  photo_review: null,
 };
 
 /** `AI_EXPERTS=finish,component` enciende esas llamadas; `todas`, todas. Vacío: como hoy. */
