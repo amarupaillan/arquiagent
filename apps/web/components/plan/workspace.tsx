@@ -17,7 +17,7 @@ import {
   useTransition,
 } from "react";
 
-import { type Place, placeCommand, type Reading, recognise } from "../../lib/ink/recognise";
+import { dotAt, type Place, placeCommand, type Reading, recognise } from "../../lib/ink/recognise";
 import type { Stroke } from "../../lib/ink/strokes";
 import type { FinishReading } from "../../lib/finishes/model";
 import { leftText, readForAll } from "../../lib/finishes/rules";
@@ -43,6 +43,7 @@ import {
 import { lockedAnswer, lockedIn, wholeOnly } from "../../lib/library/locked";
 import { placedText, whyNot } from "../../lib/library/place";
 import type { Product } from "../../lib/library/types";
+import { hasPlan } from "../../lib/sketch/prompt";
 import { LibraryPanel } from "../library/library-panel";
 import { Button } from "../ui/button";
 import { Designer } from "../designer/designer";
@@ -326,7 +327,7 @@ export function Workspace(props: WorkspaceProps) {
   const written = plan.messages.findLast((item) => item.reply?.details.measurements.length)?.reply
     ?.details.measurements;
   // Se revisa solo, con cada cambio: son cuentas de pocos milisegundos y sin IA.
-  const findings = useReview(shown.doc, written);
+  const { findings, pending: reviewPending } = useReview(shown.doc, written);
   const found = now ? findings.filter(isMarked).length : 0;
   // Si el plano cambió, se sigue al mismo aviso; si ya no está, se suelta.
   const at = finding === null ? -1 : findings.findIndex((item) => sameFinding(item, finding));
@@ -961,7 +962,14 @@ export function Workspace(props: WorkspaceProps) {
     write();
   };
 
+  /** Marcas hechas mientras se guardaba algo que no cambia el dibujo: se leen al terminar. */
+  const waiting = useRef<Array<{ result: Reading; marks: Stroke[] }>>([]);
   const readMark = (result: Reading, marks: Stroke[]): void => {
+    if (deciding === "aceptar" || deciding === "reintentar") {
+      waiting.current.push({ result, marks });
+      return;
+    }
+    // Al deshacer o volver atrás el plano es otro: lo marcado puede ya no estar.
     if (deciding !== null) {
       ink.current?.dismiss(marks);
       setProblem("Todavía estaba guardando lo anterior. Haga la marca de nuevo.");
@@ -1002,6 +1010,15 @@ export function Workspace(props: WorkspaceProps) {
         });
     }
   };
+  const readHeld = useEffectEvent((): void => {
+    const held = waiting.current.splice(0);
+    for (const { result, marks } of held) readMark(result, marks);
+    // Leer la marca limpia los avisos, y que no se guardó lo anterior se tiene que saber.
+    if (held.length > 0 && problem !== null) setProblem(problem);
+  });
+  useEffect(() => {
+    if (deciding === null) readHeld();
+  }, [deciding]);
   /** Lo que rodeó en la maqueta. */
   const lasso = (ids: readonly string[]): void => {
     if (!aiming) readMark({ kind: "select", ids: [...ids] }, []);
@@ -1408,6 +1425,8 @@ export function Workspace(props: WorkspaceProps) {
                 seen={plan.seen}
                 format={format}
                 disabled={locked || commands.saving || commands.ahead}
+                pending={plan.pendingId !== null}
+                savedPlan={hasPlan(plan.base)}
                 onExport={() => setExported(plan.seen)}
               />
             ))
@@ -1574,7 +1593,7 @@ export function Workspace(props: WorkspaceProps) {
                         if (edit) setDim({ edit, at });
                         else setProblem(SHARED_DIM);
                       }}
-                      overlay={() =>
+                      overlay={(frame) =>
                         canDraw ? (
                           <InkLayer
                             ref={ink}
@@ -1589,7 +1608,12 @@ export function Workspace(props: WorkspaceProps) {
                               aiming !== null ||
                               placing.product !== null
                             }
-                            onReading={readMark}
+                            // La cota bajo la punta gana, como con el mouse.
+                            onReading={(result, marks) => {
+                              const at = dotAt(marks, frame.pxPerMm);
+                              if (at && frame.tapDim(at)) return ink.current?.dismiss(marks);
+                              readMark(result, marks);
+                            }}
                             onStrokesChange={(now) => setStrokes(now.length)}
                           />
                         ) : null
@@ -1734,6 +1758,7 @@ export function Workspace(props: WorkspaceProps) {
             ) : (
               <ReviewPanel
                 findings={findings}
+                pending={reviewPending}
                 picked={pointedAt}
                 onPick={(index) => {
                   // Todo lo que esconde los números se suelta: tocar la lista siempre lleva al problema.
@@ -1779,7 +1804,7 @@ function BannerButton({ onPress, children }: { onPress: () => void; children: Re
     <button
       type="button"
       onClick={onPress}
-      className="min-h-12 rounded-lg px-4 font-medium text-white underline-offset-4 hover:underline"
+      className="min-h-12 rounded-lg px-4 font-medium text-on-ink underline-offset-4 hover:underline"
     >
       {children}
     </button>

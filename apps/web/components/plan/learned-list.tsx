@@ -32,7 +32,7 @@ export function LearnedList({ notes, canEdit, remember, forget }: LearnedListPro
             });
           }}
         >
-          <label htmlFor={fieldId} className="block text-[0.9375rem] font-semibold">
+          <label htmlFor={fieldId} className="block text-base font-semibold">
             Enséñeme algo
           </label>
           <div className="flex gap-2">

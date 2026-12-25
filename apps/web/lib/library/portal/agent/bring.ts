@@ -9,6 +9,7 @@ import type { Db } from "../../../plans/store";
 import type { Supplier } from "../../suppliers";
 import type { AccountState, Vault } from "../vault";
 import { needsWritten } from "../written";
+import { textCarries } from "../leak";
 import { BrowserError, cookieHeader, type PortalBrowser, type PortalPage } from "./browser";
 import { browserSetup, launchBrowser } from "./cdp";
 import { gather, type GatherOptions, type PortalItem } from "./gather";
@@ -64,7 +65,7 @@ const STATE: Partial<Record<SignIn, AccountState>> = {
   moved: "new",
 };
 
-const stop = (code: string, message: string): PlanError => new PlanError(409, code, message);
+export const stop = (code: string, message: string): PlanError => new PlanError(409, code, message);
 
 /** La clave, la receta y por dónde se puede andar, si se puede entrar. */
 async function prepare(member: Member, supplier: Supplier, vault: Vault, deps: BringDeps) {
@@ -88,22 +89,60 @@ async function prepare(member: Member, supplier: Supplier, vault: Vault, deps: B
   return { login, recipe, reach: deps.reach ?? reachOf(site, account.login) };
 }
 
-/**
- * Entra al portal, junta los 3D de lo que se pidió y los deja en la librería, sin repetir. Los que entran
- * quedan "por confirmar": que una persona los pida es lo que autoriza a guardarlos.
- */
-export async function bringFromPortal(
-  { db, member, supplier, vault }: { db: Db; member: Member; supplier: Supplier; vault: Vault },
-  said: string,
-  { askCode, onStep }: Pick<SignInOptions, "askCode"> & { onStep: (step: BringStep) => void },
-  deps: BringDeps = {},
-): Promise<Brought> {
+/** Cómo se avisa lo que va pasando. Con `signal`, quien la pidió puede detener la visita. */
+export type Visit = Pick<SignInOptions, "askCode"> & {
+  onStep: (step: BringStep) => void;
+  signal?: AbortSignal;
+};
+
+interface Inside {
+  page: PortalPage;
+  recipe: Recipe;
+  reach: Reach;
+  /** Baja un archivo con la sesión abierta. null: no se pudo. */
+  download: (url: string) => Promise<Uint8Array | null>;
+  /** La clave, para revisar que no se asome en lo que se anota. */
+  password: string;
+}
+export interface Who {
+  db: Db;
+  member: Member;
+  supplier: Supplier;
+  vault: Vault;
+}
+
+/** Si la detienen no espera a que termine de bajar: lo que llegue después se bota. */
+function orNull<T>(work: Promise<T | null>, signal?: AbortSignal): Promise<T | null> {
+  if (!signal) return work;
+  return new Promise((done, fail) => {
+    const halt = (): void => done(null);
+    if (signal.aborted) halt();
+    signal.addEventListener("abort", halt);
+    work.then(done, fail).finally(() => signal.removeEventListener("abort", halt));
+  });
+}
+
+/** Entra al portal, hace lo pedido con la sesión abierta, y cierra el navegador pase lo que pase. */
+export async function inPortal<T>(
+  { member, supplier, vault }: Who,
+  { askCode, onStep, signal }: Visit,
+  deps: BringDeps,
+  work: (inside: Inside) => Promise<T>,
+): Promise<T> {
   const launch = deps.launch ?? launcher(deps.env);
   const { login, recipe, reach } = await prepare(member, supplier, vault, deps);
   let browser: PortalBrowser | null = null;
+  // Detenida, no anota nada más: la cuenta ya puede ser otra.
+  const halted = (): void => {
+    if (signal?.aborted) throw stop("STOPPED", "Quedó detenido.");
+  };
+  const close = (): void => void browser?.close().catch(() => undefined);
   try {
+    halted();
     onStep("opening");
     browser = await launch();
+    halted();
+    signal?.addEventListener("abort", close);
     const page = await browser.page();
     const own = (host: string): boolean => reach.open(`https://${host}/`) !== null;
     const { only } = browser;
@@ -113,17 +152,25 @@ export async function bringFromPortal(
       askCode,
       lock: (on) => only(on ? own : null),
       // Antes de mandarla: si algo se corta al medio, la próxima vez se pregunta.
-      onAttempt: () =>
-        vault.note(member.orgId, supplier.site, { state: "tried" }).then(() => undefined),
+      onAttempt: async () => {
+        halted();
+        await vault.note(member.orgId, supplier.site, { state: "tried" });
+        halted();
+      },
     });
+    halted();
     const state = STATE[result];
     if (state) await vault.note(member.orgId, supplier.site, { state });
     if (result !== "in") throw stop(result.toUpperCase(), WHY[result]);
     onStep("looking");
-    const { items } = await gather(page, recipe, said, reach, deps.gather);
-    onStep("saving");
     const download = deps.download ?? downloaderFor(reach);
-    return await keep(db, member, recipe, items, (url) => download(url, page));
+    return await work({
+      page,
+      recipe,
+      reach,
+      password: login.password,
+      download: (url) => orNull(download(url, page), signal),
+    });
   } catch (error) {
     if (!(error instanceof BrowserError)) throw error;
     console.error(JSON.stringify({ event: "portal_browser_failed", reason: error.reason }));
@@ -131,8 +178,29 @@ export async function bringFromPortal(
       ? noBrowser()
       : new PlanError(502, "PORTAL", "El portal no contestó. Pruebe otra vez en un rato.");
   } finally {
+    signal?.removeEventListener("abort", close);
     await browser?.close().catch(() => undefined);
   }
+}
+
+/**
+ * Entra al portal, junta los 3D de lo que se pidió y los deja en la librería, sin repetir. Los que entran
+ * quedan "por confirmar": que una persona los pida es lo que autoriza a guardarlos.
+ */
+export function bringFromPortal(
+  who: Who,
+  said: string,
+  how: Visit,
+  deps: BringDeps = {},
+): Promise<Brought> {
+  return inPortal(who, how, deps, async ({ page, recipe, reach, download, password }) => {
+    const { items } = await gather(page, recipe, said, reach, deps.gather);
+    if (textCarries(JSON.stringify(items), password)) {
+      throw stop("PORTAL", "El portal mostró su clave en una página. Paré y no guardé nada.");
+    }
+    how.onStep("saving");
+    return keep(who.db, who.member, recipe, items, download, how.signal);
+  });
 }
 
 const noBrowser = (): PlanError =>
@@ -172,9 +240,11 @@ async function keep(
   recipe: Recipe,
   items: readonly PortalItem[],
   download: (url: string) => Promise<Uint8Array | null>,
+  signal?: AbortSignal,
 ): Promise<Brought> {
   const brought: Brought = { added: [], completed: [], repeated: [], failed: [] };
   for (const item of items) {
+    if (signal?.aborted) break;
     const { result, product } = await addFromPortal(db, member, item, recipe.brand, () =>
       download(item.file.url),
     );

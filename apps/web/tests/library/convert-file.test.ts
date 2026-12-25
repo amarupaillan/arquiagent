@@ -61,6 +61,18 @@ describe("el 3D de un DWG", () => {
     expect(readFileSync(join(dir, "env"), "utf8")).not.toContain("no-debe-salir");
   });
 
+  it("avisa cuando el equipo quedó con caras o sólidos de menos", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const answer = (lostSolids: number, lostFaces: number): string =>
+      JSON.stringify({ ...JSON.parse(PARTS), read: { solids: 3, lostSolids, lostFaces } });
+    vi.stubEnv("CAD_PYTHON", python(answer(0, 0)));
+    expect(await convertFile(DWG, "dwg", null)).not.toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    vi.stubEnv("CAD_PYTHON", python(answer(1, 20)));
+    expect(await convertFile(DWG, "dwg", null)).not.toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"lost":21'));
+  });
+
   it("dice por qué no, y el producto se guarda igual", async () => {
     for (const why of ["flat", "too_heavy", "damaged"]) {
       const fake = python(JSON.stringify({ why }), 2);

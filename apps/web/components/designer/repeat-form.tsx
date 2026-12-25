@@ -12,7 +12,7 @@ const WAYS = [
 ] as const satisfies readonly (readonly [Along, string])[];
 
 const FIELD =
-  "border-ink/14 min-h-10 w-full rounded-lg border bg-white px-2 pointer-coarse:min-h-12";
+  "border-ink/14 min-h-10 w-full rounded-lg border bg-field px-2 pointer-coarse:min-h-12";
 
 interface Props {
   repeat: PartShape["repeat"] | null;
@@ -73,7 +73,7 @@ export function RepeatForm({ repeat, disabled, onRepeat }: Props) {
       <button
         type="submit"
         disabled={disabled || !fine}
-        className="border-ink/14 min-h-10 rounded-lg border bg-white px-2 font-medium disabled:opacity-40 pointer-coarse:min-h-12"
+        className="border-ink/14 min-h-10 rounded-lg border bg-field px-2 font-medium disabled:opacity-40 pointer-coarse:min-h-12"
       >
         Repetir
       </button>

@@ -14,8 +14,6 @@ export function Chip({
   children: ReactNode;
 }) {
   return (
-    <span className={`rounded-[5px] px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>
-      {children}
-    </span>
+    <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>
   );
 }

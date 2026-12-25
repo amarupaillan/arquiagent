@@ -242,6 +242,8 @@ class Reader:
         self.screen = screen
         self.items = 0
         self.clips = _Clips()
+        # Miles de trazos comparten la misma marca: su capa se lee una sola vez.
+        self.layers: dict[int, str | None] = {}
         # Tramos seguidos que vinieron como trazos aparte: un arco puede venir así.
         self.chain: list[Point] = []
         self.chain_layer = ""
@@ -255,7 +257,7 @@ class Reader:
             kind = c.FPDFPageObj_GetType(obj)
             if kind == c.FPDF_PAGEOBJ_PATH:
                 clip = self.clips.of(obj, m)
-                self._path(obj, _times(_matrix(obj), m), _layer(obj) or layer, clip)
+                self._path(obj, _times(_matrix(obj), m), _layer(obj, self.layers) or layer, clip)
             elif kind == c.FPDF_PAGEOBJ_IMAGE:
                 self.drawing.images += 1
             elif kind == c.FPDF_PAGEOBJ_FORM and depth < MAX_FORM_DEPTH:
@@ -264,7 +266,7 @@ class Reader:
                     c.FPDFFormObj_CountObjects,
                     c.FPDFFormObj_GetObject,
                     _times(_matrix(obj), m),
-                    _layer(obj) or layer,
+                    _layer(obj, self.layers) or layer,
                     depth + 1,
                 )
 
@@ -434,21 +436,30 @@ def _bezier(p0: Point, controls: list[Point], steps: int = 6) -> list[Point]:
     return out
 
 
-def _layer(obj: Any) -> str:
-    """Capa del CAD, si el PDF las trae (contenido opcional marcado con /OC)."""
+def _layer(obj: Any, known: dict[int, str | None] | None = None) -> str:
+    """Capa del CAD, si el PDF las trae (contenido opcional marcado con /OC). `known`: lo ya leído
+    de cada marca de la hoja, por su dirección; None si la marca no es de capa."""
+    known = {} if known is None else known
     for i in range(c.FPDFPageObj_CountMarks(obj)):
         mark = c.FPDFPageObj_GetMark(obj, i)
-        name = _utf16(lambda buf, n, out, mark=mark: c.FPDFPageObjMark_GetName(mark, buf, n, out))
-        if name != "OC":
-            continue
-        name = _utf16(
-            lambda buf, n, out, mark=mark: c.FPDFPageObjMark_GetParamStringValue(
-                mark, b"Name", buf, n, out
-            )
-        )
-        # Si el CAD la escribió en UTF-16, PDFium la entrega letra por letra con un cero al medio.
-        return name.replace("\0", "").removeprefix("þÿ")
+        address = ctypes.addressof(mark.contents)
+        if address not in known:
+            known[address] = _layer_of(mark)
+        found = known[address]
+        if found is not None:
+            return found
     return ""
+
+
+def _layer_of(mark: Any) -> str | None:
+    name = _utf16(lambda buf, n, out: c.FPDFPageObjMark_GetName(mark, buf, n, out))
+    if name != "OC":
+        return None
+    name = _utf16(
+        lambda buf, n, out: c.FPDFPageObjMark_GetParamStringValue(mark, b"Name", buf, n, out)
+    )
+    # Si el CAD la escribió en UTF-16, PDFium la entrega letra por letra con un cero al medio.
+    return name.replace("\0", "").removeprefix("þÿ")
 
 
 def _utf16(read: Any) -> str:

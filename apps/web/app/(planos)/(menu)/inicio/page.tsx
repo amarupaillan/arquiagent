@@ -42,7 +42,7 @@ export default async function HomePage() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2">{plan.name}</span>
-                  <span className="text-ink-soft block text-[0.8125rem]">
+                  <span className="text-ink-soft block text-sm">
                     {canDraw ? "Propuesta por revisar" : "Propuesta sin revisar"}
                   </span>
                 </span>
@@ -60,13 +60,13 @@ export default async function HomePage() {
       <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-3.5">
           {canDraw ? (
-            <section className="menu-hero rounded-[14px] p-5">
-              <h2 className="text-[1.0625rem] font-semibold tracking-tight">Empezar un plano</h2>
-              <p className="mt-1 mb-4 max-w-prose text-white/85">
+            <section className="acento shadow-card rounded-xl p-6">
+              <h2 className="font-title text-4xl leading-none uppercase">Empezar un plano</h2>
+              <p className="mt-2 mb-5 max-w-prose font-medium">
                 Con la foto de un croquis, o contándome qué es. Le propongo el plano con sus medidas
                 y le pregunto lo que no entienda.
               </p>
-              <LinkButton href="/planos/nuevo" icon="camera" light>
+              <LinkButton href="/planos/nuevo" icon="camera" onAccent>
                 Nuevo plano
               </LinkButton>
             </section>
@@ -74,7 +74,7 @@ export default async function HomePage() {
           <div className="lg:hidden">{decide}</div>
           <section>
             <div className="flex min-h-11 items-center justify-between">
-              <h2 className="text-[0.9375rem] font-semibold tracking-tight">Planos en curso</h2>
+              <h2 className="text-base font-semibold tracking-tight">Planos en curso</h2>
               {plans.length > 0 ? <MoreLink href="/planos">Ver todos</MoreLink> : null}
             </div>
             {recent.length === 0 ? (
@@ -105,7 +105,7 @@ export default async function HomePage() {
                     >
                       <span className="truncate font-medium">{plan.name}</span>
                       <span className="line-clamp-2">{plan.lastSaid}</span>
-                      <span className="text-ink-soft text-[0.8125rem] whitespace-nowrap">
+                      <span className="text-ink-soft text-sm whitespace-nowrap">
                         {when(plan.updatedAt, now)}
                       </span>
                     </Link>

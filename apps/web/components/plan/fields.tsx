@@ -86,7 +86,7 @@ export function Field({
   return (
     <label
       title={name}
-      className={`flex min-h-10 pointer-coarse:min-h-12 items-center gap-1 rounded-lg border bg-white/85 pr-2 pl-2.5 has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:-outline-offset-1 ${
+      className={`flex min-h-10 pointer-coarse:min-h-12 items-center gap-1 rounded-lg border bg-field pr-2 pl-2.5 has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:-outline-offset-1 ${
         wrong ? "border-redline outline-redline" : "border-ink/14 outline-ink"
       }`}
     >

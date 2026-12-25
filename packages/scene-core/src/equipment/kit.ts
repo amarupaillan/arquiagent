@@ -55,6 +55,10 @@ export interface Kit {
   /** Parts drawn inside go where `host` goes. */
   carriedBy(host: string, draw: () => void): void;
   box(name: string, look: Look, x: Range, y: Range, z: Range): void;
+  /** Several upright prisms as one solid: they may touch and must not share volume. */
+  joined(name: string, look: Look, prisms: readonly Upright[]): void;
+  /** Upright prism over a convex outline. */
+  prism(name: string, look: Look, footprint: readonly Vec2[], z: Range): void;
   /** Cylinder or cone along one axis, `at` on the other two (in x, y, z order). */
   tube(
     name: string,
@@ -68,6 +72,27 @@ export interface Kit {
   /** Convex section in (y, z) dragged along x. */
   wedge(name: string, look: Look, x: Range, section: readonly (readonly [number, number])[]): void;
 }
+
+/** An upright prism: its outline and how high it goes. */
+export interface Upright {
+  readonly footprint: readonly Vec2[];
+  readonly z: Range;
+}
+
+const upright = ({ footprint, z }: Upright): SimpleShape => ({
+  kind: "prism",
+  footprint,
+  edge_faces: footprint.map(() => "side" as const),
+  z0: z[0],
+  z1: z[1],
+});
+
+export const outline = (x: Range, y: Range): Vec2[] => [
+  { x: x[0], y: y[0] },
+  { x: x[1], y: y[0] },
+  { x: x[1], y: y[1] },
+  { x: x[0], y: y[1] },
+];
 
 /** Nominal size, but never more than a share of the space there is: tiny pieces stay in proportion. */
 export const cap = (nominal: number, share: number, space: number): number =>
@@ -141,19 +166,13 @@ export function createKit(
       host = before;
     },
     box(name, look, x, y, z) {
-      const footprint = [
-        { x: x[0], y: y[0] },
-        { x: x[1], y: y[0] },
-        { x: x[1], y: y[1] },
-        { x: x[0], y: y[1] },
-      ];
-      add(name, look, {
-        kind: "prism",
-        footprint,
-        edge_faces: footprint.map(() => "side" as const),
-        z0: z[0],
-        z1: z[1],
-      });
+      this.prism(name, look, outline(x, y), z);
+    },
+    prism(name, look, footprint, z) {
+      add(name, look, upright({ footprint, z }));
+    },
+    joined(name, look, prisms) {
+      add(name, look, { kind: "group", shapes: prisms.map(upright) });
     },
     tube(name, look, axis, [p, q], along, r0, r1 = r0) {
       const end = (t: number): Vec3 =>

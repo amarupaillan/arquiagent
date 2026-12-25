@@ -41,6 +41,8 @@ const VALID: Record<string, unknown>[] = [
   },
   { op: "equipment.set", id: "e1", patch: { build: { stand: "base", shelf: false } } },
   { op: "equipment.set", id: "e1", patch: { build: null } },
+  { op: "equipment.place", label: "Silla", position: pt, rotation: 0, group: "furniture" },
+  { op: "equipment.set", id: "e1", patch: { group: null } },
   { op: "equipment.move", id: "e1", position: pt2 },
   { op: "equipment.remove", id: "e1" },
   {
@@ -259,6 +261,12 @@ describe("Op: rechazos", () => {
     expect(
       Op.safeParse({ op: "soffit.add", polygon: [pt, pt2, { x: 1, y: 1 }], drop: -1 }).success,
     ).toBe(false);
+  });
+
+  it("un grupo que no existe se rechaza", () => {
+    const op = { op: "equipment.place", label: "Horno", position: pt, rotation: 0 };
+    expect(Op.safeParse({ ...op, group: "plant" }).success).toBe(true);
+    expect(Op.safeParse({ ...op, group: "equipment" }).success).toBe(false);
   });
 
   it("rechaza equipment.place sin posición", () => {

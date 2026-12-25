@@ -43,7 +43,7 @@ export function QuoteBar({
       {quotes.map(({ id, name, size }) => (
         <li
           key={id}
-          className="bg-pencil-soft flex max-w-full items-center gap-1.5 rounded-md pl-2 text-[#173ea8]"
+          className="bg-pencil-soft flex max-w-full items-center gap-1.5 rounded-md pl-2 text-pencil"
         >
           <QuoteIcon />
           <span className="min-w-0 truncate text-base">
@@ -68,7 +68,7 @@ export function QuoteBar({
 export function QuoteLine({ quotes }: { quotes: readonly Quoted[] }) {
   if (quotes.length === 0) return null;
   return (
-    <p className="mb-0.5 flex items-center gap-1.5 text-sm text-[#c9ccd2]">
+    <p className="mb-0.5 flex items-center gap-1.5 text-sm text-ink-soft">
       <QuoteIcon />
       {quotes.map(({ name }) => name).join(", ")}
     </p>

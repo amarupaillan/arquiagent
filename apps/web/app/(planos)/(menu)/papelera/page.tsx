@@ -27,7 +27,7 @@ export default async function TrashPage() {
       />
       {plans.length === 0 ? (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
-          <h2 className="text-[1.0625rem] font-semibold">La papelera está vacía</h2>
+          <h2 className="text-lg font-semibold">La papelera está vacía</h2>
           <p className="max-w-prose">
             {canRestore
               ? "En «Mis planos», cada plano tiene un botón con un basurero para mandarlo aquí."
@@ -50,8 +50,8 @@ export default async function TrashPage() {
                   <PlanCover plan={plan} drawing={drawing} />
                   <div className="flex flex-1 flex-col gap-0.5 px-3 pt-2.5 pb-3">
                     <h2 className="line-clamp-2 leading-snug font-medium">{plan.name}</h2>
-                    <p className="text-ink-soft text-[0.8125rem]">{text.join(" · ")}</p>
-                    <p className="text-ink-soft text-[0.8125rem]">
+                    <p className="text-ink-soft text-sm">{text.join(" · ")}</p>
+                    <p className="text-ink-soft text-sm">
                       En la papelera desde {when(plan.trashedAt, now)}
                     </p>
                     <div className="mt-auto space-y-2 pt-3">
@@ -82,7 +82,7 @@ export default async function TrashPage() {
               );
             })}
           </ul>
-          <div className="text-ink-soft mt-4 max-w-prose space-y-1 text-[0.8125rem]">
+          <div className="text-ink-soft mt-4 max-w-prose space-y-1 text-sm">
             {canDelete && plans.some((plan) => !plan.empty) ? (
               <p>
                 Un plano con versiones o archivos guardados no se puede borrar para siempre: se

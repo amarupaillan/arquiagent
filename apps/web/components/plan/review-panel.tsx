@@ -22,7 +22,10 @@ export function ReviewPanel({
   findings,
   picked,
   onPick,
+  pending = false,
 }: {
+  /** Todavía se está revisando el plano como está ahora. */
+  pending?: boolean;
   findings: readonly Finding[];
   picked: number | null;
   onPick: (index: number) => void;
@@ -37,7 +40,11 @@ export function ReviewPanel({
   );
   return (
     <div className="space-y-4 px-3.5 py-2">
-      {findings.length === 0 ? (
+      {findings.length === 0 && pending ? (
+        <p className="text-lg font-semibold" role="status">
+          Revisando…
+        </p>
+      ) : findings.length === 0 ? (
         <p className="text-lg font-semibold">No encontré nada que corregir.</p>
       ) : (
         <p className="text-lg">
@@ -55,7 +62,7 @@ export function ReviewPanel({
               Son avisos para revisar. No impiden seguir ni certifican el plano.
             </p>
           ) : null}
-          <ul className="border-line divide-line divide-y overflow-hidden rounded-lg border bg-white/70">
+          <ul className="border-line divide-line divide-y overflow-hidden rounded-lg border bg-field">
             {findings.map((finding, index) =>
               finding.level === level ? (
                 <li key={index}>
@@ -71,7 +78,7 @@ export function ReviewPanel({
                   >
                     {isMarked(finding) ? (
                       <span
-                        className={`mt-px flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full px-1 text-sm font-semibold text-white tabular-nums ${DOTS[level]}`}
+                        className={`mt-px flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full px-1 text-sm font-semibold text-on-ink tabular-nums ${DOTS[level]}`}
                       >
                         {index + 1}
                       </span>

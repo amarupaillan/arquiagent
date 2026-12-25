@@ -156,7 +156,7 @@ export function FlatView({ view, before, selected, onPick, onDrop, preview }: Pr
               ? "fill-pencil/35 stroke-pencil"
               : old && !old.has(keyOf(shape))
                 ? "fill-pencil/15 stroke-pencil"
-                : "fill-white stroke-ink",
+                : "fill-sheet stroke-ink",
           strokeWidth: shape.part === selected ? 2.5 : 1,
           vectorEffect: "non-scaling-stroke" as const,
         };

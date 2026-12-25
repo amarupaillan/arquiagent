@@ -308,6 +308,8 @@ def find_walls(
     for wall in walls:
         _windows(wall, glass)
         _loose_doors(wall, arcs)
+        if glass is not details:
+            _curtains(wall, glass)
     return walls
 
 
@@ -448,7 +450,11 @@ def _chain(
                 (current.thickness * current.length + nxt.thickness * nxt.length) / total,
                 current.lo,
                 max(current.hi, nxt.hi),
-                [*current.openings, *nxt.openings, *([opening] if opening.kind else [])],
+                [
+                    *current.openings,
+                    *nxt.openings,
+                    *([opening] if opening.kind else _bare(current, opening, glass)),
+                ],
             )
         out.append(current)
     return out
@@ -498,9 +504,26 @@ def _gap(
             hi,
             "pass",
             sure=False,
-            why="Hay un corte en el muro, pero no se ve puerta ni ventana.",
+            why=OPEN_CUT,
         )
     return None
+
+
+OPEN_CUT = "Hay un corte en el muro, pero no se ve puerta ni ventana."
+BARE_MM = 1000.0  # más que un pilar
+
+
+def _bare(wall: Wall, gap: Opening, glass: list[_Group]) -> list[Opening]:
+    """En un corte largo que se cerró por su ventanal, lo que no tiene vidrio no es muro."""
+    if gap.hi - gap.lo <= OPENING_MM[1]:
+        return []
+    middle = Wall(wall.u, wall.offset, wall.thickness, gap.lo, gap.hi)
+    panes = _merge(_inner_runs(middle, glass, 280.0), 10.0)
+    return [
+        Opening(lo, hi, "pass", sure=False, why=OPEN_CUT)
+        for lo, hi in _subtract([(gap.lo, gap.hi)], panes)
+        if BARE_MM <= hi - lo <= OPENING_MM[1]
+    ]
 
 
 def _jamb(wall: Wall, at: float, details: list[_Group]) -> bool:
@@ -556,6 +579,22 @@ def _windows(wall: Wall, details: list[_Group]) -> None:
         if any(o.lo < hi - 20 and o.hi > lo + 20 for o in wall.openings):
             continue
         wall.openings.append(Opening(max(lo, wall.lo), min(hi, wall.hi), "window"))
+
+
+def _curtains(wall: Wall, glass: list[_Group]) -> None:
+    """Un ventanal más largo que un vano: va en paños iguales. `glass` es solo lo de su capa."""
+    for lo, hi in _merge(_inner_runs(wall, glass, 280.0), 10.0):
+        taken = any(o.lo < hi - 20 and o.hi > lo + 20 for o in wall.openings)
+        if taken or hi - lo <= OPENING_MM[1]:
+            continue
+        wall.openings.extend(split_window(max(lo, wall.lo), min(hi, wall.hi)))
+
+
+def split_window(lo: float, hi: float) -> list[Opening]:
+    """Un vano tiene un ancho máximo: una fachada larga lleva varios."""
+    count = math.ceil((hi - lo) / OPENING_MM[1])
+    step = (hi - lo) / count
+    return [Opening(lo + i * step, lo + (i + 1) * step, "window") for i in range(count)]
 
 
 # ---------- Puertas ----------

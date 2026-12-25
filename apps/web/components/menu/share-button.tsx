@@ -71,7 +71,7 @@ export function ShareButton({
       </Button>
       <p
         role="status"
-        className={`col-span-full text-[0.8125rem] empty:hidden ${problem ? "text-redline" : "text-ink-soft"}`}
+        className={`col-span-full text-sm empty:hidden ${problem ? "text-redline" : "text-ink-soft"}`}
       >
         {problem ??
           (state === "ready" ? "El archivo está listo. Toque otra vez para enviarlo." : null)}

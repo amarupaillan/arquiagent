@@ -24,6 +24,10 @@ const QUERIES: GuideQuery[] = [
   { photo: true, said: "la cenefa baja 30" },
   { surface: "plan", said: "la cenefa a 40" },
   { surface: "scene", said: "el cielo a 2,40" },
+  { surface: "plan", said: "la freidora lleva gas o enchufe" },
+  { surface: "plan", said: "la campana y la canaleta" },
+  { surface: "plan", said: "ese extintor" },
+  { surface: "plan", said: "gas, agua, enchufe, campana y extintor" },
 ];
 
 function sources(folder: string): string[] {

@@ -1,126 +1,17 @@
-/*
- * Tema del menú y de la mesa de dibujo (rediseño aprobado el 2026-12-22). Va acotado a estas dos
- * clases: las pantallas antiguas siguen con globals.css. Lo propio de la mesa está en plan/desk.css.
- * El azul es para lo que propone la IA y para la pieza elegida; el rojo, para lo que se borra.
- */
-.menu-theme,
-.desk-theme {
-  --paper: #f7f8f9;
-  --paper-deep: #eff0f2;
-  --ink: #17181a;
-  --ink-soft: #55585e;
-  --line: #dfe1e4;
-  --line-strong: #83878e;
-  --grid: rgb(23 24 26 / 0.05);
-  --pencil: #1d4ed8;
-  --pencil-soft: #e8effe;
-  --redline: #b42318;
-  --redline-soft: #fdecea;
-  --doubt: #8a5300;
-  --doubt-soft: #fdf2dc;
-  --font-barlow: var(--font-geist);
-  --font-barlow-condensed: var(--font-geist);
-
-  /* En globals.css estos se calculan en :root: hay que repetirlos para que tomen los de aquí. */
-  --background: var(--paper);
-  --foreground: var(--ink);
-  --card-foreground: var(--ink);
-  --primary: var(--ink);
-  --muted: var(--paper-deep);
-  --muted-foreground: var(--ink-soft);
-  --accent: var(--paper-deep);
-  --accent-foreground: var(--ink);
-  --destructive: var(--redline);
-  --border: var(--line);
-  --input: var(--line-strong);
-  --ring: var(--ink);
-
-  color: var(--ink);
-  font-family: var(--font-geist), system-ui, sans-serif;
-  font-size: 0.875rem;
-  font-feature-settings: "tnum";
-}
+/* Las páginas con menú lateral. Los colores y la letra vienen de globals.css. */
 .menu-theme {
   position: relative;
-  isolation: isolate;
   min-height: 100dvh;
-}
-body:has(> .menu-theme) {
-  background: #eef0f2;
+  font-size: 0.9375rem;
 }
 
-/* Fondo con gradientes y grano. Fijo y aparte, para que no se vuelva a pintar al desplazarse. */
-.menu-theme::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background:
-    url("./grano.png") 0 0 / 128px,
-    radial-gradient(
-      760px 460px at 92% -8%,
-      #ffb68c 0,
-      rgb(255 196 160 / 0.55) 38%,
-      transparent 72%
-    ),
-    radial-gradient(
-      820px 520px at 42% -22%,
-      #b9cdf5 0,
-      rgb(200 215 245 / 0.5) 45%,
-      transparent 74%
-    ),
-    radial-gradient(620px 520px at 0 108%, #f7cdb4 0, transparent 70%),
-    #f1f2f4;
-}
-
-.menu-hero {
-  color: #fff;
-  background:
-    url("./grano-fuerte.png") 0 0 / 128px,
-    radial-gradient(90% 150% at 104% 118%, #ff7a3d 0, rgb(214 82 28 / 0.72) 28%, transparent 62%),
-    radial-gradient(70% 120% at 62% -30%, #48557a 0, transparent 66%),
-    linear-gradient(112deg, #131417, #23252b);
-  box-shadow: 0 14px 34px -16px rgb(30 20 14 / 0.55);
-}
-.menu-hero :focus-visible {
-  outline-color: #fff;
-}
-
-/* Portada: el color del plano, con grano, detrás de su dibujo. */
-.cover {
-  background:
-    url("./grano-fuerte.png") 0 0 / 128px,
-    var(--tint);
-}
-.cover-a {
-  --tint:
-    radial-gradient(120% 110% at 100% 0, #ffb488, transparent 65%),
-    linear-gradient(160deg, #eceef2, #cfd6e2);
-}
-.cover-b {
-  --tint:
-    radial-gradient(120% 110% at 0 0, #9fbcf5, transparent 65%),
-    linear-gradient(200deg, #eff1f5, #d3dae8);
-}
-.cover-c {
-  --tint:
-    radial-gradient(120% 110% at 100% 100%, #f0a184, transparent 65%),
-    linear-gradient(200deg, #f3efec, #dfd6d0);
-}
-.cover-d {
-  --tint:
-    radial-gradient(120% 110% at 0 100%, #f3cf8d, transparent 65%),
-    linear-gradient(160deg, #f3f1ea, #dcdcd4);
-}
-.cover-e {
-  --tint:
-    radial-gradient(120% 110% at 100% 0, #a9d3c4, transparent 65%),
-    linear-gradient(160deg, #eef2f1, #d2dcdc);
+/* Pie de imagen y datos chicos: 14 px es lo mínimo que se lee cómodo a un brazo de distancia. */
+.menu-theme {
+  --text-xs: 0.875rem;
+  --text-sm: 0.875rem;
 }
 
 @media (forced-colors: active) {
-  .menu-theme::before,
-  .menu-hero,
   .cover {
     background: Canvas;
     color: CanvasText;

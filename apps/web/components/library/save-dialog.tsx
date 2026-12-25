@@ -88,7 +88,7 @@ export function SaveDialog({
     >
       {saved ? (
         <div className="space-y-3.5">
-          <h2 id={titleId} className="text-[1.0625rem] font-semibold">
+          <h2 id={titleId} className="text-lg font-semibold">
             {saved.repeated ? "Ya estaba en la librería" : "Quedó en la librería"}
           </h2>
           <p className="break-words">{saved.product.name}</p>
@@ -145,13 +145,13 @@ export function SaveDialog({
           }}
         >
           <div>
-            <h2 id={titleId} className="text-[1.0625rem] font-semibold">
+            <h2 id={titleId} className="text-lg font-semibold">
               Guardar en la librería
             </h2>
-            <p className="text-ink-soft text-[0.8125rem]">De {candidate.site}</p>
+            <p className="text-ink-soft text-sm">De {candidate.site}</p>
           </div>
           <label className="block">
-            <span className="text-ink-soft mb-1 block text-[0.8125rem]">Nombre</span>
+            <span className="text-ink-soft mb-1 block text-sm">Nombre</span>
             <input
               value={name}
               maxLength={120}
@@ -172,11 +172,11 @@ export function SaveDialog({
           ) : null}
           <DimsFields typed={typed} read={read} disabled={busy} onChange={setTyped} />
           {erased ? (
-            <p role="status" className="text-redline text-[0.8125rem]">
+            <p role="status" className="text-redline text-sm">
               Escriba las medidas, o cierre y elíjalo de nuevo para volver a las de la página.
             </p>
           ) : null}
-          <p className="text-ink-soft text-[0.8125rem]">
+          <p className="text-ink-soft text-sm">
             Queda «por confirmar» hasta que alguien revise las medidas.
           </p>
           {problem ? (

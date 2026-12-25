@@ -64,7 +64,7 @@ export function PriceField({
         className="border-input bg-sheet placeholder:text-ink-soft focus-visible:outline-ring aria-invalid:border-redline min-h-11 w-full rounded-lg border px-2.5 text-right text-base focus-visible:outline-3 focus-visible:outline-offset-1 aria-busy:opacity-60"
       />
       {problem ? (
-        <p id={id} role="alert" className="text-redline mt-1 text-[0.8125rem]">
+        <p id={id} role="alert" className="text-redline mt-1 text-sm">
           {problem}
         </p>
       ) : null}

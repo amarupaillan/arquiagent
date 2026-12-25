@@ -52,4 +52,4 @@ Ancho de pasillos, alturas de mesón y vuelo de campana: falta que él diga los 
 ## Sin comprobar
 
 - Altura mínima de piso a cielo de la Ordenanza General de Urbanismo y Construcciones: no se leyó el texto vigente, así que no se cita.
-- Normas de gas, electricidad y extracción: no se revisaron.
+- Agua, gas, electricidad, extracción e incendio: están en las guías `instalaciones`.
