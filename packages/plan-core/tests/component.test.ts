@@ -58,6 +58,14 @@ describe("cambiar una pieza por sus partes", () => {
     expect(round.facts["ex.label"]?.sure).toBe("assumed");
   });
 
+  it("a un mueble no se le agregan partes: se dice, no se hace como que se hizo", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    expect(resolve(table, { changes: [{ part: "shelf", count: 2 }] })).toMatchObject({
+      kind: "error",
+      message: "A un mueble o una planta no se le agregan partes.",
+    });
+  });
+
   it("un mesón sin repisa la recupera al pedirla por partes", () => {
     const bare = kitchen("Mesón de trabajo", { build: { shelf: false } });
     const { doc, said } = run(bare, { changes: [{ part: "shelf", hidden: false }] });
