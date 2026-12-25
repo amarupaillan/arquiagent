@@ -26,7 +26,7 @@ No se usa InventorLoader: es GPL-2.0, necesita FreeCAD entero y no cambia desde 
 
 ## Lo que se decide solo
 
-- **De pie.** Los de Moduline vienen acostados y girados en cualquier ángulo. Se reconoce la firma del programa que los exportó y se paran.
+- **De pie.** Los de Moduline vienen acostados y girados en cualquier ángulo. Se reconoce la firma del programa que los exportó y se paran. Los de Coreco también vienen acostados: se conocen por el nombre de su bloque, `sgBrepBlock__`.
 - **Medidas.** Si con la unidad declarada un equipo pasa de 8 metros, y en milímetros no, se leen milímetros. Le pasa a `NHT7`.
 - **Colores.** Electrolux dibuja el acero en la capa roja. El color sale del material que dice el nombre de la capa (`GLASS`, `BLACK`, `200`). Si no dice nada, gris. Es una aproximación, no el color de catálogo.
 - **Capas apagadas** no se llevan.
@@ -58,6 +58,16 @@ No se usa InventorLoader: es GPL-2.0, necesita FreeCAD entero y no cambia desde 
 **Calzan 9 de 17**, con 5 mm de margen: 2 enteros y 7 en el cuerpo. En esos 7 la ficha no cuenta lo que sobresale. **Los otros 8 difieren entre 14 y 73 mm** y no se sabe por qué: puede ser otra versión del equipo. No hay ninguno con la unidad o los lados cambiados.
 
 Para dejar espacio en un plano sirve el tamaño completo. Para la ficha se usa la medida publicada.
+
+## Los de Coreco
+
+Coreco publica el DWG 3D en la ficha del modelo, sin cuenta. Hasta el 2026-12-25 la app decía que eran planos. Había tres causas, ya corregidas:
+
+- Guardan los sólidos en una versión antigua de ACIS (la 4), con registros más cortos.
+- `ezdwg` entrega solo los sólidos del primer tramo del archivo, y no los de más de 256 KB. Los demás los lee `equipment/datastore.py`.
+- Algunos sólidos vienen con las últimas letras en cero. Falta un registro y el resto se ve.
+
+Probados cinco, mirando el resultado: `MRS-200`, `MCGPV-220`, `MLB-650`, `EBC-1302-BI` y `MR80-150`. De 372 sólidos se leyeron todos; al `MR80-150` le faltan 20 caras de unas 7.900. Los 155 de arriba dan lo mismo que antes, byte por byte. **No todos los modelos tienen 3D:** de los ocho pedidos además del `MRS-200`, cuatro respondieron con una página en vez del archivo.
 
 ## Límites
 

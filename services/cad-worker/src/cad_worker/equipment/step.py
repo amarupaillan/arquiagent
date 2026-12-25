@@ -135,6 +135,8 @@ class _Body:
         self.color = color
         self.scale = 1.0
         self.done: dict[tuple[str, int], int] = {}
+        # Lo que agregó la cara que se está escribiendo: si falla, se devuelve solo eso.
+        self.fresh: list[tuple[str, int]] = []
         self.shared = _shared(records)
 
     def get(self, at: int, kind: str) -> Record:
@@ -181,13 +183,14 @@ class _Body:
         for _, first in self.shell_faces(shell):
             for _, face in self.chain(first, "face"):
                 before = len(self.out.lines)
-                kept = dict(self.done)
+                self.fresh = []
                 try:
                     item = self.face(face)
                 except (BadSolid, IndexError, TypeError, ValueError, ZeroDivisionError):
                     # Lo que alcanzó a escribir no queda colgando en el archivo.
                     del self.out.lines[before:]
-                    self.done = kept
+                    for key in self.fresh:
+                        del self.done[key]
                     self.out.skipped += 1
                     continue
                 self.out.paint(item, self.painted(face) or color)
@@ -264,6 +267,7 @@ class _Body:
         key = (kind, at)
         if key not in self.done:
             self.done[key] = make(at)
+            self.fresh.append(key)
         return self.done[key]
 
     def vertex(self, at: int) -> int:
@@ -364,9 +368,10 @@ class _Body:
         out, place = self.out, self.place
         match record.name:
             case "plane-surface":
-                axes = out.axes(
-                    place.point(vectors[0]), place.turn(vectors[1]), place.turn(vectors[2])
-                )
+                normal, start = vectors[1:3]
+                if not any(start):  # Sin partida: en un plano da lo mismo cuál sea.
+                    start = (1.0, 0.0, 0.0) if abs(normal[0]) < 0.9 else (0.0, 1.0, 0.0)
+                axes = out.axes(place.point(vectors[0]), place.turn(normal), place.turn(start))
                 return out.add(f"PLANE('',#{axes})"), False
             case "sphere-surface":
                 axes = out.axes(
