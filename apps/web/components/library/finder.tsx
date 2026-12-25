@@ -444,7 +444,7 @@ function Results({
   const notice = connected || search.internet !== "not_connected" ? internetNotice(search) : null;
   return (
     <section aria-label={`Resultados de ${search.query}`} className="space-y-3">
-      <h2 className="text-[0.9375rem] font-semibold tracking-tight">
+      <h2 className="text-base font-semibold tracking-tight">
         {fromPhoto ? `En la foto veo: ${search.query}` : `«${search.query}»`}
       </h2>
       <Tags tags={supplierLines(search)} label="Cómo le fue a cada empresa" />
@@ -462,7 +462,7 @@ function Results({
       ) : null}
       {search.candidates.length === 0 && (notice === null || search.internet === "ok") ? (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
-          <h3 className="text-[1.0625rem] font-semibold">
+          <h3 className="text-lg font-semibold">
             {inSuppliers
               ? "Sus empresas no lo tienen en su sitio"
               : "No encontré nada con ese nombre"}
@@ -508,7 +508,7 @@ function Searching() {
         <div
           key={key}
           aria-hidden="true"
-          className="shadow-card h-32 rounded-xl bg-white/60 motion-safe:animate-pulse"
+          className="shadow-card h-32 rounded-xl bg-field motion-safe:animate-pulse"
         />
       ))}
     </div>

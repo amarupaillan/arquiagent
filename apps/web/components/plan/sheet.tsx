@@ -91,7 +91,7 @@ export function Sheet(props: SheetProps) {
                 {props.found ? (
                   <span
                     aria-label={props.found === 1 ? "1 aviso" : `${props.found} avisos`}
-                    className="bg-doubt flex h-5.5 min-w-5.5 items-center justify-center rounded-full px-1.5 text-sm font-semibold text-white tabular-nums"
+                    className="bg-doubt flex h-5.5 min-w-5.5 items-center justify-center rounded-full px-1.5 text-sm font-semibold text-on-ink tabular-nums"
                   >
                     {props.found}
                   </span>
@@ -141,7 +141,7 @@ export function Sheet(props: SheetProps) {
               <div className="drafting-grid relative min-h-0 min-w-0">
                 {props.children(planZoom)}
                 {before?.showing ? (
-                  <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-3 py-1.5 font-medium text-white">
+                  <p className="bg-ink pointer-events-none absolute top-3 left-3 rounded-lg px-3 py-1.5 font-medium text-on-ink">
                     Antes
                   </p>
                 ) : null}
@@ -179,7 +179,7 @@ function BeforeButton({ showing, show }: { showing: boolean; show: (on: boolean)
       variant="ghost"
       aria-pressed={showing}
       title="Manténgalo apretado para ver cómo estaba antes"
-      className={`touch-none px-3 select-none ${showing ? "bg-ink text-white hover:bg-ink hover:text-white" : ""}`}
+      className={`touch-none px-3 select-none ${showing ? "bg-ink text-on-ink hover:bg-ink hover:text-on-ink" : ""}`}
       onContextMenu={(event) => event.preventDefault()}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);

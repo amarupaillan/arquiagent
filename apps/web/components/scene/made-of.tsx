@@ -208,7 +208,7 @@ const RISE = 300;
 
 const AS_IT_COMES = "";
 const SELECT =
-  "min-h-10 w-full min-w-0 rounded-lg border border-ink/14 bg-white/85 px-2 text-base font-medium pointer-coarse:min-h-12 disabled:opacity-60";
+  "min-h-10 w-full min-w-0 rounded-lg border border-ink/14 bg-field px-2 text-base font-medium pointer-coarse:min-h-12 disabled:opacity-60";
 
 function Materials({
   id,
@@ -438,7 +438,7 @@ function Lights({
 }
 
 const BUTTON =
-  "border-ink/14 hover:bg-ink/5 min-h-10 rounded-lg border bg-white/85 px-3 font-medium disabled:opacity-50 pointer-coarse:min-h-12";
+  "border-ink/14 hover:bg-ink/5 min-h-10 rounded-lg border bg-field px-3 font-medium disabled:opacity-50 pointer-coarse:min-h-12";
 const KINDS = Object.keys(LAMP_KINDS) as LampKind[];
 
 function Light({

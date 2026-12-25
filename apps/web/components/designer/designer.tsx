@@ -32,7 +32,7 @@ const VIEWS = [
 ] as const satisfies readonly (readonly ["3d" | PieceViewName, string])[];
 
 const BUTTON =
-  "border-ink/14 min-h-10 rounded-lg border bg-white px-2 font-medium disabled:opacity-40 pointer-coarse:min-h-12";
+  "border-ink/14 min-h-10 rounded-lg border bg-field px-2 font-medium disabled:opacity-40 pointer-coarse:min-h-12";
 
 interface Props {
   /** Con la propuesta puesta, si hay una. */
@@ -93,7 +93,7 @@ export function Designer(props: Props) {
   return (
     <section
       aria-label={`Editar ${name}`}
-      className="absolute inset-0 flex min-h-0 flex-col bg-white/90"
+      className="drafting-grid absolute inset-0 flex min-h-0 flex-col"
     >
       <div className="flex shrink-0 flex-wrap items-center gap-2 p-2">
         <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{name}</h2>
@@ -104,7 +104,7 @@ export function Designer(props: Props) {
               type="button"
               aria-pressed={view === value}
               onClick={() => setView(value)}
-              className="aria-pressed:bg-ink min-h-10 rounded-md px-3 font-medium aria-pressed:text-white pointer-coarse:min-h-12"
+              className="aria-pressed:bg-ink min-h-10 rounded-md px-3 font-medium aria-pressed:text-on-ink pointer-coarse:min-h-12"
             >
               {label}
             </button>
@@ -113,7 +113,7 @@ export function Designer(props: Props) {
         <button
           type="button"
           onClick={onClose}
-          className="border-ink/14 min-h-10 rounded-lg border bg-white px-4 font-medium pointer-coarse:min-h-12"
+          className="border-ink/14 min-h-10 rounded-lg border bg-field px-4 font-medium pointer-coarse:min-h-12"
         >
           Listo
         </button>
@@ -145,7 +145,7 @@ export function Designer(props: Props) {
             Toque una parte, o diga qué cambiar.
           </p>
         ) : (
-          <div className="border-ink/14 absolute top-2 left-2 max-h-[45%] w-72 overflow-y-auto rounded-xl border bg-white/95 p-2">
+          <div className="border-ink/14 absolute top-2 left-2 max-h-[45%] w-72 overflow-y-auto rounded-xl border bg-field p-2">
             <p className="font-semibold first-letter:uppercase">
               {spec?.name ?? partName(part, {})}
             </p>

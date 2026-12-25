@@ -4,6 +4,7 @@ import { PhotoFacts } from "../photos/types.ts";
 
 /** Tamaños que se ofrecen, por su lado más largo. */
 export const SIZES = [
+  { key: "borrador", side: 960, name: "Borrador", detail: "para revisar la luz y la cámara" },
   { key: "normal", side: 1920, name: "Normal", detail: "para la pantalla y el PDF" },
   { key: "grande", side: 3840, name: "4K", detail: "para imprimir grande" },
 ] as const;
@@ -13,7 +14,7 @@ export type SizeKey = (typeof SIZES)[number]["key"];
 export const RenderOrder = z.strictObject({
   revision: z.uuid(),
   camera: PhotoFacts.shape.camera,
-  size: z.enum(["normal", "grande"]),
+  size: z.enum(["borrador", "normal", "grande"]),
   /** Ancho dividido por alto de lo que tenía en pantalla. */
   aspect: z.number().min(0.4).max(3),
   /** Aceptó que un producto cuyo 3D no llega salga con su forma simple. */
@@ -83,7 +84,7 @@ export function pixelsOf(
   aspect: number,
   biggest: number,
 ): { width: number; height: number } {
-  const wanted = SIZES.find((item) => item.key === size)?.side ?? SIZES[0].side;
+  const wanted = SIZES.find((item) => item.key === size)?.side ?? biggest;
   const long = aspect >= 1 ? aspect : 1 / aspect;
   // Pares: los programas que después abren la foto lo agradecen.
   const even = (n: number): number => Math.round(n / 2) * 2;

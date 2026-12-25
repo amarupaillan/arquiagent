@@ -34,7 +34,7 @@ export function PhotoSides({ photo, drawing, model }: Props) {
             aria-pressed={side === name}
             onClick={() => setSide(name)}
             className={`min-h-11 rounded-lg px-4 font-medium ${
-              side === name ? "bg-ink text-white" : "text-ink-soft hover:bg-ink/5 hover:text-ink"
+              side === name ? "bg-ink text-on-ink" : "text-ink-soft hover:bg-ink/5 hover:text-ink"
             }`}
           >
             {name}

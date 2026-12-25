@@ -1,4 +1,10 @@
-import { loadSkills, pickSkills, type SkillName, type SkillQuery } from "./knowledge.ts";
+import {
+  loadSkills,
+  pickServiceSkills,
+  pickSkills,
+  type SkillName,
+  type SkillQuery,
+} from "./knowledge.ts";
 
 /**
  * Qué guías de `knowledge/` recibe cada llamada a la IA. Toda llamada está aquí, también la que no
@@ -16,7 +22,9 @@ export type AiCall =
   | "library_photo"
   | "import_names"
   | "import_code_list"
-  | "plan_crops";
+  | "plan_crops"
+  | "services"
+  | "photo_review";
 
 export type GuideQuery = Partial<SkillQuery> & {
   /** El pedido lleva una foto. */
@@ -121,6 +129,16 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
     file: "imports/crops.ts",
     trial: (query) => planGuides(query),
     why: "Se mide con evals/plano.ts. Con capas todavía no se le pregunta: el trazo no las trae.",
+  },
+  services: {
+    file: null,
+    trial: ({ said }) => pickServiceSkills(said),
+    why: "Responderá sobre agua, desagüe, gas, electricidad, extracción e incendio. Casos en knowledge/instalaciones/casos.md.",
+  },
+  photo_review: {
+    file: null,
+    trial: () => ["foto-final"],
+    why: "Mirará una foto terminada y dirá qué se ve falso. La define Render.",
   },
 };
 

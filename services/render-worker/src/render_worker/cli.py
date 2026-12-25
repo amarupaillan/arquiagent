@@ -15,6 +15,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from render_worker.bundle import BadBundle, read_bundle, unpack
+from render_worker.film import join_frames
 
 
 def main() -> int:
@@ -24,6 +25,7 @@ def main() -> int:
     parser.add_argument("--sky", type=Path)
     parser.add_argument("--device", choices=["auto", "cpu", "gpu"], default="auto")
     parser.add_argument("--seconds", type=float, help="most time for the final pass")
+    parser.add_argument("--natural", action="store_true", help="marks of use and softer light")
     args = parser.parse_args()
     try:
         bundle = read_bundle(args.bundle.read_bytes())
@@ -31,20 +33,33 @@ def main() -> int:
         print(f"bundle: {error}", file=sys.stderr)
         return 2
     # Blender takes seconds to load: only when there is something to render.
-    from render_worker.scene import render_photo
+    from render_worker.scene import Frames, Photo, render_frames, render_photo
 
+    video = "walk" in bundle.settings
+    if video != (args.out.suffix == ".mp4"):
+        print("bundle: a walk goes to an .mp4, and a photo does not", file=sys.stderr)
+        return 2
+    if video and args.seconds is not None:
+        print("--seconds is only for a photo", file=sys.stderr)
+        return 2
+    how = {
+        "sky": args.sky.resolve() if args.sky else None,
+        "device": args.device,
+        "natural": args.natural,
+        "on_step": lambda step: print(f"step {step}", flush=True),
+    }
+    done: Photo | Frames
     with tempfile.TemporaryDirectory(prefix="arquiagent-render-") as folder:
         unpack(bundle, Path(folder))
-        photo = render_photo(
-            bundle.settings,
-            Path(folder),
-            args.out.resolve(),
-            sky=args.sky.resolve() if args.sky else None,
-            device=args.device,
-            seconds=args.seconds,
-            on_step=lambda step: print(f"step {step}", flush=True),
-        )
-    print(json.dumps(asdict(photo)), flush=True)
+        out = args.out.resolve()
+        if video:
+            frames = Path(folder) / "frames"
+            frames.mkdir()
+            done = render_frames(bundle.settings, Path(folder), frames, **how)
+            join_frames(frames, out, bundle.settings["walk"]["fps"])
+        else:
+            done = render_photo(bundle.settings, Path(folder), out, seconds=args.seconds, **how)
+    print(json.dumps(asdict(done)), flush=True)
     return 0
 
 

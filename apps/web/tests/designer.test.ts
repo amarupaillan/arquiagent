@@ -52,6 +52,8 @@ describe("el diseñador", () => {
       "la pata más gruesa",
       "agrega un cajón",
       "pon el piso de madera",
+      "ponle un separador a la estantería",
+      "súbele a la pata",
     ]) {
       expect(forPart(said, doc, "la repisa 2")).toBe(said);
     }
@@ -62,10 +64,17 @@ describe("el diseñador", () => {
     for (const said of [
       "de rejilla",
       "súbela 10 cm",
+      "bájala al nivel de abajo",
+      "pégala al borde",
+      "arrímala al lateral",
       "bórrala",
       "la repisa más abajo",
       "a 30 cm del piso",
       "a ras de la pata",
+      "ponle un borde de 3 cm",
+      "ponle un gancho",
+      "súbela hasta la estantería de al lado",
+      "sepárala 10 cm de la pared",
     ]) {
       expect(forPart(said, doc, "la repisa 2")).toBe(`la repisa 2: ${said}`);
     }

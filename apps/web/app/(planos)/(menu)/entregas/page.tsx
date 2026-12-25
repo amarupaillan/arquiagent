@@ -48,7 +48,7 @@ export default async function DeliveriesPage() {
       )}
       {ready.length === 0 ? (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
-          <h2 className="text-[1.0625rem] font-semibold">Todavía no hay nada que entregar</h2>
+          <h2 className="text-lg font-semibold">Todavía no hay nada que entregar</h2>
           <p className="max-w-prose">
             Cuando un plano tenga una versión aceptada, sus archivos aparecen aquí.
           </p>
@@ -77,7 +77,7 @@ export default async function DeliveriesPage() {
                   >
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2">{plan.name}</span>
-                      <span className="text-ink-soft block text-[0.8125rem]">
+                      <span className="text-ink-soft block text-sm">
                         {plan.pending
                           ? "Tiene una propuesta por aceptar"
                           : plan.doc
@@ -94,7 +94,7 @@ export default async function DeliveriesPage() {
         </div>
       ) : null}
       {plans.length === MAX_PLANS ? (
-        <p className="text-ink-soft mt-4 text-[0.8125rem]">
+        <p className="text-ink-soft mt-4 text-sm">
           Se muestran los {MAX_PLANS} planos creados más recientemente. Los demás siguen guardados.
         </p>
       ) : null}
@@ -125,11 +125,11 @@ function DeliveryTile({
             {plan.name}
           </Link>
         </h2>
-        <p className="text-ink-soft text-[0.8125rem]">
+        <p className="text-ink-soft text-sm">
           Versión {latest.seq} · {when(latest.at, now)}
         </p>
         {plan.pending ? (
-          <p className="text-pencil mt-1 text-[0.8125rem]">
+          <p className="text-pencil mt-1 text-sm">
             Hay una propuesta por aceptar: no va en estos archivos.
           </p>
         ) : null}
@@ -163,7 +163,7 @@ function DeliveryTile({
                       key={version.id}
                       className="border-line/70 flex items-center gap-1 border-t pl-2"
                     >
-                      <span className="min-w-0 flex-1 py-1.5 text-[0.8125rem]">
+                      <span className="min-w-0 flex-1 py-1.5 text-sm">
                         Versión {version.seq}
                         <span className="text-ink-soft block">{when(version.at, now)}</span>
                       </span>
@@ -173,7 +173,7 @@ function DeliveryTile({
                           plan={plan}
                           version={version}
                           format={format}
-                          className="hover:bg-ink/5 grid min-h-11 min-w-11 place-items-center rounded-lg text-[0.8125rem] font-medium"
+                          className="hover:bg-ink/5 grid min-h-11 min-w-11 place-items-center rounded-lg text-sm font-medium"
                         >
                           {format.toUpperCase()}
                         </FileLink>
@@ -199,7 +199,7 @@ interface FileProps {
 function FileRow({ plan, version, format }: FileProps) {
   return (
     <div className="grid grid-cols-[2.25rem_1fr_1fr] items-center gap-1.5">
-      <span className="text-[0.8125rem] font-semibold">{format.toUpperCase()}</span>
+      <span className="text-sm font-semibold">{format.toUpperCase()}</span>
       <Button asChild variant="outline" className="min-h-11 px-2 text-sm">
         <FileLink plan={plan} version={version} format={format}>
           {format === "pdf" ? "Abrir" : "Descargar"}

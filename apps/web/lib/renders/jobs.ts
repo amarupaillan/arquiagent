@@ -11,7 +11,7 @@ import { MAX_PHOTOS, type PhotoPlace, PhotosFull, type PhotoStore } from "../pho
 import { PhotoFacts } from "../photos/types.ts";
 import type { RenderBudget } from "./budget.ts";
 import type { BundleOrder } from "./bundle.ts";
-import { EngineBusy, EngineError, type RenderEngine } from "./engine.ts";
+import { EngineBusy, EngineError, EngineMismatch, type RenderEngine } from "./engine.ts";
 import { isActive, pixelsOf, RenderJob, RenderOrder } from "./types.ts";
 
 /**
@@ -78,6 +78,8 @@ const Asked = z.object({ order: RenderOrder, plan: z.unknown() });
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const JOB_ID = /^\d{8}T\d{6}-[0-9a-f]{8}$/;
+/** Cambia cuando la misma escena sale distinta: las fotos de antes no cuentan como la misma. */
+const LOOK = 2;
 const MOST_ACTIVE = 3;
 /** Los que se muestran y se guardan de cada plano. */
 const KEPT = 20;
@@ -86,6 +88,13 @@ const FULL_MESSAGE = `Este plano ya tiene ${MAX_PHOTOS} fotos, que es lo más qu
 const TRIES = 3;
 /** Sin una sola respuesta en este tiempo, se da por perdido. */
 const SILENCE_MS = 24 * 60 * 60_000;
+/** En Modal se corta a los 7 minutos, y en este computador a los 20. */
+const PATIENCE_MS = 30 * 60_000;
+/**
+ * El tercero de la fila espera a dos, de hasta 14 minutos cada uno. Más que esto es que el motor no
+ * logra partir: Modal lo intentaría sin fin, y cada intento se paga.
+ */
+const QUEUE_MS = 45 * 60_000;
 
 export interface DeskParts {
   root: string;
@@ -97,8 +106,10 @@ export interface DeskParts {
   now?: () => Date;
   /** Cada cuánto se pregunta cómo va. */
   every?: number;
-  /** Cuánto puede llevar calculándose. En cola espera seis veces eso. */
+  /** Cuánto puede llevar calculándose. */
   patience?: number;
+  /** Cuánto puede llevar en la cola. */
+  queue?: number;
   /** Cuánto se espera al motor si no contesta nada. */
   silence?: number;
 }
@@ -116,7 +127,8 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
   const {
     now = () => new Date(),
     every = 5_000,
-    patience = 60 * 60_000,
+    patience = PATIENCE_MS,
+    queue = QUEUE_MS,
     silence = SILENCE_MS,
   } = parts;
 
@@ -192,7 +204,7 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
       const { width, height } = job;
       const { camera } = order;
       const scene = sceneOf(plan, place.planId);
-      const { samples } = engine;
+      const samples = engine.samples[order.size];
       block = await bundle({ plan, scene, camera, width, height, samples, models });
     } catch (error) {
       report("render_bundle_failed", error);
@@ -215,6 +227,13 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
           continue;
         }
         report("render_send_failed", error);
+        if (error instanceof EngineMismatch) {
+          const message =
+            "No mandé la foto: el programa que las hace en Modal no es el de esta versión de la app, y podría costar más. Avísele a Amaru.";
+          // Si antes se perdió una respuesta, no se sabe si ese llegó.
+          await fail(place, job, message, tries > 1 ? job.most : 0);
+          return null;
+        }
         if (error instanceof EngineError && error.status < 500) {
           const key = error.status === 401 || error.status === 403;
           const what = key ? "Modal no aceptó la llave." : "Modal no aceptó esta escena.";
@@ -247,7 +266,7 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
         if (seen.state !== current.state) await update(place, job.id, { state: seen.state });
         else {
           const waited = now().getTime() - Date.parse(current.since ?? current.at);
-          if (waited > patience * (seen.state === "queued" ? 6 : 1)) {
+          if (waited > (seen.state === "queued" ? queue : patience)) {
             await engine.cancel(call).catch(() => undefined);
             return await fail(place, job, "Demoró demasiado y lo detuve.", job.most);
           }
@@ -272,12 +291,12 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
     const asked = Asked.safeParse(await jsonIn(fileOf(place, job.id, "pedido.json")));
     const plan = asked.success ? readPlan(asked.data.plan) : null;
     if (!asked.success || !plan?.ok) return fail(place, job, "Se perdió el pedido.", usd);
-    const { camera } = asked.data.order;
+    const { camera, size } = asked.data.order;
     const scene = sceneOf(plan.plan, place.planId);
     const { revision, version, width, height } = job;
     try {
       const facts = PhotoFacts.parse({
-        ...{ revision, version, width, height, samples: engine.samples, camera },
+        ...{ revision, version, width, height, samples: engine.samples[size], camera },
         render: { engine: engine.name, seconds: Math.round(seconds), usd: round(usd) },
       });
       // Se canceló justo al terminar: no se guarda.
@@ -332,7 +351,16 @@ export function createRenderDesk(parts: DeskParts): RenderDesk {
         const { width, height } = pixelsOf(size, order.aspect, engine.biggest);
         const { materials } = sceneOf(plan, place.planId);
         const plain = order.plain_models ? { plain: true } : {};
-        const same = { revision, materials, camera, width, height, by: engine.name, ...plain };
+        const same = {
+          revision,
+          materials,
+          camera,
+          width,
+          height,
+          by: engine.name,
+          look: LOOK,
+          ...plain,
+        };
         const key = createHash("sha256").update(canonicalJson(same)).digest("hex");
         for (const old of before) {
           if (old.key !== key) continue;

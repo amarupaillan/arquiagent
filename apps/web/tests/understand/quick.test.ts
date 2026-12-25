@@ -115,10 +115,24 @@ describe("lo que se entiende sin IA", () => {
 });
 
 it("reconoce «deshaz» solo si no dice nada más", () => {
-  for (const said of ["deshaz", "Deshágalo.", "deshacer lo último, por favor"]) {
+  for (const said of [
+    "deshaz",
+    "Deshágalo.",
+    "deshacer lo último, por favor",
+    "deshaz eso",
+    "vuelve atrás",
+    "cancela",
+  ]) {
     expect(saysUndo(said)).toBe(true);
   }
-  for (const said of ["deshaz el muro", "no deshagas", "deshaz 2", "", "50 a la derecha"]) {
+  for (const said of [
+    "deshaz el muro",
+    "cancela el pedido",
+    "no deshagas",
+    "deshaz 2",
+    "",
+    "50 a la derecha",
+  ]) {
     expect(saysUndo(said)).toBe(false);
   }
 });
@@ -282,6 +296,10 @@ describe("lo que no es seguro no se adivina", () => {
   it("un sí solo acepta cuando hay una propuesta esperando", () => {
     expect(ask("sí", [TABLE], { awaiting: null })).toEqual(UNSURE);
     expect(ask("sí", [TABLE], { awaiting: "question" })).toEqual(UNSURE);
+    for (const said of ["cancela", "vuelve atrás"]) {
+      expect(ask(said, [TABLE], { awaiting: "question" })).toEqual(UNSURE);
+      expect(ask(said, [TABLE])).toEqual({ kind: "control", action: "undo" });
+    }
   });
 
   it("subir algo que cuelga, un vano o una cenefa puede ser su altura", () => {

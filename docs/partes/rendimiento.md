@@ -44,7 +44,7 @@ Plano ya aceptado. "Antes" es `labels-rapidas`; "después", esta rama. Promedio 
 
 - Dibujo del plano idéntico a la versión anterior en 100 %, 150 % y 225 %, y los números de aviso en el mismo lugar (Plano A y Plano B).
 - Mouse, dedo y lápiz eligen lo mismo que antes. Prueba nueva: `apps/web/e2e/pick.spec.ts`. Se corrió en modo demostración; contra la base local de Supabase la corre GitHub.
-- Imagen de la maqueta Plano A sin diferencias al juntar piezas.
+- Imagen de la maqueta del Plano A sin diferencias al juntar piezas.
 - Pruebas de `apps/web`, `plan-core` (normas) y `scene-view`, tipos, lint, Prettier y semgrep de los archivos cambiados. La batería completa de GitHub corre cuando se abra el PR.
 
 Las medidas usan una copia temporal de la app que permite el modo demostración en producción; ese cambio no está en el repo.

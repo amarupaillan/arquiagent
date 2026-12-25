@@ -1,4 +1,4 @@
-"""Lo que enseñaron dos planos de verdad (S7, rama `claude/focused-gates-4lw8ev`).
+"""Lo que enseñaron dos planos de verdad (S7).
 
 Los planos son de clientes y no están aquí: cada falla se repite con un dibujo mínimo inventado."""
 
@@ -40,7 +40,7 @@ from tests.pdf_fixtures import write_content_pdf
 
 
 def test_the_name_of_a_referenced_file_does_not_change_the_kind_of_a_layer() -> None:
-    assert layer_kind("XREF_PISO_-1|A-WALL") == layer_kind("A-WALL") == "wall"
+    assert layer_kind("XREF_BASE|A-WALL") == layer_kind("A-WALL") == "wall"
 
 
 def test_a_narrow_one_does_not_split_a_number() -> None:

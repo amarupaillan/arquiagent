@@ -223,7 +223,7 @@ export function MovePad({
       aria-label={step ? `${label} ${distanceText(step.mm)}` : label}
       disabled={disabled || step === null}
       onClick={() => step && onMove(direction, step.mm)}
-      className={`bg-ink hover:bg-ink/88 flex size-16 items-center justify-center rounded-xl text-white disabled:opacity-35 ${place}`}
+      className={`bg-ink hover:bg-ink/88 flex size-16 items-center justify-center rounded-xl text-on-ink disabled:opacity-35 ${place}`}
     >
       <ArrowIcon turn={turn} />
     </button>
@@ -372,7 +372,7 @@ export function MeasurePad({
                 autoComplete="off"
                 placeholder="Nueva medida"
                 onChange={(event) => setTyped(event.target.value)}
-                className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-full rounded-lg border px-3 text-2xl font-semibold tabular-nums placeholder:text-lg placeholder:font-normal focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
+                className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-full rounded-lg border px-3 text-2xl font-semibold tabular-nums placeholder:text-lg placeholder:font-normal focus-visible:bg-field focus-visible:outline-3 focus-visible:outline-offset-1"
               />
             </label>
             <div
@@ -501,7 +501,7 @@ function ExactTurn({
           autoComplete="off"
           placeholder={`${String(now).replace(".", ",")}°`}
           onChange={(event) => setTyped(event.target.value)}
-          className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-24 min-w-0 flex-1 rounded-lg border px-3 text-lg tabular-nums focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
+          className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-24 min-w-0 flex-1 rounded-lg border px-3 text-lg tabular-nums focus-visible:bg-field focus-visible:outline-3 focus-visible:outline-offset-1"
         />
       </label>
       <Button type="submit" size="lg" disabled={disabled || wanted === null}>
@@ -563,7 +563,7 @@ export function ReplacePad({
             autoComplete="off"
             placeholder="Otro: escriba el nombre"
             onChange={(event) => setLabel(event.target.value)}
-            className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-full rounded-lg border px-3 text-lg focus-visible:bg-white focus-visible:outline-3 focus-visible:outline-offset-1"
+            className="border-input bg-paper placeholder:text-ink-soft focus-visible:outline-ring h-14 w-full rounded-lg border px-3 text-lg focus-visible:bg-field focus-visible:outline-3 focus-visible:outline-offset-1"
           />
         </label>
         <Button type="submit" size="lg" disabled={disabled || label.trim() === ""}>

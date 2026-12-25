@@ -62,7 +62,7 @@ export function ActionBar(props: ActionBarProps) {
           <button
             type="button"
             onClick={props.onWrite}
-            className="bg-ink hover:bg-ink/85 flex min-h-13 items-center justify-center gap-2 rounded-lg px-5 font-medium whitespace-nowrap text-white"
+            className="acento flex min-h-13 items-center justify-center gap-2 rounded-lg px-5 font-semibold whitespace-nowrap"
           >
             <KeyboardIcon />
             Escribir un cambio
@@ -79,7 +79,7 @@ export function ActionBar(props: ActionBarProps) {
             type="button"
             disabled={props.disabled || !props.pending}
             onClick={props.onAccept}
-            className="bg-pencil hover:bg-pencil/88 disabled:text-ink-soft flex min-h-13 items-center justify-center gap-1.5 rounded-lg px-3 sm:px-4 font-medium whitespace-nowrap text-white disabled:bg-transparent disabled:opacity-60"
+            className="bg-pencil hover:bg-pencil/88 disabled:text-ink-soft flex min-h-13 items-center justify-center gap-1.5 rounded-lg px-3 sm:px-4 font-medium whitespace-nowrap text-on-ink disabled:bg-transparent disabled:opacity-60"
           >
             <CheckIcon />
             Está bien
@@ -121,7 +121,7 @@ export function BarButton({
       onClick={onPress}
       className={`flex min-h-13 min-w-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-xs sm:min-w-15 sm:px-1.5 font-medium whitespace-nowrap disabled:opacity-40 ${
         pressed
-          ? "bg-ink text-white"
+          ? "bg-ink text-on-ink"
           : "text-ink-soft enabled:hover:bg-ink/6 enabled:hover:text-ink"
       }`}
     >

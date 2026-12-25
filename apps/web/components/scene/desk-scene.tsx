@@ -152,7 +152,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
           </div>
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center *:pointer-events-auto">
             {missed ? (
-              <p role="status" className="glass bg-white/94! rounded-xl px-3.5 py-2.5 text-lg">
+              <p role="status" className="glass rounded-xl px-3.5 py-2.5 text-lg">
                 No quedó nada adentro. Rodee la pieza completa.
               </p>
             ) : offering ? null : (
@@ -160,7 +160,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
             )}
           </div>
           {warningsOpen && warnings.length > 0 ? (
-            <ul className="glass bg-white/94! absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-2">
+            <ul className="glass absolute top-18 left-3 z-10 max-h-[60%] w-[min(26rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl p-2">
               {warnings.map((warning) => {
                 const id =
                   warning.id !== null && describePiece(shown, warning.id) !== null
@@ -192,7 +192,7 @@ export function DeskScene({ place }: { place: ScenePlace }) {
       {offering ? (
         <div
           role="status"
-          className="glass bg-white/94! absolute inset-x-3 bottom-3 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
+          className="glass absolute inset-x-3 bottom-3 z-30 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl p-2 pl-3.5"
         >
           <p className="min-w-40 flex-1 text-lg">
             Este equipo tiene {older.length === 1 ? "una terminación" : "terminaciones"} de antes

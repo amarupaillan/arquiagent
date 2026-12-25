@@ -29,7 +29,7 @@ Leídos con el lector de esta rama. No se subieron por la pantalla.
 
 Se dibujó lo leído encima de cada hoja y calza. Lo que el lector todavía no toma está en `docs/handoff/importador-planos-reales.md`.
 
-Los PDF son de clientes y no están en esta rama, sino en `claude/focused-gates-4lw8ev`.
+Los PDF son de clientes y no están en el repositorio.
 
 ## Falta
 

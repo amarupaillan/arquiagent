@@ -29,6 +29,10 @@ const QUERIES: GuideQuery[] = [
   { written: ["SALAD BAR", "COMEDOR"] },
   { written: ["SUBE", "K1", "K2"] },
   { layers: true },
+  { surface: "plan", said: "la freidora lleva gas o enchufe" },
+  { surface: "plan", said: "la campana y la canaleta" },
+  { surface: "plan", said: "ese extintor" },
+  { surface: "plan", said: "gas, agua, enchufe, campana y extintor" },
 ];
 
 function sources(folder: string): string[] {

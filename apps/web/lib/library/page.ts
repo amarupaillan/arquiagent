@@ -1,5 +1,6 @@
 import { readDims } from "./dims.ts";
 import { plain } from "./kinds.ts";
+import { modelOf } from "./model-code.ts";
 import { readPrice } from "./price.ts";
 import { publicUrl, siteOf } from "./sites.ts";
 import type { Candidate, FoundFile } from "./types.ts";
@@ -107,13 +108,6 @@ function brandOf(url: URL, title: string, text: string): string | null {
     .split(/[^\p{L}\d]+/u)
     .find((item) => item.length > 2 && plain(item) === domain);
   return store ? null : (word ?? null);
-}
-
-/** Código de modelo: letras mayúsculas y números juntos, como "XEVC-0711-GPLM" o "TS-49-HC". */
-export function modelOf(title: string): string | null {
-  const codes = title.match(/(?<![\p{L}\d])[A-Z\d]+(?:[-./][A-Z\d]+)*(?![\p{L}\d])/gu) ?? [];
-  const real = codes.filter((code) => /[A-Z]/.test(code) && /\d/.test(code) && code.length > 2);
-  return real.sort((a, b) => b.length - a.length)[0]?.slice(0, 60) ?? null;
 }
 
 /** El mejor archivo 3D que la página ofrece para bajar, si está en el mismo sitio. */

@@ -4,9 +4,9 @@
 
 | Hoja completa, sin elegir zona         | Antes (612c550)             | Ahora                                                                                        |
 | -------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
-| Plano A                              | Pedía la escala             | 1:75 (12 de 15 cotas); 93 muros, 30 puertas, 19 ventanas, 12 pasos, 18 pilares, 248 equipos  |
+| Plano A                                | Pedía la escala             | 1:75 (12 de 15 cotas); 93 muros, 30 puertas, 19 ventanas, 12 pasos, 18 pilares, 248 equipos  |
 | Plano B                                | 1:75, solo el ala izquierda | 1:75 (52 de 60 cotas); 138 muros, 28 puertas, 37 ventanas, 18 pasos, 18 pilares, 206 equipos |
-| Tiempo del proceso acotado, en la nube | Plano A 31 s                   | 22 a 25 s cada uno (tope: 110 s)                                                             |
+| Tiempo del proceso acotado, en la nube | Plano A 31 s                | 22 a 25 s cada uno (tope: 110 s)                                                             |
 
 `proposedFrom` acepta las dos lecturas: el plano se puede crear. No se probó en el iPad ni contra Supabase.
 
@@ -26,7 +26,7 @@ Se anotó a mano, mirando cada PDF, dónde hay muros, vanos y pilares. También 
 
 |         | Muros           | Vanos           | Pilares | Equipos con su código |
 | ------- | --------------- | --------------- | ------- | --------------------- |
-| Plano A    | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9  | 239 de 263 (91 %)     |
+| Plano A | 58 de 62 (94 %) | 49 de 52 (94 %) | 9 de 9  | 239 de 263 (91 %)     |
 | Plano B | 74 de 80 (92 %) | 32 de 35 (91 %) | 1 de 1  | 186 de 202 (92 %)     |
 
 Lo que sobra (el lector lo puso y no está anotado): Plano A, 2 muros, 7 vanos y 1 código; Plano B, 5 muros, 13 vanos y 2 códigos. Además hay 26 y 31 equipos sin código, que pueden ser de verdad y no se juzgan.
@@ -84,8 +84,7 @@ En uno de los dos planos reales encuentra todas las sillas que anuncia la lámin
 
 ## Lo que falta en el lector
 
-- Plano A: 4 muros y 3 vanos anotados que no se leen. Plano B: 6 muros y 3 vanos. Los muros diagonales y los tabiques cortos son los que más fallan.
-- En Plano B, tres de los muros que sobran son el contorno de un mueble.
+- Muros inclinados cortos con una puerta en la esquina, y algún tabique o paso corto entre dos recintos. Sobran tres muros delgados, que son el contorno de un mueble.
 - Campanas (K200, K250, R200…) y máquinas chicas sobre un mesón: su código sale como pregunta.
 - Dos plantas distintas a menos de 2,5 m una de la otra se leerían juntas: ahí sirve "Leer solo una parte".
 - Los textos recortados del PDF se siguen leyendo.

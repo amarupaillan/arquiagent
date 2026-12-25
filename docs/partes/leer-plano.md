@@ -1,6 +1,6 @@
 # Leer un plano: reglas, guías y la IA que mira recortes
 
-Responsable: Lector de planos. Rama `guias-leer-plano`. Actualizado el 2026-12-25.
+Responsable: Lector de planos. Actualizado el 2026-12-25.
 
 ## Cómo se reparte el trabajo
 

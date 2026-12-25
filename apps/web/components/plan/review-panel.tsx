@@ -62,7 +62,7 @@ export function ReviewPanel({
               Son avisos para revisar. No impiden seguir ni certifican el plano.
             </p>
           ) : null}
-          <ul className="border-line divide-line divide-y overflow-hidden rounded-lg border bg-white/70">
+          <ul className="border-line divide-line divide-y overflow-hidden rounded-lg border bg-field">
             {findings.map((finding, index) =>
               finding.level === level ? (
                 <li key={index}>
@@ -78,7 +78,7 @@ export function ReviewPanel({
                   >
                     {isMarked(finding) ? (
                       <span
-                        className={`mt-px flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full px-1 text-sm font-semibold text-white tabular-nums ${DOTS[level]}`}
+                        className={`mt-px flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full px-1 text-sm font-semibold text-on-ink tabular-nums ${DOTS[level]}`}
                       >
                         {index + 1}
                       </span>

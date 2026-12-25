@@ -3,10 +3,10 @@ import Link from "next/link";
 
 import { factsOf } from "../../lib/plans/facts";
 import type { PlanCard } from "../../lib/plans/list";
-import { tintOf, when } from "../../lib/plans/when";
+import { when } from "../../lib/plans/when";
 import { PlanView } from "../plan/plan-view";
 
-/** El dibujo de un plano sobre su color. */
+/** El dibujo de un plano sobre la lámina. */
 export function PlanCover({
   plan,
   drawing,
@@ -15,7 +15,7 @@ export function PlanCover({
   drawing: Drawing | null;
 }) {
   return (
-    <div className={`cover cover-${tintOf(plan.id)} relative aspect-[16/10]`}>
+    <div className="cover relative aspect-[16/10]">
       {drawing ? (
         <PlanView
           drawing={drawing}
@@ -32,7 +32,7 @@ export function PlanCover({
   );
 }
 
-/** Tarjeta de un plano: su dibujo sobre su color, el nombre y en qué quedó. */
+/** Tarjeta de un plano: su dibujo sobre la lámina, el nombre y en qué quedó. */
 export function PlanTile({ plan, now }: { plan: PlanCard; now: Date }) {
   const { drawing, text } = factsOf(plan);
   return (
@@ -43,14 +43,14 @@ export function PlanTile({ plan, now }: { plan: PlanCard; now: Date }) {
       <PlanCover plan={plan} drawing={drawing} />
       <div className="flex flex-1 flex-col gap-0.5 px-3 pt-2.5 pb-3">
         <p className="line-clamp-2 leading-snug font-medium">{plan.name}</p>
-        <p className="text-ink-soft text-[0.8125rem]">{text.join(" · ")}</p>
+        <p className="text-ink-soft text-sm">{text.join(" · ")}</p>
         <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
           {plan.pending ? (
-            <span className="bg-pencil-soft text-pencil rounded-[5px] px-2 py-0.5 text-xs font-medium">
+            <span className="bg-pencil-soft text-pencil rounded-md px-2 py-0.5 text-xs font-medium">
               Propuesta por revisar
             </span>
           ) : null}
-          <span className="text-ink-soft text-[0.8125rem]">{when(plan.updatedAt, now)}</span>
+          <span className="text-ink-soft text-sm">{when(plan.updatedAt, now)}</span>
         </div>
       </div>
     </Link>

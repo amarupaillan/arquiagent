@@ -29,7 +29,7 @@ import type { Identify } from "./identify";
 import { GENERIC, kindOf, matches, plain } from "./kinds";
 import { lacksColumns } from "./own";
 import { isOwn } from "./place";
-import { modelOf } from "./page";
+import { modelOf } from "./model-code";
 import { downloadPolyHaven } from "./polyhaven";
 import { netPesos } from "./price";
 import { type Quote, quoteFor } from "./quote";
@@ -73,7 +73,7 @@ const FILE = "id, license, license_url, attribution, storage_path, meta";
 const Side = z.number().int().min(1).max(15_000);
 export const DimsInput = z.strictObject({ w: Side, d: Side, h: Side });
 const Triple = z.tuple([z.number(), z.number(), z.number()]);
-const Meta = z.object({
+export const FileMeta = z.object({
   format: z.string(),
   bounds: z.object({ min: Triple, max: Triple }).nullable().catch(null).default(null),
   /** Lo que publica el fabricante, si se convirtió. */
@@ -110,7 +110,7 @@ function toProduct(item: Item, files: ReadonlyMap<string, File>): Product {
   const dims = DimsInput.safeParse(item.dims_mm);
   const model = files.get(item.model_asset_id ?? "");
   const photo = files.get(item.photo_asset_id ?? "");
-  const meta = model ? Meta.safeParse(model.meta) : null;
+  const meta = model ? FileMeta.safeParse(model.meta) : null;
   const url = item.source_url === null ? null : publicUrl(item.source_url);
   const credit = model ?? photo;
   const at = `/api/libreria/${item.id}/archivo`;
@@ -291,7 +291,7 @@ export async function openFile(
   if (!item) throw notFound();
   const files = await filesOf(db, member, [item]);
   const file = files.get((which === "foto" ? item.photo_asset_id : item.model_asset_id) ?? "");
-  const meta = file ? Meta.safeParse(file.meta) : null;
+  const meta = file ? FileMeta.safeParse(file.meta) : null;
   if (!file || !meta?.success) throw notFound();
   const { original } = meta.data;
   if (which === "original" && !original) throw notFound();
@@ -456,7 +456,7 @@ async function markSaved(
   return candidates.map((item, i) => ({ ...item, saved: saved[i] ?? null }));
 }
 
-async function savedAs(db: Db, member: Member, key: string): Promise<string | null> {
+export async function savedAs(db: Db, member: Member, key: string): Promise<string | null> {
   const { data, error } = await db
     .from("catalog_item")
     .select("id")
@@ -816,6 +816,9 @@ export interface FromPortal {
  * Agrega un equipo de un portal con su archivo 3D. Si ya estaba —la misma ficha, o la misma marca y
  * modelo guardados desde la web pública— no se repite: se le pone el archivo si le faltaba. `fetchModel`
  * se llama solo si hace falta bajarlo.
+ *
+ * Bajar y convertir va en su propia fila: un equipo con todos sus tornillos demora más de un minuto, y
+ * mientras tanto se sigue pudiendo guardar en la librería.
  */
 export function addFromPortal(
   db: Db,
@@ -825,11 +828,15 @@ export function addFromPortal(
   fetchModel: () => Promise<Uint8Array | null>,
   convert = convertFile,
 ): Promise<FromPortal> {
-  return oneAtATime("libreria:guardar", async () => {
+  return oneAtATime("libreria:portal", async () => {
     const key = keyOfItem(item);
-    const before = (await savedAs(db, member, key)) ?? (await sameProduct(db, member, item, brand));
-    const now = before === null ? null : await getProduct(db, member, before);
-    if (now && (now.model3d || now.confirmed)) return { result: "repeated", product: now };
+    const find = async (): Promise<Product | null> => {
+      const id = (await savedAs(db, member, key)) ?? (await sameProduct(db, member, item, brand));
+      return id === null ? null : getProduct(db, member, id);
+    };
+    const isReady = (one: Product): boolean => Boolean(one.model3d) || one.confirmed;
+    const before = await find();
+    if (before && isReady(before)) return { result: "repeated", product: before };
 
     const bytes = await fetchModel();
     const about = {
@@ -839,59 +846,65 @@ export function addFromPortal(
       licenseUrl: null,
       attribution: brand,
       // Mandan las medidas guardadas: una persona pudo corregirlas.
-      dims: now?.dims ?? item.dims,
+      dims: before?.dims ?? item.dims,
     };
     const model =
       bytes &&
       ((await sameFile(db, member, bytes)) ??
         (await storeFile(db, member, about, "model", bytes, convert)));
     if (!model) return { result: "added", product: null };
-    if (now) {
+
+    return oneAtATime("libreria:guardar", async (): Promise<FromPortal> => {
+      // Mientras se convertía, otra persona pudo guardarlo o confirmarlo.
+      const now = await find();
+      if (now && isReady(now)) return { result: "repeated", product: now };
+      if (now) {
+        const { data, error } = await db
+          .from("catalog_item")
+          .update({ model_asset_id: model })
+          .eq("id", now.id)
+          .eq("org_id", member.orgId)
+          .eq("status", "draft")
+          .select("id");
+        if (error) throw unavailable();
+        const product = await getProduct(db, member, now.id);
+        return { result: data.length > 0 ? "completed" : "repeated", product };
+      }
       const { data, error } = await db
         .from("catalog_item")
-        .update({ model_asset_id: model })
-        .eq("id", now.id)
-        .eq("org_id", member.orgId)
-        .eq("status", "draft")
-        .select("id");
-      if (error) throw unavailable();
-      const product = await getProduct(db, member, now.id);
-      return { result: data.length > 0 ? "completed" : "repeated", product };
-    }
-    const { data, error } = await db
-      .from("catalog_item")
-      .insert({
-        org_id: member.orgId,
-        name: item.title,
-        category: item.category,
-        family: item.family,
-        mount: item.mount,
-        brand,
-        model: item.model,
-        dims_mm: item.dims as unknown as Json,
-        dims_source: item.dimsSource,
-        model_asset_id: model,
-        source_url: item.page,
-        source_key: key,
-      })
-      .select("id")
-      .single();
-    if (error?.code === "23505") {
-      const other = await savedAs(db, member, key);
-      if (other) return { result: "repeated", product: await getProduct(db, member, other) };
-    }
-    if (error || !data) throw unavailable();
-    return { result: "added", product: await getProduct(db, member, data.id) };
+        .insert({
+          org_id: member.orgId,
+          name: item.title,
+          category: item.category,
+          family: item.family,
+          mount: item.mount,
+          brand,
+          model: item.model,
+          dims_mm: item.dims as unknown as Json,
+          dims_source: item.dimsSource,
+          model_asset_id: model,
+          source_url: item.page,
+          source_key: key,
+        })
+        .select("id")
+        .single();
+      if (error?.code === "23505") {
+        const other = await savedAs(db, member, key);
+        if (other) return { result: "repeated", product: await getProduct(db, member, other) };
+      }
+      if (error || !data) throw unavailable();
+      return { result: "added", product: await getProduct(db, member, data.id) };
+    });
   });
 }
 
 /** "iCombi Pro 6-1/1" y "ICOMBI PRO 6 1/1" son el mismo. */
 const codeOf = (text: string): string => plain(text).replace(/ /g, "");
 
-async function sameProduct(
+export async function sameProduct(
   db: Db,
   member: Member,
-  item: PortalItem,
+  item: Pick<PortalItem, "page" | "model" | "title">,
   brand: string,
 ): Promise<string | null> {
   const { data, error } = await db
@@ -931,10 +944,11 @@ async function sameFile(db: Db, member: Member, bytes: Uint8Array): Promise<stri
   return null;
 }
 
-const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+export const sha256 = (bytes: Uint8Array): string =>
+  createHash("sha256").update(bytes).digest("hex");
 
 /** Dónde quedó el archivo. null: no se pudo guardar. */
-async function upload(
+export async function upload(
   db: Db,
   member: Member,
   bytes: Uint8Array,
