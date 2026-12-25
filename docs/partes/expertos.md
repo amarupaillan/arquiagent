@@ -111,12 +111,12 @@ Después, lo mismo con `--take 2` y `--take 3`, y otros nombres.
 2. **Conectar `leer-croquis` y `cocina-industrial`** al croquis, apagadas hasta medir. Hecho.
 3. **Medir** esas dos en el Mac.
 4. **`equipos-de-cocina`** (Catálogo) en las llamadas 6 y 7.
-5. **`maqueta` y `componentes`** en 3, 4, 5 y 9: en el mapa, apagadas. Falta resolver las contradicciones de abajo y medir.
+5. **`maqueta` y `componentes`** en 3, 4, 5 y 9: en el mapa, apagadas. Falta que entren las guías corregidas (PR #42) y medir.
 6. **`leer-plano-*`**, cuando Lector tenga una llamada que mire el plano.
 
 ## `maqueta` y `componentes`: qué revisar antes de medir
 
-Las dos están en el mapa, sin encender: `maqueta` en terminaciones y en la orden corta sobre la maqueta; `componentes` en cambiar una pieza. Al compararlas con los prompts aparecen contradicciones. Con dos reglas opuestas el modelo elige cualquiera, así que las resuelve primero su dueño, Maqueta y componentes:
+Las dos están en el mapa, sin encender: `maqueta` en terminaciones y en la orden corta sobre la maqueta; `componentes` en cambiar una pieza. Al compararlas con los prompts aparecieron estas contradicciones. Maqueta y componentes las corrigió en el PR #42: manda el prompt. **No medir antes de que ese PR esté en `main`:** con dos reglas opuestas el modelo elige cualquiera. Lo que se encontró:
 
 | Guía | Dice | El prompt dice |
 |---|---|---|
@@ -133,14 +133,7 @@ Para medir `componentes`, ya corregida, en el Mac (108 llamadas al modelo chico,
 node apps/web/evals/componentes.ts --quiet --out componentes.json
 ```
 
-**Frases que no llegan a esa IA.** Con la pieza elegida, estas se van a otro lado y ninguna guía las arregla. Es un problema de `component-talk.ts` y `new-wall.ts`, sin corregir:
-
-| Frase | Qué pasa hoy |
-|---|---|
-| "ponle un separador vertical al medio" (estantería) | Cree que pide un muro: "¿En qué recinto va el muro?" |
-| "que tenga una sola taza" (lavafondos 2 tazas) | Va a la orden corta, porque "taza" está en el nombre de la pieza |
-| "la del medio sácala", "la segunda de arriba para abajo con hoyitos" | Van a la orden corta |
-| "ponle una baranda por atrás", "ciérrale el costado izquierdo con un panel" | Van a la orden corta |
+**Qué llega a esa IA.** Con un equipo elegido, va primero ahí lo que nombra una parte ("baranda", "panel"), un orden ("la segunda", "la del medio") o dividir la pieza. Mover, girar, borrar y dar medidas siguen por las reglas y la orden corta. Dividir algo que nombra un recinto ("divide el comedor") es un muro. Una palabra que no está en `component-talk.ts` todavía puede perderse: se agrega con su prueba.
 
 ## Qué necesita cada chat
 

@@ -40,7 +40,7 @@ const BY_ORDER =
   /(?<!\b(?:a|de|con|contra|hasta|como) )\b(?:la|el|las|los) (?:primer[ao]?s?|segund[ao]s?|tercer[ao]?s?|cuart[ao]s?|quint[ao]s?|ultim[ao]s?|del? (?:al )?medio|del centro|de (?:mas )?(?:arriba|abajo))\b/;
 /** "Que la divida en dos", con una pieza elegida, es de la pieza si no nombra un muro ni un recinto. */
 const WALL_OR_ROOM =
-  /\b(?:muros?|muritos?|pared(?:es)?|murallas?|tabiques?|recintos?|piezas?|salas?)\b/;
+  /\b(?:muros?|muritos?|pared(?:es)?|murallas?|tabiques?|recintos?|piezas?|salas?|cocinas?|comedor(?:es)?|banos?|bodegas?|despensas?|pasillos?|espacios?|areas?|zonas?|local(?:es)?)\b/;
 /** Correr, girar o alinear la pieza entera no es cambiarla por dentro. */
 const PLACES =
   /\b(?:corr[ea]|muev[ea]|gir[ea]|rot[ea]|aline[ae]|desplaz[ae]|centr[ae]|arrim[ae]|acerc[ae]|alej[ae])(?:l[aeo]s?)?\b/;

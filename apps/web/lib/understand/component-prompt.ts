@@ -7,7 +7,7 @@ import { kindOf, type Turn } from "./component-talk.ts";
 import { tokenize, toMm } from "./quantities.ts";
 
 /** Cambia cuando cambian las instrucciones. */
-export const COMPONENT_PROMPT_VERSION = "partes-2";
+export const COMPONENT_PROMPT_VERSION = "partes-3";
 
 /** Una parte tal como se dibuja hoy. La entrega `scene-core`, que es quien la dibuja. */
 export interface DrawnPart {
@@ -89,7 +89,7 @@ size, en edit, es la medida de toda la pieza en mm: width, depth, height, base_z
 3. Cambia solo lo que pidió. Lo demás no se nombra.
 4. Si corrige lo que recién hiciste ("no, la segunda"), arregla también lo que quedó mal: devuelve esa parte a como estaba en "Antes del último cambio".
 5. Lo más probable se hace, no se pregunta: puede deshacerlo con un toque. Pregunta solo si de verdad hay dos lecturas que cambian el resultado. Entonces question lleva de 2 a 4 options, cada una un edit completo y distinto, y edit va en null.
-6. other: solo si no habla de cambiar una de estas piezas (mover, girar, borrar la pieza, agregar una pieza nueva, agregar o correr un muro). Di por qué y deja lo demás en null.
+6. other: solo si no habla de cambiar una de estas piezas (mover, girar, borrar la pieza, agregar una pieza nueva, agregar o correr un muro, dividir un recinto). Di por qué y deja lo demás en null.
 7. explain: solo si pregunta algo de la pieza o reclama ("no aparece", "¿cuántas repisas tiene?") sin pedir un cambio. Contesta en una frase, tratándolo de usted, con lo que dicen los datos de arriba y nada más. Si el reclamo deja claro qué quería, mejor haz el cambio en edit.
 8. Un pedido raro igual se intenta: con shape y approx casi todo se puede dibujar.
 

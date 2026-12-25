@@ -93,6 +93,10 @@ describe("con la pieza elegida, lo dicho llega primero a quien cambia piezas", (
   it.each([
     "agrega un muro al medio",
     "divide la bodega en dos",
+    "divide el comedor en dos",
+    "separa el baño al medio",
+    "que divida este espacio en dos",
+    "divide el local por la mitad",
     "pon un tabique que divida en dos",
     "córrela 50 a la derecha",
     "ponla al lado de la del medio",
