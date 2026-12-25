@@ -296,6 +296,10 @@ describe("lo que no es seguro no se adivina", () => {
   it("un sí solo acepta cuando hay una propuesta esperando", () => {
     expect(ask("sí", [TABLE], { awaiting: null })).toEqual(UNSURE);
     expect(ask("sí", [TABLE], { awaiting: "question" })).toEqual(UNSURE);
+    for (const said of ["cancela", "vuelve atrás"]) {
+      expect(ask(said, [TABLE], { awaiting: "question" })).toEqual(UNSURE);
+      expect(ask(said, [TABLE])).toEqual({ kind: "control", action: "undo" });
+    }
   });
 
   it("subir algo que cuelga, un vano o una cenefa puede ser su altura", () => {

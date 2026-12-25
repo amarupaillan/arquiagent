@@ -16,6 +16,9 @@ const ON_IT = /^[a-z]{2,}(?:la|lo|le|las|los|les)\b/;
 /** "A la pata", "al mesón": a quién se le hace. */
 const TARGET = /\b(?:al|a la|a los|a las|a el) ([a-z]+)/g;
 
+/** "Al borde", "al lateral": dónde, no a quién. */
+const PLACE = /^(?:nivel(?:es)?|bordes?|lateral(?:es)?|lados?|esquinas?|centro|fondo|frente)$/;
+
 /**
  * Lo que se dice con una parte tocada en el diseñador es de ella, y va con su nombre delante. Las
  * órdenes a la app ("deshacer", "está bien", "saca una foto") y las frases que nombran otra cosa pasan
@@ -35,7 +38,7 @@ export function forPart(said: string, doc: Doc, part: string): string {
     const elsewhere = [...text.matchAll(TARGET)].some(
       ([, word = ""]) =>
         nameTokens(word).some((token) => heads.includes(token)) ||
-        (PARTS.test(word) && other(word)),
+        (PARTS.test(word) && !PLACE.test(word) && other(word)),
     );
     return elsewhere ? said : `${part}: ${said}`;
   }

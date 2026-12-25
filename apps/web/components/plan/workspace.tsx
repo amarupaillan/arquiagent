@@ -30,7 +30,7 @@ import { forPart } from "../designer/said";
 import { componentTalk, justOk, type Turn } from "../../lib/understand/component-talk";
 import { FLOOR_ID } from "../../lib/understand/floor";
 import { asksWall } from "../../lib/understand/new-wall";
-import { saysUndo } from "../../lib/understand/quick";
+import { saysCancel, saysUndo } from "../../lib/understand/quick";
 import {
   aboutLight,
   aboutPlan,
@@ -903,6 +903,15 @@ export function Workspace(props: WorkspaceProps) {
     // Lo que conteste se lee en la conversación.
     setTab("conversacion");
     setFinding(null);
+    // Con una pregunta a la vista, "cancela" la deja atrás: no deshace lo que ya estaba dado por bueno.
+    if (photo === null && saysCancel(words)) {
+      if (doubt !== null || asking !== null) {
+        quiet();
+        note(words, "Listo, no cambié nada.");
+        return true;
+      }
+      if (openQuestion(plan.messages) !== null) return toReader(words, photo);
+    }
     // Una terminación no contesta la pregunta del plano: se pone igual y la pregunta sigue ahí. Pero
     // "¿Hacia dónde abre? Hacia arriba" es una respuesta, aunque suene a terminación.
     // Un "sí" a lo que se le preguntó recién sobre su frase tampoco es para la pregunta de antes.

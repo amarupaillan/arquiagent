@@ -21,6 +21,11 @@ import { kitchen, stubResolve } from "./stub-resolve";
 vi.mock("server-only", () => ({}));
 const fake = vi.hoisted(() => ({ products: [] as object[] }));
 vi.mock("../lib/library/store", () => ({ listProducts: async () => fake.products }));
+const keptInLibrary = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../lib/library/own", async (real) => ({
+  ...(await real<typeof import("../lib/library/own")>()),
+  keepComponents: keptInLibrary,
+}));
 
 const person = (userId: string): Member => ({
   userId,
@@ -140,6 +145,16 @@ describe("proponer un cambio con los botones", () => {
     expect(xOf(await plan())).toBe(1320);
     await decide(as(ana), ana, planId, "deshacer", await seenNow());
     expect(xOf(await plan())).toBe(1310);
+  });
+
+  it("en la librería queda la forma con que se queda la persona, no cada arrastre", async () => {
+    keptInLibrary.mockClear();
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    expect(keptInLibrary).not.toHaveBeenCalled();
+    await decide(as(ana), ana, planId, "aceptar", await seenNow());
+    expect(keptInLibrary).toHaveBeenCalledTimes(1);
   });
 
   it("un toque de botón no se junta con un gesto anterior", async () => {

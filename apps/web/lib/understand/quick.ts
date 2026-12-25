@@ -54,6 +54,8 @@ const ERASE = /^(?:borr|elimin)[ea](?:l[ao]| est[aeo])$/;
 const KNOCK_DOWN = /^bot[ea]lo$/;
 const UNDO =
   /^(?:(?:deshaz|deshaga|deshacer|deshazlo|deshagalo)(?: lo ultimo| eso| esto)?|vuelve atras|cancela(?:r|lo)?)$/;
+/** Con una pregunta abierta, dejarla sin contestar: no toca el plano. */
+const CANCEL = /^(?:vuelve atras|cancela(?:r|lo)?)$/;
 const YES = /^(?:si|ok|dale|perfecto|(?:asi )?esta bien)(?: (?:asi )?esta bien)?$/;
 
 type SizeWord =
@@ -103,6 +105,7 @@ export function quickCommand(said: string, context: QuickContext): Quick {
   const { shape, quantity } = parsed;
 
   if (quantity === null) {
+    if (context.awaiting === "question" && CANCEL.test(shape)) return UNSURE;
     if (UNDO.test(shape)) return { kind: "control", action: "undo" };
     if (YES.test(shape) && context.awaiting === "proposal") {
       return { kind: "control", action: "accept" };
@@ -125,6 +128,12 @@ export function quickCommand(said: string, context: QuickContext): Quick {
 export function saysUndo(said: string): boolean {
   const parsed = shapeOf(said);
   return parsed !== null && parsed.quantity === null && UNDO.test(parsed.shape);
+}
+
+/** "Cancela" o "vuelve atrás", que con una pregunta abierta la dejan atrás. */
+export function saysCancel(said: string): boolean {
+  const parsed = shapeOf(said);
+  return parsed !== null && parsed.quantity === null && CANCEL.test(parsed.shape);
 }
 
 function order(
