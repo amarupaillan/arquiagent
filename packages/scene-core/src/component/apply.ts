@@ -191,12 +191,22 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
     }
     const look =
       isGlass(id) || materialOf(spec.material ?? "")?.group === "glass" ? "glass" : "steel";
-    const solids = shapes.map((shape, i): Part => ({
-      name: i === 0 ? id : `${id}_r${i + 1}`,
-      part: id,
-      look,
-      shape: stretchedShape(shape, by),
-    }));
+    const placed = shapes.map((shape) => stretchedShape(shape, by));
+    const slivers = placed.some((shape) => {
+      const box = boundsOf([shape]);
+      return AXES.some((axis) => span(box[axis]) < THINNEST);
+    });
+    if (slivers && spec.hidden !== true) {
+      notes.add(`En ${nameOf(id)} no caben tantas: se dibuja entera, sin separarlas.`);
+    }
+    const solids = (slivers ? [prism(atLeast(boundsOf(placed)))] : placed).map(
+      (shape, i): Part => ({
+        name: i === 0 ? id : `${id}_r${i + 1}`,
+        part: id,
+        look,
+        shape,
+      }),
+    );
     if (look === "glass" && spec.hidden !== true) openFor(solids, parts);
     finish(id, solids, spec.hidden === true, true);
     // One part, one solid, however many times it is repeated.
@@ -219,6 +229,15 @@ export function applyComponent(sketch: Sketch, component: Component | undefined)
   }
   return { parts, notes: [...notes] };
 }
+
+/** Thinner than this, mm, a repeated piece is not a solid any more: its two faces are the same one. */
+const THINNEST = 0.05;
+/** The least a part can be asked to measure, mm: an edge thinner than that grows from its middle. */
+const atLeast = (box: Bounds, least = 1): Bounds => {
+  const wide = ([a, b]: Range): Range =>
+    b - a >= least ? [a, b] : [(a + b - least) / 2, (a + b + least) / 2];
+  return { x: wide(box.x), y: wide(box.y), z: wide(box.z) };
+};
 
 /** "All of it in copper" is not said of its glass, its knobs or its burners. */
 const NOT_BODY: ReadonlySet<string> = new Set(["glass", "rubber", "burner"]);
@@ -255,6 +274,17 @@ function dealOut({ parts, frame, counted }: Sketch, component: Component | undef
     const cell = span(width) / Math.max(1, count);
     const k = Math.min(1, (0.96 * cell) / span(box.x));
     const middle = (box.x[0] + box.x[1]) / 2;
+    const stays = (p: Part): boolean =>
+      !ids.includes(p.part) && !(p.on !== undefined && ids.includes(p.on));
+    // What rides on another part keeps its name: the joint of the shelf is not the one of the top.
+    const used = new Set(out.filter(stays).map((p) => p.part));
+    const riderId = (part: string, n: number): string => {
+      const kind = groupOf(part);
+      let at = n;
+      while (used.has(`${kind}_${at}`)) at += 1;
+      used.add(`${kind}_${at}`);
+      return `${kind}_${at}`;
+    };
     const copies = Array.from({ length: count }, (_, i): Part[] => {
       const id = count === 1 ? first : `${group}_${i + 1}`;
       const by: Stretch = {
@@ -267,14 +297,15 @@ function dealOut({ parts, frame, counted }: Sketch, component: Component | undef
         part,
         shape: stretchedShape(p.shape, by),
       });
+      const named = new Map(
+        [...new Set(riders.map((p) => p.part))].map((part) => [part, riderId(part, i + 1)]),
+      );
       return [
         ...own.map((p) => copy(p, id)),
-        ...riders.map((p) => ({ ...copy(p, `${groupOf(p.part)}_${i + 1}`), on: id })),
+        ...riders.map((p) => ({ ...copy(p, named.get(p.part) ?? p.part), on: id })),
       ];
     }).flat();
     const at = out.findIndex((p) => p.part === first);
-    const stays = (p: Part): boolean =>
-      !ids.includes(p.part) && !(p.on !== undefined && ids.includes(p.on));
     out = [...out.slice(0, at).filter(stays), ...copies, ...out.slice(at).filter(stays)];
   }
   return out;

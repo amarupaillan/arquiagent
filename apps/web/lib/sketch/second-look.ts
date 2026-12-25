@@ -2,6 +2,7 @@ import type { ImageInput, ObjectRequest } from "@arquiagent/ai-adapter";
 import type { Doc } from "@arquiagent/plan-core";
 import { z } from "zod";
 
+import { systemFor } from "../understand/guides.ts";
 import type { CheckedMeasurement, SketchAi, SketchResult } from "./read.ts";
 import { type Question, withoutDialect } from "./reply.ts";
 import { doubtNotice, isFlat, spoken, swingQuestion, wallPlace } from "./words.ts";
@@ -77,7 +78,7 @@ export async function lookAgain(
 ): Promise<SecondLook> {
   const { output } = await options.ai.generateObject({
     model: options.model,
-    system: SECOND_LOOK_SYSTEM,
+    system: await systemFor("sketch_check", SECOND_LOOK_SYSTEM),
     prompt: "Copia los números de este croquis.",
     image,
     schema: SECOND_LOOK_JSON_SCHEMA,

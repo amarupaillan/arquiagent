@@ -1,6 +1,8 @@
 import type { Component, EquipmentBuild } from "@arquiagent/ops-schema";
 import type { ModelBounds } from "@arquiagent/scene-core";
 
+import type { FoundPrice } from "./price.ts";
+
 export const FAMILIES = ["equipment", "furniture", "lighting", "decoration"] as const;
 export type Family = (typeof FAMILIES)[number];
 export type Mount = "floor" | "counter" | "wall" | "ceiling";
@@ -45,10 +47,19 @@ export interface Product {
   confirmed: boolean;
   /** Pieza de muestra con medidas supuestas: no es un producto de verdad. */
   generic: boolean;
+  /** Lo que dice su ficha además de las medidas: conexiones, consumo, peso. */
+  facts?: readonly ProductFact[] | undefined;
   /** Partes de un componente propio que se apartan de lo normal. */
   component?: Component | undefined;
   /** Patas, repisa y respaldo de un componente propio. */
   build?: EquipmentBuild | undefined;
+}
+
+export interface ProductFact {
+  /** `power`, `gas`, `drain`…; `weight`; `none` si `spec` es algo que no lleva; `note`, un aviso;
+   * `photo`, la página donde se ve. */
+  type: string;
+  spec: string;
 }
 
 export interface ProductModel {
@@ -59,6 +70,8 @@ export interface ProductModel {
   /** Se puede mostrar en la maqueta. Si no, se dibuja la forma genérica con las medidas reales. */
   ready: boolean;
   bounds: ModelBounds | null;
+  /** Lo que publicó el fabricante, cuando lo que se muestra es una conversión. */
+  original?: { url: string; format: string } | null;
 }
 
 export interface FoundFile {
@@ -87,6 +100,8 @@ export interface Candidate {
   dimsSource: string | null;
   /** La página da medidas distintas: hay que preguntar cuál es. */
   dimsUnclear: boolean;
+  /** Lo que la página dice que cuesta. Falta en las búsquedas guardadas antes de leer precios. */
+  price?: FoundPrice | null | undefined;
   /** Dirección pública de la foto. */
   photo: string | null;
   /** El mejor archivo 3D publicado, si hay. */

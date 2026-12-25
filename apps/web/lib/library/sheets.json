@@ -1,0 +1,3567 @@
+[
+  {
+    "brand": "Rational",
+    "model": "iCombi Pro 6-1/1",
+    "source": "https://images.jumpseller.com/store/maigas/33820374/attachments/308b7efc92374c7084366657924e3f9c/Ficha-ICP6E-6G.pdf?1772641664",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 850,
+      "d": 842,
+      "h": 804,
+      "quote": "Dimensiones (An x Al x Pr) ... Sistema de cocción (completo) 850 x 804 x 842 mm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico con neutro (3 NAC), fusible 16 A",
+        "quote": "Tensión 3 NAC 400 V ... Fusible automático 16 A"
+      },
+      {
+        "type": "power",
+        "spec": "10,8 kW",
+        "quote": "Potencia de conexión de la versión eléctrica 10,8 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Toma de agua 3/4\", 1,0-6,0 bar, máx. 12 l/min",
+        "quote": "Toma de agua 3/4‘‘ / Presión del agua (presión de flujo) 1,0 - 6,0 bar / Caudal de flujo máximo por sistema de cocina 12 l/min"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe DN 50",
+        "quote": "Desagüe DN 50"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://maigas.cl/icombi-pro-6-11-elect",
+    "note": "Versión eléctrica. Hoja de Rational alojada por el distribuidor maigas.cl. Medidas con manilla y tubo de ventilación; cuerpo 850 x 775 x 754 (an x pr x al). La página de Maigas invierte fondo y alto (804/842); el folleto de Rational confirma la hoja. Peso omitido: 99 kg (página), 100 (hoja), 101 (folleto). Maigas indica 380 V/50 Hz. La hoja dice \"agua\" sin temperatura."
+  },
+  {
+    "brand": "Rational",
+    "model": "iCombi Pro 10-1/1",
+    "source": "https://images.jumpseller.com/store/maigas/33820376/attachments/356b768fd3538bcd559083e882743af3/Ficha-ICP10E-10G.pdf?1772641847",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 850,
+      "d": 842,
+      "h": 1064,
+      "quote": "Dimensiones (An x Al x Pr) Sistema de cocción (completo) 850 x 1064 x 842 mm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico con neutro (3 NAC), fusible 32 A",
+        "quote": "Tensión 3 NAC 400 V ... Fusible automático 32 A"
+      },
+      {
+        "type": "power",
+        "spec": "18,9 kW",
+        "quote": "Potencia de conexión de la versión eléctrica 18,9 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Toma de agua 3/4\", 1,0-6,0 bar, máx. 12 l/min",
+        "quote": "Toma de agua 3/4‘‘ / Presión del agua (presión de flujo) 1,0 - 6,0 bar / Caudal de flujo máximo por sistema de cocina 12 l/min"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe DN 50",
+        "quote": "Desagüe DN 50"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://maigas.cl/icombi-pro-10-11-elect",
+    "note": "Versión eléctrica. Hoja de Rational alojada por el distribuidor maigas.cl. Medidas con manilla y tubo de ventilación; cuerpo 850 x 775 x 1014 (an x pr x al). Peso omitido: 127 kg (página de Maigas) contra 130 kg (hoja y folleto de Rational). Maigas indica 380 V/50 Hz. La hoja dice \"agua\" sin temperatura."
+  },
+  {
+    "brand": "Rational",
+    "model": "iCombi Pro 20-1/1",
+    "source": "https://toolbox.rational-online.com/direct-download/1575605/167462/20.738_Brochure_iCombi_Pro_A4-en_AU.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 877,
+      "d": 913,
+      "h": 1872,
+      "quote": "20-1/1: Width 877 mm; Depth (including door handle) 847 (913) mm; Height (including ventilation pipe) 1,807 (1,872) mm"
+    },
+    "weight": {
+      "kg": 254,
+      "quote": "Electric: Weight 254 kg"
+    },
+    "needs": [
+      {
+        "type": "water_cold",
+        "spec": "Toma de agua R 3/4\", 1,0-6,0 bar",
+        "quote": "Water inlet R 3/4\" / Water pressure 1.0 - 6.0 bar"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe DN 50",
+        "quote": "Drain DN 50"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://toolbox.rational-online.com/direct-download/1575605/167462/20.738_Brochure_iCombi_Pro_A4-en_AU.pdf",
+    "note": "Versión eléctrica. Folleto de Rational para Australia, p. 29. Medidas con manilla y tubo; cuerpo 877 x 847 x 1807 (an x pr x al). Electricidad omitida: solo se leyó la versión australiana (415 V, 40,4 kW, 3 x 63 A); falta la de 380/400 V. No se usó la hoja de la lista: catering-appliance.com prohíbe el acceso automatizado."
+  },
+  {
+    "brand": "Unox",
+    "model": "CHEFTOP MIND.Maps PLUS XEVC-1011-EPRM",
+    "source": "https://www.unox.com/en_id/ovens/cheftop-mindmaps-plus-xevc-1011-eprm/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 750,
+      "d": 783,
+      "h": 1010,
+      "quote": "Width: 750 mm; Depth: 783 mm; Height: 1010 mm"
+    },
+    "weight": {
+      "kg": 98,
+      "quote": "Weight: 98 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380-415 V 3N~ o 220-240 V 3~, 50/60 Hz",
+        "quote": "380-415V 3N~ / 220-240V 3~ ; 50 / 60 Hz"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Entrada de agua 3/4\", 1,5-6 bar (2 bar recomendados)",
+        "quote": "Drinking water inlet: 3/4\" NPT*, line pressure: 22 to 87 psi; 1.5 to 6 Bar (29 psi; 2 Bar recommended)"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.unox.com/en_id/ovens/cheftop-mindmaps-plus-xevc-1011-eprm/",
+    "note": "Potencia omitida: la página dice 18,8 kW y la hoja de Unox (PDF 2020) 18,5 kW. Agua leída en esa hoja (cdn.shopify.com, Unox_XEVC-1011-EPRM_SpecSheet.pdf), sin temperatura. Desagüe existe, sin diámetro indicado."
+  },
+  {
+    "brand": "Electrolux Professional",
+    "model": "SkyLine PremiumS 10GN1/1 (229789)",
+    "source": "https://www.electroluxprofessional.com/sg/commercial-kitchen-equipment/commercial-ovens/skyline-combi-oven/skyline-premiums-electric-combi-oven-10gn1-1-229789/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 867,
+      "d": 775,
+      "h": 1058,
+      "quote": "External dimensions, Width: 867 mm; External dimensions, Depth: 775 mm; External dimensions, Height: 1058 mm"
+    },
+    "weight": {
+      "kg": 138,
+      "quote": "Net weight: 138 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380-415 V, trifásico con neutro (3N), 50-60 Hz",
+        "quote": "Supply voltage: 380-415 V/3N ph/50-60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "20,3 kW máx.; 19 kW por defecto",
+        "quote": "Electrical power max.: 20.3 kW / Electrical power, default: 19 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "2 entradas de agua (CWI1-CWI2) 3/4\", 1-6 bar",
+        "quote": "Water inlet connections \"CWI1-CWI2\": 3/4\" / Pressure, bar min/max: 1-6 bar"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 50 mm",
+        "quote": "Drain \"D\": 50mm"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.electroluxprofessional.com/sg/commercial-kitchen-equipment/commercial-ovens/skyline-combi-oven/skyline-premiums-electric-combi-oven-10gn1-1-229789/",
+    "note": "PNC 229789, página de Singapur. Sin caudal de extracción en la ficha."
+  },
+  {
+    "brand": "Convotherm",
+    "model": "maxx pro C4ET10.10ES",
+    "source": "https://www.klimatek.com/resources/Convotherm-maxxpro-EasyTouch1010-Spec-Sheet.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 875,
+      "d": 792,
+      "h": 1058,
+      "quote": "Front view / View from above (plano acotado, p. 3): 875; 792; 1058"
+    },
+    "weight": {
+      "kg": 120,
+      "quote": "Empty weight without options* / accessories 120 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "3N~ 400 V, 50/60 Hz, 28,1 A (también 3~ 400, 230 o 200 V)",
+        "quote": "3N~ 400V 50/60Hz* ... Rated current 28.1 A"
+      },
+      {
+        "type": "power",
+        "spec": "19,5 kW (a 400 V)",
+        "quote": "Rated power consumption 19.5 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "2 conexiones G 3/4\", 1,5-6 bar",
+        "quote": "Water supply* 2 x G 3/4'' fixed connection ... Flow pressure 150 - 600 kPa (1.5 - 6 bar)"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe DN 50 (interior mín. 46 mm)",
+        "quote": "Type DN 50 (min. internal Ø: 46 mm)"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.klimatek.com/resources/Convotherm-maxxpro-EasyTouch1010-Spec-Sheet.pdf",
+    "note": "Hoja de Convotherm del C4 eT 10.10 ES (06/21) alojada por un distribuidor. Medidas leídas en el plano, con patas de 100 mm. La lista cita la versión de 240 V de EE. UU.; esta hoja es la internacional. La hoja dice \"agua\", máx. 40 °C."
+  },
+  {
+    "brand": "Rational",
+    "model": "iVario Pro 2-S",
+    "source": "https://www.metos.fi/en/p/metos-ivario-pro-2-s-standard-90mm-feet-p_mg4353320",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1100,
+      "d": 938,
+      "h": 482,
+      "quote": "Item width mm | 1100; Item depth mm | 938; Item height mm | 482"
+    },
+    "weight": {
+      "kg": 132,
+      "quote": "Net weight | 132 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico (3NPE), 50/60 Hz, fusible 32 A",
+        "quote": "Connection voltage V | 400; Number of phases | 3NPE; Frequency Hz | 50/60; Fuse Size A | 32"
+      },
+      {
+        "type": "power",
+        "spec": "21 kW",
+        "quote": "Connection power kW | 21"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Agua fría R 3/4\"",
+        "quote": "Cold water diam. | R3/4\""
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 40 mm",
+        "quote": "Drain diameter | 40"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.metos.fi/en/p/metos-ivario-pro-2-s-standard-90mm-feet-p_mg4353320",
+    "note": "Versión estándar de sobremesa con patas de 90 mm, sin mesa ni base; el alto es el del equipo solo.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Electrolux Professional",
+    "model": "900XP gas 80 L Duomat (391136)",
+    "source": "https://www.electroluxprofessional.com/commercial-kitchen-equipment/cooking-ranges/e-xp-700-900-modular-cooking/modular-cooking-line-900xp-gas-bratt-pan-80lt-with-duomat-bottom-391136/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 800,
+      "d": 930,
+      "h": 850,
+      "quote": "External dimensions, Width: 800 mm; External dimensions, Depth: 930 mm; External dimensions, Height: 850 mm"
+    },
+    "weight": {
+      "kg": 150,
+      "quote": "Net weight: 150 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "220-230 V, monofásico, 50 Hz",
+        "quote": "Supply voltage: 220-230 V/1 ph/50 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "0,1 kW",
+        "quote": "Total Watts: 0.1 kW"
+      },
+      {
+        "type": "gas",
+        "spec": "Gas natural G20 (20 mbar) o GLP, conexión 1/2\"",
+        "quote": "Standard gas delivery: Natural Gas G20 (20mbar) / Gas Type Option: LPG;Natural Gas / Gas Inlet: 1/2\""
+      },
+      {
+        "type": "gas",
+        "spec": "21 kW",
+        "quote": "Gas Power: 21 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Entrada de agua fría CWI1 (limpieza), sin medida en la hoja",
+        "quote": "CWI1 = Cold Water inlet 1 (cleaning)"
+      }
+    ],
+    "none": [],
+    "photo": "https://www.electroluxprofessional.com/commercial-kitchen-equipment/cooking-ranges/e-xp-700-900-modular-cooking/modular-cooking-line-900xp-gas-bratt-pan-80lt-with-duomat-bottom-391136/",
+    "note": "PNC 391136. La hoja PDF del fabricante marca una entrada de agua fría sin dar el diámetro. No menciona desagüe ni extracción.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Vulcan",
+    "model": "K40GLT",
+    "source": "https://www.hobart.ca/wp-content/uploads/pdfs/cooking/vulcan/steam/F37459.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "110-120 V, 50/60 Hz, 5 A, cable con enchufe de 3 patas",
+        "quote": "110-120V, 50-60 Hz, 5A, with 6 foot cord and three-prong grounding plug"
+      },
+      {
+        "type": "gas",
+        "spec": "Consumo 100.000 BTU/h",
+        "quote": "K40GLT 100,000 BTU/hr., 40 gallon true working capacity"
+      }
+    ],
+    "none": [],
+    "photo": null,
+    "note": "Falta la conexión de gas. La ficha no rotula un fondo total: medidas sin anotar. Un distribuidor da 1189 x 1191 x 1013 mm. Peso de 930 lb, sin decir si es neto. La llave de agua y la descarga son opcionales.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Vulcan",
+    "model": "Endurance 36S-6B",
+    "source": "https://www.hobart.ca/wp-content/uploads/pdfs/cooking/vulcan/ranges/F45327.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 914,
+      "d": 864,
+      "h": 1473,
+      "quote": "34\"d x 36\"w x 58\"h on 6\" adjustable legs"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Conexión trasera 3/4\", regulador incluido",
+        "quote": "4\" rear gas connection and pressure regulator"
+      },
+      {
+        "type": "gas",
+        "spec": "Consumo 215.000 BTU/h",
+        "quote": "Total input 215,000 BTU/hr"
+      },
+      {
+        "type": "gas",
+        "spec": "Presión: natural 5,0\" c.a.; propano 10,0\" c.a.",
+        "quote": "gas 5.0\" W.C., propane gas 10.0\" W.C."
+      },
+      {
+        "type": "exhaust",
+        "spec": "Requiere sistema de ventilación; caudal no indicado en la ficha",
+        "quote": "An adequate ventilation system is required"
+      }
+    ],
+    "none": ["power", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/pdfs/cooking/vulcan/ranges/F45327.pdf",
+    "note": "36S-6BN (gas natural) o 36S-6BP (propano): mismas medidas y consumo; elegir gas. Solo la versión con horno de convección (36C) lleva 115 V. Solo figura peso de envío (520 lb): peso neto pendiente."
+  },
+  {
+    "brand": "Garland",
+    "model": "G36-6R",
+    "source": "https://www.canadafoodequipment.com/wp-content/uploads/2023/08/6947_GAR_G36_Spec.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 902,
+      "d": 876,
+      "h": 1448,
+      "quote": "35-1/2\" [900mm]; 34-1/2\" [876mm]; 51\" [1296mm] STD BACKGUARD W/HIGH SHELF; 6\" [152mm]"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Entrada trasera 3/4\" NPT",
+        "quote": "3/4\" N.P.T."
+      },
+      {
+        "type": "gas",
+        "spec": "Consumo 236.000 BTU/h (gas natural)",
+        "quote": "Six OB w/26\" Oven 236,000"
+      },
+      {
+        "type": "gas",
+        "spec": "Presión: natural 4,5\" c.a. (11 mbar); propano 10\" c.a. (25 mbar)",
+        "quote": "4.5\" WC 11 mbar"
+      }
+    ],
+    "none": ["power", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.canadafoodequipment.com/wp-content/uploads/2023/08/6947_GAR_G36_Spec.pdf",
+    "note": "Ficha del fabricante alojada en un distribuidor. Alto = 51\" + patas 6\" = 57\" con respaldo alto y repisa estándar (rewonline.com también dice 57\"); con respaldo bajo son 45 3/8\". Un distribuidor redondea el ancho a 36\". Solo peso de envío (430 lb). Electricidad solo con horno de convección."
+  },
+  {
+    "brand": "Southbend",
+    "model": "S36D",
+    "source": "https://southbendnc.com/wp-content/uploads/2020/08/S36.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 927,
+      "d": 864,
+      "h": 1511,
+      "quote": "Exterior Width A 36.50\" (927), Depth B 34.00\" (864), G 59.50\" (1511)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Conexión trasera 3/4\" macho",
+        "quote": "male, rear gas connection"
+      },
+      {
+        "type": "gas",
+        "spec": "6 quemadores 28.000 BTU/h + horno 35.000 BTU/h (gas natural)",
+        "quote": "six (6) 28,000 BTU NAT (24,000 BTU LP)"
+      },
+      {
+        "type": "gas",
+        "spec": "Consumo total 203.000 BTU/h (gas natural)",
+        "quote": "203000 Total BTUs"
+      },
+      {
+        "type": "gas",
+        "spec": "Presión mínima: natural 7\" c.a.; propano 11\" c.a.",
+        "quote": "Minimum inlet pressure - Natural Gas is 7” W.C"
+      },
+      {
+        "type": "exhaust",
+        "spec": "Instalar bajo campana; caudal no indicado",
+        "quote": "Install under vented hood"
+      }
+    ],
+    "none": ["power", "water_cold", "water_hot", "drain"],
+    "photo": "https://southbendnc.com/wp-content/uploads/2020/08/S36.pdf",
+    "note": "Alto con patas de 6\" y respaldo con repisa. Consumo total leído en la página de producto de southbendnc.com. Solo figura peso embalado (535 lb): peso neto pendiente. Horno estándar sin conexión eléctrica."
+  },
+  {
+    "brand": "Imperial",
+    "model": "IR-6",
+    "source": "https://www.imperialrange.com/wp-content/uploads/2024/06/2024-Catalog-June24-compressed.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Consumo 227.000 BTU/h (67 kW)",
+        "quote": "IR-6 227,000 67 274 605"
+      }
+    ],
+    "none": ["water_cold", "water_hot", "drain"],
+    "photo": "https://www.imperialrange.com/wp-content/uploads/2024/06/2024-Catalog-June24-compressed.pdf",
+    "note": "Ancho en conflicto: la página de Imperial dice 38,50\" para IR-6 (36,00\" en otras variantes) y rewonline.com dice 36 x 31,5 x 56,5\"; se omiten medidas. Solo peso de envío (605 lb). Conexión de gas no indicada para este modelo en el catálogo 2024. Viene en gas natural o propano."
+  },
+  {
+    "brand": "Vulcan",
+    "model": "VCCG36",
+    "source": "https://www.hobart.ca/wp-content/uploads/pdfs/cooking/vulcan/griddles-charbroilers/F45440.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 914,
+      "d": 841,
+      "h": 478,
+      "quote": "VCCG36 36\" 33.1\" 18.8\" 14.7\" 3 72,000/90,000 (WIDTH DEPTH OVERALL HEIGHT COOKING HEIGHT)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120 V, monofásico, 50/60 Hz, 2 A, enchufe NEMA 5-15",
+        "quote": "120V 50/60 Hz. 2 Amp single phase with NEMA 5-15 USA"
+      },
+      {
+        "type": "gas",
+        "spec": "Conexión trasera 3/4\", reguladores internos",
+        "quote": "4\" rear gas connection and internal gas pressure"
+      },
+      {
+        "type": "gas",
+        "spec": "Presión: natural 4,0\" c.a.; propano 10,0\" c.a.",
+        "quote": "Natural Gas 4.0\" (102 mm) W.C."
+      },
+      {
+        "type": "exhaust",
+        "spec": "Requiere sistema de ventilación; caudal no indicado en la ficha",
+        "quote": "An adequate ventilation system is required"
+      }
+    ],
+    "none": ["water_cold", "water_hot", "drain"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/pdfs/cooking/vulcan/griddles-charbroilers/F45440.pdf",
+    "note": "Consumo según quemador: 72.000 BTU/h (infrarrojo) o 90.000 (atmosférico); la fila no elige, no se registra. Alto 18,8\" total con patas de 4\" (superficie de cocción 14,7\"). Solo peso de envío (475 lb con placa de acero).",
+    "mount": "counter"
+  },
+  {
+    "brand": "Imperial",
+    "model": "ITG-36",
+    "source": "https://www.imperialrange.com/wp-content/uploads/2024/06/2024-Catalog-June24-compressed.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Consumo 90.000 BTU/h (26 kW)",
+        "quote": "90,000 (26)"
+      }
+    ],
+    "none": ["water_cold", "water_hot", "drain"],
+    "photo": "https://www.imperialrange.com/wp-content/uploads/2024/06/2024-Catalog-June24-compressed.pdf",
+    "note": "El catálogo da ancho 36\" (914 mm) y fondo 32 3/8\" (822 mm), pero no el alto; rewonline.com dice 10\" sin aclarar si incluye las patas de 4\": medidas sin registrar. Solo peso de envío (430 lb). Conexión de gas no indicada para este modelo.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Vulcan",
+    "model": "VCRB36",
+    "source": "https://www.canadafoodequipment.com/wp-content/uploads/2021/08/vulcan_vcrb_charbroiler_specs.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 914,
+      "d": 686,
+      "h": 330,
+      "quote": "VCRB36 36\" 27\" 13\" 13\" 6 87,000 1 370 lbs/167 kg (WIDTH DEPTH OVERALL HEIGHT WORKING HEIGHT)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Conexión trasera 3/4\" NPT, regulador convertible a propano",
+        "quote": "4\" rear gas connection and convertible gas pressure"
+      },
+      {
+        "type": "gas",
+        "spec": "Consumo 87.000 BTU/h",
+        "quote": "VCRB36 36\" 27\" 13\" 13\" 6 87,000"
+      },
+      {
+        "type": "gas",
+        "spec": "Presión: natural 4,0\" c.a.; propano 10,0\" c.a.",
+        "quote": "Natural Gas 4.0\" (102 mm) W.C."
+      },
+      {
+        "type": "exhaust",
+        "spec": "Requiere sistema de ventilación; caudal no indicado en la ficha",
+        "quote": "An adequate ventilation system is required"
+      }
+    ],
+    "none": ["power", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.canadafoodequipment.com/wp-content/uploads/2021/08/vulcan_vcrb_charbroiler_specs.pdf",
+    "note": "Ficha del fabricante (10/10) alojada en un distribuidor. Alto con patas de 4\". Encendido por piloto permanente, sin conexión eléctrica en la ficha. Solo peso de envío (370 lb).",
+    "mount": "counter"
+  },
+  {
+    "brand": "Josper",
+    "model": "HJX Pro M120 (Medium)",
+    "source": "https://jospergrill.com/wp-content/uploads/product-sheets/HJX-PRO/FICHA-TECNICA-HJX-PRO-M120-0517.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": {
+      "kg": 291,
+      "quote": "Net weight 641,55 lb / Peso neto 291 kg"
+    },
+    "needs": [
+      {
+        "type": "exhaust",
+        "spec": "Extracción 3500 m³/h; campana mín. 1350 x 1320 mm",
+        "quote": "Exhaust rate 3500 m3/h / Capacidad de extracción 3500 m3/h"
+      }
+    ],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://jospergrill.com/products/josper-charcoal-ovens/hornos-brasa-josper-hjx-pro-2/josper-hjx-pro-medium-charcoal-oven/",
+    "note": "Variante base M120, sin mesa. Medidas omitidas por diferencia: la página dice 916 x 1091 x 774 mm sin rotular ejes; el plano de la hoja, 916 frente x 785 fondo con manilla (1090 con puerta abierta) x 1090 alto. Funciona solo con carbón vegetal."
+  },
+  {
+    "brand": "Pitco",
+    "model": "SG14",
+    "source": "https://www.pitco.com/products/gas-economy-fryers/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 397,
+      "d": 876,
+      "h": 1172,
+      "quote": "Fryer W x D x H (in): 15.625\" x 34.469\" x 46.125\""
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "110.000 BTU/h",
+        "quote": "Runs on 110K BTU/hr"
+      }
+    ],
+    "none": ["water_cold", "water_hot", "drain"],
+    "photo": "https://www.pitco.com/products/gas-economy-fryers/",
+    "note": "Peso omitido: la página da 208 lb \"aprox.\", y la hoja del SG14R rotula esas 208 lb como peso de envío. Conexión de gas y electricidad no leídas para el SG14 (la hoja encontrada, con 3/4\", es del SG14R)."
+  },
+  {
+    "brand": "Frymaster",
+    "model": "MJ40",
+    "source": "https://cdn.anglera.com/assets/2d3ca6bb-c1d2-4ba1-94be-959c45050d7d/MJ140%20FrymasterDean_spec_sheet.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Gas natural o propano, conexión 3/4\" NPT",
+        "quote": "MJ140 ... GAS CONNECTION ... (1) 3/4\" ; GAS TYPE Natural Gas | Propane | Mix"
+      },
+      {
+        "type": "gas",
+        "spec": "110.000 BTU/h (CE: 27 kW netos)",
+        "quote": "110,000 BTU/HR (CE - 27 KW NET) PER FRYPOT"
+      }
+    ],
+    "none": ["power", "water_cold", "water_hot", "drain"],
+    "photo": "https://cdn.anglera.com/assets/2d3ca6bb-c1d2-4ba1-94be-959c45050d7d/MJ140%20FrymasterDean_spec_sheet.pdf",
+    "note": "MJ40 es familia; se usó MJ140, de una cuba. Hoja de Frymaster (2026) en un sitio de terceros. Medidas omitidas: la tabla dice 406 x 803 x 1050 mm (an x pr x al) y el plano de la misma hoja 404 x 799 x 1053. Solo da peso embalado (84 kg). Sin electricidad con control estándar. Vaciado de aceite 1-1/4\"."
+  },
+  {
+    "brand": "Vulcan",
+    "model": "ER50",
+    "source": "https://www.hobart.ca/wp-content/uploads/2022/06/1ER50-Series-Fryer-wKleenScreen-PLUS-Spec-Sheet-F32997-08-18.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 394,
+      "d": 873,
+      "h": 1002,
+      "quote": "15 1/2\"w x 34 3/8\"d x 39 7/16\"h (15 1/2 x 34 3/8 x 39 7/16)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "208 V, trifásico, 50/60 Hz",
+        "quote": "Power supply is 208 volt, 50/60 Hz, 3 phase"
+      },
+      {
+        "type": "power",
+        "spec": "17 kW",
+        "quote": "17 kW low watt density ribbon style heating elements"
+      },
+      {
+        "type": "exhaust",
+        "spec": "Requiere sistema de ventilación; caudal no indicado en la ficha",
+        "quote": "An adequate ventilation system is required"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/2022/06/1ER50-Series-Fryer-wKleenScreen-PLUS-Spec-Sheet-F32997-08-18.pdf",
+    "note": "Ficha del 1ER50 (una freidora; 1ER50A/D/C solo cambian el control). Hay que especificar voltaje al pedir. La ficha no da peso. La válvula de 1 1/4\" es para vaciar aceite, no un desagüe."
+  },
+  {
+    "brand": "Vulcan",
+    "model": "36IRB",
+    "source": "https://www.hobart.ca/wp-content/uploads/pdfs/cooking/vulcan/ranges/F45444.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 914,
+      "d": 483,
+      "h": 495,
+      "quote": "36\" (914); 19\" (483); 19-1/2\" (496)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Conexión superior 3/4\" (19 mm), regulador incluido",
+        "quote": "4\" top gas connection and gas pressure regulator"
+      },
+      {
+        "type": "gas",
+        "spec": "Consumo 30.000 BTU/h",
+        "quote": "30,000 BTU/hr. total input"
+      },
+      {
+        "type": "gas",
+        "spec": "Presión: natural 6\" c.a.; propano 10\" c.a.",
+        "quote": "6\" W.C., Propane gas 10\" W.C."
+      },
+      {
+        "type": "exhaust",
+        "spec": "Requiere sistema de ventilación; caudal no indicado en la ficha",
+        "quote": "An adequate ventilation system is required"
+      }
+    ],
+    "none": ["power", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/pdfs/cooking/vulcan/ranges/F45444.pdf",
+    "note": "Alto 19 1/2\" según el plano, con salida de gases y sin patas; la hoja 1 da 17 5/8\" (\"broiler dimensions only\"). Fondo 19\" de cuerpo, 22 3/8\" con la manilla. Patas de 4\" y soporte mural opcionales. Solo peso de envío (180 lb)."
+  },
+  {
+    "brand": "Vulcan",
+    "model": "VC4ED",
+    "source": "https://www.hobart.ca/wp-content/uploads/2022/06/VC4E-Series-Conv-Oven-Spec-Sheet-F32535-07-19.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1022,
+      "d": 1045,
+      "h": 1391,
+      "quote": "40 1/4\"w x 41 1/8\"d (includes motor & door handles) ... x 54 3/4\"h on 23 3/4\" legs with feet"
+    },
+    "weight": {
+      "kg": 176,
+      "quote": "WITHOUT SKID & PACKAGING LBS. 389 KG 176"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "208 o 240 V, monofásico o trifásico, 60 Hz",
+        "quote": "208 or 240 volt, 60 Hz, 1 or 3 phase"
+      },
+      {
+        "type": "power",
+        "spec": "12,5 kW en total",
+        "quote": "12.5 total KW"
+      },
+      {
+        "type": "power",
+        "spec": "Opcional 220/380 V, 50 Hz, trifásico, 4 hilos",
+        "quote": "220/380 volt, 50 Hz, 3 phase, 4 wire"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/2022/06/VC4E-Series-Conv-Oven-Spec-Sheet-F32535-07-19.pdf",
+    "note": "Fondo con motor y manillas (37 3/4\" solo con motor). Hay que elegir voltaje; 50 Hz es opción de fábrica."
+  },
+  {
+    "brand": "Salva",
+    "model": "Kwik-co Prowash KX-9A",
+    "source": "https://www.salva.es/uploads/uploads/Fichas-tecnicas/Ficha-tecnica-Kwik-co-Prowash-ES-EN.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 915,
+      "d": 1081,
+      "h": 1165,
+      "quote": "KX-9+A: X 915 mm, Z 1165 mm, Y 1081 mm"
+    },
+    "weight": {
+      "kg": 186,
+      "quote": "KX-9+A: Peso / Weight Kg 186"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230/400 V, 3N~, 50/60 Hz, 38,5/22 A",
+        "quote": "KX-9+A 14.5 3N~ 230/400 38.5/22 50/60"
+      },
+      {
+        "type": "power",
+        "spec": "14,5 kW",
+        "quote": "KX-9+A 14.5 (Kw)"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.salva.es/en/bakery-ovens/convection-ovens/oven-kwik-co-self-clean",
+    "note": "La hoja lo nombra KX-9+A. Según el dibujo, X = frente, Y = fondo, Z = alto; horno solo, sin campana ni soporte. Usa agua (vapor y autolavado), pero la hoja no da conexión de agua ni desagüe."
+  },
+  {
+    "brand": "Zanolli",
+    "model": "Synthesis 08/50 E",
+    "source": "https://zanolli.it/wp-content/uploads/2026/08/SYNTHESIS_LINEA-PIZZA_IT-EN.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": {
+      "kg": 180,
+      "quote": "SYNTHESIS 08/50 E/MC DIG 126x175x49 ... 180"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico con neutro (3N), 50 o 60 Hz",
+        "quote": "STANDARD VOLTAGE ELETRIC OVENS: 400Vac 3N 50 o/or 60Hz"
+      },
+      {
+        "type": "power",
+        "spec": "14,2 kW (máximo)",
+        "quote": "SYNTHESIS 08/50 E/MC DIG ... 14,2"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.zanolli.it/en/products/synthesis/",
+    "note": "Un módulo sin base. Medidas omitidas: da AxBxH 126 x 175 x 49 cm, pero no queda claro cuál es el frente; la leyenda pone A al frente y las medidas interiores (50 x 85) sugieren que B sigue la cinta. El PDF lo llama DIG; la página, TOUCH IOT, con iguales cifras."
+  },
+  {
+    "brand": "Electrolux Professional",
+    "model": "700XP eléctrico top 800 mm (371145)",
+    "source": "https://tools.electroluxprofessional.com/Mirror/Doc/MAD2/Electrolux%20Professional/English/700XP%20Full%20Module%20El.%20Bain%20Marie%20Top_371097-371145.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 800,
+      "d": 730,
+      "h": 250,
+      "quote": "External dimensions, Width: 800 mm; External dimensions, Depth: 730 mm; External dimensions, Height: 250 mm"
+    },
+    "weight": {
+      "kg": 27,
+      "quote": "Net weight: 27 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, trifásico, 50/60 Hz",
+        "quote": "371145 (E7BMEHB00N) 230 V/3 ph/50/60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "3 kW",
+        "quote": "Total Watts: 3 kW"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://tools.electroluxprofessional.com/Mirror/Doc/MAD2/Electrolux%20Professional/English/700XP%20Full%20Module%20El.%20Bain%20Marie%20Top_371097-371145.pdf",
+    "note": "Variante 371145 (230 V trifásico). La ficha es común con la 371097 y solo da el desagüe (50 mm) para esa: falta confirmarlo para la 371145. Llenado manual de la cuba; no indica toma de agua.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Electrolux Professional",
+    "model": "700XP 4 zonas (371021)",
+    "source": "https://tools.electroluxprofessional.com/Mirror/Doc/MAD3/Food/Electrolux%20Professional/English/371021_371132_700xp_4_hot_plate_electric_induction_cooking_top_range.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 800,
+      "d": 730,
+      "h": 250,
+      "quote": "External dimensions, Width: 800 mm; External dimensions, Depth: 730 mm; External dimensions, Height: 250 mm"
+    },
+    "weight": {
+      "kg": 57,
+      "quote": "Net weight: 57 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380-415 V, trifásico, 50/60 Hz",
+        "quote": "Supply voltage: 380-415 V/3 ph/50/60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "14 kW",
+        "quote": "Total Watts: 14 kW"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.electroluxprofessional.com/commercial-kitchen-equipment/cooking-ranges/e-xp-700-900-modular-cooking/modular-cooking-line-700xp-4-hot-plate-electric-induction-cooking-top-range-371021/",
+    "note": "Variante 371021 (380-415 V). Es equipo de sobremesa: 250 mm es su propia altura. La ficha no indica caudal de extracción.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Electrolux Professional",
+    "model": "700XP gas 2 cubas 24,5 L (371442)",
+    "source": "https://tools.electroluxprofessional.com/Mirror/Doc/MAD3/Food/Electrolux%20Professional/English/371442_700xp_freestanding_gas_pasta_cooker_2_wells_24_5_litres.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 800,
+      "d": 730,
+      "h": 850,
+      "quote": "External dimensions, Width: 800 mm; External dimensions, Depth: 730 mm; External dimensions, Height: 850 mm"
+    },
+    "weight": {
+      "kg": 65,
+      "quote": "Net weight: 65 kg"
+    },
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Gas G30, 50 mbar (opción G31, 37 mbar), conexión 1/2\"",
+        "quote": "Standard gas delivery: G30 – 50 mbar; Gas Type Option: G31 37 mbar; Gas Inlet: 1/2\""
+      },
+      {
+        "type": "gas",
+        "spec": "23 kW",
+        "quote": "Gas Power: 23 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Agua fría o caliente, conexión 1/2\"",
+        "quote": "Incoming Cold/hot Water line size: 1/2\""
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1\"",
+        "quote": "Drain \"D\": 1\""
+      }
+    ],
+    "none": ["power"],
+    "photo": "https://www.electroluxprofessional.com/commercial-kitchen-equipment/cooking-ranges/e-xp-700-900-modular-cooking/modular-cooking-line-700xp-freestanding-gas-pasta-cooker-2-wells-24.5-litres-371442/",
+    "note": "La entrada de agua es una sola línea de 1/2\" para fría o caliente. No indica caudal de extracción. El kit para gas natural no se confirmó en la ficha.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Merrychef",
+    "model": "conneX 12",
+    "source": "https://www.caterkwik.co.uk/shop/downloads/CONNEX12_connex12%20spec%20sheet%20UK%20ONLY%20English%20V4.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 356,
+      "d": 641,
+      "h": 619,
+      "quote": "OVERALL SIZE HEIGHT 24.4” (619 mm) WIDTH 14.0” (356.2 mm) DEPTH 25.2” (641.2 mm)"
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.caterkwik.co.uk/shop/downloads/CONNEX12_connex12%20spec%20sheet%20UK%20ONLY%20English%20V4.pdf",
+    "note": "Hoja de Merrychef (Reino Unido, 2022) alojada por un distribuidor. La lista no indica potencia, así que se omiten peso y electricidad: estándar 50 kg, 220-230 V monofásico, 2990 o 3680 W; alta 58,7 kg, 220-230 V (6000 W) o 380-400 V bifásico. No requiere extractor, según la hoja.",
+    "mount": "counter"
+  },
+  {
+    "brand": "TurboChef",
+    "model": "i3",
+    "source": "https://turbochef.com/wp-content/uploads/2025/12/i3Ventless_Submittal_Package.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 622,
+      "d": 794,
+      "h": 540,
+      "quote": "Single Units: Height 21.25” 540 mm; Width 24.5” 622 mm; Depth 31.25” 794 mm"
+    },
+    "weight": {
+      "kg": 111,
+      "quote": "Weight 245 lb. 111 kg"
+    },
+    "needs": [],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://turbochef.com/series/i3-turbochef/",
+    "note": "Medidas y peso coinciden con el manual del fabricante. Electricidad omitida: cambia según el código (200 a 400 V, mono o trifásico) y la lista no elige. Certificado sin campana (UL 710B), salvo proteínas crudas grasas; depende de la autoridad local. La hoja es de 2017; confirmar con la vigente.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Imperial",
+    "model": "ICRA-2",
+    "source": "https://cdn.shopify.com/s/files/1/0003/3082/5764/files/icra_spec.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1524,
+      "d": 1041,
+      "h": 838,
+      "quote": "ICRA-2 60\" w x 41\" d x 33\" h* (1524 x 1041 x 838 mm) ... * to cooktop"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "gas",
+        "spec": "Gas natural o propano, conexión 3/4\"",
+        "quote": "MANIFOLD GAS SIZE 3/4\" ; NATURAL GAS 5.0\" W.C. PROPANE GAS 10.0\" W.C."
+      },
+      {
+        "type": "water_cold",
+        "spec": "Agua para cubierta refrigerada y grifo, sin medida en la hoja",
+        "quote": "WATER COOLED TOP - Manually-controlled or automatic Chinese swing faucets available."
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe trasero de serie, sin medida en la hoja",
+        "quote": "Rear Drain is standard for ICRA-1 and ICRA-2."
+      }
+    ],
+    "none": [],
+    "photo": "https://www.imperialrange.com/series/icra-series-chinese-wok-ranges/",
+    "note": "Hoja de Imperial (2015) en un sitio de terceros. El alto es hasta la cubierta, no incluye el respaldo. Solo da peso de envío (249 kg). Consumo omitido: depende del quemador (110.000 a 160.000 BTU/h cada uno) y la página del fabricante dice 125.000 en total. Agua sin temperatura.",
+    "mount": "floor"
+  },
+  {
+    "brand": "True",
+    "model": "T-23-HC",
+    "source": "https://www.gofoodservice.com/p/true-t-23-hc",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 686,
+      "d": 749,
+      "h": 1991,
+      "quote": "Width: 27 Inches; Depth: 29.5 Inches; Height: 78.4 Inches"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, 2,2 A, enchufe NEMA 5-15P",
+        "quote": "115 Volts; Amps 2.2; NEMA 5-15P plug"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.gofoodservice.com/p/true-t-23-hc",
+    "note": "Ficha de distribuidor, versión 115 V. El alto es el que publica la página; no aclara si incluye ruedas o patas. Falta peso neto: la página da 270 lb sin decir si es neto o con embalaje."
+  },
+  {
+    "brand": "True",
+    "model": "T-49-HC",
+    "source": "https://www.gofoodservice.com/p/true-t-49-hc",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1374,
+      "d": 749,
+      "h": 2116,
+      "quote": "54.1 Inches; 29.5 Inches; The total height of the True T-49-HC with 4\" stem casters is 83-5/16\"."
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, 5,4 A, enchufe NEMA 5-15P",
+        "quote": "115 Volts; 5.4; NEMA 5-15P plug"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.gofoodservice.com/p/true-t-49-hc",
+    "note": "Ficha de distribuidor, versión 115 V. Alto con ruedas de 4\"; el gabinete solo mide 78,4\" (1991 mm). Falta peso neto: la página da 450 lb sin decir si es neto o con embalaje."
+  },
+  {
+    "brand": "True",
+    "model": "T-49F-HC",
+    "source": "https://www.gofoodservice.com/p/true-t-49f-hc",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1374,
+      "d": 749,
+      "h": 1991,
+      "quote": "54.1 Inches; 29.5 Inches; 78.4 Inches"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V",
+        "quote": "115 Volts"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.gofoodservice.com/p/true-t-49f-hc",
+    "note": "Ficha de distribuidor, versión 115 V. El alto es el que publica la página; no aclara si incluye ruedas o patas. Dice 9,6 A: amperaje por confirmar, no se registró. Falta peso neto: la página da 480 lb sin decir si es neto o con embalaje."
+  },
+  {
+    "brand": "True",
+    "model": "TUC-48-HC",
+    "source": "https://www.gofoodservice.com/p/true-tuc-48-hc",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1229,
+      "d": 765,
+      "h": 914,
+      "quote": "Width: 48.4 Inches; Depth: 30.1 Inches; 5\" Casters, 36\" Standard Work Surface Height"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, monofásico, 60 Hz, enchufe NEMA 5-15P",
+        "quote": "115/60/1 phase, 15 amp dedicated outlet"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.gofoodservice.com/p/true-tuc-48-hc",
+    "note": "Ficha de distribuidor, versión 115 V. Alto de cubierta con ruedas estándar de 5\"; la página da 29,75\" (756 mm) como alto del producto. Dice 3,0 A: amperaje por confirmar, no se registró. Falta peso neto: la página da 260 lb sin decir si es neto o con embalaje."
+  },
+  {
+    "brand": "True",
+    "model": "TSSU-60-16-HC",
+    "source": "https://www.gofoodservice.com/p/true-tssu-60-16-hc",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1534,
+      "d": 765,
+      "h": 933,
+      "quote": "60.4 Inches; 30.1 Inches; 36.75 Inches"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, 6,5 A",
+        "quote": "115 Volts; 6.5"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.gofoodservice.com/p/true-tssu-60-16-hc",
+    "note": "Ficha de distribuidor, versión 115 V. El alto es el que publica la página; no aclara si incluye ruedas o patas. Falta peso neto: la página da 375 lb sin decir si es neto o con embalaje."
+  },
+  {
+    "brand": "True",
+    "model": "GDM-49-HC~TSL01",
+    "source": "https://www.gofoodservice.com/p/true-gdm-49-hctsl01",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1374,
+      "d": 759,
+      "h": 1996,
+      "quote": "54.1 Inches; 29.9 Inches; 78.6 Inches"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V",
+        "quote": "115 Volts"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.gofoodservice.com/p/true-gdm-49-hctsl01",
+    "note": "Ficha de distribuidor, versión 115 V. El alto es el que publica la página; no aclara si incluye ruedas o patas. No dice si el fondo incluye manillas. Dice 7,3 A: amperaje por confirmar, no se registró. Falta peso neto: la página da 455 lb sin decir si es neto o con embalaje."
+  },
+  {
+    "brand": "Turbo Air",
+    "model": "M3R72-3-N",
+    "source": "https://www.turboairinc.com/wp-content/uploads/2020/11/M3R72-3-N-2.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1975,
+      "d": 838,
+      "h": 2099,
+      "quote": "77 3/4 x 30 3/4 x 77 7/8; Depth does not include 2-1/4” for rear condensate enclosure. Height does not include 4-3/4” for caster height."
+    },
+    "weight": {
+      "kg": 223.6,
+      "quote": "Net Weight (lbs.) 493"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, monofásico, 60 Hz, 5,6 A, enchufe NEMA 5-15P",
+        "quote": "Voltage 115/60/1; Plug Type NEMA 5-15P; Full Load Amperes 5.6"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.turboairinc.com/products/m3r72-3-n/",
+    "note": "Fondo y alto suman lo que la ficha excluye: 2 1/4\" de caja trasera y 4 3/4\" de ruedas estándar (sin ellos, 781 x 1978 mm). La web muestra 559 lb, que es el peso bruto. Solo 115 V."
+  },
+  {
+    "brand": "Turbo Air",
+    "model": "TPR-67SD-N",
+    "source": "https://www.turboairinc.com/wp-content/uploads/2020/11/TPR-67SD-N-7.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1705,
+      "d": 819,
+      "h": 1064,
+      "quote": "Ext. Length Overall 67 1/8; Ext. Depth Overall* 32 1/4; Ext. Height Overall† 37 1/8; † Height does not include 4-3/4” for caster height."
+    },
+    "weight": {
+      "kg": 161.0,
+      "quote": "Net Weight (lbs.) 355"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, monofásico, 60 Hz, 4,2 A, enchufe NEMA 5-15P",
+        "quote": "Voltage 115/60/1; Plug Type NEMA 5-15P; Full Load Amperes 4.2"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.turboairinc.com/products/tpr-67sd-n/",
+    "note": "OJO fondo: 819 mm NO incluye tabla de corte ni topes; con ellos serían 921 mm (texto: 3\"+1\") o 940 mm (dibujo: 3 1/2\"+1 1/4\"), no coinciden. Alto con ruedas estándar (sin ellas, 943 mm). Solo 115 V."
+  },
+  {
+    "brand": "Electrolux Professional",
+    "model": "ecostore Premium 670 L 1 puerta (727310)",
+    "source": "https://tools.electroluxprofessional.com/Mirror/Doc/MAD3/Food/Electrolux%20Professional/English/727310_1_door_digital_refrigerator_670lt_2_10_r290.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 710,
+      "d": 835,
+      "h": 2050,
+      "quote": "External dimensions, Width: 710 mm; External dimensions, Depth: 835 mm; External dimensions, Height: 2050 mm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "220-240 V, monofásico, 50 Hz",
+        "quote": "Supply voltage: 220-240 V/1 ph/50 Hz"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.electroluxprofessional.com/commercial-kitchen-equipment/refrigeration/refrigerated-cabinets/ecostore-premium-1-door-digital-refrigerator-670lt-2-%2010-r290-727310/",
+    "note": "La ficha no da peso ni consumo eléctrico en W (solo compresor de 1/4 hp y 322 W de frío). Sin desagüe: evapora sola el agua del descarche."
+  },
+  {
+    "brand": "Electrolux Professional",
+    "model": "SkyLine ChillS 101 (727738)",
+    "source": "https://www.electroluxprofessional.com/us/wp-content/uploads/2026/04/727738_Skyline-ChillS-Blast-Chiller-101-110lbs.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "208 V, trifásico, 60 Hz; 16,5 A",
+        "quote": "Supply voltage: 208 V/3 ph/60 Hz; Current consumption: 16.5 Amps"
+      },
+      {
+        "type": "power",
+        "spec": "4,7 kW",
+        "quote": "Electrical power, default: 4.7 kW"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1 1/2\" (40 mm)",
+        "quote": "Drain line size: 1 1/2\" (40 mm)"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.electroluxprofessional.com/us/commercial-kitchen-equipment/refrigeration/blast-chillers-and-freezers/727738-skyline-chills-blast-chiller-101-110lbs/",
+    "note": "Variante 727738 para EE. UU. (208 V, 60 Hz): para Chile habría que elegir otra. Solo da peso de embarque (252 kg). Medidas sin anotar por conflicto de altura en la misma ficha: tabla 1731 mm, dibujo 1751 mm. Frente 895 y fondo 939 mm sí están claros."
+  },
+  {
+    "brand": "Irinox",
+    "model": "MultiFresh Next M",
+    "source": "https://www.irinoxprofessional.com/en_be/products/abbattitori/multifresh-next/multifresh-next-m",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 790,
+      "d": 1015,
+      "h": 1590,
+      "quote": "L790 x P1015 x H1590 mm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380-415 V, trifásico + neutro + tierra, 50 Hz",
+        "quote": "VOLTAGE 380-415V 3ph+N+PE 50Hz"
+      },
+      {
+        "type": "drain",
+        "spec": "Manguera de desagüe 32 mm",
+        "quote": "Water drainage corrugated hose Ø32mm"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.irinoxprofessional.com/en_be/products/abbattitori/multifresh-next/multifresh-next-m",
+    "note": "Falta elegir versión. A 50 Hz con aire: Eco Silent 1816 W, 175 kg, 2000 m³/h; Turbo 5672 W, 190 kg, 3350 m³/h (la web dice 190 kg y otros kW). Altura con patas: 1590-1640. Agua 3/4\" solo si condensa por agua."
+  },
+  {
+    "brand": "Hoshizaki",
+    "model": "KM-520MAJ",
+    "source": "https://secure.hoshizakiamerica.com/docs/color-specs/KM-350-520-660M_J.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 559,
+      "d": 695,
+      "h": 711,
+      "quote": "WxDxH 22\" x 27 3/8\" x 28\""
+    },
+    "weight": {
+      "kg": 65.8,
+      "quote": "Net / Ship Weight (lbs.): KM-520MAJ 145 / 175"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, monofásico, 60 Hz; 10,6 A; protección 20 A",
+        "quote": "KM-520MAJ 556 480 14.7 N/A 4.68 20A 10.6A 115V/60/1"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Conexión 1/2\" FPT; 10-113 psi; 7-32 °C",
+        "quote": "1/2″ FPT Inlet; Water Pressure 10 - 113 PSIG; Water Temp Range 45 - 90°F"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 3/4\" FPT",
+        "quote": "3/4″ FPT Outlet"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.hoshizakiamerica.com/product/km-520maj/",
+    "note": "Solo el cabezal, sin depósito. Enfriada por aire. Conexión fija, sin cable. Las roscas de agua y desagüe vienen de la página del producto; el resto, del PDF. Es de 115 V, 60 Hz."
+  },
+  {
+    "brand": "Manitowoc",
+    "model": "IYT0420A (Indigo NXT)",
+    "source": "https://cdn.shopify.com/s/files/1/2304/9095/files/240186.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 559,
+      "d": 622,
+      "h": 546,
+      "quote": "Width 22.00\" (55.88 cm); Depth 24.50\" (62.23 cm); Height 21.50\" (54.61 cm)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, monofásico, 60 Hz; 11,3 A mín. circuito; fusible 15 A",
+        "quote": "115/60/1 standard; Minimum circuit ampacity: Air-cooled: 11.3, 115v; Maximum fuse size: Air-cooled: 15 1ph"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Conexión 3/8\" FPT; 20-80 psi; 4-32 °C",
+        "quote": "3/8\" (0.95 cm) F.P.T. Ice Making Water Inlet; Potable Water Pressure: Min. 20 psi; Max. 80 psi"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1/2\" FPT",
+        "quote": "1/2\" (1.27 cm) F.P.T. Ice Making Water Drain"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://cdn.shopify.com/s/files/1/2304/9095/files/240186.pdf",
+    "note": "Ficha del fabricante alojada por un distribuidor; las medidas se leen en sus dibujos. Solo el cabezal, enfriado por aire. Peso neto pendiente: un distribuidor pone \"136\" sin unidad ni tipo. La foto lo muestra sobre un depósito."
+  },
+  {
+    "brand": "Scotsman",
+    "model": "MC0522 Prodigy ELITE",
+    "source": "https://cdn.accentuate.io/9544539341090/-1674132393015/sis-ss-pe-mc0522_0922-(1)-v1733341946786.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 559,
+      "d": 610,
+      "h": 584,
+      "quote": "Dimensions (W x D x H): Unit: 22” x 24” x 23” (55.9 x 61.0 x 58.4 cm)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "water_cold",
+        "spec": "Conexión 3/8\" FPT; mínimo 20 psi",
+        "quote": "3/8\" FPT WATER INLET; Potable Water Pressure 20 PSIG (1.4 bar)"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 3/4\" FPT",
+        "quote": "3/4\" FPT DRAIN"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://cdn.accentuate.io/9544539341090/-1674132393015/sis-ss-pe-mc0522_0922-(1)-v1733341946786.pdf",
+    "note": "Ficha del fabricante (2022) alojada por un distribuidor. Solo peso de embarque (73 kg). Falta elegir versión: aire 115 V/60 Hz, 13,5 A, o 208-230 V/60 Hz, 6,5 A; la de agua lleva además conexiones de condensador."
+  },
+  {
+    "brand": "Fagor Professional",
+    "model": "EMFP-180-GN",
+    "source": "https://tumaquinariadehosteleria.es/producto/mesa-positiva-gastronorm-emfp-180-gn/",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1792,
+      "d": 700,
+      "h": 850,
+      "quote": "Ancho 700 mm; Largo 1792 mm; Alto 850 mm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico + neutro, 50 Hz",
+        "quote": "EMFP-180-GN 230V 1N 50Hz"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe integrado, sin medida",
+        "quote": "desagüe integrado para evacuar líquidos residuales"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot"],
+    "photo": "https://tumaquinariadehosteleria.es/producto/mesa-positiva-gastronorm-emfp-180-gn/",
+    "note": "El \"Largo\" de la página es el frente. Consumo en conflicto en la misma página (0,204 kW y 170 W): no se anotó. Sin peso ni diámetro de desagüe. No se halló ficha del fabricante."
+  },
+  {
+    "brand": "Coreco",
+    "model": "MRS-200",
+    "source": "https://coreco.es/Download?type=techsheet&sku=MRS-200",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 2020,
+      "d": 600,
+      "h": 850,
+      "quote": "2020 600 850 — Largo / Length (mm), Fondo / Depth (mm), Alto / Heigth (mm)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, 50 Hz",
+        "quote": "230 Voltaje / Voltage (V); 50 Frecuencia / Frequency (Hz)"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://coreco.es/es/productos/mesas-refrigeradas/600-snack/refrigeracion-2plus8c/mesa-fria-snack/mrs/mrs-200/",
+    "note": "Potencia en conflicto: la ficha dice 190 W y la página 238 W; no se anotó. Sin peso. Lleva peto trasero de 100 mm; la ficha no aclara si está en los 850. Sin desagüe: evapora el agua del descarche."
+  },
+  {
+    "brand": "Infrico",
+    "model": "BMGN 1470 II",
+    "source": "https://infricodocuments.com/infrico/spec_sheet/es/BMGN1470II.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1468,
+      "d": 700,
+      "h": 950,
+      "quote": "Medidas exteriores LxFxA / Overall dimensions LxDxH (mm) 1.468 x 700 x 950"
+    },
+    "weight": {
+      "kg": 111,
+      "quote": "Peso neto / Net Weight / Poids net (kg) 111"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50 Hz; 1,37 A",
+        "quote": "Tensión/fases/frecuencia / Power Supply 230V / 1 / 50 Hz; Intensidad / Amps (A) 1,37"
+      },
+      {
+        "type": "power",
+        "spec": "251 W",
+        "quote": "Potencia / Power / Puissance (W) 251"
+      },
+      {
+        "type": "drain",
+        "spec": "Con desagüe, sin medida",
+        "quote": "Desagüe / Drain / Vidange ✔"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot"],
+    "photo": "https://infrico.com/en/product/bmgn-1470-ii-2/",
+    "note": "Altura 950 mm con peto de 100 mm; la cubierta queda a 850 mm (la página da 850), según el dibujo. La ficha no da el diámetro del desagüe."
+  },
+  {
+    "brand": "Coreco",
+    "model": "Recintos Modulares RFM",
+    "source": "https://coldroomscoreco.com/producto/recintos-modulares-rfm/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": ["gas"],
+    "photo": "https://coldroomscoreco.com/producto/recintos-modulares-rfm/",
+    "note": "Gama modular sin medida única: paneles de 80 y 100 mm, módulos de 400, 800, 1000 y 1200 mm, largo máximo de panel 3000 mm. Medidas, peso y equipo de frío dependen del proyecto. El PDF enlazado no existe (404)."
+  },
+  {
+    "brand": "Delfield",
+    "model": "4448NP-18M",
+    "source": "https://www.equippers.com/delfield-4448np-18m-18-pan-2-door-mega-top-sandwich-prep-table-48-1-8-w",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1222,
+      "d": 800,
+      "h": 1130,
+      "quote": "31-1/2\"D x 48-1/8\"W x 44-1/2\"H"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, monofásico, 60 Hz; 4,0 A; enchufe NEMA 5-15P",
+        "quote": "115v/60/1-ph 4.0 amps NEMA 5-15P"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot"],
+    "photo": null,
+    "note": "Tres distribuidores coinciden en las medidas. Peso 316 lb sin decir si es neto (en los modelos hermanos es de embarque): no se anotó. No se pudo leer la ficha del fabricante para el 18M. Nada sobre desagüe."
+  },
+  {
+    "brand": "Traulsen",
+    "model": "G20010",
+    "source": "https://cdn.shopify.com/s/files/1/0451/2209/3217/files/Traulsen_G20010_Spec_Sheet.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1324,
+      "d": 888,
+      "h": 2119,
+      "quote": "L x D x H - Overall in. 52 1⁄8 (132.4 cm) x 35 (88.8 cm) x 83 3⁄8 (211.9 cm)"
+    },
+    "weight": {
+      "kg": 204,
+      "quote": "Uncrated | Crated Weight lbs. 450 (204 kg) | 480 (218 kg)"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, monofásico, 60 Hz; 7,4 A; enchufe NEMA 5-15P",
+        "quote": "Voltage | Plug 115/60/1 | NEMA 5-15P (attached); Full Load Amperes 7.4"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.nellaonline.com/products/traulsen-g20010-52-g-series-solid-2-door-reach-in-refrigerator",
+    "note": "Ficha del fabricante TR36023 (10-23, R-450A) alojada por un distribuidor. Altura con ruedas de 6\". Hay una versión nueva con R-290 y otros datos eléctricos. Sin desagüe: evapora el condensado. Es de 115 V, 60 Hz."
+  },
+  {
+    "brand": "Winterhalter",
+    "model": "UC-M",
+    "source": "https://irp.cdn-website.com/5d97e76d/files/uploaded/UC-Series_brochure_INT_en.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 600,
+      "d": 603,
+      "h": 725,
+      "quote": "UC-M: 600 x 603 mm; 725-760 mm (cotas del plano)"
+    },
+    "weight": {
+      "kg": 64,
+      "quote": "UC-M, weight net / gross: 64 / 74 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380–415 V, trifásico (3N~), 50/60 Hz",
+        "quote": "380 V – 415 V, 3N~, 50 Hz / 60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "Alternativa: 220–240 V, monofásico (1N~), 50/60 Hz",
+        "quote": "220 V – 240 V, 1N~, 50 Hz / 60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "6,0 kW (10 A) o 7,9 kW (16 A) en trifásico",
+        "quote": "10 A 6.0 kW / 16 A 7.9 kW"
+      },
+      {
+        "type": "power",
+        "spec": "1,8 a 4,1 kW en monofásico, según fusible de 10 a 20 A",
+        "quote": "10 A 1.8 kW / 13 A 2.6 kW / 16 A 3.2 kW / 20 A 4.1 kW"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.winterhalter.com/au-en/products/ucseries/",
+    "note": "Folleto Winterhalter UC de 01/2026, versión estándar. Altura regulable de 725 a 760 mm: se anotó la mínima. Faltan las conexiones de agua y desagüe."
+  },
+  {
+    "brand": "Fagor Professional",
+    "model": "CO-500",
+    "source": "https://hosteleria10.com/recursos/pdfs/fagor-lavavajillas-frontal.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": {
+      "kg": 58,
+      "quote": "Peso, neto/bruto [kg] 58/75"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50 Hz (conexión de fábrica)",
+        "quote": "Conexión (por defecto de fábrica) 230V/50Hz/1N~"
+      },
+      {
+        "type": "power",
+        "spec": "3,4 kW; 14,7 A; fusible 16 A",
+        "quote": "CO-500 220 V - 240 V / 1N~ FD 16 A 14.7 A 3.4 kW ALT"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Presión de red 2,0–4,0 bar; entrada 15–60 °C",
+        "quote": "Presión de red requerida [bar/kPA] 2.0-4.0/200-400"
+      },
+      {
+        "type": "drain",
+        "spec": "Altura máx. de desagüe 500 mm (solo versión B, con bomba)",
+        "quote": "Altura Max. desagüe (solo modelos B) [mm] 500(B)"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.ekuep.com/en/fagor-front-loading-dishwasher-co-500-ci",
+    "note": "Ficha Fagor alojada por un distribuidor; versión básica. Medidas en conflicto dentro de la misma ficha: 600x600x830 mm y 600x602x840 mm (pies regulables). Otro distribuidor da la CO-500 CI con 400 V y 6,2 kW. No aparece en el catálogo Fagor revisado (lv_es-1). Falta el diámetro de las conexiones; el agua no dice temperatura."
+  },
+  {
+    "brand": "Winterhalter",
+    "model": "PT-M",
+    "source": "https://www.caterkwik.co.uk/shop/downloads/PTMD_PT-M%20Cut-Sheet%202021.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 635,
+      "d": 750,
+      "h": 1535,
+      "quote": "635 / 750 / 1535 (cotas del plano, PT-Standard, Cool)"
+    },
+    "weight": {
+      "kg": 137,
+      "quote": "Weight standard (net / gross): 137 / 151 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico (3N~), 50–60 Hz",
+        "quote": "400 V / 3 N~ / 50 – 60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "7,9 kW (16 A) o 10,2 kW (25 A), con calderín de 6,4 kW",
+        "quote": "16 A 7,9 kW / Cool: 8,1kW; 25 A 10,2 kW"
+      },
+      {
+        "type": "power",
+        "spec": "9,1 kW (16 A), 13,2 kW (25 A) o 14,7 kW (32 A), calderín 10,8 kW",
+        "quote": "16 A 9,1 kW; 25 A 13,2 kW; 32 A 14,7 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Conexión G 3/4\"",
+        "quote": "Drinking water connection: G ¾”"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Presión mín. 1,0 bar; caudal mín. 4 l/min; entrada máx. 60 °C",
+        "quote": "Minimum flow pressure: 1,0 bar; Flow rate: min. 4 l/min; Water inlet temperature: max. 60 °C"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 23,6 mm",
+        "quote": "Waste water connection: 23,6 mm"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.winterhalter.com/uk-en/products/passthrough-dishwasher/pt-series/",
+    "note": "Ficha Winterhalter 2021 alojada por un distribuidor; versión estándar. Medidas leídas del plano: cuerpo, capota cerrada. Capota abierta 2010 mm; con la capota y su manilla, 750 mm de frente y 825 mm de fondo. Libera 12,5 m³/h de vapor; no indica extracción exigida. El agua no dice si es fría o caliente."
+  },
+  {
+    "brand": "Hobart",
+    "model": "AM16",
+    "source": "https://www.hobart.ca/wp-content/uploads/pdfs/warewash/AM16-BAS-Base-Electric-CF48568.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": {
+      "kg": 134,
+      "quote": "Net weight of machine including booster: 295 lbs (134 kg)"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "208-240 V, trifásico, 60 Hz; 52,5 A (punto único)",
+        "quote": "208-240/60/3 52.5 60 60"
+      },
+      {
+        "type": "power",
+        "spec": "Disponible 380-415 V, trifásico, 50 Hz; 26,5 A (sin UL)",
+        "quote": "380-415/50/3* 26.5 30 30"
+      },
+      {
+        "type": "water_hot",
+        "spec": "Mín. 43 °C, 15-65 PSI, manguera con conexión 3/4\"",
+        "quote": "(43°C) water minimum, 15-65 PSI (103-448 kPa) recommended"
+      },
+      {
+        "type": "drain",
+        "spec": "Descarga por bomba, espiga 5/8\" (16 mm), alto máx. 1016 mm",
+        "quote": "Drain connection: 5/8\" (16 mm) barb fitting with 6' (1829 mm)"
+      },
+      {
+        "type": "exhaust",
+        "spec": "450 CFM mínimo si se exige campana",
+        "quote": "Vent hood (if required) to provide a minimum 450 CFM"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/pdfs/warewash/AM16-BAS-Base-Electric-CF48568.pdf",
+    "note": "Variante AM16-BAS alto estándar (ficha Canadá 05/21; hay una de EE.UU. 05-25 no abierta). La ficha no imprime el fondo total: ancho con manilla 30\" (762), cuerpo 25 3/16 x 24 7/16\", alto 59\" (1499) cerrada y hasta 78 1/2\" abierta. Potencia del booster en conflicto (7,1 y 9,5 kW): se omite. Agua fría solo con kit opcional."
+  },
+  {
+    "brand": "Electrolux Professional",
+    "model": "green&clean 505071",
+    "source": "https://tools.electroluxprofessional.com/Mirror/Doc/MAD3/Food/Electrolux%20Professional/English/505071_green_clean_hood_type_dishwasher.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 746,
+      "d": 755,
+      "h": 1549,
+      "quote": "External dimensions, Width: 746 mm; External dimensions, Depth: 755 mm; External dimensions, Height: 1549 mm"
+    },
+    "weight": {
+      "kg": 106,
+      "quote": "Net weight: 106 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico + neutro, 50 Hz",
+        "quote": "Supply voltage: 400 V/3N ph/50 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "9,9 kW",
+        "quote": "Default Installed Power: 9.9 kW"
+      },
+      {
+        "type": "water_hot",
+        "spec": "Agua 10-65 °C, 0,5-7 bar",
+        "quote": "Water supply temperature*: 10-65 °C; Inlet water supply pressure: 0.5-7 bar"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 20,5 mm",
+        "quote": "Drain line size: 20.5mm"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.electroluxprofessional.com/gb/commercial-kitchen-equipment/dishwashing/hood-type-dishwasher/warewashing-green-clean-hood-type-dishwasher-505071/",
+    "note": "El dibujo muestra una entrada de agua caliente y otra de fría para limpieza; no da su diámetro. Admite agua desde 10 °C. No da la altura con la capota abierta en la tabla ni caudal de extracción."
+  },
+  {
+    "brand": "Meiko",
+    "model": "UPster K",
+    "source": "https://meiko.com/miplan_media/m_iplan/UPster_KM_250%C3%BECHL%C3%BEES%C3%BEMB.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 2050,
+      "d": 835,
+      "h": 1900,
+      "quote": "2050 / 835 / 1900 (cotas del plano S00087622)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico (3N PE), 50 Hz",
+        "quote": "Conexión eléctrica en la máquina: 3N PE 400V ~ 50Hz"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Agua fría blanda 12–24 °C, DN 20, G 3/4\"; máx. 3 °dH",
+        "quote": "agua fría blanda 12 - 24°C, DN 20, G 3/4 a"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe DN 50 (ø 55 mm); tubería y sifón del cliente DN 70",
+        "quote": "Vaciado de depósito DN 50, Ø 55 a, Tubería de conexión y sifón local del cliente (DN 70)"
+      },
+      {
+        "type": "exhaust",
+        "spec": "Aire residual aprox. 150 m³/h; no exige conexión de ventilación",
+        "quote": "Volumen aprox. De aire residual 150 m³/h"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.meiko.com/en/products/warewashing/rack-type-dishwashing-machines/upster-k",
+    "note": "Variante K-M 250 para Chile (izquierda-derecha, eléctrica), por la ficha enlazada en la lista. Aire tomado de la ficha técnica del fabricante de 04/2024. Largo sin las cortinas de entrada (250 mm) y salida (200 mm). Potencia en conflicto: 28,0 kW/44,3 A en el plano de 2020 y 21,8 kW/35,5 A en la ficha de 2024; también el agua de aclarado (260 y 160 l/h). Falta el peso."
+  },
+  {
+    "brand": "Hobart",
+    "model": "CLeN CL44eN",
+    "source": "https://www.hobart.ca/wp-content/uploads/pdfs/warewash/CL44eN-BAS-F40453.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1137,
+      "d": 794,
+      "h": 1740,
+      "quote": "Overall Dimensions – H x W x D (Inches) 68 1⁄2 x 44 3/4 x 31 1/4"
+    },
+    "weight": {
+      "kg": 227,
+      "quote": "NET WEIGHT OF MACHINE: 501 LBS (STD HEIGHT)"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380-415 V, trifásico, 50 Hz; 31,8 A (motores y estanque)",
+        "quote": "380-415/50/3 31.8 40 40"
+      },
+      {
+        "type": "power",
+        "spec": "208 V, trifásico, 60 Hz; 55 A (motores y estanque)",
+        "quote": "208/60/3 55 70 70"
+      },
+      {
+        "type": "power",
+        "spec": "Calefacción eléctrica del estanque: 15 kW",
+        "quote": "Electric Heating Unit – Size Used 15 KW"
+      },
+      {
+        "type": "water_hot",
+        "spec": "1/2\" FPT, 20 PSI; mín. 82 °C (180 °F) sin booster",
+        "quote": "HIGH TEMP. W/O BOOSTER 180°F MIN."
+      },
+      {
+        "type": "water_cold",
+        "spec": "1/2\" FPT, máx. 27 °C (80 °F), para templar desagüe (opcional)",
+        "quote": "COLD WATER CONNECTION: 1/2\" FPT, COLD TEMP 80°F MAX"
+      },
+      {
+        "type": "drain",
+        "spec": "2\" FPT",
+        "quote": "DRAIN: 2\" FPT, 7-3/8\" AFF TWO POSSIBLE CONNECTIONS"
+      },
+      {
+        "type": "exhaust",
+        "spec": "200 CFM en la entrada y 400 CFM en la salida",
+        "quote": "REQUIREMENTS: 200 CFM ENTRANCE END"
+      }
+    ],
+    "none": [],
+    "photo": "https://www.hobart.ca/wp-content/uploads/pdfs/warewash/CL44eN-BAS-F40453.pdf",
+    "note": "Variante CL44eN-BAS (base), alto estándar, calefacción eléctrica, sin booster. Con booster de 15 o 30 kW se suma otra alimentación. También existe a gas (78.000 BTU/h, 1/2\" FPT) y a vapor. 50 Hz disponible, sin UL. La versión con recuperación de energía tiene otras medidas."
+  },
+  {
+    "brand": "Winterhalter",
+    "model": "UF-M",
+    "source": "https://www.winterhalter.com/products/utensil-washers/uf-series/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 775,
+      "d": 870,
+      "h": 1720,
+      "quote": "775 x 870 x 1720 mm"
+    },
+    "weight": {
+      "kg": 190,
+      "quote": "Weight standard (net / gross): 190 / 220 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico (3N~), 50/60 Hz",
+        "quote": "400 V, 3 N~, 50 Hz / 60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "9,4 kW (16 A) a 17,5 kW (32 A), versión estándar",
+        "quote": "16 A 9.4 kW; 20 A 10.0 kW; 25 A 16.3 kW; 32 A 17.5 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Conexión G 3/4\"",
+        "quote": "Water connection: G ¾”"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Presión mín. 1,0 bar; caudal mín. 4 l/min; entrada máx. 60 °C",
+        "quote": "Flow pressure: 1.0 bar; Flow rate: mind. 4 l/min.; Water inlet temp.: max. 60° C"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe ø 40/50 mm",
+        "quote": "Waste water connection: ø 40 / 50 mm"
+      },
+      {
+        "type": "exhaust",
+        "spec": "Extracción 30 m³/h",
+        "quote": "Extraction (independent of software) Cubic metres / h: 30"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.winterhalter.com/products/utensil-washers/uf-series/",
+    "note": "Versión estándar. Peso y conexiones de la ficha en petraequipment.com.au (UF-M.pdf); datos eléctricos del folleto UF 2019 en electricaldealsdirect.co.uk. Altura con puerta abierta 2000 mm; patas regulables 1710–1755 mm. El agua no dice si es fría o caliente.",
+    "label": "Lavavajillas para ollas"
+  },
+  {
+    "brand": "Winterhalter",
+    "model": "UC-S",
+    "source": "https://www.agcequipment.com.au/assets/brochures/UC-M.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 460,
+      "d": 603,
+      "h": 725,
+      "quote": "Width x depth: 460 x 603 mm; Height: 725 – 760 mm"
+    },
+    "weight": {
+      "kg": 59,
+      "quote": "Weight Standard (net / gross): 59 / 68 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380–415 V, trifásico (3N~), 50/60 Hz",
+        "quote": "380 V – 415 V, 3N~, 50 Hz / 60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "Alternativa: 220–240 V, monofásico (1N~), 50/60 Hz",
+        "quote": "220 V – 240 V, 1N~, 50 Hz / 60 Hz"
+      },
+      {
+        "type": "power",
+        "spec": "6,0 kW (10 A) o 7,9 kW (16 A) en trifásico",
+        "quote": "10 A 6.0 kW / 16 A 7.9 kW"
+      },
+      {
+        "type": "power",
+        "spec": "1,8 a 4,1 kW en monofásico, según fusible de 10 a 20 A",
+        "quote": "10 A 1.8 kW / 13 A 2.6 kW / 16 A 3.2 kW / 20 A 4.1 kW"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Conexión G 3/4\"",
+        "quote": "Water connection: G ¾”"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Presión mín. 1,0 bar; caudal mín. 4 l/min; entrada máx. 60 °C",
+        "quote": "Flow pressure: 1.0 – 6.0 bar; Flow rate: at least 4 l/min.; Water inlet temp.: max. 60 °C"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe ø 39,7 mm",
+        "quote": "Waste water connection: ø 39.7 mm"
+      },
+      {
+        "type": "exhaust",
+        "spec": "Extracción 3,7 m³/h (vasos)",
+        "quote": "Cubic metres / h (glass): 3.7"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.winterhalter.com/au-en/products/ucseries/",
+    "note": "El archivo se llama UC-M.pdf, pero su contenido es la ficha de la UC-S (2017). Medidas, peso y datos eléctricos confirmados en el folleto UC 01/2026 (https://irp.cdn-website.com/5d97e76d/files/uploaded/UC-Series_brochure_INT_en.pdf). Altura regulable 725–760 mm: se anotó la mínima. Fondo con manilla 654 mm. Presión máxima sin anotar: 6 bar en la ficha, 10 bar en el folleto. El agua no dice si es …",
+    "category": "lavavajillas",
+    "mount": "floor"
+  },
+  {
+    "brand": "T&S Brass",
+    "model": "B-0133",
+    "source": "https://cdn.shopify.com/s/files/1/1643/3881/files/B-0133.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "water_cold",
+        "spec": "Entrada 1/2\" NPT hembra; caudal de la ducha 1,15 GPM",
+        "quote": "Hose, 1.15 GPM Spray Valve & 1/2\" NPT Female Inlets"
+      },
+      {
+        "type": "water_hot",
+        "spec": "Entrada 1/2\" NPT hembra; mezcladora con centros a 203 mm (8\")",
+        "quote": "EasyInstall 8\" Wall Mount Mixing Faucet"
+      }
+    ],
+    "none": ["power", "gas", "drain", "exhaust"],
+    "photo": null,
+    "note": "Ficha T&S de 06/2020 alojada por un distribuidor. El plano da frente 321 mm, alto 848 mm sobre el eje de las entradas y 357 + 61 mm del muro al centro de la ducha, pero no el fondo total: medidas sin anotar. Falta el peso. La ficha solo trae dibujo, no foto."
+  },
+  {
+    "brand": "InSinkErator",
+    "model": "SS-100",
+    "source": "https://www.eboss.co.nz/assets/literature/206/15926/FoodService-SpecSheets-2017-SS100.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50 Hz",
+        "quote": "Power Supply Single Phase; Volts (V) 230V; Hertz (Hz) 50"
+      },
+      {
+        "type": "power",
+        "spec": "Motor de 1 HP",
+        "quote": "Horsepower 1"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Entrada 1/2\" NPT",
+        "quote": "1/2” N.P.T WATER INLET"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1,5\"",
+        "quote": "Waste Outlet 1.5”"
+      }
+    ],
+    "none": ["gas", "exhaust"],
+    "photo": "https://www.eboss.co.nz/assets/literature/206/15926/FoodService-SpecSheets-2017-SS100.pdf",
+    "note": "Versión 230 V/50 Hz (Nueva Zelanda, 2017). Alto total 431 mm; el plano no da el ancho ni el fondo totales. Solo trae peso de embarque (23 kg). El agua no dice temperatura. No indica consumo en kW ni amperes."
+  },
+  {
+    "brand": "Winterhalter",
+    "model": "MonoMatik 3",
+    "source": "https://experiencia.winterhalter.com/mx/wp-content/uploads/2024/08/Water-treatment_brochure_MX_es-mx.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 260,
+      "d": 505,
+      "h": 680,
+      "quote": "Anchura 260; Profundidad de montaje 505; Altura 680"
+    },
+    "weight": {
+      "kg": 10,
+      "quote": "Peso [kg] (incl. filtro) 10,0"
+    },
+    "needs": [
+      {
+        "type": "water_cold",
+        "spec": "Entrada G 3/4\" rosca exterior; máx. 50 °C",
+        "quote": "Water supply (raw water) G ¾“ exterior thread; min. 1.5 bar; max. 6 bar; max. 50 °C"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Presión 1,5–6 bar; caudal 20 l/min",
+        "quote": "Presión dinámica [bar] mín. 1,5, máx. 6"
+      },
+      {
+        "type": "drain",
+        "spec": "Agua de regeneración: manguera 1/2\", 2000 mm; rebose 1/2\"",
+        "quote": "Regeneration water ½ ” hose; 2000 mm long; Safety overflow ½ ”connection"
+      }
+    ],
+    "none": ["power", "gas", "exhaust"],
+    "photo": "https://experiencia.winterhalter.com/mx/wp-content/uploads/2024/08/Water-treatment_brochure_MX_es-mx.pdf",
+    "note": "Folleto de México. Conexiones tomadas del manual Winterhalter (copia en s3.amazonaws.com/zcom-media). Salida de agua blanda también G 3/4\". El folleto dice acometida eléctrica 'no necesaria'."
+  },
+  {
+    "brand": "KitchenAid Commercial",
+    "model": "KSM8990 (8 qt)",
+    "source": "https://cdn.shopify.com/s/files/1/0373/1000/5307/files/KSM8990.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 338,
+      "d": 371,
+      "h": 419,
+      "quote": "Depth 14.6 in 37.1 cm; Width 13.3 in 33.8 cm; Height 16.5 in 41.9 cm (without Packaging)"
+    },
+    "weight": {
+      "kg": 11.3,
+      "quote": "Gross Weight without Packaging 25.0 lbs 11.3 kgs"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120 V, 60 Hz",
+        "quote": "120 V, 60 Hz Converted to 15,000x per Second"
+      },
+      {
+        "type": "power",
+        "spec": "500 W (motor de 1,3 HP)",
+        "quote": "500 Watts 1.3HP High-Efficiency DC Motor"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://cdn.shopify.com/s/files/1/0373/1000/5307/files/KSM8990.pdf",
+    "note": "Ficha KitchenAid alojada por un distribuidor. Versión de EE. UU. (120 V/60 Hz); falta confirmar una de 220 V/50 Hz para Chile. El peso figura como bruto sin embalaje, es decir, el del equipo solo.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Sammic",
+    "model": "BP-20",
+    "source": "https://hosteleria10.com/recursos/pdfs/sammic-batidora-planetaria-bp-20.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 520,
+      "d": 733,
+      "h": 1152,
+      "quote": "Ancho: 520 mm; Fondo: 733 mm; Alto: 1152 mm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50–60 Hz, 7 A",
+        "quote": "Alimentación eléctrica: 230 V / 50-60 Hz / 1~ (7 A)"
+      },
+      {
+        "type": "power",
+        "spec": "Enchufe Schuko (2P+T)",
+        "quote": "Enchufe : EU (SCHUKO 2P+G)"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.sammic.es/product/batidora-planetaria-bp-20",
+    "note": "Ficha Sammic de 11/2025 alojada por un distribuidor, código 1500330. Medidas iguales en la web de Sammic. Conflictos sin anotar: peso neto 84,9 kg en la ficha y 89 kg en la web; potencia 900 W en la ficha y 1020 W en la web."
+  },
+  {
+    "brand": "Hobart",
+    "model": "Legacy+ HL600",
+    "source": "https://www.hobart.ca/wp-content/uploads/pdfs/food-prep/mixers/F40009-HL600-Legacy-Plus-Spec-Sheet.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 734,
+      "d": 1034,
+      "h": 1567,
+      "quote": "28.887 / 73.4 CM; 40.726 / 103.4 CM; 61.688 / 156.7 CM"
+    },
+    "weight": {
+      "kg": 393,
+      "quote": "Weight: Net – 866 lbs.; Shipping – 916 lbs."
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380-460 V, trifásico, 50/60 Hz; 6,5 A",
+        "quote": "380-460/50/60/3 – 6.5 Amps"
+      },
+      {
+        "type": "power",
+        "spec": "200-240 V, trifásico, 50/60 Hz; 10 A",
+        "quote": "200-240/50/60/3 – 10.0 Amps"
+      },
+      {
+        "type": "power",
+        "spec": "200-240 V, monofásico, 50/60 Hz; 18 A",
+        "quote": "200-240/50/60/1 – 18.0 Amps"
+      },
+      {
+        "type": "power",
+        "spec": "Motor 2,7 HP",
+        "quote": "2.7 HP high torque motor"
+      }
+    ],
+    "none": ["gas", "exhaust", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/pdfs/food-prep/mixers/F40009-HL600-Legacy-Plus-Spec-Sheet.pdf",
+    "note": "Tres alimentaciones posibles: elegir una. Fondo con el bol cerrado (1218 mm con el bol girado hacia afuera). Medidas leídas en el plano de la ficha. Peso sin bol; con bol de 60 qt son 905 lb (411,4 kg)."
+  },
+  {
+    "brand": "Hobart",
+    "model": "HS7",
+    "source": "https://hobart.ca/wp-content/uploads/pdfs/food-prep/slicers/F40334.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 625,
+      "d": 770,
+      "h": 692,
+      "quote": "24 5/8\" (front view); 30 5/16\" (top view, front to back); 27 1/4\" (height)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120 V, monofásico, 60 Hz; 5,6 A",
+        "quote": "Electrical Specification: 120/60/1; 5.6 Amps"
+      },
+      {
+        "type": "power",
+        "spec": "Motor de cuchilla 1/2 HP",
+        "quote": "H.P. Knife Drive Motor"
+      }
+    ],
+    "none": ["gas", "exhaust", "water_cold", "water_hot", "drain"],
+    "photo": "https://hobart.ca/wp-content/uploads/pdfs/food-prep/slicers/F40334.pdf",
+    "note": "Medidas leídas en el plano, sin rótulo ancho/fondo: el frente es el lado de los controles; con el carro extendido ocupa más ancho (sin cota). Base 19 1/8\" de alto de tapa. Solo peso de envío (138 lb). La ficha solo da 120 V/60 Hz: confirmar versión de 50 Hz para Chile.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Robot Coupe",
+    "model": "R 301 Ultra",
+    "source": "https://cdn.shopify.com/s/files/1/0692/2309/files/002_fiche_R301_Ultra_UK.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 351,
+      "d": 304,
+      "h": 570,
+      "quote": "Dimensions (WxDxH) 351 x 304 x 570 mm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50 Hz, 5,7 A; con cable y enchufe",
+        "quote": "Electrical data 230V/50/1 - 5.7 Amp"
+      },
+      {
+        "type": "power",
+        "spec": "650 W",
+        "quote": "Output power 650 Watts"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.robot-coupe.com/export/en/p/food-processors-r-301-ultra/18332",
+    "note": "Ficha Robot Coupe de 01/2018 alojada por un distribuidor; la web del fabricante da 355 x 305 x 570 mm, parece redondeo. Con el empujador arriba mide 726 mm de alto. Peso neto en conflicto: 16,1 kg en la ficha y 14 kg en la web.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Robot Coupe",
+    "model": "CL 50",
+    "source": "https://www.robot-coupe.com/export/en/p/vegetable-preparation-machines-cl-50/20672",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": {
+      "kg": 18,
+      "quote": "Net weight 18 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50 Hz, 5,7 A",
+        "quote": "CL 50 375 550 230 V/1 50 Hz 5,7"
+      },
+      {
+        "type": "power",
+        "spec": "550 W",
+        "quote": "550 W"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.robot-coupe.com/export/en/p/vegetable-preparation-machines-cl-50/20672",
+    "note": "Versión monofásica de una velocidad. Medidas en conflicto: 380 x 305 x 595 mm (largo x ancho x alto) en la web y 350 x 320 x 590 mm en el folleto de 2012 (agcequipment.com.au), de donde salen tensión y amperes. Peso: 18 kg en la web y 17,6 kg en el folleto, parece redondeo.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Vitamix",
+    "model": "Vita-Prep 3",
+    "source": "https://www.vitamix.com/us/en_us/commercial/products/vita-prep-3",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 191,
+      "d": 222,
+      "h": 508,
+      "quote": "20.0 x 7.52 x 8.74 in. (HxWxD)"
+    },
+    "weight": {
+      "kg": 5.5,
+      "quote": "12.2 lbs. (13.8 lbs. with box)"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120 V, 50-60 Hz, 13,0 A",
+        "quote": "120 V, 50-60 Hz, 13.0 A"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.vitamix.com/us/en_us/commercial/products/vita-prep-3",
+    "note": "Versión de EE. UU., 120 V. Confirmar versión de 220 V para Chile.",
+    "label": "Licuadora",
+    "mount": "counter"
+  },
+  {
+    "brand": "Robot Coupe",
+    "model": "MP 350 Ultra",
+    "source": "https://www.robot-coupe.com/rbc/asset/get?download=1&lang=en&product=18255&asset=30319&market=25099",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": {
+      "kg": 4.6,
+      "quote": "MP 350 Ultra ... net 4,6 gross 6,1"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50 Hz, 2,1 A; con enchufe",
+        "quote": "230V/50Hz/1ph 2.1 A – plug supplied"
+      },
+      {
+        "type": "power",
+        "spec": "440 W",
+        "quote": "MP 350 Ultra 9 500 - 440"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.robot-coupe.com/export/en/p/power-mixers-mp-350-ultra/18255",
+    "note": "Equipo de mano. Medidas en conflicto: 125 x 125 x 740 mm en la web, largo 725 mm en el folleto y 177 x 125 x 736 mm en la ficha de 2014 (caterkwik.co.uk), de donde sale el enchufe. La web redondea el peso a 5 kg. La ficha de 2014 daba 450 W; web y folleto, 440 W.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Sammic",
+    "model": "PI-20",
+    "source": "https://sammicspecsheets.s3.ap-southeast-2.amazonaws.com/PI-20.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 433,
+      "d": 635,
+      "h": 786,
+      "quote": "Width: 433 mm; Depth: 635 mm; Height: 786 mm"
+    },
+    "weight": {
+      "kg": 38,
+      "quote": "Net weight: 38 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50 Hz, 3,5 A",
+        "quote": "Electric power supply (V) : 230 V / 50 Hz / 1~ / (3.5 A)"
+      },
+      {
+        "type": "power",
+        "spec": "550 W",
+        "quote": "Total loading:550 W"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Entrada de agua 12 mm",
+        "quote": "Water Intake:12 mm"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 80 mm",
+        "quote": "Drain diameter:80 mm"
+      }
+    ],
+    "none": ["gas", "exhaust"],
+    "photo": "https://www.sammic.es/product/pi-20",
+    "note": "Variante 230/50/1 (código 1000661), sin soporte. Con soporte opcional: 433 x 638 x 1155 mm. La web da 38/36 kg según versión. El agua no dice temperatura.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Hobart",
+    "model": "4822",
+    "source": "https://www.hobart.ca/wp-content/uploads/pdfs/food-prep/meat-choppers/F7515.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 325,
+      "d": 759,
+      "h": 591,
+      "quote": "12-13/16\" (front view); 29-7/8\" (side view); 23-1/4\" (height)"
+    },
+    "weight": {
+      "kg": 54.4,
+      "quote": "Base Unit 90 lbs. / Chop End 26 lbs. / Pan 4 lbs. (Net Weight)"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120 o 240 V monof., 208-240 V trif., 60 Hz; 230 V monof., 50 Hz",
+        "quote": "120/60/1 – NEMA 5-15P; 208-240/60/3"
+      },
+      {
+        "type": "power",
+        "spec": "Motor 1 1/2 HP (1 1/4 HP en 230 V, 50 Hz)",
+        "quote": "H.P. for 230/50/1), four pole, AC induction"
+      }
+    ],
+    "none": ["gas", "exhaust", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/pdfs/food-prep/meat-choppers/F7515.pdf",
+    "note": "Versión estándar, sin la opción de bandeja y cilindro de embudo (FS). Medidas leídas en el plano. Peso = suma de los tres pesos netos de la ficha (90+26+4 = 120 lb). En Chile corresponde la de 230 V/50 Hz, de 1 1/4 HP.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Hobart",
+    "model": "6614",
+    "source": "https://www.hobart.ca/wp-content/uploads/2022/07/6614-Meat-Saw-Spec-Sheet-F39920-05-22.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": {
+      "kg": 186,
+      "quote": "Weight: Shipping - 550 lbs. Net - 410 lbs."
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "380-415 V, trifásico, 50/60 Hz (sin UL)",
+        "quote": "380-415/50/60/3, not submitted for UL listing"
+      },
+      {
+        "type": "power",
+        "spec": "200-230 o 208-240 V trif., 200-240 V monof., 460 V trif., 60 Hz",
+        "quote": "Electrical: Available in 200-240/60/1, 200-230/60/3"
+      },
+      {
+        "type": "power",
+        "spec": "Motor 3 HP",
+        "quote": "Motor: 3 HP motor; Totally enclosed, water resistant"
+      }
+    ],
+    "none": ["gas", "exhaust", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.hobart.ca/wp-content/uploads/2022/07/6614-Meat-Saw-Spec-Sheet-F39920-05-22.pdf",
+    "note": "El plano da 34\" (864 mm) de un lado y alto 68 13/16\" (1748 mm), pero no imprime el total del otro lado (la mesa y el carro sobresalen de las patas): medidas sin registrar. Elegir voltaje. Hay variante 6614-1IP con empujador integrado.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Sammic",
+    "model": "AM-30",
+    "source": "https://www.caterkwik.co.uk/shop/downloads/SAMMICSM33_sammic_ps_dough-mixer-am-e-30_en-GB.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 430,
+      "d": 740,
+      "h": 820,
+      "quote": "Width: 430 mm; Depth: 740 mm; Height: 820 mm"
+    },
+    "weight": {
+      "kg": 78,
+      "quote": "Net weight: 78 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "400 V, trifásico, 50–60 Hz (código 5501231)",
+        "quote": "5501231 Dough Mixer AM-30 400/50-60/3"
+      },
+      {
+        "type": "power",
+        "spec": "1100 W (una velocidad)",
+        "quote": "Three phase (1v): 1100 W"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.sammic.es/product/amasadora-de-gancho-espiral-am-e-30",
+    "note": "Ficha Sammic 2026 alojada por un distribuidor; mismos datos en la web de Sammic. Variante trifásica de una velocidad. La ficha es común a AM-30 y AME-30. La de dos velocidades usa 1100/1300 W."
+  },
+  {
+    "brand": "Sammic",
+    "model": "SE-520CC",
+    "source": "https://hosteleria10.com/recursos/pdfs/sammic-envasadora-sensor-500.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 634,
+      "d": 552,
+      "h": 513,
+      "quote": "Ancho: 634 mm; Fondo: 552 mm; Alto: 513 mm"
+    },
+    "weight": {
+      "kg": 76,
+      "quote": "Peso neto: 76 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50–60 Hz (código 1141142)",
+        "quote": "1141142 SE-520 CC 230/50-60/1"
+      },
+      {
+        "type": "power",
+        "spec": "750 W",
+        "quote": "Potencia total: 750 W"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.sammic.es/product/envasadora-al-vacio-se-520-cc",
+    "note": "Ficha Sammic 2024 alojada por un distribuidor; medidas y peso iguales en la web de Sammic. Variante de 230 V. Alto con la tapa cerrada o abierta: la ficha no lo dice.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Rondo",
+    "model": "Econom 4000 (STM5303)",
+    "source": "https://moffat.com.au/node/39594",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "415 V, trifásico + tierra, 50 Hz",
+        "quote": "415V, 3P+E, 50Hz"
+      },
+      {
+        "type": "power",
+        "spec": "Enchufe de 4 patas, 10 A",
+        "quote": "Supplied with a 4 pin, 10amp plug"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://moffat.com.au/node/39594",
+    "note": "Versión de Australia. Dos distribuidores no coinciden. Moffat: 1550 x 1040 x 500 mm (plegada 815 x 1040 x 715) y 0,5 kW. Aviso en machineseeker.nz: 1560 x 940 x 535 mm (plegada 670 x 940 x 710), 0,75 kW, 85 kg y 400 V. Medidas, potencia y peso sin anotar. La página del fabricante dio error 500.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Sammic",
+    "model": "SmartVide 7",
+    "source": "https://www.sammic.es/product/smartvide7",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 124,
+      "d": 140,
+      "h": 360,
+      "quote": "124 mm x 140 mm x 360 mm"
+    },
+    "weight": {
+      "kg": 3.6,
+      "quote": "3.6 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50–60 Hz (código 1180120)",
+        "quote": "1180120 SmartVide 7 230/50-60/1"
+      },
+      {
+        "type": "power",
+        "spec": "2000 W",
+        "quote": "Potencia total: 2000 W"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.sammic.es/product/smartvide7",
+    "note": "La tensión sale de la ficha del distribuidor aldape.vip. La web no rotula los ejes de las medidas; se tomó ancho x fondo x alto, el orden de otras fichas Sammic. Portátil: se cuelga de una cubeta, sin conexión de agua.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "KMS-304",
+    "source": "https://advancetabco.com/specs/5_splash_standard.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1219,
+      "d": 762,
+      "h": 1029,
+      "quote": "48” | KMS-304 | 30” Wide | plano: 35 1/2\" + 5\""
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=KMS-304",
+    "note": "Alto = 35 1/2\" a la cubierta (902 mm) + respaldo de 5\", sumado desde el plano. Peso: la tabla dice \"Wt. 91 lbs.\" sin aclarar si es neto; fichas hermanas (TSS, VSS) lo rotulan como peso de despacho, por eso queda vacío."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "TKMS-304",
+    "source": "https://advancetabco.com/specs/5_splashOB_standard.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1219,
+      "d": 762,
+      "h": 1029,
+      "quote": "48” | TKMS-304 | 30” Wide | plano: 35 1/2\" + 5\""
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=TKMS-304",
+    "note": "Alto = 35 1/2\" a la cubierta (902 mm) + respaldo de 5\", sumado desde el plano. Peso: la tabla dice \"Wt. 75 lbs.\" sin aclarar si es neto; queda vacío."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "TSS-304",
+    "source": "https://advancetabco.com/specs/flattop_openbase_premium.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1219,
+      "d": 762,
+      "h": 902,
+      "quote": "48” | TSS-304 | 30” Wide | plano: 35 1/2\""
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=TSS-304",
+    "note": "Solo publica peso de despacho: \"Approx. Ship Wt. 71 lbs.\". Falta el peso neto."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "VSS-304",
+    "source": "https://advancetabco.com/specs/flattoptble_undrshelf_specline.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1219,
+      "d": 762,
+      "h": 902,
+      "quote": "48” | VSS-304 | 30” Wide | plano: 35 1/2\""
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=VSS-304",
+    "note": "Solo publica peso de despacho: \"Approx. Ship Wt. 87 lbs.\". Falta el peso neto."
+  },
+  {
+    "brand": "ProChef",
+    "model": "FSW-2000-B6KS",
+    "source": "https://www.easy.cl/meson-muro-eco-acero-inoxidable-200x60x855-cm-mk129qfea7/p",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 2000,
+      "d": 600,
+      "h": 850,
+      "quote": "200 cm largo x 60 cm fondo x 85 cm alto (+ 6 cm de viñeta)"
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.easy.cl/meson-muro-eco-acero-inoxidable-200x60x855-cm-mk129qfea7/p",
+    "note": "Alto hasta la cubierta. El respaldo suma 5 o 6 cm: la página dice las dos. Falta el peso neto."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "FE-1-1812-18R-X",
+    "source": "https://advancetabco.com/specs/FE-Sinks_1_2Comp.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 978,
+      "d": 603,
+      "h": 1086,
+      "quote": "FE1-1812-18RorL-X 38 1/2” 23 3/4” | plano: 42 3/4\""
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "water_cold",
+        "spec": "Agua fría, conexión 1/2\" IPS",
+        "quote": "Supply is 1/2” IPS hot & cold."
+      },
+      {
+        "type": "water_hot",
+        "spec": "Agua caliente, conexión 1/2\" IPS",
+        "quote": "Supply is 1/2” IPS hot & cold."
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1 1/2\" IPS",
+        "quote": "Waste drains are 1 1/2” IPS S/S basket type, located in center of sink bowl, and are included."
+      }
+    ],
+    "none": ["power", "gas", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=FE-1-1812-18R-X",
+    "note": "Alto total con respaldo; borde de trabajo a 37\". Grifería no incluida. La tabla dice \"Approx. Wt. 57 lbs.\" sin aclarar si es neto; peso vacío."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "FE-2-1812-18RLX",
+    "source": "https://advancetabco.com/specs/FE-Sinks_1_2Comp.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1829,
+      "d": 603,
+      "h": 1086,
+      "quote": "FE-2-1812-18RLX 72” 23 3/4” | plano: 42 3/4\""
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "water_cold",
+        "spec": "Agua fría, conexión 1/2\" IPS",
+        "quote": "Supply is 1/2” IPS hot & cold."
+      },
+      {
+        "type": "water_hot",
+        "spec": "Agua caliente, conexión 1/2\" IPS",
+        "quote": "Supply is 1/2” IPS hot & cold."
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1 1/2\" IPS, uno por cubeta (2)",
+        "quote": "Waste drains are 1 1/2” IPS S/S basket type, located in center of sink bowl, and are included."
+      }
+    ],
+    "none": ["power", "gas", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=FE-2-1812-18RLX",
+    "note": "Alto total con respaldo; borde de trabajo a 37\". Grifería no incluida. Peso vacío: la ficha dice \"Approx. Wt. 84 lbs.\" y la página web 81; ninguna aclara si es neto."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "FE-3-1812-18RLX",
+    "source": "https://advancetabco.com/specs/FE-Sinks_3_4Comp.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 2286,
+      "d": 603,
+      "h": 1086,
+      "quote": "FE-3-1812-18RLX 90” 23 3/4” | plano: 42 3/4\""
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "water_cold",
+        "spec": "Agua fría, conexión 1/2\" IPS",
+        "quote": "Supply is 1/2” IPS hot & cold."
+      },
+      {
+        "type": "water_hot",
+        "spec": "Agua caliente, conexión 1/2\" IPS",
+        "quote": "Supply is 1/2” IPS hot & cold."
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1 1/2\" IPS, uno por cubeta (3)",
+        "quote": "Waste drains are 1 1/2” IPS S/S basket type, located in center of sink bowl, and are included."
+      }
+    ],
+    "none": ["power", "gas", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=FE-3-1812-18RLX",
+    "note": "Alto total con respaldo; borde de trabajo a 37\". Grifería no incluida. Peso vacío: la ficha dice \"Approx. Wt. 110 lbs.\" y la página web 215; se contradicen."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "7-PS-66",
+    "source": "https://advancetabco.com/specs/hs_sidesplashes.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 438,
+      "d": 387,
+      "h": 324,
+      "quote": "7-PS-40, 7-PS-66 [...] plano: 17 1/4\" | 15 1/4\" | 12 3/4\""
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "water_cold",
+        "spec": "Agua fría, conexión 1/2\" IPS macho",
+        "quote": "Faucet supply is 1/2” IPS male thread hot and cold."
+      },
+      {
+        "type": "water_cold",
+        "spec": "Caudal de la grifería 3,8 L/min (1,0 GPM), 60 PSI",
+        "quote": "Faucet Flow Rate: 1.0 GPM/3.8 LPM aerator. 60 PSI."
+      },
+      {
+        "type": "water_hot",
+        "spec": "Agua caliente, conexión 1/2\" IPS macho",
+        "quote": "Faucet supply is 1/2” IPS male thread hot and cold."
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1 1/2\" IPS",
+        "quote": "Stainless steel basket drain 1-1/2” IPS."
+      }
+    ],
+    "none": ["power", "gas", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=7-PS-66",
+    "note": "Alto propio del cuerpo (respaldo + cubeta), sin contar el cuello de la grifería, que sobresale, ni el desagüe. Sifón no incluido. Solo peso de despacho: \"7-PS-66 Approx. Ship Wt. 22 lbs.\"; falta el neto."
+  },
+  {
+    "brand": "Metro",
+    "model": "Super Erecta Super Adjustable (SA-C-S)",
+    "source": "https://www.metroshelving.net/wp-content/uploads/2018/06/Super-Adjustable-Shelving-10_01A.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.metroshelving.net/wp-content/uploads/2018/06/Super-Adjustable-Shelving-10_01A.pdf",
+    "note": "Familia sin medida elegida: repisas de 14x24\" a 36x72\" y postes de varios altos; hay que escoger. La ficha solo da peso embalado por pieza. Es una hoja de Metro alojada en un distribuidor, porque los términos de metro.com prohíben robots. Foto en la misma hoja."
+  },
+  {
+    "brand": "Cambro",
+    "model": "Camshelving Elements XTRA EXU183064V4",
+    "source": "https://www.cambro.com/Products/shelving/camshelving-elements-xtra-series/elements-xtra-series-stationary-starter-units---vented-shelves/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 762,
+      "d": 457,
+      "h": 1626,
+      "quote": "EXU183064V4 | length 30\" (765 mm) | height 64\" (1630 mm) | 4 Shelf Units, 18\" (460 mm) Wide"
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.cambro.com/Products/shelving/camshelving-elements-xtra-series/elements-xtra-series-stationary-starter-units---vented-shelves/",
+    "note": "Frente 30\", fondo 18\". Medidas convertidas de pulgadas; Cambro redondea a 765/460/1630 mm. Solo publica peso de caja (\"case lbs. 47.46\", 21,5 kg); falta el neto."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "WS-12-48",
+    "source": "https://advancetabco.com/specs/wall_mounted_shelves.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1219,
+      "d": 305,
+      "h": 305,
+      "quote": "48” | WS-12-48 | plano: Width 12” | A 10 1/2” | 1 1/2\""
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=WS-12-48",
+    "note": "Alto = soporte de 10 1/2\" + reborde trasero de 1 1/2\", sumado desde el plano. La tabla dice \"Wt. 14 lbs.\" sin aclarar si es neto; peso vacío."
+  },
+  {
+    "brand": "Metro",
+    "model": "RE3",
+    "source": "https://www.metroshelving.net/wp-content/uploads/2018/06/Bun-Pan-Racks-End-and-Side-Load-13_42-min.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 552,
+      "d": 686,
+      "h": 1753,
+      "quote": "RE3 End-Load | Height 69 | Width 21 3/4 | Length 27 | 18x26"
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.metroshelving.net/product/end-load-side-load-wire-bun-pan-racks-5/",
+    "note": "Frente 21 3/4\" porque carga por el extremo angosto; la web del distribuidor invierte ancho y fondo, manda la hoja de Metro (1999), alojada ahí. Metro redondea a 550x685x1750 mm. Solo peso embalado: \"Pkd. Wt. 70 lbs.\"; falta el neto."
+  },
+  {
+    "brand": "Cambro",
+    "model": "BC331KD",
+    "source": "https://www.cambro.com/Products/food-and-salad-bars/service-and-utility-carts/kd-service-cart/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.cambro.com/Products/food-and-salad-bars/service-and-utility-carts/kd-service-cart/",
+    "note": "La página de Cambro se contradice: 32 7/8\" x 16 1/4\" x 38\" (835x413x965 mm) frente a \"101,5 x 54 x 95 cm\". Quizá son versiones distintas; confirmar. Solo peso de caja: 24.0 lbs (10,9 kg). La hoja PDF pide contraseña y no se abrió."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "CB-SS-304",
+    "source": "https://advancetabco.com/specs/enclosedBase_sliding.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1219,
+      "d": 762,
+      "h": 902,
+      "quote": "48” | CB-SS-304 | plano: 35 1/2\" | web: 30\" x 48\""
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=CB-SS-304",
+    "note": "Peso vacío: la ficha dice \"Wt. 210 lbs.\" y la página web 203; ninguna aclara si es neto."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "DTS-S30-60R",
+    "source": "https://advancetabco.com/specs/straight_soil.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1499,
+      "d": 762,
+      "h": 1130,
+      "quote": "5 Ft. | 59” | DTS-S30-60L or R | plano: 30\" | 44 1/2\""
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "drain",
+        "spec": "Desagüe 1 1/2\" IPS",
+        "quote": "Waste drain is 1 1/2” IPS basket type and is included."
+      }
+    ],
+    "none": ["power", "gas", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=DTS-S30-60R",
+    "note": "Alto total con respaldo; borde de trabajo a 34\". Poza 20x20x8\". Lleva perforaciones para grifería, no incluida; la ficha no da la conexión de agua. Peso vacío: ficha \"Approx. Wt. 100 lbs.\", web 85."
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "DTC-S70-60R",
+    "source": "https://advancetabco.com/specs/straight_clean.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1499,
+      "d": 762,
+      "h": 1130,
+      "quote": "5 Ft. | 59” | DTC-S70-60L or R | plano: 30\" | 44 1/2\""
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=DTC-S70-60R",
+    "note": "Alto total con respaldo; borde de trabajo a 34\" (la web da 59\"W x 30\"D x 34\"H). Peso vacío: ficha \"Approx. Wt. 70 lbs.\", web 72; ninguna aclara si es neto."
+  },
+  {
+    "brand": "ACO",
+    "model": "Modular 125+",
+    "source": "https://www.barbourproductsearch.info/ACO%20Modular%20125%20+-file078816.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "drain",
+        "spec": "Salida espiga Ø110 mm; 1,2 l/s con sifón",
+        "quote": "Ø110mm spigot outlets can be … *Assumes use of 110 outlet foul air trap, part number 97217"
+      },
+      {
+        "type": "drain",
+        "spec": "Opción: canal-sumidero discreto Ø142 mm",
+        "quote": "Ø142mm discreet channel gully provides greater flow rates than spigot outlets."
+      },
+      {
+        "type": "drain",
+        "spec": "Opción: sumidero con salida Ø200 mm",
+        "quote": "One or two-way gully outlet options with a Ø200mm outlet provide greater"
+      }
+    ],
+    "none": ["power", "gas", "water_cold", "water_hot", "exhaust"],
+    "photo": null,
+    "note": "Folleto ACO de mayo 2017 alojado en Barbour; la página de ACO pide verificación anti-bot. Se elige: largo, altura A (50 a 125 mm) y tipo de salida. Los tramos con salida espiga miden 153 mm de ancho total. Peso según tramo. Foto no revisada."
+  },
+  {
+    "brand": "CaptiveAire",
+    "model": "ND-2",
+    "source": "https://www.captiveaire.com/catalogcontent/hoods/nd-2/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "exhaust",
+        "spec": "Mural: mín. 150/200/250 CFM por pie (cocción a 450/600/700 °F)",
+        "quote": "450°F Single Wall Hood 150 … 600°F Single Wall Hood 200 … 700°F Single Wall Hood 250"
+      },
+      {
+        "type": "exhaust",
+        "spec": "Ducto dimensionado a 1.500 pies/min",
+        "quote": "Recommended Duct Sizing: Exhaust - Based on 1500 FPM"
+      },
+      {
+        "type": "power",
+        "spec": "Luces precableadas, ampolletas de hasta 100 W (voltaje sin dato)",
+        "quote": "Fitted with UL Listed, pre-wired, incandescent light fixtures and tempered glass globes to hold up to a standard 100 watt bulb."
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.captiveaire.com/catalogcontent/hoods/nd-2/",
+    "note": "Se fabrica a medida: se eligen largo, fondo y alto. Incluye separador trasero de 3\". Agua caliente solo con la opción autolavado. La grasa va a un vaso removible. Sin voltaje ni peso."
+  },
+  {
+    "brand": "Halton",
+    "model": "KVI",
+    "source": "https://media.halton.com/app/uploads/2025/07/Halton-FS_KVI_Capture-Jet-hood_uk072025.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "exhaust",
+        "spec": "1 a 3 conexiones por módulo; caudal se calcula por proyecto",
+        "quote": "Number of connections to be determined based on the sections length and on the calculation of the airflow rates."
+      },
+      {
+        "type": "power",
+        "spec": "Luz LED: 17 W (2 focos) o 33 W (4 focos) por luminaria",
+        "quote": "HCL2-840-2 … 17 … HCL2-840-4 … 33 [W]"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe de condensados (diámetro sin dato)",
+        "quote": "3. Condensates drain."
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.halton.com/products/kvi-exhaust-hood-capture-jet-en/",
+    "note": "Versión isla monobloc. Se elige: largo 1100 a 3100 mm por módulo, ancho 1700 a 2200 mm y alto 400 o 555 mm (planos pág. 8). El cuello Ø315 mm solo está acotado en la versión mural (pág. 7). Sin voltaje, consumo del ventilador Capture Jet ni peso.",
+    "mount": "ceiling"
+  },
+  {
+    "brand": "Halton",
+    "model": "KVF",
+    "source": "https://media.halton.com/app/uploads/2025/07/Halton-FS_KVF_Capture-Jet-hood_uk072025.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "exhaust",
+        "spec": "1 a 3 cuellos de extracción Ø315 mm; caudal se calcula por proyecto",
+        "quote": "315 (plano, pág. 7) / Number of connections to be determined based on the sections length"
+      },
+      {
+        "type": "exhaust",
+        "spec": "Aire de reposición: 2 o 4 cuellos Ø250 mm",
+        "quote": "250 (plano, pág. 7) / Supply air connection and adjustment damper (type MSM)."
+      },
+      {
+        "type": "power",
+        "spec": "Luz LED: 17 W (2 focos) o 33 W (4 focos) por luminaria",
+        "quote": "HCL2-840-2 … 17 … HCL2-840-4 … 33 [W]"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe de condensados (diámetro sin dato)",
+        "quote": "3. Condensates drain."
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.halton.com/products/kvf-capture-jet-hood-with-integrated-makeup-air-ce/",
+    "note": "Se elige: largo 1100 a 3100 mm por módulo, fondo 1200 a 1900 mm y alto 400 o 555 mm (planos pág. 7, versión simple). Hay versión isla monobloc. Sin voltaje, consumo del ventilador ni peso."
+  },
+  {
+    "brand": "CaptiveAire",
+    "model": "VHB",
+    "source": "https://www.captiveaire.com/CatalogContent/Hoods/specs/vhb.asp",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "exhaust",
+        "spec": "Cuello de 4\" de alto con pestaña de 1\"; ducto y caudal según planos",
+        "quote": "Exhaust duct collar to be 4\" high with 1\" flanges. Duct sizes, CFM and static pressure requirements shall be as shown on the drawings."
+      }
+    ],
+    "none": ["gas"],
+    "photo": null,
+    "note": "A medida: se eligen largo, fondo, alto, ducto y caudal. Canaleta perimetral con desagüe y luces son opcionales, sin medidas ni voltaje. Sin peso. No vi foto en la página."
+  },
+  {
+    "brand": "Greenheck",
+    "model": "CUBE",
+    "source": "https://content.greenheck.com/public/DAMProd/Original/10002/SeriesC_catalog.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": ["gas", "water_cold", "water_hot"],
+    "photo": "https://www.greenheck.com/products/fans/roof/cube",
+    "note": "Familia: se elige tamaño y motor, así que medidas, peso, voltaje y caudal quedan fuera. El catálogo da para toda la serie CUBE hasta 30.000 CFM y 5\" c.a., con transmisión por correa. Falta la ficha del tamaño elegido.",
+    "label": "Ventilador de techo",
+    "category": "ventilador",
+    "mount": null
+  },
+  {
+    "brand": "Soler & Palau",
+    "model": "KCTR",
+    "source": "https://statics.solerpalau.com/media/import/documentation/ES_KCTR.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "1 velocidad: 230/400 V, trifásico, 50 Hz",
+        "quote": "1 velocidad: trifásicos 230/400V-50Hz"
+      },
+      {
+        "type": "power",
+        "spec": "2 velocidades: 400 V, trifásico, 50 Hz",
+        "quote": "2 velocidades trifásicos 400V-50Hz"
+      },
+      {
+        "type": "drain",
+        "spec": "Salida de condensados (diámetro sin dato)",
+        "quote": "Salida de condensados"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot"],
+    "photo": "https://www.solerpalau.com/es-es/2664-kctr",
+    "note": "Familia (tamaños 250 a 500, H o V): se elige tamaño, motor y velocidad. Medidas, peso, potencia y caudal cambian con el modelo y están en la ficha; por eso quedan fuera."
+  },
+  {
+    "brand": "Halton",
+    "model": "KSA",
+    "source": "https://res.cloudinary.com/hyggzlxrb/raw/upload/v1761863881/media/speh.hal.KSA_a3_datasheet.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://stoddart.com.au/products/halton-cyclonic-filter-ksa",
+    "note": "La ficha del distribuidor Stoddart no da medidas, peso, caudal ni pérdida de carga del filtro. Solo dice que es inox AISI 304 y UL1046. La grasa cae a un vaso colector. La foto puede ser de la campana completa."
+  },
+  {
+    "brand": "Ansul",
+    "model": "R-102",
+    "source": "https://www.fitflow.com/wp-content/uploads/2022/10/R-102_DS-1.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": [],
+    "photo": null,
+    "note": "Ficha ANSUL F-2004004-09 (2017) publicada por un tercero. Es un sistema diseñado por proyecto: se eligen estanques de 5,7 u 11,4 L y su cantidad. Sin medidas, peso ni voltaje. Requiere interconexión con corte de gas (mecánico o eléctrico) y corte eléctrico. Ambiente 0 a 54 °C. Foto no revisada."
+  },
+  {
+    "brand": "Vollrath",
+    "model": "36357",
+    "source": "https://www.vollrathfoodservice.com/products/serving-systems-components/serving-systems/4-series-front-of-house/signature-server-bain-marie-hot-station/36357",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1524,
+      "d": 711,
+      "h": 686,
+      "quote": "Overall Dimensions (IN) 60 x 28 x 27"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120-240 V (fases y Hz sin dato), cable de 8 pies",
+        "quote": "Voltage 120-240 / 8 foot power cord standard"
+      },
+      {
+        "type": "power",
+        "spec": "Resistencias de 625 W (cantidad y total sin dato)",
+        "quote": "625W heating elements"
+      },
+      {
+        "type": "drain",
+        "spec": "Un desagüe con manguera, lado operador (diámetro sin dato)",
+        "quote": "Drain hose on operator side of base / Single drain"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.vollrathfoodservice.com/products/serving-systems-components/serving-systems/4-series-front-of-house/signature-server-bain-marie-hot-station/36357",
+    "note": "La ficha también da un alto adicional H3 de 9,375\" sin explicarlo. Falta potencia total. No menciona conexión de agua. Solo hay peso de embalaje (189 lb), por eso peso nulo."
+  },
+  {
+    "brand": "Vollrath",
+    "model": "RDCCV-48DI",
+    "source": "https://www.vollrathfoodservice.com/products/serving-systems-components/fabricator-components/drop-in-display-cases/refrigerated-curved-drop-in-display-cases/rdccv-48di",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1217,
+      "d": 546,
+      "h": 813,
+      "quote": "(W) Width (IN) 47.9 (D) Depth (IN) 21.5 (H) Height (IN) 32"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120 V, 60 Hz, 6,9 A, enchufe NEMA 5-15P",
+        "quote": "Amps 6.9 Hz 60 Plug NEMA 5-15P Voltage 120"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://www.vollrathfoodservice.com/products/serving-systems-components/fabricator-components/drop-in-display-cases/refrigerated-curved-drop-in-display-cases/rdccv-48di",
+    "note": "Empotrada: el alto es el total; hay un segundo alto de 8,7\" y un segundo fondo de 18,8\" sin explicación. Es de 120 V/60 Hz, no sirve directo en Chile. Equipo de frío incluido. Desagüe sin dato. Peso solo de embalaje.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Hatco",
+    "model": "FTBR",
+    "source": "https://cdn.shopify.com/s/files/1/0003/3082/5764/files/HATFTBR1.Spec.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "220/230/240 V, monofásico, 50 Hz, 2,8/2,9/3,1 A",
+        "quote": "220/230/240 50 616/667/744 2.8/2.9/3.1 … Single"
+      },
+      {
+        "type": "power",
+        "spec": "616/667/744 W a 220/230/240 V, 50 Hz",
+        "quote": "220/230/240 50 616/667/744 2.8/2.9/3.1"
+      },
+      {
+        "type": "power",
+        "spec": "Versión 120 V, monofásico, 60 Hz: 804 W, 6,7 A",
+        "quote": "120 60 1/4 804 6.7"
+      },
+      {
+        "type": "drain",
+        "spec": "Desagüe 1\" NPT de bronce (FTBR-1 no lleva)",
+        "quote": "1\" NPT brass drain simplifies cleaning (excluding FTBR-1 and FTBX-1)"
+      }
+    ],
+    "none": ["gas"],
+    "photo": null,
+    "note": "Ficha Hatco de mayo 2019 en un sitio de tienda. Falta elegir tamaño (FTBR-1, -2, -3, -S2 o -S3), por eso sin medidas. Los datos eléctricos son iguales en todos. La unidad condensadora va aparte, hasta 15,24 m de tubería. Peso solo de embalaje. Foto no revisada.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Advance Tabco",
+    "model": "HF-4E-240",
+    "source": "https://advancetabco.com/specs/electric_well_undershelf.pdf",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1586,
+      "d": 778,
+      "h": 873,
+      "quote": "62-7/16\"W x 30-5/8\"D x 34-3/8\"H"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "208/240 V, 14,42/16,67 A, enchufe NEMA L6-30P",
+        "quote": "HF-4E-240 C = 62-7/16” 30-5/8” 4 208/240 14.42/16.67 3000/4000 L6-30P"
+      },
+      {
+        "type": "power",
+        "spec": "3 kW a 208 V / 4 kW a 240 V",
+        "quote": "HF-4E-240 C = 62-7/16” 30-5/8” 4 208/240 14.42/16.67 3000/4000 L6-30P"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": "https://www.advancetabco.com/search_results.asp?search=HF-4E-240",
+    "note": "Fondo incluye tabla de corte de 8\". La ficha no indica fases ni frecuencia; con 220 V (Chile) no da consumo y advierte que el enchufe puede requerir cambio. Uso en seco. Peso vacío: ficha \"Wt. 152 lbs.\", web 155."
+  },
+  {
+    "brand": "Hatco",
+    "model": "GRAH",
+    "source": "https://cdn.shopify.com/s/files/1/2304/9095/files/252813.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "Monofásico; versiones de exportación 220-230 V o 230-240 V (CE)",
+        "quote": "All units single phase only / 220-230 (CE) … 230-240 (CE)"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain"],
+    "photo": null,
+    "note": "Ficha Hatco de julio 2019 en un sitio de tienda. Falta elegir largo (18\" a 144\"): cambian ancho, potencia y amperes. Fondo 6\" y alto 2,5\" son comunes en la tabla leída. También hay 120, 208 y 240 V. Peso solo de embalaje. Foto no revisada.",
+    "category": "lámpara de calor",
+    "mount": null
+  },
+  {
+    "brand": "Alto-Shaam",
+    "model": "750-S",
+    "source": "https://altoshaam.widen.net/s/7zgrgcrmhl/specification-sheet_heated-holding_750-s_ce_hh-spc-0011-en",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 676,
+      "d": 797,
+      "h": 809,
+      "quote": "Exterior (H x W x D) 809mm x 676mm x 797mm"
+    },
+    "weight": {
+      "kg": 71,
+      "quote": "Net Weight 71 kg"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, monofásico, 50/60 Hz, 4,3 A",
+        "quote": "230V 230 1 50/60 4.3 1.0 Plugs rated 250V CEE 7/7"
+      },
+      {
+        "type": "power",
+        "spec": "1,0 kW",
+        "quote": "230V 230 1 50/60 4.3 1.0 Plugs rated 250V CEE 7/7"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot"],
+    "photo": "https://www.alto-shaam.com/en/products/heated-holding/750-s",
+    "note": "Versión CE de 230 V, puerta simple. Alto con las ruedas estándar de 64 mm. Dejar libres 51 mm arriba, 25 mm a los lados y 76 mm atrás. La ficha no habla de desagüe ni extracción.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Distform",
+    "model": "F0420311",
+    "source": "https://hosteleria10.com/recursos/pdfs/distform-bano-maria.pdf",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 990,
+      "d": 540,
+      "h": 900,
+      "quote": "990 x 540 x 900 1600 230/50-60 130 Ø 200-310 • F0420311"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, 50/60 Hz",
+        "quote": "990 x 540 x 900 1600 230/50-60 130 Ø 200-310 • F0420311"
+      },
+      {
+        "type": "power",
+        "spec": "1,6 kW",
+        "quote": "990 x 540 x 900 1600 230/50-60 130 Ø 200-310 • F0420311"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot"],
+    "photo": "https://restaurationchr.com/en/product/thermal-trolley-130-plates-990x540x900-mm",
+    "note": "Catálogo Distform 2021 alojado por un distribuidor; mismas medidas en restaurationchr.com (largo x ancho x alto). Se tomó el lado largo como frente. Tiene orificio de evacuación interior, sin medida. Falta peso.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Cambro",
+    "model": "UPC1600",
+    "source": "https://www.cambro.com/Products/insulated-food-transport/non-electric-food-transport-carts/ultra-camcarts-for-food-pans/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.cambro.com/Products/insulated-food-transport/non-electric-food-transport-carts/ultra-camcarts-for-food-pans/",
+    "note": "Conflicto en la misma ficha, UPC1600: 28 1/8\" x 33 3/8\" x 54 1/4\" (714 x 848 x 1378 mm) contra 71,5 x 82 x 135 cm. Medidas fuera hasta confirmar. Peso solo de embalaje (56 kg). La foto principal es del UPC600."
+  },
+  {
+    "brand": "Cambro",
+    "model": "VBR6",
+    "source": "https://www.cambro.com/Products/food-and-salad-bars/food-and-salad-bars/versa-food-bar/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 2083,
+      "d": 1080,
+      "h": 1594,
+      "quote": "82\" x 42 1/2\" x 62 3/4\" / 208,3 x 108 x 159,39 cm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "drain",
+        "spec": "Llave de desagüe para conectar manguera (diámetro sin dato)",
+        "quote": "equipped with a drain faucet to connect to a hose for drainage and easy cleaning"
+      }
+    ],
+    "none": ["power", "gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.cambro.com/Products/food-and-salad-bars/food-and-salad-bars/versa-food-bar/",
+    "note": "VBR6: 6 pies, altura estándar, ruedas estándar. La ficha dice largo x ancho x alto; el largo se tomó como frente. No es eléctrica. Peso solo de embalaje (104,2 kg).",
+    "mount": "floor"
+  },
+  {
+    "brand": "Vollrath",
+    "model": "37015",
+    "source": "https://www.vollrathfoodservice.com/products/serving-systems-components/serving-systems/4-series-front-of-house/signature-server-cashier-station/37015",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 711,
+      "d": 711,
+      "h": 864,
+      "quote": "Overall Dimensions (IN) 28 x 28 x 34"
+    },
+    "weight": null,
+    "needs": [],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.vollrathfoodservice.com/products/serving-systems-components/serving-systems/4-series-front-of-house/signature-server-cashier-station/37015",
+    "note": "La toma eléctrica interior con pasacable es opcional y sin voltaje indicado; la caja registradora necesitará enchufe. Peso solo de embalaje (189 lb)."
+  },
+  {
+    "brand": "Cambro",
+    "model": "500LCD",
+    "source": "https://www.cambro.com/Products/insulated-food-transport/insulated-beverage-transport/camtainers/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": ["power", "gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.cambro.com/Products/insulated-food-transport/insulated-beverage-transport/camtainers/",
+    "note": "Conflicto en la misma ficha (ancho x fondo x alto): 9\" x 16 1/2\" x 24 1/4\" (229 x 419 x 616 mm) contra 42 x 23 x 62 cm. Parece ancho y fondo invertidos en cm; medidas fuera hasta confirmar. Capacidad 17,9 L. Peso solo de embalaje (7,0 kg).",
+    "mount": "counter"
+  },
+  {
+    "brand": "Vollrath",
+    "model": "7217310",
+    "source": "https://www.vollrathfoodservice.com/products/countertop-equipment/warming-equipment/warmers-rethermalizers/retro-stock-pot-kettle-rethermalizers/7217310",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 419,
+      "d": 345,
+      "h": 343,
+      "quote": "Overall Dimensions (IN) 16.5 x 13.589 x 13.5 / (W) 41.9 (D) 34.5 (H) 34.3 CM"
+    },
+    "weight": {
+      "kg": 8.6,
+      "quote": "Weight (KG) 8.6"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "230 V, 50/60 Hz, 6,1 A, enchufe tipo F (Schuko)",
+        "quote": "Amps 6.1 … Hz 50/60 Plug EU (Type F) … Voltage 230"
+      },
+      {
+        "type": "power",
+        "spec": "1,4 kW",
+        "quote": "Watts 1400"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.vollrathfoodservice.com/products/countertop-equipment/warming-equipment/warmers-rethermalizers/retro-stock-pot-kettle-rethermalizers/7217310",
+    "note": "Capacidad 10,4 L. Variante europea con enchufe Schuko.",
+    "mount": "counter"
+  },
+  {
+    "brand": "La Marzocco",
+    "model": "Linea Classic S",
+    "source": "https://fontanellaimporters.co.za/product/la-marzocco-linea-classic-s-2-group-auto/",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": null,
+    "weight": null,
+    "needs": [],
+    "none": ["gas"],
+    "photo": "https://fontanellaimporters.co.za/product/la-marzocco-linea-classic-s-2-group-auto/",
+    "note": "Familia: la fila no dice cuántos grupos, y de eso dependen medidas, peso y potencia. Elegir. Referencia del 2 grupos (distribuidor): 69 x 58,5 x 44,5 cm, 59 kg (otra tabla de la misma página dice 90 kg). Los términos de La Marzocco prohíben acceso automatizado.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Nuova Simonelli",
+    "model": "MDXS",
+    "source": "https://nuovasimonelli.com/en/machine/mdxs/",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 212,
+      "d": 290,
+      "h": 601,
+      "quote": "Width | 212 mm; Depth | 290 mm; Height | 601 mm"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "350 W a 230 V (400 W a 115 V)",
+        "quote": "Power | 350 W (230V) / 400W (115V)"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://nuovasimonelli.com/en/machine/mdxs/",
+    "note": "La página dice \"Weight 10 kg\" sin aclarar si es neto; no se registró. No indica frecuencia ni enchufe.",
+    "mount": "counter"
+  },
+  {
+    "brand": "Vitamix",
+    "model": "The Quiet One",
+    "source": "https://www.vitamix.com/us/en_us/commercial/products/the-quiet-one",
+    "from": "manufacturer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 216,
+      "d": 272,
+      "h": 457,
+      "quote": "18.0 x 8.5 x 10.7 in. (HxWxD)"
+    },
+    "weight": {
+      "kg": 8.7,
+      "quote": "19.2 lbs, (23.1 lbs. with box)"
+    },
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120 V, 50-60 Hz, 15,0 A",
+        "quote": "120 V, 50-60 Hz, 15.0 A"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "drain", "exhaust"],
+    "photo": "https://www.vitamix.com/us/en_us/commercial/products/the-quiet-one",
+    "note": "Versión de EE. UU., 120 V. Con la tapa abierta mide 24,5\" (622 mm) de alto. Confirmar versión de 220 V para Chile.",
+    "mount": "counter"
+  },
+  {
+    "brand": "True",
+    "model": "TBB24-60-2S-Z1-SFT-B-1",
+    "source": "https://www.gofoodservice.com/p/true-tbb24-60-2s-z1-sft-b-1",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 1527,
+      "d": 632,
+      "h": 883,
+      "quote": "60.1 Inches; 24.9 Inches; 34.75 Inches"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "115 V, 3,2 A",
+        "quote": "Volts 115 Volts; Amps 3.2"
+      }
+    ],
+    "none": ["gas", "water_cold", "water_hot", "exhaust"],
+    "photo": "https://www.gofoodservice.com/p/true-tbb24-60-2s-z1-sft-b-1",
+    "note": "Ficha de distribuidor, versión 115 V. El alto es el que publica la página; no aclara si incluye ruedas o patas. El distribuidor ya no lo vende. Falta peso neto: la página da 345 lb sin decir si es neto o con embalaje.",
+    "mount": "floor"
+  },
+  {
+    "brand": "Bunn",
+    "model": "ICB-DV",
+    "source": "https://koffee-express.com/bunn-53100-0100-brewwise-icb-dv-infusion-stainless-steel-single-automatic-coffee-brewer-dual-voltage.html",
+    "from": "dealer",
+    "checked": "2026-12-23",
+    "dims": {
+      "w": 259,
+      "d": 559,
+      "h": 681,
+      "quote": "10.2 Inches; 22 Inches; 26.8 Inches (Width, Depth, Height)"
+    },
+    "weight": null,
+    "needs": [
+      {
+        "type": "power",
+        "spec": "120/240 V, monofásico, 60 Hz, 16,8 A, 3 hilos",
+        "quote": "120/240 volts/ 4050.0 watts/ 16.8 amps/ 1.0 phase/ 60.0 hertz/ 3.0 wire"
+      },
+      {
+        "type": "power",
+        "spec": "4,05 kW (a 120/240 V)",
+        "quote": "120/240 volts/ 4050.0 watts/ 16.8 amps/ 1.0 phase/ 60.0 hertz/ 3.0 wire"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Conexión 3/8\" macho flare",
+        "quote": "3/8\" Male Flare Fitting"
+      },
+      {
+        "type": "water_cold",
+        "spec": "Presión 20 a 90 psi",
+        "quote": "Min/Max Water Pressure (PSI) 20.0 / 90.0"
+      }
+    ],
+    "none": ["gas"],
+    "photo": "https://koffee-express.com/bunn-53100-0100-brewwise-icb-dv-infusion-stainless-steel-single-automatic-coffee-brewer-dual-voltage.html",
+    "note": "Modelo 53100.0100, doble voltaje. Ficha de distribuidor: los términos de bunn.com prohíben acceso automatizado. La ficha no dice temperatura del agua. Falta peso y desagüe.",
+    "mount": "counter"
+  }
+]

@@ -20,6 +20,7 @@ import {
   SKETCH_SOURCE,
   unavailable,
 } from "../plans/store";
+import { openQuestions } from "./answers";
 import { type Changes, corrected, doubtOps, scaleSettled, toReview } from "./changes";
 import type { Reading } from "./contract";
 import type { CadKind } from "./file-kind";
@@ -118,7 +119,7 @@ export function proposeImport(
       question: null,
       reading: understoodOf(reading, proposed.pieces),
       details: {
-        ...detailsOf(reading, proposed.doubts),
+        ...detailsOf(reading, proposed.doubts, openQuestions(reading, form.changes)),
         // De dónde salió: con el archivo y el pedido se puede volver a leer igual.
         import: { path, kind: form.kind, request: form.request, scale: reading.scale },
       } as unknown as Json,

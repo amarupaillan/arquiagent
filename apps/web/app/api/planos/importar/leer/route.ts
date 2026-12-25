@@ -1,5 +1,5 @@
 import { formOf, readUpload } from "../../../../../lib/imports/form";
-import { readCadFile } from "../../../../../lib/imports/read-file";
+import { readCadFileKept } from "../../../../../lib/imports/read-kept";
 import { keepAlive } from "../../../../../lib/imports/slow";
 import { withDrawer } from "../../../../../lib/plans/api";
 
@@ -8,7 +8,7 @@ export function POST(request: Request): Promise<Response> {
   return keepAlive(
     withDrawer(async () => {
       const { bytes, kind, request: asked } = await readUpload(await formOf(request));
-      return Response.json(await readCadFile(bytes, kind, asked, { signal: request.signal }));
+      return Response.json(await readCadFileKept(bytes, kind, asked, { signal: request.signal }));
     }),
   );
 }
