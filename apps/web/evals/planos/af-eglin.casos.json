@@ -1,0 +1,53 @@
+{
+  "written": ["AUTOSERVICIO", "COMEDOR"],
+  "cases": [
+    {
+      "is": ["equipment"],
+      "called": "caja|pago",
+      "what": "caja",
+      "held": true
+    },
+    {
+      "is": ["equipment"],
+      "called": "helado|postre|isla|barra|mesón|meson",
+      "what": "barra de helados",
+      "held": true
+    },
+    {
+      "is": ["equipment"],
+      "called": "isla|ensalad|sopa|barra|mesón|meson",
+      "what": "isla de sopas y ensaladas",
+      "held": true
+    },
+    {
+      "is": ["equipment"],
+      "called": "línea|linea|mesón|meson|servicio|autoserv",
+      "what": "tramo de la línea de servicio",
+      "held": true
+    },
+    {
+      "is": ["equipment"],
+      "called": "mesón|meson|mostrador|barra|línea|linea|fiambr",
+      "what": "mesón de fiambrería",
+      "held": true
+    },
+    {
+      "is": ["furniture"],
+      "called": "mesa|banca|asiento|booth",
+      "what": "mesas con bancas fijas",
+      "held": true
+    },
+    {
+      "is": ["structure"],
+      "called": "puerta",
+      "what": "puerta doble",
+      "held": true
+    },
+    {
+      "is": ["furniture"],
+      "called": "mesa",
+      "what": "mesa girada con cuatro sillas",
+      "held": true
+    }
+  ]
+}

@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 
 import { PlanError } from "../plans/errors";
 import { CodeList } from "./code-names";
-import { Converted, Reading, type ReadRequest, Refused } from "./contract";
+import { Converted, Crops, Reading, type ReadRequest, Refused } from "./contract";
+import type { CropOrder } from "./crop-plan";
 import type { CadKind } from "./file-kind";
 import { follow } from "./follow";
 import { ReaderEvent } from "./progress";
@@ -70,9 +71,20 @@ export async function readCodeFile(
   return list.data;
 }
 
+/** Dibuja los recortes de un plano ya leído. Devuelve un PNG en base64 por recorte. */
+export async function drawCrops(
+  order: CropOrder,
+  options: Options = {},
+): Promise<Map<string, string>> {
+  const bytes = new TextEncoder().encode(JSON.stringify(order));
+  const drawn = Crops.safeParse(await ask(bytes, "crops", {}, options));
+  if (!drawn.success) throw failed();
+  return new Map(drawn.data.crops.map(({ id, png }) => [id, png]));
+}
+
 async function ask(
   bytes: Uint8Array,
-  kind: CadKind | "photo" | "codes",
+  kind: CadKind | "photo" | "codes" | "crops",
   request: object,
   { env = process.env, signal, onProgress, ...limits }: Options,
 ): Promise<unknown> {

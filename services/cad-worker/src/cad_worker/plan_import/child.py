@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from cad_worker.plan_import.code_list import read_code_list
+from cad_worker.plan_import.crops import crops
 from cad_worker.plan_import.model import Refused
 from cad_worker.plan_import.photo import to_jpeg
 from cad_worker.plan_import.read import Tell, answer
@@ -39,6 +40,8 @@ def main() -> int:
             body = to_jpeg(path)
         elif request["kind"] == "codes":
             body = read_code_list(path, request["as"])
+        elif request["kind"] == "crops":
+            body = crops(path)
         else:
             body = answer(request, _teller(request.get("progress_path")))
         out = json.dumps(body, ensure_ascii=False, allow_nan=False)
