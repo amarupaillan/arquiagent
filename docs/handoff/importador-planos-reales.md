@@ -71,6 +71,17 @@ Si el plano trae códigos, la pantalla deja subir el listado que dice qué es ca
 - Al leer otra página, zona o escala hay que subirlo de nuevo.
 - Probado solo con listados inventados. No hemos visto uno real de Techline, y la foto se probó con una IA de mentira.
 
+## Mobiliario, plantas y ventanales
+
+El lector separa tres capas y las avisa en orden: muros y vanos, equipos, y mobiliario. No usa IA.
+
+- **Sillas** (`plan_import/furniture.py`): por su forma. Un respaldo recto o curvo con los dos lados del asiento, o una estrella de cuatro patas o más.
+- **Mesas:** un rectángulo o un círculo sin código ni nombre, con sillas que lo miran. Una de más de 5 m va en tramos.
+- **Plantas:** solo por el nombre de la capa ("PAISAJISMO", "VEGETACIÓN"…). Un arbusto pegado a un árbol sale junto con él.
+- **Ventanales** de más de 6 m: van en paños. El tramo del mismo muro donde no hay nada dibujado queda como paso por revisar.
+
+En uno de los dos planos reales encuentra todas las sillas que anuncia la lámina del comedor. Las sillas y plantas no se cotizan, no cuentan como estorbo en los pasos de la cocina y no llevan nombre escrito en el plano. Falta probar cuánto pesan en el iPad y qué forma toman en la maqueta.
+
 ## Lo que falta en el lector
 
 - Muros inclinados cortos con una puerta en la esquina, y algún tabique o paso corto entre dos recintos. Sobran tres muros delgados, que son el contorno de un mueble.
@@ -79,4 +90,4 @@ Si el plano trae códigos, la pantalla deja subir el listado que dice qué es ca
 - Los textos recortados del PDF se siguen leyendo.
 - Sin probar: iPad y Supabase reales. La app sí acepta las dos lecturas completas (`Reading` y `proposedFrom`).
 
-Los PDF son de clientes y no van en esta rama. Cada falla tiene su prueba con un dibujo inventado en `tests/test_plan_import_real.py`.
+Los PDF son de clientes y no van en esta rama. Cada falla tiene su prueba con un dibujo inventado en `tests/test_plan_import_real.py` y `tests/test_plan_furniture.py`.

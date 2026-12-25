@@ -40,9 +40,14 @@ vi.mock("../../components/plan/sheet.tsx", () => ({
     props.photoOnly ? null : (props.children as (zoom: unknown) => null)({}),
   ),
 }));
+/** El marco del lienzo: la cota bajo un toque la decide cada prueba. */
+const frame = vi.hoisted(() => ({
+  pxPerMm: 0.1,
+  tapDim: (() => false) as (at: object) => boolean,
+}));
 vi.mock("../../components/plan/plan-canvas.tsx", () => ({
   PlanCanvas: stub("canvas", (props) => [
-    (props.overlay as () => null)(),
+    (props.overlay as (of: typeof frame) => null)(frame),
     (props.floating as (place: unknown) => null)({}),
   ]),
 }));
@@ -100,6 +105,18 @@ describe("la mesa de verdad, sin navegador", () => {
     await does(() => seen.canvas!.onPick("v1"));
     expect(seen.panel!.tab).toBe("conversacion");
     expect(seen.cards!.strip).toBe("always");
+  });
+
+  it("un toque del lápiz sobre una cota la abre y no elige lo que hay al lado", async () => {
+    server(quiet);
+    await open();
+    const touched: object[] = [];
+    frame.tapDim = (at) => touched.push(at) > 0;
+    const dot = { id: "d", pointer: "pen", points: [{ x: 950, y: 4200, p: 0.5, t: 0 }] };
+    await does(() => seen.ink!.onReading({ kind: "select", ids: ["p1"] }, [dot]));
+    frame.tapDim = () => false;
+    expect(touched).toEqual([{ x: 950, y: 4200 }]);
+    expect(seen.canvas!.selected).toBeNull();
   });
 
   it("encerrar una pieza con el lápiz también abre sus propiedades", async () => {
@@ -329,6 +346,50 @@ describe("defectos", () => {
     await desk.show(planOf(doc));
     expect(seen.bar!.pending).toBe(false);
     expect((seen.canvas!.plan.doc as Doc).openings.v1!.offset).toBe(doc.openings.v1!.offset);
+  });
+
+  it("una marca del lápiz hecha mientras guarda el «Está bien» se lee al terminar", async () => {
+    let saved: (reply: unknown) => void = () => undefined;
+    server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+      decidir: () => new Promise((resolve) => (saved = resolve)),
+    });
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() =>
+      seen.cards!.onCommand({ verb: "move_by", id: "v1", direction: "right", mm: 200 }),
+    );
+    await does(() => seen.canvas!.onPick(null));
+    await does(() => seen.bar!.onAccept());
+    await does(() => seen.ink!.onReading({ kind: "select", ids: ["v1"] }, []));
+    expect(seen.canvas!.selected).toBeNull();
+    await does(() => saved({ ok: true }));
+    expect(seen.canvas!.selected).toBe("v1");
+  });
+
+  it.each([
+    ["una orden", { kind: "command", command: { verb: "delete", id: "v1" } }],
+    ["una que no se entiende", { kind: "unknown", nearby: [] }],
+    ["una selección", { kind: "select", ids: ["v1"] }],
+  ])("si no se guardó, el aviso queda aunque haya una marca en espera: %s", async (_, mark) => {
+    let saved: (reply: unknown) => void = () => undefined;
+    server({
+      ...quiet,
+      cambio: () => ({ kind: "proposed", said: "", seen: "r2|n1" }),
+      decidir: () => new Promise((resolve) => (saved = resolve)),
+    });
+    await open();
+    await does(() => seen.canvas!.onPick("v1"));
+    await does(() =>
+      seen.cards!.onCommand({ verb: "move_by", id: "v1", direction: "right", mm: 200 }),
+    );
+    await does(() => seen.bar!.onAccept());
+    await does(() => seen.ink!.onReading(mark, []));
+    await does(() => saved(refused("CONFLICT", "No se pudo guardar.")));
+    expect(textOf(seen.sheet!.footer) + String(seen.chat!.problem)).toContain(
+      "No se pudo guardar.",
+    );
   });
 
   it("si contestan que ya estaba hecho, la frase no queda en espera", async () => {

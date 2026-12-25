@@ -50,10 +50,36 @@ export function saidFor(command: Command, doc: Doc): string {
     case "add_wall":
       return "Agregar un muro";
     case "raw":
-      return lightsSaid(command.ops, doc) ?? drawn(command.ops[0]);
+      return (
+        furnitureSaid(command.ops, doc) ?? lightsSaid(command.ops, doc) ?? drawn(command.ops[0])
+      );
     default:
       return "Cambio en el plano";
   }
+}
+
+/** Lo dudoso, confirmado como mueble. */
+export const isFurniture = (id: string): Command => ({
+  verb: "raw",
+  ops: [{ op: "fact.set", key: `${id}.label`, fact: { source: "typed", sure: "verified" } }],
+});
+/** Queda sin nombre y por confirmar: "Silla" era lo que se creía. */
+export const isEquipment = (id: string): Command => ({
+  verb: "raw",
+  ops: [
+    { op: "equipment.set", id, patch: { group: null, label: "Equipo" } },
+    { op: "fact.set", key: `${id}.label`, fact: { source: "typed", sure: "assumed" } },
+  ],
+});
+
+/** Se dijo si algo es mueble o equipo. null: es de otra cosa. */
+function furnitureSaid(ops: Extract<Command, { verb: "raw" }>["ops"], doc: Doc): string | null {
+  const [op] = ops;
+  if (op?.op === "equipment.set" && op.patch.group === null) {
+    return `Es un equipo: ${describePiece(doc, op.id)?.name ?? "Pieza"}`;
+  }
+  if (op?.op !== "fact.set" || !op.key.endsWith(".label")) return null;
+  return `Es un mueble: ${describePiece(doc, op.key.slice(0, -".label".length))?.name ?? "Pieza"}`;
 }
 
 /** Un cambio de luces. null: es de otra cosa. */

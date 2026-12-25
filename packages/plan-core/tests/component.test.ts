@@ -46,6 +46,18 @@ function run(doc: Doc, fields: Partial<SetComponent>): { doc: Doc; said: string 
 }
 
 describe("cambiar una pieza por sus partes", () => {
+  it("una mesa que pasa a llamarse mesa de trabajo deja de ser mueble", () => {
+    const table = kitchen("Mesa", { group: "furniture" });
+    table.facts["ex.label"] = { source: "import", sure: "assumed" };
+    const worktop = run(table, { label: "Mesa de trabajo" }).doc;
+    expect(worktop.equipment.ex).toMatchObject({ label: "Mesa de trabajo" });
+    expect(worktop.equipment.ex).not.toHaveProperty("group");
+    expect(worktop.facts).not.toHaveProperty(["ex.label"]);
+    const round = run(table, { label: "Mesa redonda" }).doc;
+    expect(round.equipment.ex?.group).toBe("furniture");
+    expect(round.facts["ex.label"]?.sure).toBe("assumed");
+  });
+
   it("un mesón sin repisa la recupera al pedirla por partes", () => {
     const bare = kitchen("Mesón de trabajo", { build: { shelf: false } });
     const { doc, said } = run(bare, { changes: [{ part: "shelf", hidden: false }] });

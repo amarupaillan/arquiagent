@@ -48,6 +48,29 @@ describe("correr el lector", { timeout: 30_000 }, () => {
   /** Pase lo que pase, el plano del cliente no queda en el disco. */
   const clean = () => expect(readdirSync(temp)).toEqual([]);
 
+  it("avisa lo que el lector va anotando mientras trabaja", async () => {
+    const wall = { op: "wall.add", id: "w1", a: { x: 0, y: 0 }, b: { x: 4000, y: 0 } };
+    writeFileSync(
+      join(folder, "walls.json"),
+      JSON.stringify({
+        step: "structure",
+        zone: null,
+        zones: null,
+        found: { walls: 1, openings: 0, equipment: 0, furniture: 0 },
+        ops: [{ ...wall, thickness: 150, kind: "existing" }],
+        pieces: [],
+      }) + '\n{"t":"otra cosa"}\n',
+    );
+    const python = program(
+      `log=$(sed 's/.*"progress_path":"\\([^"]*\\)".*/\\1/'); cat "${folder}/walls.json" >> "$log"
+cat "${folder}/ok.json"`,
+    );
+    const seen: string[] = [];
+    await run(python, { onProgress: (event) => seen.push(event.step) });
+    expect(seen).toEqual(["structure"]);
+    clean();
+  });
+
   it("le pasa el archivo y el pedido, sin claves, y borra lo que escribió", async () => {
     const seen = join(folder, "seen");
     const python = program(

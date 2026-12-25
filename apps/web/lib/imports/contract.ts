@@ -70,7 +70,17 @@ export type Trace = z.infer<typeof Trace>;
 
 export const ImportPiece = z.strictObject({
   id: z.string().min(1).max(64),
-  kind: z.enum(["wall", "door", "window", "pass", "equipment", "column", "room"]),
+  kind: z.enum([
+    "wall",
+    "door",
+    "window",
+    "pass",
+    "equipment",
+    "furniture",
+    "plant",
+    "column",
+    "room",
+  ]),
   name: z.string(),
   sure: z.enum(["read", "assumed"]),
   why: z.string(),
