@@ -1,5 +1,6 @@
 "use client";
 
+import { isLocked } from "@arquiagent/ops-schema";
 import type { Command } from "@arquiagent/plan-contract";
 import { type Doc, type Drawing, type Gap, isDoubtfulFurniture } from "@arquiagent/plan-core";
 import type { FinishOp } from "@arquiagent/scene-core";
@@ -39,6 +40,8 @@ interface PropertiesProps {
   planId: string;
   /** Pone o saca terminaciones, y dice qué hizo. */
   onFinish: (ops: readonly FinishOp[], said: string) => void;
+  /** Abre la pieza sola. Sin dato: no se puede desde aquí. */
+  onDesign?: ((id: string) => void) | undefined;
 }
 
 // Sale de las mismas superficies que dibuja la maqueta: se trae recién al abrir Propiedades.
@@ -77,8 +80,10 @@ function PieceSheet({
   onPick,
   planId,
   onFinish,
+  onDesign,
 }: PropertiesProps & { id: string; info: PieceInfo }) {
   const tools = toolsFor(info);
+  const equipment = doc.equipment[id];
   const angle = doc.equipment[id]?.rotation ?? null;
   const shown = angle === null ? null : Math.round((((angle % 360) + 360) % 360) * 10) / 10;
   return (
@@ -153,6 +158,13 @@ function PieceSheet({
                 />
               ))}
             </div>
+          </Section>
+        ) : null}
+        {onDesign && equipment && !isLocked(equipment) ? (
+          <Section title="Diseñar">
+            <button type="button" onClick={() => onDesign(id)} className={ACTION}>
+              Editar pieza
+            </button>
           </Section>
         ) : null}
         <ComponentSheet

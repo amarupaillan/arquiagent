@@ -11,7 +11,7 @@ Fuentes: `ops-schema/src/component.ts`, `scene-core/src/component/` y `equipment
 
 ## Cómo está hecha
 
-Pieza → grupo (`shelf`) → parte (`shelf_2`). Se guarda solo lo que se aparta de lo normal. `shelf_1` es la de abajo; las demás partes se cuentan de izquierda a derecha.
+Pieza → grupo (`shelf`) → parte (`shelf_2`). Se guarda solo lo que se aparta de lo normal. `shelf_1` es la de abajo; las demás partes se cuentan de izquierda a derecha. "La primera" repisa, sin más señas, es la de arriba.
 
 | Pieza | Partes |
 |---|---|
@@ -37,21 +37,18 @@ Lisa, rejilla, barras, perforada, solo marco, correderas para bandejas o ganchos
 
 - Todo en mm. Ancho, fondo y alto de la pieza, y altura desde el piso.
 - El espesor de cubierta, repisa y pilar lo pone el dibujo: es supuesto. No se informa como dato ni se le promete a nadie.
-- Si él da un espesor ("cubierta de 1,5"), se le pregunta si es la plancha o el canto: son cosas distintas (por confirmar).
+- Si él da un espesor ("cubierta de 1,5"), se aplica al alto de esa parte y se dice en `approx` (por confirmar con el arquitecto si habla de la plancha o del canto).
 
 ## Lo que no se puede todavía
 
-Piezas inclinadas o curvas, girar una parte, plegados de plancha y despiece de taller. Se dice; no se inventa.
+Piezas inclinadas o curvas, girar una parte, plegados de plancha y despiece de taller. Lo raro igual se intenta: se dibuja lo más parecido y se dice en `approx` en qué se aparta.
 
 ## Uniones y estructura (por confirmar con el arquitecto)
 
-- Toda repisa se apoya en pilares, patas o soportes de muro: si queda flotando, se pregunta de qué se sostiene.
-- Un mesón sin patas necesita muro o base.
+- Toda repisa se apoya en pilares, patas o soportes de muro.
+- Un mesón sin patas queda sobre muro o base: se hace lo más probable, sin preguntar.
 - Qué cargas, anchos máximos de repisa sin apoyo y perfiles usa. Hasta que él lo diga, no se sugiere ningún número.
 
 ## Cuándo preguntar
 
-- Falta una medida principal (ancho, fondo o alto).
-- "Con harto espacio", "grande": no es medida.
-- Dos lecturas que cambian el resultado ("la primera" en una estantería: ¿arriba o abajo?).
-- Pide cambiar un producto de marca: se ofrece copia propia u otro modelo.
+Solo si hay de verdad dos lecturas que cambian el resultado. Lo más probable se hace: él puede deshacerlo con un toque. Lo que no dijo se queda como está.

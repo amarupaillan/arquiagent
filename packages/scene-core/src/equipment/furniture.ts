@@ -79,5 +79,5 @@ export function furnishing(eq: {
     const office = /\b(escritorio|oficina)\b/.test(words);
     return { draw: office ? officeChair : chair, usual: floor(850) };
   }
-  return /\bmesas?\b/.test(words) ? { draw: table, usual: floor(750) } : undefined;
+  return /\b(mesas?|mesitas?)\b/.test(words) ? { draw: table, usual: floor(750) } : undefined;
 }
