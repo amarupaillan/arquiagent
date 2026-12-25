@@ -47,7 +47,7 @@ orders = modal.Dict.from_name("arquiagent-render-orders", create_if_missing=True
 
 base = modal.Image.debian_slim(python_version="3.13")
 blender = (
-    base.apt_install("xorg", "libxkbcommon0", "libgl1", "libegl1")
+    base.apt_install("xorg", "libxkbcommon0", "libgl1", "libegl1", "ffmpeg")
     .uv_pip_install("bpy==5.3.1")
     .add_local_python_source("render_worker")
     .add_local_file(HERE / "../../apps/web/public/estudio/patio.hdr", "/assets/patio.hdr")
