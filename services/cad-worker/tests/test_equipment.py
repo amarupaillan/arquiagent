@@ -18,7 +18,8 @@ from cad_worker.equipment.place import Place, insertion
 from cad_worker.equipment.sab import BadSolid, Token, Vec, read_sab
 from cad_worker.equipment.scene import GREY, NoVolume, _is_oversized, _material, read_scene
 from cad_worker.equipment.step import StepFile, add_solid
-from ezdxf.acis import api as acis
+from ezdxf.acis.entities import export_sab
+from ezdxf.acis.mesh import body_from_mesh
 from ezdxf.render import forms
 
 RED = (1.0, 0.0, 0.0)
@@ -115,7 +116,7 @@ def test_a_block_moves_turns_and_grows() -> None:
 
 
 def test_a_cube_written_by_another_program() -> None:
-    cube = acis.export_sab([acis.body_from_mesh(forms.cube())], version=700)
+    cube = export_sab([body_from_mesh(forms.cube())], version=700)
     out = StepFile()
     add_solid(out, read_sab(bytes(cube)), Place((100, 0, 0), (0, 100, 0), (0, 0, 100)), RED)
     assert (out.faces, out.skipped) == (6, 0)
