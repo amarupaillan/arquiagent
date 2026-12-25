@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { PlanError } from "../plans/errors";
+import { CodeList } from "./code-names";
 import { Converted, Reading, type ReadRequest, Refused } from "./contract";
 import type { CadKind } from "./file-kind";
 
@@ -51,9 +52,20 @@ export async function photoToJpeg(bytes: Uint8Array, options: Options = {}): Pro
   return Buffer.from(converted.data.jpeg, "base64");
 }
 
+/** Lee el listado de códigos de equipos: un PDF con texto, un Excel o un CSV. */
+export async function readCodeFile(
+  bytes: Uint8Array,
+  as: "pdf" | "xlsx" | "csv",
+  options: Options = {},
+): Promise<CodeList> {
+  const list = CodeList.safeParse(await ask(bytes, "codes", { as }, options));
+  if (!list.success) throw failed();
+  return list.data;
+}
+
 async function ask(
   bytes: Uint8Array,
-  kind: CadKind | "photo",
+  kind: CadKind | "photo" | "codes",
   request: object,
   { env = process.env, signal, ...limits }: Options,
 ): Promise<unknown> {

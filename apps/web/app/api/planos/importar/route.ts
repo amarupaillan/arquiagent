@@ -1,6 +1,6 @@
 import { proposedFrom, proposeImport } from "../../../../lib/imports/create";
 import { formOf, planNameFrom, readImportForm } from "../../../../lib/imports/form";
-import { readCadFile } from "../../../../lib/imports/read-file";
+import { readCadFileKept } from "../../../../lib/imports/read-kept";
 import { keepAlive } from "../../../../lib/imports/slow";
 import { explain, withDrawer } from "../../../../lib/plans/api";
 import { once } from "../../../../lib/plans/once";
@@ -16,7 +16,7 @@ export function POST(request: Request): Promise<Response> {
       once(request, async ({ db, member }) => {
         const form = await readImportForm(await formOf(request));
         // Aquí no se corta si la persona se va: ya tocó "Crear el plano".
-        const reading = await readCadFile(form.bytes, form.kind, form.request);
+        const reading = await readCadFileKept(form.bytes, form.kind, form.request);
         const proposed = proposedFrom(reading, form.changes);
         const id =
           form.plan ?? (await createPlan(db, member, form.name || planNameFrom(form.fileName)));

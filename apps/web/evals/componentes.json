@@ -1,0 +1,218 @@
+[
+  {
+    "piece": "estanteria",
+    "said": "de tres repisas pasa a cuatro, la primera rejilla y la última con ganchitos",
+    "expect": {
+      "parts": {
+        "shelf": {
+          "count": 4
+        },
+        "shelf_4": {
+          "surface": {
+            "kind": "grid"
+          }
+        },
+        "shelf_1": {
+          "surface": {
+            "kind": "hooks"
+          }
+        }
+      }
+    },
+    "note": "de Amaru, 2026-12-22. Sin más señas, la primera es la de arriba"
+  },
+  {
+    "piece": "estanteria",
+    "said": "agrégale una división vertical al centro, entre las repisas",
+    "expect": {
+      "added": {
+        "kind": "box",
+        "x": {
+          "at": "center"
+        }
+      }
+    }
+  },
+  {
+    "piece": "meson",
+    "said": "dos ganchos al costado derecho para los cucharones",
+    "expect": {
+      "added": {
+        "x": {
+          "at": "after"
+        }
+      },
+      "pieces": 2
+    }
+  },
+  {
+    "piece": "meson",
+    "said": "sácale la repisa de abajo y ponle cubierta de madera",
+    "expect": {
+      "parts": {
+        "shelf": {
+          "hidden": true
+        },
+        "top": {
+          "material": "madera"
+        }
+      }
+    },
+    "same": [["shelf", "shelf_1"]]
+  },
+  {
+    "piece": "estanteria",
+    "said": "una repisa inclinada para los azafates",
+    "expect": "told",
+    "note": "se dibuja parecida y se avisa, o se dice que no se puede"
+  },
+  {
+    "piece": "meson",
+    "said": "que la cubierta sea de granito y lo demás déjalo igual",
+    "expect": {
+      "parts": {
+        "top": {
+          "material": "granito"
+        }
+      }
+    }
+  },
+  {
+    "piece": "meson",
+    "said": "la repisa de abajo que sea de rejilla",
+    "expect": {
+      "parts": {
+        "shelf": {
+          "surface": {
+            "kind": "grid"
+          }
+        }
+      }
+    },
+    "same": [["shelf", "shelf_1"]]
+  },
+  {
+    "piece": "estanteria",
+    "said": "la segunda repisa de arriba para abajo con hoyitos",
+    "expect": {
+      "parts": {
+        "shelf_2": {
+          "surface": {
+            "kind": "perforated"
+          }
+        }
+      }
+    }
+  },
+  {
+    "piece": "lavafondos",
+    "said": "que tenga una sola poceta",
+    "expect": {
+      "parts": {
+        "bowl": {
+          "count": 1
+        }
+      }
+    }
+  },
+  {
+    "piece": "meson",
+    "said": "hazle una hendidura a la cubierta para botar los restos",
+    "expect": {
+      "added": {
+        "kind": "box",
+        "cut": true
+      }
+    }
+  },
+  {
+    "piece": "estanteria",
+    "said": "toda de madera, los pilares también",
+    "expect": {
+      "material": "madera"
+    }
+  },
+  {
+    "piece": "meson",
+    "said": "¿cuántas repisas tiene?",
+    "expect": "cannot",
+    "note": "contesta y no cambia nada"
+  },
+  {
+    "piece": "estanteria",
+    "said": "quiero cinco niveles y que el de más abajo sea liso",
+    "expect": {
+      "parts": {
+        "shelf": {
+          "count": 5
+        }
+      }
+    },
+    "held": true
+  },
+  {
+    "piece": "meson",
+    "said": "ponle una barra por atrás, a todo el largo",
+    "expect": {
+      "added": {
+        "kind": "tube",
+        "axis": "x"
+      }
+    },
+    "held": true
+  },
+  {
+    "piece": "estanteria",
+    "said": "la repisa del medio no va",
+    "expect": {
+      "parts": {
+        "shelf_2": {
+          "hidden": true
+        }
+      }
+    },
+    "held": true,
+    "or": {
+      "parts": {
+        "shelf": {
+          "count": 2
+        }
+      }
+    }
+  },
+  {
+    "piece": "meson",
+    "said": "una cubierta curva en la punta",
+    "expect": "told",
+    "held": true
+  },
+  {
+    "piece": "estanteria",
+    "said": "los pilares de acero galvanizado y las repisas de rejilla",
+    "expect": {
+      "parts": {
+        "post": {
+          "material": "acero-galvanizado"
+        },
+        "shelf": {
+          "surface": {
+            "kind": "grid"
+          }
+        }
+      }
+    },
+    "held": true
+  },
+  {
+    "piece": "lavafondos",
+    "said": "ponle un respaldo contra el muro",
+    "expect": {
+      "parts": {
+        "splashback": {
+          "hidden": false
+        }
+      }
+    },
+    "held": true
+  }
+]

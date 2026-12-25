@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { DailyLimitError, limitedAi } from "../costs/shared.ts";
 import { PlanError } from "../plans/errors.ts";
+import { systemFor } from "../understand/guides.ts";
 
 /** Lo que se ve en una foto. */
 export const Seen = z.object({
@@ -44,7 +45,7 @@ export function photoReader(
     try {
       const { output } = await ai.generateObject({
         model: env.AI_MODEL_LIBRARY || "claude-sonnet-5-6",
-        system: SYSTEM,
+        system: await systemFor("library_photo", SYSTEM),
         prompt: said ? `La persona escribió: ${JSON.stringify(said)}` : "Di qué es.",
         image: { mediaType: "image/jpeg", base64: Buffer.from(photo).toString("base64") },
         schema: SCHEMA,

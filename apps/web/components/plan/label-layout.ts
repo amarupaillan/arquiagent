@@ -33,8 +33,23 @@ const OTHER_TEXT = 0.92;
 /** Holgura que ya trae `minSize` (ver `minTextMm` en `sheet.tsx`). */
 const SLACK = 1.08;
 
-/** Lo último que se calculó de cada plano: al escribir un mensaje se vuelve a dibujar todo. */
-const known = new WeakMap<Drawing, { minSize: number; texts: PlanTexts }>();
+/**
+ * Lo calculado de cada plano, por tamaño de letra: al escribir un mensaje se vuelve a dibujar todo, y
+ * al acercar y alejar se vuelve a tamaños ya vistos.
+ */
+const known = new WeakMap<Drawing, Map<number, PlanTexts>>();
+const SIZES_KEPT = 12;
+
+export const knownTexts = (drawing: Drawing, minSize: number): PlanTexts | undefined =>
+  known.get(drawing)?.get(minSize);
+
+/** Guarda lo calculado, acá o en otro hilo. */
+export function rememberTexts(drawing: Drawing, minSize: number, texts: PlanTexts): void {
+  let sizes = known.get(drawing);
+  if (!sizes) known.set(drawing, (sizes = new Map()));
+  sizes.set(minSize, texts);
+  if (sizes.size > SIZES_KEPT) sizes.delete(sizes.keys().next().value as number);
+}
 
 export interface PlanTexts {
   labels: PlacedLabel[];
@@ -51,8 +66,8 @@ export const layoutLabels = (drawing: Drawing, minSize: number): PlacedLabel[] =
  * puso `plan-core` para el papel.
  */
 export function layoutTexts(drawing: Drawing, minSize: number): PlanTexts {
-  const last = known.get(drawing);
-  if (last?.minSize === minSize) return last.texts;
+  const last = knownTexts(drawing, minSize);
+  if (last) return last;
   let texts = place(drawing, minSize);
   // Un nombre que sale de los límites achica todo el dibujo, y la letra con él: se compensa.
   for (let tries = 0; tries < 4 && minSize > 0; tries += 1) {
@@ -60,7 +75,7 @@ export function layoutTexts(drawing: Drawing, minSize: number): PlanTexts {
     if (texts.labels.every((label) => label.size >= needed)) break;
     texts = place(drawing, needed * 1.02);
   }
-  known.set(drawing, { minSize, texts });
+  rememberTexts(drawing, minSize, texts);
   return texts;
 }
 
