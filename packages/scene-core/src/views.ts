@@ -31,7 +31,8 @@ export function pieceView(plan: PlanDoc, id: string, view: PieceViewName): Piece
   const equipment = Object.hasOwn(plan.equipment, id) ? plan.equipment[id] : undefined;
   if (equipment === undefined) return undefined;
   const found: { shape: ViewShape; near: number }[] = [];
-  for (const part of drawEquipment(equipment).made.parts) {
+  const { made, frame } = drawEquipment(equipment);
+  for (const part of made.parts) {
     if (part.hidden) continue;
     for (const solid of part.solids) {
       for (const simple of simpleShapes(solid.shape)) {
@@ -68,7 +69,8 @@ export function pieceView(plan: PlanDoc, id: string, view: PieceViewName): Piece
     }
   }
   const shapes = found.sort((a, b) => a.near - b.near).map(({ shape }) => shape);
-  const boxes = shapes.map(boxOf);
+  // With nothing drawn yet, the view still has the size of the piece.
+  const boxes = shapes.length > 0 ? shapes.map(boxOf) : [rectOf(frame, view)];
   const left = Math.min(0, ...boxes.map((b) => b.u));
   const top = Math.min(0, ...boxes.map((b) => b.v));
   return {

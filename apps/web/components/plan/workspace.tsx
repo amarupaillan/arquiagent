@@ -1491,7 +1491,7 @@ export function Workspace(props: WorkspaceProps) {
                     part={designing.part}
                     disabled={locked}
                     onPart={(part) => setDesign({ id: designing.id, part })}
-                    onCommand={(command) => void run(command, undefined, undefined, true)}
+                    onCommand={(command, said) => void run(command, said, undefined, true)}
                     onClose={() => setDesign(null)}
                   />
                 ) : inScene && props.scene ? (

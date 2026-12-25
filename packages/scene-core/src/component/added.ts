@@ -52,6 +52,12 @@ function repeated(one: AxisSpan, edges: Range, count: number): Range[] {
   });
 }
 
+/** One after the other with the same clear space, away from the edge the first one is measured from. */
+function spaced({ at }: AxisSpan, first: Range, gap: number, count: number): Range[] {
+  const step = (at === "end" || at === "before" ? -1 : 1) * (span(first) + gap);
+  return Array.from({ length: count }, (_, i): Range => [first[0] + i * step, first[1] + i * step]);
+}
+
 /** The shapes of a part that the generator does not bring, in the frame of the piece. */
 export function addedShapes(shape: PartShape, frame: Bounds, count?: number): SimpleShape[] {
   const one = Object.fromEntries(
@@ -60,7 +66,13 @@ export function addedShapes(shape: PartShape, frame: Bounds, count?: number): Si
   const along = shape.repeat?.along ?? "x";
   const times = count ?? shape.repeat?.count ?? 1;
   if (times < 1) return [];
-  const places = times > 1 ? repeated(shape[along], frame[along], times) : [one[along]];
+  const gap = shape.repeat?.gap;
+  const places =
+    times === 1
+      ? [one[along]]
+      : gap === undefined
+        ? repeated(shape[along], frame[along], times)
+        : spaced(shape[along], one[along], gap, times);
   // Before the repetition, so that the copies run the same way as a single one.
   const run = shape.axis ?? AXES.reduce((a, b) => (span(one[b]) > span(one[a]) ? b : a));
   return places.map((place) => {

@@ -118,7 +118,9 @@ export function drawEquipment(eq: Equipment): {
   const furniture = furnishing(eq);
   const usual = furniture?.usual ?? defaultSize(kind);
   const assumed: string[] = [];
-  if (kind === "unknown" && !furniture) assumed.push("kind");
+  // A piece made from nothing has no kind to guess.
+  const blank = eq.build?.blank === true;
+  if (kind === "unknown" && !furniture && !blank) assumed.push("kind");
 
   // A chest freezer is a low one: its usual height is not that of an upright freezer.
   const usualHeight = kind === "freezer" && isChest(eq.label) ? 900 : usual.height;
@@ -133,7 +135,7 @@ export function drawEquipment(eq: Equipment): {
   const base = eq.base_z ?? baseFor(mount, usual);
 
   const kit = createKit(eq.label, { ...eq.footprint, h: height }, mount, eq.build, eq.component);
-  (furniture?.draw ?? DRAW[kind])(kit);
+  if (!blank) (furniture?.draw ?? DRAW[kind])(kit);
   const { W, D, h, parts, counted } = kit;
   const frame = { x: [-W, W], y: [-D, D], z: [0, h] } as const;
   const all = !furniture && JOINTED.has(kind) ? [...parts, ...joints(parts)] : parts;

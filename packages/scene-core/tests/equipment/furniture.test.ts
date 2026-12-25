@@ -78,4 +78,11 @@ describe("mobiliario y plantas", () => {
     );
     expect(leaves.map((s) => usualMaterial(s).key)).toEqual(["follaje"]);
   });
+
+  it("un mueble en blanco no dibuja su forma de mueble", () => {
+    const blank = { ...piece("Mesa", "furniture", 800, 800), build: { blank: true } as const };
+    const { solids, assumed } = equipmentSolids(blank);
+    expect(solids).toEqual([]);
+    expect(assumed).not.toContain("kind");
+  });
 });

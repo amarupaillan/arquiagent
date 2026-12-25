@@ -2,12 +2,14 @@
  * What the pencil does to one part in the designer (move, stretch, copy, take out), said as the same
  * changes the sheet and the assistant use. Boxes are in the frame of the piece, mm.
  */
-import { type AxisSpan, type PartChange, partSpec } from "@arquiagent/ops-schema";
+import { type AxisSpan, type PartChange, type PartShape, partSpec } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import { changeComponent, partName } from "@arquiagent/plan-core";
 
 import { drawEquipment } from "../equipment.ts";
-import { AXES, type Axis, type Bounds, boundsOf, type Range, span } from "./shape.ts";
+import { addedShapes } from "./added.ts";
+import type { Made } from "./apply.ts";
+import { AXES, type Axis, type Bounds, boundsOf, type Range, span, simpleShapes } from "./shape.ts";
 
 export type Box = Bounds;
 
@@ -64,6 +66,23 @@ const spansOf = (box: Box, frame: Box) => ({
 });
 
 /**
+ * Of several repeated ones, the hand takes them all, but what is written is the first: it goes where
+ * the group went and, across the repetition, gets the new size.
+ */
+function oneOf(made: Made, part: string, all: Box, target: Box): Box {
+  const solid = made.parts.find((p) => p.id === part)?.solids[0];
+  const first = solid && simpleShapes(solid.shape)[0];
+  if (!first) return target;
+  const box = boundsOf([first]);
+  const side = (a: Axis): Range => {
+    const low = box[a][0] + target[a][0] - all[a][0];
+    const alone = Math.abs(span(box[a]) - span(all[a])) < 0.5;
+    return [low, low + (alone ? span(target[a]) : span(box[a]))];
+  };
+  return { x: side("x"), y: side("y"), z: side("z") };
+}
+
+/**
  * The change that leaves the part filling `target`. A part of the generator keeps being its own and
  * carries a size and a shift; an added one is written again where it is now. `null`: nothing to do.
  */
@@ -77,9 +96,10 @@ export function fitPart(plan: PlanDoc, id: string, part: string, target: Box): P
   if (moved.length === 0) return null;
   const own = now.piece.component?.parts[part];
   if (own?.shape) {
+    const one = own.shape.repeat ? oneOf(now.made, part, box, target) : target;
     return {
       part,
-      shape: { ...own.shape, ...spansOf(target, now.frame) },
+      shape: { ...own.shape, ...spansOf(one, now.frame) },
       size: null,
       shift: null,
       z: null,
@@ -161,4 +181,127 @@ export function copyPart(
 export function removePart(plan: PlanDoc, id: string, part: string): PartChange {
   const added = plan.equipment[id]?.component?.parts[part]?.shape !== undefined;
   return added ? { part, reset: true } : { part, hidden: true };
+}
+
+export const NEW_PARTS = ["tablero", "caja", "tubo", "pata"] as const;
+export type NewPart = (typeof NEW_PARTS)[number];
+
+/** A board, a box, a tube or a leg, put where it can be seen and then moved by hand. */
+export function newPart(
+  plan: PlanDoc,
+  id: string,
+  kind: NewPart,
+): { part: string; change: PartChange } | undefined {
+  const now = drawn(plan, id);
+  if (!now) return undefined;
+  const taken = Object.keys(now.piece.component?.parts ?? {});
+  let n = 1;
+  while (taken.includes(`${kind}_${n}`)) n++;
+  // The first place where it does not go inside another of its kind: on top of one it would not show.
+  const used = taken
+    .filter((other) => other.startsWith(`${kind}_`))
+    .map((other) => partBox(plan, id, other))
+    .filter((box) => box !== undefined);
+  const shape = places(kind, now.frame).find((candidate) => {
+    const box = boundsOf(addedShapes(candidate, now.frame));
+    return !used.some((other) => overlaps(box, other));
+  });
+  if (!shape) return undefined;
+  const part = `${kind}_${n}`;
+  return { part, change: { part, name: `${kind} ${n}`, shape } };
+}
+
+const overlaps = (a: Box, b: Box): boolean =>
+  AXES.every((axis) => Math.min(a[axis][1], b[axis][1]) - Math.max(a[axis][0], b[axis][0]) > 0.5);
+
+/** Where each kind of new part may go, the most likely first. */
+function places(kind: NewPart, frame: Bounds): PartShape[] {
+  const full: AxisSpan = { at: "center" };
+  const middle = (size: number): AxisSpan => ({ at: "center", size });
+  // Boards and tubes: on top, near the floor, halfway, and then between them.
+  const heights = (size: number): AxisSpan[] => [
+    { at: "end", size },
+    { at: "start", gap: 100, size },
+    { at: "center", size },
+    ...[1 / 4, 3 / 4, 1 / 8, 3 / 8, 5 / 8, 7 / 8].map((share): AxisSpan => ({
+      at: "start",
+      gap: round(share * span(frame.z)),
+      size,
+    })),
+  ];
+  if (kind === "tablero") {
+    return heights(25).map((z) => ({ kind: "box", x: full, y: full, z }));
+  }
+  if (kind === "tubo") {
+    return heights(30).map((z) => ({ kind: "tube", axis: "x", x: full, y: middle(30), z }));
+  }
+  if (kind === "caja") {
+    const sides = ["center", "start", "end"] as const;
+    const floors = [0, 200, 400].flatMap((gap) =>
+      sides.flatMap((y) => sides.map((x) => ({ x, y, gap }))),
+    );
+    return floors.map(({ x, y, gap }) => ({
+      kind: "box",
+      x: { at: x, size: 200 },
+      y: { at: y, size: 200 },
+      z: { at: "start", gap, size: 200 },
+    }));
+  }
+  // The four corners, then halfway along each side.
+  const spots = [
+    ["start", "start"],
+    ["end", "start"],
+    ["start", "end"],
+    ["end", "end"],
+    ["center", "start"],
+    ["center", "end"],
+    ["start", "center"],
+    ["end", "center"],
+    ["center", "center"],
+  ] as const;
+  return spots.map(([x, y]) => ({
+    kind: "box",
+    x: { at: x, size: 40 },
+    y: { at: y, size: 40 },
+    z: full,
+  }));
+}
+
+/** How an added part is repeated now. `undefined`: the part was not added. */
+export function repeatOf(
+  plan: PlanDoc,
+  id: string,
+  part: string,
+): PartShape["repeat"] | null | undefined {
+  const shape = plan.equipment[id]?.component?.parts[part]?.shape;
+  return shape ? (shape.repeat ?? null) : undefined;
+}
+
+/**
+ * `count` equal ones with `gap` mm clear between them. Fewer than two: just the one. `undefined`:
+ * they would not fit in the piece.
+ */
+export function repeatPart(
+  plan: PlanDoc,
+  id: string,
+  part: string,
+  along: Axis,
+  count: number,
+  gap: number,
+): PartChange | undefined {
+  const own = plan.equipment[id]?.component?.parts[part];
+  if (!own?.shape) return undefined;
+  const shape: PartShape = { ...own.shape };
+  delete shape.repeat;
+  if (count < 2) return { part, count: null, shape };
+  const one = drawn(plan, id);
+  if (!one) return undefined;
+  const [low, high] = one.frame[along];
+  const all = boundsOf(addedShapes({ ...shape, repeat: { along, count, gap } }, one.frame))[along];
+  // One that already sticks out, as before or after an edge, only may not grow longer than the piece.
+  const first = boundsOf(addedShapes(shape, one.frame))[along];
+  const inside = first[0] >= low - 1 && first[1] <= high + 1;
+  const fits = inside ? all[0] >= low - 1 && all[1] <= high + 1 : span(all) <= high - low + 1;
+  if (!fits) return undefined;
+  return { part, count: null, shape: { ...shape, repeat: { along, count, gap } } };
 }

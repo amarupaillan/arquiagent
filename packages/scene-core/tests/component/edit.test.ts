@@ -2,7 +2,16 @@ import type { Equipment, PartChange } from "@arquiagent/ops-schema";
 import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
-import { copyPart, fitPart, fitted, partBox, removePart, type Box } from "../../src/index.ts";
+import {
+  copyPart,
+  fitPart,
+  fitted,
+  newPart,
+  repeatPart,
+  partBox,
+  removePart,
+  type Box,
+} from "../../src/index.ts";
 
 const piece: Equipment = {
   id: "e1",
@@ -96,5 +105,78 @@ describe("lo que hace el lápiz con una parte", () => {
     const saved = box(after(table, fitPart(table, "e1", "leg_1", wider)), "leg_1");
     expect(shown).toEqual(saved);
     same(saved, { x: wider.x, y: [leg.y[0], leg.y[0] + 104], z: leg.z });
+  });
+});
+
+describe("una pieza a medida desde cero", () => {
+  const blank = () =>
+    plan({ build: { blank: true }, footprint: { w: 1200, d: 500 }, height: 1800 });
+  const add = (doc: PlanDoc, kind: Parameters<typeof newPart>[2]) => {
+    const made = newPart(doc, "e1", kind);
+    if (!made) throw new Error("no part");
+    return { doc: after(doc, made.change), part: made.part };
+  };
+
+  it("parte vacía y recibe patas en las cuatro esquinas y tableros a distintas alturas", () => {
+    let doc = blank();
+    expect(partBox(doc, "e1", "body")).toBeUndefined();
+    for (const kind of ["pata", "pata", "pata", "pata", "tablero", "tablero"] as const) {
+      doc = add(doc, kind).doc;
+    }
+    const corners = [1, 2, 3, 4].map((n) => {
+      const { x, y, z } = box(doc, `pata_${n}`);
+      expect(z).toEqual([0, 1800]);
+      return [x[0], y[0]].join();
+    });
+    expect(new Set(corners).size).toBe(4);
+    expect(box(doc, "tablero_1").z).toEqual([1775, 1800]);
+    expect(box(doc, "tablero_2").z).toEqual([100, 125]);
+  });
+
+  it("repite con la separación exacta, y la mano mueve todas juntas", () => {
+    const one = add(blank(), "tablero");
+    const low = after(
+      one.doc,
+      fitPart(one.doc, "e1", one.part, move(box(one.doc, one.part), { z: -1700 })),
+    );
+    const three = after(low, repeatPart(low, "e1", one.part, "z", 3, 300) ?? null);
+    expect(box(three, one.part).z).toEqual([75, 75 + 3 * 25 + 2 * 300]);
+    const up = after(three, fitPart(three, "e1", one.part, move(box(three, one.part), { z: 100 })));
+    expect(box(up, one.part).z).toEqual([175, 175 + 3 * 25 + 2 * 300]);
+    expect(repeatPart(up, "e1", one.part, "z", 1, 0)).toMatchObject({
+      shape: expect.not.objectContaining({ repeat: expect.anything() }),
+    });
+  });
+});
+
+describe("agregar y repetir sin encimar ni salirse", () => {
+  const blank = () =>
+    plan({ build: { blank: true }, footprint: { w: 1200, d: 500 }, height: 1800 });
+
+  it("cada parte nueva va donde se ve", () => {
+    for (const [kind, times] of [
+      ["tablero", 5],
+      ["pata", 6],
+      ["caja", 4],
+      ["tubo", 4],
+    ] as const) {
+      let doc: PlanDoc = blank();
+      const boxes: string[] = [];
+      for (let i = 0; i < times; i++) {
+        const made = newPart(doc, "e1", kind);
+        if (!made) throw new Error("no part");
+        doc = after(doc, made.change);
+        boxes.push(JSON.stringify(box(doc, made.part)));
+      }
+      expect(new Set(boxes).size).toBe(times);
+    }
+  });
+
+  it("lo que no cabe no se repite", () => {
+    const made = newPart(blank(), "e1", "tablero");
+    if (!made) throw new Error("no part");
+    const doc = after(blank(), made.change);
+    expect(repeatPart(doc, "e1", made.part, "z", 60, 10_000)).toBeUndefined();
+    expect(repeatPart(doc, "e1", made.part, "z", 3, 300)).toBeDefined();
   });
 });

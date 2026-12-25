@@ -201,7 +201,8 @@ function ofFurniture(
   command: SetComponent,
 ): readonly PartChange[] {
   const { changes, label } = command;
-  if (piece.group === undefined) return changes;
+  // Una pieza en blanco no dibuja su forma de mueble: se arma desde cero, como cualquier otra.
+  if (piece.group === undefined || piece.build?.blank) return changes;
   const renamed = label && classifyEquipment({ label }) === classifyEquipment(piece);
   if (renamed && renaming(doc, piece, label).patch.group === null) return changes;
   if (changes.some((c) => c.count !== undefined || c.shape !== undefined)) {

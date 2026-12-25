@@ -102,6 +102,8 @@ export const EquipmentBuild = z.strictObject({
   shelf: z.boolean().optional(),
   /** Respaldo contra las salpicaduras, por atrás. */
   splashback: z.boolean().optional(),
+  /** Pieza a medida desde cero: el generador no dibuja nada y solo están las partes agregadas. */
+  blank: z.literal(true).optional(),
 });
 
 /**

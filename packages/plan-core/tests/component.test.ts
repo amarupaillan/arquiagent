@@ -66,6 +66,13 @@ describe("cambiar una pieza por sus partes", () => {
     });
   });
 
+  it("un mueble en blanco se arma desde cero: ya no lo limita la forma de mueble", () => {
+    const table = kitchen("Mesa", { group: "furniture", build: { blank: true } });
+    const { doc } = run(table, { changes: [{ part: "shelf", count: 2 }] });
+    expect(doc.equipment.ex).toMatchObject({ group: "furniture" });
+    expect(doc.equipment.ex?.component?.parts.shelf).toMatchObject({ count: 2 });
+  });
+
   it("de un mueble solo se cambian las partes que se dibujan", () => {
     const table = kitchen("Mesa", { group: "furniture" });
     expect(resolve(table, { changes: [{ part: "leg_1", hidden: true }] })).toMatchObject({

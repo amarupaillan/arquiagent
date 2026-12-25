@@ -343,3 +343,30 @@ describe("Op: rechazos", () => {
     expect(Op.safeParse({ op: "wall.delete", id: "" }).success).toBe(false);
   });
 });
+
+describe("pieza a medida desde cero", () => {
+  const shape = {
+    kind: "box",
+    x: { at: "start" },
+    y: { at: "start" },
+    z: { at: "start", size: 20 },
+  } as const;
+  const set = (patch: object): boolean =>
+    Op.safeParse({ op: "equipment.set", id: "e1", patch }).success;
+
+  it("acepta la marca de sin generador, solo encendida", () => {
+    expect(set({ build: { blank: true } })).toBe(true);
+    expect(set({ build: { blank: false } })).toBe(false);
+  });
+
+  it("acepta repetir con una separación exacta, que no es negativa", () => {
+    const repeated = (gap: number): boolean =>
+      set({
+        component: {
+          parts: { tablero_1: { shape: { ...shape, repeat: { along: "z", count: 3, gap } } } },
+        },
+      });
+    expect(repeated(300)).toBe(true);
+    expect(repeated(-1)).toBe(false);
+  });
+});

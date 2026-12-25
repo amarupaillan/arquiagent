@@ -9,11 +9,16 @@ import {
   fitted,
   rectOf,
   inView,
+  NEW_PARTS,
+  newPart,
+  type NewPart,
   partBox,
   type PieceViewName,
   pieceView,
   type Rect,
   removePart,
+  repeatOf,
+  repeatPart,
 } from "@arquiagent/scene-core";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
@@ -21,6 +26,7 @@ import { useMemo, useState } from "react";
 import { PartCard } from "../plan/component-sheet";
 import { FlatView } from "./flat-view";
 import { onlyPiece } from "./piece";
+import { RepeatForm } from "./repeat-form";
 
 const Maqueta = dynamic(() => import("../scene/maqueta").then((m) => m.Maqueta), { ssr: false });
 
@@ -43,7 +49,7 @@ interface Props {
   part: string | null;
   disabled: boolean;
   onPart: (part: string | null) => void;
-  onCommand: (command: Command) => void;
+  onCommand: (command: Command, said?: string) => void;
   onClose: () => void;
 }
 
@@ -90,6 +96,20 @@ export function Designer(props: Props) {
     onPart(null);
   };
 
+  const add = (kind: NewPart): void => {
+    const made = newPart(doc, id, kind);
+    if (!made) return;
+    change(made.change);
+    onPart(made.part);
+  };
+  const blank = doc.equipment[id]?.build?.blank === true;
+  const startBlank = (): void => {
+    const patch = { build: { blank: true as const }, component: null };
+    onPart(null);
+    onCommand({ verb: "raw", ops: [{ op: "equipment.set", id, patch }] }, `${name}: en blanco`);
+  };
+  const repeat = part === null ? undefined : repeatOf(doc, id, part);
+
   return (
     <section
       aria-label={`Editar ${name}`}
@@ -118,6 +138,30 @@ export function Designer(props: Props) {
           Listo
         </button>
       </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-2 pb-2">
+        <span className="text-ink-soft mr-1">Agregar</span>
+        {NEW_PARTS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            disabled={disabled}
+            onClick={() => add(kind)}
+            className={`${BUTTON} px-3 first-letter:uppercase`}
+          >
+            {kind}
+          </button>
+        ))}
+        {blank ? null : (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={startBlank}
+            className={`${BUTTON} ml-auto px-3`}
+          >
+            Empezar en blanco
+          </button>
+        )}
+      </div>
       <div className="relative min-h-0 flex-1">
         {view === "3d" ? (
           <Maqueta
@@ -145,11 +189,23 @@ export function Designer(props: Props) {
             Toque una parte, o diga qué cambiar.
           </p>
         ) : (
-          <div className="border-ink/14 absolute top-2 left-2 max-h-[45%] w-72 overflow-y-auto rounded-xl border bg-field p-2">
+          <div className="border-ink/14 absolute top-2 left-2 max-h-[calc(100%-1rem)] w-72 overflow-y-auto rounded-xl border bg-field p-2">
             <p className="font-semibold first-letter:uppercase">
               {spec?.name ?? partName(part, {})}
             </p>
             <PartCard doc={doc} id={id} part={part} disabled={disabled} onCommand={onCommand} />
+            {repeat === undefined ? null : (
+              <RepeatForm
+                key={part}
+                repeat={repeat}
+                disabled={disabled}
+                onRepeat={(along, count, gap) => {
+                  const next = repeatPart(doc, id, part, along, count, gap);
+                  if (next) change(next);
+                  return next !== undefined;
+                }}
+              />
+            )}
             <div className="mt-1.5 grid grid-cols-2 gap-1.5">
               <button type="button" disabled={disabled} onClick={copy} className={BUTTON}>
                 Copiar parte
