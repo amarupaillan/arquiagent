@@ -74,7 +74,12 @@ async function answer(item: Case, guided: boolean) {
       calls += 1;
       const system =
         guided && request.toolName === TOOL
-          ? await systemFor("component", request.system, {}, { trial: true, root: ROOT })
+          ? await systemFor(
+              "component",
+              request.system,
+              {},
+              { trial: true, expert: false, root: ROOT },
+            )
           : request.system;
       const response = await cli.generateObject({ ...request, system });
       count.calls += 1;

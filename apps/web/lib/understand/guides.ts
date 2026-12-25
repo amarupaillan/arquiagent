@@ -1,3 +1,4 @@
+import { EXPERTS, expertsOn } from "./experts.ts";
 import {
   loadSkills,
   pickServiceSkills,
@@ -5,6 +6,7 @@ import {
   type SkillName,
   type SkillQuery,
 } from "./knowledge.ts";
+import { plain } from "./quantities.ts";
 
 /**
  * Qué guías de `knowledge/` recibe cada llamada a la IA. Toda llamada está aquí, también la que no
@@ -40,7 +42,10 @@ export interface CallGuides {
   file: string | null;
   /** Las que recibe hoy. */
   now?: (query: GuideQuery) => SkillName[];
-  /** Escritas y sin medir: solo las usan las mediciones de `evals/`. */
+  /**
+   * Sin medir: solo salen en las mediciones de `evals/` o con `AI_EXPERTS`. Puede nombrar una que otro
+   * chat todavía no sube: mientras no llegue, se sigue sin ella.
+   */
   trial?: (query: GuideQuery) => SkillName[];
   /** Las que le faltan, o por qué no lleva. */
   why: string;
@@ -96,8 +101,10 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   sketch: {
     file: "sketch/read.ts",
     trial: (query) =>
-      query.photo ? pickSkills({ ...query, surface: "sketch" }) : correcting(query),
-    why: "Se mide con evals/sketch/measure.ts --guides.",
+      query.photo
+        ? pickSkills({ ...query, surface: "sketch" })
+        : [...correcting(query), "asistente"],
+    why: "Se mide con evals/medir.ts, solo con foto.",
   },
   sketch_check: {
     file: "sketch/second-look.ts",
@@ -106,19 +113,22 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   command: {
     file: "understand/interpret.ts",
     now: correcting,
-    trial: ({ surface }) =>
-      surface === "scene" ? ["maqueta"] : surface === "plan" ? ["equipos-instalacion"] : [],
-    why: "Falta un banco de frases dichas en la maqueta para medir la suya.",
+    trial: ({ surface }) => (surface === "scene" ? ["maqueta", "asistente"] : ["asistente"]),
+    why: "Se mide con evals/medir.ts. Falta un banco de frases dichas en la maqueta.",
   },
   component: {
     file: "understand/component.ts",
-    trial: () => ["componentes"],
-    why: "Se mide con evals/componentes.ts.",
+    // Solo la del primer tema: con la general, o con dos, se pasa del largo permitido.
+    trial: ({ said = "" }) => [
+      "componentes",
+      ...(SERVICES.test(plain(said)) ? pickServiceSkills(said).slice(1, 2) : []),
+    ],
+    why: "Se mide con evals/medir.ts.",
   },
   finish: {
     file: "finishes/model.ts",
-    trial: () => ["maqueta"],
-    why: "Se mide con evals/finishes.ts --guides.",
+    trial: () => ["maqueta", "asistente"],
+    why: "Se mide con evals/medir.ts.",
   },
   library_photo: {
     file: "library/identify.ts",
@@ -128,17 +138,17 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   import_names: {
     file: "imports/names.ts",
     trial: () => ["equipos-de-cocina", "equipos-familias"],
-    why: "Falta leer-plano-equipos, y un banco de nombres para medir.",
+    why: "Se mide con evals/medir.ts. leer-plano-equipos enseña a ver un dibujo, y esta llamada no lo ve.",
   },
   import_code_list: { file: "imports/code-list.ts", why: "Copia un listado sin interpretarlo." },
   plan_crops: {
     file: "imports/crops.ts",
     trial: (query) => planGuides(query),
-    why: "Se mide con evals/plano.ts. Con capas todavía no se le pregunta: el trazo no las trae.",
+    why: "Se mide con evals/medir.ts, y con los planos de la oficina en evals/plano.ts. Con capas todavía no se le pregunta: el trazo no las trae.",
   },
   services: {
     file: null,
-    trial: ({ said }) => pickServiceSkills(said),
+    trial: ({ said }) => [...pickServiceSkills(said), "equipos-instalacion"],
     why: "Responderá sobre agua, desagüe, gas, electricidad, extracción e incendio. Casos en knowledge/instalaciones/casos.md.",
   },
   photo_review: {
@@ -148,19 +158,25 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   },
 };
 
+/** Un desagüe, una ventilación o un enchufe en una pieza o un muro. */
+const SERVICES = /\b(?:desagues?|ventilacion(?:es)?|ductos?|gas|agua|enchufes?|electric[ao]s?)\b/;
+
 /** Letras de guías por llamada. Cada mil son unos 300 tokens. */
-export const GUIDE_LETTERS = (call: AiCall): number => (call === "plan_crops" ? 17_000 : 12_000);
+export const GUIDE_LETTERS = (call: AiCall): number =>
+  call === "plan_crops" ? 17_000 : call === "services" ? 19_000 : 12_000;
 
 export interface GuideOptions {
-  /** Agrega las que están sin medir. Solo para `evals/`. */
+  /** Agrega las que están sin medir. Sin decirlo, según `AI_EXPERTS`. */
   trial?: boolean;
+  /** Pone delante el oficio de `experts.ts`. Sin decirlo, igual que `trial`. */
+  expert?: boolean;
   root?: string;
 }
 
 export function guidesFor(
   call: AiCall,
   query: GuideQuery = {},
-  { trial = false }: GuideOptions = {},
+  { trial = expertsOn(call) }: GuideOptions = {},
 ): SkillName[] {
   const { now, trial: unmeasured } = GUIDES[call];
   return [...new Set([...(now?.(query) ?? []), ...(trial ? (unmeasured?.(query) ?? []) : [])])];
@@ -170,7 +186,17 @@ export function guidesFor(
 export const withGuides = (general: string, texts: readonly string[]): string =>
   [general, ...texts].join("\n\n");
 
-/** La instrucción completa de una llamada: la general y sus guías. */
+/** La general, con el oficio delante si está encendido. */
+export function generalFor(
+  call: AiCall,
+  general: string,
+  { trial = expertsOn(call), expert = trial }: GuideOptions = {},
+): string {
+  const role = expert ? EXPERTS[call] : null;
+  return role ? `${role}\n\n${general}` : general;
+}
+
+/** La instrucción completa de una llamada: el oficio si toca, la general y sus guías. */
 export async function systemFor(
   call: AiCall,
   general: string,
@@ -178,5 +204,6 @@ export async function systemFor(
   options: GuideOptions = {},
 ): Promise<string> {
   const names = guidesFor(call, query, options);
-  return names.length === 0 ? general : withGuides(general, await loadSkills(names, options.root));
+  const start = generalFor(call, general, options);
+  return names.length === 0 ? start : withGuides(start, await loadSkills(names, options.root));
 }

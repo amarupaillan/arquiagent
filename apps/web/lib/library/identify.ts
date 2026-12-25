@@ -1,4 +1,4 @@
-import { AiError, selectAiProvider } from "@arquiagent/ai-adapter";
+import { AiError, type ObjectRequest, selectAiProvider } from "@arquiagent/ai-adapter";
 import { z } from "zod";
 
 import { DailyLimitError, limitedAi } from "../costs/shared.ts";
@@ -41,27 +41,37 @@ export function photoReader(
   const selected = selectAiProvider(env, { cliTimeoutMs: 60_000 });
   if (selected === null) return null;
   const ai = limitedAi({ provider: selected.primary, meta: { orgId, purpose: "library-photo" } });
-  return async (photo, said) => {
-    try {
-      const { output } = await ai.generateObject({
-        model: env.AI_MODEL_LIBRARY || "claude-sonnet-5-6",
-        system: await systemFor("library_photo", SYSTEM),
-        prompt: said ? `La persona escribió: ${JSON.stringify(said)}` : "Di qué es.",
-        image: { mediaType: "image/jpeg", base64: Buffer.from(photo).toString("base64") },
-        schema: SCHEMA,
-        toolName: "identify_product",
-        maxTokens: 500,
-        effort: "low",
-      });
-      return Seen.parse(output);
-    } catch (error) {
-      if (error instanceof DailyLimitError) throw new PlanError(429, "LIMIT", error.message);
-      if (error instanceof AiError || error instanceof z.ZodError) {
-        const code = error instanceof AiError ? error.code : "BAD_OUTPUT";
-        console.error(JSON.stringify({ event: "library_photo_failed", code }));
-        throw new PlanError(502, "PHOTO", "No pude reconocer la foto. Escriba qué es.");
-      }
-      throw error;
+  return (photo, said) =>
+    seePhoto(photo, said, { ai, model: env.AI_MODEL_LIBRARY || "claude-sonnet-5-6" });
+}
+
+export async function seePhoto(
+  photo: Uint8Array,
+  said: string,
+  deps: {
+    ai: { generateObject(request: ObjectRequest): Promise<{ output: unknown }> };
+    model: string;
+  },
+): Promise<Seen> {
+  try {
+    const { output } = await deps.ai.generateObject({
+      model: deps.model,
+      system: await systemFor("library_photo", SYSTEM),
+      prompt: said ? `La persona escribió: ${JSON.stringify(said)}` : "Di qué es.",
+      image: { mediaType: "image/jpeg", base64: Buffer.from(photo).toString("base64") },
+      schema: SCHEMA,
+      toolName: "identify_product",
+      maxTokens: 500,
+      effort: "low",
+    });
+    return Seen.parse(output);
+  } catch (error) {
+    if (error instanceof DailyLimitError) throw new PlanError(429, "LIMIT", error.message);
+    if (error instanceof AiError || error instanceof z.ZodError) {
+      const code = error instanceof AiError ? error.code : "BAD_OUTPUT";
+      console.error(JSON.stringify({ event: "library_photo_failed", code }));
+      throw new PlanError(502, "PHOTO", "No pude reconocer la foto. Escriba qué es.");
     }
-  };
+    throw error;
+  }
 }

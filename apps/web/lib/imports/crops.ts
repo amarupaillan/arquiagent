@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { withoutDialect } from "../sketch/reply.ts";
 import { glossaryFor } from "../understand/glossary.ts";
+import { expertsOn } from "../understand/experts.ts";
 import { systemFor } from "../understand/guides.ts";
 import type { Crop } from "./crop-plan.ts";
 
@@ -104,7 +105,7 @@ interface Options {
   /** USD para todo el plano. */
   usd: number;
   price?: ModelPrice | undefined;
-  /** Con las guías `leer-plano-*`, que siguen sin medir. */
+  /** Con las guías `leer-plano-*`. Sin decirlo, según `AI_EXPERTS`. */
   trial?: boolean;
   root?: string;
   atOnce?: number;
@@ -123,7 +124,15 @@ export async function askCrops(
   ask: CropsAi,
   options: Options,
 ): Promise<CropsResult> {
-  const { model, usd: limit, trial = false, root, atOnce = 4, signal, onZone } = options;
+  const {
+    model,
+    usd: limit,
+    trial = expertsOn("plan_crops"),
+    root,
+    atOnce = 4,
+    signal,
+    onZone,
+  } = options;
   const price = options.price ?? ANTHROPIC_PRICES[model];
   if (!price) throw new AiError("PRICE_UNKNOWN", `Falta el precio de ${model}.`);
   const result: CropsResult = { answers: [], usd: 0, skipped: [] };

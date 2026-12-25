@@ -82,7 +82,12 @@ function recorded(spent: Call[], said?: string): SketchAi {
         ...original,
         system:
           said !== undefined && values.guides
-            ? await systemFor("sketch", general, { said, photo: true }, { trial: true, root })
+            ? await systemFor(
+                "sketch",
+                general,
+                { said, photo: true },
+                { trial: true, expert: false, root },
+              )
             : general,
       };
       const key = createHash("sha256")

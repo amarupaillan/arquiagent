@@ -1,0 +1,180 @@
+{
+  "about": "Textos INVENTADOS, como los que rodean a un equipo en un plano de CAD. `name`: respuestas que valen, cada una con las palabras que tiene que traer; null, que no se puede saber. Ninguno sale del plano de un cliente.",
+  "cases": [
+    {
+      "clues": ["K12", "COCINA 6 PLATOS"],
+      "w": 900,
+      "d": 800,
+      "room": null,
+      "name": ["cocina 6", "cocina seis"]
+    },
+    {
+      "clues": ["COMBI OVEN"],
+      "w": 850,
+      "d": 800,
+      "room": null,
+      "name": ["horno combi", "horno mixto", "combi"]
+    },
+    {
+      "clues": ["WALK-IN COOLER"],
+      "w": 2400,
+      "d": 2000,
+      "room": null,
+      "name": ["camara", "cooler"],
+      "held": true
+    },
+    {
+      "clues": ["HOTTE", "EXT."],
+      "w": 2000,
+      "d": 1000,
+      "room": null,
+      "name": ["campana"]
+    },
+    {
+      "clues": ["ICE MAKER", "E-14"],
+      "w": 560,
+      "d": 610,
+      "room": null,
+      "name": ["hielo"]
+    },
+    {
+      "clues": ["GREASE TRAP"],
+      "w": 600,
+      "d": 400,
+      "room": null,
+      "name": ["grasa"],
+      "held": true
+    },
+    {
+      "clues": ["LAV."],
+      "w": 600,
+      "d": 600,
+      "room": null,
+      "name": null
+    },
+    {
+      "clues": ["LAV.", "2 TAZAS"],
+      "w": 1400,
+      "d": 700,
+      "room": null,
+      "name": ["lavafondo", "lavadero", "lavaplatos"]
+    },
+    {
+      "clues": ["K23"],
+      "w": 700,
+      "d": 700,
+      "room": "Cocina caliente",
+      "name": null
+    },
+    {
+      "clues": ["E-04", "EXISTENTE"],
+      "w": 900,
+      "d": 700,
+      "room": null,
+      "name": null,
+      "held": true
+    },
+    {
+      "clues": ["COCINA CALIENTE"],
+      "w": 1200,
+      "d": 700,
+      "room": "Cocina caliente",
+      "name": null
+    },
+    {
+      "clues": ["NPT +0.15"],
+      "w": 800,
+      "d": 800,
+      "room": null,
+      "name": null
+    },
+    {
+      "clues": ["SILLA"],
+      "w": 450,
+      "d": 450,
+      "room": null,
+      "name": ["silla"]
+    },
+    {
+      "clues": ["MESA 4 PERS."],
+      "w": 900,
+      "d": 900,
+      "room": null,
+      "name": ["mesa 4", "mesa cuatro"],
+      "held": true
+    },
+    {
+      "clues": ["BASURERO"],
+      "w": 400,
+      "d": 400,
+      "room": null,
+      "name": ["basurero", "papelero"]
+    },
+    {
+      "clues": ["REF. 2 PTAS"],
+      "w": 1400,
+      "d": 800,
+      "room": null,
+      "name": ["refrigerador 2", "refrigerador dos"]
+    },
+    {
+      "clues": ["MESON", "AC. INOX."],
+      "w": 1500,
+      "d": 700,
+      "room": null,
+      "name": ["meson"]
+    },
+    {
+      "clues": ["POR OTROS"],
+      "w": 1000,
+      "d": 600,
+      "room": null,
+      "name": null,
+      "held": true
+    },
+    {
+      "clues": ["DISHWASHER", "HOOD TYPE"],
+      "w": 700,
+      "d": 750,
+      "room": null,
+      "name": ["lavavajillas"]
+    },
+    {
+      "clues": ["Ø110"],
+      "w": 300,
+      "d": 300,
+      "room": null,
+      "name": null
+    },
+    {
+      "clues": ["CARRO BANDEJERO"],
+      "w": 600,
+      "d": 800,
+      "room": null,
+      "name": ["carro"]
+    },
+    {
+      "clues": ["10 KW", "380V"],
+      "w": 900,
+      "d": 900,
+      "room": null,
+      "name": null,
+      "held": true
+    },
+    {
+      "clues": ["PREP. TABLE"],
+      "w": 1800,
+      "d": 700,
+      "room": null,
+      "name": ["meson", "mesa"]
+    },
+    {
+      "clues": ["SALAD BAR"],
+      "w": 2000,
+      "d": 1100,
+      "room": null,
+      "name": ["ensalada", "salad", "autoservicio"],
+      "held": true
+    }
+  ]
+}

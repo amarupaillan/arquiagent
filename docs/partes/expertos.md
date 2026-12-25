@@ -2,6 +2,8 @@
 
 Encargo 12, parte B (2026-12-24), sobre `main` e38a0a3.
 
+**Cómo se mide y se enciende ahora:** [`medir-expertos.md`](medir-expertos.md).
+
 **Estado:** el mapa está construido y todas las llamadas pasan por él. Ningún modelo recibe hoy algo distinto de antes. `leer-croquis` y `cocina-industrial` quedaron conectadas solo para medir: se encienden cuando la medición lo apruebe. No se ha llamado a ninguna IA.
 
 ## Lo principal
@@ -21,8 +23,8 @@ Modelo: el que trae el código. Las variables del Mac pueden cambiarlo; desde aq
 | 3 | Orden corta: "córrela 50" | `lib/understand/interpret.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | `corregir-plano`; `cielos-y-cenefas` si toca o nombra uno | `maqueta`, si mira la maqueta |
 | 4 | Cambiar cómo está hecha una pieza | `lib/understand/component.ts` | Haiku 5.5; el reintento, `AI_MODEL_COMMAND_RETRY` | ninguna | `componentes` |
 | 5 | Terminaciones: "el piso gris 20x20" | `lib/finishes/model.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | ninguna | `maqueta` |
-| 6 | Reconocer un equipo por su foto | `lib/library/identify.ts` | Sonnet 5.6 (`AI_MODEL_LIBRARY`) | ninguna | `equipos-de-cocina` |
-| 7 | Nombrar equipos de un plano importado, solo con sus textos | `lib/imports/names.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | ninguna | `equipos-de-cocina`, `leer-plano-equipos` |
+| 6 | Reconocer un equipo por su foto | `lib/library/identify.ts` | Sonnet 5.6 (`AI_MODEL_LIBRARY`) | ninguna | `equipos-de-cocina`, `equipos-familias` |
+| 7 | Nombrar equipos de un plano importado, solo con sus textos | `lib/imports/names.ts` | Haiku 5.5 (`AI_MODEL_COMMAND`) | ninguna | `equipos-de-cocina`, `equipos-familias` |
 | 8 | Copiar la foto de un listado de equipos | `lib/imports/code-list.ts` | Sonnet 5.6 (`AI_MODEL_LIBRARY`) | ninguna | ninguna: copia sin interpretar |
 | 9 | Resolver lo que nadie entendió | `lib/understand/solve/` (rama de la mesa, aún no en `main`) | escalera: chico y después grande | ninguna | `corregir-plano`; `cielos-y-cenefas` si aplica; `maqueta` |
 
@@ -31,7 +33,8 @@ Además:
 - `lib/interpret/` (el lápiz antiguo, Haiku 5.5 y Sonnet 5.5) sigue detrás de `/api/interpret`, pero ninguna pantalla lo llama. No se le pone guía.
 - La voz a texto no recibe vocabulario del oficio. El contrato `VoiceProvider` no tiene dónde ponerlo.
 - La foto final no usa un modelo de lenguaje. `foto-final` está escrita y espera en el mapa a `photo_review`: una llamada que mire la foto terminada y diga qué se ve falso. No existe todavía.
-- `instalaciones` tampoco, hasta que exista una llamada que trate de eso.
+- `instalaciones` y sus temas esperan a `services`, que tampoco existe. Los temas llegan además a la llamada 4 cuando nombra un desagüe, gas o electricidad.
+- Mirar recortes de un plano importado (`plan_crops`, `lib/imports/crops.ts`) ya existe, apagada, con `leer-plano-*`.
 
 ## Revisión de los prompts generales
 
@@ -56,8 +59,8 @@ Está en `apps/web/lib/understand/guides.ts`.
 
 - **Un solo mapa**, `GUIDES`, con una entrada por llamada. `now` son las guías que recibe hoy; `trial`, las escritas y sin medir, que solo usan las mediciones; `why`, lo que le falta o por qué no lleva.
 - **Una función**, `systemFor`, arma la instrucción: la general primero, siempre igual, y las guías después.
-- **El hueco para Lector** es `plan_crops`: la llamada que mirará recortes del plano, con `leer-plano-*`. Mientras no exista, su archivo es `null`.
-- **Pruebas que no dejan olvidos** (`tests/understand/guides.test.ts`). Fallan si una llamada a la IA no está en el mapa, si una instrucción sale sin pasar por él, si una carpeta de `knowledge/` no tiene destino o si las guías de una llamada pasan de 12.000 letras.
+- **El hueco para Lector** es `plan_crops`: la llamada que mirará recortes del plano, con `leer-plano-*`. Ya existe: `lib/imports/crops.ts`.
+- **Pruebas que no dejan olvidos** (`tests/understand/guides.test.ts`). Fallan si una llamada a la IA no está en el mapa, si una instrucción sale sin pasar por él, si una carpeta de `knowledge/` no tiene destino o si las guías de una llamada pasan de su tope (`GUIDE_LETTERS`).
 - Si falta el archivo de una guía, se avisa en el registro y la app sigue, como antes.
 
 Cómo conectar una guía nueva: `knowledge/INDEX.md`. Falta anotar qué guías y qué versión recibió cada llamada.

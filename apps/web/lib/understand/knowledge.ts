@@ -8,6 +8,7 @@ import type { PieceType } from "./types.ts";
 
 export const SKILLS = [
   "corregir-plano",
+  "asistente",
   "leer-croquis",
   "cocina-industrial",
   "cielos-y-cenefas",
@@ -143,11 +144,14 @@ export async function loadSkills(
           (text) => parseSkill(text)?.body ?? null,
           () => null,
         );
+      if (!cache.has(file)) {
+        // Una vez basta: la misma llamada se repite cientos de veces.
+        void found.then((body) => {
+          if (body === null) console.error(JSON.stringify({ event: "skill_missing", name }));
+        });
+      }
       cache.set(file, found);
-      return found.then((body) => {
-        if (body === null) console.error(JSON.stringify({ event: "skill_missing", name }));
-        return body;
-      });
+      return found;
     }),
   );
   return texts.filter((text) => text !== null);
