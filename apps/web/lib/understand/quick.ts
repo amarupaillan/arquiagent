@@ -52,7 +52,8 @@ const SIZE =
 const TURN = /^(?:gir|rot)[ea](?:l[ao])? (?:en )?#(?: (?:a|hacia) la (derecha|izquierda))?$/;
 const ERASE = /^(?:borr|elimin)[ea](?:l[ao]| est[aeo])$/;
 const KNOCK_DOWN = /^bot[ea]lo$/;
-const UNDO = /^(?:deshaz|deshaga|deshacer|deshazlo|deshagalo)(?: lo ultimo)?$/;
+const UNDO =
+  /^(?:(?:deshaz|deshaga|deshacer|deshazlo|deshagalo)(?: lo ultimo| eso| esto)?|vuelve atras|cancela(?:r|lo)?)$/;
 const YES = /^(?:si|ok|dale|perfecto|(?:asi )?esta bien)(?: (?:asi )?esta bien)?$/;
 
 type SizeWord =

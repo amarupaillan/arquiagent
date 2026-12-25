@@ -115,10 +115,24 @@ describe("lo que se entiende sin IA", () => {
 });
 
 it("reconoce «deshaz» solo si no dice nada más", () => {
-  for (const said of ["deshaz", "Deshágalo.", "deshacer lo último, por favor"]) {
+  for (const said of [
+    "deshaz",
+    "Deshágalo.",
+    "deshacer lo último, por favor",
+    "deshaz eso",
+    "vuelve atrás",
+    "cancela",
+  ]) {
     expect(saysUndo(said)).toBe(true);
   }
-  for (const said of ["deshaz el muro", "no deshagas", "deshaz 2", "", "50 a la derecha"]) {
+  for (const said of [
+    "deshaz el muro",
+    "cancela el pedido",
+    "no deshagas",
+    "deshaz 2",
+    "",
+    "50 a la derecha",
+  ]) {
     expect(saysUndo(said)).toBe(false);
   }
 });

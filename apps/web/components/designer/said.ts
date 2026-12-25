@@ -11,10 +11,16 @@ const ROOM = /(?<!\ba )\b(?:el|la|los|las) (?:pisos?|suelos?|muros?|pared(?:es)?
 /** "La pata", "un cajón": la palabra que viene con su artículo, salvo "a la…" o "de la…". */
 const SUBJECT = /(?<!\b(?:a|de) )\b(?:el|la|los|las|un|una|otro|otra) ([a-z]+)/g;
 
+/** "Ponle", "súbela", "sepárala": la orden recae en lo que se tiene tocado. */
+const ON_IT = /^[a-z]{2,}(?:la|lo|le|las|los|les)\b/;
+/** "A la pata", "al mesón": a quién se le hace. */
+const TARGET = /\b(?:al|a la|a los|a las|a el) ([a-z]+)/g;
+
 /**
  * Lo que se dice con una parte tocada en el diseñador es de ella, y va con su nombre delante. Las
  * órdenes a la app ("deshacer", "está bien", "saca una foto") y las frases que nombran otra cosa pasan
- * tal cual. "Súbela" o "bórrala" son de la parte: solas moverían o borrarían la pieza entera.
+ * tal cual. "Súbela", "bórrala" o "ponle un gancho" son de la parte aunque nombren otra cosa: solas
+ * moverían, borrarían o cambiarían la pieza entera.
  */
 export function forPart(said: string, doc: Doc, part: string): string {
   if (said.trim() === "" || justOk(said) || saysUndo(said)) return said;
@@ -22,11 +28,19 @@ export function forPart(said: string, doc: Doc, part: string): string {
   const text = plain(said);
   const own = new Set(nameTokens(part));
   const other = (word: string): boolean => !nameTokens(word).some((token) => own.has(token));
+  const heads = piecesOf(doc)
+    .map((piece) => nameTokens(piece.name)[0])
+    .filter((head): head is string => head !== undefined && !own.has(head));
+  if (ON_IT.test(text)) {
+    const elsewhere = [...text.matchAll(TARGET)].some(
+      ([, word = ""]) =>
+        nameTokens(word).some((token) => heads.includes(token)) ||
+        (PARTS.test(word) && other(word)),
+    );
+    return elsewhere ? said : `${part}: ${said}`;
+  }
   const spoken = new Set(nameTokens(said));
-  const namesPiece = piecesOf(doc).some((piece) => {
-    const [head] = nameTokens(piece.name);
-    return head !== undefined && spoken.has(head) && !own.has(head);
-  });
+  const namesPiece = heads.some((head) => spoken.has(head));
   const namesPart = [...text.matchAll(SUBJECT)].some(
     ([, word = ""]) => PARTS.test(word) && other(word),
   );

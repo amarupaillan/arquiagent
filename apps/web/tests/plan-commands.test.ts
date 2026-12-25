@@ -132,6 +132,23 @@ describe("proponer un cambio con los botones", () => {
     expect([xOf(now), now.pendingId, now.revisions.length]).toEqual([1300, null, 1]);
   });
 
+  it("los gestos del diseñador se deshacen de a uno", async () => {
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(xOf(await plan())).toBe(1320);
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(xOf(await plan())).toBe(1310);
+  });
+
+  it("un toque de botón no se junta con un gesto anterior", async () => {
+    await propose(move(10), { source: "hand" });
+    await propose(move(10));
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(xOf(await plan())).toBe(1310);
+  });
+
   it("ir y volver deja el plano como estaba, sin nada pendiente", async () => {
     await propose(move(50));
     const back = await propose(move(50, "e1", "left"));

@@ -385,11 +385,13 @@ export function Workspace(props: WorkspaceProps) {
     command: Command,
     said = saidFor(command, shown.doc),
     correction?: string | undefined,
+    hand?: true,
   ): boolean => {
     // Con el "antes" puesto se puede contestar una pregunta: `quiet` vuelve a lo de ahora.
     if (locked || looking !== null) return false;
     quiet();
-    return commands.propose(command, said, "id" in command ? [command.id] : [], correction);
+    const ids = "id" in command ? [command.id] : [];
+    return commands.propose(command, said, ids, correction, undefined, hand);
   };
 
   const {
@@ -1461,7 +1463,7 @@ export function Workspace(props: WorkspaceProps) {
                     part={designing.part}
                     disabled={locked}
                     onPart={(part) => setDesign({ id: designing.id, part })}
-                    onCommand={(command) => void run(command)}
+                    onCommand={(command) => void run(command, undefined, undefined, true)}
                     onClose={() => setDesign(null)}
                   />
                 ) : inScene && props.scene ? (
