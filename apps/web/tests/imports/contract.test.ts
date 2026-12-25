@@ -98,6 +98,13 @@ describe("contrato con el lector", () => {
       group: "furniture",
     });
 
+    // Un nombre de equipo encima de una silla también lo dice: no puede salir callado de la lista.
+    const sink = corrected(read, Changes.parse({ names: [{ id: "f1", name: "Lavamanos" }] }));
+    const washed = sink.ops.find((op) => "id" in op && op.id === "f1");
+    expect(washed).toMatchObject({ label: "Lavamanos" });
+    expect(washed).not.toHaveProperty("group");
+    expect(sink.pieces.find(({ id }) => id === "f1")?.kind).toBe("equipment");
+
     // "Es un equipo": deja de ser mueble y queda por nombrar.
     const changes = Changes.parse({ equipment: ["f1", "w1"] });
     const moved = corrected(read, changes);

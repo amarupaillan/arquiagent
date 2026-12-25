@@ -75,6 +75,10 @@ function drawnText(command: Command): string | null {
   if (changes.length > 1 && changes.every((item) => item.op === "light.set")) {
     return `Cambié ${changes.length} luces.`;
   }
+  const [first] = command.ops;
+  if (changes.length === 0 && first?.op === "fact.set" && first.key.endsWith(".label")) {
+    return "Quedó como mueble: no va en la lista de equipos.";
+  }
   const [op, ...others] = changes;
   if (others.length > 0) return null;
   if (op?.op === "opening.add" && op.type === "door" && facts(command.ops, op.id)) {
@@ -86,6 +90,9 @@ function drawnText(command: Command): string | null {
     Object.keys(patch).every((key) => key === "leaf" || key === "hinge");
   if (op?.op === "opening.set" && op.patch.leaf !== undefined && only(op.patch)) {
     return `Ahora es una ${doorName(op.patch.leaf ?? undefined)}.`;
+  }
+  if (op?.op === "equipment.set" && op.patch.group === null) {
+    return "Ahora es un equipo. Falta decir cuál: use «Cambiar».";
   }
   switch (op?.op) {
     case "wall.add":

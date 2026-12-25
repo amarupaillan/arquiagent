@@ -1,3 +1,4 @@
+import { isFurnitureName } from "../src/furniture.ts";
 import type { Command, Resolved, View } from "@arquiagent/plan-contract";
 import { describe, expect, it } from "vitest";
 
@@ -493,6 +494,25 @@ describe("delete, set_state y las demás", () => {
     const { doc } = run(simple(), { verb: "replace", id: "e1", label: "lavafondos" });
     expect(doc.equipment.e1).toMatchObject({ label: "lavafondos", position: pt(2500, 350) });
     expect(doc.equipment.e1).not.toHaveProperty("category");
+  });
+
+  it("lo que parecía una silla y es un lavamanos vuelve a ser equipo", () => {
+    const doc = simple();
+    (doc.equipment.e1 as { group?: string }).group = "furniture";
+    doc.facts["e1.label"] = { source: "import", sure: "assumed" };
+    const sink = run(doc, { verb: "replace", id: "e1", label: "Lavamanos" }).doc;
+    expect(sink.equipment.e1).not.toHaveProperty("group");
+    expect(sink.facts).not.toHaveProperty(["e1.label"]);
+    const stool = run(doc, { verb: "replace", id: "e1", label: "Piso alto" }).doc;
+    expect(stool.equipment.e1?.group).toBe("furniture");
+    expect(stool.facts).not.toHaveProperty(["e1.label"]);
+  });
+
+  it("reconoce un nombre de mueble, y no confunde un mesón con una mesa", () => {
+    const furniture = ["Silla", "Sillas de escritorio", "Mesa", "Mesas comedor", "Árbol", "Bancas"];
+    const equipment = ["Mesa de trabajo", "Mesa fría", "Mesón", "Lavamanos", "Equipo", "Repisa"];
+    expect(furniture.filter((name) => !isFurnitureName(name))).toEqual([]);
+    expect(equipment.filter(isFurnitureName)).toEqual([]);
   });
 
   it("raw pasa por la misma revisión", () => {

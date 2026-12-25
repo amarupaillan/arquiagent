@@ -1,5 +1,11 @@
 import { type Element, type Equipment, LIMITS } from "@arquiagent/ops-schema";
-import { classifyEquipment, type Doc, type EquipmentKind, plain } from "@arquiagent/plan-core";
+import {
+  classifyEquipment,
+  type Doc,
+  type EquipmentKind,
+  isDoubtfulFurniture,
+  plain,
+} from "@arquiagent/plan-core";
 import {
   equipmentSolids,
   finishName,
@@ -80,9 +86,7 @@ export function itemsOf(doc: Doc): Item[] {
     ...Object.values(doc.equipment)
       // Las sillas y las plantas del comedor no son equipos de la cocina. Lo que solo parece un
       // mueble sigue en la lista hasta que alguien lo confirme: puede ser un mesón.
-      .filter(
-        ({ id, group }) => group === undefined || doc.facts[`${id}.label`]?.sure === "assumed",
-      )
+      .filter(({ id, group }) => group === undefined || isDoubtfulFurniture(doc, id))
       .map((piece) =>
         // Un producto de la librería se compra como viene: su color en la maqueta no cambia su precio.
         equipmentItem(

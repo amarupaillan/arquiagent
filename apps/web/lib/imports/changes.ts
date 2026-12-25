@@ -1,4 +1,5 @@
 import type { Op } from "@arquiagent/ops-schema";
+import { isFurnitureName } from "@arquiagent/plan-core";
 import { z } from "zod";
 
 import { answered, isMade } from "./answers";
@@ -74,7 +75,10 @@ export function corrected(
   changes: Changes,
 ): Pick<Reading, "ops" | "pieces"> {
   // Antes que las respuestas: un código solo se une a un equipo.
-  const { ops, pieces } = answered(asEquipment(reading, changes.equipment), changes.answers);
+  // Escribir "Lavamanos" sobre una silla dudosa dice que es un equipo.
+  const renamedTo = changes.names.filter(({ name }) => !isFurnitureName(name)).map(({ id }) => id);
+  const equipment = asEquipment(reading, [...changes.equipment, ...renamedTo]);
+  const { ops, pieces } = answered(equipment, changes.answers);
   const gone = new Set(changes.removed);
   // Un muro se lleva sus puertas y ventanas.
   for (const op of ops) {
