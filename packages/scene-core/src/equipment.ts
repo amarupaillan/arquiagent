@@ -23,6 +23,7 @@ import { blastChiller } from "./equipment/chilling.ts";
 import { createKit, place, shapeHash, type Kit } from "./equipment/kit.ts";
 import { defaultSize } from "./equipment/sizes.ts";
 import { applyComponent, type Made, materialSeen } from "./component/apply.ts";
+import type { Bounds } from "./component/shape.ts";
 import { joints } from "./component/joints.ts";
 import { bin, counter, mixer, shelving, trayTrolley, wallShelf } from "./equipment/storage.ts";
 import { waterFilter, waterSoftener } from "./equipment/water.ts";
@@ -105,7 +106,13 @@ export function equipmentSolids(
 }
 
 /** The piece part by part, in its own frame. */
-export function drawEquipment(eq: Equipment): { made: Made; assumed: string[]; base: number } {
+export function drawEquipment(eq: Equipment): {
+  made: Made;
+  assumed: string[];
+  base: number;
+  /** Edges of the piece, in its own frame: what added parts are measured from. */
+  frame: Bounds;
+} {
   const kind = classifyEquipment(eq);
   const usual = defaultSize(kind);
   const assumed: string[] = [];
@@ -128,7 +135,12 @@ export function drawEquipment(eq: Equipment): { made: Made; assumed: string[]; b
   const { W, D, h, parts, counted } = kit;
   const frame = { x: [-W, W], y: [-D, D], z: [0, h] } as const;
   const all = JOINTED.has(kind) ? [...parts, ...joints(parts)] : parts;
-  return { made: applyComponent({ parts: all, frame, counted }, eq.component), assumed, base };
+  return {
+    made: applyComponent({ parts: all, frame, counted }, eq.component),
+    assumed,
+    base,
+    frame,
+  };
 }
 
 /** Lower edge when the plan only says what it is mounted on. */

@@ -32,6 +32,8 @@ export interface MaquetaHandle {
 
 interface Props {
   plan: PlanDoc;
+  /** Sin el piso: una pieza sola. Vale desde que se abre la vista. */
+  noFloor?: boolean | undefined;
   /** Las terminaciones, si no son las del plano: una foto de antes las trae aparte. */
   scene?: SceneDoc | undefined;
   /** Los 3D de la librería, por producto. */
@@ -68,6 +70,7 @@ const NONE: readonly string[] = [];
 /** El plano, levantado. Se crea una vez y después solo recibe cambios. */
 export function Maqueta({
   plan,
+  noFloor = false,
   scene,
   models,
   phase = "design",
@@ -126,6 +129,7 @@ export function Maqueta({
           container,
           // El fondo con grano de la mesa se ve detrás.
           seeThrough: true,
+          noFloor,
           onPick: (hit) => select.current(hit?.entity_id ?? null, hit),
           onStopped: setStopped,
           mayCarry: (hit, pointer) =>
@@ -166,7 +170,7 @@ export function Maqueta({
       made?.dispose();
       setViewer(null);
     };
-  }, [attempt]);
+  }, [attempt, noFloor]);
 
   useEffect(() => {
     if (viewer) {
