@@ -10,6 +10,7 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 | [cocina-industrial](cocina-industrial/SKILL.md) | Lo que el reglamento chileno pide a una cocina, con su artículo | sketch, plan | sin conectar: falta medirla |
 | [maqueta](maqueta/SKILL.md) | Terminaciones, alturas, piezas y palabras al editar la maqueta | scene | sin conectar: falta medirla |
 | [componentes](componentes/SKILL.md) | Cómo se arma una pieza a medida | scene, plan | sin conectar: falta medirla |
+| [foto-final](foto-final/SKILL.md) | Luz, cámara y materiales de la foto, y qué la hace verse falsa | render | sin conectar: falta la llamada que mire la foto |
 
 ## Reglas para escribir aquí
 

@@ -13,6 +13,7 @@ export const SKILLS = [
   "cielos-y-cenefas",
   "maqueta",
   "componentes",
+  "foto-final",
 ] as const;
 export type SkillName = (typeof SKILLS)[number];
 
