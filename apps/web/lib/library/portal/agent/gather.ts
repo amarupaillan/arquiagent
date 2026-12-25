@@ -50,13 +50,26 @@ const UNLESS_NAMED = /\b(?:cart|basket|contact\w*|profile|news|events?|training)
 /** Verbos que cambian algo, digan lo que digan al lado. */
 const ACTS =
   /\b(?:aceptar|accept|agree|agregar|anadir|add to|activar|activate|desactivar|deactivate|enable|disable|aplicar|aprobar|approve|asignar|assign|autorizar|authori[sz]e|cancelar|cancel|confirmar|confirm|desconectar|disconnect|crear|create|dar de|enviar|envie|send|submit|firmar|guardar|invitar|invite|pagar|publicar|publish|rechazar|reject|registrar(?:se)?|renovar|renew|request|reservar|solicitar|reset|restablecer|compartir|subir|upload|suscribir(?:se)?|subscribe|transferir|actualizar|validar|favoritos?|favou?rites?|wish ?list)\b/;
+/** Manejar un equipo a distancia o pagar: tampoco importa qué equipo nombre. */
+const RUNS =
+  /\b(?:(?:turn|switch|power|shut) ?(?:on|off|down)|restart|reboot|stop|(?:un)?lock|preheat|pay|paga|abonar?|apagar?|encender|enciende|prender|prende|detener|deten|reiniciar?|(?:des)?bloquear?|precalentar?|(?:open|abrir|abre) (?:the |la )?(?:door|puerta)|loschen|speichern|(?:be)?zahlen|starten|stoppen|(?:aus|ein)schalten|aktualisieren|registrieren|bestatigen|(?:ent)?sperren|neu ?starten|senden|buchen|kundigen|supprimer|payer|envoyer|eteindre|excluir|salvar|desligar|spegnere|spegni)\b/;
 /** Al empezar, un verbo es una orden: "Connect", pero no "iCombi Pro Connect". */
 const ORDERS =
-  /^(?:add|apply|book|connect|edit|finish|follow|get|join|like|marcar|mark|pay|register|reserve|save|seguir|share|sign|start|transfer (?:to|my|account)|update|upgrade|validate)\b|^[a-z]{2,}(?:ar|ir)(?:se)?\b/;
+  /^(?:add|apply|begin|book|call|change|connect|edit|execute|finish|follow|get|join|launch|like|marcar|modify|run|schedule|set (?:the|to|temperature|timer|program)|trigger|mark|pay|register|reserve|save|seguir|share|sign|start|transfer (?:to|my|account)|update|upgrade|validate)\b|^[a-z]{2,}(?:ar|ir)(?:se)?\b/;
 /** "Ver más", junto a lo que se pidió. */
 const READS =
   /^(?:ver|view|see|show|open|abrir|consultar|mostrar|detalles?|details?|mas|more|info|informacion|information|leer|read|ficha|mehr|ansehen|anzeigen)\b/;
 const FETCHES = /^(?:descargar|bajar|download|herunterladen)\b/;
+/**
+ * Un verbo solo en la dirección ("/horno-hx-10/register", "?action=update") o al final del texto ("iCombi
+ * Pro update"). "Connect" y "Transfer" van aparte: también terminan nombres, como "iCombi Pro Connect".
+ */
+const VERB =
+  /^(?:activate|add|apply|approve|book|cancel|change|command|confirm|delete|disable|edit|enable|execute|finish|follow|join|like|modify|off|on|pay|publish|register|registration|remove|renew|request|reserve|reset|run|save|send|set|share|sign|start|submit|toggle|trigger|update|upgrade|upload|validate|acepta|actualiza|aprueba|borra|cambia|cambiar|cancela|comparte|conecta|confirma|crea|edita|editar|elimina|envia|firma|guarda|inicia|iniciar|modifica|modificar|pago|registra|registro|renueva|reserva|seguir|sigue|solicita|sube|transfiere|valida)$/;
+const VERB_IN_ADDRESS = /^(?:connect|transfer|[a-z]{2,}(?:ar|ir)(?:se)?)$/;
+/** Direcciones que parten con el verbo: "start-cleaning", "updateProfile". */
+const VERB_FIRST =
+  /^(?:activate|cancel|change|confirm|disable|edit|enable|modify|register|registrar|renew|reserve|save|send|set|share|submit|toggle|update|upgrade|validate|(?:start|run|begin) (?:cleaning|cooking|program\w*|cycle|oven|device))\b/;
 /** Las otras páginas de una lista. */
 const PAGES = /^(?:\d{1,3}|(?:pagina|page) \d{1,3}|siguiente|proxima|next(?: page)?)$/;
 const PAGED = /[?&/](?:page|pagina|p|pg|start|offset)[=/]\d+/i;
@@ -77,9 +90,42 @@ const KNOWN_NAMES = new Set(
 /** Un código que no mezcla letras y números: "UC-M", "4822". */
 const CODE = /\b[A-Z]{2,}-[A-Z]+\b|\b\d{4,}\b/;
 
-/** Si el texto de un enlace manda hacer algo. */
-const acts = (text: string): boolean =>
-  ACTS.test(text) || (ORDERS.test(text) && !READS.test(text) && !FETCHES.test(text));
+const isOrder = (words: string): boolean =>
+  ORDERS.test(words) && !READS.test(words) && !FETCHES.test(words);
+
+/** Si el texto de un enlace manda hacer algo. Después de ":" o de un guion también: "HX-10: apagar". */
+function acts(raw: string): boolean {
+  const text = plain(raw);
+  if (ACTS.test(text) || RUNS.test(text) || isOrder(text)) return true;
+  const last = text.split(" ").at(-1) ?? "";
+  if (VERB.test(last)) return true;
+  return raw
+    .split(/[:;,|·•>»→()[\]]|\s[-–—]+\s/)
+    .slice(1)
+    .map(plain)
+    .some((part) => isOrder(part) || VERB.test(part) || /^(?:connect|transfer)$/.test(part));
+}
+
+/** Si la dirección manda hacer algo, diga lo que diga el texto. Mira cada tramo entero. */
+export function actsByAddress(url: URL): boolean {
+  const address = plain(`${decoded(url)} ${clear(url.hash)}`);
+  if (ACTS.test(address) || RUNS.test(address)) return true;
+  const isVerb = (part: string): boolean => {
+    const words = plain(part.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\.[a-z]{2,5}$/i, ""));
+    return VERB.test(words) || VERB_IN_ADDRESS.test(words) || VERB_FIRST.test(words);
+  };
+  const { pathname, hash } = url;
+  // En una consulta, "start=20" es la página de una lista: el nombre cuenta solo si no trae un número.
+  const asked = [...url.searchParams].some(
+    ([name, value]) => value.split(/[/ ]/).some(isVerb) || (!/^\d+$/.test(value) && isVerb(name)),
+  );
+  return (
+    asked ||
+    clear(`${pathname}/${hash}`)
+      .split(/[/;=&?#]/)
+      .some(isVerb)
+  );
+}
 
 /**
  * Qué se hace con un enlace del portal. Se abre solo lo que dice ser catálogo, equipo o descarga: una
@@ -105,7 +151,7 @@ export function linkUse(
   if (LEAVES.test(`${text} ${address}`)) return named || known ? "skip" : "quiet";
   if (UNLESS_NAMED.test(text) && !named) return "quiet";
   if (/[/](?:cart|basket)(?:[/?]|$)/i.test(url.pathname)) return "quiet";
-  if (acts(text) || ACTS.test(address)) return "skip";
+  if (acts(raw) || actsByAddress(url)) return "skip";
   if (named) return "open";
   if (text === "") return known ? "open" : "skip";
   if (READS.test(text)) return known || near ? "open" : "skip";
@@ -181,13 +227,14 @@ export async function gather(
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const rank = ({ file }: PortalItem): number => FORMATS.indexOf(file.format);
 
-export const decoded = (url: URL): string => {
+const clear = (text: string): string => {
   try {
-    return decodeURIComponent(`${url.pathname}${url.search}`);
+    return decodeURIComponent(text);
   } catch {
-    return url.pathname;
+    return text;
   }
 };
+export const decoded = (url: URL): string => clear(`${url.pathname}${url.search}`);
 
 /** null: no abrió, o terminó fuera del portal. Una página que falla no corta la visita. */
 export async function visit(page: PortalPage, url: URL, reach: Reach): Promise<Snapshot | null> {
@@ -227,7 +274,7 @@ export function fileOf(link: PageLink, url: URL): Format3d | null {
   if (sure) return sure;
   if (/\.[a-z\d]{2,5}$/i.test(url.pathname)) return null;
   const words = plain(link.text);
-  if (acts(words) || ACTS.test(plain(decoded(url)))) return null;
+  if (acts(link.text) || actsByAddress(url)) return null;
   const drops = /\b(?:download|descargar?|bajar|herunterladen)\b/;
   if (!drops.test(words) && !drops.test(plain(decoded(url)))) return null;
   // Lo del propio enlace manda: en la fila pueden estar los botones de otros formatos.

@@ -3,8 +3,8 @@ import occt from "occt-import-js";
 import type { Part } from "./glb.ts";
 import { Refused } from "./glb.ts";
 
-type Corner = readonly [number, number, number];
-type Take = (color: Part["color"] | undefined, position: Corner[], normal: Corner[]) => void;
+export type Corner = readonly [number, number, number];
+export type Take = (color: Part["color"] | undefined, position: Corner[], normal: Corner[]) => void;
 
 /** STEP says its units, and OpenCASCADE turns them into metres. It runs inside WebAssembly. */
 export async function readStep(bytes: Uint8Array, take: Take): Promise<void> {
