@@ -41,6 +41,8 @@ export interface Product {
   category: string;
   /** null: falta. Hay que preguntarla antes de ponerlo en el plano. */
   dims: Dims | null;
+  /** Las medidas se tomaron de su archivo 3D: nadie las escribió ni las leyó en una ficha. */
+  dimsFromModel?: boolean;
   mount: Mount | null;
   /** Dirección de la foto dentro de la app. */
   photo: string | null;

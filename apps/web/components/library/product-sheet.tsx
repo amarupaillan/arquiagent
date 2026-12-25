@@ -236,6 +236,7 @@ export function ProductSheet({
               {product.brand
                 ? "Es un producto de marca: ni sus medidas ni sus partes se modifican."
                 : "No se sabe si es de una marca. Mientras tanto no se modifica."}
+              {product.dimsFromModel ? " Las medidas salieron de su archivo 3D." : ""}
               {product.confirmed ? "" : " Compárelas con la ficha del fabricante y confírmelas."}
             </Notice>
           ) : own ? (
@@ -254,7 +255,10 @@ export function ProductSheet({
                 : "Todavía no se saben sus medidas, y sin ellas no se puede poner en un plano."}
             </Notice>
           ) : (
-            <Notice tone="doubt">Por confirmar. Compárelas con la ficha del fabricante.</Notice>
+            <Notice tone="doubt">
+              Por confirmar.{product.dimsFromModel ? " Salieron de su archivo 3D." : ""} Compárelas
+              con la ficha del fabricante.
+            </Notice>
           )}
           {editable && !locked ? (
             <label className="block">

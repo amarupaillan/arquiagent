@@ -22,7 +22,7 @@ En **Librería › Proveedores › Ya tengo los archivos** se eligen o se arrast
 | Fotos JPG, PNG, WEBP | Las guarda todas; la primera es la de la ficha |
 | DXF, RVT, HEIC, RAR y otros | No los guarda, y dice qué hacer |
 
-Si un equipo no tiene medidas, se usan las de su 3D, por confirmar. Cuando llega una ficha en PDF que nombra el modelo, mandan las de la ficha. Si al convertir se perdieron partes, se avisa al guardar y en la ficha del equipo.
+Si un equipo no tiene medidas, se usan las de su 3D, por confirmar, y su ficha dice que salieron de ahí. No se toman de un OBJ, que no dice en qué unidad está, ni de un 3D al que se le perdieron partes. Un DWG sin unidad se lee en milímetros y se avisa. Cuando llega una ficha en PDF que nombra el modelo, mandan las de la ficha. Si al convertir se perdieron partes, se avisa al guardar y en la ficha del equipo.
 
 ## Topes
 

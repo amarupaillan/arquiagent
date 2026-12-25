@@ -30,6 +30,13 @@ function brandNamed(folder: string, known: readonly string[]): string | null {
   );
 }
 
+/** "Equipos Rational": la marca conocida que va con otras palabras. Con dos, no se sabe cuál. */
+function brandInside(folder: string, known: readonly string[]): string | null {
+  const said = ` ${plain(folder)} `;
+  const inside = known.filter((brand) => said.includes(` ${plain(brand)} `));
+  return inside.length === 1 ? (inside[0] ?? null) : null;
+}
+
 /**
  * Lee "Marca / Tipo / código.dwg", que es como se ordena una carpeta de equipos. null: no está ordenado
  * así. La marca se da por sabida solo si es conocida, o si la persona ya dijo de quién es esa carpeta.
@@ -49,7 +56,9 @@ export function shelfOf(
   if (model === null) return null;
   const folder = parts.slice(0, -1).join("/");
   // "Electrolux / Lavavajillas / Capota": la marca puede estar más arriba, y la sección dice qué es.
-  const brands = parts.slice(0, -1).map((name) => brandNamed(name, known));
+  const brands = parts
+    .slice(0, -1)
+    .map((name) => brandNamed(name, known) ?? brandInside(name, known));
   const brand = told[folder]?.trim() || brands.findLast((name) => name !== null) || "";
   const isSection = brands.at(-1) === null && kindOf(above) !== null;
   const name = isSection ? `${above} ${singular(type).toLowerCase()}` : singular(type);

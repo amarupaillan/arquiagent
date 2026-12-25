@@ -73,6 +73,16 @@ describe("el 3D de un DWG", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('"lost":21'));
   });
 
+  it("avisa cuando el archivo no dice en qué unidad está", async () => {
+    for (const unitless of [true, false]) {
+      const read = { solids: 3, lostSolids: 0, lostFaces: 0, unitless };
+      vi.stubEnv("CAD_PYTHON", python(JSON.stringify({ ...JSON.parse(PARTS), read })));
+      const told: string[] = [];
+      await convertFile(DWG, "dwg", null, (said) => told.push(said));
+      expect(told).toEqual(unitless ? ["unitless"] : []);
+    }
+  });
+
   it("dice por qué no, y el producto se guarda igual", async () => {
     for (const why of ["flat", "too_heavy", "damaged"]) {
       const fake = python(JSON.stringify({ why }), 2);

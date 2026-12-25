@@ -22,6 +22,7 @@ import { ROWS } from "../sheets";
 import {
   DimsInput,
   FileMeta,
+  FROM_MODEL,
   getProduct,
   listProducts,
   MODEL_MAX,
@@ -218,11 +219,14 @@ export async function keepFile(
   if (error || !data) throw unavailable();
 
   const ready = bounds !== null;
+  // Un OBJ nunca dice en qué unidad está ni para dónde es arriba, y a un 3D incompleto le puede faltar la
+  // pata o el ducto: de ahí no sale una medida.
+  const measures = format !== "obj" && told !== "partial";
   await link(db, member, product.id, {
     kind,
     id: solid(ready, told) ? data.id : null,
     ready,
-    size: bounds ? sizeOf(bounds) : null,
+    size: bounds && measures ? sizeOf(bounds) : null,
     facts: text ? factsIn(text, product, path) : null,
   });
   return {
@@ -270,7 +274,7 @@ function noteOf(
   format: string,
   ready: boolean,
   told: Told | undefined,
-  { confirmed }: Product,
+  { confirmed, dims }: Product,
 ): string | null {
   if (told === "flat") {
     return "Es un dibujo plano, sin volumen: lo guardé en su ficha, y no cuenta como su 3D.";
@@ -279,7 +283,14 @@ function noteOf(
     return `Guardé el ${format.toUpperCase()} original, pero no pude pasarlo a la maqueta. El equipo se sigue viendo como antes.`;
   }
   if (told === "partial") {
-    return "Al convertirlo se perdieron algunas partes. El original quedó completo.";
+    const said = "Al convertirlo se perdieron algunas partes. El original quedó completo.";
+    return dims ? said : `${said} Por eso no tomé sus medidas: tráigame su ficha o escríbalas.`;
+  }
+  if (format === "obj" && dims === null) {
+    return "Un OBJ no dice en qué unidad está: no tomé sus medidas. Tráigame su ficha o escríbalas.";
+  }
+  if (told === "unitless" && dims === null) {
+    return "El archivo no dice en qué unidad está. Lo leí en milímetros: revise sus medidas.";
   }
   // Un producto confirmado no se cambia: el archivo queda guardado junto a él.
   return confirmed && kind !== "photo"
@@ -398,9 +409,6 @@ function factsIn(text: string, { model, name }: Product, path: string): Facts | 
     ),
   };
 }
-
-/** De dónde salieron unas medidas que nadie escribió ni leyó en una ficha. */
-const FROM_MODEL = "Medidas del archivo 3D de la marca";
 
 /** Anota el archivo en el equipo, si le faltaba. Lo que ya tiene no se reemplaza por algo peor. */
 export async function link(

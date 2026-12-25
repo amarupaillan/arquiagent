@@ -12,8 +12,11 @@ const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 
 /** `flat`: se leyó bien, y es un dibujo plano. */
 export type DwgFailure = "flat" | "too_heavy" | "damaged";
-/** `lost`: caras y sólidos que no se pudieron leer. El equipo se ve, pero incompleto. */
-export type DwgParts = { parts: Uint8Array; lost: number } | { why: DwgFailure };
+/**
+ * `lost`: caras y sólidos que no se pudieron leer; el equipo se ve, pero incompleto. `unitless`: no dice
+ * en qué unidad está, o la que dice no puede ser, y se leyó en milímetros.
+ */
+export type DwgParts = { parts: Uint8Array; lost: number; unitless: boolean } | { why: DwgFailure };
 
 /**
  * Saca de un DWG lo que tiene volumen, listo para pasarlo a GLB. El archivo viene de afuera: se lee en
@@ -30,7 +33,7 @@ export async function readDwg(
     await writeFile(path, bytes, { mode: 0o600 });
     const { code, out, isTooBig } = await run(python, JSON.stringify({ path }));
     if (isTooBig) return { why: "too_heavy" };
-    if (code === 0) return { parts: new Uint8Array(out), lost: lostIn(out) };
+    if (code === 0) return { parts: new Uint8Array(out), ...factsIn(out) };
     if (code === 2) return { why: reasonOf(out) };
     throw new Error(`cad_worker.equipment: código ${code}`);
   } finally {
@@ -39,12 +42,13 @@ export async function readDwg(
 }
 
 /** Va al final de la respuesta, que puede pesar 50 MB: no se lee entera para esto. */
-function lostIn(out: Buffer): number {
+function factsIn(out: Buffer): { lost: number; unitless: boolean } {
   const end = out.subarray(-300).toString("utf8");
-  return [...end.matchAll(/"lost(?:Solids|Faces)": ?(\d+)/g)].reduce(
+  const lost = [...end.matchAll(/"lost(?:Solids|Faces)": ?(\d+)/g)].reduce(
     (sum, [, count]) => sum + Number(count),
     0,
   );
+  return { lost, unitless: /"unitless": ?true/.test(end) };
 }
 
 function reasonOf(out: Buffer): DwgFailure {

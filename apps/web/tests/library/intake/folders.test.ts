@@ -32,6 +32,12 @@ describe("una carpeta ordenada como marca / tipo / código", () => {
         "Abatidor",
         "EBFA11E (727736)",
       ],
+      [
+        "Equipos Electrolux Professional/Abatidor/727730.dwg",
+        "Electrolux Professional",
+        "Abatidor",
+        "727730",
+      ],
       ["Mis bloques/Sammic/Triturador/DWG/XM-12.dwg", "Sammic", "Triturador", "XM-12"],
       [
         "Electrolux/Lavavajillas/Capota/505092_NHT7.dwg",

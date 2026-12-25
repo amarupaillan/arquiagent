@@ -158,10 +158,38 @@ describe("guardar los archivos que trae la persona", () => {
     expect(now.model3d).toMatchObject({ ready: true, original: { format: "dwg" } });
     const { min, max } = now.model3d!.bounds!;
     const [w, h, d] = [0, 1, 2].map((i) => Math.round((max[i]! - min[i]!) * 1000));
-    expect(now.dims).toEqual({ w, d, h });
+    expect(now).toMatchObject({ dims: { w, d, h }, dimsFromModel: true });
     const text = "Hobart HL-600\nWidth 750 mm\nDepth 783 mm\nHeight 843 mm";
     await keep(PDF, "HL-600.pdf", { text });
-    expect((await getProduct(db, member, product.id)).dims).toEqual({ w: 750, d: 783, h: 843 });
+    const read = await getProduct(db, member, product.id);
+    expect(read.dims).toEqual({ w: 750, d: 783, h: 843 });
+    expect(read.dimsFromModel).toBeUndefined();
+  });
+
+  it("no toma medidas de un OBJ, que no dice en qué unidad está", async () => {
+    // 10 x 9 x 12 pulgadas: sin saberlo, serían 10 metros.
+    const obj = bytesOf("v 0 0 0\nv 10 0 0\nv 10 9 0\nv 0 9 12\nf 1 2 3\nf 1 3 4\n");
+    const { product, ready, note } = await keep(obj, "HL-600.obj");
+    expect(ready).toBe(true);
+    expect(note).toContain("no dice en qué unidad");
+    expect((await getProduct(db, member, product.id)).dims).toBeNull();
+  });
+
+  it("toma las medidas de un DWG sin unidad en milímetros, y lo dice", async () => {
+    const { product, note } = await keepFile(
+      db,
+      member,
+      bytesOf("AC1032 sin unidad"),
+      { target: fresh, permission, path: "HL-600.dwg" },
+      {
+        convert: async (_bytes, _format, _dims, tell) => {
+          tell?.("unitless");
+          return new Uint8Array(GLB);
+        },
+      },
+    );
+    expect(note).toContain("Lo leí en milímetros");
+    expect(await getProduct(db, member, product.id)).toMatchObject({ dimsFromModel: true });
   });
 
   it("dice cuando es un dibujo plano, y cuando al 3D le faltan partes", async () => {
@@ -192,6 +220,9 @@ describe("guardar los archivos que trae la persona", () => {
       ready: true,
       partial: true,
     });
+    // Le puede faltar una pata o el ducto: de un 3D incompleto no sale una medida.
+    expect(partial.note).toContain("no tomé sus medidas");
+    expect((await getProduct(db, member, partial.product.id)).dims).toBeNull();
   });
 
   it("la ficha pone las medidas que faltan solo si nombra el modelo", async () => {

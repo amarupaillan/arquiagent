@@ -7,8 +7,12 @@ import type { Dims } from "./types";
 
 const DWG_MS = 120_000;
 
-/** `flat`: es un dibujo plano. `partial`: se convirtió, pero al equipo le faltan partes. */
-export type Told = "flat" | "partial";
+/**
+ * `flat`: es un dibujo plano. `partial`: se convirtió, pero al equipo le faltan partes. `unitless`: no
+ * dice en qué unidad está, y se leyó en milímetros.
+ */
+export const TOLD = ["flat", "partial", "unitless"] as const;
+export type Told = (typeof TOLD)[number];
 
 /**
  * Pasa a GLB el archivo 3D de un fabricante. null: ese tipo no se convierte o el archivo no se pudo
@@ -23,7 +27,8 @@ export async function convertFile(
 ): Promise<Uint8Array | null> {
   if (format !== "dwg" && !isConvertible(format)) return null;
   try {
-    const read = format === "dwg" ? await readDwg(bytes) : { parts: bytes, lost: 0 };
+    const read =
+      format === "dwg" ? await readDwg(bytes) : { parts: bytes, lost: 0, unitless: false };
     if ("why" in read) {
       if (read.why === "flat") tell("flat");
       return failed(format, read.why);
@@ -43,6 +48,8 @@ export async function convertFile(
       if (lost > 0) {
         tell("partial");
         console.warn(JSON.stringify({ event: "library_convert_partial", format, lost }));
+      } else if (read.unitless) {
+        tell("unitless");
       }
       return answer.glb;
     }
