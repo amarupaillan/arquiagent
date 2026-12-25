@@ -1,5 +1,6 @@
 import type { Need, NeedType } from "../../lib/library/portal/needs";
 import type { ModelsRun } from "../../lib/library/portal/agent/runs";
+import type { TourView } from "../../lib/library/portal/service";
 import type { RunView } from "../../lib/library/portal/runs";
 import type { AccountView } from "../../lib/library/portal/vault";
 import { needsWritten } from "../../lib/library/portal/written";
@@ -113,7 +114,7 @@ export const termsText = (site: string, name: string): { note: string | null; ch
       };
 
 /** Cómo va o cómo terminó la búsqueda de archivos 3D con la cuenta. */
-export function modelsText({ step, said, result, problem }: ModelsRun): {
+export function modelsText({ step, said, whole, more, result, problem }: ModelsRun): {
   tone: "plain" | "good" | "doubt" | "bad";
   text: string;
 } {
@@ -125,12 +126,28 @@ export function modelsText({ step, said, result, problem }: ModelsRun): {
     case "code":
       return { tone: "doubt", text: "El portal mandó un código a su correo o teléfono." };
     case "looking":
-      return { tone: "plain", text: `Buscando los 3D de «${said}»…` };
+      return {
+        tone: "plain",
+        text: whole ? "Recorriendo el portal…" : `Buscando los 3D de «${said}»…`,
+      };
+    case "stopped":
+      return {
+        tone: "doubt",
+        text: "Quedó detenido. Lo que alcancé a guardar está en la librería.",
+      };
     case "saving":
       return { tone: "plain", text: "Bajando los archivos y guardándolos en la librería…" };
     case "failed":
       return { tone: "bad", text: problem?.message ?? "Algo falló. Vuelva a intentarlo." };
     case "done": {
+      if (whole) {
+        return more
+          ? {
+              tone: "good",
+              text: "Terminé por esta vez, para no cargar el portal. Quedan páginas: puede seguir.",
+            }
+          : { tone: "good", text: "Recorrí todo el portal." };
+      }
       if (!result) return { tone: "bad", text: "Algo falló. Vuelva a intentarlo." };
       const { added, completed, repeated, failed } = result;
       const parts = [
@@ -150,7 +167,19 @@ export function modelsText({ step, said, result, problem }: ModelsRun): {
   }
 }
 export const isFinding = (run: ModelsRun | null): boolean =>
-  run !== null && run.step !== "done" && run.step !== "failed";
+  run !== null && !["done", "stopped", "failed"].includes(run.step);
+
+/** Cuánto lleva el recorrido del portal. */
+export function tourText({ items, opened, left }: TourView): string {
+  const ready = items.filter((item) => item.ready).length;
+  const sheets = items.filter((item) => item.sheets > 0).length;
+  const photos = items.reduce((sum, item) => sum + item.photos, 0);
+  return [
+    `${count(items.length)}: ${ready} con 3D que la maqueta abre, ${sheets} con ficha y ${photos === 1 ? "1 foto" : `${photos} fotos`}.`,
+    `Páginas revisadas: ${opened}.`,
+    ...(left > 0 ? [`Por revisar: ${left}.`] : []),
+  ].join(" ");
+}
 
 /** Direcciones de ingreso que ya se conocen. */
 export const LOGIN_PAGES: Readonly<Record<string, string>> = {
