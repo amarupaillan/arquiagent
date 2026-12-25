@@ -21,7 +21,7 @@ export interface RenderEngine {
   /** El lado más largo que calcula, en píxeles. */
   readonly biggest: number;
   /** Rayos por punto. */
-  readonly samples: number;
+  readonly samples: Readonly<Record<SizeKey, number>>;
   /** Más o menos cuánto cuesta uno que corrió ese tiempo, USD. */
   cost(seconds: number): number;
   /**
@@ -34,17 +34,31 @@ export interface RenderEngine {
   cancel(id: string): Promise<void>;
 }
 
+/**
+ * Con la limpieza de ruido, más rayos casi no se notan y el tiempo sube parejo con ellos
+ * (`docs/RENDER_GPU.md`).
+ */
+const SAMPLES = { borrador: 64, normal: 128, grande: 128 } as const;
+
 // ---------- Modal ----------
 
 /**
- * USD por segundo de una L40S con 4 núcleos y 16 GiB (modal.com/pricing, 2026-12-22). Si cambia la
- * tarjeta en `modal_app.py`, cambia aquí.
+ * La tarjeta y los segundos con que se saca la cuenta. Son los de `modal_app.py`, y antes de mandar
+ * cada foto se comprueba que lo publicado tenga estos mismos.
  */
-export const MODAL_USD_PER_SECOND = 0.000553 + 4 * 0.0000131 + 16 * 0.00000222;
+const MODAL_LIMITS = { gpu: "T4", cores: 4, gib: 16, start: 180, most: 420, idle: 20 } as const;
+/** USD por segundo de esa tarjeta, con sus núcleos y memoria (modal.com/pricing, 2026-12-23). */
+export const MODAL_USD_PER_SECOND =
+  0.00015 + MODAL_LIMITS.cores * 0.0000131 + MODAL_LIMITS.gib * 0.00000222;
 /** Partir, cargar Blender y esperar un poco antes de apagarse también se paga. Es un aproximado. */
 const AROUND_SECONDS = 60;
-/** `START_SECONDS`, `MOST_SECONDS` e `IDLE_SECONDS` de `modal_app.py`: más que eso no puede correr. */
-export const MODAL_MOST_USD = roundUp((240 + 600 + 20) * MODAL_USD_PER_SECOND);
+/**
+ * Partir, calcular y apagarse, más otra partida: si Modal quita la máquina a medio camino, el pedido
+ * parte de nuevo, ve que ya había empezado y se detiene (`render_worker/once.py`). Si la quitara dos
+ * veces, cada partida de más puede sumar hasta USD 0,05; ahí corta el tope de la cuenta en Modal.
+ */
+const { start, most, idle } = MODAL_LIMITS;
+export const MODAL_MOST_USD = roundUp((start + most + idle + start + idle) * MODAL_USD_PER_SECOND);
 
 const SEND_MS = 120_000;
 const ASK_MS = 60_000;
@@ -72,10 +86,16 @@ export function modalEngine(
   return {
     name: "modal",
     cost,
-    most: { normal: MODAL_MOST_USD, grande: MODAL_MOST_USD },
+    most: { borrador: MODAL_MOST_USD, normal: MODAL_MOST_USD, grande: MODAL_MOST_USD },
     biggest: 3840,
-    samples: 1024,
+    samples: SAMPLES,
     async start(bundle, ticket) {
+      const health = await ask("/health", {}, ASK_MS);
+      if (!health.ok) throw new EngineError(health.status);
+      const there = (await health.json()) as Record<string, unknown>;
+      for (const [name, value] of Object.entries(MODAL_LIMITS)) {
+        if (there[name] !== value) throw new EngineMismatch();
+      }
       const reply = await ask(
         "/renders",
         {
@@ -125,6 +145,14 @@ export class EngineError extends Error {
   }
 }
 
+/** Lo publicado en Modal no es lo que la app sabe cobrar: podría costar más que lo apartado. */
+export class EngineMismatch extends Error {
+  constructor() {
+    super("the published render engine has other limits");
+    this.name = "EngineMismatch";
+  }
+}
+
 // ---------- Este computador ----------
 
 interface LocalRun {
@@ -151,16 +179,16 @@ export interface LocalPlace {
 
 /**
  * El respaldo: Blender en el computador donde corre la app. No cuesta, pero demora varios minutos y
- * usa casi todo el procesador; por eso saca la foto con menos rayos y de a una.
+ * usa casi todo el procesador; por eso saca fotos más chicas y de a una.
  */
 export function localEngine({ worker, sky }: LocalPlace, device = "cpu"): RenderEngine {
   return {
     name: "local",
     cost: () => 0,
-    most: { normal: 0, grande: 0 },
+    most: { borrador: 0, normal: 0, grande: 0 },
     // Con lo que hay en un MacBook, una 4K no termina.
     biggest: 1280,
-    samples: 160,
+    samples: SAMPLES,
     async start(bundle) {
       if ([...runs().values()].some((run) => run.end === undefined)) throw new EngineBusy();
       const folder = await mkdtemp(join(tmpdir(), "arquiagent-render-"));
@@ -172,7 +200,7 @@ export function localEngine({ worker, sky }: LocalPlace, device = "cpu"): Render
         [
           ...["-n", "15", join(worker, ".venv/bin/python"), "-m", "render_worker.cli", input],
           ...["--out", join(folder, "photo.jpg"), "--sky", sky, "--device", device],
-          ...["--seconds", "600"],
+          ...["--seconds", "600", "--natural"],
         ],
         {
           cwd: folder,

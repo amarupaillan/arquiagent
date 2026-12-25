@@ -30,7 +30,7 @@ export function renderDesk(): RenderDesk | null {
 
 /** Lo que la pantalla muestra antes de confirmar. Nunca lleva la llave ni la dirección. */
 export async function renderOffer(): Promise<RenderOffer> {
-  const none = { engine: null, biggest: 0, most: { normal: 0, grande: 0 } };
+  const none = { engine: null, biggest: 0, most: { borrador: 0, normal: 0, grande: 0 } };
   const root = dataRoot();
   if (root === null) return { ...none, problem: "Este servidor no tiene dónde guardar fotos." };
   const configured = renderEngine();

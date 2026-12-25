@@ -37,8 +37,18 @@ export interface BundleCamera {
   readonly lens: number;
 }
 
+/** The way of the camera in a video. It goes smoothly through every point, in order. */
+export interface BundleWalk {
+  /** Frames per second: a whole number, 1 to 60. */
+  readonly fps: number;
+  /** `at`: its second. The first one is 0 and each one is later than the one before. */
+  readonly points: readonly (BundleCamera & { readonly at: number })[];
+}
+
 export interface BundleOptions {
   readonly camera: BundleCamera;
+  /** With it, a video is made instead of a photo. `camera` still says which room is lit. */
+  readonly walk?: BundleWalk;
   readonly width: number;
   readonly height: number;
   readonly phase?: Phase;
@@ -88,6 +98,15 @@ export interface BundleSettings {
   readonly height: number;
   readonly samples: number;
   readonly camera: { readonly position: Xyz; readonly target: Xyz; readonly lens: number };
+  readonly walk?: {
+    readonly fps: number;
+    readonly points: readonly {
+      readonly at: number;
+      readonly position: Xyz;
+      readonly target: Xyz;
+      readonly lens: number;
+    }[];
+  };
   readonly lamps: readonly BundleLamp[];
   /** Holes that look outside: the light of the day comes in through them. */
   readonly portals: readonly (LightRect & { readonly out: Xyz })[];
@@ -215,6 +234,19 @@ export async function sceneBundle(
     height: options.height,
     samples: options.samples ?? 1024,
     camera: { position: xyz(camera.position), target: xyz(camera.target), lens: camera.lens },
+    ...(options.walk === undefined
+      ? {}
+      : {
+          walk: {
+            fps: options.walk.fps,
+            points: options.walk.points.map(({ at, position, target, lens }) => ({
+              at,
+              position: xyz(position),
+              target: xyz(target),
+              lens,
+            })),
+          },
+        }),
     lamps: lamps
       .filter((lamp) => lamp.lumens > 0)
       .map((lamp) => ({
@@ -325,8 +357,11 @@ async function surfaceOf(
     material,
     Math.round(Math.min(drawingPx, Math.max(512, Math.max(w, h) * PX_PER_MM))),
   );
+  // A finish with its own colour or tile is called `ceramica|e8e8e5|300x600`: not a name of file.
+  let own = name.replace(/[^A-Za-z0-9_.~-]/g, "_").slice(0, 80);
+  while (files.has(`${own}-color.png`)) own += "_";
   const put = (what: string, data: Uint8ClampedArray): string => {
-    const file = `${name}-${what}.png`;
+    const file = `${own}-${what}.png`;
     files.set(
       file,
       encodePng(

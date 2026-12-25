@@ -31,6 +31,8 @@ interface Props {
 }
 
 const NOT_YET = "Todavía no hay dónde calcular el render. Avísele a Amaru: falta conectar Modal.";
+/** Mientras no se sabe qué puede calcular el motor. */
+const BIGGEST = 3840;
 const usd = (value: number): string => `USD ${value.toFixed(2).replace(".", ",")}`;
 
 /** Todo lo que va a salir en el render, para revisarlo antes. Nada se manda hasta confirmar. */
@@ -50,9 +52,9 @@ export function RenderReview(props: Props) {
   }, []);
 
   const engine = offer?.engine ?? null;
-  const biggest = offer?.biggest ?? SIZES[1].side;
-  const sizes = SIZES.filter((item, index) => index === 0 || item.side <= biggest);
-  const pixels = (key: SizeKey) => pixelsOf(key, aspect, biggest || SIZES[1].side);
+  const biggest = offer?.biggest ?? BIGGEST;
+  const sizes = SIZES.filter((item) => item.key !== "grande" || item.side <= biggest);
+  const pixels = (key: SizeKey) => pixelsOf(key, aspect, biggest || BIGGEST);
   const missing = offer !== null && engine === null ? (offer.problem ?? NOT_YET) : null;
   const most = offer?.most[size] ?? 0;
   const budget = offer?.budget;
