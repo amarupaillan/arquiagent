@@ -3,13 +3,14 @@ import { classifyEquipment, componentWords } from "@arquiagent/plan-core";
 import { plain } from "../../lib/library/kinds";
 import type { Estimate, FoundPrice } from "../../lib/library/price";
 import type { Quote } from "../../lib/library/quote";
+import { standingOf } from "../../lib/library/tags";
 import type {
   Candidate,
   Dims,
   Family,
   Product,
   ProductFact,
-  ProductTag,
+  Standing,
 } from "../../lib/library/types";
 import type { SearchResult } from "../../lib/library/store";
 import type { Unsure } from "../../lib/library/supplier-store";
@@ -63,36 +64,36 @@ export interface TagText {
   locked?: true;
 }
 
-/** Para filtrar por de dónde salió. */
-export const ORIGIN_NAMES: Record<ProductTag, string> = {
-  certified: "De marca",
-  own: "Propios",
-  ai: "Generados por la IA",
-  file: "Modelos 3D",
-  base: "Genéricos",
+/** Para filtrar por lo que se puede editar. */
+export const STANDING_NAMES: Record<Standing, string> = {
+  original: "Originales de marca · no se editan",
+  unsure: "Por confirmar · no se editan",
+  own: "Propios · se editan",
+  ai: "Hechos por la IA · se editan",
+  free: "Modelos libres · se editan",
+  base: "Genéricos · se editan",
 };
 
-/** De dónde salió un producto, y por eso si se puede cambiar. */
-export function originTag({
-  tag,
-  brand,
-  model3d,
-}: Pick<Product, "tag" | "brand"> & Partial<Pick<Product, "model3d">>): TagText {
-  switch (tag) {
-    case "certified":
+/** Qué es un producto, y si se puede cambiar. Lo que lleva candado no se modifica. */
+export function originTag(product: Pick<Product, "tag" | "brand" | "name" | "source">): TagText {
+  switch (standingOf(product)) {
+    case "original":
       return {
-        tone: "good",
-        text: ["Certificado", brand].filter(Boolean).join(" "),
+        // Verde: la ficha es del propio fabricante.
+        tone: product.tag === "certified" ? "good" : "plain",
+        text: ["Original", product.brand].filter(Boolean).join(" "),
         locked: true,
       };
+    case "unsure":
+      return { tone: "doubt", text: "Origen por confirmar", locked: true };
     case "own":
-      return { tone: "blue", text: "Propio" };
+      return { tone: "blue", text: "Propio, editable" };
     case "ai":
-      return { tone: "blue", text: "Generado por la IA" };
-    case "file":
-      return { tone: "plain", text: model3d === null ? "Sin certificar" : "Modelo 3D" };
+      return { tone: "blue", text: "Hecho por la IA, editable" };
+    case "free":
+      return { tone: "plain", text: "Modelo libre" };
     case "base":
-      return { tone: "plain", text: "Genérico" };
+      return { tone: "plain", text: "Genérico, editable" };
   }
 }
 
@@ -292,7 +293,7 @@ export function missingText(missing: ReadonlyArray<"photo" | "model">): string |
 }
 
 export type LibraryFilter = Family | "all" | "unconfirmed";
-export type OriginFilter = ProductTag | "all";
+export type OriginFilter = Standing | "all";
 
 /** Cuenta lo guardado y lo genérico, para el título. */
 export function countText(products: ReadonlyArray<Pick<Product, "generic">>): string {

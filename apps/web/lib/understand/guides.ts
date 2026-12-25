@@ -59,7 +59,8 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   command: {
     file: "understand/interpret.ts",
     now: correcting,
-    trial: ({ surface }) => (surface === "scene" ? ["maqueta"] : []),
+    trial: ({ surface }) =>
+      surface === "scene" ? ["maqueta"] : surface === "plan" ? ["equipos-instalacion"] : [],
     why: "Falta un banco de frases dichas en la maqueta para medir la suya.",
   },
   component: {
@@ -72,10 +73,15 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
     trial: () => ["maqueta"],
     why: "Se mide con evals/finishes.ts --guides.",
   },
-  library_photo: { file: "library/identify.ts", why: "Falta equipos-de-cocina." },
+  library_photo: {
+    file: "library/identify.ts",
+    trial: () => ["equipos-de-cocina", "equipos-familias"],
+    why: "Falta un banco de fotos de equipos para medirla.",
+  },
   import_names: {
     file: "imports/names.ts",
-    why: "Faltan equipos-de-cocina y leer-plano-equipos.",
+    trial: () => ["equipos-de-cocina", "equipos-familias"],
+    why: "Falta leer-plano-equipos, y un banco de nombres para medir.",
   },
   import_code_list: { file: "imports/code-list.ts", why: "Copia un listado sin interpretarlo." },
   plan_crops: {
