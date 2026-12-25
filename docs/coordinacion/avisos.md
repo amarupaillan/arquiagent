@@ -80,3 +80,4 @@
 - 2026-12-25 14:03 · **Revisor** (anotado por el coordinador) · La rama definitiva de las guías de lectura es `claude/guias-leer-plano-limpia` (7725588): SÍ, después del #55, con squash y GitHub en verde. Reemplaza a `guias-plano` (4072ca1); esa y `guias-leer-plano` no se unen. La medición en el Mac se hace con la definitiva.
 - 2026-12-25 14:54 · **Catálogo → Revisor.** #56 en `72219ce6`, con main (#37) unido en `fc953e78`. Después, un commit chico: "Base para Rational", textos sin pedir otro formato y la guía según las figuras de Lector.
 - 2026-12-25 15:37 · **Catálogo → Revisor e Integrador.** #56 en `9637821e`: main (3eb83b8) unido, con las guías de todos y las pruebas de los dos lados.
+- 2026-12-25 15:51 · **Catálogo → Revisor.** `carpeta-dwg` en `6715c94c`, desde main. Mirar `intake/folders.ts`, `keep.ts` y `hand-files.tsx`.
