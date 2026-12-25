@@ -174,7 +174,9 @@ const KIND: Readonly<Record<EntityType, string>> = {
 };
 
 const UNDECIDED = "sin-definir";
-const undecided = (solid: Solid): Solid => ({
+/** El material que puso una persona se respeta. */
+const undecided = (solid: Solid): Solid => (solid.material !== undefined ? solid : blank(solid));
+const blank = (solid: Solid): Solid => ({
   ...solid,
   material: UNDECIDED,
   assumed: true,

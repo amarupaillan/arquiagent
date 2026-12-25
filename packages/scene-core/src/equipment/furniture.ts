@@ -3,7 +3,7 @@
  * flat faces: no rounds, which take some 400 triangles each. Every thickness gives way in a piece too
  * low or too narrow for it.
  */
-import { plain } from "@arquiagent/plan-core";
+import { type FurnitureShape, furnitureShape } from "@arquiagent/plan-core";
 
 import type { DefaultSize } from "./sizes.ts";
 import { type Kit, outline, type Range, type Upright } from "./kit.ts";
@@ -72,17 +72,15 @@ function plant(k: Kit): void {
   k.joined("foliage", "unknown", [ring(1, [0.3 * k.h, 0.72 * k.h]), ring(0.65, [0.72 * k.h, k.h])]);
 }
 
+const DRAW: Readonly<Record<FurnitureShape, Furnishing>> = {
+  chair: { draw: chair, usual: floor(850) },
+  office_chair: { draw: officeChair, usual: floor(850) },
+  table: { draw: table, usual: floor(750) },
+  plant: { draw: plant, usual: floor(900) },
+};
+
 /** `undefined`: it is drawn like any equipment. */
-export function furnishing(eq: {
-  readonly label: string;
-  readonly group?: "furniture" | "plant" | undefined;
-}): Furnishing | undefined {
-  if (eq.group === "plant") return { draw: plant, usual: floor(900) };
-  if (eq.group !== "furniture") return undefined;
-  const words = plain(eq.label);
-  if (/\bsillas?\b/.test(words)) {
-    const office = /\b(escritorio|oficina)\b/.test(words);
-    return { draw: office ? officeChair : chair, usual: floor(850) };
-  }
-  return /\b(mesas?|mesitas?)\b/.test(words) ? { draw: table, usual: floor(750) } : undefined;
+export function furnishing(eq: Parameters<typeof furnitureShape>[0]): Furnishing | undefined {
+  const shape = furnitureShape(eq);
+  return shape && DRAW[shape];
 }

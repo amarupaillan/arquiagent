@@ -13,10 +13,10 @@ import { apply } from "../apply.ts";
 import { canonicalJson } from "../doc.ts";
 import { editWords } from "../edit-words.ts";
 import { clearFinishes, finishPiece } from "../finishes.ts";
-import { renaming } from "../furniture.ts";
+import { FURNITURE_PARTS, furnitureShape, renaming } from "../furniture.ts";
 import { classifyEquipment, type EquipmentKind } from "../kinds.ts";
 import { capital, human, nameOf } from "../names.ts";
-import { byPart } from "../part-names.ts";
+import { byPart, partName } from "../part-names.ts";
 import { own } from "./body.ts";
 import type { Ask, CommandOf, Draft } from "./draft.ts";
 import { askOwnCopy, setPart } from "./part.ts";
@@ -126,14 +126,12 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
   if (piece && isLocked(piece)) {
     askOwnCopy(context, piece, (next) => setComponent(next, command).ops);
   }
-  const added = command.changes.some((c) => c.count !== undefined || c.shape !== undefined);
-  if (piece?.group !== undefined && added)
-    stop("A un mueble o una planta no se le agregan partes.");
+  const asked = piece ? ofFurniture(doc, piece, command) : command.changes;
   if (wall) onlyDrawable(command.changes);
   const kind = piece && classifyEquipment(piece);
   const steps = new Steps(context);
 
-  const changes = piece ? steps.structure(piece, command.changes) : command.changes;
+  const changes = piece ? steps.structure(piece, asked) : asked;
   for (const dimension of ["width", "depth", "height"] as const) {
     const mm = command.size?.[dimension];
     if (mm === undefined) continue;
@@ -191,6 +189,35 @@ export function setComponent(context: Ask, command: SetComponent): Draft {
       ...(missing.length > 0 ? [`No pude: ${missing.join("; ")}.`] : []),
     ].join(" "),
   };
+}
+
+/**
+ * Un mueble o una planta solo tiene las partes que se dibujan: cambiar otra contestaría que sí sin que
+ * se vea nada. Con un nombre que lo vuelve equipo deja de ser mueble y ya no corre.
+ */
+function ofFurniture(
+  doc: Ask["doc"],
+  piece: Equipment,
+  command: SetComponent,
+): readonly PartChange[] {
+  const { changes, label } = command;
+  if (piece.group === undefined) return changes;
+  const renamed = label && classifyEquipment({ label }) === classifyEquipment(piece);
+  if (renamed && renaming(doc, piece, label).patch.group === null) return changes;
+  if (changes.some((c) => c.count !== undefined || c.shape !== undefined)) {
+    stop("A un mueble o una planta no se le agregan partes.");
+  }
+  const shape = furnitureShape(piece);
+  if (shape === undefined) return changes;
+  const parts = FURNITURE_PARTS[shape];
+  return changes.map((change) => {
+    const part = change.part === "leg" && parts.includes("legs") ? "legs" : change.part;
+    if (!change.reset && !parts.includes(part)) {
+      const names = parts.map((p) => partName(p)).join(" y ");
+      stop(`De ${nameOf(doc, piece.id)} solo se cambia ${names}.`);
+    }
+    return { ...change, part };
+  });
 }
 
 /** De qué parte habla una terminación: "e1/shelf_2:top" es de "shelf_2"; "e1:top", de la pieza. */

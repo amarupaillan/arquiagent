@@ -66,6 +66,8 @@ describe("mobiliario y plantas", () => {
         .map((s) => s.material);
     expect(materials(plan)).toEqual([undefined, undefined]);
     expect(materials(doubt)).toEqual(["sin-definir", "sin-definir"]);
+    const chosen = { ...table, component: { material: "cobre", parts: {} } };
+    expect(materials({ ...doubt, equipment: { e1: chosen } })).toEqual(["cobre", "cobre"]);
   });
 
   it("la mesa del comedor no es un mesón, y las hojas son verdes", () => {
