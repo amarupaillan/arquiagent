@@ -13,7 +13,8 @@ import { filesFor } from "../../../../lib/library/intake/keep";
 import { accountsOf } from "../../../../lib/library/portal/accounts";
 import { demoTour } from "../../../../lib/library/portal/agent/demo";
 import { equipmentOn } from "../../../../lib/library/portal/agent/equipment";
-import { gather } from "../../../../lib/library/portal/agent/gather";
+import { GOAL } from "../../../../lib/library/goal";
+import { fileOf, gather, linkUse } from "../../../../lib/library/portal/agent/gather";
 import { COUNT_LINKS, type Snapshot } from "../../../../lib/library/portal/agent/page-scripts";
 import {
   haltRun,
@@ -202,6 +203,21 @@ describe("recorrer un portal entero", () => {
       "Nueva contraseña",
       "Dar de baja",
       "Continuar",
+      "De acuerdo",
+      "Autorizar",
+      "Firmar",
+      "Pagar",
+      "Guardar",
+      "Reservar",
+      "Reservar horno PB-100",
+      "Validar",
+      "Finalizar",
+      "OK",
+      "Upgrade",
+      "Start trial",
+      "Next step",
+      "Continue to the payment",
+      "Renew the Pro plan",
       "Mi equipo de trabajo: invitar",
     ];
     // Uno por un camino cualquiera y otro dentro del catálogo, donde la dirección parece un equipo.
@@ -217,9 +233,13 @@ describe("recorrer un portal entero", () => {
       path === "/inicio" ? { links: [...links, ...HOME] } : undefined;
     await go(demoTour({ restMs: 0, hits, onOpen }));
     expect(await over()).toMatchObject({ step: "done", more: false });
-    // "Continuar" no dice que haga algo, y está en la dirección de un equipo: es el único que se abre.
-    const at = texts.indexOf("Continuar");
-    expect(hits.filter((path) => /\/\d+$/.test(path))).toEqual([`/productos/horno-pb-100/${at}`]);
+    expect(hits.filter((path) => /\/\d+$/.test(path))).toEqual([]);
+    // Lo saltado se cuenta, una vez cada uno. Con dirección de equipo, también las salidas y la clave.
+    const { problems } = (await readTour(member, SITE))!;
+    const said = problems.map(({ title }) => title);
+    expect(said.filter((title) => title.startsWith("«")).sort()).toEqual(
+      texts.map((text) => `«${text}»`).sort(),
+    );
     expect(await own()).toHaveLength(4);
   });
 
@@ -273,6 +293,41 @@ describe("recorrer un portal entero", () => {
     expect(oven).toMatchObject({ dims: { w: 1, d: 2, h: 3 }, model3d: { ready: true } });
     expect(demoStore().read().asset.length).toBeGreaterThan(3);
   });
+});
+
+it("los nombres de equipos de verdad se abren, aunque suenen a orden", () => {
+  const use = (text: string, path = "/x/1") => linkUse({ text }, new URL(`${AT}${path}`));
+  for (const name of [
+    "Lavafondos 2 compartimentos",
+    "Refrigerador 3 compartimientos",
+    "2-Compartment Sink",
+    "Rational iCombi Pro Connect",
+    "Transfer trolley",
+    "Shared table",
+    "Contact grill",
+    "Basket dishwasher",
+    "iCombi Pro",
+    "Cocción",
+    "Bar refrigerator",
+  ]) {
+    expect(use(name, "/productos/x"), name).toBe("open");
+  }
+  // Los 120 más usados, por su tipo y por su modelo.
+  const missed = GOAL.flatMap(({ type, brand, model }) =>
+    [type, `${brand} ${model}`, `${type} ${model}`].filter(
+      (name) => use(name, "/productos/x") !== "open",
+    ),
+  );
+  expect(missed.join(" | ")).toBe("");
+  expect(use("", "/productos/horno-hx-10")).toBe("open");
+  expect(use("Ver detalles", "/productos/horno-hx-10")).toBe("open");
+  expect(use("Siguiente", "/productos/hornos?page=2")).toBe("open");
+  expect(use("Siguiente", "/productos/hornos/paso")).toBe("skip");
+  expect(use("Cerrar sesión", "/salir")).toBe("quiet");
+
+  const sink = { text: "Download Revit 3D 2-Compartment Sink", near: "" };
+  const file = new URL(`${AT}/download?id=3`);
+  expect(fileOf({ ...sink, href: file.href }, file)).toBe("rfa");
 });
 
 it("buscando un equipo, tampoco toca los botones que están a su lado", async () => {

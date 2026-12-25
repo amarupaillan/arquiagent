@@ -11,7 +11,7 @@ import { isProductPath } from "../../suppliers";
 import { keyOf } from "../crawl";
 import { readRobots } from "../robots";
 import { type Equipment, equipmentOn } from "./equipment";
-import { CATALOG, decoded, fileOf, isAction, SECTION, visit } from "./gather";
+import { CATALOG, decoded, fileOf, linkUse, SECTION, visit } from "./gather";
 import { LOOK, type Look, type Snapshot } from "./page-scripts";
 import { BrowserError, type PortalPage } from "./browser";
 import type { Reach, Recipe } from "./recipes";
@@ -63,6 +63,8 @@ const REST_MS = 2_000;
 const MAX_DEPTH = 7;
 const MAX_QUEUE = 3_000;
 const MAX_PROBLEMS = 300;
+const MAX_SKIPPED = 100;
+const NOT_OPENED = "No lo abrí: por su nombre no se sabe si solo muestra algo. Mírelo a mano.";
 /** Tantas fallas seguidas quieren decir que el portal se cayó, o que no quiere seguir. */
 const IN_ROW = 4;
 
@@ -133,6 +135,14 @@ export async function tour(
   const problem = (title: string, why: string, url: string): void => {
     if (now.problems.length >= MAX_PROBLEMS || now.problems.some((one) => one.url === url)) return;
     now.problems.push({ title, why, url });
+  };
+  /** Un botón se cuenta una vez aunque salga en cada página, y sin llenar la lista. */
+  const skipped = (text: string, url: string): void => {
+    const name = text.replace(/\s+/g, " ").trim().slice(0, 80);
+    const title = name === "" || leaks(name) ? "Enlace sin nombre" : `«${name}»`;
+    const said = now.problems.filter(({ why }) => why === NOT_OPENED);
+    if (said.length >= MAX_SKIPPED || said.some((one) => one.title === title)) return;
+    problem(title, NOT_OPENED, url);
   };
   let badFiles = 0;
   const bring = async (raw: string): Promise<Uint8Array | string> => {
@@ -218,14 +228,17 @@ export async function tour(
       const key = keyOf(url);
       if (seen.has(key) || now.queue.length >= MAX_QUEUE) continue;
       const words = plain(`${link.text} ${decoded(url)}`);
-      if (isAction(words) || leaks(url.href)) continue;
+      if (leaks(url.href)) continue;
+      const use = linkUse(link, url);
+      if (use !== "open") {
+        if (use === "skip") skipped(link.text, url.href);
+        continue;
+      }
       const score =
         (isProductPath(url) === true ? 8 : 0) +
         (kindOf(words) !== null ? 6 : 0) +
         (SECTION.test(words) ? 5 : 0) +
         (CATALOG.test(words) ? 4 : 0);
-      // Solo lo que parece catálogo, equipo o descarga. Lo demás puede hacer algo con la cuenta.
-      if (score === 0) continue;
       seen.add(key);
       now.queue.push({ url: url.href, score: score - depth * 0.25, depth: depth + 1 });
     }

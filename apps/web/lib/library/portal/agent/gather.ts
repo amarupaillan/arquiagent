@@ -1,4 +1,5 @@
-import { plain } from "../../kinds.ts";
+import { GOAL } from "../../goal.ts";
+import { kindOf, plain } from "../../kinds.ts";
 import { modelOf } from "../../model-code.ts";
 import { type Format3d, format3d, FORMATS, type Page, readPage, titleOf } from "../../page.ts";
 import { readDims } from "../../dims.ts";
@@ -41,16 +42,75 @@ const REST_MS = 1_500;
 const MAX_TEXT = 200_000;
 const MAX_LINKS = 1_500;
 
-/** Enlaces que hacen algo o que no llevan a una ficha. Solo se mira: no se compra ni se cambia nada. */
-export const NEVER =
-  /\b(?:log ?(?:out|off)|sign ?(?:out|off)|abmeld|cerrar sesion|salir|delete|remove|borrar|eliminar|unsubscribe|cart|basket|checkout|order|pedido|bestell|compra|buy|quote|cotiza|profile|perfil|account|settings|password|clave|contrasena|contact|privacy|cookie|imprint|legal|career|news|event|training|webinar)/;
-/** Botones que cambian algo. Una dirección que solo se abre puede bastar para hacerlo. */
+/** Salidas, compras y la cuenta. Ni se abren ni hace falta contarlo. */
+const LEAVES =
+  /\b(?:log ?(?:out|off)|sign ?(?:out|off)|abmelden|cerrar sesion|salir|delete|remove|borrar|eliminar|unsubscribe|checkout|orders?|pedidos?|bestell\w*|compra(?:r|s)?|buy|quotes?|cotiza\w*|perfil|accounts?|cuenta|settings|passwords?|contrasenas?|clave|privacy|privacidad|cookies?|imprint|legal|careers?|webinars?)\b/;
+/** Lo mismo, salvo que nombre un equipo: "Contact grill", "Utility cart", "Basket dishwasher". */
+const UNLESS_NAMED = /\b(?:cart|basket|contact\w*|profile|news|events?|training)\b/;
+/** Verbos que cambian algo, digan lo que digan al lado. */
 const ACTS =
-  /\b(?:acept|accept|agree\b|agreg|anad|add\b|activar|activat|desactiv|deactivat|enable|disable|apply|aplicar|approv|aprob|assign|asignar|cancel|confirm|conectar|connect|desconect|disconnect|crear|create|dar de|edit(?:ar)?\b|envi(?:ar|e)\b|send|submit|fav\b|favou?rit|wish ?list|follow\b|seguir\b|invit|join|like\b|me gusta|marcar|mark as|modific|publi(?:car|sh)|rechaz|reject|regist(?:rar|ro|er)|renov|renew|request|solicit|reset|restablec|share|compart|subir|upload|suscri|subscribe|transfer|updat|actualiz)/;
-export const isAction = (words: string): boolean => NEVER.test(words) || ACTS.test(words);
+  /\b(?:aceptar|accept|agree|agregar|anadir|add to|activar|activate|desactivar|deactivate|enable|disable|aplicar|aprobar|approve|asignar|assign|autorizar|authori[sz]e|cancelar|cancel|confirmar|confirm|desconectar|disconnect|crear|create|dar de|enviar|envie|send|submit|firmar|guardar|invitar|invite|pagar|publicar|publish|rechazar|reject|registrar(?:se)?|renovar|renew|request|reservar|solicitar|reset|restablecer|compartir|subir|upload|suscribir(?:se)?|subscribe|transferir|actualizar|validar|favoritos?|favou?rites?|wish ?list)\b/;
+/** Al empezar, un verbo es una orden: "Connect", pero no "iCombi Pro Connect". */
+const ORDERS =
+  /^(?:add|apply|book|connect|edit|finish|follow|get|join|like|marcar|mark|pay|register|reserve|save|seguir|share|sign|start|transfer (?:to|my|account)|update|upgrade|validate)\b|^[a-z]{2,}(?:ar|ir)(?:se)?\b/;
 /** "Ver más", junto a lo que se pidió. */
 const READS =
-  /^(?:ver|view|see|show|open|abrir|detalles?|details?|mas|more|info|informacion|information|leer|read|ficha|mehr|ansehen|anzeigen)\b/;
+  /^(?:ver|view|see|show|open|abrir|consultar|mostrar|detalles?|details?|mas|more|info|informacion|information|leer|read|ficha|mehr|ansehen|anzeigen)\b/;
+const FETCHES = /^(?:descargar|bajar|download|herunterladen)\b/;
+/** Las otras páginas de una lista. */
+const PAGES = /^(?:\d{1,3}|(?:pagina|page) \d{1,3}|siguiente|proxima|next(?: page)?)$/;
+const PAGED = /[?&/](?:page|pagina|p|pg|start|offset)[=/]\d+/i;
+/** Cómo se llaman las secciones de un catálogo de cocina. */
+const RANGES =
+  /\b(?:coccion|cooking|frio|refrigera\w+|cooling|lavado|warewashing|dishwashing|preparacion|preparation|extraccion|ventilation|panaderia|bakery|cafeteria|coffee|autoservicio|buffet|accesorios|accessories|tables?|sinks?|trolleys?|carts?|hoods?|kettles?|griddles?|slicers?|mixers?|blenders?|peelers?|grinders?|dispensers?|filters?|shelving|cabinets?|supresion|suppression|muebles?|series|serie|range|gama)\b/;
+/** Van en un nombre y también en cualquier botón: "Next step", "Renew the Pro plan". */
+const COMMON =
+  /^(?:the|one|next|pro|plus|medium|super|gas|air|top|green|clean|nuova|linea|mind|maps|classic|quiet|commercial|professional|advance|premium|premiums|sistema|elements|legacy)$/;
+/** Marcas, tipos y líneas ("iCombi", "KVI") de los 120 más usados: así se llaman los equipos. */
+const KNOWN_NAMES = new Set(
+  GOAL.flatMap(({ brand, type, model }) => [
+    ...plain(brand).split(" "),
+    plain(type).split(" ")[0] ?? "",
+    ...(plain(model).match(/\b[a-z]{3,}\b/g) ?? []),
+  ]).filter((word) => word.length > 2 && !COMMON.test(word)),
+);
+/** Un código que no mezcla letras y números: "UC-M", "4822". */
+const CODE = /\b[A-Z]{2,}-[A-Z]+\b|\b\d{4,}\b/;
+
+/** Si el texto de un enlace manda hacer algo. */
+const acts = (text: string): boolean =>
+  ACTS.test(text) || (ORDERS.test(text) && !READS.test(text) && !FETCHES.test(text));
+
+/**
+ * Qué se hace con un enlace del portal. Se abre solo lo que dice ser catálogo, equipo o descarga: una
+ * dirección que solo se mira igual puede pagar, firmar o borrar con la cuenta de la empresa. `skip` se le
+ * cuenta a la persona; `quiet` es salir, comprar o la cuenta.
+ */
+export function linkUse(
+  { text: raw }: Pick<PageLink, "text">,
+  url: URL,
+  /** Está al lado de lo que se busca. */
+  near = false,
+): "open" | "skip" | "quiet" {
+  const text = plain(raw);
+  const address = plain(decoded(url));
+  const names = (words: string): boolean =>
+    kindOf(words) !== null || SECTION.test(words) || CATALOG.test(words) || RANGES.test(words);
+  const named =
+    names(text) ||
+    modelOf(raw) !== null ||
+    CODE.test(raw) ||
+    text.split(" ").some((word) => KNOWN_NAMES.has(word));
+  const known = isProductPath(url) === true || names(address);
+  if (LEAVES.test(`${text} ${address}`)) return named || known ? "skip" : "quiet";
+  if (UNLESS_NAMED.test(text) && !named) return "quiet";
+  if (/[/](?:cart|basket)(?:[/?]|$)/i.test(url.pathname)) return "quiet";
+  if (acts(text) || ACTS.test(address)) return "skip";
+  if (named) return "open";
+  if (text === "") return known ? "open" : "skip";
+  if (READS.test(text)) return known || near ? "open" : "skip";
+  return PAGES.test(text) && PAGED.test(url.href) && known ? "open" : "skip";
+}
 /** Partes del portal donde suelen estar los archivos. */
 export const SECTION =
   /\b(?:cad|bim|revit|3d|dwg|drawings?|planos?|planning|planificacion|downloads?|descargas?)\b/;
@@ -107,12 +167,9 @@ export async function gather(
       const url = reach.open(link.href, shot.href);
       if (!url || fileOf(link, url)) continue;
       const words = plain(`${link.text} ${decoded(url)}`);
-      if (isAction(words)) continue;
-      // Un botón que no dice qué hace no se abre solo por estar al lado de lo pedido.
-      const text = plain(link.text);
-      const opens = text === "" ? isProductPath(url) === true : READS.test(text);
+      if (linkUse(link, url, isNear(link.near)) !== "open") continue;
       const score =
-        (isWanted(words) ? 12 : isNear(words) || (opens && isNear(link.near)) ? 8 : 0) +
+        (isWanted(words) ? 12 : isNear(words) || isNear(link.near) ? 8 : 0) +
         (SECTION.test(words) ? 5 : 0) +
         (CATALOG.test(words) ? 3 : 0);
       add(url, score === 0 ? 0 : score - stop.depth * 0.5, stop.depth + 1);
@@ -170,7 +227,7 @@ export function fileOf(link: PageLink, url: URL): Format3d | null {
   if (sure) return sure;
   if (/\.[a-z\d]{2,5}$/i.test(url.pathname)) return null;
   const words = plain(link.text);
-  if (ACTS.test(`${words} ${plain(decoded(url))}`)) return null;
+  if (acts(words) || ACTS.test(plain(decoded(url)))) return null;
   const drops = /\b(?:download|descargar?|bajar|herunterladen)\b/;
   if (!drops.test(words) && !drops.test(plain(decoded(url)))) return null;
   // Lo del propio enlace manda: en la fila pueden estar los botones de otros formatos.
