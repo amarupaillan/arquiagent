@@ -57,6 +57,10 @@ describe("Modal", () => {
     expect(await at(photo(JPEG, "99999"))).toMatchObject({ usd: MODAL_MOST_USD });
     expect(await at(photo(new Uint8Array([1, 2, 3]), "1"))).toMatchObject({ state: "failed" });
     expect(await at(() => Response.json({ state: "failed" }))).toMatchObject({ state: "failed" });
+    expect(await at(() => Response.json({ state: "failed", why: "cut" }))).toEqual({
+      state: "failed",
+      reason: "Modal cortó la foto. Puede pedirla de nuevo.",
+    });
     expect(await at(() => new Response(null, { status: 410 }))).toMatchObject({ state: "failed" });
     // Esto no es que haya fallado el render: se pregunta de nuevo.
     await expect(at(() => new Response(null, { status: 503 }))).rejects.toBeInstanceOf(EngineError);

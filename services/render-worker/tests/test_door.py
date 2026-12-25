@@ -7,6 +7,7 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from render_worker.door import Gone, Waiting, create_door  # noqa: E402
+from render_worker.once import AlreadyBegun  # noqa: E402
 
 
 class Fake:
@@ -102,6 +103,8 @@ def test_says_how_it_goes_and_brings_the_photo() -> None:
     assert photo.headers["x-render-seconds"] == "41.5"
     cloud.answer = RuntimeError("path of something")
     assert (door.get(see).status_code, door.get(see).json()) == (200, {"state": "failed"})
+    cloud.answer = AlreadyBegun("order-one")
+    assert door.get(see).json() == {"state": "failed", "why": "cut"}
     cloud.answer = Gone()
     assert door.get(see).status_code == 410
     assert door.delete(see).status_code == 204
