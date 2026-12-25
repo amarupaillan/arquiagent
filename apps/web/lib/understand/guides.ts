@@ -16,7 +16,8 @@ export type AiCall =
   | "library_photo"
   | "import_names"
   | "import_code_list"
-  | "plan_crops";
+  | "plan_crops"
+  | "photo_review";
 
 export type GuideQuery = Partial<SkillQuery> & {
   /** El pedido lleva una foto. */
@@ -73,6 +74,11 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
   plan_crops: {
     file: null,
     why: "Mirará recortes de un plano importado. La define Lector, con leer-plano-*.",
+  },
+  photo_review: {
+    file: null,
+    trial: () => ["foto-final"],
+    why: "Mirará una foto terminada y dirá qué se ve falso. La define Render.",
   },
 };
 

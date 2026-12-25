@@ -30,7 +30,7 @@ Además:
 
 - `lib/interpret/` (el lápiz antiguo, Haiku 5.5 y Sonnet 5.5) sigue detrás de `/api/interpret`, pero ninguna pantalla lo llama. No se le pone guía.
 - La voz a texto no recibe vocabulario del oficio. El contrato `VoiceProvider` no tiene dónde ponerlo.
-- La foto final no usa un modelo de lenguaje. `foto-final` no tiene hoy quién la reciba.
+- La foto final no usa un modelo de lenguaje. `foto-final` está escrita y espera en el mapa a `photo_review`: una llamada que mire la foto terminada y diga qué se ve falso. No existe todavía.
 - `instalaciones` tampoco, hasta que exista una llamada que trate de eso.
 
 ## Revisión de los prompts generales
