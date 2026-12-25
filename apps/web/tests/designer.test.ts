@@ -64,6 +64,9 @@ describe("el diseñador", () => {
     for (const said of [
       "de rejilla",
       "súbela 10 cm",
+      "bájala al nivel de abajo",
+      "pégala al borde",
+      "arrímala al lateral",
       "bórrala",
       "la repisa más abajo",
       "a 30 cm del piso",
