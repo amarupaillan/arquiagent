@@ -351,7 +351,18 @@ it("un enlace que manda hacer algo no se abre, lo diga su texto o su dirección"
       }
     }
   }
-  for (const path of ["turn-off", "turnOff", "start-cleaning", "updateProfile", "x;action=save"]) {
+  for (const path of [
+    "turn-off",
+    "turnOff",
+    "start-cleaning",
+    "updateProfile",
+    "x;action=save",
+    "deleteItem/3",
+    "doUpdate",
+    "horno?register=1",
+    "horno%252Fdelete",
+    "setTemperature",
+  ]) {
     expect(use("Horno HX-10", `/productos/${path}`), path).toBe("skip");
   }
   for (const text of [
@@ -372,17 +383,23 @@ it("un enlace que manda hacer algo no se abre, lo diga su texto o su dirección"
     "Paga la factura 10234",
     "Horno löschen",
     "Horno HX-10: Ausschalten",
+    "Elimina el horno HX-10",
+    "Borra horno HX-10",
+    "Inicia limpieza del horno",
+    "Cambia el programa del horno",
+    "Set oven to 180",
+    "Install update on oven",
   ]) {
     expect(use(text, "/productos/horno-hx-10"), text).toBe("skip");
     const file = new URL(`${AT}/download?id=3`);
     const link = { href: file.href, near: "Revit 3D", text: `${text} Download Revit 3D` };
-    if (!/update|register|connect/.test(text)) expect(fileOf(link, file), text).toBe(null);
+    if (!/^iCombi/.test(text)) expect(fileOf(link, file), text).toBe(null);
   }
   // Un tramo que solo contiene el verbo es un nombre.
   for (const path of [
     "/productos/icombi-pro-connect",
     "/productos/transfer-trolley",
-    "/productos/start-line",
+    "/productos/set-de-bandejas",
     "/productos/hornos?start=20",
     "/productos/bar/horno-hx-10",
   ]) {

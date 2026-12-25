@@ -72,3 +72,7 @@ CHROME_BIN=… OBSCURA_BIN=… ARQUIAGENT_BROWSER_PATH=… pnpm --filter @arquia
 ```
 
 Sin esas rutas se saltan las del navegador que falte. El portal de mentira cubre: ingreso directo, en dos pasos, con código y dibujado con código; clave mala con un solo intento; captcha, formulario ajeno y redirección sin escribir la clave.
+
+## El primer recorrido con una cuenta real
+
+Se hace con Amaru mirando, en un solo portal y con pocas páginas, y se detiene a mano. Antes de recorrer más se revisa con esa persona la lista de enlaces saltados y el historial de la cuenta: que no haya ningún pedido, cambio ni aviso que no hizo nadie. Las pruebas usan portales inventados: no muestran todo lo que un portal real puede tener.

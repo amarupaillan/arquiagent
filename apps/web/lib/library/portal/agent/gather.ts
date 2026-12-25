@@ -67,9 +67,10 @@ const FETCHES = /^(?:descargar|bajar|download|herunterladen)\b/;
 const VERB =
   /^(?:activate|add|apply|approve|book|cancel|change|command|confirm|delete|disable|edit|enable|execute|finish|follow|join|like|modify|off|on|pay|publish|register|registration|remove|renew|request|reserve|reset|run|save|send|set|share|sign|start|submit|toggle|trigger|update|upgrade|upload|validate|acepta|actualiza|aprueba|borra|cambia|cambiar|cancela|comparte|conecta|confirma|crea|edita|editar|elimina|envia|firma|guarda|inicia|iniciar|modifica|modificar|pago|registra|registro|renueva|reserva|seguir|sigue|solicita|sube|transfiere|valida)$/;
 const VERB_IN_ADDRESS = /^(?:connect|transfer|[a-z]{2,}(?:ar|ir)(?:se)?)$/;
-/** Direcciones que parten con el verbo: "start-cleaning", "updateProfile". */
-const VERB_FIRST =
-  /^(?:activate|cancel|change|confirm|disable|edit|enable|modify|register|registrar|renew|reserve|save|send|set|share|submit|toggle|update|upgrade|validate|(?:start|run|begin) (?:cleaning|cooking|program\w*|cycle|oven|device))\b/;
+/** Verbos que, al empezar, no bastan: "Set de bandejas". */
+const NOT_FIRST = /^(?:on|off|set)$/;
+const SETS =
+  /\bset (?:.* )?to\b|^set (?:the|temp\w*|timer?|program\w*|mode|power|status|state)\b|\binstall\b/;
 /** Las otras páginas de una lista. */
 const PAGES = /^(?:\d{1,3}|(?:pagina|page) \d{1,3}|siguiente|proxima|next(?: page)?)$/;
 const PAGED = /[?&/](?:page|pagina|p|pg|start|offset)[=/]\d+/i;
@@ -90,6 +91,10 @@ const KNOWN_NAMES = new Set(
 /** Un código que no mezcla letras y números: "UC-M", "4822". */
 const CODE = /\b[A-Z]{2,}-[A-Z]+\b|\b\d{4,}\b/;
 
+const startsWithVerb = (words: string): boolean => {
+  const [first = ""] = words.split(" ");
+  return VERB.test(first) && !NOT_FIRST.test(first);
+};
 const isOrder = (words: string): boolean =>
   ORDERS.test(words) && !READS.test(words) && !FETCHES.test(words);
 
@@ -97,8 +102,8 @@ const isOrder = (words: string): boolean =>
 function acts(raw: string): boolean {
   const text = plain(raw);
   if (ACTS.test(text) || RUNS.test(text) || isOrder(text)) return true;
-  const last = text.split(" ").at(-1) ?? "";
-  if (VERB.test(last)) return true;
+  if (SETS.test(text) || startsWithVerb(text)) return true;
+  if (VERB.test(text.split(" ").at(-1) ?? "")) return true;
   return raw
     .split(/[:;,|·•>»→()[\]]|\s[-–—]+\s/)
     .slice(1)
@@ -112,12 +117,17 @@ export function actsByAddress(url: URL): boolean {
   if (ACTS.test(address) || RUNS.test(address)) return true;
   const isVerb = (part: string): boolean => {
     const words = plain(part.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\.[a-z]{2,5}$/i, ""));
-    return VERB.test(words) || VERB_IN_ADDRESS.test(words) || VERB_FIRST.test(words);
+    const said = words.replace(/^do (?=.)/, "");
+    if (VERB.test(said) || VERB_IN_ADDRESS.test(said)) return true;
+    return startsWithVerb(said) || SETS.test(said);
   };
   const { pathname, hash } = url;
-  // En una consulta, "start=20" es la página de una lista: el nombre cuenta solo si no trae un número.
+  // En una consulta, "start=20" es la página de una lista. "register=1", no.
+  const isPage = (name: string, value: string): boolean =>
+    /^\d+$/.test(value) && /^(?:start|offset|page|pagina|pg?)$/i.test(name);
   const asked = [...url.searchParams].some(
-    ([name, value]) => value.split(/[/ ]/).some(isVerb) || (!/^\d+$/.test(value) && isVerb(name)),
+    ([name, value]) =>
+      clear(value).split(/[/ ]/).some(isVerb) || (!isPage(name, value) && isVerb(clear(name))),
   );
   return (
     asked ||
@@ -227,13 +237,16 @@ export async function gather(
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const rank = ({ file }: PortalItem): number => FORMATS.indexOf(file.format);
 
-const clear = (text: string): string => {
+/** Se repite hasta que no cambie: "%252F" es una barra escrita dos veces. */
+function clear(text: string): string {
+  let now = text;
   try {
-    return decodeURIComponent(text);
+    for (let i = 0; i < 3; i += 1) now = decodeURIComponent(now);
   } catch {
-    return text;
+    // Lo que queda ya no está codificado.
   }
-};
+  return now;
+}
 export const decoded = (url: URL): string => clear(`${url.pathname}${url.search}`);
 
 /** null: no abrió, o terminó fuera del portal. Una página que falla no corta la visita. */
