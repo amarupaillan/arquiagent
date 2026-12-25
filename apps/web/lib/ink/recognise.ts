@@ -448,29 +448,52 @@ function loopIds(context: Context, polygon: readonly Pt[]): string[] {
   return under.map((target) => target.id);
 }
 
+/** El punto de una marca que es solo un toque, en mm. null: es un trazo. */
+export function dotAt(strokes: readonly Stroke[], pxPerMm: number): Pt | null {
+  if (strokes.some((stroke) => shapeOf(stroke, pxPerMm).size >= DOT_PX)) return null;
+  const at = strokes.at(-1)?.points[0];
+  return at ? { x: at.x, y: at.y } : null;
+}
+
+/** Dos distancias que difieren menos que esto, en px, son la misma: un vano y su muro. */
+const SAME_PX = 0.5;
+
 /**
- * Tocar una pieza con el lápiz la elige: la que está bajo la punta y, si no hay ninguna, la más cercana
- * dentro del mismo margen del mouse y el dedo.
+ * Tocar con el lápiz elige como el mouse y el dedo: lo que está bajo la punta y, si no hay nada, lo
+ * más cercano dentro del mismo margen. Una pieza gana al muro, y el muro a la hoja abierta de una
+ * puerta.
  */
 function readDot(context: Context): Reading {
   const at = context.shapes.at(-1)?.path[0];
   if (!at) return context.unknown;
   const tappable = context.scene.targets
-    .filter((target) => ["equipment", "element", "opening"].includes(target.kind))
-    .map((target) => ({ target, away: distanceTo(at, target) }));
-  const under = tappable.filter(({ away }) => away < 0).map(({ target }) => target.id);
-  if (under.length > 0) return { kind: "select", ids: under };
-  // La escena ya está en px de pantalla.
-  const [near] = context.scene.targets
-    .filter((target) => ["equipment", "element", "opening"].includes(target.kind))
-    .flatMap((target) => {
-      // Como el mouse y el dedo: de una puerta, el margen se mide al vano y no a la hoja abierta.
+    .filter((target) => target.kind !== "soffit")
+    .map((target) => {
+      // De una puerta, lo que se toca es el vano: la hoja abierta vale solo si no hay nada más.
       const shapes = target.kind === "opening" ? target.shapes.slice(0, 1) : target.shapes;
-      const away = distanceTo(at, { ...target, shapes });
-      return away <= reachOfShapes(shapes) ? [{ target, away }] : [];
-    })
-    .sort((a, b) => a.away - b.away);
-  return near ? { kind: "select", ids: [near.target.id] } : context.unknown;
+      return { target, shapes, away: distanceTo(at, { ...target, shapes }) };
+    });
+  const select = (found: ReadonlyArray<{ target: InkTarget }>): Reading => ({
+    kind: "select",
+    ids: found.map(({ target }) => target.id),
+  });
+
+  const under = tappable.filter(({ away }) => away < 0);
+  const pieces = under.filter(({ target }) => !target.wall);
+  if (pieces.length > 0) return select(pieces);
+  if (under.length > 0) return select(under.slice(0, 1));
+  const leaf = tappable.filter(
+    ({ target }) => target.kind === "opening" && distanceTo(at, target) < 0,
+  );
+  if (leaf.length > 0) return select(leaf);
+
+  const area = ({ shapes }: { shapes: InkTarget["shapes"] }): number =>
+    shapes.reduce((sum, shape) => sum + Math.abs(polygonArea(shape)), 0);
+  // La escena ya está en px de pantalla.
+  const near = tappable
+    .filter(({ shapes, away }) => away <= reachOfShapes(shapes))
+    .sort((a, b) => (Math.abs(a.away - b.away) > SAME_PX ? a.away - b.away : area(a) - area(b)));
+  return near.length > 0 ? select(near.slice(0, 1)) : context.unknown;
 }
 
 /** El margen de una pieza cuyas figuras ya están en px de pantalla. */
