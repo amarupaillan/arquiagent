@@ -75,7 +75,7 @@ const MACHINES =
 
 /**
  * "Mesón para horno Rational" es un mesón propio: la marca es del horno. Vale solo si lo primero se hace
- * a medida y después de "para" viene un equipo. "Mesa para pizza True" y "Refrigerador para cocina True"
+ * a medida y después de "para" viene un equipo o su marca ("Base para Rational"). "Mesa para pizza True" y "Refrigerador para cocina True"
  * sí son de la marca. "Para cocina" no basta: casi siempre es el lugar, no el equipo.
  */
 function ofItself(said: string): string {
@@ -84,7 +84,8 @@ function ofItself(said: string): string {
   const [piece, other] = [said.slice(0, at).trim(), said.slice(at + 6).trim()];
   const isMade = MADE.includes(classifyEquipment({ label: piece })) || MADE_WORDS.test(piece);
   const kind = classifyEquipment({ label: other });
-  const isEquipment = MACHINES.test(other) || (kind !== "unknown" && kind !== "range");
+  const isBrand = PLAIN.some(([brand]) => `${other} `.startsWith(brand.trimStart()));
+  const isEquipment = isBrand || MACHINES.test(other) || (kind !== "unknown" && kind !== "range");
   return isMade && isEquipment ? ` ${piece} ` : said;
 }
 

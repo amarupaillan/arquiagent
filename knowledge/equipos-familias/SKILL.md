@@ -7,7 +7,7 @@ reviewed_on: 2026-12-25
 
 # Familias de equipos
 
-Las medidas salen de fichas (`apps/web/lib/library/sheets.json`) o del 3D del fabricante, medido el 2026-12-24 (dice "3D"). Lo que explica cómo se dibuja es práctica del oficio, **por confirmar con el arquitecto**. Sirve para reconocer y dudar, nunca para poner una medida que él no dijo.
+Las medidas salen de fichas (`apps/web/lib/library/sheets.json`) o del 3D del fabricante, medido el 2026-12-24 (dice "3D"). Lo que explica cómo se dibuja es práctica del oficio, **por confirmar con el arquitecto**. Si `leer-plano-equipos` dibuja un equipo de otra forma, manda esa guía, que cita figuras publicadas. Sirve para reconocer y dudar, nunca para poner una medida que él no dijo.
 
 ## El orden para reconocer
 
@@ -29,11 +29,11 @@ Si 1 no está y 2, 3 y 4 no apuntan a lo mismo, se dice qué se ve y se pregunta
 | Cocina | círculos de quemador, de a dos hacia el fondo | 902 a 927 × 864 a 876 | mesón con platos dibujados |
 | Inducción | cuadros o círculos sin rejilla | 800 × 730 (Electrolux 371021) | mesón |
 | Freidora | una o dos cubas angostas, canastos | 394 a 397 × 873 a 876 | lavafondos: la freidora no lleva grifería |
-| Plancha | rectángulo liso con canal al borde | 914 × 841 (Vulcan VCCG36) | mesón |
-| Parrilla | líneas paralelas juntas | 914 × 686 (Vulcan VCRB36) | rejilla de piso |
+| Plancha | rectángulo liso con borde interior: sin texto no se distingue de una parrilla | 914 × 841 (Vulcan VCCG36) | mesón |
+| Parrilla | igual a la plancha; a veces con líneas paralelas | 914 × 686 (Vulcan VCRB36) | rejilla de piso |
 | Salamandra | rectángulo angosto en línea cortada, va en altura | 914 × 483 (Vulcan 36IRB) | repisa |
-| Marmita | círculo dentro de un cuadro | 3D de Electrolux 391121: 800 × 1036 | olla dibujada, basurero |
-| Sartén basculante | rectángulo con eje o manivela al costado | 800 × 930 (Electrolux 391136) | plancha |
+| Marmita | círculo con un brazo al lado y pico al frente; delante, una rejilla de piso | 3D de Electrolux 391121: 800 × 1036 | divisora de masa, que es un círculo dentro de un cuadrado |
+| Sartén basculante | cuerpo ancho con una lengua que sale al frente | 800 × 930 (Electrolux 391136) | plancha |
 | Wok | uno a tres círculos grandes con grifo | 1524 × 1041 (Imperial ICRA-2) | cocina |
 | Cuece pastas | cubas cuadradas con canastos y desagüe | 800 × 730 (Electrolux 371442) | freidora: pide agua y desagüe |
 

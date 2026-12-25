@@ -191,6 +191,8 @@ describe("la etiqueta sale del origen", () => {
       "Mesón para horno Rational",
       "Mesón de acero para el horno combi Rational iCombi",
       "Base para horno Unox",
+      "Base para Rational",
+      "Repisa para Robot Coupe",
       "Repisa para licuadora Vitamix",
       "Soporte para 2 freidoras Pitco",
     ]) {
