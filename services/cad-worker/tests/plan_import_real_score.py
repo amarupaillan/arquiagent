@@ -50,7 +50,7 @@ def score(reply: dict[str, Any], truth: dict[str, Any]) -> dict[str, dict[str, A
     columns = [Point(_at(o["path"][0], k)) for o in reply["ops"] if o["op"] == "element.add"]
     clues = {p["id"]: p["clues"] for p in reply["pieces"]}
     equipment = [
-        (clues[o["id"]], _body(o, k)) for o in reply["ops"] if o["op"] == "equipment.place"
+        (clues[o["id"]], _body(o, k)) for o in reply["ops"] if o["op"] == "equipment.place" and "group" not in o
     ]
     out = {}
     for zone in truth["zonas"]:

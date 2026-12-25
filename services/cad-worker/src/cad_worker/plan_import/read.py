@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -15,10 +15,11 @@ from shapely.geometry.base import BaseGeometry
 from cad_worker.plan_import import pdf_source
 from cad_worker.plan_import.arcs import fit
 from cad_worker.plan_import.doors import add_doors, add_passes, mark_sliding, opened
+from cad_worker.plan_import.furniture import find_furniture
 from cad_worker.plan_import.glass import add_glass
 from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Point, Refused
 from cad_worker.plan_import.names import block_kind, layer_kind, plain
-from cad_worker.plan_import.pieces import Found, find_pieces
+from cad_worker.plan_import.pieces import Found, Piece, find_pieces
 from cad_worker.plan_import.scale import (
     PT_MM,
     SNAP,
@@ -41,10 +42,18 @@ MIN_IN_AREA = 4  # menos que eso es el borde de la lámina o un pedazo de otra c
 MAX_TRACE_POINTS = 60_000
 MAX_TEXTS = 3000
 MAX_PIECES = 600
+MAX_FURNITURE = 2000  # las sillas de un comedor grande no quitan lugar a los equipos
+TOO_MANY = "Hay demasiadas cosas en este dibujo. Lea solo una parte."
 UNREADABLE = "No encontré muros en este dibujo. Pruebe con otra página o lea solo una parte."
 
 
-def answer(request: dict[str, Any]) -> dict[str, Any]:
+Tell = Callable[[dict[str, Any]], None]
+
+
+def answer(request: dict[str, Any], tell: Tell | None = None) -> dict[str, Any]:
+    """`tell` recibe el avance de cada pasada (`CONTRATO.md`)."""
+    progress = _Progress(tell)
+    progress.say("open")
     path, kind = Path(request["path"]), str(request["kind"])
     paper = kind in SHEETS
     if kind in ("dxf", "dwg"):
@@ -109,7 +118,7 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
         return out
     out["scale"] = _tell(scale, kind, paper)
     out["dims"] = _dims(dims, scale)
-    _recognise(drawing, scale, out)
+    _recognise(drawing, scale, out, progress)
     return out
 
 
@@ -454,7 +463,7 @@ def _key(a: Point, b: Point) -> tuple[int, int, int, int]:
 
 
 PAINTED_MM = 40_000.0  # contorno de lo pintado desde el que se entiende que son los muros
-NOT_WALL = ("dim", "axis", "hatch", "title", "door", "window", "building")
+NOT_WALL = ("dim", "axis", "hatch", "title", "door", "window", "building", "plant")
 
 
 def _faces(
@@ -536,7 +545,45 @@ def _nested(framed: list[Line], x0: float, y0: float, x1: float, y1: float) -> b
     return all(sides)
 
 
-def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
+class _Progress:
+    """Cuenta qué pasada terminó, cuánto lleva encontrado y lo nuevo, para ir dibujándolo."""
+
+    def __init__(self, tell: Tell | None) -> None:
+        self.tell = tell
+        self.found = {"walls": 0, "openings": 0, "equipment": 0, "furniture": 0}
+
+    def say(self, step: str, out: dict[str, Any] | None = None, since: int = 0) -> None:
+        new = out["pieces"][since:] if out else []
+        for piece in new:
+            key = COUNTED.get(piece["kind"])
+            if key:
+                self.found[key] += 1
+        if self.tell is not None:
+            ids = {piece["id"] for piece in new}
+            self.tell(
+                {
+                    "step": step,
+                    "zone": None,
+                    "zones": None,
+                    "found": dict(self.found),
+                    "ops": [op for op in out["ops"] if op["id"] in ids] if out else [],
+                    "pieces": new,
+                }
+            )
+
+
+COUNTED = {
+    "wall": "walls",
+    "door": "openings",
+    "window": "openings",
+    "pass": "openings",
+    "equipment": "equipment",
+    "furniture": "furniture",
+    "plant": "furniture",
+}
+
+
+def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any], progress: _Progress) -> None:
     k = scale.mm_per_unit
     drawing = _whole_leaves(_whole_squares(_in_mm(raw, k)))
     faces, inner, solid = _faces(drawing, find_dims(raw), scale.unit, k)
@@ -564,9 +611,16 @@ def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any]) -> None:
     walls = _main(groups, out["notes"], layered)
     for wall in walls:
         wall.openings.sort(key=lambda o: o.lo)
-    used = _opening_blocks(drawing, walls)
-    found = find_pieces(drawing, walls, used)
-    _write(walls, found, out)
+    _write_walls(walls, out)
+    progress.say("structure", out)
+    done = len(out["pieces"])
+    found = find_pieces(drawing, walls, _opening_blocks(drawing, walls))
+    found.pieces = find_furniture(drawing, _body(walls), found.pieces)
+    _write_pieces(found, out)
+    progress.say("equipment", out, done)
+    done = len(out["pieces"])
+    _write_furniture(found, out)
+    progress.say("furniture", out, done)
     out["questions"] = _questions(found, k)
 
 
@@ -638,27 +692,33 @@ def _pt(p: Point) -> dict[str, float]:
     return {"x": round(p[0], 1), "y": round(p[1], 1)}
 
 
-def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
-    ops, pieces, notes = out["ops"], out["pieces"], out["notes"]
+def _say(
+    out: dict[str, Any],
+    ident: str,
+    kind: str,
+    name: str = "",
+    sure: bool = True,
+    why: str = "",
+    clues: Sequence[str] = (),
+) -> None:
+    out["pieces"].append(
+        {
+            "id": ident,
+            "kind": kind,
+            "name": name,
+            "sure": "read" if sure else "assumed",
+            "why": why,
+            "clues": list(dict.fromkeys(str(c)[:120] for c in clues))[:6],
+        }
+    )
 
-    def say(
-        ident: str, kind: str, name: str = "", sure: bool = True, why: str = "", clues: Any = ()
-    ) -> None:
-        pieces.append(
-            {
-                "id": ident,
-                "kind": kind,
-                "name": name,
-                "sure": "read" if sure else "assumed",
-                "why": why,
-                "clues": list(dict.fromkeys(str(c)[:120] for c in clues))[:6],
-            }
-        )
 
+def _write_walls(walls: list[Wall], out: dict[str, Any]) -> None:
+    ops = out["ops"]
     # De arriba hacia abajo y de izquierda a derecha: los ids no dependen del orden del archivo.
     walls.sort(key=lambda w: (round(min(w.a[1], w.b[1])), round(min(w.a[0], w.b[0])), w.length))
-    if len(walls) > MAX_PIECES or len(found.pieces) > MAX_PIECES:
-        raise Refused("Hay demasiadas cosas en este dibujo. Lea solo una parte.")
+    if len(walls) > MAX_PIECES:
+        raise Refused(TOO_MANY)
     opening_id = 0
     for number, wall in enumerate(walls, start=1):
         ident = f"w{number}"
@@ -674,7 +734,7 @@ def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
         )
         loose = not any(wall.joined)
         why = wall.why or ("Este muro no toca a ningún otro." if loose else "")
-        say(ident, "wall", "", not why, why)
+        _say(out, ident, "wall", "", not why, why)
         a, b = ops[-1]["a"], ops[-1]["b"]
         length = math.dist((a["x"], a["y"]), (b["x"], b["y"]))
         end = 0.0
@@ -701,27 +761,48 @@ def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
             if opening.leaf:
                 op["leaf"] = opening.leaf
             ops.append(op)
-            say(op["id"], opening.kind, "", opening.sure, opening.why)
-    equipment = sorted(
-        (p for p in found.pieces if p.kind == "equipment"),
+            _say(out, op["id"], opening.kind, "", opening.sure, opening.why)
+
+
+def _in_order(pieces: Sequence[Piece], kind: str) -> list[Piece]:
+    return sorted(
+        (p for p in pieces if p.kind == kind),
         key=lambda p: (round(p.center[1]), round(p.center[0])),
     )
-    for number, piece in enumerate(equipment, start=1):
+
+
+def _place(ident: str, piece: Piece) -> dict[str, Any]:
+    return {
+        "op": "equipment.place",
+        "id": ident,
+        "label": piece.name,
+        "position": _pt(piece.center),
+        "rotation": round(piece.angle, 1),
+        "footprint": {
+            "w": round(min(5000.0, max(50.0, piece.w)), 1),
+            "d": round(min(5000.0, max(50.0, piece.d)), 1),
+        },
+    }
+
+
+def _write_furniture(found: Found, out: dict[str, Any]) -> None:
+    """Lo que no es de la cocina: va marcado con su grupo, para no contarlo como equipo."""
+    for kind, letter in (("furniture", "f"), ("plant", "p")):
+        for number, piece in enumerate(_in_order(found.pieces, kind), start=1):
+            ident = f"{letter}{number}"
+            out["ops"].append({**_place(ident, piece), "group": kind})
+            _say(out, ident, kind, piece.name, piece.sure, piece.why, piece.clues)
+
+
+def _write_pieces(found: Found, out: dict[str, Any]) -> None:
+    ops, notes = out["ops"], out["notes"]
+    furniture = sum(p.kind in ("furniture", "plant") for p in found.pieces)
+    if len(found.pieces) - furniture > MAX_PIECES or furniture > MAX_FURNITURE:
+        raise Refused(TOO_MANY)
+    for number, piece in enumerate(_in_order(found.pieces, "equipment"), start=1):
         ident = f"e{number}"
-        ops.append(
-            {
-                "op": "equipment.place",
-                "id": ident,
-                "label": piece.name,
-                "position": _pt(piece.center),
-                "rotation": round(piece.angle, 1),
-                "footprint": {
-                    "w": round(min(5000.0, max(50.0, piece.w)), 1),
-                    "d": round(min(5000.0, max(50.0, piece.d)), 1),
-                },
-            }
-        )
-        say(ident, "equipment", piece.name, piece.sure, piece.why, piece.clues)
+        ops.append(_place(ident, piece))
+        _say(out, ident, "equipment", piece.name, piece.sure, piece.why, piece.clues)
     columns = [p for p in found.pieces if p.kind == "column"]
     for number, piece in enumerate(columns, start=1):
         x, y = piece.center
@@ -737,12 +818,12 @@ def _write(walls: list[Wall], found: Found, out: dict[str, Any]) -> None:
                 "base_z": 0,
             }
         )
-        say(f"k{number}", "column")
+        _say(out, f"k{number}", "column")
     for number, room in enumerate(found.rooms, start=1):
         ops.append(
             {"op": "note.add", "id": f"n{number}", "position": _pt(room.at), "text": room.name}
         )
-        say(f"n{number}", "room", room.name)
+        _say(out, f"n{number}", "room", room.name)
     if found.skipped:
         notes.append(f"No puse {found.skipped} figuras chicas sin nombre.")
 
