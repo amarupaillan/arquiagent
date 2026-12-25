@@ -78,3 +78,12 @@ Probado en Chrome sin pantalla, con la demostración: abrir un mesón, tocar la 
 - "Deshacer" saca un gesto a la vez: cada arrastre, copia o casilla del diseñador es un cambio aparte y da por bueno el anterior.
 
 Probado en Chrome sin pantalla, con ratón: arrastrar una repisa, copiarla, quitar la copia y deshacer. Que la copia siga a ras al agrandar la pieza está en las pruebas. **Sin probar:** iPad, lápiz, dedos y estirar en pantalla.
+
+## Paso 3: cómo quedó
+
+- "Empezar en blanco" deja la pieza sin lo que dibuja el generador (`build.blank`). Conserva su nombre, medidas y lugar; "Deshacer" la devuelve.
+- "Tablero", "Caja", "Tubo" y "Pata" agregan una parte que después se mueve y se estira con la mano. Las patas van cayendo en las cuatro esquinas.
+- En una parte agregada, "Repetir" pone varias iguales con el espacio libre exacto entre una y otra (`repeat.gap`).
+- No crea piezas nuevas en el plano: se parte de un equipo ya puesto (diciéndolo o desde "Equipos").
+
+Probado en Chrome sin pantalla: en blanco, cuatro patas, un tablero, repetirlo y deshacer. **Sin probar:** iPad, lápiz, IA real.

@@ -82,6 +82,7 @@ class Repeat(BaseModel):
     )
     along: Literal["x", "y", "z"]
     count: Annotated[int, Field(ge=2, le=60)]
+    gap: Annotated[float | None, Field(ge=0.0, le=10000.0)] = None
 
 
 class AxisSpan(BaseModel):
@@ -182,6 +183,7 @@ class Build(BaseModel):
     stand: Literal["wall", "base"] | None = None
     shelf: bool | None = None
     splashback: bool | None = None
+    blank: Literal[True] | None = None
 
 
 class SizeModel(BaseModel):

@@ -61,9 +61,16 @@ export const PartShape = z.strictObject({
   z: AxisSpan,
   /** Hacia dónde corre un tubo. */
   axis: z.enum(["x", "y", "z"]).optional(),
-  /** Varias iguales, repartidas a lo largo de un eje. */
+  /**
+   * Varias iguales a lo largo de un eje: repartidas en la pieza o, con `gap`, una tras otra con ese
+   * espacio libre entre ellas.
+   */
   repeat: z
-    .strictObject({ along: z.enum(["x", "y", "z"]), count: z.int().min(2).max(60) })
+    .strictObject({
+      along: z.enum(["x", "y", "z"]),
+      count: z.int().min(2).max(60),
+      gap: mm(0, 10_000).optional(),
+    })
     .optional(),
 });
 

@@ -461,6 +461,11 @@
               "type": "integer",
               "minimum": 2,
               "maximum": 60
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
             }
           },
           "required": ["along", "count"],
@@ -898,6 +903,10 @@
             },
             "splashback": {
               "type": "boolean"
+            },
+            "blank": {
+              "type": "boolean",
+              "const": true
             }
           },
           "additionalProperties": false
@@ -1396,6 +1405,10 @@
                 },
                 "splashback": {
                   "type": "boolean"
+                },
+                "blank": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "additionalProperties": false
