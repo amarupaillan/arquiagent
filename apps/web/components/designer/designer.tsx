@@ -202,6 +202,7 @@ export function Designer(props: Props) {
                 onRepeat={(along, count, gap) => {
                   const next = repeatPart(doc, id, part, along, count, gap);
                   if (next) change(next);
+                  return next !== undefined;
                 }}
               />
             )}

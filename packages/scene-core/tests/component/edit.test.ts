@@ -148,3 +148,35 @@ describe("una pieza a medida desde cero", () => {
     });
   });
 });
+
+describe("agregar y repetir sin encimar ni salirse", () => {
+  const blank = () =>
+    plan({ build: { blank: true }, footprint: { w: 1200, d: 500 }, height: 1800 });
+
+  it("cada parte nueva va donde se ve", () => {
+    for (const [kind, times] of [
+      ["tablero", 5],
+      ["pata", 6],
+      ["caja", 4],
+      ["tubo", 4],
+    ] as const) {
+      let doc: PlanDoc = blank();
+      const boxes: string[] = [];
+      for (let i = 0; i < times; i++) {
+        const made = newPart(doc, "e1", kind);
+        if (!made) throw new Error("no part");
+        doc = after(doc, made.change);
+        boxes.push(JSON.stringify(box(doc, made.part)));
+      }
+      expect(new Set(boxes).size).toBe(times);
+    }
+  });
+
+  it("lo que no cabe no se repite", () => {
+    const made = newPart(blank(), "e1", "tablero");
+    if (!made) throw new Error("no part");
+    const doc = after(blank(), made.change);
+    expect(repeatPart(doc, "e1", made.part, "z", 60, 10_000)).toBeUndefined();
+    expect(repeatPart(doc, "e1", made.part, "z", 3, 300)).toBeDefined();
+  });
+});

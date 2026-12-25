@@ -17,8 +17,8 @@ const FIELD =
 interface Props {
   repeat: PartShape["repeat"] | null;
   disabled: boolean;
-  /** `gap` en mm. */
-  onRepeat: (along: Along, count: number, gap: number) => void;
+  /** `gap` en mm. false: no caben en la pieza. */
+  onRepeat: (along: Along, count: number, gap: number) => boolean;
 }
 
 /** Varias iguales con una separación exacta entre una y otra. */
@@ -26,6 +26,7 @@ export function RepeatForm({ repeat, disabled, onRepeat }: Props) {
   const [along, setAlong] = useState<Along>(repeat?.along ?? "z");
   const [count, setCount] = useState(String(repeat?.count ?? 3));
   const [gap, setGap] = useState(String((repeat?.gap ?? 300) / 10).replace(".", ","));
+  const [over, setOver] = useState(false);
   const times = Number(count);
   const mm = Math.round(Number(gap.replace(",", ".")) * 10);
   const fine = Number.isInteger(times) && times >= 1 && times <= 60 && mm >= 0 && mm <= 10_000;
@@ -36,7 +37,7 @@ export function RepeatForm({ repeat, disabled, onRepeat }: Props) {
       className="border-ink/14 mt-1.5 grid grid-cols-2 gap-1.5 border-t pt-1.5"
       onSubmit={(event) => {
         event.preventDefault();
-        if (fine) onRepeat(along, times, mm);
+        if (fine) setOver(!onRepeat(along, times, mm));
       }}
     >
       <label>
@@ -76,6 +77,11 @@ export function RepeatForm({ repeat, disabled, onRepeat }: Props) {
       >
         Repetir
       </button>
+      {over ? (
+        <p role="alert" className="col-span-2">
+          No caben en la pieza. Ponga menos o menos espacio.
+        </p>
+      ) : null}
     </form>
   );
 }
