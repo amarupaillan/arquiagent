@@ -157,6 +157,18 @@ describe("proponer un cambio con los botones", () => {
     expect(keptInLibrary).toHaveBeenCalledTimes(1);
   });
 
+  it("si deshace un arrastre, la forma con que se queda va a la librería", async () => {
+    await propose(move(10), { source: "hand" });
+    await propose(move(10), { source: "hand" });
+    keptInLibrary.mockClear();
+    await decide(as(ana), ana, planId, "deshacer", await seenNow());
+    expect(keptInLibrary).toHaveBeenCalledTimes(1);
+    const [[, , made]] = keptInLibrary.mock.calls as unknown as [
+      [unknown, unknown, { after: { equipment: Record<string, { position: { x: number } }> } }],
+    ];
+    expect(made.after.equipment.e1?.position.x).toBe(1310);
+  });
+
   it("un toque de botón no se junta con un gesto anterior", async () => {
     await propose(move(10), { source: "hand" });
     await propose(move(10));
