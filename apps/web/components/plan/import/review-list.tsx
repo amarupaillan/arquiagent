@@ -2,11 +2,18 @@
 
 import { useState } from "react";
 
-import type { Reading } from "../../../lib/imports/contract";
+import type { LooseText, Reading } from "../../../lib/imports/contract";
 import { countOf, kindName, wrongDims } from "../../../lib/imports/tell";
 import { Button } from "../../ui/button";
 import { ask } from "../request";
-import { doubtGroups, type NameQuestion, nameQuestions, type Preview, totalSize } from "./edits";
+import {
+  codeQuestion,
+  doubtGroups,
+  type NameQuestion,
+  nameQuestions,
+  type Preview,
+  totalSize,
+} from "./edits";
 
 const FEW = 8;
 
@@ -14,12 +21,15 @@ const FEW = 8;
 export function ReviewList({
   reading,
   preview,
+  unanswered,
   selected,
   onPick,
   onNames,
 }: {
   reading: Reading;
   preview: Preview;
+  /** Lo escrito sin su dibujo que nadie ha contestado: cuenta en la duda de su código. */
+  unanswered: readonly LooseText[];
   selected: string | null;
   onPick: (id: string) => void;
   onNames: (names: Array<{ id: string; name: string | null }>) => void;
@@ -36,7 +46,7 @@ export function ReviewList({
         : []),
     ]),
   ];
-  const groups = doubtGroups(doubts);
+  const groups = doubtGroups(doubts, unanswered);
   const shown = all ? groups : groups.slice(0, FEW);
   const questions = nameQuestions(preview);
 
@@ -63,31 +73,36 @@ export function ReviewList({
       {doubts.length > 0 ? (
         <div className="space-y-2">
           <p className="text-base font-semibold">
-            {doubts.length === 1
+            {groups.length === 1
               ? "De esto no estoy seguro"
-              : `De estas ${doubts.length} cosas no estoy seguro`}
+              : `De estas ${groups.length} cosas no estoy seguro`}
           </p>
           <ul className="space-y-1.5">
-            {shown.map(({ piece, count }) => (
-              <li key={piece.id}>
-                <button
-                  type="button"
-                  aria-pressed={piece.id === selected}
-                  onClick={() => onPick(piece.id)}
-                  className={`min-h-12 w-full rounded-lg border px-3 py-2 text-left ${
-                    piece.id === selected
-                      ? "border-ink bg-paper-deep"
-                      : "border-line hover:bg-paper-deep"
-                  }`}
-                >
-                  <span className="block font-medium">
-                    {piece.name || kindName(piece.kind)}
-                    {count > 1 ? ` · hay ${count}` : ""}
-                  </span>
-                  {piece.why ? <span className="text-ink-soft block">{piece.why}</span> : null}
-                </button>
-              </li>
-            ))}
+            {shown.map(({ piece, count }) => {
+              const question = codeQuestion(piece, count);
+              return (
+                <li key={piece.id}>
+                  <button
+                    type="button"
+                    aria-pressed={piece.id === selected}
+                    onClick={() => onPick(piece.id)}
+                    className={`min-h-12 w-full rounded-lg border px-3 py-2 text-left ${
+                      piece.id === selected
+                        ? "border-ink bg-paper-deep"
+                        : "border-line hover:bg-paper-deep"
+                    }`}
+                  >
+                    <span className="block font-medium">
+                      {question ??
+                        `${piece.name || kindName(piece.kind)}${count > 1 ? ` · hay ${count}` : ""}`}
+                    </span>
+                    {piece.why && !question ? (
+                      <span className="text-ink-soft block">{piece.why}</span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {groups.length > FEW ? (
             <Button type="button" variant="ghost" onClick={() => setAll(!all)}>

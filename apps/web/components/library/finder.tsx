@@ -8,6 +8,8 @@ import type { Supplier } from "../../lib/library/suppliers";
 import type { Quote } from "../../lib/library/quote";
 import type { Told } from "../../lib/library/tell";
 import type { Candidate, Product } from "../../lib/library/types";
+import { UNEXPECTED } from "../../lib/unexpected";
+import { SEARCH_PHOTO } from "../../lib/uploads/guides";
 import { MenuIcon } from "../menu/icons";
 import { PHOTO_ACCEPT, type PreparedPhoto } from "../plan/photo";
 import { ask, messageForm } from "../plan/request";
@@ -58,7 +60,7 @@ const remember = (round: Round | null): void => {
 function launch(first: string, job: () => Promise<Outcome>): void {
   memory.first = first;
   memory.running = job()
-    .catch((): Outcome => ({ round: null, problem: "Algo falló. Vuelva a intentarlo." }))
+    .catch((): Outcome => ({ round: null, problem: UNEXPECTED }))
     .then((outcome) => {
       memory.running = null;
       if (outcome.round) memory.round = outcome.round;
@@ -275,6 +277,7 @@ export function Finder({ connected, first, planId, ...lists }: FinderProps) {
             Buscar
           </ActButton>
         </div>
+        <p className="text-ink-soft text-sm">{SEARCH_PHOTO}</p>
         {canNarrow ? (
           <div role="group" aria-label="Dónde buscar" className="flex flex-wrap gap-1.5">
             {(

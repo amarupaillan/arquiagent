@@ -158,7 +158,42 @@ export function formatOf(bytes: Uint8Array): string | null {
   if (ascii(bytes, 0, 11) === "Kaydara FBX" || /^; FBX \d/.test(ascii(bytes, 0, 7))) return "fbx";
   // SketchUp empieza con su nombre en letras de dos bytes.
   if (ascii(bytes, 0, 4) === "\xff\xfe\xff\x0e" && bytes[4] === 0x53) return "skp";
+  if (isStl(bytes)) return "stl";
+  if (is3ds(bytes)) return "3ds";
+  const start = new TextDecoder("latin1").decode(bytes.subarray(0, 4096));
+  if (/^[\x20-\x7e]{72}S {0,6}0{0,6}1\s/.test(start)) return "iges";
+  if (/^(?:\u00ef\u00bb\u00bf)?\s*</.test(start) && start.includes("<COLLADA")) return "dae";
+  if (isGltf(bytes, start)) return "gltf";
   return isObj(bytes) ? "obj" : null;
+}
+
+/** El binario no dice qué es, pero su largo sale de cuántos triángulos anuncia. */
+function isStl(bytes: Uint8Array): boolean {
+  if (bytes.byteLength > 84) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (view.getUint32(80, true) * 50 + 84 === bytes.byteLength) return true;
+  }
+  return /^\s*solid\b[^\n]*\n\s*facet\s+normal\s/i.test(ascii(bytes, 0, 1024));
+}
+
+/** Un 3DS es una caja con otras adentro, y la primera dice cuánto mide el archivo. */
+function is3ds(bytes: Uint8Array): boolean {
+  if (bytes[0] !== 0x4d || bytes[1] !== 0x4d || bytes.byteLength < 16) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return view.getUint32(2, true) === bytes.byteLength;
+}
+
+function isGltf(bytes: Uint8Array, start: string): boolean {
+  if (!/^(?:\u00ef\u00bb\u00bf)?\s*\{/.test(start)) return false;
+  try {
+    const json = JSON.parse(new TextDecoder().decode(bytes)) as {
+      asset?: { version?: unknown };
+      meshes?: unknown;
+    };
+    return typeof json.asset?.version === "string" && Array.isArray(json.meshes);
+  } catch {
+    return false;
+  }
 }
 
 /** Un OBJ es texto sin nada que lo identifique, salvo sus vértices: "v 1.0 2.0 3.0". */

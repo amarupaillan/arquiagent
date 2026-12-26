@@ -2,8 +2,11 @@ import { z } from "zod";
 
 import type { ImportPiece, LooseText } from "./contract";
 
-/** Un código de la oficina como lo escribe el lector del plano: zona, número y a veces una letra. */
-export const PLAN_CODE = /^[A-Z]{1,2}\d{1,3}[a-z]?$/;
+/**
+ * Un código de la oficina como lo escribe el lector del plano: zona, número y a veces una letra
+ * ("K23"), o el número solo ("10") si la oficina no usa zonas.
+ */
+export const PLAN_CODE = /^[A-Z]{0,2}\d{1,3}[a-z]?$/;
 
 const read = {
   items: z
@@ -33,7 +36,7 @@ export function tidyCode(text: string): string | null {
     : null;
 }
 
-const codesOf = ({ kind, clues }: ImportPiece): string[] =>
+export const codesOf = ({ kind, clues }: ImportPiece): string[] =>
   kind === "equipment" ? clues.filter((clue) => PLAN_CODE.test(clue)) : [];
 
 /** El renglón del listado para un código. Uno sin letra ("23") vale para todas las zonas. */

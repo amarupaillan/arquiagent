@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { Member } from "../../../auth/session";
 import { PlanError } from "../../../plans/errors";
 import type { Db } from "../../../plans/store";
+import { UNEXPECTED } from "../../../unexpected";
 import type { Supplier } from "../../suppliers";
 import type { Vault } from "../vault";
 import { fetchFile } from "../../fetch-file";
@@ -232,7 +233,7 @@ function begin(
       }
       const problem = known
         ? { code: error.code, message: error.message }
-        : { code: "UNEXPECTED", message: "Algo falló. Vuelva a intentarlo." };
+        : { code: "UNEXPECTED", message: UNEXPECTED };
       Object.assign(run, { step: "failed", codeUntil: null, answer: null, problem });
     },
   );

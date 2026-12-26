@@ -52,11 +52,16 @@ def _open(path: Path) -> Any:
     except pdfium.PdfiumError as exc:
         if "password" in str(exc).lower():
             raise Refused("Ese PDF tiene clave. Guárdelo sin clave y vuelva a subirlo.") from exc
-        raise Refused("No pude abrir ese PDF: está dañado o incompleto.") from exc
+        raise Refused(
+            "No pude abrir ese PDF: está dañado o incompleto. Expórtelo de nuevo y súbalo."
+        ) from exc
     if len(doc) > MAX_PAGES:
-        raise Refused(f"Ese PDF tiene demasiadas páginas ({len(doc)}).")
+        raise Refused(
+            f"Ese PDF tiene demasiadas páginas ({len(doc)}). Leo hasta {MAX_PAGES}: "
+            "guarde solo la hoja de la planta."
+        )
     if len(doc) == 0:
-        raise Refused("Ese PDF no tiene páginas.")
+        raise Refused("Ese PDF no trae ninguna página. Expórtelo de nuevo desde su CAD.")
     return doc
 
 

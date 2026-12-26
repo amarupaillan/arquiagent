@@ -25,7 +25,7 @@ const failed = (): PlanError =>
   new PlanError(
     502,
     "READ_FAILED",
-    "No pude leer ese archivo. Vuelva a intentarlo o guárdelo de nuevo en su CAD.",
+    "El lector se detuvo antes de terminar con ese archivo. Vuelva a intentarlo. Si pasa otra vez, guárdelo como PDF en su CAD y suba ese.",
   );
 
 type Options = {

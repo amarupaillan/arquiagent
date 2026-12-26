@@ -260,5 +260,6 @@ Fecha de consulta: 2026-12-23 (npm).
 
 | Dependencia | Versión exacta | Dónde se fija | Licencia | Nota |
 |---|---|---|---|---|
-| occt-import-js | 0.0.23 | `packages/model-convert/package.json` | LGPL-2.1 | Lee STEP con OpenCASCADE en WebAssembly. Sin cambios y solo en un proceso aparte |
-| three | 0.188.0 | `packages/model-convert/package.json` | MIT | Lectores de FBX y OBJ. La misma versión del visor |
+| occt-import-js | 0.0.23 | `packages/model-convert/package.json` | LGPL-2.1 | Lee STEP e IGES con OpenCASCADE en WebAssembly. Sin cambios y solo en un proceso aparte |
+| three | 0.188.0 | `packages/model-convert/package.json` | MIT | Lectores de FBX, DAE, OBJ, STL y 3DS. La misma versión del visor |
+| @xmldom/xmldom | 0.9.12 | `packages/model-convert/package.json` | MIT | Lee el XML de un DAE, que Node no sabe leer. No abre nada de afuera. Fecha de consulta: 2026-12-26 |

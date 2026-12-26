@@ -4,6 +4,7 @@ import type { TourView } from "../../lib/library/portal/service";
 import type { RunView } from "../../lib/library/portal/runs";
 import type { AccountView } from "../../lib/library/portal/vault";
 import { needsWritten } from "../../lib/library/portal/written";
+import { UNEXPECTED } from "../../lib/unexpected";
 import type { TagText } from "./say";
 
 /** Palabras de la pantalla de proveedores, aparte del dibujo para poder probarlas. */
@@ -138,7 +139,7 @@ export function modelsText({ step, said, whole, more, result, problem }: ModelsR
     case "saving":
       return { tone: "plain", text: "Bajando los archivos y guardándolos en la librería…" };
     case "failed":
-      return { tone: "bad", text: problem?.message ?? "Algo falló. Vuelva a intentarlo." };
+      return { tone: "bad", text: problem?.message ?? UNEXPECTED };
     case "done": {
       if (whole) {
         return more
@@ -148,7 +149,7 @@ export function modelsText({ step, said, whole, more, result, problem }: ModelsR
             }
           : { tone: "good", text: "Recorrí todo el portal." };
       }
-      if (!result) return { tone: "bad", text: "Algo falló. Vuelva a intentarlo." };
+      if (!result) return { tone: "bad", text: UNEXPECTED };
       const { added, completed, repeated, failed } = result;
       const parts = [
         added.length > 0 ? `Agregué ${count(added.length)} con su 3D, por confirmar.` : null,

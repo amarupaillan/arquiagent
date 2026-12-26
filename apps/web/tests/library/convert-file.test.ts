@@ -90,7 +90,7 @@ describe("el 3D de un DWG", () => {
       vi.stubEnv("CAD_PYTHON", fake);
       const told: string[] = [];
       expect(await convertFile(DWG, "dwg", null, (said) => told.push(said))).toBeNull();
-      expect(told).toEqual(why === "flat" ? ["flat"] : []);
+      expect(told).toEqual([{ flat: "flat", too_heavy: "heavy", damaged: "broken" }[why]]);
     }
     expect(await readDwg(DWG, python("nada", 2))).toEqual({ why: "damaged" });
   });

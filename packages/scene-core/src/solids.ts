@@ -892,7 +892,7 @@ function hungFrom(
 }
 
 /** A point well inside, also when the middle of the outline falls out of it (an L). */
-function pointInside(polygon: readonly Vec2[]): Vec2 {
+export function pointInside(polygon: readonly Vec2[]): Vec2 {
   const ring = area2(polygon) < 0 ? [...polygon].reverse() : polygon;
   let best = { size: 0, at: polygon[0] as Vec2 };
   try {

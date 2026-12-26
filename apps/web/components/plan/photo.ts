@@ -11,7 +11,10 @@ export interface PreparedPhoto {
   url: string;
 }
 
-export const PHOTO_FAILED = "No pude abrir esa foto. Pruebe con otra.";
+export const PHOTO_FAILED =
+  "No pude abrir esa foto: no es una imagen, o está dañada. Guárdela como JPG o mande una captura de pantalla.";
+const PDF_FAILED =
+  "No pude abrir ese PDF: está dañado o tiene clave. Guárdelo de nuevo sin clave, o mande una captura de pantalla.";
 /** El motivo, escrito para la persona. */
 export class PhotoError extends Error {}
 
@@ -22,7 +25,9 @@ export async function preparePhoto(file: File, page = 0): Promise<PreparedPhoto>
   const canvas = document.createElement("canvas");
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
     const { openPdf } = await import("../../lib/pdf-background");
-    const pdf = await openPdf(await file.arrayBuffer());
+    const pdf = await openPdf(await file.arrayBuffer()).catch(() => {
+      throw new PhotoError(PDF_FAILED);
+    });
     try {
       await pdf.draw(canvas, page, MAX_SIDE);
     } finally {

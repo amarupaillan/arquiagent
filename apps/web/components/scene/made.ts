@@ -1,4 +1,4 @@
-import type { Luminaire, Op } from "@arquiagent/ops-schema";
+import { LIMITS, type Luminaire, type Op } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import {
   type Described,
@@ -116,7 +116,9 @@ export const SLOPES = [
 export type CeilingForm =
   | { kind: "flat"; h: number }
   | { kind: "slope"; from: number; to: number; deg: number }
-  /** Con más quiebres: se cambia diciéndolo. */
+  /** Sube desde los dos lados hasta una cumbrera (`gable`) o en curva (`vault`). */
+  | { kind: "gable" | "vault"; from: number; top: number; deg: number }
+  /** Cualquier otro perfil: se cambia en el dibujo del corte, o diciéndolo. */
   | { kind: "other" };
 
 const coverOf = (plan: PlanDoc, space: string) =>
@@ -126,32 +128,45 @@ export function ceilingForm(plan: PlanDoc, space: SpaceInfo): CeilingForm {
   const shape = coverOf(plan, space.id)?.shape;
   if (shape === undefined) return { kind: "flat", h: space.height + space.floor_z };
   if (shape.kind === "flat") return shape;
-  const [from, to] = shape.points;
+  const [from, to, end] = shape.points;
   const deg = ((shape.dir_deg % 360) + 360) % 360;
   const known = SLOPES.some((slope) => slope.deg === deg);
-  return from && to && shape.points.length === 2 && known
-    ? { kind: "slope", from: from.h, to: to.h, deg }
+  if (!from || !to || !known) return { kind: "other" };
+  const bulge = from.bulge ?? 0;
+  if (shape.points.length === 2) {
+    if (bulge === 0) return { kind: "slope", from: from.h, to: to.h, deg };
+    // Bóveda: parte y llega a la misma altura y se curva hacia arriba.
+    if (bulge < 0 && from.h === to.h) {
+      const top = Math.round(from.h - (bulge * (to.u - from.u)) / 2);
+      return { kind: "vault", from: from.h, top, deg };
+    }
+  }
+  const straight = shape.points.every((point) => !point.bulge);
+  return shape.points.length === 3 && end && straight && from.h === end.h && to.h > from.h
+    ? { kind: "gable", from: from.h, top: to.h, deg }
     : { kind: "other" };
 }
 
 /** "Cielo a 2,40 m", o de cuánto a cuánto va si es inclinado. */
 function ceilingText(plan: PlanDoc, space: SpaceInfo): string {
   const form = ceilingForm(plan, space);
-  if (form.kind === "slope") {
-    const [from, to] = [form.from - space.floor_z, form.to - space.floor_z].map(distanceText);
-    return `Cielo inclinado, de ${from} a ${to}`;
+  if (form.kind !== "flat" && form.kind !== "other") {
+    const to = form.kind === "slope" ? form.to : form.top;
+    const [low, high] = [form.from - space.floor_z, to - space.floor_z].map(distanceText);
+    const shape = { slope: "inclinado", gable: "a dos aguas", vault: "en bóveda" }[form.kind];
+    return `Cielo ${shape}, de ${low} a ${high}`;
   }
   const height = distanceText(space.height);
   return form.kind === "other" ? `Cielo desde ${height}` : `Cielo a ${height}`;
 }
 
-/** Deja el cielo de un recinto con esa forma. Uno inclinado va de una pared a la de enfrente. */
+/** Deja el cielo de un recinto con esa forma. Los que no son planos van de una pared a la de enfrente. */
 export function setCeilingForm(
   plan: PlanDoc,
   space: SpaceInfo,
   form: Exclude<CeilingForm, { kind: "other" }>,
 ): Op[] {
-  const shape = form.kind === "flat" ? form : slopeOf(space, form);
+  const shape = form.kind === "flat" ? form : profileOf(space, form);
   const old = coverOf(plan, space.id);
   return [
     old === undefined
@@ -160,24 +175,43 @@ export function setCeilingForm(
   ];
 }
 
-function slopeOf(space: SpaceInfo, { from, to, deg }: { from: number; to: number; deg: number }) {
+function profileOf(space: SpaceInfo, form: Extract<CeilingForm, { deg: number }>) {
+  const { deg } = form;
   const dir = {
     x: Math.round(Math.cos((deg * Math.PI) / 180)),
     y: deg === 90 ? 1 : deg === 270 ? -1 : 0,
   };
   const along = (p: { x: number; y: number }): number => p.x * dir.x + p.y * dir.y;
   const origin = space.inside.reduce((best, p) => (along(p) < along(best) ? p : best));
-  const span = Math.max(...space.inside.map((p) => along(p) - along(origin)));
+  const span = Math.round(Math.max(...space.inside.map((p) => along(p) - along(origin))));
+  const { from } = form;
+  const points =
+    form.kind === "slope"
+      ? [
+          { u: 0, h: from },
+          { u: span, h: form.to },
+        ]
+      : form.kind === "gable"
+        ? [
+            { u: 0, h: from },
+            { u: Math.round(span / 2), h: form.top },
+            { u: span, h: from },
+          ]
+        : [
+            { u: 0, h: from, bulge: vaultBulge(form.top - from, span) },
+            { u: span, h: from },
+          ];
   return {
     kind: "profile" as const,
     origin: { x: origin.x, y: origin.y },
     dir_deg: deg,
-    points: [
-      { u: 0, h: from },
-      { u: Math.round(span), h: to },
-    ],
+    points,
   };
 }
+
+/** La curva de una bóveda que sube `rise` en un tramo de `span`: a lo más, medio círculo. */
+export const vaultBulge = (rise: number, span: number): number =>
+  -Math.min(LIMITS.bulge.max, Math.max(10, rise) / (span / 2));
 
 // ---------- Luces ----------
 

@@ -1,7 +1,10 @@
 """Códigos de equipo ("K23") que la oficina escribe sobre cada pieza.
 
 La letra es la zona ("K.- COCINA CALIENTE") y el número, el equipo en el listado. El mismo número no
-siempre es lo mismo en dos zonas, así que sin el listado el tipo no se deduce: se pregunta."""
+siempre es lo mismo en dos zonas, así que sin el listado el tipo no se deduce: se pregunta.
+
+Otras oficinas escriben solo el número ("10"), dentro del equipo o en un globo. Ahí hay que
+distinguirlo de una medida."""
 
 from __future__ import annotations
 
@@ -12,13 +15,14 @@ from dataclasses import dataclass, replace
 from statistics import median
 
 from shapely import STRtree, unary_union
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 from cad_worker.plan_import.model import Drawing, Label
-from cad_worker.plan_import.names import is_equipment_layer
+from cad_worker.plan_import.names import is_equipment_layer, layer_kind
 
 _CODE = re.compile(r"^([A-Z]{1,2})(\d{1,3}) ?([a-z]?)$")
+_NUMBER = re.compile(r"^0{0,2}(0|[1-9]\d{0,2}) ?([a-z]?)$")
 _ZONE = re.compile(r"^([A-Z]{1,2})\.- ?")
 REACH_MM = 350.0  # del globo del código a su pieza
 SIDE_MM = (120.0, 2600.0)
@@ -37,6 +41,12 @@ class Code:
 def code_text(text: str) -> str | None:
     """ "R61 a" → "R61a"."""
     found = _CODE.match(text.strip())
+    return "".join(found.groups()) if found else None
+
+
+def number_text(text: str) -> str | None:
+    """ "010 a" → "10a": un código que es solo un número."""
+    found = _NUMBER.match(text.strip())
     return "".join(found.groups()) if found else None
 
 
@@ -75,6 +85,83 @@ def find_codes(labels: Sequence[Label], plan: Polygon) -> list[Code]:
     # Los globos de los ejes van con letra más grande; un carro chico puede llevarla más chica.
     usual = median(c.label.size for c in found)
     return [c for c in found if 0.6 * usual <= c.label.size <= 1.15 * usual]
+
+
+@dataclass(frozen=True, slots=True)
+class Number:
+    """Un número suelto que puede ser un código. `frame`: el globo o cuadro en que va escrito."""
+
+    code: Code
+    frame: Polygon | None = None
+
+    @property
+    def near(self) -> Polygon:
+        """De donde puede salir su línea guía."""
+        at, half = self.code.at, 1.8 * self.code.label.size
+        around = box(at.x - half, at.y - half, at.x + half, at.y + half)
+        return around if self.frame is None else box(*self.frame.buffer(half / 6).bounds)
+
+
+TAG_SIZES = 4.0  # un globo mide a lo más esto, en altos de letra: más grande es el equipo
+SAME_FRAME = 3  # números distintos en cuadros iguales: son etiquetas y no equipos cuadrados
+
+
+def find_numbers(
+    drawing: Drawing,
+    plan: Polygon,
+    outlines: Sequence[Polygon],
+    skipped: set[int],
+    measured: set[tuple[int, int]],
+) -> list[Number]:
+    """Los números sueltos de la planta. `outlines`: contornos ya leídos, que pueden ser un cuadro.
+    `skipped`: bloques que no son equipos. `measured`: dónde hay una cota que mide lo que dice."""
+    x0, y0, x1, y1 = plan.bounds
+    found = [
+        Code(text, t)
+        for t in drawing.labels
+        if (text := number_text(t.text))
+        and x0 <= t.at[0] <= x1
+        and y0 <= t.at[1] <= y1
+        and t.block not in skipped
+        and layer_kind(t.layer) not in ("dim", "axis", "title")
+    ]
+    if not found:
+        return []
+    rounds = [Point(c.center).buffer(c.radius) for c in drawing.circles]
+    squares = [Polygon(s.points) for s in drawing.shapes if 3 <= len(s.points) <= 12]
+    squares = [s for s in [*squares, *outlines] if s.is_valid and s.area > 0]
+    shapes = [*rounds, *squares]
+    tree = STRtree(shapes)
+    frames: list[tuple[Polygon, bool] | None] = []
+    for code in found:
+        most = max(TAG_SIZES * code.label.size, code.label.width + 2 * code.label.size)
+        around = [
+            int(i)
+            for i in tree.query(code.at, predicate="within")
+            if max(_sides(shapes[i])) <= most
+            and shapes[i].centroid.distance(code.at) <= 0.25 * most
+        ]
+        best = min(around, key=lambda i: shapes[i].area, default=None)
+        frames.append(None if best is None else (shapes[best], best < len(rounds)))
+    # Un cuadro igual para varios números es una etiqueta. Uno solo puede ser el propio equipo.
+    alike: dict[tuple[int, int], set[str]] = {}
+    for code, frame in zip(found, frames, strict=True):
+        if frame:
+            alike.setdefault(_porte(frame[0]), set()).add(code.text)
+    out = []
+    for code, frame in zip(found, frames, strict=True):
+        # El mismo bloque con distinto número también lo es: el de un equipo no cambia de número.
+        least = SAME_FRAME if code.label.block < 0 else 2
+        if frame and (frame[1] or len(alike[_porte(frame[0])]) >= least):
+            out.append(Number(code, frame[0]))
+        elif (round(code.at.x), round(code.at.y)) not in measured:
+            out.append(Number(code))
+    return out
+
+
+def _porte(shape: Polygon) -> tuple[int, int]:
+    short, long = sorted(_sides(shape))
+    return round(short / 20), round(long / 20)
 
 
 def symbols(drawing: Drawing, codes: Sequence[Code], taken: Sequence[Polygon]) -> list[Polygon]:

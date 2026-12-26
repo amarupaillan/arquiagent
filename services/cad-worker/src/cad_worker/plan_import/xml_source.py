@@ -239,7 +239,10 @@ def _page_names(package: zipfile.ZipFile) -> list[str]:
     if not found:
         raise Refused("Ese DWFx no trae hojas en dos dimensiones. Exporte la planta a PDF.")
     if len(found) > MAX_PAGES:
-        raise Refused(f"Ese archivo tiene demasiadas páginas ({len(found)}).")
+        raise Refused(
+            f"Ese archivo tiene demasiadas páginas ({len(found)}). "
+            "Exporte solo la hoja de la planta."
+        )
     return found
 
 
