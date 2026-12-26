@@ -9,6 +9,7 @@ import {
   chileanDate,
   ifcPayload,
   pythonFor,
+  uvPath,
   renderSheet,
   sheetFileName,
   sheetPayload,
@@ -99,10 +100,18 @@ describe("correr el exportador", () => {
 
 describe("exportar a IFC", () => {
   it("la librería pesada se agrega al usarlo, salvo que el servidor ya diga qué Python", () => {
-    expect(pythonFor("ifc_export", {})[0]).toBe("uv");
+    expect(pythonFor("ifc_export", {})[0]).toMatch(/(^|\/)uv$/);
     expect(pythonFor("ifc_export", {})).toContain("ifc");
     expect(pythonFor("ifc_export", { CAD_PYTHON: "/opt/python" })).toEqual(["/opt/python"]);
     expect(pythonFor("plan_sheet", {})[0]).toMatch(/\.venv\/bin\/python$/);
+  });
+
+  it("encuentra uv aunque el servicio del Mac no lo tenga en su PATH", () => {
+    const env = { PATH: "/usr/bin:/bin", HOME: "/h" };
+    for (const at of ["/h/.local/bin/uv", "/opt/homebrew/bin/uv", "/usr/bin/uv"]) {
+      expect(uvPath(env, (path) => path === at)).toBe(at);
+    }
+    expect(uvPath(env, () => false)).toBe("uv");
   });
 
   it("manda al escritor las piezas de la versión guardada", () => {

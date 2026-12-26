@@ -30,3 +30,5 @@ Muros (con sus vanos abiertos), puertas y ventanas, piso, cielo y cenefas, pilar
 Todo plano y proyecto se entrega también en BIM (decisión del dueño, 2026-12-26), sin quitar PDF ni DXF: «Descargar IFC» está en la pantalla del plano y en Entregas, junto a los otros dos, para cada versión aceptada. No hace falta `.rvt`.
 
 **Falta:** abrirlo en un Revit real. Hay clientes que lo piden como entregable.
+
+En el Mac la app arranca con un `PATH` corto: `uv` se busca también en `~/.local/bin`, `~/.cargo/bin`, Homebrew y `/usr/local/bin`. No se probó en el Mac.

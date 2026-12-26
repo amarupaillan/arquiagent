@@ -37,7 +37,11 @@ export async function GET(
   } catch (error) {
     const reason = error instanceof Error ? error.message : "desconocido";
     console.error(JSON.stringify({ event: "sheet_export_failed", format, reason }));
-    return noticePage(500, "No pude hacer el archivo. Cierre esta página y vuelva a intentarlo.");
+    const hint = format === "ifc" ? " La primera vez que se pide un IFC hace falta internet." : "";
+    return noticePage(
+      500,
+      `No pude hacer el archivo.${hint} Cierre esta página y vuelva a intentarlo.`,
+    );
   }
 }
 

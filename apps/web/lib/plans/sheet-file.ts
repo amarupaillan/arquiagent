@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { delimiter, join, resolve } from "node:path";
 
 import type { PlanDoc } from "@arquiagent/plan-contract";
 import { type Doc, planSheet } from "@arquiagent/plan-core";
@@ -37,7 +38,24 @@ export function pythonFor(
   if (env.CAD_PYTHON) return [env.CAD_PYTHON];
   if (exporter !== "ifc_export") return [resolve(process.cwd(), "../../.venv/bin/python")];
   const uv = ["run", "--frozen", "--no-dev", "--directory", resolve(process.cwd(), "../..")];
-  return ["uv", ...uv, "--package", "arquiagent-cad-worker", "--extra", "ifc", "python"];
+  return [uvPath(env), ...uv, "--package", "arquiagent-cad-worker", "--extra", "ifc", "python"];
+}
+
+/**
+ * `uv` no siempre está en el `PATH` de la app: en el Mac la arranca launchd con uno corto
+ * (`infra/local-app.sh`). Se busca también donde sus instaladores lo dejan.
+ */
+export function uvPath(
+  env: Readonly<Record<string, string | undefined>>,
+  exists: (path: string) => boolean = existsSync,
+): string {
+  const home = env.HOME ? [join(env.HOME, ".local/bin"), join(env.HOME, ".cargo/bin")] : [];
+  const folders = [...(env.PATH?.split(delimiter) ?? []), ...home];
+  const found = [...folders, "/opt/homebrew/bin", "/usr/local/bin"]
+    .filter(Boolean)
+    .map((folder) => join(folder, "uv"))
+    .find(exists);
+  return found ?? "uv";
 }
 
 /** Entrada del exportador de Python (`cad_worker.plan_sheet`). */
