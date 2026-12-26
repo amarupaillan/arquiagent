@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { emptyPlan, type PlanDoc } from "@arquiagent/plan-contract";
@@ -14,6 +15,7 @@ import {
   type DemoStore,
   type DemoTable,
   type DemoTables,
+  writeDemoFile,
 } from "./store.ts";
 
 const id = (n: number): string => `de300000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -26,6 +28,9 @@ export const SEEDED = {
   versions: id(104),
   casino: id(105),
 } as const;
+
+/** El proyecto inventado de la demostración: junta dos planos y tiene tres documentos. */
+export const SEEDED_FOLDER = id(201);
 
 /** Crea los planos de ejemplo. Si ya estaban, los deja como nuevos; los demás no se tocan. */
 export function seedDemo(store: DemoStore): void {
@@ -40,7 +45,43 @@ export function seedDemo(store: DemoStore): void {
     savedPlan(tables, SEEDED.casino, "PRUEBA Casino con isla", "casino-isla");
     openConversation(tables);
     twoProposals(tables);
+    seedFolder(store, tables);
   });
+}
+
+function seedFolder(store: DemoStore, tables: DemoTables): void {
+  tables.folder = tables.folder.filter((row) => row.id !== SEEDED_FOLDER);
+  tables.folder_document = tables.folder_document.filter((row) => row.folder_id !== SEEDED_FOLDER);
+  add(tables, "folder", {
+    id: SEEDED_FOLDER,
+    name: "PRUEBA Casino central",
+    about: "Casino de ejemplo para probar proyectos",
+    location: "Calle Inventada 123",
+  });
+  for (const planId of [SEEDED.casino, SEEDED.corner]) {
+    const plan = tables.project.find((row) => row.id === planId);
+    if (plan) plan.folder_id = SEEDED_FOLDER;
+  }
+  const documents = [
+    { n: 202, kind: "equipment_sheet", name: "PRUEBA ficha horno.csv" },
+    { n: 203, kind: "catalog", name: "PRUEBA catálogo mesones.csv" },
+    { n: 204, kind: "equipment_sheet", name: "PRUEBA ficha campana.csv" },
+  ];
+  for (const { n, kind, name } of documents) {
+    const path = `${DEMO_ORG.id}/${SEEDED_FOLDER}/${id(n)}.csv`;
+    const bytes = new TextEncoder().encode("dato,valor\nejemplo,1\n");
+    const target = store.fileFor("documents", path);
+    if (target && !existsSync(target)) writeDemoFile(target, bytes);
+    add(tables, "folder_document", {
+      id: id(n),
+      folder_id: SEEDED_FOLDER,
+      class: kind,
+      name,
+      storage_path: path,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      size_bytes: bytes.length,
+    });
+  }
 }
 
 function add(tables: DemoTables, table: DemoTable, values: DemoRow): string {

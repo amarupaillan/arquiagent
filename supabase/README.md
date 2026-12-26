@@ -54,6 +54,8 @@ Roles confirmados en D34 (`trainer` llega con W29). El resto de la matriz sigue 
 | Borrar proyectos de su organización (D34) | no | no | sí | sí |
 | Mandar un plano a la papelera y recuperarlo (`project.trashed_at`, D57) | no | sí | sí | sí |
 | Fondo y escala del proyecto (solo `project.settings`, D34) | no | sí | sí | sí |
+| Crear un proyecto que junta planos (`folder`), editar su ficha, mover planos y agregar documentos (`folder_document`) | no | sí | sí | sí |
+| Mandar un proyecto a la papelera y recuperarlo (no borra planos) | no | no | sí | sí |
 | Crear planos, trazos, intenciones | no | sí | no | sí |
 | Guardar la lectura de un croquis como propuesta pendiente (D51) | no | sí | no | sí |
 | Aceptar, editar o rechazar propuestas | no | sí | no | sí |

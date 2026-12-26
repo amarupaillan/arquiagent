@@ -311,6 +311,85 @@ export type Database = {
           at?: string;
         };
       };
+      folder: {
+        Row: {
+          id: string;
+          org_id: string;
+          name: string;
+          about: string | null;
+          location: string | null;
+          kind: string;
+          created_by: string | null;
+          created_at: string;
+          trashed_at: string | null;
+          trashed_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          name: string;
+          about?: string | null;
+          location?: string | null;
+          kind?: string;
+          created_by?: string | null;
+          created_at?: string;
+          trashed_at?: string | null;
+          trashed_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          name?: string;
+          about?: string | null;
+          location?: string | null;
+          kind?: string;
+          created_by?: string | null;
+          created_at?: string;
+          trashed_at?: string | null;
+          trashed_by?: string | null;
+        };
+      };
+      folder_document: {
+        Row: {
+          id: string;
+          org_id: string;
+          folder_id: string;
+          class: string;
+          name: string;
+          storage_path: string;
+          sha256: string;
+          size_bytes: number;
+          created_by: string | null;
+          created_at: string;
+          removed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          folder_id: string;
+          class: string;
+          name: string;
+          storage_path: string;
+          sha256: string;
+          size_bytes: number;
+          created_by?: string | null;
+          created_at?: string;
+          removed_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          folder_id?: string;
+          class?: string;
+          name?: string;
+          storage_path?: string;
+          sha256?: string;
+          size_bytes?: number;
+          created_by?: string | null;
+          created_at?: string;
+          removed_at?: string | null;
+        };
+      };
       intent: {
         Row: {
           id: string;
@@ -501,6 +580,7 @@ export type Database = {
           created_at: string;
           trashed_at: string | null;
           trashed_by: string | null;
+          folder_id: string | null;
         };
         Insert: {
           id?: string;
@@ -514,6 +594,7 @@ export type Database = {
           created_at?: string;
           trashed_at?: string | null;
           trashed_by?: string | null;
+          folder_id?: string | null;
         };
         Update: {
           id?: string;
@@ -527,6 +608,7 @@ export type Database = {
           created_at?: string;
           trashed_at?: string | null;
           trashed_by?: string | null;
+          folder_id?: string | null;
         };
       };
       proposal: {
