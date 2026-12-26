@@ -149,3 +149,37 @@ describe("un recinto sin nombre", () => {
     expect(Object.keys(next.notes)).toEqual(["n1"]);
   });
 });
+
+describe("un recinto en L sin nombre, con un vecino en el hueco", () => {
+  const wall = (id: string, ax: number, ay: number, bx: number, by: number): Op => ({
+    op: "wall.add",
+    id,
+    a: { x: ax, y: ay },
+    b: { x: bx, y: by },
+    thickness: 150,
+  });
+  const base = changed(
+    { ...plan(), walls: {}, openings: {}, spaces: {}, notes: {}, equipment: {} },
+    [
+      // La L (20 m²) y, en su hueco, un recinto de 41 m².
+      wall("w1", 0, 0, 10000, 0),
+      wall("w2", 10000, 0, 10000, 8400),
+      wall("w3", 10000, 8400, 0, 8400),
+      wall("w4", 0, 8400, 0, 0),
+      wall("w5", 1400, 8400, 1400, 1400),
+      wall("w6", 1400, 1400, 10000, 1400),
+    ],
+  );
+
+  it("el nombre y el cielo quedan en la L", () => {
+    const spaces = describePlan(base, emptyScene("p")).spaces;
+    const [ell, other] = [...spaces].sort((a, b) => a.inside.length - b.inside.length).reverse();
+    expect(ell!.inside.length).toBeGreaterThan(other!.inside.length);
+    const named = namedSpace(base, ell!);
+    const ops = setCeilingForm(base, named.space, { kind: "gable", from: 2400, top: 3000, deg: 0 });
+    const next = changed(base, [...named.ops, ...ops]);
+    const after = describePlan(next, emptyScene("p")).spaces;
+    const shaped = after.filter((space) => ceilingForm(next, space).kind === "gable");
+    expect(shaped.map((space) => space.inside.length)).toEqual([ell!.inside.length]);
+  });
+});

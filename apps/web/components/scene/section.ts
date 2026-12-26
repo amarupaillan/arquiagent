@@ -4,7 +4,13 @@
  */
 import { LIMITS, type Op } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
-import { ceilingProfile, heightAtU, insidePolygon, type SpaceInfo } from "@arquiagent/scene-core";
+import {
+  ceilingProfile,
+  heightAtU,
+  insidePolygon,
+  pointInside,
+  type SpaceInfo,
+} from "@arquiagent/scene-core";
 
 import { vaultBulge } from "./made";
 
@@ -105,13 +111,9 @@ export function sectionOf(plan: PlanDoc, space: SpaceInfo): Section {
   }
 
   const within = (p: { x: number; y: number }): boolean => insidePolygon(p, space.inside);
-  const middle = (all: readonly { x: number; y: number }[]) => ({
-    x: all.reduce((sum, p) => sum + p.x, 0) / all.length,
-    y: all.reduce((sum, p) => sum + p.y, 0) / all.length,
-  });
   const clamp = (u: number): number => Math.min(u1, Math.max(u0, u));
   const soffits = Object.values(plan.soffits)
-    .filter((soffit) => soffit.state !== "demolish" && within(middle(soffit.polygon)))
+    .filter((soffit) => soffit.state !== "demolish" && within(pointInside(soffit.polygon)))
     .map((soffit, i): Hanging => {
       const across = soffit.polygon.map(along);
       const top = stretch(clamp(Math.min(...across)), clamp(Math.max(...across)));
@@ -125,7 +127,7 @@ export function sectionOf(plan: PlanDoc, space: SpaceInfo): Section {
       };
     });
   const beams = Object.values(plan.elements)
-    .filter((e) => e.type === "beam" && e.state !== "demolish" && within(middle(e.path)))
+    .filter((e) => e.type === "beam" && e.state !== "demolish" && within(halfway(e.path)))
     .map((beam, i): Hanging => {
       const { section } = beam;
       const [wide, tall] =
@@ -166,6 +168,12 @@ function nameOfPoint(i: number, count: number, ends: [string, string] | undefine
 const within = ({ min, max }: { min: number; max: number }, value: number): number =>
   Math.round(Math.min(max, Math.max(min, value)));
 
+/** La mitad del primer tramo: está sobre la viga, aunque la viga doble. */
+const halfway = ([a, b = a]: readonly { x: number; y: number }[]) => ({
+  x: ((a?.x ?? 0) + (b?.x ?? 0)) / 2,
+  y: ((a?.y ?? 0) + (b?.y ?? 0)) / 2,
+});
+
 /** Dejar un quiebre (o el cielo plano, o la clave) a `h` del piso. Sin cambio: lista vacía. */
 export function moveHandle(plan: PlanDoc, space: SpaceInfo, id: string, h: number): Op[] {
   const cover = coverOf(plan, space.id);
@@ -203,7 +211,16 @@ export function moveHanging(space: SpaceInfo, { id, kind, value }: Hanging, next
   if (Math.round(next) === Math.round(value)) return [];
   return kind === "soffit"
     ? [{ op: "soffit.set", id, patch: { drop: within(LIMITS.soffitDropMm, next) } }]
-    : [{ op: "element.set", id, patch: { base_z: Math.round(next + space.floor_z) } }];
+    : [
+        {
+          op: "element.set",
+          id,
+          // Ni bajo el piso ni más arriba que el cielo más alto que se acepta.
+          patch: {
+            base_z: within({ min: 0, max: LIMITS.ceilingHeightMm.max }, next) + space.floor_z,
+          },
+        },
+      ];
 }
 
 /**
@@ -221,10 +238,8 @@ export function namedSpace(plan: PlanDoc, space: SpaceInfo): { ops: Op[]; space:
   while (Object.hasOwn(plan.spaces, `r${n}`)) n += 1;
   const id = `r${n}`;
   const name = note?.text ?? "Recinto";
-  const anchor = note?.position ?? {
-    x: Math.round(space.inside.reduce((sum, p) => sum + p.x, 0) / space.inside.length),
-    y: Math.round(space.inside.reduce((sum, p) => sum + p.y, 0) / space.inside.length),
-  };
+  const middle = pointInside(space.inside);
+  const anchor = note?.position ?? { x: Math.round(middle.x), y: Math.round(middle.y) };
   return {
     ops: [
       ...(note ? [{ op: "note.delete" as const, id: note.id }] : []),
