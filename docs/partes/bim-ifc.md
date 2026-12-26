@@ -42,6 +42,28 @@ Límite que hay que saber: la geometría va como malla. En Revit se vería y se 
 
 El archivo 3D de una marca solo entra si su licencia permite entregarlo; si no, va la forma genérica con sus medidas.
 
+## Reglas del archivo (comunes con Instalaciones)
+
+- Esquema **IFC4**.
+- **GlobalId estable**: UUID v5 de «id del plano / id de la pieza» (lo derivado agrega un sufijo, `e1:power`), comprimido como pide IFC. Volver a exportar da los mismos.
+- Conjunto de propiedades **ArquiAgent**: `IdArquiAgent`, `Provisional` (sí o no), `Origen` y `Certeza`. No se usa el prefijo `Pset_`, reservado por IFC.
+- Equipo con conexiones: la clase de IFC que le toque (`IfcElectricAppliance`, `IfcSanitaryTerminal`…), para colgarle sus puertos; sin ellas, `IfcBuildingElementProxy`.
+- Reparto: Maqueta, el formato, el escritor y la obra; Instalaciones, sus datos y la clase de cada punto y red (`instalaciones-modelo.md`).
+
+## Prueba de punta a punta
+
+Plano 2D (DXF o DWG) → modelo → IFC → maqueta 3D → render. Lo que falte no detiene la cadena:
+
+| Eslabón | Existe | Si falta algo |
+|---|---|---|
+| Leer el plano | Sí | Lo que no se reconoce queda como duda |
+| Equipo sin ficha o sin medidas | Sí | Medida corriente con ≈, marcado provisional |
+| IFC | **No** | Primera entrega de esta página |
+| Maqueta | Sí | Forma genérica en vez del 3D del fabricante |
+| Render | Sí (no probado aquí) | Se renderiza la forma genérica, marcada provisional |
+
+En el repositorio no hay ningún DXF ni DWG. La prueba automática parte con uno dibujado por nosotros; después se suma un plano público cuya licencia permita guardarlo (**todavía no elegido**).
+
 ## Instalaciones, por etapas
 
 1. **Puntos por equipo**: pasar la ficha a campos (tipo, diámetro, potencia, voltaje, fases), cada uno con su fuente. Lo que no esté en la ficha queda vacío y provisional.
