@@ -63,6 +63,20 @@ describe("ifcJob", () => {
     expect(job().spaces.map((space) => space.name)).toEqual(["Cocina"]);
   });
 
+  it("sends walls and flat slabs as extrusions, with their openings", () => {
+    expect(item("w1").meshes).toEqual([]);
+    expect(item("w1").wall).toMatchObject({
+      a: [0, 0],
+      b: [4000, 0],
+      thickness: 150,
+      z0: 0,
+      z1: 2500,
+      openings: [{ id: "v1", s0: 500, s1: 1400, z0: 0 }],
+    });
+    expect(item("w1").wall!.elevation).toBeUndefined();
+    expect(item("r1:floor").prisms).toHaveLength(1);
+  });
+
   it("mirrors the plan, which draws y downwards, and keeps the faces looking out", () => {
     for (const found of job().items) {
       for (const mesh of found.meshes) expect(volume(mesh), found.id).toBeGreaterThan(0);
