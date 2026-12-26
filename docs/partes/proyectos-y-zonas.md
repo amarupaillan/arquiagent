@@ -18,7 +18,7 @@ El "proyecto" de Amaru es un nivel nuevo sobre el plano. Como `project` ya está
 
 | Cambio (todo aditivo) | Qué guarda |
 |---|---|
-| tabla `folder` | nombre, de qué se trata, ubicación, tipo (solo `kitchen`), papelera |
+| tabla `folder` | nombre (lo único obligatorio), de qué se trata, ubicación, tipo (solo `kitchen`, puesto de entrada), papelera |
 | columna `project.folder_id`, puede ir vacía | vacía = **plano suelto**, como hoy; se puede mover a un proyecto y sacar |
 | tabla `folder_document` | archivos del proyecto por clase: plano original, ficha de equipos, corte, instalación, catálogo, foto |
 | tabla `folder_layout`, versiones que no se editan | dónde va cada plano en el maestro y las zonas; cada versión dice qué revisión de cada plano usó |
@@ -26,6 +26,8 @@ El "proyecto" de Amaru es un nivel nuevo sobre el plano. Como `project` ya está
 Las cuatro llevan RLS por organización, y la llave hacia `folder` incluye `org_id` para que nada cruce de organización. Borrar un proyecto no borra planos: quedan sueltos.
 
 **El plano maestro no es un documento gigante.** Es una *ubicación*: cada plano sigue siendo el suyo, con sus revisiones, y el maestro dice "este va en (x, y), girado tanto". Así no se renumeran piezas, corregir un plano chico corrige el maestro y un proyecto de un solo plano grande es el caso simple (una ubicación sin mover).
+
+Pantallas (acordado con Diseño): "Mis planos" sigue siendo la entrada, con proyectos y planos sueltos adentro; "Nuevo" ofrece "Plano suelto" (igual que hoy) o "Proyecto"; la pantalla antigua del operador llamada "Proyectos" cambia de nombre.
 
 En el código:
 
