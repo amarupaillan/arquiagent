@@ -118,6 +118,7 @@ describe("un plano con números en vez de nombres", () => {
       items: [{ code: "10", name: "Mesón de trabajo" }],
       unclear: [],
       columns: [],
+      details: [],
       photo: false,
     };
     const changes = withListedNames(base, NO_CHANGES, list);

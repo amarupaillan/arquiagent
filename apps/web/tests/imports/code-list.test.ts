@@ -10,7 +10,7 @@ import {
   suggestedNames,
   withListedNames,
 } from "../../components/plan/import/edits";
-import { ColumnChoice, ListReport } from "../../components/plan/import/list-button";
+import { ColumnChoice, ListButton, ListReport } from "../../components/plan/import/list-button";
 import { Changes, NO_CHANGES } from "../../lib/imports/changes";
 import { readList } from "../../lib/imports/code-list";
 import {
@@ -40,6 +40,7 @@ const listOf = (items: Record<string, string>, over: Partial<CodeList> = {}): Co
   items: Object.entries(items).map(([code, name]) => ({ code, name })),
   unclear: [],
   columns: [],
+  details: [],
   photo: false,
   ...over,
 });
@@ -168,9 +169,40 @@ describe("cruzar el listado con el plano", () => {
   it("cuenta el resultado en palabras simples", () => {
     const list = listOf({ K99: "Horno" }, { unclear: ["K7"] });
     const listed = matchList([equipment("a", "M5")], [], list);
-    const html = renderToStaticMarkup(createElement(ListReport, { list, listed }));
+    const html = renderToStaticMarkup(createElement(ListReport, { list, listed, wrong: [] }));
     expect(html).toContain("no calzó con ningún equipo");
     for (const code of ["M5", "K99", "K7"]) expect(html).toContain(code);
+  });
+});
+
+describe("la ficha de equipos en la pantalla", () => {
+  const show = (over: Partial<Parameters<typeof ListButton>[0]>): string =>
+    renderToStaticMarkup(
+      createElement(ListButton, {
+        list: null,
+        listed: null,
+        wrong: [],
+        inPlan: null,
+        onList: () => undefined,
+        ...over,
+      }),
+    );
+
+  it("ofrece la que viene en la misma hoja y no la usa sola", () => {
+    const html = show({ inPlan: listOf({ "1": "Horno", "2": "Mesón" }) });
+    expect(html).toContain("Encontré una ficha en esta misma hoja, con 2 equipos.");
+    expect(html.replaceAll("<!-- -->", "")).toContain("<li>1: Horno</li><li>2: Mesón</li>");
+    expect(html).toContain("Usar esa ficha");
+    expect(show({})).not.toContain("Usar esa ficha");
+  });
+
+  it("dice las cantidades que no cuadran", () => {
+    const list = listOf({ "10": "Mesón" });
+    const listed = matchList([equipment("a", "10")], [], list);
+    const html = show({ list, listed, wrong: [{ code: "10", name: "Mesón", sheet: 4, plan: 1 }] });
+    expect(html.replaceAll("<!-- -->", "")).toContain(
+      "10, Mesón: la ficha dice 4 y en el plano hay 1.",
+    );
   });
 });
 
@@ -197,6 +229,7 @@ describe("la foto del listado", () => {
       items: [{ code: "K23", name: "Mesón" }],
       unclear: ["K7"],
       columns: [],
+      details: [],
       photo: true,
     });
     expect(asked[0]?.image).toEqual({ mediaType: "image/jpeg", base64: "AQ==" });

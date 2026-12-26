@@ -68,6 +68,8 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
     // kind: code | text. `subject` es lo escrito; con `kind` identifica la pregunta. `at`: en el trazo.
     { "kind": "code", "subject": "K200", "text": "No encontré la pieza del código K200. ¿Cuál es?", "at": [[x, y]] }
   ],
+  // Opcional: la ficha de equipos que viene en la misma hoja, fuera de la planta. Igual que `codes`.
+  "sheet": { "items": [], "unclear": [], "columns": [], "details": [] },
   "notes": ["texto en español para mostrar"]
 }
 ```
@@ -78,6 +80,10 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
   todas las zonas; `unclear` son los que salen con dos nombres distintos. Si no se sabe qué columna trae
   el nombre (puede ser la marca o la zona), `items` va vacío y `columns` trae lo que daría cada una:
   `[{"title": "", "items": […], "unclear": […]}]`.
+- Si es la ficha completa, con sus títulos, `details` trae lo demás de cada código:
+  `[{"code": "K23", "brand": "…", "model": "…", "quantity": 2, "size": "85x78x105", "mm": {"w": 850, "d": 780, "h": 1050}}]`.
+  Lo que no dice va `null`. `mm` solo va si la ficha dice la unidad; `size` es lo escrito. Un código en
+  varias filas suma sus cantidades; lo que se contradice (otra marca, otra medida) queda `null`.
 - Un PDF con `arquiagent-dwf` en su Creator viene de un DWF: el tamaño de la hoja no es el real y la
   escala impresa no se usa.
 - `unknown`: un equipo sin nombre sale con `name: "Equipo"`, `sure: "assumed"`.

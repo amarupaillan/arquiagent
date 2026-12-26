@@ -101,7 +101,8 @@ def test_bare_numbers_only_when_there_are_no_letters() -> None:
 
 def test_a_code_with_two_names_is_told_and_not_guessed() -> None:
     found = pairs([["K1", "Mesón"], ["K1", "mesón"], ["K2", "Horno"], ["K2", "Campana"]])
-    assert found == {"items": [{"code": "K1", "name": "Mesón"}], "unclear": ["K2"], "columns": []}
+    assert items(found) == {"K1": "Mesón"}
+    assert (found["unclear"], found["columns"]) == (["K2"], [])
 
 
 def test_command(tmp_path: Path) -> None:
@@ -118,6 +119,7 @@ def test_command(tmp_path: Path) -> None:
         "items": [{"code": "K1", "name": "Horno"}],
         "unclear": [],
         "columns": [],
+        "details": [],
     }
 
 
@@ -249,3 +251,125 @@ def test_numbered_notes_do_not_replace_the_codes() -> None:
 
 
 NOTES = ["Verificar medidas en obra", "Cotas en metros", "No escalar", "Ver detalle de ductos"]
+
+
+# ---------- La ficha completa ----------
+
+
+def details(found: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {d["code"]: d for d in found["details"]}
+
+
+FULL = ["N°", "EQUIPO", "MARCA", "MODELO", "CANT.", "MEDIDAS (cm)"]
+
+
+def test_the_whole_sheet_brings_brand_model_quantity_and_size() -> None:
+    found = pairs(
+        [
+            ["CUADRO DE EQUIPOS"],
+            FULL,
+            ["1", "Horno mixto", "Marca A", "XR-10", "2", "85x78,3x105"],
+            ["02", "Mesón de trabajo", "-", "S/M", "37 un.", "190 x 70"],
+            ["3", "Campana", "Marca B", "C 20", "varias", "a medida"],
+        ]
+    )
+    assert items(found) == {"1": "Horno mixto", "2": "Mesón de trabajo", "3": "Campana"}
+    said = details(found)
+    assert said["1"] == {
+        "code": "1",
+        "brand": "Marca A",
+        "model": "XR-10",
+        "quantity": 2,
+        "size": "85x78,3x105",
+        "mm": {"w": 850, "d": 783, "h": 1050},
+    }
+    assert (said["2"]["brand"], said["2"]["model"], said["2"]["quantity"]) == (None, None, 37)
+    assert said["2"]["mm"] == {"w": 1900, "d": 700, "h": None}
+    assert (said["3"]["quantity"], said["3"]["size"], said["3"]["mm"]) == (None, "a medida", None)
+
+
+def test_a_size_without_its_unit_is_kept_as_written() -> None:
+    found = pairs([["CÓDIGO", "EQUIPO", "MEDIDAS"], ["K1", "Horno", "190x70x85"]])
+    assert details(found)["K1"]["size"] == "190x70x85"
+    assert details(found)["K1"]["mm"] is None
+
+
+def test_the_three_sides_in_their_own_columns() -> None:
+    head = ["CÓDIGO", "EQUIPO", "LARGO (mm)", "ANCHO (mm)", "ALTO (mm)"]
+    found = pairs([head, ["K1", "Horno", "1.900", "700", "850"], ["K2", "Mesa", "1200", "", ""]])
+    assert details(found)["K1"]["mm"] == {"w": 1900, "d": 700, "h": 850}
+    assert details(found)["K2"]["mm"] is None
+
+
+def test_a_code_in_two_zones_adds_its_quantities_and_keeps_no_contradiction() -> None:
+    rows = [["5", "Mesón", "A", "X1", "2", ""], ["5", "Mesón", "B", "X1", "3", ""]]
+    five = details(pairs([FULL, *rows]))["5"]
+    assert (five["quantity"], five["brand"], five["model"]) == (5, None, "X1")
+
+
+def test_without_titles_nothing_more_is_taken() -> None:
+    found = pairs([["K1", "Horno", "2"], ["K2", "Mesa", "1"]])
+    assert (items(found), found["details"]) == ({"K1": "Horno", "K2": "Mesa"}, [])
+
+
+def test_two_lists_side_by_side_keep_their_own_quantity() -> None:
+    head = ["CÓDIGO", "EQUIPO", "CANT."]
+    found = pairs([[*head, *head], ["K1", "Horno", "2", "K9", "Repisa", "4"]])
+    said = details(found)
+    assert (said["K1"]["quantity"], said["K9"]["quantity"]) == (2, 4)
+
+
+def test_a_pdf_sheet_with_its_titles(tmp_path: Path) -> None:
+    columns = (40, 80, 220, 300, 380, 430)
+    rows = [
+        (340, ("ITEM", "EQUIPO", "MARCA", "MODELO", "CANT.", "MEDIDAS (mm)")),
+        (320, ("1", "Horno mixto", "Marca A", "XR-10", "2", "850x783x1050")),
+        (300, ("2", "Congelador vertical", "Marca B", "CV 700", "11", "700x800x2050")),
+    ]
+    texts = [(float(x), float(y), t) for y, row in rows for x, t in zip(columns, row, strict=True)]
+    found = read_code_list(write_pdf(tmp_path / "a.pdf", texts), "pdf")
+    assert items(found) == {"1": "Horno mixto", "2": "Congelador vertical"}
+    two = details(found)["2"]
+    assert (two["brand"], two["model"], two["quantity"]) == ("Marca B", "CV 700", 11)
+    assert two["mm"] == {"w": 700, "d": 800, "h": 2050}
+
+
+def test_a_quantity_before_the_code_is_not_given_to_the_other_list() -> None:
+    head = ["CANT.", "CÓDIGO", "EQUIPO"]
+    rows = [["", "K1", "Horno", "5", "K7", "Mesa"], ["2", "K2", "Campana", "3", "K8", "Repisa"]]
+    said = details(pairs([[*head, *head], *rows]))
+    assert {code: d["quantity"] for code, d in said.items()} == {"K7": 5, "K2": 2, "K8": 3}
+
+
+def test_a_quantity_between_two_lists_belongs_to_no_one() -> None:
+    head = ["CÓDIGO", "EQUIPO", "CANT.", "CÓDIGO", "EQUIPO"]
+    assert details(pairs([head, ["K1", "Horno", "5", "K7", "Mesa"]])) == {}
+
+
+def test_two_lists_of_bare_numbers_side_by_side_are_read_whole() -> None:
+    head = ["N°", "EQUIPO", "CANT."]
+    rows = [["1", "Horno", "2", "3", "Repisa", "4"], ["2", "Mesa", "1", "4", "Campana", "6"]]
+    found = pairs([[*head, *head], *rows])
+    assert items(found) == {"1": "Horno", "2": "Mesa", "3": "Repisa", "4": "Campana"}
+    assert {c: d["quantity"] for c, d in details(found).items()} == {"1": 2, "2": 1, "3": 4, "4": 6}
+
+
+def test_the_unit_column_does_not_hide_the_quantity() -> None:
+    found = pairs([["CÓDIGO", "EQUIPO", "UNIDAD", "CANTIDAD"], ["K1", "Horno", "un", "4"]])
+    assert details(found)["K1"]["quantity"] == 4
+
+
+@pytest.mark.parametrize(
+    ("order", "expected"),
+    [
+        ("HxAxF", {"w": 700, "d": 850, "h": 1900}),
+        ("AxFxH", {"w": 1900, "d": 700, "h": 850}),
+        ("LxAxH", {"w": 1900, "d": 700, "h": 850}),
+        ("AxFxA", {"w": 1900, "d": 700, "h": 850}),
+        ("AxAxF", None),
+    ],
+)
+def test_the_title_says_the_order_of_the_sides(order: str, expected: dict[str, int] | None) -> None:
+    rows = [["CÓDIGO", "EQUIPO", f"MEDIDAS ({order}) mm"], ["K1", "Horno", "1900x700x850"]]
+    said = details(pairs(rows))["K1"]
+    assert (said["size"], said["mm"]) == ("1900x700x850", expected)

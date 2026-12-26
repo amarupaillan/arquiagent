@@ -30,7 +30,8 @@ export const PLAN_GUIDE: UploadGuide = {
 export const CODES_GUIDE: UploadGuide = {
   formats: LISTS,
   max: `Hasta ${mb(LIST_MAX_BYTES)}.`,
-  example: "un Excel con una columna que dice K23 y otra que dice Horno mixto.",
+  example:
+    "un Excel con el número, el equipo, la marca, el modelo y la cantidad, cada uno en su columna y con su título.",
 };
 
 /** Donde solo cabe una línea. */

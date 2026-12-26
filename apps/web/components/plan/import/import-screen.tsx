@@ -8,6 +8,7 @@ import { type CodeList, matchList, PLAN_CODE } from "../../../lib/imports/code-n
 import { type Changes, NO_CHANGES, scaleSettled } from "../../../lib/imports/changes";
 import type { LooseText } from "../../../lib/imports/contract";
 import type { CadKind } from "../../../lib/imports/file-kind";
+import { wrongCounts } from "../../../lib/imports/sheet";
 import { partialReading } from "../../../lib/imports/progress";
 import { Button } from "../../ui/button";
 import type { Point } from "../geometry";
@@ -97,6 +98,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
       ? besideOf(preview, question, reading.scale.mm_per_unit)
       : [];
   const coded =
+    Boolean(reading?.sheet) ||
     reading?.questions.some((item) => item.kind === "code") ||
     reading?.pieces.some((item) => item.clues.some((clue) => PLAN_CODE.test(clue)));
   const piece = preview?.pieces.find((item) => item.id === picked) ?? null;
@@ -404,6 +406,8 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
               <ListButton
                 list={list}
                 listed={list && matchList(preview.pieces, reading.questions, list)}
+                wrong={list ? wrongCounts(list, preview.pieces, unanswered) : NOTHING}
+                inPlan={reading.sheet ?? null}
                 onList={takeList}
               />
             ) : null}

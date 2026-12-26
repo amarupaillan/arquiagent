@@ -60,9 +60,11 @@ Una respuesta vale para todas las veces que está ese texto. Lo que no se contes
 
 Los equipos con el mismo código aparecen una sola vez en la lista ("Equipo M5 · hay 8"), con nombres para elegir de un toque. Si ya nombró otro con el mismo número, ese nombre sale primero, pero no se pone solo.
 
-## El listado de códigos
+## La ficha de equipos
 
-Si el plano trae códigos, la pantalla deja subir el listado que dice qué es cada uno: PDF con texto, Excel (`.xlsx`), CSV o foto. Al leerlo nombra los equipos que calzan y dice tres cosas: qué códigos del plano no están en el listado, cuáles del listado no se encontraron en el plano y cuáles salen con dos nombres distintos.
+El cuadro que dice qué equipo es cada número. Si viene dibujado en la misma hoja, fuera de la planta, el lector lo encuentra (`plan_import/table_in_plan.py`) y la pantalla ofrece usarlo; no lo aplica solo. Con su título de columna, trae también marca, modelo, cantidad y medidas, y la pantalla dice qué cantidades no cuadran con el plano (`lib/imports/sheet.ts`). La marca, el modelo y las medidas todavía no se usan: falta mostrar el calce con la librería (`matchRow`) y guardar la ficha con la revisión.
+
+Si el plano trae códigos, la pantalla también deja subir la ficha aparte: PDF con texto, Excel (`.xlsx`), CSV o foto. Al leerlo nombra los equipos que calzan y dice tres cosas: qué códigos del plano no están en el listado, cuáles del listado no se encontraron en el plano y cuáles salen con dos nombres distintos.
 
 - PDF, Excel y CSV se leen con código (`plan_import/code_list.py`) y esos nombres quedan resueltos. La foto la lee la IA (`lib/imports/code-list.ts`) y sus nombres quedan por revisar.
 - La columna del nombre se reconoce por su título ("Descripción", "Equipo"…) o porque es la única con palabras. Si puede ser la marca o la zona, la pantalla pregunta cuál es, con ejemplos.

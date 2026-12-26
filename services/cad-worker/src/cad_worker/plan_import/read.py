@@ -37,6 +37,7 @@ from cad_worker.plan_import.scale import (
     usual_scale,
     without_codes,
 )
+from cad_worker.plan_import.table_in_plan import find_sheet
 from cad_worker.plan_import.walls import SOLID_MM, THICKNESS_MM, Wall, find_walls, join, plans
 
 VERSION = 1
@@ -662,6 +663,9 @@ def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any], progress: _Progr
     _write_furniture(found, out)
     progress.say("furniture", out, done)
     out["questions"] = _questions(found, k)
+    sheet = find_sheet([t for t in drawing.labels if t.block < 0], _body(walls))
+    if sheet is not None:
+        out["sheet"] = sheet
 
 
 SAME_PLAN_MM = 2500.0  # un pasillo o un pilar separa muros de un mismo dibujo; más, puede ser otro
