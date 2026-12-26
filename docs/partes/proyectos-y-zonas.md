@@ -2,6 +2,8 @@
 
 Propuesta para aprobar antes de programar. Mirado sobre `main` cd66dc67.
 
+**Ya decidido por Amaru (26 dic):** el centro es pasarle todas las partes, que la app **ayude a armar** el plano completo y después trabajar **por partes**. Y todo proyecto es **BIM (IFC)** como estándar, sin dejar de entregar PDF y DXF.
+
 ## 1. Lo que ya hay
 
 - **La tabla `project` es un plano.** Cada plano de "Mis planos" es una fila, con sus `revision` (`plan`, `survey`, `scene`). La pantalla "Proyectos" del operador lista esas mismas filas. No hay carpetas ni nada que agrupe varios planos.
@@ -48,7 +50,15 @@ Primero cada plano necesita **escala confirmada**. Después el código busca có
 - Si no hay pista, hay dos formas posibles o las cotas no cierran, **pregunta**: "Marque el mismo punto en los dos planos" (dos veces).
 - Donde dos planos se pisan y no dicen lo mismo, se muestra la diferencia y se elige cuál manda. No se mezclan piezas solas.
 
-## 4. Trabajar una zona (Mac de 8 GB y iPad)
+Cómo se ve: se suben todas las partes juntas, la app deja puestas en la mesa las que calzan entre sí y lista las que no; se confirma una por una y las sueltas se ubican con los dos puntos. Se puede parar y seguir otro día, y agregar partes después.
+
+## 4. BIM desde el principio
+
+- Todo proyecto, y también un plano suelto, se puede exportar a IFC; no es un modo aparte. La exportación es de la parte D (Instalaciones y Maqueta).
+- El IFC sale de `plan-core` y la escena. El proyecto aporta un origen común y el piso de cada plano; donde dos planos se pisan, sale solo el que manda, para no duplicar muros ni equipos.
+- Para eso el maestro guarda desde la primera versión el **piso** de cada plano (por ahora uno). Lo que falte para BIM (altura, material) va marcado provisional.
+
+## 5. Trabajar una zona (Mac de 8 GB y iPad)
 
 - El servidor manda **solo la zona y un borde de 2 m**: lo de la zona se edita; el borde se ve en gris y no se toca. El resto del proyecto es una silueta de muros, para ubicarse.
 - La maqueta y el render reciben el mismo recorte: `scene-core` no cambia, recibe un documento más chico.
@@ -57,14 +67,14 @@ Primero cada plano necesita **escala confirmada**. Después el código busca có
 - Meta a comprobar, no prometida: una zona de 60 a 80 equipos bajo 500 MB. Hay que medirlo en el Mac y el iPad de verdad.
 - **Contexto para la IA:** cada llamada de un plano del proyecto lleva un resumen corto (tipo, qué es, zonas, equipos principales), sin dirección ni nombre del cliente.
 
-## 5. Etapas
+## 6. Etapas
 
 | Etapa | Qué se puede probar | Base de datos | Quién |
 |---|---|---|---|
 | **1 (chica)** | Elegir "Plano suelto" o "Proyecto"; ficha del proyecto; subir documentos por clase; mover planos dentro y fuera | `folder`, `folder_id`, `folder_document` | Rendimiento (datos), Diseño (pantallas) |
-| 2 | Zonas sobre un plano grande: elegir una y trabajar solo esa | `folder_layout` | Rendimiento |
-| 3 | Armar el maestro desde varios planos | ninguna | Rendimiento y Lector |
-| 4 | Maqueta y render por zona; lista y cotización del proyecto | ninguna | Maqueta, Render |
+| **2 (la central)** | Armar el plano completo desde sus partes, con confirmación | `folder_layout` | Rendimiento y Lector |
+| 3 | Zonas: elegir una y trabajar solo esa | ninguna | Rendimiento |
+| 4 | Maqueta y render por zona; lista, cotización e IFC del proyecto completo | ninguna | Maqueta, Render, Instalaciones |
 
 La etapa 1 no toca el lienzo ni el lector. En la etapa 1, los documentos quedan guardados y a la vista; que la app los **lea** (fichas, cortes) es de las partes A y C. Las migraciones van en rama y se aplican solo con respaldo y el sí de Amaru.
 
