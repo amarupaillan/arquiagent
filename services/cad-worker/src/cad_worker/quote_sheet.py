@@ -29,7 +29,7 @@ STRONG = FontProperties(fname=FONTS / "Barlow-SemiBold.ttf")
 
 # Papel y columnas, en mm. Los montos se alinean a la derecha en esa posición.
 WIDTH, HEIGHT = 210.0, 297.0
-LEFT, RIGHT, TOP, BOTTOM = 18.0, 192.0, 279.0, 22.0
+LEFT, RIGHT, BOTTOM = 18.0, 192.0, 22.0
 NAME_X = 30.0
 UNIT_X = 162.0
 NAME_WIDE = 104.0
@@ -41,20 +41,22 @@ class QuoteError(ValueError):
     """La entrada no es una cotización que se pueda dibujar."""
 
 
-class _Pages:
+class Pages:
     """Hojas que se llenan de arriba hacia abajo. `y` es el borde de arriba de lo que viene."""
 
-    def __init__(self, foot: str) -> None:
+    def __init__(self, foot: str, width: float = WIDTH, height: float = HEIGHT) -> None:
         self.foot = foot
+        self.width, self.height = width, height
+        self.right = width - LEFT
         self.figures: list[Figure] = []
         self.y = 0.0
         self.new()
 
     def new(self) -> None:
-        figure = Figure(figsize=(WIDTH / 25.4, HEIGHT / 25.4))
+        figure = Figure(figsize=(self.width / 25.4, self.height / 25.4))
         self.canvas = FigureCanvasAgg(figure)
         self.figures.append(figure)
-        self.y = TOP
+        self.y = self.height - LEFT
 
     def need(self, height: float) -> bool:
         """Pasa de hoja si no cabe. Devuelve si pasó."""
@@ -80,10 +82,19 @@ class _Pages:
                 continue
             if lines[-1]:
                 lines.append("")
-            for letter in word:
-                if lines[-1] and self.wide(lines[-1] + letter, font, size) > limit:
-                    lines.append("")
-                lines[-1] += letter
+            while self.wide(word, font, size) > limit:
+                # La mayor parte que cabe, por mitades: hay direcciones web muy largas.
+                fits, over = 1, len(word)
+                while over - fits > 1:
+                    half = (fits + over) // 2
+                    if self.wide(word[:half], font, size) <= limit:
+                        fits = half
+                    else:
+                        over = half
+                lines[-1] = word[:fits]
+                lines.append("")
+                word = word[fits:]
+            lines[-1] = word
         return lines
 
     def text(
@@ -99,8 +110,8 @@ class _Pages:
     ) -> None:
         # Sin `parse_math`, dos signos $ en una línea se leerían como una fórmula.
         self.figures[-1].text(
-            x / WIDTH,
-            (y - size * POINT) / HEIGHT,
+            x / self.width,
+            (y - size * POINT) / self.height,
             text,
             fontproperties=font,
             fontsize=size,
@@ -115,8 +126,8 @@ class _Pages:
 
         self.figures[-1].add_artist(
             Line2D(
-                [start / WIDTH, RIGHT / WIDTH],
-                [self.y / HEIGHT, self.y / HEIGHT],
+                [start / self.width, self.right / self.width],
+                [self.y / self.height, self.y / self.height],
                 color=color,
                 linewidth=0.6,
             )
@@ -133,11 +144,11 @@ class _Pages:
             for number, figure in enumerate(self.figures, start=1):
                 for x, text, align in (
                     (LEFT, self.foot, "left"),
-                    (RIGHT, f"{number} de {total}", "right"),
+                    (self.right, f"{number} de {total}", "right"),
                 ):
                     figure.text(
-                        x / WIDTH,
-                        12 / HEIGHT,
+                        x / self.width,
+                        12 / self.height,
                         text,
                         fontproperties=BODY,
                         fontsize=8,
@@ -156,7 +167,7 @@ def _embedded_fonts() -> Any:
     return rc_context({**rcParams, "pdf.fonttype": 42})
 
 
-def _header(pages: _Pages, title: str) -> None:
+def _header(pages: Pages, title: str) -> None:
     pages.text(LEFT, pages.y, title, size=12, font=STRONG)
     pages.y -= 7
     for x, text, align in (
@@ -171,7 +182,7 @@ def _header(pages: _Pages, title: str) -> None:
     pages.y -= 2
 
 
-def _row(pages: _Pages, row: dict[str, str], title: str) -> None:
+def _row(pages: Pages, row: dict[str, str], title: str) -> None:
     name = pages.wrap(row["name"], BODY, 9.5, NAME_WIDE)
     about = pages.wrap(row["about"], BODY, 8, NAME_WIDE) if row["about"] else []
     height = 4.4 * len(name) + 3.8 * len(about) + 2.4
@@ -197,7 +208,7 @@ def render_quote(payload: dict[str, Any]) -> bytes:
     groups = payload["groups"]
     if sum(len(group["rows"]) for group in groups) > MAX_ROWS:
         raise QuoteError("demasiadas líneas")
-    pages = _Pages(" · ".join(filter(None, (title["name"], title["about"]))))
+    pages = Pages(" · ".join(filter(None, (title["name"], title["about"]))))
     if title["company"]:
         pages.text(LEFT, pages.y, title["company"], size=10, color=SOFT)
         pages.y -= 6

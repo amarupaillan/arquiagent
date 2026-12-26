@@ -39,7 +39,7 @@ export default async function DeliveriesPage() {
     <>
       <PageHead
         title="Entregas"
-        text="El PDF, el DXF, el IFC (BIM) y la cotización de cada plano, para bajar o compartir. Salen marcados como borrador."
+        text="El PDF, el DXF, el IFC (BIM), la cotización y el cuadro de instalaciones de cada plano, para bajar o compartir. Salen marcados como borrador."
       />
       {canDownload ? null : (
         <p className="bg-sheet shadow-card mb-3.5 rounded-xl p-4">
@@ -145,6 +145,14 @@ function DeliveryTile({
           <Button asChild variant="outline" className="min-h-11 w-full px-2 text-sm">
             <Link href={`/entregas/${plan.id}`} aria-label={`Equipos y cotización de ${plan.name}`}>
               Equipos y cotización
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="mt-2 min-h-11 w-full px-2 text-sm">
+            <Link
+              href={`/entregas/${plan.id}/instalaciones`}
+              aria-label={`Cuadro de instalaciones de ${plan.name}`}
+            >
+              Cuadro de instalaciones
             </Link>
           </Button>
         </div>

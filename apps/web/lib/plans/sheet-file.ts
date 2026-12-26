@@ -150,7 +150,12 @@ export function renderSheet(
   payload: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
   exporter:
-    "plan_sheet" | "compare_sheet" | "views_sheet" | "quote_sheet" | "ifc_export" = "plan_sheet",
+    | "plan_sheet"
+    | "compare_sheet"
+    | "views_sheet"
+    | "quote_sheet"
+    | "services_sheet"
+    | "ifc_export" = "plan_sheet",
 ): Promise<Uint8Array<ArrayBuffer>> {
   const [python, ...before] = pythonFor(exporter, env);
   return new Promise((done, fail) => {

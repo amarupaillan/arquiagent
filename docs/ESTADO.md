@@ -35,3 +35,4 @@ Unido en la rama de integración y **apagado**: sin `RENDER_ENGINE` no se puede 
 - **Falta del dueño:** la cuenta de Modal, su tope y la llave (`services/render-worker/README.md`), y aprobar D60.
 - **Ojo:** un plano con luces no lo abre la versión anterior de la app.
 - **Lista y cotización:** la lista de equipos y la cotización de cada plano, que siguen al plano (`docs/partes/lista-y-cotizacion.md`). Para escribir precios falta aplicar `supabase/paquete/etapa-0-aplicar.sql`, después de `papelera-aplicar.sql`.
+- **Cuadro de instalaciones:** qué pide cada equipo del plano en electricidad, gas, agua, desagüe y extracción, según su ficha (`docs/partes/cuadro-instalaciones.md`).
