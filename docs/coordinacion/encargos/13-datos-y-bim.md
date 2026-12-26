@@ -61,3 +61,8 @@ Propuesta del coordinador (a validar en una página de diseño antes de programa
 6. **Etapas:** (a) proyecto + carpetas + contexto; (b) zonas sobre un plano grande; (c) armar el maestro desde varios planos; (d) maqueta y render por zona.
 
 Dueños: diseño de datos y zonas, Rendimiento (ya hizo lectura por zonas); pantallas, Diseño; lo que toque base de datos va como migración aditiva, en rama, y se aplica solo con respaldo y el sí de Amaru.
+
+## G. Decisiones de Amaru (26 dic, tarde)
+
+- **No hace falta el `.rvt` nativo.** IFC basta. "Quiero que el estándar sea que todos los proyectos se hagan en BIM", porque BIM no quita entregar de la manera tradicional (PDF, DXF).  → Todo proyecto nace exportable a IFC; no es un modo aparte.
+- **Proyectos:** "que la app tenga esa mirada global [...] yo le paso todas las partes del proyecto, del plano completo, y que me ayude a armarlas [...] y después no voy a estar viendo el inmenso plano de una pura vez, sino por partes."  → Confirma plano maestro + zonas: la app ayuda a armar el total y se trabaja por partes.
