@@ -8,12 +8,12 @@ El dueño pidió construir sin esperar la prueba con croquis reales (etapa 2). E
 - **Sigue:** los primeros croquis del arquitecto. Meta: 7 de 10 correctos con 3 correcciones o menos.
 - **Falta del dueño:** las fotos y confirmar que "Help improve Claude" está desactivado.
 
-| Etapa                       | Terminó    | Aprobó                     | Qué quedó                                              |
-| --------------------------- | ---------- | -------------------------- | ------------------------------------------------------ |
-| 1 idea                      | 2026-12-11 | el dueño, en el chat (D50) | `docs/PRODUCTO.md`                                     |
-| 2 prueba                    | en curso   |                            | se hace con la app y croquis reales                    |
-| 3 y 4 diseño y arquitectura | 2026-12-11 |                            | en `docs/PRODUCTO.md`                                  |
-| 5 construcción              | 2026-12-11 |                            | foto → plano → corrección → DXF y PDF, en `main` (#23) |
+| Etapa | Terminó | Aprobó | Qué quedó |
+|---|---|---|---|
+| 1 idea | 2026-12-11 | el dueño, en el chat (D50) | `docs/PRODUCTO.md` |
+| 2 prueba | en curso | | se hace con la app y croquis reales |
+| 3 y 4 diseño y arquitectura | 2026-12-11 | | en `docs/PRODUCTO.md` |
+| 5 construcción | 2026-12-11 | | foto → plano → corrección → DXF y PDF, en `main` (#23) |
 
 ## Versión nueva (2026-12-22)
 
