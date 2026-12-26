@@ -47,7 +47,7 @@ Las etapas 1 y 2 están en buena parte hechas en esa rama. Conviene ponerla al d
 
 ## Cómo calza con IFC
 
-Nombres comprobados en el esquema IFC4 ADD2 TC1. Si Maqueta elige otra versión, cambian.
+Acordado con Maqueta (`bim-ifc.md`): IFC4, identificador estable por plano y pieza (`e1:power` para una conexión) y un conjunto de propiedades `ArquiAgent`. Clases comprobadas en el esquema IFC4 ADD2 TC1.
 
 | Dato                                | Clase                                                        | Sistema (`IfcDistributionSystem`)              |
 | ----------------------------------- | ------------------------------------------------------------ | ---------------------------------------------- |
@@ -58,7 +58,7 @@ Nombres comprobados en el esquema IFC4 ADD2 TC1. Si Maqueta elige otra versión,
 | rejilla de extracción; de inyección | `IfcAirTerminal`                                             | `EXHAUST`; `VENTILATION`                       |
 | tramo                               | `IfcDuctSegment`, `IfcPipeSegment`, `IfcCableCarrierSegment` | el de su servicio                              |
 
-Fuente y provisional van como propiedades. Un punto sin altura sale marcado, nunca a una altura inventada.
+Un equipo con conexiones sale con su clase (`IfcElectricAppliance`, `IfcSanitaryTerminal`…), no como pieza genérica: así puede llevar sus conexiones. Fuente y provisional van en `Origen`, `Certeza` y `Provisional`. Un punto sin altura sale marcado, nunca a una altura inventada.
 
 ## Primera entrega, chica
 
