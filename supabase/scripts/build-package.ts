@@ -95,6 +95,17 @@ export const STAGES: Stage[] = [
     ],
     first: "etapa-0-aplicar.sql",
   },
+  {
+    after: "20261223150000",
+    until: "20261226120000",
+    apply: "proyectos-aplicar.sql",
+    undo: "proyectos-deshacer.sql",
+    about: [
+      "SOLO AGREGA. Proyectos: carpetas que juntan planos y guardan los documentos del local. Los planos",
+      "de siempre quedan sueltos, como están.",
+    ],
+    first: "proveedores-aplicar.sql",
+  },
 ];
 
 const COUNTS = `select jsonb_build_object(

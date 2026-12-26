@@ -211,7 +211,7 @@ class DemoQuery implements PromiseLike<Answer> {
         return this.answer(matches);
       }
       if (matches.some((row) => !canDecide(this.table, row, write.values))) return refused("42501");
-      if (this.table === "project") {
+      if (this.table === "project" && "trashed_at" in write.values) {
         for (const row of matches) stampTrash(row, write.values);
         return this.answer(matches);
       }
@@ -332,7 +332,9 @@ function stampTrash(row: DemoRow, { trashed_at: asked }: DemoRow): void {
 const canDecide = (table: DemoTable, row: DemoRow, values: DemoRow): boolean =>
   table === "library_search" ||
   table === "supplier_account" ||
-  (table === "project" && Object.keys(values).join() === "trashed_at") ||
+  (table === "project" && ["trashed_at", "folder_id"].includes(Object.keys(values).join())) ||
+  // El usuario de la demostración es arquitecto: la papelera de proyectos no es suya.
+  (table === "folder" && !("trashed_at" in values)) ||
   (table === "source_allowlist" && row.purpose === "catalog") ||
   (table === "catalog_item" && row.status === "draft") ||
   (table === "proposal" && row.status === "pending" && values.decided_by === DEMO_USER.id);

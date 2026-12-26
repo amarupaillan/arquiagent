@@ -33,6 +33,10 @@ const [accountsSql, dropAccountsSql] = await Promise.all([
   text("proveedores-aplicar.sql"),
   text("proveedores-deshacer.sql"),
 ]);
+const [foldersSql, dropFoldersSql] = await Promise.all([
+  text("proyectos-aplicar.sql"),
+  text("proyectos-deshacer.sql"),
+]);
 const LAST_APPLIED = PACKAGES[0]!.after;
 
 const probe = createServer().listen(0, "127.0.0.1");
@@ -94,7 +98,7 @@ const catalog = async (c: pg.Client): Promise<string[]> =>
 const data = async (c: pg.Client): Promise<string> =>
   (
     await c.query<{ h: string }>(`select md5(string_agg(t, '|' order by t)) h from (
-      select (to_jsonb(p) - array['trashed_at', 'trashed_by'])::text t from public.project p union all select r::text from public.revision r
+      select (to_jsonb(p) - array['trashed_at', 'trashed_by', 'folder_id'])::text t from public.project p union all select r::text from public.revision r
       union all select m::text from public.membership m union all select u::text from auth.users u
       union all select o::text from storage.objects o) q`)
   ).rows[0]!.h;
@@ -323,6 +327,50 @@ async function suppliers(db: string): Promise<void> {
   await c.end();
 }
 
+/** Los proyectos, encima de todo lo anterior. */
+async function folders(db: string): Promise<void> {
+  const c = await open(db);
+  await run(c, trashSql);
+  await run(c, stageSql);
+  const tooSoon = await run(c, foldersSql);
+  check(
+    "proyectos: sin lo anterior se niega",
+    tooSoon.includes("proveedores-aplicar.sql"),
+    tooSoon,
+  );
+  await run(c, accountsSql);
+  const [before, rows] = [await catalog(c), await data(c)];
+  const early = await run(c, dropFoldersSql);
+  check("proyectos: deshacer sin aplicar se niega", early.includes("no están aplicados"), early);
+  const applied = await run(c, foldersSql);
+  check("proyectos: se aplican enteros", applied === "", applied);
+  const after = await catalog(c);
+  // La guarda del arquitecto se reemplaza a propósito: ahora también deja mover planos.
+  const lost = before.filter((x) => !after.includes(x));
+  check(
+    "  lo único que cambia de lo que había es esa guarda",
+    lost.every((x) => x.includes("guard_architect_project_update")) && (await data(c)) === rows,
+    lost.join(" | "),
+  );
+  const again = await run(c, foldersSql);
+  check("proyectos: se pueden pegar dos veces", again === "", again);
+  await c.query(
+    `insert into public.folder (org_id, name) select id, 'Local' from public.org limit 1`,
+  );
+  await c.query(
+    `update public.project p set folder_id = f.id from public.folder f where p.org_id = f.org_id`,
+  );
+  const undone = await run(c, dropFoldersSql);
+  check("proyectos: se deshacen también con planos adentro", undone === "", undone);
+  // El bucket se queda: Supabase no deja borrarlo por SQL, y sin sus políticas nadie lo lee.
+  const now = (await catalog(c)).filter((x) => !x.startsWith("bkt documents "));
+  const back = diff(before, now);
+  check("  queda como antes, sin perder planos", back === "" && (await data(c)) === rows, back);
+  const reapplied = await run(c, foldersSql);
+  check("  y se pueden aplicar de nuevo", reapplied === "", reapplied);
+  await c.end();
+}
+
 /** Las etiquetas de la librería, encima de la papelera y la cotización ya aplicadas. */
 async function tags(db: string): Promise<void> {
   const c = await open(db);
@@ -413,6 +461,7 @@ async function cli(byCli: string, byPackage: string): Promise<void> {
   await run(p, trashSql);
   await run(p, stageSql);
   await run(p, accountsSql);
+  await run(p, foldersSql);
   const expected = await catalog(p);
   await p.end();
   const [pushed, dry] = await Promise.all([push(byCli), push(byPackage, "--dry-run")]);
@@ -503,7 +552,7 @@ try {
   await packaged.query(applySql);
   await packaged.end();
   await root2.query("create database e template packaged owner postgres");
-  for (const n of ["f", "g", "h", "i", "j"])
+  for (const n of ["f", "g", "h", "i", "j", "k"])
     await root2.query(`create database ${n} template packaged owner postgres`);
   await root2.end();
 
@@ -515,6 +564,7 @@ try {
     quote("g"),
     stage("h", "i"),
     suppliers("j"),
+    folders("k"),
     process.argv.includes("--cli") ? cli("c", "d") : undefined,
   ]);
 } finally {
