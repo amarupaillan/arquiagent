@@ -38,3 +38,4 @@ Escrito el 2026-12-23, 16:35 (Chile), por el chat coordinador ("Monitor"). El qu
 | – (nuevo) | Maqueta y componentes | `12-expertos.md` parte D | Parte el 24 dic |
 
 Desde el 24 dic manda además `12-expertos.md`: lectura por capas y zonas, bases de conocimiento, librería bloqueada y diseñador de componentes.
+| 13 | [Datos: fichas, librería, cortes y BIM](13-datos-y-bim.md) | Lector, Catálogo, Maqueta, Instalaciones | 26 dic |
