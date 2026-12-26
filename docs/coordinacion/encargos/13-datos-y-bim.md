@@ -36,3 +36,13 @@ Que el techo y las alturas salgan de cortes: el arquitecto dibuja o sube un cort
 ## Orden
 
 A primero (es lo que hoy rompe el uso). B en paralelo. C y D empiezan por un diseño corto (una página en `docs/partes/`) que Amaru ve antes de programar lo grande.
+
+## E. Agregado de Amaru (26 dic): infraestructura primero, explicar en la app, convertidor
+
+> "Quiero que en la app expliques más [...] qué formato hay que poner exacto. [...] No te voy a agregar las cosas ahora porque no tengo los equipos listos [...] el lunes puedo empezar a mover los hilos para que los proveedores me pasen todas las fichas. Pero que la app esté con la infraestructura para que funcione. Hay que prever el peor de todos los casos: que hay un formato que no funcione, que tengamos un transformador de formatos. [...] La idea es que pasemos un plano 2D en AutoCAD a BIM, y que al tiro se pueda maquetar en 3D, y renderizar si tenemos los equipos."
+
+1. **No esperar datos reales.** Todo se construye y se prueba con archivos públicos o hechos por nosotros, uno por formato, incluidos casos malos (archivo roto, vacío, unidades raras, 3D sin medidas, 2D donde se esperaba 3D).
+2. **Explicar en la app** (dueños: Diseño con cada área): en cada lugar donde se sube algo, a la vista y sin abrir ayuda: qué formatos acepta, cuál conviene pedirle al proveedor, qué pasa con cada uno, tamaño máximo, y un ejemplo. Cuando algo falla, el mensaje dice qué pasó, por qué, y qué hacer (convertir, pedir otro formato, cargar a mano). Nunca "error" a secas.
+3. **Convertidor de formatos** (dueño: Catálogo, sobre `model-convert`): una sola entrada que recibe cualquier archivo, dice qué es, lo convierte al formato interno (GLB para 3D, DXF/SVG para 2D) o explica por qué no puede y ofrece el camino. Tabla de formatos visible en la app, generada desde el mismo código que convierte (para que no mienta).
+4. **Cadena completa como objetivo de prueba:** plano 2D de AutoCAD → modelo → IFC → maqueta 3D → render si están los equipos. Una prueba de punta a punta con un plano público; cada eslabón que falte se reemplaza por provisional marcado, no se cae.
+5. **Una lista para el proveedor:** texto corto que Amaru puede mandar el lunes: qué archivos pedir por equipo (3D en STEP/IFC/DWG 3D, símbolo 2D en DWG, ficha técnica PDF con conexiones) y en qué orden de preferencia.
