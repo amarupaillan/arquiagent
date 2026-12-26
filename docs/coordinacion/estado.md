@@ -124,3 +124,4 @@ Segunda tanda, en orden de menos a más choques con la rama de A: `respaldo-base
   3. **Quién lo busca:** la app. `plan-core`, el PDF y el DXF reciben los símbolos como dato aparte y no leen la base.
   4. **Si no hay, no se encuentra, o su tamaño no calza con `footprint` (más de 30 mm):** el rectángulo de hoy. Nunca se estira.
   5. **Solo es dibujo:** choques, cotas, medidas y calce siguen con `footprint`. El IFC puede ignorarlo, o usarlo como dibujo en planta del equipo.
+- 2026-12-26 (Chile) · Integrador · `main` = 29bbf43: entraron #81 (guía de archivos en la librería), #82 (3D en DXF), #83 (muros, vanos y losas como elementos IFC; corrige el IFC que no salía con un desagüe en el muro) y #84 (leer las alturas de un corte en DXF), autorizados por Amaru. Sin SQL ni variables. La anterior, 5f7ee5b, quedó 6 de 6 en verde. Solo queda #74 (cuadro de instalaciones), en corrección.
