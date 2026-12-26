@@ -5,9 +5,9 @@
  * reads elements and not loose triangles; the rest goes as meshes. A manufacturer's 3D file never goes
  * in: equipment has its generic shape. See docs/partes/bim-ifc.md.
  */
+import { partSpec } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 
-import { wallMaterial } from "./component/wall.ts";
 import { meshSolid } from "./mesh.ts";
 import { alongProfile, heightAtU } from "./profile.ts";
 import { planSolids, spacesOf } from "./solids.ts";
@@ -29,6 +29,8 @@ export interface IfcProps {
   readonly Certeza: string;
   readonly Marca?: string;
   readonly Modelo?: string;
+  /** Revestimiento o pintura de un muro. Sin espesor: no se sabe. */
+  readonly Terminacion?: string;
 }
 
 type Point = readonly [number, number];
@@ -170,7 +172,8 @@ function wallOf(plan: PlanDoc, entity: string, shape: PrismShape): IfcWall | und
     a: mirror(axis.a),
     b: mirror(axis.b),
     thickness: axis.thickness,
-    material: wallMaterial(wall?.component) ?? "Muro",
+    // La capa tiene todo el espesor: es de lo construido, no de lo que lo cubre.
+    material: partSpec(wall?.component, "core").material ?? "Muro",
     z0: shape.z0,
     z1: shape.z1,
     outline: shape.footprint.map(mirror),
@@ -206,6 +209,16 @@ function prismsOf(solids: readonly Solid[]): IfcPrism[] | undefined {
     prisms.push({ outline: shape.footprint.map(mirror), z0: shape.z0, z1: shape.z1 });
   }
   return prisms;
+}
+
+/** Lo que cubre un muro: su revestimiento, o su pintura. */
+function finishOf(plan: PlanDoc, id: string): string | undefined {
+  const component = plan.walls[id]?.component;
+  const of = (part: string): string | undefined => {
+    const spec = component?.parts[part];
+    return spec === undefined || spec.hidden === true ? undefined : spec.material;
+  };
+  return of("cladding") ?? of("paint");
 }
 
 function factsOf(plan: PlanDoc, id: string): Pick<IfcProps, "Origen" | "Certeza"> {
@@ -249,7 +262,10 @@ export function ifcJob(
     const product = piece?.catalog_id ? products.get(piece.catalog_id) : undefined;
     const facts = factsOf(plan, entity);
     // A floor and its space share an id: the floor is the derived one.
-    const id = entity_type === "floor" ? `${entity}:floor` : entity;
+    // Lo mismo con lo agregado a un muro (un desagüe, una ventilación) y su muro.
+    const onWall = entity_type === "element" && element === undefined && entity in plan.walls;
+    const id = entity_type === "floor" ? `${entity}:floor` : onWall ? `${entity}:extras` : entity;
+    const finish = entity_type === "wall" ? finishOf(plan, entity) : undefined;
     const room = spaces.find((space) => space.id === entity)?.name;
     const wall =
       entity_type === "wall" && first.shape.kind === "prism"
@@ -263,7 +279,11 @@ export function ifcJob(
       name:
         piece?.label ??
         element?.label ??
-        (room ? `${NAMES[entity_type]} de ${room}` : NAMES[entity_type]),
+        (onWall
+          ? "Agregado a un muro"
+          : room
+            ? `${NAMES[entity_type]} de ${room}`
+            : NAMES[entity_type]),
       meshes: wall || prisms ? [] : solids.map(meshOf),
       ...(wall ? { wall } : {}),
       ...(prisms ? { prisms } : {}),
@@ -276,6 +296,7 @@ export function ifcJob(
         ...facts,
         ...(product?.brand ? { Marca: product.brand } : {}),
         ...(product?.model ? { Modelo: product.model } : {}),
+        ...(finish ? { Terminacion: finish } : {}),
       },
     };
   });

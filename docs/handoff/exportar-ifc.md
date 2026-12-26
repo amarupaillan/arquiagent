@@ -44,3 +44,5 @@ Límites:
 - La puerta o ventana trae la forma de la maqueta, no una familia de Revit.
 
 **Falta probar en un Revit (o ArchiCAD) real:** que los muros lleguen como muros y se puedan estirar, que las puertas sigan en su vano al moverlas, y con qué opción de importación («Abrir IFC» y no «Vincular»).
+
+La capa de un muro lleva su material de construcción («Muro» si no se sabe); el revestimiento o la pintura van en la propiedad `Terminacion`, sin espesor. Lo agregado a un muro (desagüe, ventilación) es una pieza aparte, `<muro>:extras`.

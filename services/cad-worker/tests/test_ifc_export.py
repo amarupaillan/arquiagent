@@ -216,3 +216,32 @@ def test_walls_doors_and_windows_are_elements_also_under_a_gable(tmp_path: Path)
         }
         layers = wall.HasAssociations[0].RelatingMaterial.ForLayerSet.MaterialLayers
         assert layers[0].LayerThickness == 150
+
+
+def test_a_wall_with_a_drain_still_exports(tmp_path: Path) -> None:
+    from cad_worker.ifc_export import export
+
+    drain = {
+        "kind": "box",
+        "x": {"at": "center", "size": 100},
+        "y": {"at": "center", "size": 100},
+        "z": {"at": "start", "gap": 300, "size": 100},
+    }
+    ops = [
+        {
+            "op": "wall.add",
+            "id": "w1",
+            "a": {"x": 0, "y": 0},
+            "b": {"x": 4000, "y": 0},
+            "thickness": 150,
+            "kind": "existing",
+        },
+        {
+            "op": "wall.set",
+            "id": "w1",
+            "patch": {"component": {"parts": {"drain": {"shape": drain}}}},
+        },
+    ]
+    job = node("job", stdin=json.dumps({"ops": ops}))
+    assert {"w1", "w1:extras"} <= {item["id"] for item in job["items"]}
+    export(job)  # un GlobalId repetido no pasa el esquema

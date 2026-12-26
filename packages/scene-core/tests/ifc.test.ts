@@ -101,3 +101,42 @@ describe("ifcJob", () => {
     expect(item("e1").name).toBe("Horno combi");
   });
 });
+
+describe("un muro con terminación o con algo agregado", () => {
+  const withWall = (component: PlanDoc["walls"][string]["component"]): PlanDoc => {
+    const base = plan();
+    return { ...base, walls: { ...base.walls, w1: { ...base.walls.w1!, component: component! } } };
+  };
+  const itemsOf = (made: PlanDoc) => ifcJob(made, "p", title).items;
+
+  it("la capa es de lo que está construido; el revestimiento o la pintura van aparte", () => {
+    const tiled = withWall({
+      parts: { core: { material: "ladrillo" }, cladding: { material: "porcelanato" } },
+    });
+    const w1 = itemsOf(tiled).find((found) => found.id === "w1")!;
+    expect(w1.wall!.material).toBe("ladrillo");
+    expect(w1.props.Terminacion).toBe("porcelanato");
+    const painted = itemsOf(withWall({ parts: { paint: { material: "pintura" } } }));
+    expect(painted.find((found) => found.id === "w1")!.wall!.material).toBe("Muro");
+  });
+
+  it("lo agregado al muro no repite su id, y es el mismo cada vez", () => {
+    const drained = withWall({
+      parts: {
+        drain: {
+          shape: {
+            kind: "box",
+            x: { at: "center", size: 100 },
+            y: { at: "center", size: 100 },
+            z: { at: "start", gap: 300, size: 100 },
+          },
+        },
+      },
+    });
+    const ids = itemsOf(drained).map((found) => found.id);
+    expect(ids).toContain("w1");
+    expect(ids).toContain("w1:extras");
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(itemsOf(drained).map((found) => found.id)).toEqual(ids);
+  });
+});
