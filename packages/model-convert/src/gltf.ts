@@ -43,7 +43,8 @@ export function packGltf(bytes: Uint8Array): Uint8Array {
   const images = ((json as { images?: Stored[] }).images ?? []).map((image) => {
     if (image.uri === undefined) return image;
     const { data, type } = inside(image);
-    const { uri: _, ...rest } = image;
+    const rest = { ...image };
+    delete rest.uri;
     views.push({ buffer: 0, byteOffset: add(data), byteLength: data.byteLength });
     return { ...rest, mimeType: image.mimeType ?? type, bufferView: views.length - 1 };
   });
