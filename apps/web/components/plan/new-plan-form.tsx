@@ -89,7 +89,8 @@ export function NewPlanForm() {
       return;
     }
     // Un Word o un video no es una foto dañada: se dice qué sí sirve.
-    if (file.type !== "" && !file.type.startsWith("image/")) return setProblem(NOT_CAD);
+    if (kind === "other" && file.type !== "" && !file.type.startsWith("image/"))
+      return setProblem(NOT_CAD);
     await choose(file);
   };
 
