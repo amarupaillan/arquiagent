@@ -14,15 +14,17 @@ En **Librería › Proveedores › Ya tengo los archivos** se eligen o se arrast
 
 | Archivo | Qué hace la app |
 |---|---|
-| STEP, FBX, OBJ | Lo convierte para la maqueta y guarda también el original |
+| STEP, IGES, FBX, DAE, GLTF, OBJ, STL, 3DS | Lo convierte para la maqueta y guarda también el original |
 | GLB | Lo usa tal cual |
 | DWG | Si tiene volumen, lo convierte para la maqueta y guarda el original, diga o no "3D" su nombre. Si es un dibujo plano, lo guarda como dibujo y lo dice |
 | RFA, SKP | Los guarda, pero la maqueta todavía no los abre |
 | PDF | Lo guarda como ficha. Si nombra el modelo, llena medidas y conexiones que falten, por confirmar |
 | Fotos JPG, PNG, WEBP | Las guarda todas; la primera es la de la ficha |
-| DXF, RVT, HEIC, RAR y otros | No los guarda, y dice qué hacer |
+| DXF, IFC, SVG, RVT, HEIC, RAR y otros | No los guarda, y dice qué hacer |
 
-Si un equipo no tiene medidas, se usan las de su 3D, por confirmar, y su ficha dice que salieron de ahí. No se toman de un OBJ, que no dice en qué unidad está, ni de un 3D al que se le perdieron partes. Un DWG sin unidad se lee en milímetros y se avisa. Cuando llega una ficha en PDF que nombra el modelo, mandan las de la ficha. Si al convertir se perdieron partes, se avisa al guardar y en la ficha del equipo.
+Si un equipo no tiene medidas, se usan las de su 3D, por confirmar, y su ficha dice que salieron de ahí. No se toman de un OBJ, un STL o un 3DS, que no dicen en qué unidad están, ni de un 3D al que se le perdieron partes. Un DWG sin unidad se lee en milímetros y se avisa. Cuando llega una ficha en PDF que nombra el modelo, mandan las de la ficha. Si al convertir se perdieron partes, se avisa al guardar y en la ficha del equipo.
+
+El estado de cada formato, abra o no, está en `docs/catalogo/formatos.md`.
 
 ## Topes
 
