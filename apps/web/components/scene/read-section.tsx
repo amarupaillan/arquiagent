@@ -28,7 +28,7 @@ export function ReadSection({
       const answer = (await response.json()) as Proposal | { error?: { message?: string } };
       if ("kind" in answer && answer.kind === "form") {
         onForm(answer.form);
-        setSaid(`Leí: ${answer.cotas}. Izquierda y derecha son las del dibujo; revise en azul.`);
+        setSaid(`Leí: ${answer.cotas} Izquierda y derecha son las del dibujo; revise en azul.`);
       } else if ("kind" in answer) {
         setSaid(answer.text);
       } else {

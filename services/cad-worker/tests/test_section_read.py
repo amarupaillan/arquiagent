@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import io
+import json
+import subprocess
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -47,14 +50,14 @@ def test_reads_the_heights_from_the_floor_and_where_they_are() -> None:
         ("middle", 3200),
         ("right", 2400),
     ]
-    assert answer["flat"] is False and answer["curved"] is False
+    assert answer["lines"] == [] and answer["curved"] is False
 
 
 def test_the_written_number_wins_and_metres_without_units_are_understood() -> None:
     flat = [(0, 0), (4000, 0), (4000, 2400), (0, 2400)]
     answer = read(section(flat, [(0, 2400, "2,50")], units=0))
-    assert answer["heights"] == [{"at": "left", "mm": 2500, "cota": "2,50"}]
-    assert answer["flat"] is True
+    assert answer["heights"] == [{"at": "left", "mm": 2500, "cota": "2,50", "drawn": 2400}]
+    assert answer["lines"] == [[2400, 2400]]
 
 
 def test_a_cota_that_cannot_be_read_gives_no_height() -> None:
@@ -102,5 +105,26 @@ def test_a_dimension_style_that_shows_other_units_is_read_as_shown() -> None:
     stream = io.StringIO()
     doc.write(stream)
     assert read(stream.getvalue().encode())["heights"] == [
-        {"at": "left", "mm": 2400, "cota": "240"}
+        {"at": "left", "mm": 2400, "cota": "240", "drawn": 2.4}
     ]
+
+
+def test_autocad_format_codes_are_not_part_of_the_number() -> None:
+    answer = read(section(GABLE, [(0, 2400, "\\A1;2,40"), (4000, 2400, "{\\H0.8x;2,40}")]))
+    assert [h["mm"] for h in answer["heights"]] == [2400, 2400]
+
+
+@pytest.mark.parametrize(
+    ("data", "code", "key"),
+    [(section(GABLE, [(0, 2400, "")]), 0, "heights"), (b"nada", 2, "error")],
+)
+def test_the_command_reads_in_a_bounded_child(data: bytes, code: int, key: str) -> None:
+    run = subprocess.run(
+        [sys.executable, "-I", "-m", "cad_worker.section_read"],
+        input=data,
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert run.returncode == code, run.stderr[-500:]
+    assert key in json.loads(run.stdout)

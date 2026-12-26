@@ -17,10 +17,11 @@ const Reply = z.object({
         at: z.enum(["left", "middle", "right"]),
         mm: z.number().int(),
         cota: z.string().max(40),
+        drawn: z.number(),
       }),
     )
     .max(200),
-  flat: z.boolean(),
+  lines: z.array(z.tuple([z.number(), z.number()])).max(500),
   curved: z.boolean(),
   unreadable: z.array(z.string().max(40)).max(200),
 });

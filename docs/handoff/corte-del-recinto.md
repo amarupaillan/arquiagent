@@ -14,7 +14,8 @@ No hace todavía: dibujar un perfil libre, agregar o quitar quiebres, correr un 
 
 En el corte, «Leer un corte dibujado (DXF)»: se leen las cotas verticales que parten del piso y se propone plano, inclinado, dos aguas o bóveda, en azul. Todo con código (`cad_worker/section_read.py` y `lib/section/proposal.ts`), sin IA y sin guardar el archivo.
 
-- Sin cota no hay altura: se pregunta. También si hay dos alturas para el mismo lado.
+- Sin cota no hay altura: se pregunta. También si hay dos alturas para el mismo lado, o dos alturas sin una línea de cielo que vaya de una a otra.
+- El archivo se analiza en un proceso aparte con tope de memoria y de tiempo.
 - Izquierda y derecha son las del dibujo; la propuesta va de izquierda a derecha del plano.
 - No lee cenefas ni vigas del corte, ni DWG.
 - Probado con cortes dibujados por nosotros, no con uno de la oficina.
