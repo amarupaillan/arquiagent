@@ -20,7 +20,7 @@ const WHY = {
 /**
  * `flat`: es un dibujo plano. `partial`: se convirtió, pero al equipo le faltan partes. `unitless`: no
  * dice en qué unidad está, y se leyó en milímetros. `apart`: sus datos están en otros archivos.
- * `broken`: está dañado o no trae ningún cuerpo. `heavy`: tiene más detalle del que se puede mostrar.
+ * `broken`: no se pudo leer, por el archivo o por nosotros. `heavy`: tiene más detalle del que se puede mostrar.
  */
 export const TOLD = ["flat", "partial", "unitless", "apart", "broken", "heavy"] as const;
 export type Told = (typeof TOLD)[number];

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { UNITLESS } from "@arquiagent/model-convert";
+import { saysUnits } from "@arquiagent/model-convert";
 import type { ModelBounds } from "@arquiagent/scene-core";
 import { z } from "zod";
 
@@ -220,9 +220,10 @@ export async function keepFile(
   if (error || !data) throw unavailable();
 
   const ready = bounds !== null;
-  // Un OBJ, un STL o un 3DS nunca dicen en qué unidad están ni para dónde es arriba, y a un 3D incompleto le puede faltar la
+  // Un OBJ, un STL o un 3DS nunca dicen en qué unidad están, y a un 3D incompleto le puede faltar la
   // pata o el ducto: de ahí no sale una medida.
-  const measures = !UNITLESS.has(format) && told !== "partial";
+  const hasUnits = saysUnits(bytes, format);
+  const measures = hasUnits && told !== "partial";
   await link(db, member, product.id, {
     kind,
     id: solid(ready, told) ? data.id : null,
@@ -236,7 +237,7 @@ export async function keepFile(
     repeated: false,
     ready,
     flat: told === "flat",
-    note: noteOf(kind, format, ready, told, product),
+    note: noteOf(kind, format, ready, hasUnits, told, product),
   };
 }
 const EMPTY = new Uint8Array();
@@ -274,6 +275,7 @@ function noteOf(
   kind: Kept["kind"],
   format: string,
   ready: boolean,
+  hasUnits: boolean,
   told: Told | undefined,
   { confirmed, dims }: Product,
 ): string | null {
@@ -286,7 +288,7 @@ function noteOf(
   if (told === "broken" || told === "heavy") {
     const why =
       told === "broken"
-        ? "está dañado o no trae ningún cuerpo 3D. Bájelo de nuevo o pídalo otra vez"
+        ? "puede estar dañado, no traer un cuerpo 3D o ser de una versión que no leo. Pida al fabricante el 3D en STEP"
         : "tiene más detalle del que la maqueta puede mostrar. Pida al fabricante una versión simplificada";
     return `Guardé el ${format.toUpperCase()} original, pero no lo pude abrir: ${why}. Mientras tanto, el equipo se ve como antes.`;
   }
@@ -301,8 +303,8 @@ function noteOf(
     const said = "Al convertirlo se perdieron algunas partes. El original quedó completo.";
     return dims ? said : `${said} Por eso no tomé sus medidas: tráigame su ficha o escríbalas.`;
   }
-  if (UNITLESS.has(format) && dims === null) {
-    return `Un ${format.toUpperCase()} no dice en qué unidad está: no tomé sus medidas. Tráigame su ficha o escríbalas.`;
+  if (kind === "model" && !hasUnits && dims === null) {
+    return `Este ${format.toUpperCase()} no dice en qué unidad está: no tomé sus medidas. Tráigame su ficha o escríbalas.`;
   }
   if (told === "unitless" && dims === null) {
     return "El archivo no dice en qué unidad está. Lo leí en milímetros: revise sus medidas.";

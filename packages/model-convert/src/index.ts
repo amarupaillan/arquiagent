@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 
-import { type Failure, FORMATS, type Format, LIMITS, type Size, UNITLESS } from "./limits.ts";
+import { type Failure, FORMATS, type Format, LIMITS, saysUnits, type Size } from "./limits.ts";
 
-export { FORMATS, type Failure, type Format, LIMITS, type Size, UNITLESS };
+export { FORMATS, type Failure, type Format, LIMITS, saysUnits, type Size };
 
 export type Converted = { glb: Uint8Array } | { why: Failure };
 

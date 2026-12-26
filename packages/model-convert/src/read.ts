@@ -30,6 +30,9 @@ const GREY: Part["color"] = [0.72, 0.73, 0.75];
 /** Z up to Y up. What looked to -Y, the usual front of a drawing, looks to +Z, the front of glTF. */
 const Z_UP = new Matrix4().makeRotationX(-Math.PI / 2);
 
+/** X up to Y up, with the front where it was. */
+const X_UP = new Matrix4().makeRotationZ(Math.PI / 2);
+
 /** Metres and Y up when the file says its units. Those that never do keep the numbers they had. */
 export async function toGlb(bytes: Uint8Array, format: Format, like?: Size): Promise<Uint8Array> {
   const parts = new Parts();
@@ -58,8 +61,10 @@ const READERS: Record<
     standing(new OBJLoader().parse(inTriangles(new TextDecoder().decode(bytes))), "y", like),
   // The custom of machine shops and of 3D Studio is Z up.
   stl: (bytes, like) => standing(new Mesh(new STLLoader().parse(bufferOf(bytes))), "z", like),
-  "3ds": (bytes, like) =>
-    standing(new TDSLoader(noPictures()).parse(bufferOf(bytes), ""), "z", like),
+  "3ds": (bytes, like) => {
+    blankPage();
+    return standing(new TDSLoader(noPictures()).parse(bufferOf(bytes), ""), "z", like);
+  },
 };
 
 const upright = ([x, y, z]: readonly [number, number, number]): number[] => [x, z, -y];
@@ -72,15 +77,26 @@ class NoPictures extends Loader<Texture> {
 }
 
 const noPictures = (): LoadingManager => new LoadingManager().addHandler(/./, new NoPictures());
+/** Collada and 3DS do not ask the manager: they make a picture of a page. This one never opens. */
+function blankPage(): void {
+  const picture = { addEventListener: () => undefined, removeEventListener: () => undefined };
+  Object.assign(globalThis, { document: { createElementNS: () => ({ ...picture }) } });
+}
 const bufferOf = (bytes: Uint8Array): ArrayBuffer => new Uint8Array(bytes).buffer;
 
-/** Collada says its units and which way is up, and the loader heeds both. */
+/** Collada says its units and which way is up. The loader heeds both, but for X up. */
 function readDae(bytes: Uint8Array): Object3D {
   // Node has no reader of XML. This one opens nothing outside, and stops at the first mistake.
   Object.assign(globalThis, { DOMParser });
-  const read = new ColladaLoader(noPictures()).parse(new TextDecoder().decode(bytes), "");
+  blankPage();
+  const said = new TextDecoder().decode(bytes);
+  // The loader stops if this is missing, and it is only the units and the way up.
+  const text = /<asset[\s/>]/.test(said) ? said : said.replace(/<COLLADA[^>]*>/, "$&<asset/>");
+  const read = new ColladaLoader(noPictures()).parse(text, "");
   if (!read) throw new Refused("damaged");
-  return read.scene;
+  const root = new Group().add(read.scene);
+  if (/<up_axis>\s*X_UP\s*</.test(text)) root.applyMatrix4(X_UP);
+  return root;
 }
 
 function readFbx(bytes: Uint8Array) {

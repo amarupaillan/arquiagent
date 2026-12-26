@@ -12,8 +12,8 @@ La lista que usa la app es `apps/web/lib/library/formats.ts`: de ahí salen el b
 | GLTF | Parcial | Abre si trae todo adentro. Si sus datos están en otros archivos (`.bin`, fotos), se guarda y se pide el GLB |
 | STEP, STP | Abre | Con su unidad y sus colores |
 | IGES, IGS | Abre | Con su unidad y sus colores, si los trae |
-| FBX | Abre | Con su unidad. Sin fotos de textura |
-| DAE | Abre | Con su unidad y su lado de arriba. Sin fotos de textura |
+| FBX | Abre | Con su unidad. Sin fotos de textura. No lee versiones muy antiguas: binario anterior a 6.4 ni texto anterior a 7.0 |
+| DAE | Abre | Con su unidad y su lado de arriba. Sin fotos de textura. Si no dice su unidad, no se toman medidas |
 | DWG | Parcial | Abre lo que tiene volumen. Avisa si se perdieron partes o si no dice su unidad |
 | OBJ, STL, 3DS | Parcial | Se ven, pero el formato no dice su unidad: no se toman medidas. STL no trae colores |
 | DXF | No abre | Pendiente: sigue después de esta entrega |

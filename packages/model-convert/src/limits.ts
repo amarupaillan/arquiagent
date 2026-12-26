@@ -10,8 +10,15 @@ export const LIMITS = {
 } as const;
 
 export const FORMATS = ["step", "iges", "fbx", "dae", "gltf", "obj", "stl", "3ds"] as const;
-/** These never say their units: the numbers come out as they were, and are not a size. */
-export const UNITLESS: ReadonlySet<string> = new Set(["obj", "stl", "3ds"]);
+const UNITLESS: ReadonlySet<string> = new Set(["obj", "stl", "3ds"]);
+/**
+ * Whether the file says in what units it is. An OBJ, an STL and a 3DS never do: their numbers come out
+ * as they were, and are not a size. A Collada file should, and some do not.
+ */
+export const saysUnits = (bytes: Uint8Array, format: string): boolean =>
+  format === "dae"
+    ? /<unit\s[^>]*\bmeter\s*=/.test(new TextDecoder().decode(bytes))
+    : !UNITLESS.has(format);
 /** `parts` is not a file of a manufacturer: it is what `cad_worker.equipment` took out of a DWG. */
 export type Format = (typeof FORMATS)[number] | "parts";
 

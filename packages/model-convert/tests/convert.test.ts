@@ -8,7 +8,7 @@ import { Box3, type Mesh, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, it } from "vitest";
 
-import { convertModel, type ConvertOptions, type Format } from "../src/index.ts";
+import { convertModel, type ConvertOptions, type Format, saysUnits } from "../src/index.ts";
 
 /** An oven of our own, 870 × 790 × 1070 mm: door to the front, red pipe on top, behind. */
 const OVEN = { w: 870, d: 805, h: 1070 };
@@ -154,7 +154,7 @@ const stlTextOf = (): Uint8Array =>
       )
       .join("\n")}\nendsolid caja\n`,
   );
-const maxOf = (): Uint8Array => {
+const maxOf = (picture = false): Uint8Array => {
   const chunk = (id: number, ...inside: Buffer[]): Buffer => {
     const body = Buffer.concat(inside);
     const head = Buffer.alloc(6);
@@ -164,19 +164,29 @@ const maxOf = (): Uint8Array => {
   };
   const shorts = (...n: number[]): Buffer => Buffer.from(new Uint16Array(n).buffer);
   const points = Buffer.from(new Float32Array(BOX.corners.flat()).buffer);
+  const skin = chunk(
+    0xafff,
+    chunk(0xa000, Buffer.from("piel\0")),
+    chunk(0xa200, chunk(0xa300, Buffer.from("a.png\0"))),
+  );
   const mesh = chunk(
     0x4100,
     chunk(0x4110, shorts(BOX.corners.length), points),
     chunk(0x4120, shorts(BOX.faces.length, ...BOX.faces.flatMap((face) => [...face, 0]))),
   );
-  return new Uint8Array(chunk(0x4d4d, chunk(0x3d3d, chunk(0x4000, Buffer.from("caja\0"), mesh))));
+  return new Uint8Array(
+    chunk(
+      0x4d4d,
+      chunk(0x3d3d, ...(picture ? [skin] : []), chunk(0x4000, Buffer.from("caja\0"), mesh)),
+    ),
+  );
 };
-const daeOf = (before = ""): Uint8Array =>
+const daeOf = (before = "", diffuse = "<color>0.8 0.1 0.1 1</color>"): Uint8Array =>
   new TextEncoder().encode(`<?xml version="1.0"?>${before}
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
 <asset><unit name="centimeter" meter="0.01"/><up_axis>Z_UP</up_axis></asset>
 <library_images><image id="i"><init_from>http://ejemplo.invalid/a.png</init_from></image></library_images>
-<library_effects><effect id="e"><profile_COMMON><technique sid="c"><lambert><diffuse><color>0.8 0.1 0.1 1</color></diffuse></lambert></technique></profile_COMMON></effect></library_effects>
+<library_effects><effect id="e"><profile_COMMON><newparam sid="su"><surface type="2D"><init_from>i</init_from></surface></newparam><newparam sid="sa"><sampler2D><source>su</source></sampler2D></newparam><technique sid="c"><lambert><diffuse>${diffuse}</diffuse></lambert></technique></profile_COMMON></effect></library_effects>
 <library_materials><material id="m"><instance_effect url="#e"/></material></library_materials>
 <library_geometries><geometry id="g"><mesh>
 <source id="p"><float_array id="pa" count="24">${BOX.corners
@@ -221,6 +231,24 @@ it("a Collada file comes in its units, on its feet, in its colour and without it
   }>;
   const [r = 0, g = 1] = look!.pbrMetallicRoughness.baseColorFactor;
   expect(r).toBeGreaterThan(g * 3);
+});
+
+it("a file with pictures opens without them", async () => {
+  const painted = daeOf("", '<texture texture="sa" texcoord="UV"/>');
+  expect(new TextDecoder().decode(painted)).toContain("<texture");
+  expect(await sizeOf(painted, "dae")).toEqual([0.6, 0.85, 0.7]);
+  expect(await sizeOf(maxOf(true), "3ds")).toEqual([600, 850, 700]);
+});
+
+it("a Collada file with X up stands up, and one that says nothing opens and is not a size", async () => {
+  const change = (from: RegExp, to: string): Uint8Array =>
+    new TextEncoder().encode(new TextDecoder().decode(daeOf()).replace(from, to));
+  expect(await sizeOf(change(/Z_UP/, "X_UP"), "dae")).toEqual([0.7, 0.6, 0.85]);
+  expect(saysUnits(daeOf(), "dae")).toBe(true);
+  for (const bytes of [change(/<asset>.*<\/asset>/, ""), change(/<unit[^>]*>/, "")]) {
+    expect("glb" in (await convertModel(bytes, "dae"))).toBe(true);
+    expect(saysUnits(bytes, "dae")).toBe(false);
+  }
 });
 
 it("XML that grows by itself or is cut does not hang the program", async () => {

@@ -31,7 +31,6 @@ import { ActButton, FIELD, Notice } from "./parts";
 
 /** Con lo que se abre a la vista. Lo que no se recibe se explica al traerlo. */
 const OPENS = LIBRARY_FORMATS.filter(({ use, state }) => use === "model" && state !== "no");
-(".zip,.step,.stp,.iges,.igs,.fbx,.dae,.obj,.stl,.3ds,.glb,.gltf,.dwg,.rfa,.skp,.pdf,.jpg,.jpeg,.png,.webp");
 /** Menos que esto no dice quién ni cuándo. El servidor pide lo mismo. */
 const MIN_PERMISSION = 8;
 /** El servidor convierte el 3D antes de contestar. */

@@ -178,7 +178,7 @@ describe("guardar los archivos que trae la persona", () => {
   it("un archivo roto se guarda y dice por qué no se abre y qué hacer", async () => {
     const { ready, note } = await keep(bytesOf("ISO-10303-21; roto"), "HL-600.step");
     expect(ready).toBe(false);
-    expect(note).toMatch(/STEP original.*está dañado.*Bájelo de nuevo/);
+    expect(note).toMatch(/STEP original.*puede estar dañado.*versión que no leo.*STEP/);
   });
 
   it("un GLTF que viene sin sus otros archivos se guarda, y se dice qué sirve", async () => {
