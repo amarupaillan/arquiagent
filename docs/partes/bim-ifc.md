@@ -38,7 +38,7 @@ Botón **Descargar IFC** junto a PDF y DXF, con la versión guardada:
 
 Se da por lista cuando: la validación pasa, web-ifc cuenta las mismas piezas que el plano, y el dueño lo abre en un visor gratuito.
 
-Límite que hay que saber: la geometría va como malla. En Revit se vería y se podría medir, pero esperamos que los muros no queden como muros editables. Hacerlos editables es un segundo paso.
+Segundo paso, hecho: muros con eje, capa y extrusión, con sus vanos, para que lleguen como elementos (`docs/handoff/exportar-ifc.md`). **Falta comprobarlo en un Revit real.**
 
 El archivo 3D de una marca solo entra si su licencia permite entregarlo; si no, va la forma genérica con sus medidas.
 

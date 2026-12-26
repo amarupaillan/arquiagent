@@ -1,14 +1,17 @@
 /**
  * What goes into an IFC file, as plain data: `cad_worker.ifc_export` only writes it down. The geometry
- * is the same as the 3D model, as meshes, in millimetres with z up and y pointing away from the person
- * (the plan draws y downwards). A manufacturer's 3D file never goes in: equipment has its generic shape.
- * See docs/partes/bim-ifc.md.
+ * is the same as the 3D model, in millimetres with z up and y pointing away from the person (the plan
+ * draws y downwards). Walls, their openings and flat slabs go as extrusions, so that a BIM program
+ * reads elements and not loose triangles; the rest goes as meshes. A manufacturer's 3D file never goes
+ * in: equipment has its generic shape. See docs/partes/bim-ifc.md.
  */
+import { partSpec } from "@arquiagent/ops-schema";
 import type { PlanDoc } from "@arquiagent/plan-contract";
 
 import { meshSolid } from "./mesh.ts";
+import { alongProfile, heightAtU } from "./profile.ts";
 import { planSolids, spacesOf } from "./solids.ts";
-import type { EntityType, Solid, Vec2 } from "./types.ts";
+import type { EntityType, PrismShape, Solid, Vec2 } from "./types.ts";
 
 export interface IfcMesh {
   /** x, y, z, mm. */
@@ -26,13 +29,53 @@ export interface IfcProps {
   readonly Certeza: string;
   readonly Marca?: string;
   readonly Modelo?: string;
+  /** Revestimiento o pintura de un muro. Sin espesor: no se sabe. */
+  readonly Terminacion?: string;
+}
+
+type Point = readonly [number, number];
+
+/** A vertical extrusion: `outline` goes up from `z0` to `z1`. */
+export interface IfcPrism {
+  readonly outline: readonly Point[];
+  readonly z0: number;
+  readonly z1: number;
+}
+
+export interface IfcVoid {
+  readonly id: string;
+  /** Along the axis, from `a`. */
+  readonly s0: number;
+  readonly s1: number;
+  readonly z0: number;
+  readonly z1: number;
+}
+
+export interface IfcWall {
+  readonly a: Point;
+  readonly b: Point;
+  readonly thickness: number;
+  readonly material: string;
+  readonly z0: number;
+  /** Flat top: the outline with its corners resolved, extruded up to `z1`. */
+  readonly outline: readonly Point[];
+  readonly z1: number;
+  /**
+   * Sloped or vaulted top: the side view, `[along the axis, height]`, extruded across the thickness.
+   * Its ends are square.
+   */
+  readonly elevation?: readonly Point[];
+  readonly openings: readonly IfcVoid[];
 }
 
 export interface IfcItem {
   readonly id: string;
   readonly ifcClass: string;
   readonly name: string;
+  /** Empty when the piece goes as `wall` or `prisms`. */
   readonly meshes: readonly IfcMesh[];
+  readonly wall?: IfcWall;
+  readonly prisms?: readonly IfcPrism[];
   readonly props: IfcProps;
 }
 
@@ -116,6 +159,68 @@ function meshOf(solid: Solid): IfcMesh {
   return { points, triangles };
 }
 
+const mirror = (p: Vec2): Point => [p.x, -p.y || 0];
+
+/** A wall, as the axis, section and holes a BIM program understands. */
+function wallOf(plan: PlanDoc, entity: string, shape: PrismShape): IfcWall | undefined {
+  const { axis } = shape;
+  if (axis === undefined) return undefined;
+  const length = Math.hypot(axis.b.x - axis.a.x, axis.b.y - axis.a.y);
+  const d = { x: (axis.b.x - axis.a.x) / length, y: (axis.b.y - axis.a.y) / length };
+  const wall = plan.walls[entity];
+  const made = {
+    a: mirror(axis.a),
+    b: mirror(axis.b),
+    thickness: axis.thickness,
+    // La capa tiene todo el espesor: es de lo construido, no de lo que lo cubre.
+    material: partSpec(wall?.component, "core").material ?? "Muro",
+    z0: shape.z0,
+    z1: shape.z1,
+    outline: shape.footprint.map(mirror),
+    openings: shape.cuts ?? [],
+  };
+  const { top } = shape;
+  if (top === undefined) return made;
+  const along = shape.footprint.map((p) => (p.x - axis.a.x) * d.x + (p.y - axis.a.y) * d.y);
+  const [from, to] = [Math.min(...along), Math.max(...along)];
+  const u0 = alongProfile(top, axis.a);
+  const rate = d.x * top.dir.x + d.y * top.dir.y;
+  // The breaks of the ceiling that fall on this wall.
+  const breaks =
+    Math.abs(rate) < 1e-9
+      ? []
+      : top.points.map((p) => (p.u - u0) / rate).filter((s) => s > from + 0.5 && s < to - 0.5);
+  const stations = [from, ...breaks.sort((p, q) => p - q), to];
+  const elevation: Point[] = [
+    [from, shape.z0],
+    [to, shape.z0],
+    ...stations.reverse().map((s): Point => [s, heightAtU(top, u0 + rate * s)]),
+  ];
+  return { ...made, elevation };
+}
+
+/** Plain slabs as extrusions. Anything sloped or with a worked edge stays a mesh. */
+function prismsOf(solids: readonly Solid[]): IfcPrism[] | undefined {
+  const prisms: IfcPrism[] = [];
+  for (const { shape } of solids) {
+    if (shape.kind !== "prism" || shape.top || shape.bottom || shape.bevel || shape.cuts) {
+      return undefined;
+    }
+    prisms.push({ outline: shape.footprint.map(mirror), z0: shape.z0, z1: shape.z1 });
+  }
+  return prisms;
+}
+
+/** Lo que cubre un muro: su revestimiento, o su pintura. */
+function finishOf(plan: PlanDoc, id: string): string | undefined {
+  const component = plan.walls[id]?.component;
+  const of = (part: string): string | undefined => {
+    const spec = component?.parts[part];
+    return spec === undefined || spec.hidden === true ? undefined : spec.material;
+  };
+  return of("cladding") ?? of("paint");
+}
+
 function factsOf(plan: PlanDoc, id: string): Pick<IfcProps, "Origen" | "Certeza"> {
   const facts = Object.entries(plan.facts)
     .filter(([key]) => key.startsWith(`${id}.`))
@@ -157,16 +262,31 @@ export function ifcJob(
     const product = piece?.catalog_id ? products.get(piece.catalog_id) : undefined;
     const facts = factsOf(plan, entity);
     // A floor and its space share an id: the floor is the derived one.
-    const id = entity_type === "floor" ? `${entity}:floor` : entity;
+    // Lo mismo con lo agregado a un muro (un desagüe, una ventilación) y su muro.
+    const onWall = entity_type === "element" && element === undefined && entity in plan.walls;
+    const id = entity_type === "floor" ? `${entity}:floor` : onWall ? `${entity}:extras` : entity;
+    const finish = entity_type === "wall" ? finishOf(plan, entity) : undefined;
     const room = spaces.find((space) => space.id === entity)?.name;
+    const wall =
+      entity_type === "wall" && first.shape.kind === "prism"
+        ? wallOf(plan, entity, first.shape)
+        : undefined;
+    const slab = ["floor", "ceiling", "soffit"].includes(entity_type);
+    const prisms = slab ? prismsOf(solids) : undefined;
     return {
       id,
       ifcClass: classOf(plan, first),
       name:
         piece?.label ??
         element?.label ??
-        (room ? `${NAMES[entity_type]} de ${room}` : NAMES[entity_type]),
-      meshes: solids.map(meshOf),
+        (onWall
+          ? "Agregado a un muro"
+          : room
+            ? `${NAMES[entity_type]} de ${room}`
+            : NAMES[entity_type]),
+      meshes: wall || prisms ? [] : solids.map(meshOf),
+      ...(wall ? { wall } : {}),
+      ...(prisms ? { prisms } : {}),
       props: {
         IdArquiAgent: id,
         Provisional:
@@ -176,6 +296,7 @@ export function ifcJob(
         ...facts,
         ...(product?.brand ? { Marca: product.brand } : {}),
         ...(product?.model ? { Modelo: product.model } : {}),
+        ...(finish ? { Terminacion: finish } : {}),
       },
     };
   });
