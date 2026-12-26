@@ -121,22 +121,4 @@ Nadie les ha escrito. Los correos y teléfonos salen de la página enlazada. La 
 
 ## Carta para enviar
 
-> Asunto: Archivos 3D para proyectos de cocinas industriales
->
-> Hola. Somos Techline, una oficina chilena que diseña cocinas industriales. Queremos mostrar sus equipos con su forma real en las maquetas y renders que presentamos a nuestros clientes.
->
-> 1. ¿Nos pueden enviar el 3D de estos modelos en STEP, FBX u OBJ? [modelos]
-> 2. ¿Nos autorizan por escrito a guardarlos en nuestra librería interna, convertirlos de formato y usarlos en proyectos comerciales? No los publicaremos ni los entregaremos sueltos.
-> 3. ¿Podemos bajar con un programa los archivos de otros modelos desde su sitio o portal?
->
-> Gracias.
-
-> Subject: 3D files for commercial kitchen projects
->
-> Hello. We are Techline, a commercial kitchen design firm in Chile. We would like to show your equipment accurately in the 3D models and renderings we present to our clients.
->
-> 1. Could you send us the 3D files for these models in STEP, FBX or OBJ? [models]
-> 2. Do you authorize us in writing to keep them in our internal library, convert them to other formats and use them in commercial projects? We will not publish or redistribute the files.
-> 3. May we use software to download files for other models from your website or portal?
->
-> Thank you.
+Está en `pedir-al-proveedor.md`, en español y en inglés.

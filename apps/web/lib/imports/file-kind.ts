@@ -14,9 +14,9 @@ export const isCad = (kind: FileKind): kind is CadKind =>
   (CAD_KINDS as readonly string[]).includes(kind);
 
 export const TOO_BIG =
-  "El archivo pesa más de 50 MB. Guarde solo la página o la parte que necesita.";
+  "El archivo pesa más de 50 MB, que es el máximo. Guarde solo la página o la parte que necesita.";
 export const NOT_CAD =
-  "No puedo leer ese archivo. Guárdelo como PDF o como DXF en el programa donde lo hizo.";
+  "No puedo leer ese archivo: no es un plano ni una foto que conozca, o está dañado. En el programa donde lo hizo, guárdelo como PDF o como DXF.";
 const DWF_FIRST = "Vuelva a elegir el DWF: hay que convertirlo antes de leerlo.";
 
 const latin = (bytes: Uint8Array): string => {
@@ -59,7 +59,8 @@ export function refusal(
   head: Uint8Array = new Uint8Array(),
   fileName = "",
 ): string | null {
-  if (size === 0) return "Ese archivo está vacío.";
+  if (size === 0)
+    return "Ese archivo está vacío: no trae nada adentro. Guárdelo de nuevo en su programa y súbalo otra vez.";
   if (kind === "dwf") return DWF_FIRST;
   if (!isCad(kind)) return howToExport(latin(head), fileName) ?? NOT_CAD;
   return size > IMPORT_MAX_BYTES ? TOO_BIG : null;

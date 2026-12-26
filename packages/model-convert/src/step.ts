@@ -6,11 +6,16 @@ import { Refused } from "./glb.ts";
 export type Corner = readonly [number, number, number];
 export type Take = (color: Part["color"] | undefined, position: Corner[], normal: Corner[]) => void;
 
-/** STEP says its units, and OpenCASCADE turns them into metres. It runs inside WebAssembly. */
-export async function readStep(bytes: Uint8Array, take: Take): Promise<void> {
+/** STEP and IGES say their units, and OpenCASCADE turns them into metres. It runs in WebAssembly. */
+export async function readStep(
+  bytes: Uint8Array,
+  format: "step" | "iges",
+  take: Take,
+): Promise<void> {
   // The program prints its progress; what goes to stdout here is the answer.
   const engine = await occt({ print: () => undefined, printErr: () => undefined });
-  const read = engine.ReadStepFile(bytes, {
+  const open = format === "step" ? engine.ReadStepFile : engine.ReadIgesFile;
+  const read = open(bytes, {
     linearUnit: "meter",
     // A curve strays at most this much of the size of the piece: under 1 mm in an oven.
     linearDeflectionType: "bounding_box_ratio",

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from typing import Any
 from cad_worker.plan_import.codes import find_codes, split_codes
 from cad_worker.plan_import.doors import add_doors, add_passes, mark_sliding, opened
 from cad_worker.plan_import.glass import add_glass
-from cad_worker.plan_import.model import Arc, Drawing, Label, Line, Shape
+from cad_worker.plan_import.model import Arc, Circle, Drawing, Label, Line, Shape
 from cad_worker.plan_import.names import layer_kind
 from cad_worker.plan_import.pdf_source import _spaced, read_pdf
 from cad_worker.plan_import.pieces import _Guides
@@ -23,6 +24,7 @@ from cad_worker.plan_import.read import (
     _whole_leaves,
     _whole_squares,
     _write_walls,
+    answer,
 )
 from cad_worker.plan_import.scale import (
     PT_MM,
@@ -32,8 +34,11 @@ from cad_worker.plan_import.scale import (
     from_dims,
     of_main_drawing,
     parse_dim,
+    without_codes,
 )
 from cad_worker.plan_import.walls import SOLID_MM, Opening, Wall, find_walls
+from ezdxf.enums import TextEntityAlignment
+from ezdxf.filemanagement import new
 from shapely.geometry import box
 
 from tests.pdf_fixtures import write_content_pdf
@@ -227,6 +232,7 @@ def test_an_open_leaf_does_not_stretch_the_wall_beside_it() -> None:
 # ---------- Códigos de equipo, muros diagonales y riel de bandejas ----------
 
 EQ = "A-EQUIPOS"
+MIDDLE = TextEntityAlignment.MIDDLE_CENTER
 
 
 def _box(x: float, y: float, w: float, d: float, layer: str = EQ) -> list[Line]:
@@ -463,3 +469,129 @@ def test_codes_in_small_print_count_and_axis_bubbles_do_not() -> None:
     labels += [Label(t, (x, 100), size) for t, x, size in [("L1", 100, 100), ("L2", 300, 100)]]
     labels += [Label("L11", (500, 100), 75), Label("L9", (700, 100), 180)]
     assert [c.text for c in find_codes(labels, box(0, 0, 1000, 1000))] == ["L1", "L2", "L11"]
+
+
+# ---------- Códigos que son solo un número ----------
+
+
+def _asked(out: dict[str, Any]) -> list[tuple[str, int]]:
+    return [(q["subject"], len(q["at"])) for q in out["questions"]]
+
+
+def _codes(out: dict[str, Any]) -> list[str]:
+    return sorted(p["name"] for p in out["pieces"] if p["kind"] == "equipment")
+
+
+def _rows(count: int, w: float, d: float) -> list[tuple[float, float]]:
+    return [(800 + 1500 * (i % 5), 800 + 1300 * (i // 5)) for i in range(count)]
+
+
+def test_a_number_inside_each_box_is_its_code() -> None:
+    at = _rows(12, 900, 700)
+    lines = [ln for i, (x, y) in enumerate(at) for ln in _box(x, y, 900 + 40 * (i % 4), 700)]
+    labels = [("10" if i % 3 else "7", x + 450, y + 350) for i, (x, y) in enumerate(at)]
+    out = _coded(labels, lines)
+    assert _codes(out) == ["Equipo 10"] * 8 + ["Equipo 7"] * 4
+    assert {p["clues"][0] for p in out["pieces"] if p["kind"] == "equipment"} == {"10", "7"}
+    assert _asked(out) == []
+
+
+def test_the_size_written_in_a_box_is_not_a_code() -> None:
+    labels = [("90", 1450.0, 950.0), ("70", 1100.0, 1150.0), ("700", 1500.0, 1350.0)]
+    assert _codes(_coded(labels, _box(1000, 1000, 900, 700))) == ["Equipo"]
+
+
+def test_a_number_loose_in_the_plan_is_ignored() -> None:
+    out = _coded([("12", 6000, 3000)], _box(1000, 1000, 900, 700))
+    assert (_codes(out), _asked(out)) == (["Equipo"], [])
+
+
+def test_the_tag_beside_its_box_or_with_a_leader_is_not_another_piece() -> None:
+    tags = [("10", 2300, 1300), ("11", 5000, 3000), ("12", 7500, 2000), ("10", 7500, 4500)]
+    lines = [*_box(1000, 1000, 1000, 700), *_box(3000, 1000, 1000, 700)]
+    lines += [ln for _, x, y in tags for ln in _box(x - 150, y - 150, 300, 300)]
+    lines.append(Line((4850, 2850), (3600, 1500), EQ))
+    out = _coded([(t, x, y) for t, x, y in tags], lines)
+    assert _codes(out) == ["Equipo 10", "Equipo 11"]
+    assert sorted(_asked(out)) == [("10", 1), ("12", 1)]
+
+
+def test_a_number_in_a_circle_is_a_tag_and_is_asked_once() -> None:
+    labels = [("8", 3000.0, 3000.0), ("8", 6000.0, 3000.0)]
+    drawing = Drawing(
+        width=20000.0,
+        height=20000.0,
+        lines=_room(0, 0, 9000, 6000),
+        circles=[Circle((x, y), 210.0, EQ) for _, x, y in labels],
+        labels=[Label(t, (x, y), 125.0, width=90.0) for t, x, y in labels],
+        unit_mm=1.0,
+    )
+    out: dict[str, Any] = {"kind": "dxf", "ops": [], "pieces": [], "notes": []}
+    _recognise(drawing, Scale(1.0, "ratio"), out, _Progress(None))
+    assert (_codes(out), _asked(out)) == ([], [("8", 2)])
+
+
+def test_with_letter_codes_a_number_alone_is_not_one() -> None:
+    boxes = [*_box(1000, 1000, 1400, 700), *_box(4000, 1000, 1400, 700)]
+    out = _coded([ZONE, ("K23", 1500, 1300), ("4", 4500, 1300)], boxes)
+    assert _codes(out) == ["Equipo", "Equipo K23"]
+
+
+def test_a_number_that_the_sheet_does_not_list_is_still_asked() -> None:
+    rows = [("1", "MESON REFRIGERADO"), ("2", "HORNO COMBI"), ("3", "FREIDORA")]
+    table = [
+        (text, x, 1000.0 + 300 * i)
+        for i, row in enumerate(rows)
+        for text, x in zip(row, (12000.0, 13000.0), strict=True)
+    ]
+    boxes = [*_box(1000, 1000, 1400, 700), *_box(4000, 1000, 1400, 700)]
+    out = _coded([("1", 1700, 1300), ("9", 4700, 1300), *table], boxes)
+    assert _codes(out) == ["Equipo 9", "Meson refrigerado"]
+
+
+def test_a_dwg_that_numbers_its_equipment_asks_once_per_number(tmp_path: Path) -> None:
+    """Etiquetas como bloque con atributo y cajas con el número adentro: 40 equipos, tres dudas."""
+    doc = new(units=4)
+    space = doc.modelspace()
+    for a, b in itertools.pairwise([(0, 0), (20000, 0), (20000, 12000), (0, 12000), (0, 0)]):
+        space.add_line(a, b, {"layer": "MUROS"})
+    inner = [(150, 150), (19850, 150), (19850, 11850), (150, 11850), (150, 150)]
+    for a, b in itertools.pairwise(inner):
+        space.add_line(a, b, {"layer": "MUROS"})
+    tag = doc.blocks.new("TAG")
+    tag.add_lwpolyline([(-150, -150), (150, -150), (150, 150), (-150, 150)], close=True)
+    tag.add_attdef("N", (0, 0), "", height=120)
+    for i in range(40):
+        x, y = 1000 + 2200 * (i % 8), 1000 + 2100 * (i // 8)
+        space.add_lwpolyline(
+            [(x, y), (x + 1300, y), (x + 1300, y + 700), (x, y + 700)],
+            close=True,
+            dxfattribs={"layer": EQ},
+        )
+        number = "10" if i < 37 else "7" if i < 39 else "12"
+        if i % 2:
+            at = (x + 650, y + 350)
+            space.add_text(number, height=120).set_placement(at, align=MIDDLE)
+        else:
+            ref = space.add_blockref("TAG", (x + 650, y - 200))
+            ref.add_attrib("N", number, (x + 650, y - 200), {"height": 120}).set_placement(
+                (x + 650, y - 200), align=MIDDLE
+            )
+    doc.saveas(tmp_path / "x.dxf")
+    out = answer({"path": str(tmp_path / "x.dxf"), "kind": "dxf"})
+    assert out["scale"]["mm_per_unit"] == 1
+    assert Counter(_codes(out)) == {"Equipo 10": 37, "Equipo 7": 2, "Equipo 12": 1}
+    assert out["questions"] == []
+
+
+def test_codes_that_look_like_dimensions_do_not_spoil_the_scale() -> None:
+    def dim(value: int, size: float, right: bool = True) -> DimText:
+        length = value * 10 / (75 * PT_MM) * (1 if right else 1.37 + value % 7 / 10)
+        spans = (Span((0.0, 0.0), (length, 0.0)),)
+        return DimText(str(value), parse_dim(str(value)), spans, style=("", size))
+
+    codes = [dim(n % 60 + 5, 2.0, right=False) for n in range(60)]
+    real = [dim(n, 3.0) for n in (320, 150, 240, 480, 90)]
+    assert from_dims([*codes, *real], pdf=True) != from_dims(real, pdf=True)
+    assert real in without_codes([*codes, *real])
+    assert without_codes(real) == []

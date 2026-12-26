@@ -9,11 +9,11 @@ import { PlanError } from "../plans/errors";
 import { withoutDialect } from "../sketch/reply";
 import { systemFor } from "../understand/guides";
 import { CodeList, tidyCode } from "./code-names";
+import { LIST_MAX_BYTES } from "./formats";
 import { fileKind, HEAD_BYTES } from "./file-kind";
 import type { NamesAi } from "./names";
 import { readCodeFile } from "./read-file";
 
-const MAX_BYTES = 20 * 1024 * 1024;
 const TIMEOUT_MS = 100_000;
 const PHOTO_ITEMS = 300;
 
@@ -23,9 +23,16 @@ const refused = (message: string): PlanError => new PlanError(400, "FILE", messa
 
 /** Qué es, por su contenido. Un Excel es un zip y un CSV es texto: ahí se mira también el nombre. */
 export async function listKind(file: File): Promise<ListKind> {
-  if (file.size === 0) throw refused("Ese archivo está vacío.");
-  if (file.size > MAX_BYTES) {
-    throw new PlanError(413, "TOO_BIG", "Ese listado pesa más de 20 MB. Guarde solo los equipos.");
+  if (file.size === 0)
+    throw refused(
+      "Ese archivo está vacío: no trae nada adentro. Guárdelo de nuevo en su programa y súbalo otra vez.",
+    );
+  if (file.size > LIST_MAX_BYTES) {
+    throw new PlanError(
+      413,
+      "TOO_BIG",
+      "Ese listado pesa más de 20 MB, que es el máximo. Guarde solo la parte de los equipos.",
+    );
   }
   const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
   const kind = fileKind(head, file.name);
@@ -36,7 +43,9 @@ export async function listKind(file: File): Promise<ListKind> {
     throw refused("Ese Excel es de los antiguos. Guárdelo como .xlsx o como PDF.");
   }
   if (/\.(?:csv|txt|tsv)$/i.test(file.name) && !head.includes(0)) return "csv";
-  throw refused("No puedo leer ese listado. Súbalo como PDF, Excel (.xlsx) o foto.");
+  throw refused(
+    "No puedo leer ese listado: no es un PDF, un Excel ni una foto. Guárdelo como Excel (.xlsx) o PDF, o súbale una foto.",
+  );
 }
 
 /** null: no hay ninguna IA conectada. */
@@ -81,7 +90,7 @@ export async function readList(
     throw new PlanError(
       422,
       "NO_CODES",
-      "No encontré códigos con su nombre en ese archivo. Revise que sea el listado de equipos.",
+      "No encontré códigos con su nombre en ese archivo. Tiene que traer una columna con el código (K23) y otra con el nombre del equipo (Horno mixto).",
     );
   }
   return list;

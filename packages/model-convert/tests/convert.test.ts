@@ -8,7 +8,7 @@ import { Box3, type Mesh, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, it } from "vitest";
 
-import { convertModel, type ConvertOptions, type Format } from "../src/index.ts";
+import { convertModel, type ConvertOptions, type Format, saysUnits } from "../src/index.ts";
 
 /** An oven of our own, 870 × 790 × 1070 mm: door to the front, red pipe on top, behind. */
 const OVEN = { w: 870, d: 805, h: 1070 };
@@ -106,19 +106,185 @@ it.each<[string, Format, number]>([
   ["horno.fbx", "fbx", 1],
   ["horno-m.fbx", "fbx", 1],
   ["horno.obj", "obj", 1],
+  ["horno.igs.gz", "iges", 1],
 ])("%s keeps its measures within 1 %%, stands up and looks to the front", async (name, as, k) => {
   const oven = await convert(name, as);
   near(oven.w, OVEN.w * k);
   near(oven.d, OVEN.d * k);
   near(oven.h, OVEN.h * k);
   expect(oven.min[1]).toBeCloseTo(0, 3);
-  if (as === "obj") return;
+  // Neither of these two files has colours.
+  if (as === "obj" || as === "iges") return;
   const redness = (c: number[]) => (c[0] ?? 0) - (c[1] ?? 0) - (c[2] ?? 0);
   const pipe = [...oven.parts].sort((a, b) => redness(b.color) - redness(a.color))[0]!;
   // On top, to the right and behind.
   expect(pipe.min[1]! / k).toBeGreaterThan(0.9);
   expect(pipe.min[0]).toBeGreaterThan(0);
   expect(pipe.max[2]).toBeLessThan(0);
+});
+
+/** Millimetres, Z up, front to -Y: the way a drawing has it. Always a box of 600 × 700 × 850. */
+const BOX = (() => {
+  const at = (k: number): number[] => [k & 1 ? 600 : 0, k & 2 ? 700 : 0, k & 4 ? 850 : 0];
+  const quads = ["0462", "1375", "0154", "2673", "0231", "4576"].map((q) => [...q].map(Number));
+  return {
+    corners: [0, 1, 2, 3, 4, 5, 6, 7].map(at),
+    faces: quads.flatMap(([a, b, c, d]) => [
+      [a!, b!, c!],
+      [a!, c!, d!],
+    ]),
+  };
+})();
+const stlOf = (): Uint8Array => {
+  const out = Buffer.alloc(84 + 50 * BOX.faces.length);
+  out.write("solid hecho por una maquina");
+  out.writeUInt32LE(BOX.faces.length, 80);
+  for (const [i, face] of BOX.faces.entries()) {
+    const numbers = face.flatMap((corner) => BOX.corners[corner]!);
+    for (const [k, n] of numbers.entries()) out.writeFloatLE(n, 84 + 50 * i + 12 + 4 * k);
+  }
+  return new Uint8Array(out);
+};
+const stlTextOf = (): Uint8Array =>
+  new TextEncoder().encode(
+    `solid caja\n${BOX.faces
+      .map(
+        (face) =>
+          `facet normal 0 0 0\nouter loop\n${face.map((c) => `vertex ${BOX.corners[c]!.join(" ")}`).join("\n")}\nendloop\nendfacet`,
+      )
+      .join("\n")}\nendsolid caja\n`,
+  );
+const maxOf = (picture = false): Uint8Array => {
+  const chunk = (id: number, ...inside: Buffer[]): Buffer => {
+    const body = Buffer.concat(inside);
+    const head = Buffer.alloc(6);
+    head.writeUInt16LE(id, 0);
+    head.writeUInt32LE(6 + body.byteLength, 2);
+    return Buffer.concat([head, body]);
+  };
+  const shorts = (...n: number[]): Buffer => Buffer.from(new Uint16Array(n).buffer);
+  const points = Buffer.from(new Float32Array(BOX.corners.flat()).buffer);
+  const skin = chunk(
+    0xafff,
+    chunk(0xa000, Buffer.from("piel\0")),
+    chunk(0xa200, chunk(0xa300, Buffer.from("a.png\0"))),
+  );
+  const mesh = chunk(
+    0x4100,
+    chunk(0x4110, shorts(BOX.corners.length), points),
+    chunk(0x4120, shorts(BOX.faces.length, ...BOX.faces.flatMap((face) => [...face, 0]))),
+  );
+  return new Uint8Array(
+    chunk(
+      0x4d4d,
+      chunk(0x3d3d, ...(picture ? [skin] : []), chunk(0x4000, Buffer.from("caja\0"), mesh)),
+    ),
+  );
+};
+const daeOf = (before = "", diffuse = "<color>0.8 0.1 0.1 1</color>"): Uint8Array =>
+  new TextEncoder().encode(`<?xml version="1.0"?>${before}
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+<asset><unit name="centimeter" meter="0.01"/><up_axis>Z_UP</up_axis></asset>
+<library_images><image id="i"><init_from>http://ejemplo.invalid/a.png</init_from></image></library_images>
+<library_effects><effect id="e"><profile_COMMON><newparam sid="su"><surface type="2D"><init_from>i</init_from></surface></newparam><newparam sid="sa"><sampler2D><source>su</source></sampler2D></newparam><technique sid="c"><lambert><diffuse>${diffuse}</diffuse></lambert></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="m"><instance_effect url="#e"/></material></library_materials>
+<library_geometries><geometry id="g"><mesh>
+<source id="p"><float_array id="pa" count="24">${BOX.corners
+    .flat()
+    .map((n) => n / 10)
+    .join(" ")}</float_array>
+<technique_common><accessor source="#pa" count="8" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+<triangles count="12" material="rojo"><input semantic="VERTEX" source="#v" offset="0"/><p>${BOX.faces.flat().join(" ")}</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="s"><node><instance_geometry url="#g"><bind_material><technique_common><instance_material symbol="rojo" target="#m"/></technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#s"/></scene></COLLADA>`);
+const sizeOf = async (bytes: Uint8Array, format: Format, options?: ConvertOptions) =>
+  new Box3()
+    .setFromPoints((await trianglesOf(bytes, format, options)).flatMap(({ points }) => points))
+    .getSize(new Vector3())
+    .toArray()
+    .map((n) => +n.toFixed(4));
+
+it("STL and 3DS keep their numbers, and stand up from Z", async () => {
+  for (const [bytes, as] of [
+    [stlOf(), "stl"],
+    [stlTextOf(), "stl"],
+    [maxOf(), "3ds"],
+  ] as const) {
+    expect(await sizeOf(bytes, as)).toEqual([600, 850, 700]);
+    const [volume, against] = await insideOut(bytes, as);
+    near(volume, 600 * 700 * 850);
+    expect(against).toBe(0);
+    // The product says that it already was on its feet.
+    expect(await sizeOf(bytes, as, { like: { w: 600, d: 850, h: 700 } })).toEqual([600, 700, 850]);
+  }
+});
+
+it("a Collada file comes in its units, on its feet, in its colour and without its pictures", async () => {
+  expect(await sizeOf(daeOf(), "dae")).toEqual([0.6, 0.85, 0.7]);
+  const answer = await convertModel(daeOf(), "dae");
+  const { json } = parseGlb("glb" in answer ? answer.glb : new Uint8Array());
+  expect(JSON.stringify(json)).not.toContain("invalid");
+  const [look] = json.materials as unknown as Array<{
+    pbrMetallicRoughness: { baseColorFactor: number[] };
+  }>;
+  const [r = 0, g = 1] = look!.pbrMetallicRoughness.baseColorFactor;
+  expect(r).toBeGreaterThan(g * 3);
+});
+
+it("a file with pictures opens without them", async () => {
+  const painted = daeOf("", '<texture texture="sa" texcoord="UV"/>');
+  expect(new TextDecoder().decode(painted)).toContain("<texture");
+  expect(await sizeOf(painted, "dae")).toEqual([0.6, 0.85, 0.7]);
+  expect(await sizeOf(maxOf(true), "3ds")).toEqual([600, 850, 700]);
+});
+
+it("a Collada file with X up stands up, and one that says nothing opens and is not a size", async () => {
+  const change = (from: RegExp, to: string): Uint8Array =>
+    new TextEncoder().encode(new TextDecoder().decode(daeOf()).replace(from, to));
+  expect(await sizeOf(change(/Z_UP/, "X_UP"), "dae")).toEqual([0.7, 0.6, 0.85]);
+  expect(saysUnits(daeOf(), "dae")).toBe(true);
+  for (const bytes of [change(/<asset>.*<\/asset>/, ""), change(/<unit[^>]*>/, "")]) {
+    expect("glb" in (await convertModel(bytes, "dae"))).toBe(true);
+    expect(saysUnits(bytes, "dae")).toBe(false);
+  }
+});
+
+it("XML that grows by itself or is cut does not hang the program", async () => {
+  const lines = [..."abcdefghij"].map(
+    (name, i, all) => `<!ENTITY ${name} "${i ? `&${all[i - 1]};`.repeat(10) : "ja"}">`,
+  );
+  const bomb = daeOf(`<!DOCTYPE COLLADA [${lines.join("")}]>`);
+  const text = new TextDecoder().decode(bomb).replace("centimeter", "&j;");
+  for (const bytes of [new TextEncoder().encode(text), daeOf().slice(0, 1500)]) {
+    expect(await convertModel(bytes, "dae", { milliseconds: 10_000 })).toEqual({ why: "damaged" });
+  }
+});
+
+it("a glTF with everything inside is packed, and one that lacks files says so", async () => {
+  const answer = await convertModel(file("horno.step.gz"), "step");
+  const { json, bin } = parseGlb("glb" in answer ? answer.glb : new Uint8Array());
+  const data = `data:application/octet-stream;base64,${Buffer.from(bin).toString("base64")}`;
+  const withUri = (uri: string, more = {}): Uint8Array =>
+    new TextEncoder().encode(
+      JSON.stringify({ ...json, buffers: [{ byteLength: bin.byteLength, uri }], ...more }),
+    );
+  const photo = { images: [{ uri: "data:image/png;base64,iVBORw0KGgo=" }] };
+  const [w, h, d] = await sizeOf(withUri(data), "gltf");
+  near(w! * 1000, OVEN.w);
+  near(h! * 1000, OVEN.h);
+  near(d! * 1000, OVEN.d);
+  const packed = await convertModel(withUri(data, photo), "gltf");
+  const read = parseGlb("glb" in packed ? packed.glb : new Uint8Array());
+  expect(JSON.stringify(read.json)).not.toContain('"uri"');
+  expect((read.json as { images?: object[] }).images).toMatchObject([{ mimeType: "image/png" }]);
+  for (const uri of ["horno.bin", "http://ejemplo.invalid/horno.bin", "file:///etc/passwd"]) {
+    expect(await convertModel(withUri(uri), "gltf")).toEqual({ why: "apart" });
+  }
+  expect(await convertModel(withUri(data, { images: [{ uri: "a.png" }] }), "gltf")).toEqual({
+    why: "apart",
+  });
 });
 
 it("an OBJ lying down stands up when the size of the product is known", async () => {

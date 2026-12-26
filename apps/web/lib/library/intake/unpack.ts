@@ -29,14 +29,16 @@ export const FILES_MAX = 2000;
 const ZIP_SAYS: Readonly<Record<ZipError["why"], string>> = {
   damaged: "Está dañado o incompleto. Bájelo de nuevo.",
   locked: "Tiene clave. Ábralo en el computador y traiga los archivos sueltos.",
-  too_big: "Pesa demasiado.",
+  too_big: "Pesa más de 50 MB al abrirlo. Pida uno más liviano o una foto.",
   too_many: "Trae demasiados archivos. Divídalo en varios.",
   unsupported:
     "Está guardado de una forma que no abro. Ábralo en el computador y arrastre la carpeta.",
 };
 /** Por qué no se pudo abrir algo, en palabras. */
 export const whyClosed = (error: unknown): string =>
-  error instanceof ZipError ? ZIP_SAYS[error.why] : "No lo pude leer. Tráigalo de nuevo.";
+  error instanceof ZipError
+    ? ZIP_SAYS[error.why]
+    : "No lo pude leer: se movió, o no ha bajado de la nube. Ábralo una vez y tráigalo de nuevo.";
 
 export interface Picked {
   /** Con sus carpetas, si se soltó una carpeta. */
@@ -57,10 +59,18 @@ export async function unpack(
   const take = (path: string, size: number, open: () => Promise<Blob>): void => {
     const kind = kindOfFile(path);
     if (typeof kind !== "string") closed.push({ path, why: kind.why });
-    else if (size === 0) closed.push({ path, why: "Está vacío." });
-    else if (size > FILE_MAX) closed.push({ path, why: "Pesa más de 50 MB." });
+    else if (size === 0)
+      closed.push({ path, why: "Está vacío: no trae nada adentro. Pídalo o bájelo de nuevo." });
+    else if (size > FILE_MAX)
+      closed.push({
+        path,
+        why: "Pesa más de 50 MB, que es el máximo. Pida una versión más liviana.",
+      });
     else if (kind === "photo" && size > PHOTO_MAX) {
-      closed.push({ path, why: "La foto pesa más de 10 MB. Guárdela más chica." });
+      closed.push({
+        path,
+        why: "La foto pesa más de 10 MB, que es el máximo. Guárdela más chica.",
+      });
     } else if (from + found.length >= FILES_MAX) {
       closed.push({ path, why: `Son más de ${FILES_MAX} archivos: tráigalo en otra tanda.` });
     } else found.push({ id: `f${from + found.length}`, path, kind, size, open });

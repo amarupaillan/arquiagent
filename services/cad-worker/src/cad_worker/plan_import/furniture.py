@@ -12,6 +12,7 @@ from shapely.geometry import LineString, MultiPoint, Polygon, box
 from shapely.geometry import Point as Dot
 from shapely.geometry.base import BaseGeometry
 
+from cad_worker.plan_import.codes import number_text
 from cad_worker.plan_import.model import Drawing, Line, Point
 from cad_worker.plan_import.names import layer_kind
 from cad_worker.plan_import.pieces import SIDE_MM, UNNAMED, Piece, as_piece, may_be_piece, tight
@@ -56,7 +57,10 @@ def find_furniture(drawing: Drawing, walls: BaseGeometry, pieces: list[Piece]) -
     out = []
     for piece in pieces:
         shape = piece.polygon
-        known = piece.kind != "equipment" or bool(piece.clues) or piece.name != UNNAMED
+        # Las mesas de un comedor también se numeran: un número solo no la hace equipo.
+        known = piece.kind != "equipment" or (
+            (bool(piece.clues) or piece.name != UNNAMED) and not _only_number(piece)
+        )
         # El asiento de una silla ya leída no es otra pieza.
         if not known and any(shape.intersection(s).area > 0.6 * shape.area for s in shapes):
             continue
@@ -75,6 +79,10 @@ def find_furniture(drawing: Drawing, walls: BaseGeometry, pieces: list[Piece]) -
         ):
             seat.piece.sure, seat.piece.why = False, CHAIR_DOUBT
     return [*out, *(s.piece for s in seats), *_plants(drawing, plan)]
+
+
+def _only_number(piece: Piece) -> bool:
+    return bool(piece.clues) and all(number_text(clue) for clue in piece.clues)
 
 
 def _backed(seat: Seat, walls: BaseGeometry) -> bool:

@@ -3,6 +3,8 @@
 import { useRef, useState } from "react";
 
 import { type CodeList, type Listed, withColumn } from "../../../lib/imports/code-names";
+import { CODES_GUIDE } from "../../../lib/uploads/guides";
+import { UploadGuideView } from "../../upload-guide";
 import { Button } from "../../ui/button";
 import { PHOTO_FAILED, PhotoError, preparePhoto } from "../photo";
 import { ask } from "../request";
@@ -79,9 +81,12 @@ export function ListButton({
         }}
       />
       {problem ? (
-        <p role="alert" className="text-redline">
-          {problem}
-        </p>
+        <>
+          <p role="alert" className="text-redline">
+            {problem}
+          </p>
+          <UploadGuideView guide={CODES_GUIDE} />
+        </>
       ) : unsure ? (
         <ColumnChoice
           list={unsure}
@@ -94,9 +99,10 @@ export function ListButton({
       ) : list && listed ? (
         <ListReport list={list} listed={listed} />
       ) : (
-        <p className="text-ink-soft">
-          El PDF, Excel o foto que dice qué es cada código. Una foto la lee la IA.
-        </p>
+        <>
+          <p>El listado que dice qué equipo es cada código del plano.</p>
+          <UploadGuideView guide={CODES_GUIDE} />
+        </>
       )}
     </div>
   );

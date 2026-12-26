@@ -45,7 +45,10 @@ def open_dxf(path: Path) -> Any:
     try:
         doc, _ = recover.readfile(path)
     except (ezdxf.DXFError, OSError, ValueError, KeyError, AttributeError) as exc:
-        raise Refused("No pude abrir ese DXF: está dañado o incompleto.") from exc
+        raise Refused(
+            "No pude abrir ese DXF: está dañado o incompleto. "
+            "Expórtelo de nuevo, o guárdelo como PDF."
+        ) from exc
     return doc
 
 
