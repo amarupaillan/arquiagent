@@ -1,7 +1,6 @@
 import { jsonError } from "../../../../../lib/http";
 import { planIdOrThrow, withDrawer } from "../../../../../lib/plans/api";
 import { loadPlan } from "../../../../../lib/plans/store";
-import { photoToJpeg } from "../../../../../lib/imports/read-file";
 import { proposalFrom } from "../../../../../lib/section/proposal";
 import { MAX_SECTION_BYTES, readSectionDxf } from "../../../../../lib/section/read-dxf";
 import { proposalOfPhoto, sectionPhotoReader } from "../../../../../lib/section/read-photo";
@@ -30,8 +29,9 @@ export async function POST(
     if (file.name.toLowerCase().endsWith(".dxf")) {
       return Response.json(proposalFrom(await readSectionDxf(bytes)));
     }
-    const kind = photoKind(bytes);
-    const read = kind && sectionPhotoReader({ orgId: member.orgId, projectId: id });
+    // La pantalla la manda siempre como JPEG, ya enderezada y sin los datos del teléfono.
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    const read = jpeg && sectionPhotoReader({ orgId: member.orgId, projectId: id });
     if (!read) {
       return jsonError(
         400,
@@ -39,18 +39,6 @@ export async function POST(
         "Suba el corte en DXF. Todavía no leo fotos ni PDF de cortes.",
       );
     }
-    const seen =
-      kind === "heic"
-        ? await read(await photoToJpeg(bytes), "image/jpeg")
-        : await read(bytes, kind);
-    return Response.json(proposalOfPhoto(seen));
+    return Response.json(proposalOfPhoto(await read(bytes, "image/jpeg")));
   });
-}
-
-/** Por sus primeros bytes, no por su nombre. null: no es una foto que se pueda leer. */
-function photoKind(bytes: Uint8Array): "image/png" | "image/jpeg" | "heic" | null {
-  const text = (from: number, to: number): string => String.fromCharCode(...bytes.slice(from, to));
-  if (bytes[0] === 0x89 && text(1, 4) === "PNG") return "image/png";
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
-  return text(4, 8) === "ftyp" && /^(heic|heix|mif1|msf1)$/.test(text(8, 12)) ? "heic" : null;
 }

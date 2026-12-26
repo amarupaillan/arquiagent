@@ -74,8 +74,16 @@ export function proposalOfPhoto(seen: Seen): Proposal {
       : seen.ceiling === "sloped" && left && right
         ? [[left.mm, right.mm]]
         : [];
-  return proposalFrom({ heights, lines, curved: seen.ceiling === "vault", unreadable });
+  const found = proposalFrom({ heights, lines, curved: seen.ceiling === "vault", unreadable });
+  if (found.kind === "form" && found.form.kind !== SHAPE[seen.ceiling]) {
+    return ask(
+      `El dibujo y las cotas no coinciden: ${found.cotas} ¿Qué forma es el cielo y qué alturas tiene?`,
+    );
+  }
+  return found;
 }
+
+const SHAPE = { level: "flat", sloped: "slope", gable: "gable", vault: "vault" } as const;
 
 export const photoIsOn = (
   env: Readonly<Record<string, string | undefined>> = process.env,

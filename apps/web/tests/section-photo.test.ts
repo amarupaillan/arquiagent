@@ -45,6 +45,22 @@ describe("la foto de un corte, con respuestas grabadas", () => {
     expect(text({ ...seen("level"), is_section: false })).toContain("no parece un corte");
   });
 
+  it("pregunta si la forma que se ve y las cotas se contradicen", () => {
+    const equal: [Seen["heights"][number]["at"], string][] = [
+      ["left", "2,40"],
+      ["right", "2,40"],
+    ];
+    const three: typeof equal = [...equal, ["middle", "2,40"]];
+    for (const of of [
+      seen("sloped", ...equal),
+      seen("gable", ...three),
+      seen("vault", ...three),
+      seen("level", ["left", "2,40"], ["middle", "3,20"], ["right", "2,40"]),
+    ]) {
+      expect(proposalOfPhoto(of).kind, of.ceiling).toBe("question");
+    }
+  });
+
   it("manda la foto y entiende la respuesta", async () => {
     const answer = seen("level", ["left", "2,40"]);
     const generateObject = vi.fn().mockResolvedValue({ output: answer });
