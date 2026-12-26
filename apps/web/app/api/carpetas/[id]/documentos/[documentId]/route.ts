@@ -1,5 +1,5 @@
-import { openDocument, removeDocument } from "../../../../../../lib/folders/documents";
-import { idOrThrow, withFolders } from "../../../../../../lib/folders/http";
+import { openDocument, trashDocument } from "../../../../../../lib/folders/documents";
+import { idOrThrow, jsonBody, withFolders } from "../../../../../../lib/folders/http";
 
 type Context = { params: Promise<{ id: string; documentId: string }> };
 
@@ -26,9 +26,12 @@ export function GET(_request: Request, { params }: Context): Promise<Response> {
   );
 }
 
-export function DELETE(_request: Request, { params }: Context): Promise<Response> {
+/** `{ trashed: true }` lo quita de la lista; `false` lo devuelve. */
+export function PATCH(request: Request, { params }: Context): Promise<Response> {
   return withFolders(async ({ db, member }) => {
-    await removeDocument(db, member, ...(await ids(params)));
+    const [folderId, documentId] = await ids(params);
+    const { trashed } = await jsonBody(request);
+    await trashDocument(db, member, folderId, documentId, trashed !== false);
     return new Response(null, { status: 204 });
   });
 }

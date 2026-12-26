@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 
 import type { Member } from "../auth/session";
+import { howToExport } from "../imports/formats";
 import { PlanError } from "../plans/errors";
 import type { Db } from "../plans/store";
 import { updatedExactlyOne } from "../projects/updates";
@@ -34,14 +35,27 @@ const MIME: Record<string, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
-/** Los que se pueden reconocer por dentro. */
-const CHECKED: Record<string, Parameters<typeof verifySourceContent>[0]> = {
-  pdf: "pdf",
-  png: "png",
-  jpg: "jpg",
-  jpeg: "jpg",
-  webp: "webp",
-  dwg: "dwg",
+const ascii = (bytes: Uint8Array): string => String.fromCharCode(...bytes.subarray(0, 4096));
+const signed =
+  (kind: Parameters<typeof verifySourceContent>[0]) =>
+  (head: Uint8Array): boolean =>
+    verifySourceContent(kind, head);
+const zipped = (head: Uint8Array): boolean => ascii(head).startsWith("PK\x03\x04");
+
+/** Cómo se ve cada archivo por dentro: no basta con el nombre. */
+const LOOKS: Record<string, (head: Uint8Array) => boolean> = {
+  pdf: signed("pdf"),
+  png: signed("png"),
+  jpg: signed("jpg"),
+  jpeg: signed("jpg"),
+  webp: signed("webp"),
+  dwg: signed("dwg"),
+  dxf: (head) => signed("dxf")(head) || ascii(head).startsWith("AutoCAD Binary DXF"),
+  dwfx: zipped,
+  xlsx: zipped,
+  xls: (head) => ascii(head).startsWith("\xd0\xcf\x11\xe0"),
+  svg: (head) => /<svg[\s>]/i.test(ascii(head)),
+  csv: (head) => !head.subarray(0, 4096).includes(0),
 };
 
 const missing = (): PlanError =>
@@ -50,6 +64,24 @@ const bad = (message: string): PlanError => new PlanError(400, "BAD_INPUT", mess
 
 const extensionOf = (name: string): string => name.slice(name.lastIndexOf(".") + 1).toLowerCase();
 
+const COLUMNS = "id, class, name, size_bytes, created_at";
+
+interface Row {
+  id: string;
+  class: string;
+  name: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+const documentOf = (row: Row, kind: DocumentKind): FolderDocument => ({
+  id: row.id,
+  kind,
+  name: row.name,
+  bytes: row.size_bytes,
+  createdAt: row.created_at,
+});
+
 export async function listDocuments(
   db: Db,
   member: Member,
@@ -57,7 +89,7 @@ export async function listDocuments(
 ): Promise<FolderDocument[]> {
   const { data, error } = await db
     .from("folder_document")
-    .select("id, class, name, size_bytes, created_at")
+    .select(COLUMNS)
     .eq("org_id", member.orgId)
     .eq("folder_id", folderId)
     .is("removed_at", null)
@@ -66,40 +98,39 @@ export async function listDocuments(
     if (isNotThere(error.code)) return [];
     throw refusal(error);
   }
-  return data.flatMap((row) =>
-    isDocumentKind(row.class)
-      ? [
-          {
-            id: row.id,
-            kind: row.class,
-            name: row.name,
-            bytes: row.size_bytes,
-            createdAt: row.created_at,
-          },
-        ]
-      : [],
-  );
+  return data.flatMap((row) => (isDocumentKind(row.class) ? [documentOf(row, row.class)] : []));
 }
 
+function checkFile(kind: DocumentKind, name: string, bytes: Uint8Array): void {
+  const { label, extensions } = DOCUMENT_KINDS[kind];
+  const allowed: readonly string[] = extensions;
+  if (!allowed.includes(extensionOf(name))) {
+    throw bad(
+      howToExport(ascii(bytes), name) ??
+        `En "${label}" van archivos ${allowed.join(", ")}. Guárdelo en uno de esos y súbalo de nuevo.`,
+    );
+  }
+  if (bytes.length === 0) throw bad("El archivo está vacío. Revise cuál eligió.");
+  if (bytes.length > DOCUMENT_MAX_BYTES) {
+    throw bad("El archivo supera 50 MB. Divídalo o exporte una versión más liviana.");
+  }
+  if (!LOOKS[extensionOf(name)]?.(bytes)) {
+    throw bad(
+      "Ese archivo no es lo que dice su nombre, o está dañado. Ábralo, guárdelo de nuevo y súbalo.",
+    );
+  }
+}
+
+/** `already`: el mismo archivo ya estaba en el proyecto, y no se guardó otra vez. */
 export async function addDocument(
   db: Db,
   member: Member,
   folderId: string,
   kind: DocumentKind,
   file: { name: string; bytes: Uint8Array },
-): Promise<string> {
+): Promise<{ document: FolderDocument; already: boolean }> {
   const name = file.name.trim().slice(-255);
-  const extension = extensionOf(name);
-  const allowed: readonly string[] = DOCUMENT_KINDS[kind].extensions;
-  if (!allowed.includes(extension)) {
-    throw bad(`En "${DOCUMENT_KINDS[kind].label}" van archivos ${allowed.join(", ")}.`);
-  }
-  if (file.bytes.length === 0) throw bad("El archivo está vacío.");
-  if (file.bytes.length > DOCUMENT_MAX_BYTES) throw bad("El archivo supera 50 MB.");
-  const checked = CHECKED[extension];
-  if (checked && !verifySourceContent(checked, file.bytes.subarray(0, 512))) {
-    throw bad("Ese archivo no es lo que dice su nombre.");
-  }
+  checkFile(kind, name, file.bytes);
 
   // Se mira antes de subir: lo que entra al almacenamiento ya no se puede borrar.
   const folder = await db
@@ -114,7 +145,29 @@ export async function addDocument(
     throw new PlanError(404, "NOT_FOUND", "Ya no encuentro ese proyecto. Vuelva a cargar.");
   }
 
+  const sha256 = createHash("sha256").update(file.bytes).digest("hex");
+  const same = await db
+    .from("folder_document")
+    .select(`${COLUMNS}, removed_at`)
+    .eq("org_id", member.orgId)
+    .eq("folder_id", folderId)
+    .eq("sha256", sha256)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (same.error) throw refusal(same.error);
+  if (same.data) {
+    // Si lo habían quitado, vuelve con la clase y el nombre de ahora.
+    if (same.data.removed_at === null && isDocumentKind(same.data.class)) {
+      return { document: documentOf(same.data, same.data.class), already: true };
+    }
+    const back = { class: kind, name, removed_at: null };
+    await change(db, member, folderId, same.data.id, back);
+    return { document: documentOf({ ...same.data, name }, kind), already: false };
+  }
+
   const id = randomUUID();
+  const extension = extensionOf(name);
   const path = `${member.orgId}/${folderId}/${id}.${extension}`;
   const uploaded = await db.storage
     .from(BUCKET)
@@ -122,18 +175,22 @@ export async function addDocument(
   if (uploaded.error) {
     throw new PlanError(503, "UPLOAD_FAILED", "No pude guardar el archivo. Pruebe de nuevo.");
   }
-  const { error } = await db.from("folder_document").insert({
-    id,
-    org_id: member.orgId,
-    folder_id: folderId,
-    class: kind,
-    name,
-    storage_path: path,
-    sha256: createHash("sha256").update(file.bytes).digest("hex"),
-    size_bytes: file.bytes.length,
-  });
+  const { data, error } = await db
+    .from("folder_document")
+    .insert({
+      id,
+      org_id: member.orgId,
+      folder_id: folderId,
+      class: kind,
+      name,
+      storage_path: path,
+      sha256,
+      size_bytes: file.bytes.length,
+    })
+    .select(COLUMNS)
+    .single();
   if (error) throw refusal(error);
-  return id;
+  return { document: documentOf(data, kind), already: false };
 }
 
 export async function openDocument(
@@ -158,21 +215,33 @@ export async function openDocument(
   return { name: found.data.name, mime, data };
 }
 
-/** Lo saca de la lista; el archivo se queda guardado. */
-export async function removeDocument(
+async function change(
   db: Db,
   member: Member,
   folderId: string,
   documentId: string,
+  values: { removed_at: string | null; class?: DocumentKind; name?: string },
 ): Promise<void> {
   const { data, error } = await db
     .from("folder_document")
-    .update({ removed_at: new Date().toISOString() })
+    .update(values)
     .eq("id", documentId)
     .eq("folder_id", folderId)
     .eq("org_id", member.orgId)
-    .is("removed_at", null)
     .select("id");
   if (error) throw refusal(error);
   if (!updatedExactlyOne(data)) throw missing();
+}
+
+/** Lo saca de la lista o lo devuelve; el archivo se queda guardado. */
+export function trashDocument(
+  db: Db,
+  member: Member,
+  folderId: string,
+  documentId: string,
+  trashed: boolean,
+): Promise<void> {
+  return change(db, member, folderId, documentId, {
+    removed_at: trashed ? new Date().toISOString() : null,
+  });
 }

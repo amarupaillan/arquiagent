@@ -5,7 +5,10 @@ import { jsonError } from "../../../../../lib/http";
 
 type Context = { params: Promise<{ id: string }> };
 
-/** Sube un documento: `multipart` con `file` y `kind`. */
+/**
+ * Sube un documento: `multipart` con `file` y `kind`. Contesta `{ document, already }`: 201 si quedó
+ * guardado, 200 si ese mismo archivo ya estaba en el proyecto.
+ */
 export function POST(request: Request, { params }: Context): Promise<Response> {
   return withFolders(async ({ db, member }) => {
     const folderId = idOrThrow((await params).id);
@@ -19,7 +22,7 @@ export function POST(request: Request, { params }: Context): Promise<Response> {
       return jsonError(400, "BAD_INPUT", "El archivo supera 50 MB.");
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const id = await addDocument(db, member, folderId, kind, { name: file.name, bytes });
-    return Response.json({ id }, { status: 201 });
+    const added = await addDocument(db, member, folderId, kind, { name: file.name, bytes });
+    return Response.json(added, { status: added.already ? 200 : 201 });
   });
 }

@@ -14,7 +14,7 @@ import {
   addDocument,
   listDocuments,
   openDocument,
-  removeDocument,
+  trashDocument,
 } from "../../lib/folders/documents";
 import { listFolders } from "../../lib/folders/store";
 import type { Db } from "../../lib/plans/store";
@@ -54,23 +54,44 @@ describe("documentos del proyecto", () => {
   });
 
   it("se sube, se abre igual y se quita de la lista", async () => {
-    const id = await addDocument(db(), member, SEEDED_FOLDER, "section", {
+    const { document } = await addDocument(db(), member, SEEDED_FOLDER, "section", {
       name: "Corte A.PDF",
       bytes: pdf,
     });
     expect(await names()).toContain("Corte A.PDF");
+    const { id } = document;
     const file = await openDocument(db(), member, SEEDED_FOLDER, id);
     expect(file.mime).toBe("application/pdf");
     expect(new Uint8Array(await file.data.arrayBuffer())).toEqual(pdf);
-    await removeDocument(db(), member, SEEDED_FOLDER, id);
+    await trashDocument(db(), member, SEEDED_FOLDER, id, true);
     expect(await names()).not.toContain("Corte A.PDF");
     await expect(openDocument(db(), member, SEEDED_FOLDER, id)).rejects.toMatchObject({
       status: 404,
     });
   });
 
+  it("el mismo archivo no se duplica, y si lo habían quitado vuelve", async () => {
+    const send = () =>
+      addDocument(db(), member, SEEDED_FOLDER, "section", { name: "corte.pdf", bytes: pdf });
+    const first = await send();
+    expect(await send()).toEqual({ document: first.document, already: true });
+    await trashDocument(db(), member, SEEDED_FOLDER, first.document.id, true);
+    expect((await send()).document.id).toBe(first.document.id);
+    expect(await names()).toHaveLength(4);
+  });
+
+  it("lo quitado se puede devolver", async () => {
+    const [one] = await listDocuments(db(), member, SEEDED_FOLDER);
+    await trashDocument(db(), member, SEEDED_FOLDER, one!.id, true);
+    expect(await names()).toHaveLength(2);
+    await trashDocument(db(), member, SEEDED_FOLDER, one!.id, false);
+    expect(await names()).toHaveLength(3);
+  });
+
   it.each([
     ["photo", "planta.dwg", pdf, "van archivos"],
+    ["photo", "casino.rvt", pdf, "En Revit"],
+    ["catalog", "lista.xlsx", pdf, "no es lo que dice"],
     ["section", "corte.pdf", new Uint8Array(), "vacío"],
     ["section", "corte.pdf", new TextEncoder().encode("hola"), "no es lo que dice"],
   ] as const)("en %s rechaza %s y dice por qué", async (kind, name, bytes, why) => {
