@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 
+import type { PlanDoc } from "@arquiagent/plan-contract";
 import { type Doc, planSheet } from "@arquiagent/plan-core";
+import { type IfcProduct, ifcJob } from "@arquiagent/scene-core";
 import type { Page } from "@arquiagent/scene-core/drawings";
 
 export const SHEET_TYPES = {
   pdf: "application/pdf",
   dxf: "application/dxf",
+  ifc: "application/x-step",
 } as const;
 export type SheetFormat = keyof typeof SHEET_TYPES;
 
@@ -21,9 +24,24 @@ export interface SheetData {
 
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 const TIMEOUT_MS = 60_000;
+const FIRST_IFC_TIMEOUT_MS = 5 * 60_000;
+
+/**
+ * El programa y lo que va antes de `-I -m`. La librería de IFC pesa y no viene instalada: `uv run` la
+ * agrega la primera vez que se pide, con las versiones de `uv.lock`. Con `CAD_PYTHON` ya tiene que estar.
+ */
+export function pythonFor(
+  exporter: string,
+  env: Readonly<Record<string, string | undefined>>,
+): [string, ...string[]] {
+  if (env.CAD_PYTHON) return [env.CAD_PYTHON];
+  if (exporter !== "ifc_export") return [resolve(process.cwd(), "../../.venv/bin/python")];
+  const uv = ["run", "--frozen", "--no-dev", "--directory", resolve(process.cwd(), "../..")];
+  return ["uv", ...uv, "--package", "arquiagent-cad-worker", "--extra", "ifc", "python"];
+}
 
 /** Entrada del exportador de Python (`cad_worker.plan_sheet`). */
-export function sheetPayload(format: SheetFormat, data: SheetData): string {
+export function sheetPayload(format: Exclude<SheetFormat, "ifc">, data: SheetData): string {
   return JSON.stringify({
     format,
     doc: data.doc,
@@ -33,8 +51,24 @@ export function sheetPayload(format: SheetFormat, data: SheetData): string {
 }
 
 /** Entrada de `cad_worker.views_sheet`: elevaciones, cortes y fabricación. */
-export function viewsPayload(format: SheetFormat, data: SheetData, pages: readonly Page[]): string {
+export function viewsPayload(
+  format: Exclude<SheetFormat, "ifc">,
+  data: SheetData,
+  pages: readonly Page[],
+): string {
   return JSON.stringify({ format, pages, title: titleOf(data) });
+}
+
+/** Entrada de `cad_worker.ifc_export`: el modelo BIM. */
+export function ifcPayload(
+  planId: string,
+  data: SheetData,
+  products?: ReadonlyMap<string, IfcProduct>,
+): string {
+  const { company, name, version } = data;
+  return JSON.stringify(
+    ifcJob(data.doc as unknown as PlanDoc, planId, { company, name, version }, products),
+  );
 }
 
 const titleOf = (data: SheetData) => ({
@@ -72,7 +106,7 @@ export function plainName(name: string): string {
   return plain || "plano";
 }
 
-/** El PDF se abre en el navegador; el DXF se baja. */
+/** El PDF se abre en el navegador; el DXF y el IFC se bajan. */
 export function sheetResponse(
   file: Uint8Array<ArrayBuffer>,
   format: SheetFormat,
@@ -97,14 +131,16 @@ export function sheetResponse(
 export function renderSheet(
   payload: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
-  exporter: "plan_sheet" | "compare_sheet" | "views_sheet" | "quote_sheet" = "plan_sheet",
+  exporter:
+    "plan_sheet" | "compare_sheet" | "views_sheet" | "quote_sheet" | "ifc_export" = "plan_sheet",
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const python = env.CAD_PYTHON || resolve(process.cwd(), "../../.venv/bin/python");
+  const [python, ...before] = pythonFor(exporter, env);
   return new Promise((done, fail) => {
-    const child = spawn(python, ["-I", "-m", `cad_worker.${exporter}`], {
+    const child = spawn(python, [...before, "-I", "-m", `cad_worker.${exporter}`], {
       env: { PATH: env.PATH, HOME: env.HOME, MPLBACKEND: "Agg", NODE_ENV: "production" },
       stdio: ["pipe", "pipe", "pipe"],
-      timeout: TIMEOUT_MS,
+      // La primera exportación a IFC además instala su librería.
+      timeout: exporter === "ifc_export" ? FIRST_IFC_TIMEOUT_MS : TIMEOUT_MS,
       killSignal: "SIGKILL",
     });
     const chunks: Buffer[] = [];

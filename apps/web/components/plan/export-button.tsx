@@ -6,7 +6,7 @@ import { Button } from "../ui/button";
 
 /**
  * Formulario normal, no fetch: así el iPad abre o guarda el archivo como cualquier otro. El PDF se
- * abre en otra pestaña; el DXF se descarga sin salir de aquí. Con una propuesta sin responder pregunta
+ * abre en otra pestaña; el DXF y el IFC se descargan sin salir de aquí. Con una propuesta sin responder pregunta
  * antes si va o no va (D53): sacar un archivo nunca la acepta en silencio.
  */
 export function ExportButton({
@@ -20,7 +20,7 @@ export function ExportButton({
 }: {
   planId: string;
   seen: string;
-  format: "pdf" | "dxf";
+  format: "pdf" | "dxf" | "ifc";
   disabled: boolean;
   /** Hay una propuesta sin responder. */
   pending: boolean;
@@ -41,8 +41,12 @@ export function ExportButton({
     variant: "outline",
     disabled,
     className: "border-ink/14 px-3",
-    "aria-label": format === "pdf" ? "Abrir PDF" : "Descargar DXF",
-    title: format === "pdf" ? "Se abre en otra pestaña" : "Se descarga al iPad",
+    "aria-label": format === "pdf" ? "Abrir PDF" : `Descargar ${format.toUpperCase()}`,
+    title: {
+      pdf: "Se abre en otra pestaña",
+      dxf: "Se descarga al iPad",
+      ifc: "Modelo BIM, para Revit, ArchiCAD o un visor IFC",
+    }[format],
   } as const;
   const form = {
     method: "post",
