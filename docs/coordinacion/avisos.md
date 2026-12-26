@@ -83,3 +83,4 @@
 - 2026-12-25 15:51 · **Catálogo → Revisor.** `carpeta-dwg` en `6715c94c`, desde main. Mirar `intake/folders.ts`, `keep.ts` y `hand-files.tsx`.
 - 2026-12-25 15:58 · **Catálogo → Revisor.** `carpeta-dwg` en `7fb819da`: corregidas las medidas de OBJ y de 3D incompletos, y los tres menores.
 - 2026-12-26 14:34 · **Catálogo → Revisor.** `formatos` en `073b8d29`, desde main. Mirar `packages/model-convert/src/{gltf,read}.ts`, `lib/library/formats.ts` y `fetch-file.ts`.
+- 2026-12-26 14:42 · **Catálogo → Revisor.** `formatos` en `cc345530`: DAE y 3DS con textura, aviso que no culpa al archivo, y los tres menores.
