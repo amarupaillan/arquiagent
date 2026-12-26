@@ -52,11 +52,20 @@ Primero cada plano necesita **escala confirmada**. Después el código busca có
 
 Cómo se ve: se suben todas las partes juntas, la app deja puestas en la mesa las que calzan entre sí y lista las que no; se confirma una por una y las sueltas se ubican con los dos puntos. Se puede parar y seguir otro día, y agregar partes después.
 
-## 4. BIM desde el principio
+## 4. El maestro es un modelo BIM que no se dibuja entero
 
-- Todo proyecto, y también un plano suelto, se puede exportar a IFC; no es un modo aparte. La exportación es de la parte D (Instalaciones y Maqueta).
-- El IFC sale de `plan-core` y la escena. El proyecto aporta un origen común y el piso de cada plano; donde dos planos se pisan, sale solo el que manda, para no duplicar muros ni equipos.
-- Para eso el maestro guarda desde la primera versión el **piso** de cada plano (por ahora uno). Lo que falte para BIM (altura, material) va marcado provisional.
+Precisión de Amaru: el maestro incluye **planta, fichas, cortes e instalaciones**, y no puede estar renderizando todo el rato. Se guarda como datos y se consulta en el servidor; dibujarlo es otra cosa.
+
+| Parte | Dónde vive |
+|---|---|
+| Planta | los `PlanDoc` de cada plano y `folder_layout` (lugar, piso, zonas) |
+| Fichas de equipos | `folder_document` y la librería, unidas a cada equipo (parte A) |
+| Cortes | el archivo en `folder_document`; lo leído, en alturas y cielos del `PlanDoc` (parte C) |
+| Instalaciones | datos del modelo, cuando existan (parte D); antes, sus archivos |
+
+- El IFC sale de esos datos y la escena: todo proyecto, y también un plano suelto, se puede exportar; no es un modo aparte. Origen común del proyecto; donde dos planos se pisan sale solo el que manda. Lo que falte (altura, material) va provisional.
+- En pantalla se dibuja **la zona abierta**; del resto, solo la silueta de muros, simplificada.
+- **3D y render se piden**, por zona. Nunca hay 3D en vivo del total.
 
 ## 5. Trabajar una zona (Mac de 8 GB y iPad)
 
@@ -64,8 +73,19 @@ Cómo se ve: se suben todas las partes juntas, la app deja puestas en la mesa la
 - La maqueta y el render reciben el mismo recorte: `scene-core` no cambia, recibe un documento más chico.
 - El borde sirve de contexto, pero puede quedar corto en una foto que mire hacia otra zona: en ese caso se cargan sus muros, sin equipos.
 - Lo del proyecto entero (lista de equipos, instalaciones, cotización, IFC) se calcula en el servidor recorriendo los planos, sin dibujarlos.
-- Meta a comprobar, no prometida: una zona de 60 a 80 equipos bajo 500 MB. Hay que medirlo en el Mac y el iPad de verdad.
 - **Contexto para la IA:** cada llamada de un plano del proyecto lleva un resumen corto (tipo, qué es, zonas, equipos principales), sin dirección ni nombre del cliente.
+
+### Presupuesto de memoria (propuesto, se ajusta al medir)
+
+| Memoria de la pestaña, con 60 a 80 equipos en la zona | Mac 8 GB | iPad |
+|---|---|---|
+| Plano 2D abierto | 500 MB | 350 MB |
+| Maqueta 3D de una zona | 800 MB | 500 MB |
+| Cambiar 10 veces de zona | vuelve a lo de arriba | vuelve a lo de arriba |
+
+- **Cómo se mide de verdad:** Safari en el iPad conectado al Mac (Inspector web, línea de tiempo de memoria); en el Mac, el monitor de memoria del navegador. Se necesita el aparato de Amaru.
+- **Alarma automática:** una prueba en Chromium con un proyecto inventado grande (4 planos, 1.000 equipos) que falle si una zona pasa del tope. Sirve para no empeorar; no demuestra nada sobre el iPad.
+- Ninguno de estos topes está comprobado: hoy un plano entero de 250 equipos usa unos 650 MB.
 
 ## 6. Etapas
 
