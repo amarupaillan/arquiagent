@@ -46,3 +46,18 @@ A primero (es lo que hoy rompe el uso). B en paralelo. C y D empiezan por un dis
 3. **Convertidor de formatos** (dueño: Catálogo, sobre `model-convert`): una sola entrada que recibe cualquier archivo, dice qué es, lo convierte al formato interno (GLB para 3D, DXF/SVG para 2D) o explica por qué no puede y ofrece el camino. Tabla de formatos visible en la app, generada desde el mismo código que convierte (para que no mienta).
 4. **Cadena completa como objetivo de prueba:** plano 2D de AutoCAD → modelo → IFC → maqueta 3D → render si están los equipos. Una prueba de punta a punta con un plano público; cada eslabón que falte se reemplaza por provisional marcado, no se cae.
 5. **Una lista para el proveedor:** texto corto que Amaru puede mandar el lunes: qué archivos pedir por equipo (3D en STEP/IFC/DWG 3D, símbolo 2D en DWG, ficha técnica PDF con conexiones) y en qué orden de preferencia.
+
+## F. Proyectos, carpetas y zonas (pedido de Amaru, 26 dic)
+
+> "Agregar el sistema de proyectos y carpetas. Porque van a haber proyectos muy grandes donde no voy a poder renderizar el plano completo. [...] que esté la opción de agregar plano puntual para hacer pruebas, o proyecto. Cuando agrego un proyecto nuevo tengo que darle todo el contexto: todos los planos, de qué se trata, dónde está, las fichas, los cortes, instalaciones [...] decirle si es un proyecto de cocina solamente, que es con lo que vamos a iniciar; después casinos de comida, etc. [...] Selecciono una zona del proyecto y que vaya renderizando todas las partes. Le puedo pasar cuatro planos pequeños de distintas zonas y que la app arme internamente el plano completo; después le pido la zona y entiende que es una zona del plano completo."
+
+Propuesta del coordinador (a validar en una página de diseño antes de programar):
+
+1. **Dos entradas al empezar:** "Plano suelto" (prueba rápida, como hoy) o "Proyecto".
+2. **Proyecto = carpeta con contexto.** Ficha del proyecto (nombre, qué es, dónde, tipo: por ahora solo "Cocina"), y documentos por clase: planos, fichas de equipos, cortes, instalaciones, catálogos, fotos. Un resumen del proyecto que reciben todas las llamadas de IA de ese proyecto. Un plano suelto se puede mover después a un proyecto.
+3. **Plano maestro del proyecto:** un solo sistema de coordenadas (mm). Cada plano o lámina se **ubica** dentro de él. Varios planos chicos se arman en el maestro: la app propone el calce (ejes, muros compartidos, cotas, solapes) y el arquitecto lo confirma; si no hay cómo calzar, pregunta. Nunca calza sola.
+4. **Zonas:** regiones con nombre dentro del maestro (para cocina: recepción, bodega, frío, preparación, cocción, lavado, entrega…), dibujadas por el arquitecto o propuestas desde los recintos. Lienzo, maqueta y render trabajan **una zona a la vez**, cargando solo esa zona y un borde de contexto de las vecinas; el resto queda como silueta.
+5. **Derivados por zona y del total:** render y maqueta por zona; lista de equipos, cuadro de instalaciones, cotización e IFC del proyecto completo. Todo apunta a revisiones (regla 5).
+6. **Etapas:** (a) proyecto + carpetas + contexto; (b) zonas sobre un plano grande; (c) armar el maestro desde varios planos; (d) maqueta y render por zona.
+
+Dueños: diseño de datos y zonas, Rendimiento (ya hizo lectura por zonas); pantallas, Diseño; lo que toque base de datos va como migración aditiva, en rama, y se aplica solo con respaldo y el sí de Amaru.
