@@ -6,12 +6,23 @@ import { readDwg } from "./read-dwg";
 import type { Dims } from "./types";
 
 const DWG_MS = 120_000;
+const WHY = {
+  flat: "flat",
+  apart: "apart",
+  damaged: "broken",
+  empty: "broken",
+  too_big: "heavy",
+  too_heavy: "heavy",
+  too_slow: "heavy",
+  out_of_memory: "heavy",
+} as const;
 
 /**
  * `flat`: es un dibujo plano. `partial`: se convirtió, pero al equipo le faltan partes. `unitless`: no
- * dice en qué unidad está, y se leyó en milímetros.
+ * dice en qué unidad está, y se leyó en milímetros. `apart`: sus datos están en otros archivos.
+ * `broken`: está dañado o no trae ningún cuerpo. `heavy`: tiene más detalle del que se puede mostrar.
  */
-export const TOLD = ["flat", "partial", "unitless"] as const;
+export const TOLD = ["flat", "partial", "unitless", "apart", "broken", "heavy"] as const;
 export type Told = (typeof TOLD)[number];
 
 /**
@@ -30,7 +41,7 @@ export async function convertFile(
     const read =
       format === "dwg" ? await readDwg(bytes) : { parts: bytes, lost: 0, unitless: false };
     if ("why" in read) {
-      if (read.why === "flat") tell("flat");
+      tell(WHY[read.why]);
       return failed(format, read.why);
     }
     const answer = await convertModel(read.parts, format === "dwg" ? "parts" : (format as Format), {
@@ -53,6 +64,7 @@ export async function convertFile(
       }
       return answer.glb;
     }
+    tell(WHY[answer.why]);
     return failed(format, answer.why);
   } catch {
     // Falta el convertidor o Node no lo pudo abrir. El producto se guarda igual.

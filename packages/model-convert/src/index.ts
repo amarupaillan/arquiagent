@@ -1,14 +1,14 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 
-import { type Failure, FORMATS, type Format, LIMITS, type Size } from "./limits.ts";
+import { type Failure, FORMATS, type Format, LIMITS, type Size, UNITLESS } from "./limits.ts";
 
-export { FORMATS, type Failure, type Format, LIMITS, type Size };
+export { FORMATS, type Failure, type Format, LIMITS, type Size, UNITLESS };
 
 export type Converted = { glb: Uint8Array } | { why: Failure };
 
 const REASONS: readonly Failure[] = [
-  ...(["too_heavy", "too_slow", "out_of_memory", "damaged", "empty"] as const),
+  ...(["too_heavy", "too_slow", "out_of_memory", "damaged", "empty", "apart"] as const),
 ];
 
 export const isConvertible = (format: string): format is Format =>

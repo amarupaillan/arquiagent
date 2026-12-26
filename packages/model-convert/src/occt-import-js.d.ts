@@ -7,11 +7,13 @@ declare module "occt-import-js" {
     index: { array: number[] };
     brep_faces?: Array<{ first: number; last: number; color: Rgb | null }>;
   }
+  type Read = (
+    content: Uint8Array,
+    params: Record<string, string | number> | null,
+  ) => { success: boolean; meshes: Mesh[] };
   interface Engine {
-    ReadStepFile(
-      content: Uint8Array,
-      params: Record<string, string | number> | null,
-    ): { success: boolean; meshes: Mesh[] };
+    ReadStepFile: Read;
+    ReadIgesFile: Read;
   }
   export default function occt(options?: Record<string, unknown>): Promise<Engine>;
 }
