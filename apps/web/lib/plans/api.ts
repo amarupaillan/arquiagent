@@ -5,6 +5,7 @@ import { CAN_DRAW } from "../auth/roles";
 import { jsonError } from "../http";
 import { parseProjectId } from "../project-id";
 import { createServerSupabase } from "../supabase/server";
+import { UNEXPECTED } from "../unexpected";
 import { type Db, PlanError } from "./store";
 
 /**
@@ -35,7 +36,7 @@ export function explain(error: unknown): { status: number; code: string; message
   if (error instanceof PlanError) return error;
   const name = error instanceof Error ? error.name : "desconocido";
   console.error(JSON.stringify({ event: "plan_route_failed", name }));
-  return { status: 500, code: "UNEXPECTED", message: "Algo falló. Vuelva a intentarlo." };
+  return { status: 500, code: "UNEXPECTED", message: UNEXPECTED };
 }
 
 export function planIdOrThrow(raw: string): string {

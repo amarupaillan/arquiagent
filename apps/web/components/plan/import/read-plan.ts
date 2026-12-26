@@ -5,10 +5,10 @@ import {
   type ReaderEvent,
   type StreamEvent,
 } from "../../../lib/imports/progress";
+import { UNEXPECTED_FILE } from "../../../lib/unexpected";
 import { type Reply, signedOut } from "../request";
 
 const OFFLINE = "No hay conexión con el computador. Revise el wifi y vuelva a intentarlo.";
-const UNEXPECTED = "Algo falló. Vuelva a intentarlo.";
 /** El servidor late cada 15 s: tres latidos perdidos y la red se cayó sin avisar. */
 const SILENCE_MS = 50_000;
 
@@ -44,7 +44,7 @@ export async function readPlan(
       const body = (await response.json().catch(() => null)) as {
         error?: { code?: string; message?: string };
       } | null;
-      return failure(body?.error?.message ?? UNEXPECTED, body?.error?.code ?? null);
+      return failure(body?.error?.message ?? UNEXPECTED_FILE, body?.error?.code ?? null);
     }
     let reply: Reply<Reading> | null = null;
     const split = lineSplitter((line) => {

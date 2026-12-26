@@ -12,7 +12,11 @@ export async function POST(request: Request): Promise<Response> {
   return withDrawer(
     once(request, async ({ db, member }) => {
       if (Number(request.headers.get("content-length") ?? 0) > BODY_MAX) {
-        return jsonError(413, "TOO_BIG", "Pesa más de 50 MB.");
+        return jsonError(
+          413,
+          "TOO_BIG",
+          "Pesa más de 50 MB, que es el máximo. Pida una versión más liviana.",
+        );
       }
       const form = await request.formData().catch(() => null);
       const file = form?.get("file");
@@ -20,7 +24,12 @@ export async function POST(request: Request): Promise<Response> {
       if (!(file instanceof Blob) || !said.success) {
         return jsonError(400, "INVALID", "Falta decir de qué equipo es, o quién dio el permiso.");
       }
-      if (file.size > MODEL_MAX) return jsonError(413, "TOO_BIG", "Pesa más de 50 MB.");
+      if (file.size > MODEL_MAX)
+        return jsonError(
+          413,
+          "TOO_BIG",
+          "Pesa más de 50 MB, que es el máximo. Pida una versión más liviana.",
+        );
       const bytes = new Uint8Array(await file.arrayBuffer());
       return Response.json(await keepFile(db, member, bytes, said.data));
     }),

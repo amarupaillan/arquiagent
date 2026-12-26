@@ -1,6 +1,7 @@
 import "server-only";
 
 import { PlanError } from "../plans/errors";
+import { UNEXPECTED_FILE } from "../unexpected";
 import type { Reading } from "./contract";
 import { NDJSON, type ReaderEvent, type StreamEvent } from "./progress";
 
@@ -43,7 +44,7 @@ export function progressResponse(work: Work, asked: AbortSignal, beatMs = BEAT_M
           error:
             error instanceof PlanError
               ? { code: error.code, message: error.message }
-              : { code: "UNEXPECTED", message: "Algo falló. Vuelva a intentarlo." },
+              : { code: "UNEXPECTED", message: UNEXPECTED_FILE },
         });
       }
       clearInterval(beat);

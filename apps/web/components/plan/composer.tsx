@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { CHAT_PHOTO } from "../../lib/uploads/guides";
 import { CameraIcon, CloseIcon, SendIcon } from "./icons";
 import { PHOTO_ACCEPT, type PreparedPhoto } from "./photo";
 import { QuoteBar, type Quoted } from "./quote";
@@ -144,6 +145,7 @@ export function Composer({
           </button>
         </div>
       </div>
+      <p className="text-ink-soft px-2 pt-1.5 text-sm">{CHAT_PHOTO}</p>
     </form>
   );
 }
