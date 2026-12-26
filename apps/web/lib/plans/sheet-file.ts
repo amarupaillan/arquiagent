@@ -97,7 +97,12 @@ export function sheetResponse(
 export function renderSheet(
   payload: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
-  exporter: "plan_sheet" | "compare_sheet" | "views_sheet" | "quote_sheet" = "plan_sheet",
+  exporter:
+    | "plan_sheet"
+    | "compare_sheet"
+    | "views_sheet"
+    | "quote_sheet"
+    | "services_sheet" = "plan_sheet",
 ): Promise<Uint8Array<ArrayBuffer>> {
   const python = env.CAD_PYTHON || resolve(process.cwd(), "../../.venv/bin/python");
   return new Promise((done, fail) => {

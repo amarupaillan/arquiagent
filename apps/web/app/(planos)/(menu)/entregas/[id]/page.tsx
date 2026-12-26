@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { LinkButton, PageHead } from "../../../../../components/menu/parts";
-import { ShareButton } from "../../../../../components/menu/share-button";
+import { FileCards } from "../../../../../components/quote/file-cards";
 import {
   ChangesPanel,
   GroupPanel,
@@ -16,7 +16,7 @@ import { requireMember } from "../../../../../lib/auth/session";
 import { PlanError } from "../../../../../lib/plans/errors";
 import { when } from "../../../../../lib/plans/when";
 import { parseProjectId } from "../../../../../lib/project-id";
-import { QUOTE_TYPES, type QuoteFormat, quoteHref } from "../../../../../lib/quote/file";
+import { quoteHref } from "../../../../../lib/quote/file";
 import { loadQuote, type QuoteView } from "../../../../../lib/quote/store";
 import { createServerSupabase } from "../../../../../lib/supabase/server";
 import { saveGroup, savePrice } from "./actions";
@@ -68,6 +68,9 @@ export default async function QuotePage({
         text={`Equipos y cotización · versión ${view.version.seq}${isLast ? ", la última" : ""}`}
       >
         <Back />
+        <LinkButton href={`/entregas/${id}/instalaciones?version=${view.version.id}`} outline>
+          Instalaciones
+        </LinkButton>
         <LinkButton href={`/planos/${id}`} outline>
           Abrir el plano
         </LinkButton>
@@ -87,7 +90,14 @@ export default async function QuotePage({
           </Notice>
         ) : null}
         <Totals view={view} />
-        {canQuote ? <Files view={view} /> : null}
+        {canQuote ? (
+          <FileCards
+            what="la cotización"
+            plan={view.name}
+            hrefOf={(format) => quoteHref(id, view.version.id, view.against?.id ?? null, format)}
+            stamp={JSON.stringify(view.quote.groups)}
+          />
+        ) : null}
         {view.versions.length > 1 ? <Versions view={view} now={new Date()} /> : null}
         <ChangesPanel view={view} />
         {view.quote.groups.map((group) => (
@@ -112,46 +122,6 @@ const Back = () => (
 const Notice = ({ children }: { children: string }) => (
   <p className="bg-pencil-soft text-ink rounded-xl px-4 py-3">{children}</p>
 );
-
-const FORMATS: ReadonlyArray<readonly [QuoteFormat, string]> = [
-  ["pdf", "PDF"],
-  ["xlsx", "Excel"],
-];
-
-function Files({ view: { planId, name, version, against, quote } }: { view: QuoteView }) {
-  return (
-    <section aria-label="Archivos" className="grid gap-2 sm:grid-cols-2">
-      {FORMATS.map(([format, title]) => {
-        const href = quoteHref(planId, version.id, against?.id ?? null, format);
-        return (
-          <div
-            key={format}
-            className="bg-sheet shadow-card grid grid-cols-[3rem_1fr_1fr] items-center gap-1.5 rounded-xl p-2.5"
-          >
-            <span className="pl-1 text-sm font-semibold">{title}</span>
-            <Button asChild variant="outline" className="min-h-11 px-2 text-sm">
-              <a
-                href={href}
-                target={format === "pdf" ? "_blank" : undefined}
-                aria-label={`${format === "pdf" ? "Abrir" : "Descargar"} la cotización en ${title}`}
-              >
-                {format === "pdf" ? "Abrir" : "Descargar"}
-              </a>
-            </Button>
-            <ShareButton
-              // Un archivo ya hecho se bota si cambió un precio mientras esperaba el segundo toque.
-              key={JSON.stringify(quote.groups)}
-              href={href}
-              label={`Compartir la cotización de ${name} en ${title}`}
-              type={QUOTE_TYPES[format]}
-              fresh
-            />
-          </div>
-        );
-      })}
-    </section>
-  );
-}
 
 /** Formulario normal: la dirección queda con las versiones elegidas y se puede guardar. */
 function Versions({ view: { version, against, versions }, now }: { view: QuoteView; now: Date }) {

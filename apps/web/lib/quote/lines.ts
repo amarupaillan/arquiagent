@@ -244,7 +244,10 @@ export interface Quote {
 }
 
 /** Al poner un producto muy chico en el plano se dibuja con el mínimo: no cuenta como otra medida. */
-function resizedFrom(product: CatalogEntry | undefined, { size }: Item): boolean {
+export function resizedFrom(
+  product: Pick<CatalogEntry, "dims"> | undefined,
+  { size }: Pick<Item, "size">,
+): boolean {
   if (!product?.dims) return false;
   const { min } = LIMITS.equipmentSideMm;
   const { w, d, h } = product.dims;

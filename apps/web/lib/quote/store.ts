@@ -115,7 +115,8 @@ export async function loadQuote(
   };
 }
 
-async function openPlan(db: Db, member: Member, planId: string): Promise<string> {
+/** El nombre del plano, si es de la organización y no está en la papelera. */
+export async function openPlan(db: Db, member: Member, planId: string): Promise<string> {
   const { data, error } = await db
     .from("project")
     .select("name, trashed_at")
