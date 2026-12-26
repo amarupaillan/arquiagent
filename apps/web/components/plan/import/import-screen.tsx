@@ -267,7 +267,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
                   ? "En esa parte no hay ningún dibujo."
                   : pages.length > 0
                     ? "En esta página no hay ningún dibujo. Elija otra."
-                    : "En este archivo no hay ningún dibujo."}
+                    : "Abrí el archivo, pero no trae ningún dibujo. Puede que se haya guardado a medias: expórtelo de nuevo, como PDF o DXF."}
               </p>
             </Notice>
           ) : null}

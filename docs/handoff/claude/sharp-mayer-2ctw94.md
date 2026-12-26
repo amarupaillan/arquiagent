@@ -1,6 +1,8 @@
 # Traspaso: Diseño (`claude/sharp-mayer-2ctw94`)
 
-Actualizado: 2026-12-25. Al día con `main` (`64927ca`). Sin PR.
+Actualizado: 2026-12-26. Parte de `main` (`cd66dc6`). Sin PR. El rediseño ya está en `main`.
+
+**En curso (encargo 13, parte E):** la app explica qué archivo va en cada lugar. Inventario, patrón y lo que falta: [qué subir](../../diseno/que-subir.md).
 
 ## Objetivo
 

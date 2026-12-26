@@ -1,3 +1,5 @@
+import { UNEXPECTED } from "../unexpected";
+
 /**
  * Safari corta un pedido si pasa un minuto sin recibir nada, y leer un plano puede demorar más. Si la
  * respuesta tarda, se empieza a contestar con espacios (que en JSON no cuentan) y al final va lo de
@@ -33,7 +35,7 @@ export async function keepAlive(work: Promise<Response>, beatMs = BEAT_MS): Prom
         .then((response) => response.text())
         .catch(() =>
           JSON.stringify({
-            error: { code: "UNEXPECTED", message: "Algo falló. Vuelva a intentarlo." },
+            error: { code: "UNEXPECTED", message: UNEXPECTED },
           }),
         );
       clearInterval(beat);
