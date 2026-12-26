@@ -152,6 +152,8 @@ describe("suma de potencia", () => {
 
   it.each([
     ["Potencia: 28 kW"],
+    ["Potencia: 28 kW (encendido eléctrico)"],
+    ["Power: 28 kW (electric ignition)"],
     // Con dos valores, la librería no guarda el tipo de gas: el equipo ya no parece a gas.
     ["Potencia: 28 kW\n| Tipo de gas | GN | GLP |"],
   ])("una potencia a secas no se toma por eléctrica, y se avisa: %s", (text) => {

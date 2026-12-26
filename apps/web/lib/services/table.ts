@@ -170,12 +170,16 @@ const ONE_RATING = /^(\d+)(?:[.,](\d+))?\s*(k?)w\s*(?:$|[;(]|en total\b)/i;
 const SEVERAL = /(?:\bx|×|\*)\s*\d|\d\s*(?:x\b|×)|\b(?:por|cada|per|each)\b|c\/u/i;
 /** Palabras con que una ficha deja claro que habla de electricidad. */
 const ELECTRICAL = /el[eé]ctric|connected load|volt|\d\s*v(?![a-z])/i;
+/** Lo que se enciende es un quemador: ahí "eléctrico" habla de la chispa y no de la potencia. */
+const IGNITION = /encendid|ignici[oó]n|ignition|chispa|spark|piloto|pilot\b/i;
 
 const ratedOf = (power: Cell): readonly Fact[] =>
   power.state === "needs" ? power.facts.filter(({ spec }) => spec.match(RATING) !== null) : [];
 
-const isElectrical = ({ spec, source }: Fact, gas: Cell): boolean =>
-  gas.state === "none" || ELECTRICAL.test(`${spec} ${source ?? ""}`);
+function isElectrical({ spec, source }: Fact, gas: Cell): boolean {
+  const said = `${spec} ${source ?? ""}`;
+  return gas.state === "none" || (ELECTRICAL.test(said) && !IGNITION.test(said));
+}
 
 /** La potencia, si la ficha da una sola y es eléctrica. Lo que tiene dos lecturas no se suma. */
 function wattsOf({ power, gas }: ServiceRow["cells"]): number | null {
