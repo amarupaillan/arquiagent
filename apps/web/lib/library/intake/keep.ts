@@ -4,7 +4,7 @@ import type { ModelBounds } from "@arquiagent/scene-core";
 import { z } from "zod";
 
 import type { Member } from "../../auth/session";
-import type { Json } from "../../database.types";
+import type { Database, Json } from "../../database.types";
 import { PlanError } from "../../plans/errors";
 import { oneAtATime } from "../../plans/jobs";
 import type { Db } from "../../plans/store";
@@ -351,7 +351,19 @@ async function productFor(
   // Pudo entrar mientras se elegía, o por otro camino con otra dirección.
   const { brand, model } = row;
   const there = (await listProducts(db, member)).find((item) => isSame({ brand, model }, item));
-  if (there) return there;
+  return there ?? addItem(db, member, row);
+}
+
+type NewItem = Omit<
+  Database["public"]["Tables"]["catalog_item"]["Insert"],
+  "org_id" | "requirements"
+> & {
+  source_key: string;
+  requirements: readonly unknown[];
+};
+
+/** Guarda un equipo por confirmar. Si su clave ya estaba, es ese. */
+export async function addItem(db: Db, member: Member, row: NewItem): Promise<Product> {
   const { error } = await db.from("catalog_item").insert({
     ...row,
     org_id: member.orgId,
@@ -368,7 +380,11 @@ async function productFor(
   return getProduct(db, member, data.id);
 }
 
-function freshRow({ brand, model, name }: Extract<IntakeRequest["target"], { brand: string }>) {
+export function freshRow({
+  brand,
+  model,
+  name,
+}: Extract<IntakeRequest["target"], { brand: string }>) {
   // "horno" es "horno HL-600": así se distingue de los otros hornos.
   const label = !name
     ? `${brand} ${model}`
