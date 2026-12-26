@@ -6,6 +6,8 @@ import type { Member } from "../auth/session";
 import { PlanError } from "../plans/errors";
 import type { Db } from "../plans/store";
 import { updatedExactlyOne } from "../projects/updates";
+import { isNotThere, refusal } from "./errors";
+import type { Folder } from "./types";
 
 // Los "Proyectos" de la pantalla (tabla `folder`): planos de un mismo local. Un plano que no está en
 // ninguno es un plano suelto. La dirección se muestra en la ficha y nunca va en un pedido a la IA.
@@ -25,33 +27,12 @@ export const Ficha = z.object({
   location: optional(300),
 });
 
-export interface Folder {
-  id: string;
-  name: string;
-  about: string | null;
-  location: string | null;
-  createdAt: string;
-  /** Sus planos que no están en la papelera. */
-  planIds: string[];
-}
-
-const notReady = (): PlanError =>
-  new PlanError(503, "FOLDERS_NOT_READY", "Los proyectos todavía no están activados.");
 const failed = (): PlanError =>
   new PlanError(503, "DB_UNAVAILABLE", "No pude hacerlo. Revise la conexión y pruebe de nuevo.");
-const forbidden = (): PlanError =>
-  new PlanError(403, "FORBIDDEN", "Su cuenta no puede cambiar esto.");
 const missingFolder = (): PlanError =>
   new PlanError(404, "NOT_FOUND", "Ya no encuentro ese proyecto. Vuelva a cargar la página.");
 const missingPlan = (): PlanError =>
   new PlanError(404, "NOT_FOUND", "Ya no encuentro ese plano. Vuelva a cargar la página.");
-
-/** La tabla y la columna llegan con la migración 20261226120000: antes, la base no las conoce. */
-const isNotThere = (code: string | undefined): boolean =>
-  code === "PGRST205" || code === "PGRST204" || code === "42P01" || code === "42703";
-
-const refusal = (error: { code?: string }): PlanError =>
-  isNotThere(error.code) ? notReady() : error.code === "42501" ? forbidden() : failed();
 
 function read(ficha: unknown): z.output<typeof Ficha> {
   const parsed = Ficha.safeParse(ficha);
@@ -62,14 +43,20 @@ function read(ficha: unknown): z.output<typeof Ficha> {
 }
 
 /** null: la base todavía no tiene proyectos, y la app sigue solo con planos sueltos. */
-export async function listFolders(db: Db, member: Member): Promise<Folder[] | null> {
+export async function listFolders(
+  db: Db,
+  member: Member,
+  { trashed = false } = {},
+): Promise<Folder[] | null> {
+  const found = db
+    .from("folder")
+    .select("id, name, about, location, created_at")
+    .eq("org_id", member.orgId);
   const [folders, plans] = await Promise.all([
-    db
-      .from("folder")
-      .select("id, name, about, location, created_at")
-      .eq("org_id", member.orgId)
-      .is("trashed_at", null)
-      .order("created_at", { ascending: false }),
+    (trashed ? found.not("trashed_at", "is", null) : found.is("trashed_at", null)).order(
+      "created_at",
+      { ascending: false },
+    ),
     db
       .from("project")
       .select("id, folder_id")
@@ -87,6 +74,7 @@ export async function listFolders(db: Db, member: Member): Promise<Folder[] | nu
     name: row.name,
     about: row.about,
     location: row.location,
+    kind: "kitchen",
     createdAt: row.created_at,
     planIds: (plans.data ?? []).filter((plan) => plan.folder_id === row.id).map((plan) => plan.id),
   }));

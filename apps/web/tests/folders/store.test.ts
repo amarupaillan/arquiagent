@@ -34,6 +34,11 @@ beforeEach(() => {
   vi.stubEnv("ARQUIAGENT_DEMO", "1");
   vi.stubEnv("ARQUIAGENT_DEMO_DIR", folder);
   seedDemo(demoStore());
+  // Cada prueba arranca sin proyectos: el de la demostración se saca.
+  demoStore().change((tables) => {
+    tables.folder = [];
+    for (const row of tables.project) row.folder_id = null;
+  });
 });
 afterEach(() => {
   vi.unstubAllEnvs();

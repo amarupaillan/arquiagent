@@ -335,6 +335,7 @@ const canDecide = (table: DemoTable, row: DemoRow, values: DemoRow): boolean =>
   (table === "project" && ["trashed_at", "folder_id"].includes(Object.keys(values).join())) ||
   // El usuario de la demostración es arquitecto: la papelera de proyectos no es suya.
   (table === "folder" && !("trashed_at" in values)) ||
+  table === "folder_document" ||
   (table === "source_allowlist" && row.purpose === "catalog") ||
   (table === "catalog_item" && row.status === "draft") ||
   (table === "proposal" && row.status === "pending" && values.decided_by === DEMO_USER.id);
