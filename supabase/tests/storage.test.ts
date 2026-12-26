@@ -57,6 +57,7 @@ describe("buckets", () => {
     const names = await c.query("select id from storage.buckets order by id");
     expect(names.rows.map((x) => x.id)).toEqual([
       "assets",
+      "documents",
       "exports",
       "levanta",
       "renders",
