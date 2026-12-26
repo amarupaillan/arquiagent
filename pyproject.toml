@@ -65,7 +65,7 @@ ignore_missing_imports = true
 
 # Sin tipos publicados; cada una se usa en un solo archivo de plan_import.
 [[tool.mypy.overrides]]
-module = ["ezdwg", "ezdwg.*", "pi_heif", "svgelements"]
+module = ["ezdwg", "ezdwg.*", "ifcopenshell", "ifcopenshell.*", "pi_heif", "svgelements"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

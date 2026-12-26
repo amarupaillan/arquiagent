@@ -1418,7 +1418,7 @@ export function Workspace(props: WorkspaceProps) {
           </Button>
         ) : null}
         {canDraw && now
-          ? (["pdf", "dxf"] as const).map((format) => (
+          ? (["pdf", "dxf", "ifc"] as const).map((format) => (
               <ExportButton
                 key={format}
                 planId={plan.id}
