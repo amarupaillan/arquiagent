@@ -17,6 +17,8 @@ export function ReadSection({
 }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  // Se fija al levantar la app: así la pantalla no pregunta nada al abrirse.
+  const photo = process.env.NEXT_PUBLIC_AI_SECTION_PHOTO === "1";
 
   const read = async (file: File): Promise<void> => {
     setBusy(true);
@@ -45,10 +47,10 @@ export function ReadSection({
     <div className="pt-2">
       <Button asChild variant="outline" className="min-h-11 w-full text-sm">
         <label aria-disabled={disabled || busy}>
-          {busy ? "Leyendo…" : "Leer un corte dibujado (DXF)"}
+          {busy ? "Leyendo…" : `Leer un corte dibujado (${photo ? "DXF o foto" : "DXF"})`}
           <input
             type="file"
-            accept=".dxf"
+            accept={photo ? ".dxf,image/jpeg,image/png,image/heic" : ".dxf"}
             className="sr-only"
             disabled={disabled || busy}
             onChange={(event) => {

@@ -21,3 +21,10 @@ En el corte, «Leer un corte dibujado (DXF)»: se leen las cotas verticales que 
 - Probado con cortes dibujados por nosotros, no con uno de la oficina.
 
 Falta: leer una foto o PDF del corte con IA (parte aparte).
+
+## Leer la foto de un corte (apagado)
+
+- Con `NEXT_PUBLIC_AI_SECTION_PHOTO=1` en `.env.local`, y la app levantada de nuevo, el botón acepta también una foto (PNG, JPG o HEIC). La foto va solo al proveedor de IA y no se guarda. El gasto queda en el registro, como `section-photo`.
+- La IA solo copia las cotas como están escritas y dice qué forma tiene la línea del cielo. Los números los convierte el código y la propuesta sale de la misma regla que el DXF.
+- **Sin medir.** Antes de encenderla: fotografiar los casos de `knowledge/leer-corte/casos.md` en el Mac y comparar.
+- No lee PDF: saque una foto o exporte el DXF.

@@ -26,7 +26,8 @@ export type AiCall =
   | "import_code_list"
   | "plan_crops"
   | "services"
-  | "photo_review";
+  | "photo_review"
+  | "section";
 
 export type GuideQuery = Partial<SkillQuery> & {
   /** El pedido lleva una foto. */
@@ -145,6 +146,11 @@ export const GUIDES: Readonly<Record<AiCall, CallGuides>> = {
     file: "imports/crops.ts",
     trial: (query) => planGuides(query),
     why: "Se mide con evals/medir.ts, y con los planos de la oficina en evals/plano.ts. Con capas todavía no se le pregunta: el trazo no las trae.",
+  },
+  section: {
+    file: "section/read-photo.ts",
+    trial: () => ["leer-corte"],
+    why: "Apagada (NEXT_PUBLIC_AI_SECTION_PHOTO) hasta medirla en el Mac con knowledge/leer-corte/casos.md.",
   },
   services: {
     file: null,
