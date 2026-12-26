@@ -191,6 +191,7 @@ describe("la ficha de equipos en la pantalla", () => {
   it("ofrece la que viene en la misma hoja y no la usa sola", () => {
     const html = show({ inPlan: listOf({ "1": "Horno", "2": "Mesón" }) });
     expect(html).toContain("Encontré una ficha en esta misma hoja, con 2 equipos.");
+    expect(html.replaceAll("<!-- -->", "")).toContain("<li>1: Horno</li><li>2: Mesón</li>");
     expect(html).toContain("Usar esa ficha");
     expect(show({})).not.toContain("Usar esa ficha");
   });

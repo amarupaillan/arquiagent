@@ -44,16 +44,21 @@ const blank = (code: string): SheetDetail => ({
 /** Primero marca y modelo; después, el código del modelo; al final, lo que se parece. */
 export function matchRow(row: SheetRow, products: readonly Product[]): RowMatch {
   const real = products.filter((product) => !product.generic && sameBrand(row, product));
-  const said = row.model === null ? null : keysOf(row.model);
-  if (said) {
-    const same = real.filter(({ model }) => model !== null && meet(keysOf(model), said));
-    const branded = same.filter(({ brand }) => brand !== null && row.brand !== null);
-    if (branded.length === 1 && branded[0]) {
+  const said = row.model;
+  if (said !== null) {
+    const same = real.filter(({ model }) => model !== null && meet(keysOf(model), keysOf(said)));
+    // Escrito con otros números, o con otras medidas, puede ser otro equipo: se propone.
+    const certain = same.filter(
+      ({ model, dims }) =>
+        meet(exactKeys(model ?? ""), exactKeys(said)) && fits(row.mm, dims) !== false,
+    );
+    const branded = certain.filter(({ brand }) => brand !== null && row.brand !== null);
+    if (same.length === 1 && branded[0]) {
       return { state: "matched", by: "model", product: branded[0] };
     }
     // Sin marca, el modelo tiene que parecer un código: "600" lo puede usar cualquiera.
-    if (same.length === 1 && same[0] && [...said].some(isCode)) {
-      return { state: "matched", by: "code", product: same[0] };
+    if (same.length === 1 && certain[0] && [...keysOf(said)].some(isCode)) {
+      return { state: "matched", by: "code", product: certain[0] };
     }
     if (same.length > 0) return { state: "proposed", products: same.slice(0, MOST_PROPOSED) };
   }
@@ -68,6 +73,17 @@ export function matchRow(row: SheetRow, products: readonly Product[]): RowMatch 
 
 const keysOf = (model: string): Set<string> =>
   new Set([...modelCodes(model)].filter((key) => key !== ""));
+/** Con sus números separados: "HC 1.5" no es "HC 15", ni "6-1/1" es "61/1". */
+function exactKeys(model: string): Set<string> {
+  const keys = keysOf(model);
+  const parts = [model.replace(/\([^)]*\)/g, " "), ...(model.match(/\([^)]*\)/g) ?? [])];
+  return new Set(
+    parts.flatMap((part) => {
+      const key = plain(part).replaceAll(" ", "");
+      return keys.has(key) ? [`${key}:${(part.match(/\d+/g) ?? []).join(".")}`] : [];
+    }),
+  );
+}
 const meet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
   [...a].some((key) => b.has(key));
 /** Letras y números, o un número largo de catálogo. */
@@ -82,6 +98,13 @@ function sameBrand(row: SheetRow, { brand }: Product): boolean {
   if (row.brand === null || brand === null) return true;
   const [a, b] = [`${plain(row.brand)} `, `${plain(brand)} `];
   return a.startsWith(b) || b.startsWith(a);
+}
+
+/** ¿Son las mismas medidas? null: falta una de las dos. */
+function fits(mm: SheetDetail["mm"], dims: Product["dims"]): boolean | null {
+  if (mm === null || dims === null) return null;
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_MM;
+  return near(mm.w, dims.w) && near(mm.d, dims.d) && (mm.h === null || near(mm.h, dims.h));
 }
 
 /** Palabras que no dicen qué equipo es. */
@@ -100,19 +123,11 @@ function likeness(row: SheetRow, product: Product): number {
   const has = countsOf(product.name);
   const wants = Object.entries(countsOf(row.name));
   if (wants.some(([part, count]) => has[part] !== undefined && has[part] !== count)) return 0;
-  const { mm } = row;
-  const { dims } = product;
-  const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_MM;
-  const fits =
-    mm !== null &&
-    dims !== null &&
-    near(mm.w, dims.w) &&
-    near(mm.d, dims.d) &&
-    (mm.h === null || near(mm.h, dims.h));
-  if (mm !== null && dims !== null && !fits) return 0;
+  const fit = fits(row.mm, product.dims);
+  if (fit === false) return 0;
   const words = wordsOf(row.name);
   const shared = [...wordsOf(`${product.name} ${product.category}`)].filter((w) => words.has(w));
-  return 1 + shared.length + (fits ? 4 : 0) + (row.brand !== null && product.brand ? 2 : 0);
+  return 1 + shared.length + (fit ? 4 : 0) + (row.brand !== null && product.brand ? 2 : 0);
 }
 
 /** La ficha dice una cantidad y en el plano hay otra. */

@@ -61,7 +61,7 @@ OTHER_HEAD = re.compile(
     re.IGNORECASE,
 )
 _SIZE = (
-    r"(?:medidas?|dimensi[oó]n(?:es)?)(?: generales)?(?: ?\(?[laf] ?[x×] ?[apf] ?[x×] ?[ah]\)?)?"
+    r"(?:medidas?|dimensi[oó]n(?:es)?)(?: generales)?(?: ?\(?[lafph](?: ?[x×] ?[lafph]){1,2}\)?)?"
 )
 DETAIL_HEADS = {
     "brand": re.compile(r"marcas?" + _END, re.IGNORECASE),
@@ -76,6 +76,9 @@ DETAIL_HEADS = {
     "depth": re.compile(r"(?:fondo|profundidad|prof)" + _UNIT + r"[ .:]*$", re.IGNORECASE),
     "height": re.compile(r"(?:alto|altura)" + _UNIT + r"[ .:]*$", re.IGNORECASE),
 }
+_ORDER = re.compile(
+    r"(?<![^\W\d_])([lafph]) ?[x×] ?([lafph])(?: ?[x×] ?([lafph]))?(?![^\W\d_])", re.I
+)
 _AMOUNT = re.compile(
     r"^0*(\d{1,3})(?:[.,]0+)?(?: ?(?:un|und|uni|unid|unidad|unidades|c/u)\.?)?$", re.I
 )
@@ -191,7 +194,10 @@ def _name_columns(rows: Sequence[Row]) -> list[Column]:
                 continue
             numbers = [c for c in row if _NUMBER.match(c.text)]
             own = [c for c in numbers if CODE_HEAD.match(_head_of(c.lo, c.hi, heads))]
-            if first := own or (numbers[:1] if row and numbers[:1] == row[:1] else []):
+            if len(own) > 1:  # dos listados lado a lado
+                found = [(c, any_code(c.text) or "") for c in own]
+                bare.append((row, found))
+            elif first := own or (numbers[:1] if row and numbers[:1] == row[:1] else []):
                 number = _NUMBER.match(first[0].text)
                 assert number is not None
                 bare.append((row, [(first[0], number.group(1) + number.group(2).lower())]))
@@ -255,30 +261,47 @@ def _name_columns(rows: Sequence[Row]) -> list[Column]:
 
 
 def _add_details(details: dict[str, Detail], rows: Sequence[Row], codes: set[str]) -> None:
-    """Marca, modelo, cantidad y medidas de cada código. Con dos listados lado a lado, cada columna
-    es del código que tiene a su izquierda."""
+    """Marca, modelo, cantidad y medidas de cada código. Con dos listados lado a lado, los títulos
+    dicen de cuál es cada columna; si no alcanza para saberlo, no se toma."""
     heads = next((row for row in rows if _is_head(row)), None)
     if heads is None:
         return
     body = [row for row in rows if not _is_head(row)]
     spans = _spans([cell for row in body for cell in row])
     places: dict[tuple[float, float], tuple[str, str]] = {}
+    # Con "UNIDAD" y "CANTIDAD", la unidad dice "un." o "gl.".
+    counted = any(cell.text.lower().startswith("cant") for cell in heads)
     for span in spans:
         title = _head_of(*span, heads)
         for field, head in DETAIL_HEADS.items():
+            if field == "quantity" and counted and not title.lower().startswith("cant"):
+                continue
             if found := head.match(title):
                 unit = found.group(1) if found.re.groups else None
-                places[span] = field, (unit or "").lower()
+                order = _ORDER.search(title) if field == "size" else None
+                places[span] = field, (unit or "").lower() + (f"|{order.group(0)}" if order else "")
     seen: dict[str, Detail] = {}
+    found_marks: list[dict[tuple[float, float], str]] = []
     for row in body:
-        marks = [(cell, code) for cell in row if (code := _any_code(cell.text)) in codes and code]
+        marks = [(cell, code) for cell in row if (code := any_code(cell.text)) in codes and code]
         # Una cantidad "2" no es el código 2.
-        marks = [m for m in marks if _span_of(m[0], spans) not in places]
+        found_marks.append(
+            {
+                span: code
+                for cell, code in marks
+                if (span := _span_of(cell, spans)) not in places
+                and not OTHER_HEAD.match(_head_of(*span, heads))
+            }
+        )
+    homes = sorted({span for marks in found_marks for span in marks})
+    owners = {span: _home_of(span, field, homes, heads) for span, (field, _) in places.items()}
+    for row, own_marks in zip(body, found_marks, strict=True):
         written: dict[str, dict[str, tuple[str, str]]] = {}
         for cell in row:
-            place = places.get(_span_of(cell, spans))
-            before = [code for mark, code in marks if mark.lo < cell.lo]
-            owner = before[-1] if before else marks[0][1] if marks else None
+            span = _span_of(cell, spans)
+            place = places.get(span)
+            home = owners.get(span)
+            owner = own_marks.get(home) if home is not None else None
             if place is not None and owner is not None:
                 field, unit = place
                 own = written.setdefault(owner, {})
@@ -291,7 +314,23 @@ def _add_details(details: dict[str, Detail], rows: Sequence[Row], codes: set[str
         _merge(details, code, detail)
 
 
-def _any_code(text: str) -> str | None:
+def _home_of(
+    span: tuple[float, float], field: str, homes: Sequence[tuple[float, float]], heads: Row
+) -> tuple[float, float] | None:
+    """La columna de códigos de la que es una cantidad o una marca. None: no se sabe."""
+    if len(homes) < 2:
+        return homes[0] if homes else None
+    titles = [h for h in heads if DETAIL_HEADS[field].match(h.text)]
+    first = any(h.hi <= homes[0][0] for h in titles)
+    last = any(h.lo >= homes[-1][1] for h in titles)
+    if first == last:
+        return None
+    if last:  # código, equipo, cantidad
+        return max((h for h in homes if h[1] <= span[0]), default=None)
+    return min((h for h in homes if h[0] >= span[1]), default=None)
+
+
+def any_code(text: str) -> str | None:
     if code := _code(text):
         return code
     number = _NUMBER.match(text)
@@ -346,8 +385,27 @@ def _detail(said: dict[str, tuple[str, str]]) -> Detail:
     return out
 
 
+def _order(title: str) -> tuple[str, ...] | None:
+    """ "HxAxF" → alto, frente y fondo. La "A" es ancho o alto según las otras. None: no se sabe."""
+    letters = title.lower().replace(" ", "").replace("×", "x").split("x")
+    if len(set(letters) - {"a"}) != len([x for x in letters if x != "a"]):
+        return None
+    sides = {"h": "h", "f": "d", "p": "d", "l": "w"}
+    known = [sides.get(letter) for letter in letters]
+    if letters.count("a") == 2:
+        # "AxFxA": lo común es ancho, fondo y alto. En otro orden no se adivina.
+        return ("w", "d", "h") if letters[0] == "a" and known[1] == "d" else None
+    left = [side for side in ("w", "d", "h") if side not in known]
+    out = tuple(side or left[0] for side in known)
+    return out if len(set(out)) == len(out) and {"w", "d"} <= set(out) else None
+
+
 def _sides(raw: str, unit: str) -> dict[str, int | None] | None:
     """ "190x70x85 cm" → frente, fondo y alto en mm. Sin unidad no se adivina."""
+    unit, _, title = unit.partition("|")
+    order = _order(title) if title else ("w", "d", "h")
+    if order is None:
+        return None
     found = _SIDES.match(raw.strip())
     if not found:
         return None
@@ -356,7 +414,12 @@ def _sides(raw: str, unit: str) -> dict[str, int | None] | None:
     mm = [_side(t, u or common) if t else None for t, u in zip(texts, units, strict=True)]
     if mm[0] is None or mm[1] is None or (texts[2] and mm[2] is None):
         return None
-    return {"w": mm[0], "d": mm[1], "h": mm[2]}
+    given = [side for side in mm if side is not None]
+    if title and len(given) != len(order):
+        return None
+    out: dict[str, int | None] = {"w": None, "d": None, "h": None}
+    out.update(zip(order, given, strict=False))
+    return out
 
 
 def _side(raw: str, unit: str) -> int | None:

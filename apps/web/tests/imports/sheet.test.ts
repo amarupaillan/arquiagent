@@ -63,6 +63,27 @@ describe("calzar una fila de la ficha con la librería", () => {
     expect(matchRow(said("Electro"), [long]).state).toBe("none");
   });
 
+  it("si los números se separan distinto, se propone y no se da por calzado", () => {
+    const pairs = [
+      ["HC 1.5", "HC 15"],
+      ["6-1/1", "61/1"],
+    ] as const;
+    for (const [sheet, library] of pairs) {
+      const item = product({ model: library });
+      expect(ids(matchRow(row({ brand: "Rational", model: sheet }), [item]))).toEqual(["p1"]);
+    }
+    const coded = product({ model: "SkyLine 101 (727738)" });
+    expect(matchRow(row({ brand: "Rational", model: "727738" }), [coded]).state).toBe("matched");
+  });
+
+  it("el mismo modelo con otras medidas se propone", () => {
+    const said = row({ brand: "Rational", model: "iCombi Pro 6-1/1" });
+    const wide = { ...said, mm: { w: 1900, d: 842, h: null } };
+    expect(ids(matchRow(wide, [oven]))).toEqual(["p1"]);
+    const same = { ...said, mm: { w: 850, d: 840, h: 804 } };
+    expect(matchRow(same, [oven]).state).toBe("matched");
+  });
+
   it("sin marca, basta el código del modelo", () => {
     const found = matchRow(row({ name: "Equipo", model: "xevc 0711 gplm" }), [oven, other]);
     expect(found).toEqual({ state: "matched", by: "code", product: other });

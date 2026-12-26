@@ -332,3 +332,44 @@ def test_a_pdf_sheet_with_its_titles(tmp_path: Path) -> None:
     two = details(found)["2"]
     assert (two["brand"], two["model"], two["quantity"]) == ("Marca B", "CV 700", 11)
     assert two["mm"] == {"w": 700, "d": 800, "h": 2050}
+
+
+def test_a_quantity_before_the_code_is_not_given_to_the_other_list() -> None:
+    head = ["CANT.", "CÓDIGO", "EQUIPO"]
+    rows = [["", "K1", "Horno", "5", "K7", "Mesa"], ["2", "K2", "Campana", "3", "K8", "Repisa"]]
+    said = details(pairs([[*head, *head], *rows]))
+    assert {code: d["quantity"] for code, d in said.items()} == {"K7": 5, "K2": 2, "K8": 3}
+
+
+def test_a_quantity_between_two_lists_belongs_to_no_one() -> None:
+    head = ["CÓDIGO", "EQUIPO", "CANT.", "CÓDIGO", "EQUIPO"]
+    assert details(pairs([head, ["K1", "Horno", "5", "K7", "Mesa"]])) == {}
+
+
+def test_two_lists_of_bare_numbers_side_by_side_are_read_whole() -> None:
+    head = ["N°", "EQUIPO", "CANT."]
+    rows = [["1", "Horno", "2", "3", "Repisa", "4"], ["2", "Mesa", "1", "4", "Campana", "6"]]
+    found = pairs([[*head, *head], *rows])
+    assert items(found) == {"1": "Horno", "2": "Mesa", "3": "Repisa", "4": "Campana"}
+    assert {c: d["quantity"] for c, d in details(found).items()} == {"1": 2, "2": 1, "3": 4, "4": 6}
+
+
+def test_the_unit_column_does_not_hide_the_quantity() -> None:
+    found = pairs([["CÓDIGO", "EQUIPO", "UNIDAD", "CANTIDAD"], ["K1", "Horno", "un", "4"]])
+    assert details(found)["K1"]["quantity"] == 4
+
+
+@pytest.mark.parametrize(
+    ("order", "expected"),
+    [
+        ("HxAxF", {"w": 700, "d": 850, "h": 1900}),
+        ("AxFxH", {"w": 1900, "d": 700, "h": 850}),
+        ("LxAxH", {"w": 1900, "d": 700, "h": 850}),
+        ("AxFxA", {"w": 1900, "d": 700, "h": 850}),
+        ("AxAxF", None),
+    ],
+)
+def test_the_title_says_the_order_of_the_sides(order: str, expected: dict[str, int] | None) -> None:
+    rows = [["CÓDIGO", "EQUIPO", f"MEDIDAS ({order}) mm"], ["K1", "Horno", "1900x700x850"]]
+    said = details(pairs(rows))["K1"]
+    assert (said["size"], said["mm"]) == ("1900x700x850", expected)

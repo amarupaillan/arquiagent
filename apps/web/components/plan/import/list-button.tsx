@@ -76,6 +76,13 @@ export function ListButton({
       {offered ? (
         <>
           <p>{foundText(offered)}</p>
+          <ul className="text-ink-soft">
+            {(offered.columns[0]?.items ?? offered.items).slice(0, 3).map(({ code, name }) => (
+              <li key={code}>
+                {code}: {name}
+              </li>
+            ))}
+          </ul>
           <Button
             type="button"
             className="h-auto w-full py-2 whitespace-normal"

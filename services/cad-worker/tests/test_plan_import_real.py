@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import pytest
 from cad_worker.plan_import.codes import find_codes, split_codes
 from cad_worker.plan_import.doors import add_doors, add_passes, mark_sliding, opened
 from cad_worker.plan_import.glass import add_glass
@@ -643,3 +644,46 @@ def test_codes_that_look_like_dimensions_do_not_spoil_the_scale() -> None:
     assert from_dims([*codes, *real], pdf=True) != from_dims(real, pdf=True)
     assert real in without_codes([*codes, *real])
     assert without_codes(real) == []
+
+
+REVISIONS = [
+    ["REV", "DESCRIPCION", "FECHA"],
+    ["1", "EMITIDO PARA REVISION", "01-02"],
+    ["2", "SEGUN COMENTARIOS", "03-02"],
+    ["3", "SE AGREGA HORNO Y CAMPANA", "05-02"],
+    ["4", "CAMBIO DE MESON", "08-02"],
+]
+DOORS = [["ITEM", "DESCRIPCION", "ANCHO"]] + [
+    [str(i + 1), f"PUERTA VAIVEN TIPO {i}", "900"] for i in range(5)
+]
+SHEETS = [["LAMINA", "CONTENIDO"]] + [
+    [str(i + 1), t] for i, t in enumerate(["PLANTA COCINA", "CORTES", "DETALLE MESON", "ELEVACION"])
+]
+POINTS = [["ITEM", "DESCRIPCION"]] + [
+    [str(i + 1), f"ENCHUFE PARA {t}"] for i, t in enumerate(["HORNO", "FREIDORA", "CAMPANA"])
+]
+THREE = [
+    HEAD,
+    ["1", "HORNO COMBI", "MARCA A", "XR-10", "2"],
+    ["2", "FREIDORA", "", "", "10"],
+    ["3", "PROCESADOR DE ALIMENTOS", "", "", "1"],
+]
+
+
+@pytest.mark.parametrize("other", [REVISIONS, DOORS, SHEETS, POINTS])
+@pytest.mark.parametrize("titled", [True, False])
+def test_another_numbered_table_is_not_the_sheet(other: list[list[str]], titled: bool) -> None:
+    rows = other if titled else other[1:]
+    boxes = _box(1000, 1000, 1400, 700)
+    assert "sheet" not in _coded([("1", 1700, 1300), *_sheet(rows)], boxes)
+
+
+@pytest.mark.parametrize("other", [REVISIONS, DOORS, SHEETS, POINTS])
+@pytest.mark.parametrize("y", [2800.0, 6000.0])
+def test_a_longer_table_does_not_hide_the_sheet(other: list[list[str]], y: float) -> None:
+    out = _coded([*_sheet(THREE), *_sheet(other, y=y)], _box(1000, 1000, 1400, 700))
+    assert [i["name"] for i in out["sheet"]["items"]] == [
+        "Horno combi",
+        "Freidora",
+        "Procesador de alimentos",
+    ]
