@@ -16,6 +16,7 @@ import { readyBounds } from "../glb";
 import { isSame } from "../goal";
 import { kindOf, plain } from "../kinds";
 import { codesOf } from "../model-code";
+import { isCad } from "../read-cad";
 import { NEEDS, readNeeds } from "../portal/needs";
 import { keyOfItem } from "../portal/agent/gather";
 import { MIN_PERMISSION } from "../portal/written";
@@ -63,7 +64,7 @@ export interface Kept {
   repeated: boolean;
   /** Es un 3D y la maqueta lo abre. */
   ready: boolean;
-  /** Es un DWG sin volumen: un dibujo, y no un 3D. */
+  /** Es un DWG o un DXF sin volumen: un dibujo, y no un 3D. */
   flat: boolean;
   /** Algo que la persona tiene que saber. */
   note: string | null;
@@ -164,9 +165,9 @@ export async function keepFile(
   const product = await oneAtATime("libreria:guardar", () => productFor(db, member, target));
   const about = { id: product.id, name: product.name };
   const hash = sha256(bytes);
-  // Un DWG puede ser el plano: se guarda, y cuenta como el 3D del equipo si tiene volumen.
+  // Un DWG o un DXF puede ser el plano: se guarda, y cuenta como el 3D del equipo si tiene volumen.
   const solid = (ready: boolean, told?: Told): boolean =>
-    format !== "dwg" || ready || (told !== "flat" && /3-?d/i.test(path));
+    !isCad(format) || ready || (told !== "flat" && /3-?d/i.test(path));
   const before = await alreadyIn(db, member, product.id, hash);
   if (before) {
     // Si la vez anterior se cortó antes de anotarlo en el equipo, queda anotado ahora.

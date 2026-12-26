@@ -2,10 +2,10 @@ import { resolve } from "node:path";
 
 import { convertModel, type Format, isConvertible } from "@arquiagent/model-convert";
 
-import { readDwg } from "./read-dwg";
+import { isCad, readCad } from "./read-cad";
 import type { Dims } from "./types";
 
-const DWG_MS = 120_000;
+const CAD_MS = 120_000;
 const WHY = {
   flat: "flat",
   apart: "apart",
@@ -36,18 +36,18 @@ export async function convertFile(
   /** Lo que conviene decirle a la persona. */
   tell: (said: Told) => void = () => undefined,
 ): Promise<Uint8Array | null> {
-  if (format !== "dwg" && !isConvertible(format)) return null;
+  const cad = isCad(format) ? format : null;
+  if (cad === null && !isConvertible(format)) return null;
   try {
-    const read =
-      format === "dwg" ? await readDwg(bytes) : { parts: bytes, lost: 0, unitless: false };
+    const read = cad ? await readCad(bytes, cad) : { parts: bytes, lost: 0, unitless: false };
     if ("why" in read) {
       tell(WHY[read.why]);
       return failed(format, read.why);
     }
-    const answer = await convertModel(read.parts, format === "dwg" ? "parts" : (format as Format), {
+    const answer = await convertModel(read.parts, cad ? "parts" : (format as Format), {
       like: dims ?? undefined,
       // Un equipo con todos sus tornillos demora medio minuto.
-      ...(format === "dwg" ? { milliseconds: DWG_MS } : {}),
+      ...(cad ? { milliseconds: CAD_MS } : {}),
       // Next mueve el código al construir: el programa se busca desde la carpeta de la app.
       program: resolve(
         /* turbopackIgnore: true */ process.cwd(),
