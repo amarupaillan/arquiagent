@@ -75,7 +75,8 @@ if (isMainThread) {
 } else {
   // three.js looks for pictures through the page. There is none here, and the pictures are not used.
   Object.assign(globalThis, { window: { innerWidth: 1, innerHeight: 1 } });
-  for (const name of ["log", "info", "warn", "error"] as const) console[name] = () => undefined;
+  for (const name of ["log", "info", "debug", "warn", "error"] as const)
+    console[name] = () => undefined;
   const { bytes, format, like } = workerData as Job;
   const { toGlb } = await import("./read.ts");
   try {

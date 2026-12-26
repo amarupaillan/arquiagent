@@ -1,5 +1,6 @@
 import "server-only";
 
+import { saysUnits } from "@arquiagent/model-convert";
 import type { ModelBounds } from "@arquiagent/scene-core";
 import { z } from "zod";
 
@@ -219,9 +220,10 @@ export async function keepFile(
   if (error || !data) throw unavailable();
 
   const ready = bounds !== null;
-  // Un OBJ nunca dice en qué unidad está ni para dónde es arriba, y a un 3D incompleto le puede faltar la
+  // Un OBJ, un STL o un 3DS nunca dicen en qué unidad están, y a un 3D incompleto le puede faltar la
   // pata o el ducto: de ahí no sale una medida.
-  const measures = format !== "obj" && told !== "partial";
+  const hasUnits = saysUnits(bytes, format);
+  const measures = hasUnits && told !== "partial";
   await link(db, member, product.id, {
     kind,
     id: solid(ready, told) ? data.id : null,
@@ -235,7 +237,7 @@ export async function keepFile(
     repeated: false,
     ready,
     flat: told === "flat",
-    note: noteOf(kind, format, ready, told, product),
+    note: noteOf(kind, format, ready, hasUnits, told, product),
   };
 }
 const EMPTY = new Uint8Array();
@@ -273,21 +275,36 @@ function noteOf(
   kind: Kept["kind"],
   format: string,
   ready: boolean,
+  hasUnits: boolean,
   told: Told | undefined,
   { confirmed, dims }: Product,
 ): string | null {
   if (told === "flat") {
     return "Es un dibujo plano, sin volumen: lo guardé en su ficha, y no cuenta como su 3D.";
   }
+  if (told === "apart") {
+    return "Guardé el GLTF, pero sus datos están en otros archivos y no lo pude abrir. Sirve el GLB, que trae todo junto.";
+  }
+  if (told === "broken" || told === "heavy") {
+    const why =
+      told === "broken"
+        ? "puede estar dañado, no traer un cuerpo 3D o ser de una versión que no leo. Pida al fabricante el 3D en STEP"
+        : "tiene más detalle del que la maqueta puede mostrar. Pida al fabricante una versión simplificada";
+    return `Guardé el ${format.toUpperCase()} original, pero no lo pude abrir: ${why}. Mientras tanto, el equipo se ve como antes.`;
+  }
   if (kind === "model" && !ready) {
-    return `Guardé el ${format.toUpperCase()} original, pero no pude pasarlo a la maqueta. El equipo se sigue viendo como antes.`;
+    const said = `Guardé el ${format.toUpperCase()} original, pero no pude pasarlo a la maqueta. El equipo se sigue viendo como antes.`;
+    // Esos dos solo los abre su propio programa.
+    return format === "rfa" || format === "skp"
+      ? `${said} Si el fabricante lo tiene en STEP o en DWG 3D, tráigalo también.`
+      : said;
   }
   if (told === "partial") {
     const said = "Al convertirlo se perdieron algunas partes. El original quedó completo.";
     return dims ? said : `${said} Por eso no tomé sus medidas: tráigame su ficha o escríbalas.`;
   }
-  if (format === "obj" && dims === null) {
-    return "Un OBJ no dice en qué unidad está: no tomé sus medidas. Tráigame su ficha o escríbalas.";
+  if (kind === "model" && !hasUnits && dims === null) {
+    return `Este ${format.toUpperCase()} no dice en qué unidad está: no tomé sus medidas. Tráigame su ficha o escríbalas.`;
   }
   if (told === "unitless" && dims === null) {
     return "El archivo no dice en qué unidad está. Lo leí en milímetros: revise sus medidas.";

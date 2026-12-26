@@ -1,3 +1,4 @@
+import { DOMParser } from "@xmldom/xmldom";
 import {
   type BufferGeometry,
   Color,
@@ -6,16 +7,21 @@ import {
   LoadingManager,
   type Material,
   Matrix4,
-  type Mesh,
+  Mesh,
+  type Object3D,
   ShapeUtils,
   Texture,
   Vector2,
   Vector3,
 } from "three";
+import { ColladaLoader } from "three/examples/jsm/loaders/ColladaLoader.js";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
+import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
+import { TDSLoader } from "three/examples/jsm/loaders/TDSLoader.js";
 
 import { type Part, Parts, Refused } from "./glb.ts";
+import { packGltf } from "./gltf.ts";
 import type { Format, Size } from "./limits.ts";
 import { readParts } from "./parts.ts";
 import { readStep, type Take } from "./step.ts";
@@ -24,22 +30,42 @@ const GREY: Part["color"] = [0.72, 0.73, 0.75];
 /** Z up to Y up. What looked to -Y, the usual front of a drawing, looks to +Z, the front of glTF. */
 const Z_UP = new Matrix4().makeRotationX(-Math.PI / 2);
 
-/** Metres and Y up when the file says its units. An OBJ never does: it keeps the numbers it had. */
+/** X up to Y up, with the front where it was. */
+const X_UP = new Matrix4().makeRotationZ(Math.PI / 2);
+
+/** Metres and Y up when the file says its units. Those that never do keep the numbers they had. */
 export async function toGlb(bytes: Uint8Array, format: Format, like?: Size): Promise<Uint8Array> {
   const parts = new Parts();
   const take: Take = (color, position, normal) =>
     parts.add(color ?? GREY, position.flatMap(upright), normal.flatMap(upright));
-  if (format === "step" || format === "parts") {
-    await (format === "step" ? readStep : readParts)(bytes, take);
+  if (format === "gltf") return packGltf(bytes);
+  if (format === "step" || format === "iges" || format === "parts") {
+    await (format === "parts" ? readParts(bytes, take) : readStep(bytes, format, take));
     return parts.toGlb();
   }
-  const root = format === "fbx" ? readFbx(bytes) : readObj(bytes, like);
+  const root = READERS[format](bytes, like);
   root.updateMatrixWorld(true);
   root.traverse((node) => {
     if ((node as Mesh).isMesh) addMesh(parts, node as Mesh);
   });
   return parts.toGlb();
 }
+
+const READERS: Record<
+  "fbx" | "dae" | "obj" | "stl" | "3ds",
+  (bytes: Uint8Array, like: Size | undefined) => Object3D
+> = {
+  fbx: readFbx,
+  dae: readDae,
+  obj: (bytes, like) =>
+    standing(new OBJLoader().parse(inTriangles(new TextDecoder().decode(bytes))), "y", like),
+  // The custom of machine shops and of 3D Studio is Z up.
+  stl: (bytes, like) => standing(new Mesh(new STLLoader().parse(bufferOf(bytes))), "z", like),
+  "3ds": (bytes, like) => {
+    blankPage();
+    return standing(new TDSLoader(noPictures()).parse(bufferOf(bytes), ""), "z", like);
+  },
+};
 
 const upright = ([x, y, z]: readonly [number, number, number]): number[] => [x, z, -y];
 
@@ -50,15 +76,36 @@ class NoPictures extends Loader<Texture> {
   }
 }
 
+const noPictures = (): LoadingManager => new LoadingManager().addHandler(/./, new NoPictures());
+/** Collada and 3DS do not ask the manager: they make a picture of a page. This one never opens. */
+function blankPage(): void {
+  const picture = { addEventListener: () => undefined, removeEventListener: () => undefined };
+  Object.assign(globalThis, { document: { createElementNS: () => ({ ...picture }) } });
+}
+const bufferOf = (bytes: Uint8Array): ArrayBuffer => new Uint8Array(bytes).buffer;
+
+/** Collada says its units and which way is up. The loader heeds both, but for X up. */
+function readDae(bytes: Uint8Array): Object3D {
+  // Node has no reader of XML. This one opens nothing outside, and stops at the first mistake.
+  Object.assign(globalThis, { DOMParser });
+  blankPage();
+  const said = new TextDecoder().decode(bytes);
+  // The loader stops if this is missing, and it is only the units and the way up.
+  const text = /<asset[\s/>]/.test(said) ? said : said.replace(/<COLLADA[^>]*>/, "$&<asset/>");
+  const read = new ColladaLoader(noPictures()).parse(text, "");
+  if (!read) throw new Refused("damaged");
+  const root = new Group().add(read.scene);
+  if (/<up_axis>\s*X_UP\s*</.test(text)) root.applyMatrix4(X_UP);
+  return root;
+}
+
 function readFbx(bytes: Uint8Array) {
-  const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  const manager = new LoadingManager().addHandler(/./, new NoPictures());
   // With Z up the loader sets the turn of the root. If that is a group of the file, it wipes the
   // turn the group had. The matrix still has it, and only this warning says that it happened.
   let isTurned = false;
   const { warn } = console;
   console.warn = (text: unknown) => void (isTurned ||= String(text).includes("Z-UP"));
-  const found = new FBXLoader(manager).parse(file as ArrayBuffer, "");
+  const found = new FBXLoader(noPictures()).parse(bufferOf(bytes), "");
   console.warn = warn;
   found.matrixAutoUpdate = false;
   const root = new Group().add(found);
@@ -70,22 +117,29 @@ function readFbx(bytes: Uint8Array) {
   return root;
 }
 
-function readObj(bytes: Uint8Array, like: Size | undefined) {
-  const root = new OBJLoader().parse(inTriangles(new TextDecoder().decode(bytes)));
+/** Puts it on its feet when the file does not say which way is up. */
+function standing(root: Object3D, custom: "y" | "z", like: Size | undefined): Object3D {
+  root.updateMatrixWorld(true);
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = min.clone().negate();
   root.traverse((node) => {
     const { geometry } = node as Partial<Mesh>;
     geometry?.computeBoundingBox();
     if (!geometry?.boundingBox) return;
-    min.min(geometry.boundingBox.min);
-    max.max(geometry.boundingBox.max);
+    const box = geometry.boundingBox.clone().applyMatrix4(node.matrixWorld);
+    min.min(box.min);
+    max.max(box.max);
   });
   const { x, y, z } = max.sub(min);
-  // Y up is the custom. Only a product whose size fits lying down, and not at all as it is, says
-  // otherwise: equipment is close to a cube, and turning over a good one is worse.
-  const isLying = like && misfit([x, z, y], like) < 0.06 && misfit([x, y, z], like) > 0.25;
-  if (isLying) root.applyMatrix4(Z_UP);
+  const [asY, asZ] = [
+    [x, y, z],
+    [x, z, y],
+  ] as const;
+  // Only a product whose size fits the other way, and not at all the usual one, goes against the
+  // custom: equipment is close to a cube, and turning over a good one is worse.
+  const [usual, other] = custom === "y" ? [asY, asZ] : [asZ, asY];
+  const isOdd = like && misfit(other, like) < 0.06 && misfit(usual, like) > 0.25;
+  if ((custom === "z") !== Boolean(isOdd)) root.applyMatrix4(Z_UP);
   return root;
 }
 

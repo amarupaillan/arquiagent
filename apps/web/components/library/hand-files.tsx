@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 
+import { ACCEPTED, LIBRARY_FORMATS } from "../../lib/library/formats";
 import { type FolderAsked, foldersToAsk } from "../../lib/library/intake/folders";
 import type { IntakeRequest, Kept } from "../../lib/library/intake/keep";
 import {
@@ -28,7 +29,8 @@ import { ask } from "../plan/request";
 import { pickedFrom } from "./dropped";
 import { ActButton, FIELD, Notice } from "./parts";
 
-const ACCEPT = ".zip,.step,.stp,.fbx,.obj,.glb,.dwg,.rfa,.skp,.pdf,.jpg,.jpeg,.png,.webp";
+/** Con lo que se abre a la vista. Lo que no se recibe se explica al traerlo. */
+const OPENS = LIBRARY_FORMATS.filter(({ use, state }) => use === "model" && state !== "no");
 /** Menos que esto no dice quién ni cuándo. El servidor pide lo mismo. */
 const MIN_PERMISSION = 8;
 /** El servidor convierte el 3D antes de contestar. */
@@ -250,7 +252,7 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
             <input
               type="file"
               multiple
-              accept={ACCEPT}
+              accept={ACCEPTED}
               disabled={busy}
               className="sr-only"
               onChange={({ target }) => {
@@ -262,9 +264,25 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
           </label>
           <p className="text-ink-soft mt-2 text-sm">
             En el computador también puede arrastrar aquí los archivos o una carpeta. Sirven fotos,
-            fichas en PDF y 3D en DWG, STEP, FBX, OBJ o GLB. Los de Revit se guardan, pero la
-            maqueta todavía no los abre. Hasta 50 MB cada uno.
+            fichas en PDF y archivos 3D. Hasta 50 MB cada uno.
           </p>
+          <details className="mt-2 text-sm">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold">
+              Qué archivos 3D se abren
+            </summary>
+            <dl className="text-ink-soft space-y-2">
+              {OPENS.map(({ name, extensions, what, instead }) => (
+                <div key={name}>
+                  <dt className="text-ink font-semibold">
+                    {name} ({extensions.join(", ")})
+                  </dt>
+                  <dd>
+                    {what} {instead}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         </div>
 
         {step.at === "reading" ? (
@@ -374,6 +392,9 @@ function targetOf(
   }
   return choice.startsWith(SHEET) ? { sheet: choice.slice(SHEET.length) } : { product: choice };
 }
+
+const sortOf = ({ kind, flat, ready }: Kept): string =>
+  flat ? "flat" : kind === "model" && !ready ? "closed" : kind;
 
 const rowsOf = (groups: readonly Group[]): Row[] =>
   groups.map((group) => ({ group, choice: choiceOf(group.target), fresh: group.guess }));
@@ -607,12 +628,13 @@ function countText(done: readonly Done[]): string {
   const words = [
     ["model", "3D", "3D"],
     ["flat", "dibujo", "dibujos"],
+    ["closed", "archivo sin abrir", "archivos sin abrir"],
     ["datasheet", "ficha", "fichas"],
     ["photo", "foto", "fotos"],
   ] as const;
   return words
     .flatMap(([kind, one, many]) => {
-      const count = done.filter(({ kept }) => (kept.flat ? "flat" : kept.kind) === kind).length;
+      const count = done.filter(({ kept }) => sortOf(kept) === kind).length;
       return count > 0 ? [`${count} ${count === 1 ? one : many}`] : [];
     })
     .join(", ");

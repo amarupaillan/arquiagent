@@ -18,5 +18,5 @@ export async function readParts(bytes: Uint8Array, take: Take): Promise<void> {
       take(color, [corner(0), corner(3), corner(6)], []);
     }
   }
-  if (step !== null) await readStep(new TextEncoder().encode(step), take);
+  if (step !== null) await readStep(new TextEncoder().encode(step), "step", take);
 }

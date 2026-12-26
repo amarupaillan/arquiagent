@@ -129,7 +129,7 @@ describe("guardar los archivos que trae la persona", () => {
 
   it("un Revit se guarda y se dice que la maqueta no lo abre; uno que sí abre lo reemplaza", async () => {
     const { product, note } = await keep(RFA, "HL-600.rfa");
-    expect(note).toMatch(/RFA original.*sigue viendo como antes/);
+    expect(note).toMatch(/RFA original.*sigue viendo como antes.*STEP/);
     expect((await getProduct(db, member, product.id)).model3d).toMatchObject({ ready: false });
     await keep(new Uint8Array(GLB), "HL-600.glb");
     expect((await getProduct(db, member, product.id)).model3d).toMatchObject({ ready: true });
@@ -173,6 +173,31 @@ describe("guardar los archivos que trae la persona", () => {
     expect(ready).toBe(true);
     expect(note).toContain("no dice en qué unidad");
     expect((await getProduct(db, member, product.id)).dims).toBeNull();
+  });
+
+  it("un archivo roto se guarda y dice por qué no se abre y qué hacer", async () => {
+    const { ready, note } = await keep(bytesOf("ISO-10303-21; roto"), "HL-600.step");
+    expect(ready).toBe(false);
+    expect(note).toMatch(/STEP original.*puede estar dañado.*versión que no leo.*STEP/);
+  });
+
+  it("un GLTF que viene sin sus otros archivos se guarda, y se dice qué sirve", async () => {
+    const gltf = { asset: { version: "2.0" }, meshes: [], buffers: [{ uri: "a.bin" }] };
+    const { product, ready, note } = await keep(bytesOf(JSON.stringify(gltf)), "HL-600.gltf");
+    expect(ready).toBe(false);
+    expect(note).toContain("GLB");
+    expect(await filesFor(db, member, product.id)).toMatchObject([{ format: "gltf" }]);
+  });
+
+  it("toma las medidas de un IGES, que sí dice su unidad", async () => {
+    const iges = join(
+      import.meta.dirname,
+      "../../../../../packages/model-convert/tests/files/horno.igs.gz",
+    );
+    const { product } = await keep(new Uint8Array(gunzipSync(readFileSync(iges))), "HL-600.igs");
+    const { dims, model3d } = await getProduct(db, member, product.id);
+    expect(model3d).toMatchObject({ ready: true, original: { format: "iges" } });
+    expect(Math.abs(dims!.h - 1070)).toBeLessThan(10);
   });
 
   it("toma las medidas de un DWG sin unidad en milímetros, y lo dice", async () => {
