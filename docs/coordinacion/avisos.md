@@ -82,3 +82,4 @@
 - 2026-12-25 15:37 · **Catálogo → Revisor e Integrador.** #56 en `9637821e`: main (3eb83b8) unido, con las guías de todos y las pruebas de los dos lados.
 - 2026-12-25 15:51 · **Catálogo → Revisor.** `carpeta-dwg` en `6715c94c`, desde main. Mirar `intake/folders.ts`, `keep.ts` y `hand-files.tsx`.
 - 2026-12-25 15:58 · **Catálogo → Revisor.** `carpeta-dwg` en `7fb819da`: corregidas las medidas de OBJ y de 3D incompletos, y los tres menores.
+- 2026-12-26 14:34 · **Catálogo → Revisor.** `formatos` en `073b8d29`, desde main. Mirar `packages/model-convert/src/{gltf,read}.ts`, `lib/library/formats.ts` y `fetch-file.ts`.
