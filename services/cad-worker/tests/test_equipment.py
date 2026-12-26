@@ -401,22 +401,22 @@ def test_solids_in_a_later_stretch_or_cut_in_pages(monkeypatch: pytest.MonkeyPat
 
 def test_a_part_exported_lying_down_is_stood_up() -> None:
     """Un solo bloque, girado al azar, con la firma del programa que lo exportó."""
-    reader = scene_module._Reader(Path("no-se-abre.dwg"))
-    insert = scene_module._Entity(1, "INSERT", None, 256, None)
-    solid = scene_module._Entity(2, "BODY", None, 256, None)
+    reader = scene_module.DwgReader(Path("no-se-abre.dwg"))
+    insert = scene_module.Entity(1, "INSERT", None, 256, None)
+    solid = scene_module.Entity(2, "BODY", None, 256, None)
     reader.blocks = {"modelo": [insert], "pieza": [solid]}
     turned = insertion((3, 4, 0), (0.001, 0.001, 0.001), 3.6, UP, ZERO)
-    reader.inserts = {1: [scene_module._Insert("pieza", turned)]}
+    reader.inserts = {1: [scene_module.Insert("pieza", turned)]}
     reader.solid_data = {2: b"ACIS BinaryFile " + scene_module.EXPORTER}
     place = reader.standing("modelo").after(reader.inserts[1][0].place)
     # El alto (Y) sube, y el frente (Z) mira a -Y, como en cualquier plano.
     assert place.point((0, 1000, 0)) == pytest.approx((0, 0, 1))
     assert place.point((0, 0, 1000)) == pytest.approx((0, -1, 0))
     # Coreco no firma los sólidos: se conoce por el nombre del bloque, que trae otros adentro.
-    reader.inserts = {1: [scene_module._Insert("sgBrepBlock__7", turned)]}
+    reader.inserts = {1: [scene_module.Insert("sgBrepBlock__7", turned)]}
     assert reader.standing("modelo").after(reader.inserts[1][0].place) == place
     # Sin esa firma se respeta cómo está puesto.
-    reader.inserts = {1: [scene_module._Insert("pieza", turned)]}
+    reader.inserts = {1: [scene_module.Insert("pieza", turned)]}
     reader.solid_data = {2: b"ASM BinaryFile4 otro programa"}
     assert reader.standing("modelo") == Place()
     assert reader.inserts[1][0].place == turned

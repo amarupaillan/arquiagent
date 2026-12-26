@@ -8,7 +8,7 @@ Muros (con sus vanos abiertos), puertas y ventanas, piso, cielo y cenefas, pilar
 
 ## Límites
 
-- La geometría va como **malla**: en un programa BIM se ve y se mide, pero los muros no son muros editables. No se probó en Revit ni en ArchiCAD.
+- Muros, vanos y losas planas van como elementos (ver más abajo); el resto, como **malla**. No se probó en Revit ni en ArchiCAD.
 - Los equipos van con su **forma genérica**. El 3D de un fabricante no se incluye.
 - Sin puntos de instalación ni redes.
 - La cadena se prueba con un plano dibujado por nosotros. No se encontró un plano público con licencia clara para guardarlo en el repositorio.
@@ -32,3 +32,17 @@ Todo plano y proyecto se entrega también en BIM (decisión del dueño, 2026-12-
 **Falta:** abrirlo en un Revit real. Hay clientes que lo piden como entregable.
 
 En el Mac la app arranca con un `PATH` corto: `uv` se busca también en `~/.local/bin`, `~/.cargo/bin`, Homebrew y `/usr/local/bin`. No se probó en el Mac.
+
+## Muros como elementos
+
+Los muros ya no van como malla: cada uno es un `IfcWall` con su eje, su espesor en capa y una extrusión; los vanos son `IfcOpeningElement` con su `IfcDoor` o `IfcWindow` puestos dentro; el piso (`IfcSlab`), el cielo plano y las cenefas (`IfcCovering`) van extruidos. web-ifc arma cada muro, le resta sus vanos y el volumen coincide con el plano; IfcOpenShell confirma posición y alto.
+
+Límites:
+
+- Un muro bajo un cielo inclinado, a dos aguas o abovedado se extruye desde su vista de lado y sus extremos son rectos: en la esquina puede quedar un traslape o una muesca.
+- El cielo inclinado o abovedado sigue como malla. Equipos, puertas y ventanas también (forma), con sus propiedades.
+- La puerta o ventana trae la forma de la maqueta, no una familia de Revit.
+
+**Falta probar en un Revit (o ArchiCAD) real:** que los muros lleguen como muros y se puedan estirar, que las puertas sigan en su vano al moverlas, y con qué opción de importación («Abrir IFC» y no «Vincular»).
+
+La capa de un muro lleva su material de construcción («Muro» si no se sabe); el revestimiento o la pintura van en la propiedad `Terminacion`, sin espesor. Lo agregado a un muro (desagüe, ventilación) es una pieza aparte, `<muro>:extras`.

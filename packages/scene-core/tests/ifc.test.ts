@@ -63,6 +63,20 @@ describe("ifcJob", () => {
     expect(job().spaces.map((space) => space.name)).toEqual(["Cocina"]);
   });
 
+  it("sends walls and flat slabs as extrusions, with their openings", () => {
+    expect(item("w1").meshes).toEqual([]);
+    expect(item("w1").wall).toMatchObject({
+      a: [0, 0],
+      b: [4000, 0],
+      thickness: 150,
+      z0: 0,
+      z1: 2500,
+      openings: [{ id: "v1", s0: 500, s1: 1400, z0: 0 }],
+    });
+    expect(item("w1").wall!.elevation).toBeUndefined();
+    expect(item("r1:floor").prisms).toHaveLength(1);
+  });
+
   it("mirrors the plan, which draws y downwards, and keeps the faces looking out", () => {
     for (const found of job().items) {
       for (const mesh of found.meshes) expect(volume(mesh), found.id).toBeGreaterThan(0);
@@ -85,5 +99,44 @@ describe("ifcJob", () => {
       Modelo: "M-1",
     });
     expect(item("e1").name).toBe("Horno combi");
+  });
+});
+
+describe("un muro con terminación o con algo agregado", () => {
+  const withWall = (component: PlanDoc["walls"][string]["component"]): PlanDoc => {
+    const base = plan();
+    return { ...base, walls: { ...base.walls, w1: { ...base.walls.w1!, component: component! } } };
+  };
+  const itemsOf = (made: PlanDoc) => ifcJob(made, "p", title).items;
+
+  it("la capa es de lo que está construido; el revestimiento o la pintura van aparte", () => {
+    const tiled = withWall({
+      parts: { core: { material: "ladrillo" }, cladding: { material: "porcelanato" } },
+    });
+    const w1 = itemsOf(tiled).find((found) => found.id === "w1")!;
+    expect(w1.wall!.material).toBe("ladrillo");
+    expect(w1.props.Terminacion).toBe("porcelanato");
+    const painted = itemsOf(withWall({ parts: { paint: { material: "pintura" } } }));
+    expect(painted.find((found) => found.id === "w1")!.wall!.material).toBe("Muro");
+  });
+
+  it("lo agregado al muro no repite su id, y es el mismo cada vez", () => {
+    const drained = withWall({
+      parts: {
+        drain: {
+          shape: {
+            kind: "box",
+            x: { at: "center", size: 100 },
+            y: { at: "center", size: 100 },
+            z: { at: "start", gap: 300, size: 100 },
+          },
+        },
+      },
+    });
+    const ids = itemsOf(drained).map((found) => found.id);
+    expect(ids).toContain("w1");
+    expect(ids).toContain("w1:extras");
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(itemsOf(drained).map((found) => found.id)).toEqual(ids);
   });
 });

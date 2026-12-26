@@ -103,6 +103,10 @@ describe("bajar archivos", () => {
     expect(formatOf(max)).toBeNull();
     expect(formatOf(text(`${"Hecho en X".padEnd(72)}S      1\n`))).toBe("iges");
     expect(formatOf(text(`${" ".repeat(72)}S0000001\n,,31H`))).toBe("iges");
+    expect(formatOf(text("  0\r\nSECTION\r\n  2\r\nHEADER\r\n"))).toBe("dxf");
+    expect(formatOf(text("999\nhecho en X\n0\nSECTION\n2\nENTITIES\n"))).toBe("dxf");
+    expect(formatOf(text("AutoCAD Binary DXF\r\n\x1a\0"))).toBe("dxf");
+    expect(formatOf(text("0\nOTRA COSA\n"))).toBeNull();
     expect(formatOf(text('<?xml version="1.0"?>\n<COLLADA xmlns="x">'))).toBe("dae");
     expect(formatOf(text('{"asset":{"version":"2.0"},"meshes":[]}'))).toBe("gltf");
     expect(formatOf(text('{"asset":1}'))).toBeNull();

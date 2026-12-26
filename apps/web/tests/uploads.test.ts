@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { fileKind, isCad } from "../lib/imports/file-kind";
 import { listKind } from "../lib/imports/code-list";
 import { LIST_MAX_BYTES } from "../lib/imports/formats";
+import { LIBRARY_FORMATS } from "../lib/library/formats";
+import { EQUIPMENT_GUIDE } from "../lib/uploads/equipment";
 import { CODES_GUIDE, PLAN_GUIDE, type UploadGuide } from "../lib/uploads/guides";
 
 vi.mock("server-only", () => ({}));
@@ -18,11 +20,19 @@ describe("lo que la app promete al subir es lo que acepta", () => {
   it.each([
     ["un plano", PLAN_GUIDE],
     ["un listado", CODES_GUIDE],
+    ["un equipo", EQUIPMENT_GUIDE],
   ])("%s: dice cuál conviene, qué pasa con cada uno, el tope y un ejemplo", (_, guide) => {
     expect(guide.formats[0]?.fate).toBe("best");
     for (const { how } of guide.formats) expect(how).toMatch(/\.$/);
     expect(guide.max).toMatch(/\d+ MB/);
     expect(guide.example.length).toBeGreaterThan(20);
+  });
+
+  it("equipos: están todos los de la tabla, y los que no se reciben quedan aparte", () => {
+    expect(said(EQUIPMENT_GUIDE, ["best"])).toBe("3D en STEP Ficha en PDF");
+    for (const { name, state } of LIBRARY_FORMATS) {
+      expect(said(EQUIPMENT_GUIDE, state === "no" ? ["no"] : [...READ, "kept"])).toContain(name);
+    }
   });
 
   it("planos: los de CAD que se leen están en la guía", () => {

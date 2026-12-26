@@ -3,8 +3,8 @@
  * licencias y límites, está en docs/partes/importar-planos.md: si cambia una, cambia la otra.
  */
 
-/** `best`: el que conviene. `partly`: sirve, pero algo se pierde o hay que revisarlo. */
-export type Fate = "best" | "ok" | "partly" | "no";
+/** `best`: el que conviene. `partly`: sirve, pero algo se pierde o hay que revisarlo. `kept`: se guarda sin abrirlo. */
+export type Fate = "best" | "ok" | "partly" | "kept" | "no";
 
 export interface Format {
   name: string;

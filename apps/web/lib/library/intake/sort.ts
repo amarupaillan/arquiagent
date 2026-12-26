@@ -54,7 +54,11 @@ const FLAT = /(?:^|[^a-z\d])2-?d(?![a-z])/i;
 export function kindOfFile(path: string): Kind | { why: string } {
   const ext = extensionOf(path);
   const name = path.split("/").at(-1) ?? path;
-  if (ext === "dwg" && FLAT.test(name)) return { why: "Es un dibujo en 2D: la maqueta no lo usa." };
+  if ((ext === "dwg" || ext === "dxf") && FLAT.test(name)) {
+    return {
+      why: "Es un dibujo en 2D, y la maqueta necesita volumen. Pida al fabricante el 3D en STEP.",
+    };
+  }
   const format = formatByExtension(ext);
   if (format && format.state !== "no" && format.use !== "package" && format.use !== "drawing") {
     return format.use;
@@ -66,7 +70,9 @@ export function kindOfFile(path: string): Kind | { why: string } {
     case "mtl":
       return { why: "Acompaña a un OBJ y no hace falta." };
     default:
-      return { why: "No es una foto, una ficha en PDF ni un 3D que conozca." };
+      return {
+        why: "No conozco ese tipo de archivo. Pida al fabricante el 3D en STEP y la ficha en PDF.",
+      };
   }
 }
 
@@ -255,7 +261,7 @@ const CAMERA =
   /^(?:img|dscn?|pxl|foto|fotos|photo|photos|image|images|imagen|imagenes|scan|whatsapp|screenshot|captura|front|frente|side|lado|back|placa)?[\s\d]*(?:de|at|pm|am|\s|\d)*$/;
 /** Lo que dice de qué es el archivo, y no de qué equipo. */
 const ABOUT =
-  /\b(?:3 ?d|2 ?d|step|stp|fbx|obj|dwg|rfa|revit|bim|cad|glb|skp|fotos?|photos?|imagen(?:es)?|images?|ficha(?: tecnica)?|spec ?sheet|spec|datasheet|manual|brochure|catalogo|front|frente|side|lado|back|atras|placa|rev ?\w|v\d+|copia|copy|final|planos?|drawings?)\b/g;
+  /\b(?:3 ?d|2 ?d|step|stp|fbx|obj|dwg|rfa|dxf|revit|bim|cad|glb|skp|fotos?|photos?|imagen(?:es)?|images?|ficha(?: tecnica)?|spec ?sheet|spec|datasheet|manual|brochure|catalogo|front|frente|side|lado|back|atras|placa|rev ?\w|v\d+|copia|copy|final|planos?|drawings?)\b/g;
 
 function guessOf(places: readonly string[], named: readonly string[], text = ""): Fresh {
   const useful = places.filter((place) => !CAMERA.test(plain(place)) && cleaned(place) !== "");

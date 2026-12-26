@@ -37,6 +37,7 @@ import {
   takeOff,
   TONES,
 } from "./made";
+import { ReadSection } from "./read-section";
 import { namedSpace } from "./section";
 import { SectionView } from "./section-view";
 
@@ -148,7 +149,13 @@ const withSpace = (plan: PlanDoc, { id, name, inside }: SpaceInfo): PlanDoc => (
 });
 
 /** La forma del cielo y su corte: las alturas se cambian en el dibujo o escribiéndolas. */
-function Ceiling({ doc: plan, space: room, disabled, onCommand }: Props & { space: SpaceInfo }) {
+function Ceiling({
+  planId,
+  doc: plan,
+  space: room,
+  disabled,
+  onCommand,
+}: Props & { space: SpaceInfo }) {
   // Sin nombre no hay dónde poner su cielo: se nombra en la misma orden que le da forma.
   const naming = namedSpace(plan, room);
   const { space } = naming;
@@ -219,6 +226,21 @@ function Ceiling({ doc: plan, space: room, disabled, onCommand }: Props & { spac
         </div>
       ) : null}
       <SectionView doc={doc} space={space} disabled={disabled} onOps={send} />
+      <ReadSection
+        planId={planId}
+        disabled={disabled}
+        onForm={(read) => {
+          // Las alturas del corte van desde el piso del recinto; los que no son planos, de izq. a der.
+          const at = (mm: number): number => mm + space.floor_z;
+          const next =
+            read.kind === "flat"
+              ? ({ kind: "flat", h: at(read.h) } as const)
+              : read.kind === "slope"
+                ? ({ kind: "slope", from: at(read.from), to: at(read.to), deg: 0 } as const)
+                : ({ kind: read.kind, from: at(read.from), top: at(read.top), deg: 0 } as const);
+          send(setCeilingForm(doc, space, next));
+        }}
+      />
       {naming.ops.length > 0 ? (
         <p className="text-ink-soft pt-1.5 text-sm">
           Al cambiar el cielo, el recinto queda con el nombre «{space.name}».

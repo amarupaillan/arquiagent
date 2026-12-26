@@ -11,9 +11,9 @@ const models = LIBRARY_FORMATS.filter(({ use }) => use === "model");
 
 it("dice que abre lo que el convertidor abre, y nada más", () => {
   const opened = models.filter(({ state }) => state === "opens" || state === "partial");
-  // El GLB no se convierte, y el DWG lo lee otro programa.
+  // El GLB no se convierte, y el DWG y el DXF los lee otro programa.
   expect(opened.map(({ extensions }) => extensions[0]).sort()).toEqual(
-    [...FORMATS, "glb", "dwg"].sort(),
+    [...FORMATS, "glb", "dwg", "dxf"].sort(),
   );
 });
 
