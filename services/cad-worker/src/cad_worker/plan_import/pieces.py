@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from statistics import median
 
 from shapely import STRtree, unary_union
 from shapely.geometry import LineString, Polygon, box
@@ -12,8 +13,11 @@ from shapely.ops import polygonize
 
 from cad_worker.plan_import.codes import (
     Code,
+    Number,
     code_text,
     find_codes,
+    find_numbers,
+    number_text,
     pair,
     split_codes,
     symbols,
@@ -39,6 +43,7 @@ MAX_AREA_MM2 = 14e6
 COLUMN_MM = (100.0, 900.0)
 MAX_LOOSE_LINES = 20_000
 UNNAMED = "Equipo"
+NUMBERED = 5  # equipos con su número adentro desde los que se entiende que la oficina numera así
 
 
 @dataclass(slots=True)
@@ -83,8 +88,14 @@ class Found:
     skipped: int = 0
 
 
-def find_pieces(drawing: Drawing, walls: Sequence[Wall], used_blocks: set[int]) -> Found:
-    """`drawing` ya viene en mm. `used_blocks`: los que resultaron ser puertas o ventanas."""
+def find_pieces(
+    drawing: Drawing,
+    walls: Sequence[Wall],
+    used_blocks: set[int],
+    measured: set[tuple[int, int]] | None = None,
+) -> Found:
+    """`drawing` ya viene en mm. `used_blocks`: los que resultaron ser puertas o ventanas.
+    `measured`: dónde están las cotas que miden lo que dicen."""
     bodies = unary_union(
         [
             LineString([w.a, w.b]).buffer(w.thickness / 2, cap_style="flat")
@@ -112,12 +123,26 @@ def find_pieces(drawing: Drawing, walls: Sequence[Wall], used_blocks: set[int]) 
     codes = _table(drawing.labels, plan)
     labels = split_codes([t for t in drawing.labels if t.block < 0])
     marks = find_codes(labels, plan)
+    # Si la oficina usa letras, un número solo es otra cosa: un eje, un peldaño.
+    numbers = [] if marks else _numbers(drawing, plan, pieces, used_blocks, measured or set())
+    numbers = [n for n in numbers if n.code.text not in codes]
+    frames = [n.frame for n in numbers if n.frame is not None]
+    pieces = [p for p in pieces if not _is_frame(p, frames)]
     marked = {id(c.label) for c in marks}
     left = _name(pieces, [t for t in labels if id(t) not in marked], drawing.lines, codes, plan)
     # Lo que trae su nombre escrito y ningún contorno: una cortina de aire, un evaporador.
     named = [t for t in left if equipment_name(t.text) and not ROOMS.search(plain(t.text))]
     lost = _by_code(pieces, [*marks, *(Code(t.text, t) for t in named)], drawing, codes, bodies)
     loose_codes = [c for c in lost if code_text(c.text)]
+    if numbers:
+        bare = _without_frames(drawing, frames)
+        own, told = _numbered(pieces, numbers, bare)
+        lost_numbers = _by_code(pieces, own, bare, codes, bodies, told)
+        framed = {id(n.code.label) for n in numbers if n.frame is not None}
+        lost_ids = {id(c.label) for c in lost_numbers}
+        used = {c.text for c in own if id(c.label) not in lost_ids}
+        # Sin globo, solo se pregunta por un número que en otra parte sí es un equipo.
+        loose_codes += [c for c in lost_numbers if id(c.label) in framed or c.text in used]
     lost_labels = {id(c.label) for c in lost}
     asked = {id(t) for t in named}
     left = [t for t in left if id(t) not in asked or id(t) in lost_labels]
@@ -153,7 +178,8 @@ def _from_blocks(drawing: Drawing, plan: Polygon, used: set[int]) -> list[Piece]
         if kind == "column" or layer_kind(block.layer) == "column":
             piece.kind = "column"
         words = [t for t in block.texts if not parse_dim(t)]
-        piece.clues = [*words, block.name]
+        # Un bloque que se llama "10" no lleva por eso el código 10.
+        piece.clues = [*words, *([] if number_text(block.name) else [block.name])]
         for text in piece.clues:
             _call(piece, text)
             if piece.name:
@@ -478,14 +504,18 @@ def _by_code(
     drawing: Drawing,
     table: dict[str, str],
     bodies: Polygon,
+    pointed: Mapping[int, int] | None = None,
 ) -> list[Code]:
     """Une cada código a su pieza, agrega las piezas chicas que solo el código delata y devuelve los
-    códigos que no se pudieron unir."""
+    códigos que no se pudieron unir. `pointed`: de qué pieza es, si lo dice una línea guía."""
     held: dict[int, list[Code]] = {}
     waiting: list[Code] = []
     machines = [i for i, p in enumerate(pieces) if p.kind == "equipment"]
     shapes = {i: pieces[i].polygon for i in machines}
-    for mark in marks:
+    for place, mark in enumerate(marks):
+        if pointed and place in pointed:
+            held.setdefault(pointed[place], []).append(mark)
+            continue
         holders = [i for i in machines if shapes[i].contains(mark.at)]
         if holders:
             held.setdefault(min(holders, key=lambda i: shapes[i].area), []).append(mark)
@@ -514,9 +544,96 @@ def _by_code(
     return [mark for number, mark in enumerate(waiting) if number not in found]
 
 
+def _is_code(text: str) -> bool:
+    return code_text(text) is not None or number_text(text) is not None
+
+
+def _numbers(
+    drawing: Drawing,
+    plan: Polygon,
+    pieces: Sequence[Piece],
+    used: set[int],
+    measured: set[tuple[int, int]],
+) -> list[Number]:
+    openings = ("skip", "door", "window")
+    skipped = used | {i for i, b in enumerate(drawing.blocks) if block_kind(b.name) in openings}
+    outlines = [p.polygon for p in pieces if p.kind == "equipment"]
+    return find_numbers(drawing, plan, outlines, skipped, measured)
+
+
+def _is_frame(piece: Piece, frames: Sequence[Polygon]) -> bool:
+    """¿Es el cuadro o el globo de un número, y no un equipo?"""
+    shape = piece.polygon
+    return any(shape.intersection(f).area > 0.75 * max(shape.area, f.area) for f in frames)
+
+
+def _without_frames(drawing: Drawing, frames: Sequence[Polygon]) -> Drawing:
+    """Sin los globos: si no, el dibujo más cercano a un número sería su propio globo."""
+    if not frames:
+        return drawing
+    tree = STRtree([f.buffer(5.0) for f in frames])
+
+    def own(shape: LineString) -> bool:
+        return len(tree.query(shape, predicate="within")) > 0
+
+    return replace(
+        drawing,
+        lines=[ln for ln in drawing.lines if not own(LineString([ln.a, ln.b]))],
+        arcs=[a for a in drawing.arcs if not own(LineString([a.start, a.mid, a.end]))],
+        circles=[
+            c
+            for c in drawing.circles
+            if not any(
+                math.dist(c.center, (f.centroid.x, f.centroid.y)) <= 5.0
+                and abs(math.pi * c.radius**2 - f.area) <= 0.1 * f.area
+                for f in frames
+            )
+        ],
+    )
+
+
+def _numbered(
+    pieces: Sequence[Piece], numbers: Sequence[Number], drawing: Drawing
+) -> tuple[list[Code], dict[int, int]]:
+    """Los números que pueden ser de un equipo, y de cuál es el que está adentro o tiene línea guía.
+    Suelto en la planta y sin globo puede ser cualquier cosa: solo vale si la oficina numera así."""
+    shapes = [p.polygon for p in pieces]
+    known = [i for i, p in enumerate(pieces) if p.kind == "equipment"]
+    placed = STRtree([shapes[i] for i in known])
+    guides = _Guides([ln for ln in drawing.lines if ln.block < 0 and ln.length <= 4000])
+    out: list[Code] = []
+    told: dict[int, int] = {}
+    free: list[Code] = []
+    for number in numbers:
+        code = number.code
+        inside = [known[int(j)] for j in placed.query(code.at, predicate="within")]
+        owner = min(inside, key=lambda i: shapes[i].area, default=None)
+        if owner is None:
+            owner = _pointed(number.near, guides, shapes, known, placed)
+        elif number.frame is None and _is_side(code.text, pieces[owner]):
+            continue
+        if owner is not None:
+            told[len(out)] = owner
+        elif number.frame is None:
+            free.append(code)
+            continue
+        out.append(code)
+    if len(told) >= NUMBERED:
+        usual = median(out[i].label.size for i in told)
+        out += [c for c in free if 0.6 * usual <= c.label.size <= 1.15 * usual]
+    return out, told
+
+
+def _is_side(text: str, piece: Piece) -> bool:
+    """¿Es la medida de un lado, en centímetros o en milímetros?"""
+    return text.isdigit() and any(
+        abs(int(text) * unit - side) <= 6.0 for unit in (1, 10) for side in (piece.w, piece.d)
+    )
+
+
 def _mark(piece: Piece, marks: Sequence[Code], table: dict[str, str]) -> None:
-    texts = list(dict.fromkeys(c.text for c in marks if code_text(c.text)))
-    written = [c.text for c in marks if not code_text(c.text)]
+    texts = list(dict.fromkeys(c.text for c in marks if _is_code(c.text)))
+    written = [c.text for c in marks if not _is_code(c.text)]
     piece.clues = [*texts, *written, *piece.clues]
     if written:
         _call(piece, " ".join(dict.fromkeys(written)))

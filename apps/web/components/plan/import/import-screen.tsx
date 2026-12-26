@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { openQuestions, questionKey } from "../../../lib/imports/answers";
+import { apartFrom, openQuestions, questionKey } from "../../../lib/imports/answers";
 import { type CodeList, matchList, PLAN_CODE } from "../../../lib/imports/code-names";
 import { type Changes, NO_CHANGES, scaleSettled } from "../../../lib/imports/changes";
 import type { LooseText } from "../../../lib/imports/contract";
@@ -18,7 +18,7 @@ import {
   besideOf,
   blockedBy,
   asEquipment,
-  checking,
+  checkingAll,
   namingAll,
   previewOf,
   removing,
@@ -26,6 +26,7 @@ import {
   retyping,
   sameCode,
   suggestedNames,
+  undrawn,
   withListedNames,
   withProposedNames,
 } from "./edits";
@@ -88,7 +89,8 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
   const area = shown?.request.area ?? null;
   const pages = reading?.pages.filter((page) => page.content !== "empty") ?? [];
   const blocked = blockedBy(reading, changes, preview, work.reading);
-  const open = reading?.status === "ready" ? openQuestions(reading, changes) : [];
+  const unanswered = reading?.status === "ready" ? openQuestions(reading, changes) : [];
+  const open = apartFrom(unanswered, preview?.doubts ?? []);
   const question = open.find((item) => questionKey(item) === asked) ?? null;
   const beside =
     question && preview && reading?.scale
@@ -340,10 +342,13 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
             doubtful={preview?.doubts.some((item) => item.id === piece.id) ?? false}
             names={suggestedNames(piece.clues, preview?.pieces ?? [], changes, list)}
             alike={sameCode(piece, preview?.doubts ?? []).length}
-            onName={(next) => change(namingAll(changes, piece, preview?.doubts ?? [], next))}
+            undrawn={undrawn(piece, unanswered)?.at.length ?? 0}
+            onName={(next) =>
+              change(namingAll(changes, piece, preview?.doubts ?? [], next, unanswered))
+            }
             onType={(type) => change(retyping(changes, piece.id, type))}
             onEquipment={() => change(asEquipment(changes, piece.id))}
-            onCheck={() => change(checking(changes, piece.id))}
+            onCheck={() => change(checkingAll(changes, piece, preview?.doubts ?? []))}
             onRemove={() => {
               change(removing(changes, piece.id));
               setPicked(null);
@@ -407,12 +412,18 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
               key={JSON.stringify(shown?.request)}
               reading={reading}
               preview={preview}
+              unanswered={unanswered}
               selected={picked}
               onPick={setPicked}
               onNames={(names) => work.revise(reading, (now) => withProposedNames(now, names))}
             />
             {question ? null : (
-              <AskButton open={open.length} answered={changes.answers.length} onStart={start} />
+              <AskButton
+                open={open.length}
+                // Con dudas en la lista de arriba, todavía no ha contestado todo.
+                answered={preview.doubts.length === 0 ? changes.answers.length : 0}
+                onStart={start}
+              />
             )}
           </>
         ) : null}

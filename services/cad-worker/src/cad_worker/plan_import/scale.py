@@ -78,6 +78,7 @@ class DimText:
     mm: dict[str, float]
     spans: tuple[Span, ...]  # del más probable al menos
     at: Point = (0.0, 0.0)
+    style: tuple[str, float] = ("", 0.0)  # capa y alto de la letra
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,7 +104,8 @@ def find_dims(drawing: Drawing) -> list[DimText]:
     for label in texts:
         spans = index.spans_for(label)
         if spans:
-            out.append(DimText(label.text, parse_dim(label.text), tuple(spans), label.at))
+            style = label.layer, round(label.size, 1)
+            out.append(DimText(label.text, parse_dim(label.text), tuple(spans), label.at, style))
     return out
 
 
@@ -282,6 +284,28 @@ def from_dims(
     return Scale(won.mm_per_unit, "dimensions", won.unit, won.agree, won.total, sure)
 
 
+def is_one_code(scale: Scale, dims: Sequence[DimText]) -> bool:
+    """¿La escala sale solo de un número corto repetido? El mismo código ("10") en equipos iguales
+    calza consigo mismo todas las veces, y no prueba nada."""
+    said = {
+        d.text.strip() for d in dims if matching_span(d, scale.unit, scale.mm_per_unit) is not None
+    }
+    return len(said) == 1 and all(t.isdigit() and len(t) <= 3 for t in said)
+
+
+def without_codes(dims: Sequence[DimText]) -> list[list[DimText]]:
+    """Las cotas por tipo de letra, si hay muchos enteros cortos. Una oficina que numera sus equipos
+    ("10") llena la planta de números que parecen cotas, pero las cotas van todas con la misma
+    letra."""
+    short = sum(d.text.strip().isdigit() and len(d.text.strip()) <= 3 for d in dims)
+    groups: dict[tuple[str, float], list[DimText]] = {}
+    for dim in dims:
+        groups.setdefault(dim.style, []).append(dim)
+    if 2 * short < len(dims) or len(groups) < 2:
+        return []
+    return [g for g in groups.values() if len(g) >= MIN_AGREE]
+
+
 def _has_rival(
     won: Scale, tried: Sequence[tuple[Scale, float]], *, pdf: bool, said: bool, partial: bool
 ) -> bool:
@@ -391,6 +415,10 @@ def of_main_drawing(dims: Sequence[DimText], printed: Sequence[int]) -> list[Dim
 def _snap(mm_per_unit: float, pdf: bool) -> float | None:
     options = [n * PT_MM for n in RATIOS] if pdf else list(UNITS_MM.values())
     return next((v for v in options if abs(mm_per_unit / v - 1) <= SNAP), None)
+
+
+def usual_scale(mm_per_unit: float, pdf: bool) -> bool:
+    return _likely(mm_per_unit, pdf) >= 0
 
 
 def _likely(mm_per_unit: float, pdf: bool) -> float:
