@@ -117,13 +117,13 @@ describe("a qué equipo va cada archivo", () => {
 });
 
 it("qué es cada archivo por su nombre", () => {
-  expect(["a.STP", "a.dxf", "b.jpeg", "c.pdf"].map(kindOfFile)).toEqual([
+  expect(["a-2D.dwg", "a.dxf", "b.jpeg", "c.pdf"].map(kindOfFile)).toEqual([
     "model",
     "model",
     "photo",
     "sheet",
   ]);
-  for (const path of ["a.svg", "a-2D.dwg", "a 2d.dxf", "a.rar", "a.exe", "a.rvt", "sin nombre"]) {
+  for (const path of ["a.svg", "a.rar", "a.exe", "a.rvt", "sin nombre"]) {
     expect(kindOfFile(path)).toHaveProperty("why");
   }
 });

@@ -1,4 +1,4 @@
-"""Proceso hijo que lee el DWG, con memoria y tiempo acotados (`bootstrap.py`)."""
+"""Proceso hijo que lee el DWG o el DXF, con memoria y tiempo acotados (`bootstrap.py`)."""
 
 from __future__ import annotations
 
@@ -10,15 +10,19 @@ import tempfile
 from pathlib import Path
 
 from cad_worker.equipment.scene import NoVolume, TooMuch, read_scene
+from cad_worker.equipment.views import read_views
 
 
 def main() -> int:
     logging.disable(logging.CRITICAL)
     try:
-        path = Path(json.loads(sys.stdin.buffer.read())["path"])
+        asked = json.loads(sys.stdin.buffer.read())
+        path = Path(asked["path"])
         # Los archivos intermedios van junto al original: quien lo puso ahí borra la carpeta entera.
         os.environ["TMPDIR"] = tempfile.tempdir = str(path.parent)
-        out, code = json.dumps(read_scene(path).answer(), allow_nan=False), 0
+        # `views`: lo que tiene de dibujo, y no de volumen.
+        answer = read_views(path) if asked.get("views") else read_scene(path).answer()
+        out, code = json.dumps(answer, allow_nan=False), 0
     except NoVolume:
         out, code = json.dumps({"ok": False, "error": "flat"}), 2
     except (TooMuch, MemoryError):

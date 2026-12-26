@@ -102,7 +102,8 @@ export async function filesFor(db: Db, member: Member, item: string): Promise<It
   if (error) throw unavailable();
   return data.flatMap(({ id, kind, meta }) => {
     const said = Stored.safeParse(meta);
-    if (!said.success || !KINDS.includes(kind)) return [];
+    // Su dibujo en planta lo hizo la app con uno de estos archivos.
+    if (!said.success || !KINDS.includes(kind) || said.data.format === "symbol") return [];
     const { format, file, original, permission, told } = said.data;
     const name = file.split("/").at(-1) ?? "";
     return [
@@ -281,7 +282,7 @@ function noteOf(
   { confirmed, dims }: Product,
 ): string | null {
   if (told === "flat") {
-    return "Es un dibujo plano, sin volumen: lo guardé en su ficha, y no cuenta como su 3D.";
+    return "Es un dibujo plano, sin volumen: no cuenta como su 3D. En su ficha puede usarlo como su dibujo en planta.";
   }
   if (told === "apart") {
     return "Guardé el GLTF, pero sus datos están en otros archivos y no lo pude abrir. Sirve el GLB, que trae todo junto.";

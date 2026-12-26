@@ -45,7 +45,7 @@ export const LIBRARY_FORMATS: readonly FormatInfo[] = [
     name: "DWG",
     use: "model",
     state: "partial",
-    what: "Si tiene volumen, se ve en la maqueta. Si es un dibujo plano, se guarda en la ficha.",
+    what: "Si tiene volumen, se ve en la maqueta. Si es plano, sirve como dibujo en planta.",
     instead: null,
   },
   {
@@ -53,7 +53,7 @@ export const LIBRARY_FORMATS: readonly FormatInfo[] = [
     name: "DXF",
     use: "model",
     state: "partial",
-    what: "Si tiene volumen, se ve en la maqueta. Si es un dibujo plano, se guarda en la ficha.",
+    what: "Si tiene volumen, se ve en la maqueta. Si es plano, sirve como dibujo en planta.",
     instead: null,
   },
   {

@@ -20,7 +20,7 @@ BINARY = b"AutoCAD Binary DXF"
 class DxfReader(Reader):
     def load(self) -> tuple[int, str]:
         self.found: dict[int, Any] = {}
-        doc = _open(self.path)
+        doc = open_dxf(self.path)
         if not _is_whole(self.path):
             self.scene.lost += 1
         self.layers = {}
@@ -99,7 +99,7 @@ class DxfReader(Reader):
             yield from self.net(shape.dxf.flags, m, n, points)
 
 
-def _open(path: Path) -> Any:
+def open_dxf(path: Path) -> Any:
     if path.stat().st_size > MAX_FILE_BYTES:
         raise TooMuch
     from ezdxf import recover

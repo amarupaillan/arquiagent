@@ -28,7 +28,7 @@ La lista que usa la app es `apps/web/lib/library/formats.ts`: de ahí salen el b
 |---|---|---|
 | PDF | Parcial | Se guarda como ficha y llena medidas y conexiones si nombra el modelo. Uno escaneado se guarda sin leerlo |
 | JPG, PNG, WEBP | Abre | Fotos del equipo |
-| DWG o DXF plano | Parcial | Se guarda como dibujo. Pendiente: usarlo como símbolo en la planta |
+| DWG o DXF plano | Parcial | En la ficha del equipo se elige cuál de sus vistas es la de arriba (`docs/partes/simbolo-2d.md`). Pendiente: dibujarla en los planos |
 | SVG | No abre | Pendiente: símbolo en la planta |
 | HEIC | No abre | Se pide como JPG |
 | ZIP | Abre | Se reparte lo que trae. RAR y 7Z no se abren |

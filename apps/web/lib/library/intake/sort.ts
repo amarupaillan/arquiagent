@@ -49,16 +49,9 @@ export interface Group {
 const extensionOf = (path: string): string =>
   /\.([a-z\d]{1,5})$/i.exec(path)?.[1]?.toLowerCase() ?? "";
 
-const FLAT = /(?:^|[^a-z\d])2-?d(?![a-z])/i;
 /** Qué es un archivo por su nombre, o por qué no sirve. El servidor mira después lo que trae adentro. */
 export function kindOfFile(path: string): Kind | { why: string } {
   const ext = extensionOf(path);
-  const name = path.split("/").at(-1) ?? path;
-  if ((ext === "dwg" || ext === "dxf") && FLAT.test(name)) {
-    return {
-      why: "Es un dibujo en 2D, y la maqueta necesita volumen. Pida al fabricante el 3D en STEP.",
-    };
-  }
   const format = formatByExtension(ext);
   if (format && format.state !== "no" && format.use !== "package" && format.use !== "drawing") {
     return format.use;

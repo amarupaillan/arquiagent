@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import type { ItemFile } from "../../lib/library/intake/keep";
+import type { PlanSymbol } from "../../lib/library/symbol";
 import { fixedDims, isFixed } from "../../lib/library/tags";
 import type { Product, ProductFact } from "../../lib/library/types";
 import { MenuIcon } from "../menu/icons";
@@ -22,6 +23,7 @@ import {
   photoPage,
   tagsOf,
 } from "./say";
+import { SymbolPanel } from "./symbol-panel";
 import { ProductThumb } from "./thumb";
 
 export interface PlanLink {
@@ -33,6 +35,8 @@ interface ProductSheetProps {
   product: Product;
   /** Lo que se trajo a mano para él. */
   files?: readonly ItemFile[];
+  /** Su dibujo visto desde arriba. */
+  symbol?: PlanSymbol | null;
   canDraw: boolean;
   /** Planos donde se puede poner, primero el último que se cambió. */
   plans: readonly PlanLink[];
@@ -44,6 +48,7 @@ interface ProductSheetProps {
 export function ProductSheet({
   product: first,
   files = [],
+  symbol = null,
   canDraw,
   plans,
   usedIn,
@@ -202,6 +207,13 @@ export function ProductSheet({
             </div>
           ) : null}
         </Panel>
+        <SymbolPanel
+          product={product.id}
+          dims={product.dims}
+          drawings={files.filter(({ flat }) => flat)}
+          symbol={symbol}
+          canChoose={canDraw}
+        />
         <Files product={product.id} files={files} />
         {product.facts?.length ? <Facts facts={product.facts} /> : null}
         {own ? (

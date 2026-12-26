@@ -85,7 +85,7 @@ describe("lo que trae la persona", () => {
     const outer = zipOf([
       { path: "3D.zip", data: Buffer.from(await inner.arrayBuffer()) },
       { path: "precios.xlsx", data: "x" },
-      { path: "T-49 2D.dwg", data: "x" },
+      { path: "T-49.svg", data: "x" },
     ]);
     const { found, closed } = await unpack([
       pick("True.zip", outer),
@@ -103,7 +103,7 @@ describe("lo que trae la persona", () => {
     expect(closed.map(({ path }) => path)).toEqual([
       "True/3D/otro.zip",
       "True/precios.xlsx",
-      "True/T-49 2D.dwg",
+      "True/T-49.svg",
       "roto.zip",
       "vacia.pdf",
     ]);
