@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { fileKind, isCad } from "../lib/imports/file-kind";
 import { listKind } from "../lib/imports/code-list";
 import { LIST_MAX_BYTES } from "../lib/imports/formats";
+import { DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, type DocumentKind } from "../lib/folders/types";
 import { LIBRARY_FORMATS } from "../lib/library/formats";
+import { documentGuide, documentRefusal, sizeText } from "../lib/uploads/documents";
 import { EQUIPMENT_GUIDE } from "../lib/uploads/equipment";
 import { CODES_GUIDE, PLAN_GUIDE, type UploadGuide } from "../lib/uploads/guides";
 
@@ -33,6 +35,26 @@ describe("lo que la app promete al subir es lo que acepta", () => {
     for (const { name, state } of LIBRARY_FORMATS) {
       expect(said(EQUIPMENT_GUIDE, state === "no" ? ["no"] : [...READ, "kept"])).toContain(name);
     }
+  });
+
+  it("documentos de un proyecto: nombra todos los que acepta cada clase, y ninguno más", () => {
+    for (const kind of Object.keys(DOCUMENT_KINDS) as DocumentKind[]) {
+      const guide = documentGuide(kind);
+      const names = said(guide, READ).match(/[A-Z]+/g) ?? [];
+      const accepted = DOCUMENT_KINDS[kind].extensions.filter((item) => item !== "jpeg");
+      expect(names).toEqual(accepted.map((item) => item.toUpperCase()));
+      expect(guide.formats[0]?.fate).toBe("best");
+      expect(guide.max).toContain("50 MB");
+    }
+  });
+
+  it("documentos: lo que no vale la pena mandar se dice antes, con qué hacer", () => {
+    expect(documentRefusal("section", { name: "a.pdf", size: 0 })).toContain("vacío");
+    const heavy = { name: "a.pdf", size: DOCUMENT_MAX_BYTES + 1 };
+    expect(documentRefusal("section", heavy)).toContain("50 MB");
+    expect(documentRefusal("photo", { name: "IMG_1.HEIC", size: 9 })).toContain("JPG");
+    expect(documentRefusal("section", { name: "a.pdf", size: DOCUMENT_MAX_BYTES })).toBeNull();
+    expect([sizeText(20), sizeText(1.5 * 1024 * 1024)]).toEqual(["1 KB", "1,5 MB"]);
   });
 
   it("planos: los de CAD que se leen están en la guía", () => {

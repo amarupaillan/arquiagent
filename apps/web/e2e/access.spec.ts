@@ -64,7 +64,7 @@ test("administrador entra a sus planos y ve proyectos y administración", async 
   await expect(page).toHaveURL(/\/inicio$/);
   await expect(page.getByRole("heading", { name: /^Buen/ })).toBeVisible();
   await page.goto("/proyectos");
-  await expect(page.getByRole("heading", { name: "Proyectos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Planos (operador)" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Administración" })).toBeVisible();
   await page.goto("/admin/usuarios");
   await expect(page.getByRole("heading", { name: "Miembros" })).toBeVisible();
@@ -81,8 +81,8 @@ test("solo lectura no ve crear plano, crear proyecto ni administración", async 
   await expect(page).toHaveURL(/\/planos$/);
 
   await page.goto("/proyectos");
-  await expect(page.getByRole("heading", { name: "Proyectos" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Nuevo proyecto" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Planos (operador)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Nuevo plano" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Administración" })).toHaveCount(0);
 
   await page.goto("/admin/usuarios");

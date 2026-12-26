@@ -7,6 +7,8 @@ export interface FilterItem {
   /** Texto donde se busca: nombre, recintos y lo último que se dijo. */
   text: string;
   card: ReactNode;
+  /** Está dentro de un proyecto: solo aparece al buscar. */
+  inside?: boolean;
 }
 
 /** Normaliza para buscar sin importar tildes ni mayúsculas: "cocína" encuentra "Cocina". */
@@ -19,9 +21,10 @@ export function PlanFilter({ items }: { items: FilterItem[] }) {
   const deferred = useDeferredValue(query);
   const fieldId = useId();
   const words = plain(deferred).split(/\s+/).filter(Boolean);
+  const listed = items.filter((item) => !item.inside);
   const shown =
     words.length === 0
-      ? items
+      ? listed
       : items.filter((item) => {
           const text = plain(item.text);
           return words.every((word) => text.includes(word));
@@ -60,12 +63,14 @@ export function PlanFilter({ items }: { items: FilterItem[] }) {
           </div>
           <p className="text-ink-soft" aria-live="polite">
             {words.length === 0
-              ? `${items.length} planos`
+              ? `${listed.length} planos`
               : `${shown.length} de ${items.length} planos`}
           </p>
         </div>
       ) : null}
-      {shown.length === 0 ? (
+      {listed.length === 0 && words.length === 0 ? (
+        <p className="text-ink-soft">Todos sus planos están en un proyecto.</p>
+      ) : shown.length === 0 ? (
         <div className="border-line-strong flex flex-col items-start gap-3 rounded-xl border border-dashed p-6">
           <p className="text-base">Ningún plano tiene «{deferred.trim()}».</p>
           <button

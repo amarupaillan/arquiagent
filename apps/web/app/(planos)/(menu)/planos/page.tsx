@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 
-import { ConfirmButton } from "../../../../components/menu/action-buttons";
-import { MenuIcon } from "../../../../components/menu/icons";
+import { FolderTile } from "../../../../components/folders/folder-tile";
+import { PlanCard } from "../../../../components/folders/plan-card";
 import { LinkButton, PageHead } from "../../../../components/menu/parts";
-import { PlanTile } from "../../../../components/menu/plan-tile";
 import { PlanFilter } from "../../../../components/plan/plan-filter";
 import { CAN_DRAW, CAN_TRASH } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
+import { myFolders } from "../../../../lib/folders/mine";
 import { factsOf } from "../../../../lib/plans/facts";
 import { byLastChange } from "../../../../lib/plans/home";
 import { myPlans } from "../../../../lib/plans/mine";
-import { trashPlan } from "../../papelera/actions";
 
 export const metadata: Metadata = { title: "Mis planos" };
 
@@ -18,7 +17,11 @@ export default async function PlansPage() {
   const member = await requireMember();
   const canDraw = CAN_DRAW.includes(member.role);
   const canTrash = CAN_TRASH.includes(member.role);
-  const plans = byLastChange(await myPlans());
+  const [mine, found] = await Promise.all([myPlans(), myFolders()]);
+  const plans = byLastChange(mine);
+  // null: la base todavía no tiene proyectos, y todo se ve como planos sueltos.
+  const folders = found ?? [];
+  const canStart = canDraw || (canTrash && found !== null);
   const now = new Date();
   return (
     <>
@@ -26,13 +29,13 @@ export default async function PlansPage() {
         title="Mis planos"
         text={plans.length > 0 ? "El último que se cambió va primero." : undefined}
       >
-        {canDraw && plans.length > 0 ? (
-          <LinkButton href="/planos/nuevo" icon="plus">
-            Nuevo plano
+        {canStart && plans.length + folders.length > 0 ? (
+          <LinkButton href={canDraw ? "/planos/nuevo" : "/planos/proyecto/nuevo"} icon="plus">
+            {!canDraw ? "Nuevo proyecto" : found ? "Nuevo" : "Nuevo plano"}
           </LinkButton>
         ) : null}
       </PageHead>
-      {plans.length === 0 ? (
+      {plans.length + folders.length === 0 ? (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
           <h2 className="text-lg font-semibold">Todavía no hay planos</h2>
           <p className="max-w-prose">
@@ -47,29 +50,59 @@ export default async function PlansPage() {
           )}
         </div>
       ) : (
-        <PlanFilter
-          items={plans.map((plan) => ({
-            id: plan.id,
-            text: [plan.name, ...factsOf(plan).rooms, plan.lastSaid ?? ""].join(" "),
-            card: canTrash ? (
-              <div className="relative h-full">
-                <PlanTile plan={plan} now={now} />
-                <ConfirmButton
-                  action={trashPlan.bind(null, plan.id)}
-                  label={`Mandar a la papelera: ${plan.name}`}
-                  title={`¿Mandar «${plan.name}» a la papelera?`}
-                  text="Sale de sus planos y se puede recuperar cuando quiera. No se borra nada."
-                  confirm="Mandar a la papelera"
-                  className="text-ink-soft hover:text-ink absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-lg bg-field hover:bg-paper-deep"
-                >
-                  <MenuIcon name="trash" />
-                </ConfirmButton>
-              </div>
-            ) : (
-              <PlanTile plan={plan} now={now} />
-            ),
-          }))}
-        />
+        <div className="space-y-8">
+          {folders.length > 0 ? (
+            <section aria-labelledby="proyectos">
+              <h2 id="proyectos" className="mb-3 text-lg font-semibold">
+                Proyectos
+              </h2>
+              <ul className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {folders.map((folder) => (
+                  <li key={folder.id}>
+                    <FolderTile
+                      folder={folder}
+                      plans={plans.filter((plan) => plan.folderId === folder.id)}
+                      now={now}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {plans.length > 0 ? (
+            <section aria-labelledby={folders.length > 0 ? "sueltos" : undefined}>
+              {folders.length > 0 ? (
+                <h2 id="sueltos" className="mb-3 text-lg font-semibold">
+                  Planos sueltos
+                </h2>
+              ) : null}
+              <PlanFilter
+                items={plans.map((plan) => {
+                  const folder = folders.find(({ id }) => id === plan.folderId);
+                  return {
+                    id: plan.id,
+                    inside: folder !== undefined,
+                    text: [
+                      plan.name,
+                      folder?.name ?? "",
+                      ...factsOf(plan).rooms,
+                      plan.lastSaid ?? "",
+                    ].join(" "),
+                    card: (
+                      <PlanCard
+                        plan={plan}
+                        at={plan.folderId}
+                        now={now}
+                        folders={folders}
+                        canEdit={canTrash}
+                      />
+                    ),
+                  };
+                })}
+              />
+            </section>
+          ) : null}
+        </div>
       )}
     </>
   );

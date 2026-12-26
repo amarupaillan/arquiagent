@@ -10,7 +10,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     <div className="grid gap-6">
       <nav className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm">
-          <Link href="/admin/proyectos">Proyectos</Link>
+          <Link href="/admin/proyectos">Planos</Link>
         </Button>
         <Button asChild variant="outline" size="sm">
           <Link href="/admin/usuarios">Usuarios</Link>

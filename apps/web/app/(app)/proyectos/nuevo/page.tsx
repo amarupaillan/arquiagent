@@ -10,7 +10,7 @@ import {
 import { CAN_EDIT_PROJECTS, requireMember } from "../../../../lib/auth/session";
 import { NewProjectForm } from "./new-project-form";
 
-export const metadata = { title: "Nuevo proyecto · ArquiAgent" };
+export const metadata = { title: "Nuevo plano · ArquiAgent" };
 
 export default async function NewProjectPage() {
   const member = await requireMember();
@@ -19,7 +19,7 @@ export default async function NewProjectPage() {
   return (
     <Card className="max-w-xl">
       <CardHeader>
-        <CardTitle>Nuevo proyecto</CardTitle>
+        <CardTitle>Nuevo plano</CardTitle>
         <CardDescription>Elija cómo empezar. Puede cambiar el fondo después.</CardDescription>
       </CardHeader>
       <CardContent>

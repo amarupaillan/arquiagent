@@ -23,7 +23,8 @@ import { ImportScreen } from "./import/import-screen";
 import { ask, messageForm } from "./request";
 import { usePhoto } from "./use-photo";
 
-export function NewPlanForm() {
+/** `folder`: el proyecto donde queda. Sin él, es un plano suelto. */
+export function NewPlanForm({ folder }: { folder?: string }) {
   const router = useRouter();
   const { photo, preparing, problem: photoProblem, choose, clear } = usePhoto();
   /** Plano de CAD elegido: tiene su propia pantalla. */
@@ -45,10 +46,9 @@ export function NewPlanForm() {
   const submit = async (): Promise<void> => {
     setProblem(null);
     setBusy(true);
-    const reply = await ask<{ id: string }>("/api/planos", {
-      method: "POST",
-      body: messageForm({ said, name: name.trim(), photo: photo?.blob ?? null, plan }),
-    });
+    const body = messageForm({ said, name: name.trim(), photo: photo?.blob ?? null, plan });
+    if (folder) body.set("folder", folder);
+    const reply = await ask<{ id: string }>("/api/planos", { method: "POST", body });
     if (!reply.ok) {
       setPlan(reply.data.id ?? plan);
       setProblem(reply.message);
@@ -113,6 +113,7 @@ export function NewPlanForm() {
       <ImportScreen
         file={cad.file}
         kind={cad.kind}
+        folder={folder}
         name={name}
         onName={setName}
         onOther={() => setCad(null)}

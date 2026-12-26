@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 
+import { RestoreFolder } from "../../../../components/folders/folder-actions";
 import { ActionButton, ConfirmButton } from "../../../../components/menu/action-buttons";
 import { LinkButton, PageHead } from "../../../../components/menu/parts";
 import { PlanCover } from "../../../../components/menu/plan-tile";
 import { CAN_DELETE_PROJECTS, CAN_TRASH } from "../../../../lib/auth/roles";
 import { requireMember } from "../../../../lib/auth/session";
+import { myTrashedFolders } from "../../../../lib/folders/mine";
 import { factsOf } from "../../../../lib/plans/facts";
 import { listTrash, MAX_PLANS } from "../../../../lib/plans/list";
 import { when } from "../../../../lib/plans/when";
@@ -17,15 +19,45 @@ export default async function TrashPage() {
   const member = await requireMember();
   const canRestore = CAN_TRASH.includes(member.role);
   const canDelete = CAN_DELETE_PROJECTS.includes(member.role);
-  const plans = await listTrash(await createServerSupabase());
+  const [plans, trashed] = await Promise.all([
+    createServerSupabase().then((db) => listTrash(db)),
+    myTrashedFolders(),
+  ]);
+  const folders = trashed ?? [];
   const now = new Date();
   return (
     <>
       <PageHead
         title="Papelera"
-        text="Los planos que sacó de su lista. Se quedan aquí, con todas sus versiones, y se pueden recuperar cuando quiera."
+        text="Lo que sacó de su lista. Se queda aquí, con todas sus versiones, y se puede recuperar cuando quiera."
       />
-      {plans.length === 0 ? (
+      {folders.length > 0 ? (
+        <section aria-labelledby="proyectos" className="mb-8">
+          <h2 id="proyectos" className="mb-3 text-lg font-semibold">
+            Proyectos
+          </h2>
+          <ul className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {folders.map((folder) => (
+              <li key={folder.id} className="bg-sheet shadow-card flex flex-col gap-1 p-3">
+                <h3 className="line-clamp-2 leading-snug font-medium">{folder.name}</h3>
+                <p className="text-ink-soft text-sm">
+                  {folder.planIds.length > 0
+                    ? "Sus planos quedaron sueltos. Al recuperarlo vuelven a él, con sus documentos."
+                    : "Al recuperarlo vuelve con sus documentos."}
+                </p>
+                <div className="mt-auto pt-3">
+                  {canDelete ? (
+                    <RestoreFolder id={folder.id} name={folder.name} />
+                  ) : (
+                    <p className="text-sm">Lo puede recuperar el operador o el dueño.</p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {plans.length === 0 && folders.length > 0 ? null : plans.length === 0 ? (
         <div className="bg-sheet shadow-card flex flex-col items-start gap-3 rounded-xl p-6">
           <h2 className="text-lg font-semibold">La papelera está vacía</h2>
           <p className="max-w-prose">

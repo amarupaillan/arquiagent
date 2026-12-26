@@ -23,6 +23,7 @@ Los datos están en `lib/uploads/guides.ts`, y salen de los formatos y topes del
 | Nuevo plano | La tabla estaba escondida y no decía el tope | Guía completa a la vista |
 | Listado de códigos, al revisar un plano | No nombraba el CSV ni el tope | Guía completa |
 | Librería → Proveedores: archivos, carpeta o ZIP | Un párrafo escrito a mano | Guía completa (`lib/uploads/equipment.ts`), sacada de la tabla de Catálogo, `lib/library/formats.ts` |
+| Documentos de un proyecto, por clase | No existía | Guía completa por clase (`lib/uploads/documents.ts`), sacada de `lib/folders/types.ts` |
 | Buscar un equipo con una foto | Nada | Una frase |
 | Foto en el asistente | Nada | Una frase |
 | Ficha de equipos del plano | No existe | La hace el Lector, con este componente |

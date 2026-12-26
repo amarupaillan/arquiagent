@@ -37,7 +37,7 @@ for (const kind of ["pdf", "image"] as const) {
     const name = `Cocina e2e ${kind} ${Date.now()}`;
 
     await login(page, E2E_ADMIN_EMAIL, e2ePassword("ADMIN"));
-    await page.getByRole("link", { name: "Nuevo proyecto" }).click();
+    await page.getByRole("link", { name: "Nuevo plano" }).click();
     await page.getByLabel("Nombre del proyecto").fill(name);
     await page.getByLabel("Cliente (opcional)").fill("Cliente de prueba");
     await page.getByLabel(fixture.label, { exact: false }).check();

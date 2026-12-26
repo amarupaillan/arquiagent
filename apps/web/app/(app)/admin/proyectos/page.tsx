@@ -13,7 +13,7 @@ import { backgroundLabel, calibrationLabel, PHASE_LABELS } from "../../../../lib
 import { readProjectSettings } from "../../../../lib/projects/settings";
 import { createServerSupabase } from "../../../../lib/supabase/server";
 
-export const metadata = { title: "Administración · Proyectos" };
+export const metadata = { title: "Administración · Planos" };
 
 export default async function AdminProjectsPage() {
   const supabase = await createServerSupabase();
@@ -26,7 +26,7 @@ export default async function AdminProjectsPage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Proyectos</CardTitle>
+        <CardTitle>Planos</CardTitle>
       </CardHeader>
       <CardContent>
         {error ? (

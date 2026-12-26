@@ -47,6 +47,8 @@ const NOTHING: never[] = [];
 interface ImportScreenProps {
   file: File;
   kind: CadKind;
+  /** El proyecto donde queda. Sin él, es un plano suelto. */
+  folder?: string | undefined;
   name: string;
   onName: (name: string) => void;
   /** Elegir otro archivo. */
@@ -56,7 +58,15 @@ interface ImportScreenProps {
 }
 
 /** Vista previa de un plano de CAD: se revisa y se corrige antes de crear nada. */
-export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: ImportScreenProps) {
+export function ImportScreen({
+  file,
+  kind,
+  folder,
+  name,
+  onName,
+  onOther,
+  onPhoto,
+}: ImportScreenProps) {
   const router = useRouter();
   /** El navegador sabe mostrarlo: se puede leer como una foto. */
   const looks = kind === "pdf" || kind === "svg";
@@ -171,6 +181,7 @@ export function ImportScreen({ file, kind, name, onName, onOther, onPhoto }: Imp
     form.set("changes", JSON.stringify(changes));
     form.set("name", name.trim());
     if (plan) form.set("plan", plan);
+    if (folder) form.set("folder", folder);
     const { page, trace } = shown.reading;
     const photo = await pageImage(file, kind, page, trace, area);
     if (photo) form.set("photo", photo, "pagina.jpg");

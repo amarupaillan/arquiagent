@@ -15,7 +15,7 @@ import { backgroundLabel, calibrationLabel, PHASE_LABELS } from "../../../lib/pr
 import { readProjectSettings } from "../../../lib/projects/settings";
 import { createServerSupabase } from "../../../lib/supabase/server";
 
-export const metadata = { title: "Proyectos · ArquiAgent" };
+export const metadata = { title: "Planos (operador) · ArquiAgent" };
 
 export default async function ProjectsPage() {
   const member = await requireMember();
@@ -31,20 +31,20 @@ export default async function ProjectsPage() {
   return (
     <Card>
       <CardHeader className="flex-row items-center justify-between space-y-0">
-        <CardTitle>Proyectos</CardTitle>
+        <CardTitle>Planos (operador)</CardTitle>
         {canCreate ? (
           <Button asChild size="sm">
-            <Link href="/proyectos/nuevo">Nuevo proyecto</Link>
+            <Link href="/proyectos/nuevo">Nuevo plano</Link>
           </Button>
         ) : null}
       </CardHeader>
       <CardContent>
         {error ? (
           <p role="alert" className="text-destructive text-sm">
-            No pudimos cargar los proyectos.
+            No pudimos cargar los planos. Revise la conexión y vuelva a cargar la página.
           </p>
         ) : !projects || projects.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Todavía no hay proyectos.</p>
+          <p className="text-muted-foreground text-sm">Todavía no hay planos.</p>
         ) : (
           <Table>
             <TableHeader>

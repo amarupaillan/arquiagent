@@ -13,7 +13,7 @@ export function AppHeader({ member }: { member: Member }) {
           <Logo className="h-7" />
         </Link>
         <Link href="/proyectos" className="text-muted-foreground hover:text-foreground">
-          Proyectos
+          Planos (operador)
         </Link>
         {isAdmin ? (
           <Link href="/admin/proyectos" className="text-muted-foreground hover:text-foreground">

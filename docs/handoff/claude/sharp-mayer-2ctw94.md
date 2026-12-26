@@ -4,6 +4,14 @@ Actualizado: 2026-12-26. Parte de `main` (`deefe24`). Sin PR. El rediseño ya es
 
 **Encargo 13, parte E:** la primera entrega entró con el #75; esta rama suma la librería. La app explica qué archivo va en cada lugar. Inventario, patrón y lo que falta: [qué subir](../../diseno/que-subir.md).
 
+**En curso (encargo 13, parte F): pantallas de proyectos, etapa 1.** Van sobre `claude/proyectos-etapa-1` (Rendimiento), que tiene que entrar antes a `main`.
+
+- Páginas: `/planos` (proyectos arriba, sueltos abajo), `/planos/nuevo` (elegir "Plano suelto" o "Proyecto"; `?proyecto=<id>` crea adentro), `/planos/proyecto/nuevo`, `/planos/proyecto/[id]`, y los proyectos en la papelera. Componentes en `components/folders/`.
+- Sin la migración `20261226120000_folders.sql` la app sigue como antes: `myFolders()` da `null` y no se ofrece "Proyecto".
+- La pantalla antigua "Proyectos" ahora se llama "Planos (operador)".
+- La demo no deja mandar un proyecto a la papelera (su usuario es arquitecto). Se probó abriendo ese bloqueo solo en local.
+- Sin probar: base real, iPad de verdad y e2e.
+
 ## Objetivo
 
 Que cualquiera pueda usar la app. Pedido original: [`docs/diseno/encargo-original.md`](../../diseno/encargo-original.md). Encargo actual: `docs/coordinacion/encargos/10-diseno.md`, en la rama `coordinacion`.
