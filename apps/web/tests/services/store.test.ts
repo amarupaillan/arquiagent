@@ -53,7 +53,7 @@ function useProduct(orgId: string): void {
       category: "horno",
       source_url: "javascript:alert(1)",
       requirements: [
-        { type: "power", spec: "10,8 kW", source: "ficha.pdf · Potencia 10,8 kW" },
+        { type: "power", spec: "10,8 kW", source: "ficha.pdf · Potencia eléctrica 10,8 kW" },
         { type: "gas", spec: null },
         { type: "drain", spec: "DN 50" },
         { type: "none", spec: "water_cold", source: "ficha.pdf" },
@@ -124,7 +124,7 @@ describe("cuadro de un plano guardado", () => {
       "Sin dato",
     ]);
     expect(payload.sources[0]?.lines).toEqual([
-      "Electricidad: 10,8 kW — ficha.pdf · Potencia 10,8 kW",
+      "Electricidad: 10,8 kW — ficha.pdf · Potencia eléctrica 10,8 kW",
       "Desagüe: DN 50 — Sin fuente: por confirmar",
       "No lleva: Agua fría, Agua caliente — ficha.pdf",
     ]);

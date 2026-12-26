@@ -14,7 +14,7 @@ No se guarda: se calcula cada vez desde la versión del plano y las fichas de la
 - I-2 Cada casilla dice una de tres cosas, que no se confunden: lo que dice la ficha, "No lleva" (la ficha lo dice) o "Sin dato". Nada se supone.
 - I-3 Cada dato muestra de dónde sale: en "De dónde sale cada dato", al final del PDF y en la hoja "Fuentes" del Excel. Sin fuente anotada, dice "Sin fuente: por confirmar".
 - I-4 Avisa si la ficha está por confirmar, si la pieza no mide lo que dice su ficha y si el equipo no viene de la librería.
-- I-5 La potencia suma solo lo que la ficha dice con un único valor en kW o W, y dice de cuántos equipos falta. No suma si hay dos versiones, si el valor depende del voltaje, si está en HP o si el equipo también lleva gas: ahí la potencia puede ser la del quemador.
+- I-5 La potencia suma solo un valor único en kW o W que la ficha dice que es eléctrico, y dice de cuántos equipos falta. No suma si hay dos versiones, una multiplicación, HP, un equipo a gas o tres cifras después del punto o la coma ("1,500 W" son miles en inglés). Si la ficha no aclara si la potencia es eléctrica o del gas, la fila lo avisa.
 - I-6 Lo que ya está en el local va aparte y no suma. Lo que se retira no aparece.
 - I-7 `viewer` ve el cuadro, pero no baja los archivos. Otra organización no ve nada.
 

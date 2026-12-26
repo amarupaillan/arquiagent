@@ -2,6 +2,7 @@ import { type Doc, emptyDoc } from "@arquiagent/plan-core";
 import { describe, expect, it } from "vitest";
 
 import { SHEETS, factsOfSheet } from "../../lib/library/sheets";
+import { readNeeds } from "../../lib/library/portal/needs";
 import { type Fact, servicesOf, type ServiceProduct } from "../../lib/services/table";
 import { cellText, powerText, rowNotes } from "../../lib/services/text";
 
@@ -39,10 +40,8 @@ const table = (doc: Doc, facts: Fact[], more: Partial<ServiceProduct> = {}) =>
   servicesOf(doc, new Map([[OVEN, product(facts, more)]]));
 /** La suma de un solo equipo con esos datos de electricidad. */
 const sumOf = (...specs: string[]) =>
-  table(
-    docWith(piece("a")),
-    specs.map((spec) => fact("power", spec)),
-  ).power;
+  table(docWith(piece("a")), [...specs.map((spec) => fact("power", spec)), fact("none", "gas")])
+    .power;
 
 describe("cuadro de instalaciones", () => {
   it("no confunde lo que lleva, lo que no lleva y lo que no se sabe", () => {
@@ -129,6 +128,13 @@ describe("suma de potencia", () => {
     ["616/667/744 W a 220/230/240 V, 50 Hz"],
     ["Calefacción eléctrica del estanque: 15 kW"],
     ["1.500 W"],
+    ["1,500 W"],
+    ["14,400 W"],
+    ["1,500 kW"],
+    ["1500 W x 2"],
+    ["1500 W (2 ×)"],
+    ["1500 W por zona"],
+    ["2 x 1500 W"],
     ["Motor 3 HP"],
     ["400 V, trifásico"],
   ])("no elige en %s", (spec) => {
@@ -144,8 +150,36 @@ describe("suma de potencia", () => {
     expect(power).toEqual({ watts: 0, counted: 0, missing: 1 });
   });
 
+  it.each([
+    ["Potencia: 28 kW"],
+    // Con dos valores, la librería no guarda el tipo de gas: el equipo ya no parece a gas.
+    ["Potencia: 28 kW\n| Tipo de gas | GN | GLP |"],
+  ])("una potencia a secas no se toma por eléctrica, y se avisa: %s", (text) => {
+    const facts = readNeeds(text).flatMap(({ type, spec, source }) =>
+      spec === null ? [] : [{ type, spec, source: `ficha.pdf · ${source}` }],
+    );
+    const { rows, power } = table(docWith(piece("a")), facts, { name: "Cocina" });
+    expect(power).toEqual({ watts: 0, counted: 0, missing: 1 });
+    expect(rowNotes(rows[0]!)).toContain("La ficha no dice si la potencia es eléctrica o del gas");
+  });
+
+  it("suma si la ficha dice que es eléctrica, y no lee miles en inglés como decimales", () => {
+    const of = (text: string) => {
+      const facts = readNeeds(text).map(({ type, spec, source }) => ({
+        type,
+        spec: spec ?? "",
+        source,
+      }));
+      return table(docWith(piece("a")), facts).power;
+    };
+    expect(of("Potencia eléctrica: 9,5 kW").watts).toBe(9500);
+    expect(of("Connected load: 1,500 W")).toEqual({ watts: 0, counted: 0, missing: 1 });
+  });
+
   it("cuenta por unidad, y lo que no lleva electricidad no falta", () => {
-    expect(table(docWith(piece("a"), piece("b")), [fact("power", "1,5 kW")]).power).toEqual({
+    expect(
+      table(docWith(piece("a"), piece("b")), [fact("power", "1,5 kW"), fact("none", "gas")]).power,
+    ).toEqual({
       watts: 3000,
       counted: 2,
       missing: 0,

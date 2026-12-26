@@ -11,12 +11,13 @@ export const cellText = (cell: Cell): string =>
       : cell.facts.map(({ spec }) => spec).join(" · ");
 
 /** Lo que hay que saber de una fila antes de confiar en ella. */
-export function rowNotes({ sheet, unconfirmed, resized }: ServiceRow): string[] {
+export function rowNotes({ sheet, unconfirmed, resized, burner }: ServiceRow): string[] {
   return [
     ...(sheet === "none" ? ["Sin ficha: elija el equipo en la librería"] : []),
     ...(sheet === "made" ? ["Se fabrica: sus conexiones las define el proyecto"] : []),
     ...(sheet === "empty" ? ["Su ficha no trae conexiones"] : []),
     ...(unconfirmed ? ["Ficha por confirmar"] : []),
+    ...(burner ? ["La ficha no dice si la potencia es eléctrica o del gas"] : []),
     ...(resized ? ["En el plano no mide lo que dice la ficha"] : []),
   ];
 }

@@ -53,6 +53,8 @@ export interface ServiceRow {
   unconfirmed: boolean;
   /** En el plano no mide lo que dice la ficha: puede ser otro modelo. */
   resized: boolean;
+  /** Su potencia puede ser la del quemador: la ficha no dice que sea eléctrica. */
+  burner: boolean;
   cells: Record<NeedType, Cell>;
   /** Avisos de quien leyó la ficha. */
   notes: readonly string[];
@@ -134,6 +136,7 @@ function rowOf(doc: Doc, item: Item, product: ServiceProduct | undefined): Servi
     sheet: made ? "made" : !product ? "none" : said ? "read" : "empty",
     unconfirmed: said && product?.confirmed === false,
     resized: said && resizedFrom(product, item),
+    burner: ratedOf(cells.power).some((fact) => !isElectrical(fact, cells.gas)),
     cells,
     notes: said ? facts.filter(({ type }) => type === "note").map(({ spec }) => spec) : [],
   };
@@ -162,17 +165,27 @@ function powerOf(rows: readonly ServiceRow[]): PowerSum {
 }
 
 const RATING = /\d\s*(?:k?w|hp)(?![a-z])/gi;
-/** "10,8 kW". Un punto antes de tres cifras puede ser de miles o de decimales: no se lee. */
-const STARTS = /^(\d+(?:,\d+|\.\d{1,2})?)\s*(k?)w(?![a-z])/i;
+/** "10,8 kW", y después nada, un detalle o "en total". Así no pasa "1500 W por zona" ni "1500 W x 2". */
+const ONE_RATING = /^(\d+)(?:[.,](\d+))?\s*(k?)w\s*(?:$|[;(]|en total\b)/i;
+const SEVERAL = /(?:\bx|×|\*)\s*\d|\d\s*(?:x\b|×)|\b(?:por|cada|per|each)\b|c\/u/i;
+/** Palabras con que una ficha deja claro que habla de electricidad. */
+const ELECTRICAL = /el[eé]ctric|connected load|volt|\d\s*v(?![a-z])/i;
 
-/** La potencia, si la ficha da una sola. Con dos versiones, o si depende del voltaje, no se elige. */
+const ratedOf = (power: Cell): readonly Fact[] =>
+  power.state === "needs" ? power.facts.filter(({ spec }) => spec.match(RATING) !== null) : [];
+
+const isElectrical = ({ spec, source }: Fact, gas: Cell): boolean =>
+  gas.state === "none" || ELECTRICAL.test(`${spec} ${source ?? ""}`);
+
+/** La potencia, si la ficha da una sola y es eléctrica. Lo que tiene dos lecturas no se suma. */
 function wattsOf({ power, gas }: ServiceRow["cells"]): number | null {
-  // En un equipo a gas, una potencia a secas puede ser la del quemador.
-  if (power.state !== "needs" || gas.state === "needs") return null;
-  const rated = power.facts.filter(({ spec }) => spec.match(RATING) !== null);
+  const rated = ratedOf(power);
   const [only] = rated;
-  if (!only || rated.length > 1 || only.spec.match(RATING)?.length !== 1) return null;
-  const [, amount = "", kilo] = STARTS.exec(only.spec.trim()) ?? [];
-  if (amount === "") return null;
-  return Math.round(Number(amount.replace(",", ".")) * (kilo ? 1000 : 1));
+  if (!only || rated.length > 1 || gas.state === "needs" || !isElectrical(only, gas)) return null;
+  const spec = only.spec.trim();
+  const [, whole, part = "", kilo] = ONE_RATING.exec(spec) ?? [];
+  // Tres cifras después del punto o la coma pueden ser miles: "1,500 W" son 1500 W en inglés.
+  if (whole === undefined || part.length === 3) return null;
+  if (spec.match(RATING)?.length !== 1 || SEVERAL.test(spec)) return null;
+  return Math.round(Number(`${whole}.${part || "0"}`) * (kilo ? 1000 : 1));
 }
