@@ -8,4 +8,16 @@ En Propiedades, cada recinto tiene «Corte: nombre»: el cielo visto de lado.
 - Si el recinto no tiene nombre (planos leídos de un croquis), toma el de su nota al cambiar el cielo.
 - Las alturas que nadie dio van con «≈» y línea cortada.
 
-No hace todavía: dibujar un perfil libre, agregar o quitar quiebres, correr un quiebre de lado, ni leer el corte desde un croquis. No se probó en un iPad.
+No hace todavía: dibujar un perfil libre, agregar o quitar quiebres, correr un quiebre de lado, ni leer el corte desde una foto. No se probó en un iPad.
+
+## Leer un corte dibujado (DXF)
+
+En el corte, «Leer un corte dibujado (DXF)»: se leen las cotas verticales que parten del piso y se propone plano, inclinado, dos aguas o bóveda, en azul. Todo con código (`cad_worker/section_read.py` y `lib/section/proposal.ts`), sin IA y sin guardar el archivo.
+
+- Sin cota no hay altura: se pregunta. También si hay dos alturas para el mismo lado, o dos alturas sin una línea de cielo que vaya de una a otra.
+- El archivo se analiza en un proceso aparte con tope de memoria y de tiempo.
+- Izquierda y derecha son las del dibujo; la propuesta va de izquierda a derecha del plano.
+- No lee cenefas ni vigas del corte, ni DWG.
+- Probado con cortes dibujados por nosotros, no con uno de la oficina.
+
+Falta: leer una foto o PDF del corte con IA (parte aparte).
