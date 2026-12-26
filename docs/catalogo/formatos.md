@@ -16,7 +16,7 @@ La lista que usa la app es `apps/web/lib/library/formats.ts`: de ahí salen el b
 | DAE | Abre | Con su unidad y su lado de arriba. Sin fotos de textura. Si no dice su unidad, no se toman medidas |
 | DWG | Parcial | Abre lo que tiene volumen. Avisa si se perdieron partes o si no dice su unidad |
 | OBJ, STL, 3DS | Parcial | Se ven, pero el formato no dice su unidad: no se toman medidas. STL no trae colores |
-| DXF | No abre | Pendiente: sigue después de esta entrega |
+| DXF | Parcial | Igual que el DWG. Lee caras, mallas y sólidos, en texto o binario. Si viene cortado, avisa que le faltan partes o lo rechaza |
 | IFC | No abre | Pendiente: hay lector gratuito (`web-ifc`) y va en un proceso aparte |
 | SKP | No abre | Se guarda. Es un formato cerrado de SketchUp. Sirve STEP o DWG 3D |
 | RFA | No abre | Se guarda. La geometría solo la lee Revit. Sirve STEP o DWG 3D |
@@ -28,8 +28,8 @@ La lista que usa la app es `apps/web/lib/library/formats.ts`: de ahí salen el b
 |---|---|---|
 | PDF | Parcial | Se guarda como ficha y llena medidas y conexiones si nombra el modelo. Uno escaneado se guarda sin leerlo |
 | JPG, PNG, WEBP | Abre | Fotos del equipo |
-| DWG plano | Parcial | Se guarda como dibujo. Pendiente: usarlo como símbolo en la planta |
-| DXF, SVG | No abre | Pendiente: símbolo en la planta |
+| DWG o DXF plano | Parcial | Se guarda como dibujo. Pendiente: usarlo como símbolo en la planta |
+| SVG | No abre | Pendiente: símbolo en la planta |
 | HEIC | No abre | Se pide como JPG |
 | ZIP | Abre | Se reparte lo que trae. RAR y 7Z no se abren |
 
@@ -37,4 +37,4 @@ Esta tabla es de los equipos de la librería. Los planos entran por otro camino 
 
 ## Cómo se probó
 
-Cada formato que abre tiene su prueba en `packages/model-convert/tests/` con medidas, posición y sentido de las caras. El IGES es nuestro horno de prueba escrito con OpenCASCADE; GLTF, STL, 3DS y DAE se arman en la prueba. **Falta probar IGES, STL, 3DS, DAE y GLTF con archivos reales de un fabricante.** De DWG sí se probaron 155 reales.
+Cada formato que abre tiene su prueba en `packages/model-convert/tests/` con medidas, posición y sentido de las caras. El IGES es nuestro horno de prueba escrito con OpenCASCADE; GLTF, STL, 3DS y DAE se arman en la prueba. **Falta probar IGES, STL, 3DS, DAE y GLTF con archivos reales de un fabricante.** De DWG sí se probaron 155 reales. De DXF no hay ninguno real: se probó con archivos nuestros, y con 2.420 sólidos de esos DWG pasados a la forma escrita que usa el DXF hasta 2010. Uno quedó con una cara menos.
