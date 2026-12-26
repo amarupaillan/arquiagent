@@ -260,5 +260,15 @@ Fecha de consulta: 2026-12-23 (npm).
 
 | Dependencia | Versión exacta | Dónde se fija | Licencia | Nota |
 |---|---|---|---|---|
-| occt-import-js | 0.0.23 | `packages/model-convert/package.json` | LGPL-2.1 | Lee STEP con OpenCASCADE en WebAssembly. Sin cambios y solo en un proceso aparte |
-| three | 0.188.0 | `packages/model-convert/package.json` | MIT | Lectores de FBX y OBJ. La misma versión del visor |
+| occt-import-js | 0.0.23 | `packages/model-convert/package.json` | LGPL-2.1 | Lee STEP e IGES con OpenCASCADE en WebAssembly. Sin cambios y solo en un proceso aparte |
+| three | 0.188.0 | `packages/model-convert/package.json` | MIT | Lectores de FBX, DAE, OBJ, STL y 3DS. La misma versión del visor |
+| @xmldom/xmldom | 0.9.12 | `packages/model-convert/package.json` | MIT | Lee el XML de un DAE, que Node no sabe leer. No abre nada de afuera. Fecha de consulta: 2026-12-26 |
+
+## Exportar a IFC (BIM)
+
+Fecha de consulta: 2026-12-26 (PyPI y npm).
+
+| Dependencia | Versión exacta | Dónde se fija | Licencia | Nota |
+|---|---|---|---|---|
+| ifcopenshell | 0.9.0.post1 | `services/cad-worker/pyproject.toml`, extra `ifc` | LGPL-3.0-or-later | Solo en un proceso aparte. Opcional: con lo que arrastra pesa ~260 MB y se instala al usar la exportación |
+| web-ifc | 0.0.81 | `packages/scene-core` (devDependencies) | MPL-2.0 | Solo en pruebas: un lector distinto del que escribió el archivo |

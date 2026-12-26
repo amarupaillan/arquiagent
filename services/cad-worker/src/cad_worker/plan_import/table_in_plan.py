@@ -14,7 +14,7 @@ from shapely.geometry import Polygon
 from cad_worker.plan_import.code_list import Cell, Row, code_names
 from cad_worker.plan_import.codes import code_text
 from cad_worker.plan_import.model import Label, Refused
-from cad_worker.plan_import.names import code_of
+from cad_worker.plan_import.names import code_of, tidy
 
 MIN_ROWS = 3
 ROW_GAP = 5.0  # altos de fila que puede haber entre dos filas seguidas
@@ -35,6 +35,11 @@ def find_sheet(labels: Sequence[Label], plan: Polygon) -> dict[str, Any] | None:
             continue
         if _size(found) >= MIN_ROWS and (best is None or _size(found) > _size(best)):
             best = found
+    if best is not None:
+        # En la lámina casi todo va en mayúsculas; los demás nombres del plano, no.
+        for part in [best, *best["columns"]]:
+            for item in part["items"]:
+                item["name"] = tidy(item["name"])
     return best
 
 

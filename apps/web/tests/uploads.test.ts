@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { fileKind, isCad } from "../lib/imports/file-kind";
+import { listKind } from "../lib/imports/code-list";
+import { LIST_MAX_BYTES } from "../lib/imports/formats";
+import { CODES_GUIDE, PLAN_GUIDE, type UploadGuide } from "../lib/uploads/guides";
+
+vi.mock("server-only", () => ({}));
+
+const said = (guide: UploadGuide, fates: readonly string[]): string =>
+  guide.formats
+    .filter(({ fate }) => fates.includes(fate))
+    .map(({ name }) => name)
+    .join(" ");
+const READ = ["best", "ok", "partly"];
+
+describe("lo que la app promete al subir es lo que acepta", () => {
+  it.each([
+    ["un plano", PLAN_GUIDE],
+    ["un listado", CODES_GUIDE],
+  ])("%s: dice cuál conviene, qué pasa con cada uno, el tope y un ejemplo", (_, guide) => {
+    expect(guide.formats[0]?.fate).toBe("best");
+    for (const { how } of guide.formats) expect(how).toMatch(/\.$/);
+    expect(guide.max).toMatch(/\d+ MB/);
+    expect(guide.example.length).toBeGreaterThan(20);
+  });
+
+  it("planos: los de CAD que se leen están en la guía", () => {
+    const names = said(PLAN_GUIDE, READ);
+    const heads = {
+      PDF: "%PDF-1.7",
+      DXF: "0\nSECTION\n",
+      DWG: "AC1032",
+      SVG: "<svg xmlns=''>",
+    };
+    for (const [name, head] of Object.entries(heads)) {
+      expect(isCad(fileKind(new TextEncoder().encode(head)))).toBe(true);
+      expect(names).toContain(name);
+    }
+    expect(names).toContain("DWFx");
+  });
+
+  it("listados: acepta lo que dice, y lo que no, lo explica", async () => {
+    const file = (name: string, data: BlobPart) => new File([data], name);
+    expect(await listKind(file("a.pdf", "%PDF-1.7"))).toBe("pdf");
+    expect(await listKind(file("a.xlsx", "PK\x03\x04"))).toBe("xlsx");
+    expect(await listKind(file("a.csv", "K23;Horno"))).toBe("csv");
+    await expect(listKind(file("a.xls", new Uint8Array([0xd0, 0xcf, 0x11, 0xe0])))).rejects.toThrow(
+      ".xlsx",
+    );
+    await expect(listKind(file("a.docx", "PK\x03\x04"))).rejects.toThrow("Guárdelo como Excel");
+    const heavy = file("a.pdf", new Uint8Array(LIST_MAX_BYTES + 1));
+    await expect(listKind(heavy)).rejects.toThrow("20 MB");
+  });
+});

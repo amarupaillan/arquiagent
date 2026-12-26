@@ -1,6 +1,7 @@
 import type { Op } from "@arquiagent/ops-schema";
 
 import type { Answer, Changes } from "./changes.ts";
+import { codesOf } from "./code-names.ts";
 import type { ImportPiece, LooseText, Reading } from "./contract.ts";
 
 /** Lo escrito en la planta que el lector no supo a qué unir, y lo que contestó la persona. */
@@ -17,6 +18,18 @@ export function openQuestions(
 ): LooseText[] {
   const done = new Set(answers.map((answer) => answer.question));
   return questions.filter((question) => !done.has(questionKey(question)));
+}
+
+/**
+ * Las preguntas que hay que hacer aparte. Un código que también está en un equipo por revisar ya se
+ * pregunta ahí: sería la misma duda dos veces.
+ */
+export function apartFrom(
+  questions: readonly LooseText[],
+  doubts: readonly ImportPiece[],
+): LooseText[] {
+  const asked = new Set(doubts.map((piece) => codesOf(piece).join("+")));
+  return questions.filter(({ kind, subject }) => kind !== "code" || !asked.has(subject));
 }
 
 /** Medida de un equipo que no estaba dibujado. Es inventada: queda por revisar. */

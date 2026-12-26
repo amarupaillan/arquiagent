@@ -29,10 +29,13 @@ from cad_worker.plan_import.scale import (
     counts,
     find_dims,
     from_dims,
+    is_one_code,
     matching_span,
     of_main_drawing,
     printed_ratios,
     ratio_of,
+    usual_scale,
+    without_codes,
 )
 from cad_worker.plan_import.table_in_plan import find_sheet
 from cad_worker.plan_import.walls import SOLID_MM, THICKNESS_MM, Wall, find_walls, join, plans
@@ -202,6 +205,8 @@ def _scale(
     partial: bool = False,
 ) -> Scale | None:
     found = from_dims(dims, pdf=pdf, printed=printed, declared=drawing.unit_mm, partial=partial)
+    if not asked and (found is None or not found.sure):
+        found = _by_style(drawing, dims, printed, pdf, partial) or found
     if asked:
         if asked["kind"] == "ratio" and not pdf:
             raise Refused("Este archivo no guarda el tamaño de la hoja. Marque una medida.")
@@ -209,6 +214,8 @@ def _scale(
     # Unas pocas cotas que calzan por casualidad no le ganan a lo que declara el archivo.
     chance = found is not None and not found.sure and 2 * found.agree < found.total
     if chance and drawing.unit_mm:
+        found = None
+    if found is not None and not found.sure and is_one_code(found, dims):
         found = None
     if found is not None:
         ratio = ratio_of(found.mm_per_unit)
@@ -228,6 +235,28 @@ def _scale(
     if not pdf and drawing.unit_mm:
         return _checked(Scale(drawing.unit_mm, "units", sure=False), dims)
     return None
+
+
+def _by_style(
+    drawing: Drawing, dims: list[DimText], printed: list[int], pdf: bool, partial: bool
+) -> Scale | None:
+    """La escala que da un solo tipo de letra, si es segura y ningún otro dice otra cosa."""
+    sure = [
+        scale
+        for group in without_codes(dims)
+        if (
+            scale := from_dims(
+                group, pdf=pdf, printed=printed, declared=drawing.unit_mm, partial=partial
+            )
+        )
+        and scale.sure
+        # La planta chica de ubicación también trae números, a una escala que no es la de un local.
+        and usual_scale(scale.mm_per_unit, pdf)
+    ]
+    best = max(sure, key=lambda s: s.agree, default=None)
+    if best is None or any(abs(s.mm_per_unit / best.mm_per_unit - 1) > SNAP for s in sure):
+        return None
+    return best
 
 
 def _asked(asked: dict[str, Any]) -> Scale:
@@ -590,7 +619,8 @@ COUNTED = {
 def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any], progress: _Progress) -> None:
     k = scale.mm_per_unit
     drawing = _whole_leaves(_whole_squares(_in_mm(raw, k)))
-    faces, inner, solid = _faces(drawing, find_dims(raw), scale.unit, k)
+    dims = find_dims(raw)
+    faces, inner, solid = _faces(drawing, dims, scale.unit, k)
     if out["kind"] in SHEETS or raw.unit_mm is None:
         faces = _without_frame(faces, drawing)
     tol = min(8.0, max(2.0, k * 0.17))
@@ -619,7 +649,13 @@ def _recognise(raw: Drawing, scale: Scale, out: dict[str, Any], progress: _Progr
     # Los muros ya no cambian: se muestran mientras se buscan los equipos, que demora lo mismo.
     progress.say("structure", out)
     done = len(out["pieces"])
-    found = find_pieces(drawing, walls, _opening_blocks(drawing, walls))
+    # Dentro de un equipo no se acota menos que esto: un "10" ahí es su código y no 10 cm.
+    measured = {
+        (round(d.at[0] * k), round(d.at[1] * k))
+        for d in dims
+        if (span := matching_span(d, scale.unit, k)) and span.length * k >= 200.0
+    }
+    found = find_pieces(drawing, walls, _opening_blocks(drawing, walls), measured)
     found.pieces = find_furniture(drawing, _body(walls), found.pieces)
     _write_pieces(found, out)
     progress.say("equipment", out, done)

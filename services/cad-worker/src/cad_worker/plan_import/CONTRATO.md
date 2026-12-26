@@ -89,6 +89,9 @@ archivo se rechaza y la salida es `{"error": "motivo en español, para mostrar"}
 - `unknown`: un equipo sin nombre sale con `name: "Equipo"`, `sure: "assumed"`.
 - Códigos de la oficina («K23»: zona y número): van primero en `clues`. Sin listado en la hoja el equipo
   sale como «Equipo K23», `assumed`; el tipo no se deduce del número.
+- Si la oficina no usa letras, el código es el número solo («10»): dentro del equipo, con línea guía o en
+  un globo o cuadro (que no es otra pieza). Con letras en la planta, un número solo se ignora. Una cota o
+  la medida de un lado no es un código. La pantalla pregunta una vez por código, con cuántas veces está.
 - Quitar una pieza: se sacan las ops con ese `id`; si es un muro, también sus `opening.add` (`wall_id`).
 - Cambiar un nombre: `label` del `equipment.place`, o `text` del `note.add` si es un recinto.
 - El mismo archivo con el mismo pedido da siempre la misma respuesta (los ids no cambian).

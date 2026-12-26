@@ -299,7 +299,7 @@ function readPiece(doc: Doc, id: string): PieceInfo | null {
       size:
         height === undefined
           ? ceiling
-            ? "cielo inclinado"
+            ? "cielo con forma"
             : "Recinto"
           : `cielo a ${metres(height)} m`,
       state: null,

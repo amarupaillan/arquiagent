@@ -3,6 +3,7 @@ import { apply, type Doc, type Drawing, emptyDoc, planDrawing } from "@arquiagen
 import { namedByAnswer, questionKey } from "../../../lib/imports/answers";
 import {
   type CodeList,
+  codesOf as codeList,
   listedName,
   matchList,
   PLAN_CODE as CODE,
@@ -35,8 +36,7 @@ export const naming = (changes: Changes, id: string, name: string): Changes => (
   names: [...others(changes.names, id), { id, name: name.trim().slice(0, 120) }],
 });
 /** Los códigos que la oficina escribe sobre un equipo ("K23"): el lector los deja entre las pistas. */
-const codesOf = ({ kind, clues }: ImportPiece): string =>
-  kind === "equipment" ? clues.filter((clue) => CODE.test(clue)).join("+") : "";
+const codesOf = (piece: ImportPiece): string => codeList(piece).join("+");
 
 /** Los demás equipos con el mismo código que siguen por revisar: son lo mismo. */
 export function sameCode(piece: ImportPiece, doubts: readonly ImportPiece[]): ImportPiece[] {
@@ -44,14 +44,40 @@ export function sameCode(piece: ImportPiece, doubts: readonly ImportPiece[]): Im
   if (code === "") return [];
   return doubts.filter((other) => other.id !== piece.id && codesOf(other) === code);
 }
-/** Le pone nombre a una pieza y a las que llevan su mismo código. */
-export const namingAll = (
+/** Los lugares donde está escrito el código de esta pieza y no se encontró un dibujo. */
+export const undrawn = (piece: ImportPiece, open: readonly LooseText[]): LooseText | undefined => {
+  const code = codesOf(piece);
+  return open.find(({ kind, subject }) => kind === "code" && subject === code);
+};
+/**
+ * Le pone nombre a una pieza y a las que llevan su mismo código. Donde está el código y no hay un
+ * dibujo (`open`), pone el equipo con ese nombre y su medida por revisar.
+ */
+export function namingAll(
   changes: Changes,
   piece: ImportPiece,
   doubts: readonly ImportPiece[],
   name: string,
+  open: readonly LooseText[] = [],
+): Changes {
+  const named = [piece, ...sameCode(piece, doubts)].reduce(
+    (now, { id }) => naming(now, id, name),
+    changes,
+  );
+  // Cambiar el nombre de una pieza ya revisada no contesta por las demás.
+  const question = doubts.some(({ id }) => id === piece.id) ? undrawn(piece, open) : undefined;
+  return question ? answering(named, question, { as: "missing", name }) : named;
+}
+/** Da por buena una pieza y las dudosas de su mismo código con el mismo nombre. */
+export const checkingAll = (
+  changes: Changes,
+  piece: ImportPiece,
+  doubts: readonly ImportPiece[],
 ): Changes =>
-  [piece, ...sameCode(piece, doubts)].reduce((now, { id }) => naming(now, id, name), changes);
+  [piece, ...sameCode(piece, doubts).filter(({ name }) => name === piece.name)].reduce(
+    (now, { id }) => checking(now, id),
+    changes,
+  );
 export const retyping = (changes: Changes, id: string, type: OpeningKind): Changes => ({
   ...changes,
   openings: [...others(changes.openings, id), { id, type }],
@@ -171,18 +197,33 @@ export function besideOf(
   return near.length === question.at.length ? [...new Set(near)] : [];
 }
 
-/** Lo dudoso, con los equipos del mismo código juntos: se pregunta una vez por código. */
+/**
+ * Lo dudoso, con los equipos del mismo código juntos: se pregunta una vez por código. `count`: cuántas
+ * veces está en el plano, con los lugares donde está escrito y no hay un dibujo.
+ */
 export function doubtGroups(
   doubts: readonly ImportPiece[],
+  open: readonly LooseText[] = [],
 ): Array<{ piece: ImportPiece; count: number }> {
   const groups = new Map<string, { piece: ImportPiece; count: number }>();
   for (const piece of doubts) {
     const key = codesOf(piece) || piece.id;
     const group = groups.get(key);
     if (group) group.count += 1;
-    else groups.set(key, { piece, count: 1 });
+    else groups.set(key, { piece, count: 1 + (undrawn(piece, open)?.at.length ?? 0) });
   }
-  return [...groups.values()];
+  // Lo que más se repite primero: esa respuesta es la que más resuelve.
+  return [...groups.values()].sort((a, b) => b.count - a.count);
+}
+
+/** "El 10 aparece 37 veces: ¿qué equipo es?" null: ya tiene nombre, o no lleva código. */
+export function codeQuestion(piece: ImportPiece, count: number): string | null {
+  const codes = codeList(piece);
+  if (codes.length === 0 || piece.name !== `${UNNAMED} ${codes.join(" + ")}`) return null;
+  const times = count > 1 ? ` aparece ${count} veces` : "";
+  return codes.length === 1
+    ? `El ${codes[0]}${times}: ¿qué equipo es?`
+    : `${codes.join(" y ")} van juntos: ¿qué equipo es?`;
 }
 
 const USUAL = [

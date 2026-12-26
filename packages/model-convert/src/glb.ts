@@ -10,7 +10,7 @@ export interface Part {
 }
 
 export class Refused extends Error {
-  readonly why: "too_heavy" | "damaged" | "empty";
+  readonly why: "too_heavy" | "damaged" | "empty" | "apart";
   constructor(why: Refused["why"]) {
     super(why);
     this.why = why;

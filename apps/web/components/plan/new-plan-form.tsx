@@ -9,14 +9,16 @@ import {
   fileKind,
   HEAD_BYTES,
   IMPORT_MAX_BYTES,
+  NOT_CAD,
   isCad,
   refusal,
   TOO_BIG,
 } from "../../lib/imports/file-kind";
 import { DWF_FAILED, howToExport } from "../../lib/imports/formats";
+import { PLAN_GUIDE } from "../../lib/uploads/guides";
 import { Button } from "../ui/button";
+import { UploadGuideView } from "../upload-guide";
 import { CameraIcon } from "./icons";
-import { FormatTable } from "./import/format-table";
 import { ImportScreen } from "./import/import-screen";
 import { ask, messageForm } from "./request";
 import { usePhoto } from "./use-photo";
@@ -68,7 +70,10 @@ export function NewPlanForm() {
       .arrayBuffer()
       .catch(() => null);
     if (mine !== turn.current) return;
-    if (head === null) return setProblem("No pude abrir ese archivo. Pruebe con otro.");
+    if (head === null)
+      return setProblem(
+        "No pude abrir ese archivo: ya no está donde lo eligió, o no ha bajado de la nube. Ábralo una vez en Archivos y elíjalo de nuevo.",
+      );
     const bytes = new Uint8Array(head);
     const kind = fileKind(bytes, file.name);
     if (kind === "dwf") return await pickDwf(file, mine);
@@ -83,6 +88,9 @@ export function NewPlanForm() {
       }
       return;
     }
+    // Un Word o un video no es una foto dañada: se dice qué sí sirve.
+    if (kind === "other" && file.type !== "" && !file.type.startsWith("image/"))
+      return setProblem(NOT_CAD);
     await choose(file);
   };
 
@@ -127,55 +135,61 @@ export function NewPlanForm() {
         if (ready && !busy) void submit();
       }}
     >
-      <label className="drafting-grid border-line-strong has-focus-visible:outline-ring hover:border-ink relative flex min-h-80 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center transition-colors has-focus-visible:outline-3 has-focus-visible:outline-offset-2 lg:min-h-[28rem]">
-        <Step n={1} className="absolute top-4 left-4" />
-        {photo ? (
-          <>
-            <Image
-              src={photo.url}
-              alt="Foto del croquis"
-              unoptimized
-              fill
-              sizes="100vw"
-              className="object-contain p-3 pb-16"
-            />
-            <span className="bg-sheet border-input shadow-card absolute bottom-4 flex min-h-12 items-center rounded-lg border px-5 font-medium">
-              {preparing ? "Preparando la foto…" : "Elegir otro archivo"}
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="acento flex size-13 items-center justify-center rounded-full [&_svg]:size-6">
-              <CameraIcon />
-            </span>
-            <span className="text-lg font-semibold">
-              {converting
-                ? "Convirtiendo el DWF…"
-                : preparing
-                  ? "Preparando la foto…"
-                  : "Foto del croquis o plano de su CAD"}
-            </span>
-            <span className="text-ink-soft max-w-80">
-              Saque una foto derecha y con buena luz. Si tiene el plano hecho en un CAD, elija el
-              PDF, DWG o DXF: entra con sus medidas.
-            </span>
-          </>
-        )}
-        <input
-          type="file"
-          // Sin `accept`: Safari no conoce los .dxf y con cualquier lista puede dejarlos en gris. Qué es
-          // cada archivo se ve por su contenido (`fileKind`).
-          className="sr-only"
-          aria-label="Foto del croquis o plano de su CAD"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            void pick(file);
-          }}
-        />
-      </label>
+      <div className="grid min-w-0 content-start gap-3.5">
+        <label className="drafting-grid border-line-strong has-focus-visible:outline-ring hover:border-ink relative flex min-h-72 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center transition-colors has-focus-visible:outline-3 has-focus-visible:outline-offset-2">
+          <Step n={1} className="absolute top-4 left-4" />
+          {photo ? (
+            <>
+              <Image
+                src={photo.url}
+                alt="Foto del croquis"
+                unoptimized
+                fill
+                sizes="100vw"
+                className="object-contain p-3 pb-16"
+              />
+              <span className="bg-sheet border-input shadow-card absolute bottom-4 flex min-h-12 items-center rounded-lg border px-5 font-medium">
+                {preparing ? "Preparando la foto…" : "Elegir otro archivo"}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="acento flex size-13 items-center justify-center rounded-full [&_svg]:size-6">
+                <CameraIcon />
+              </span>
+              <span className="text-lg font-semibold">
+                {converting
+                  ? "Convirtiendo el DWF…"
+                  : preparing
+                    ? "Preparando la foto…"
+                    : "Foto del croquis o plano de su CAD"}
+              </span>
+              <span className="text-ink-soft max-w-80">
+                Si es una foto, sáquela derecha y con buena luz. Si es de un CAD, el PDF entra con
+                sus medidas.
+              </span>
+            </>
+          )}
+          <input
+            type="file"
+            // Sin `accept`: Safari no conoce los .dxf y con cualquier lista puede dejarlos en gris. Qué es
+            // cada archivo se ve por su contenido (`fileKind`).
+            className="sr-only"
+            aria-label="Foto del croquis o plano de su CAD"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              void pick(file);
+            }}
+          />
+        </label>
+        <div className="bg-sheet shadow-card p-4">
+          <h2 className="mb-3 text-base font-semibold">Qué archivo subir</h2>
+          <UploadGuideView guide={PLAN_GUIDE} />
+        </div>
+      </div>
 
-      <div className="bg-sheet shadow-card flex flex-col gap-5 rounded-xl p-4">
+      <div className="bg-sheet shadow-card flex flex-col lg:self-start gap-5 rounded-xl p-4">
         <div className="space-y-2">
           <div className="flex items-center gap-2.5">
             <Step n={2} />
@@ -216,7 +230,6 @@ export function NewPlanForm() {
             {problem ?? photoProblem}
           </p>
         ) : null}
-        <FormatTable />
         <div className="mt-auto space-y-2">
           <Button type="submit" size="lg" disabled={!ready || busy} className="w-full">
             {busy ? "Enviando…" : "Pasar a plano"}

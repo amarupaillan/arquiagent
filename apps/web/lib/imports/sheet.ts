@@ -74,9 +74,15 @@ const meet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
 const isCode = (key: string): boolean =>
   key.length >= 4 && /\d/.test(key) && (/[a-z]/.test(key) || key.length >= 6);
 
-/** Una marca escrita manda: un producto de otra marca no es ese equipo. */
-const sameBrand = (row: SheetRow, { brand }: Product): boolean =>
-  row.brand === null || brand === null || plain(row.brand) === plain(brand);
+/**
+ * Una marca escrita manda: un producto de otra marca no es ese equipo. "Electrolux" y "Electrolux
+ * Professional" son la misma: una empieza con las palabras completas de la otra.
+ */
+function sameBrand(row: SheetRow, { brand }: Product): boolean {
+  if (row.brand === null || brand === null) return true;
+  const [a, b] = [`${plain(row.brand)} `, `${plain(brand)} `];
+  return a.startsWith(b) || b.startsWith(a);
+}
 
 /** Palabras que no dicen qué equipo es. */
 const EMPTY = new Set(["de", "del", "la", "el", "los", "las", "para", "con", "en", "y", "a", "un"]);
@@ -109,62 +115,37 @@ function likeness(row: SheetRow, product: Product): number {
   return 1 + shared.length + (fits ? 4 : 0) + (row.brand !== null && product.brand ? 2 : 0);
 }
 
-export type SheetIssue =
-  /** La ficha dice una cantidad y en el plano hay otra. */
-  | { kind: "quantity"; code: string; name: string; sheet: number; plan: number }
-  /** Está en el plano y la ficha no lo trae. */
-  | { kind: "not_in_sheet"; code: string; plan: number }
-  /** Está en la ficha y no en el plano. */
-  | { kind: "not_in_plan"; code: string; name: string };
+/** La ficha dice una cantidad y en el plano hay otra. */
+export interface WrongCount {
+  code: string;
+  name: string;
+  sheet: number;
+  plan: number;
+}
 
 /**
- * Lo que no cuadra entre la ficha y el plano. `pieces`: como quedaron con lo que corrigió la persona.
- * `open`: lo escrito sin su dibujo que nadie ha contestado; también cuenta como que está.
+ * Las cantidades que no cuadran. `pieces`: como quedaron con lo que corrigió la persona. `open`: lo
+ * escrito sin su dibujo que nadie ha contestado; también está en el plano. Lo que no está en uno de los
+ * dos lo dice `matchList`.
  */
-export function checkSheet(
+export function wrongCounts(
   list: CodeList,
   pieces: readonly ImportPiece[],
   open: readonly LooseText[],
-): SheetIssue[] {
-  const seen = new Map<string, number>();
+): WrongCount[] {
+  const planned = new Map<string, number>();
   const add = (code: string, count: number): void => {
-    seen.set(code, (seen.get(code) ?? 0) + count);
+    const row = rowFor(code, list);
+    if (row) planned.set(row.code, (planned.get(row.code) ?? 0) + count);
   };
   for (const piece of pieces) for (const code of new Set(codesOf(piece))) add(code, 1);
   for (const { kind, subject, at } of open) if (kind === "code") add(subject, at.length);
-
-  const issues: SheetIssue[] = [];
-  const planned = new Map<string, number>();
-  for (const [code, count] of seen) {
-    // Con dos nombres en la ficha ya se pregunta cuál es: no es que falte.
-    if (list.unclear.includes(code)) continue;
-    const row = rowFor(code, list);
-    if (row) planned.set(row.code, (planned.get(row.code) ?? 0) + count);
-    else issues.push({ kind: "not_in_sheet", code, plan: count });
-  }
-  for (const { code, name, quantity } of sheetRows(list)) {
+  return sheetRows(list).flatMap(({ code, name, quantity }) => {
     const plan = planned.get(code);
-    if (plan === undefined) {
-      if (quantity !== 0) issues.push({ kind: "not_in_plan", code, name });
-    } else if (quantity !== null && quantity !== plan) {
-      issues.push({ kind: "quantity", code, name, sheet: quantity, plan });
-    }
-  }
-  const order = ["quantity", "not_in_sheet", "not_in_plan"];
-  return issues.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-}
-
-/** "El 10 (Mesón): la ficha dice 4 y en el plano hay 3." */
-export function issueText(issue: SheetIssue): string {
-  const { code } = issue;
-  if (issue.kind === "quantity") {
-    return `El ${code} (${issue.name}): la ficha dice ${issue.sheet} y en el plano hay ${issue.plan}.`;
-  }
-  if (issue.kind === "not_in_sheet") {
-    const times = issue.plan === 1 ? "1 vez" : `${issue.plan} veces`;
-    return `El ${code} está ${times} en el plano y no en la ficha.`;
-  }
-  return `El ${code} (${issue.name}) está en la ficha y no lo encontré en el plano.`;
+    return plan === undefined || quantity === null || quantity === plan
+      ? []
+      : [{ code, name, sheet: quantity, plan }];
+  });
 }
 
 // ---------- Lo que leyó la IA de una foto ----------

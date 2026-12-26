@@ -64,7 +64,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: uv sync --locked
+      # Con los extras: la exportación a IFC es opcional al instalar, pero aquí se prueba.
+      - run: uv sync --locked --all-extras
       - run: uv run ruff check .
       - run: uv run mypy
       # render-worker une con ffmpeg los cuadros de un video, y su prueba lo hace de verdad.

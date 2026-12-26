@@ -32,7 +32,10 @@ MAX_ROWS = 20_000
 MAX_SHEETS = 50
 TOO_LONG = "Ese listado es demasiado largo. Guarde solo la parte de los equipos."
 NAME_MAX = 120
-BROKEN = "No pude abrir ese listado: está dañado o tiene clave."
+BROKEN = (
+    "No pude abrir ese listado: está dañado o tiene clave. "
+    "Guárdelo de nuevo sin clave, como Excel (.xlsx) o PDF."
+)
 _CODE = re.compile(r"^([A-Z]{1,2})[ .-]?0*(\d{1,3}) ?([a-zA-Z]?)$")
 # "k23"; "m2" es una unidad y "x2", una cantidad.
 _SMALL = re.compile(r"^(?!c?m[23]$|x\d)([a-z]{1,2})0*(\d{1,3})([a-z]?)$")

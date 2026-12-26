@@ -3,13 +3,12 @@ import { describe, expect, it } from "vitest";
 import { CodeList, type SheetDetail } from "../../lib/imports/code-names";
 import type { ImportPiece, LooseText } from "../../lib/imports/contract";
 import {
-  checkSheet,
   detailFrom,
-  issueText,
   matchRow,
   type SheetRow,
   sheetRows,
   together,
+  wrongCounts,
 } from "../../lib/imports/sheet";
 import type { Product } from "../../lib/library/types";
 
@@ -55,6 +54,15 @@ describe("calzar una fila de la ficha con la librería", () => {
     expect(found).toEqual({ state: "matched", by: "model", product: oven });
   });
 
+  it("la marca corta y la larga son la misma, y una que solo empieza igual no", () => {
+    const long = product({ brand: "Electrolux Professional", model: "ECOE61T2" });
+    const short = product({ brand: "Electrolux", model: "ECOE61T2" });
+    const said = (brand: string) => row({ brand, model: "ECOE61T2" });
+    expect(matchRow(said("ELECTROLUX"), [long]).state).toBe("matched");
+    expect(matchRow(said("Electrolux Professional"), [short]).state).toBe("matched");
+    expect(matchRow(said("Electro"), [long]).state).toBe("none");
+  });
+
   it("sin marca, basta el código del modelo", () => {
     const found = matchRow(row({ name: "Equipo", model: "xevc 0711 gplm" }), [oven, other]);
     expect(found).toEqual({ state: "matched", by: "code", product: other });
@@ -85,14 +93,10 @@ describe("calzar una fila de la ficha con la librería", () => {
   });
 });
 
-const list = (
-  items: Record<string, string>,
-  quantities: Record<string, number> = {},
-  unclear: string[] = [],
-): CodeList =>
+const list = (items: Record<string, string>, quantities: Record<string, number> = {}): CodeList =>
   CodeList.parse({
     items: Object.entries(items).map(([code, name]) => ({ code, name })),
-    unclear,
+    unclear: [],
     details: Object.entries(quantities)
       .map(([code, quantity]) => ({ ...row({ code }), quantity }))
       .map(({ name: _name, ...detail }) => detail),
@@ -108,26 +112,23 @@ const pieces = (...codes: string[]): ImportPiece[] =>
   }));
 
 describe("comparar la ficha con el plano", () => {
-  it("dice qué cantidad no cuadra, qué falta y qué sobra", () => {
-    const sheet = list({ K1: "Horno", K2: "Mesón", K3: "Campana" }, { K1: 2, K2: 4 });
+  it("dice qué cantidad no cuadra, contando lo escrito sin su dibujo", () => {
+    const sheet = list({ K1: "Horno", K2: "Mesón", K3: "Campana" }, { K1: 2, K2: 4, K3: 1 });
     const open: LooseText[] = [{ kind: "code", subject: "K2", text: "¿Cuál?", at: [[1, 1]] }];
-    const issues = checkSheet(sheet, pieces("K1", "K1", "K2", "K2", "K9"), open);
-    expect(issues.map(issueText)).toEqual([
-      "El K2 (Mesón): la ficha dice 4 y en el plano hay 3.",
-      "El K9 está 1 vez en el plano y no en la ficha.",
-      "El K3 (Campana) está en la ficha y no lo encontré en el plano.",
+    // K3 no está en el plano: eso lo dice el cruce de la lista, y no se repite aquí.
+    expect(wrongCounts(sheet, pieces("K1", "K1", "K2", "K2", "K9"), open)).toEqual([
+      { code: "K2", name: "Mesón", sheet: 4, plan: 3 },
     ]);
   });
 
   it("una fila sin letra cuenta los de todas las zonas", () => {
-    expect(checkSheet(list({ "5": "Mesón" }, { "5": 3 }), pieces("K5", "M5", "B5"), [])).toEqual(
+    expect(wrongCounts(list({ "5": "Mesón" }, { "5": 3 }), pieces("K5", "M5", "B5"), [])).toEqual(
       [],
     );
   });
 
-  it("sin cantidad en la ficha no reclama, y un código con dos nombres se pregunta aparte", () => {
-    const sheet = list({ K1: "Horno" }, {}, ["K7"]);
-    expect(checkSheet(sheet, pieces("K1", "K1", "K7"), [])).toEqual([]);
+  it("sin cantidad en la ficha no reclama", () => {
+    expect(wrongCounts(list({ K1: "Horno" }), pieces("K1", "K1"), [])).toEqual([]);
   });
 
   it("cada fila lleva sus datos, y la que no los tiene queda en blanco", () => {

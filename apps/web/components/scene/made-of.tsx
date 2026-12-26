@@ -1,7 +1,7 @@
 "use client";
 
 import type { Luminaire, Op } from "@arquiagent/ops-schema";
-import type { Command } from "@arquiagent/plan-contract";
+import type { Command, PlanDoc } from "@arquiagent/plan-contract";
 import type { Doc } from "@arquiagent/plan-core";
 import {
   type Described,
@@ -22,7 +22,6 @@ import { NumberField, Section } from "../plan/fields";
 import { TrashIcon } from "../plan/icons";
 import { describedOf } from "./described";
 import {
-  type CeilingForm,
   ceilingForm,
   choicesFor,
   cornerOf,
@@ -38,6 +37,8 @@ import {
   takeOff,
   TONES,
 } from "./made";
+import { namedSpace } from "./section";
+import { SectionView } from "./section-view";
 
 interface Props {
   planId: string;
@@ -75,6 +76,15 @@ export function NamelessSpaces(props: Props) {
   return (
     <>
       {rooms.length > 0 ? <WholeCeiling {...props} rooms={rooms} /> : null}
+      {described.spaces.map((space, index) => (
+        // Por posición y no por id: al nombrar el recinto, su corte sigue abierto.
+        <details key={index} className="border-ink/8 mt-3 border-t">
+          <summary className="flex min-h-12 cursor-pointer items-center font-semibold">
+            Corte: {doc.spaces[space.id]?.name ?? `recinto ${index + 1}`}
+          </summary>
+          <Ceiling {...props} doc={doc} space={space} />
+        </details>
+      ))}
       {rooms.map((space, index) => (
         <details key={space.id} open={rooms.length === 1} className="border-ink/8 mt-3 border-t">
           <summary className="flex min-h-12 cursor-pointer items-center font-semibold">
@@ -127,77 +137,92 @@ function WholeCeiling({ doc, disabled, onCommand, rooms }: Props & { rooms: Spac
         disabled={disabled}
         onChange={(h) => onCommand({ verb: "set_ceiling", h })}
       />
-      <p className="text-ink-soft pt-1.5 text-sm">
-        Para inclinar el techo de un recinto, primero póngale nombre.
-      </p>
     </Section>
   );
 }
 
-/** Plano o inclinado. La altura de uno plano se cambia arriba, en Cielo. */
-function Ceiling({ doc, space, disabled, onCommand }: Props & { space: SpaceInfo }) {
+/** El plano como si el recinto ya tuviera nombre, para leer y dibujar su cielo. */
+const withSpace = (plan: PlanDoc, { id, name, inside }: SpaceInfo): PlanDoc => ({
+  ...plan,
+  spaces: { ...plan.spaces, [id]: { id, name: name ?? "", anchor: inside[0]! } },
+});
+
+/** La forma del cielo y su corte: las alturas se cambian en el dibujo o escribiéndolas. */
+function Ceiling({ doc: plan, space: room, disabled, onCommand }: Props & { space: SpaceInfo }) {
+  // Sin nombre no hay dónde poner su cielo: se nombra en la misma orden que le da forma.
+  const naming = namedSpace(plan, room);
+  const { space } = naming;
+  const doc = naming.ops.length > 0 ? withSpace(plan, space) : plan;
   const form = ceilingForm(doc, space);
-  const set = (next: Exclude<CeilingForm, { kind: "other" }>): void =>
-    onCommand({ verb: "raw", ops: setCeilingForm(doc, space, next) });
+  const send = (ops: Op[]): void => onCommand({ verb: "raw", ops: [...naming.ops, ...ops] });
   const high = space.height + space.floor_z;
+  const deg = "deg" in form ? form.deg : 0;
+  const top = high + RISE;
+  const shapes = [
+    { kind: "flat", name: "Plano", next: () => ({ kind: "flat", h: high }) as const },
+    {
+      kind: "slope",
+      name: "Inclinado",
+      next: () => ({ kind: "slope", from: high, to: top, deg }) as const,
+    },
+    {
+      kind: "gable",
+      name: "Dos aguas",
+      next: () => ({ kind: "gable", from: high, top, deg: deg % 180 }) as const,
+    },
+    {
+      kind: "vault",
+      name: "Bóveda",
+      next: () => ({ kind: "vault", from: high, top, deg: deg % 180 }) as const,
+    },
+  ] as const;
+  // Hacia dónde sube uno inclinado; a lo ancho o a lo alto del plano, los demás.
+  const directions =
+    form.kind === "slope"
+      ? SLOPES
+      : form.kind === "gable" || form.kind === "vault"
+        ? ([
+            { deg: 0, name: "De izq. a der." },
+            { deg: 90, name: "De arriba abajo" },
+          ] as const)
+        : [];
   return (
     <Section title="Forma del cielo">
-      <div role="group" aria-label="Forma del cielo" className="seg">
-        <button
-          type="button"
-          aria-pressed={form.kind === "flat"}
-          disabled={disabled}
-          onClick={() => form.kind !== "flat" && set({ kind: "flat", h: high })}
-          className="flex-1 disabled:opacity-50"
-        >
-          Plano
-        </button>
-        <button
-          type="button"
-          aria-pressed={form.kind === "slope"}
-          disabled={disabled}
-          onClick={() =>
-            form.kind !== "slope" && set({ kind: "slope", from: high, to: high + RISE, deg: 0 })
-          }
-          className="flex-1 disabled:opacity-50"
-        >
-          Inclinado
-        </button>
+      <div role="group" aria-label="Forma del cielo" className="seg grid! grid-cols-2">
+        {shapes.map(({ kind, name, next }) => (
+          <button
+            key={kind}
+            type="button"
+            aria-pressed={form.kind === kind}
+            disabled={disabled}
+            onClick={() => form.kind !== kind && send(setCeilingForm(doc, space, next()))}
+            className="flex-1 disabled:opacity-50"
+          >
+            {name}
+          </button>
+        ))}
       </div>
-      {form.kind === "other" ? (
-        <p className="pt-1.5">Tiene otra forma, con más quiebres. Para cambiarla, dígala.</p>
-      ) : null}
-      {form.kind === "slope" ? (
-        <div className="space-y-1.5 pt-1.5">
-          <div className="grid grid-cols-2 gap-1.5">
-            <NumberField
-              label="Parte a"
-              mm={form.from}
+      {"deg" in form ? (
+        <div role="group" aria-label="Hacia dónde va, mirando el plano" className="seg mt-1.5">
+          {directions.map(({ deg: to, name }) => (
+            <button
+              key={to}
+              type="button"
+              aria-pressed={form.deg % (form.kind === "slope" ? 360 : 180) === to}
               disabled={disabled}
-              onChange={(from) => set({ ...form, from })}
-            />
-            <NumberField
-              label="Llega a"
-              mm={form.to}
-              disabled={disabled}
-              onChange={(to) => set({ ...form, to })}
-            />
-          </div>
-          <div role="group" aria-label="Hacia dónde llega, mirando el plano" className="seg">
-            {SLOPES.map(({ deg, name }) => (
-              <button
-                key={deg}
-                type="button"
-                aria-pressed={form.deg === deg}
-                disabled={disabled}
-                onClick={() => form.deg !== deg && set({ ...form, deg })}
-                className="flex-1 disabled:opacity-50"
-              >
-                {name}
-              </button>
-            ))}
-          </div>
+              onClick={() => send(setCeilingForm(doc, space, { ...form, deg: to }))}
+              className="flex-1 disabled:opacity-50"
+            >
+              {name}
+            </button>
+          ))}
         </div>
+      ) : null}
+      <SectionView doc={doc} space={space} disabled={disabled} onOps={send} />
+      {naming.ops.length > 0 ? (
+        <p className="text-ink-soft pt-1.5 text-sm">
+          Al cambiar el cielo, el recinto queda con el nombre «{space.name}».
+        </p>
       ) : null}
     </Section>
   );

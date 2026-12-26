@@ -24,3 +24,5 @@ export { insidePolygon, segmentDistance } from "./polygon.ts";
 export * from "./solids.ts";
 export * from "./walls.ts";
 export * from "./talk/index.ts";
+export * from "./ifc.ts";
+export { pointInside } from "./solids.ts";

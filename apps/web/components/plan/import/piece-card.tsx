@@ -22,6 +22,7 @@ export function PieceCard({
   size,
   doubtful,
   alike,
+  undrawn,
   names,
   onName,
   onType,
@@ -36,6 +37,8 @@ export function PieceCard({
   doubtful: boolean;
   /** Cuántas otras piezas llevan su mismo código: el nombre les sirve a todas. */
   alike: number;
+  /** En cuántos lugares está su código sin un dibujo. */
+  undrawn: number;
   /** Nombres para elegir de un toque. */
   names: readonly string[];
   onName: (name: string) => void;
@@ -108,6 +111,13 @@ export function PieceCard({
                 : `Hay otros ${alike} equipos con el mismo código: les pondré el mismo nombre.`}
             </p>
           ) : null}
+          {doubtful && undrawn > 0 ? (
+            <p className="text-ink-soft w-full">
+              {undrawn === 1
+                ? "En otro lugar está el código sin su dibujo: ahí lo pondré de 60 × 60 cm, por revisar."
+                : `En otros ${undrawn} lugares está el código sin su dibujo: ahí lo pondré de 60 × 60 cm, por revisar.`}
+            </p>
+          ) : null}
         </form>
       ) : null}
       {doubtful && piece.kind === "equipment" ? <NameChips names={names} onPick={onName} /> : null}
@@ -131,7 +141,7 @@ export function PieceCard({
       <div className="flex flex-wrap gap-2">
         {doubtful ? (
           <Button type="button" variant="outline" onClick={onCheck}>
-            Está bien así
+            {alike > 0 ? "Están bien así" : "Está bien así"}
           </Button>
         ) : null}
         {isGrouped(piece.kind) ? (

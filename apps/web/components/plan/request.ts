@@ -1,5 +1,7 @@
 /** Pedidos de la pantalla al servidor, con los errores ya en palabras simples. */
 
+import { UNEXPECTED } from "../../lib/unexpected";
+
 export type Reply<T> =
   /** `repeated`: ya estaba hecho de antes, y esta vez solo se contestó de nuevo. */
   | { ok: true; data: T; repeated?: boolean; /** Él lo pidió de nuevo. */ again?: boolean }
@@ -16,7 +18,6 @@ export type Reply<T> =
 const OFFLINE = "No hay conexión con el computador. Revise el wifi y vuelva a intentarlo.";
 /** Más que lo que demora la orden más lenta. Pasado esto, la red se cayó sin avisar. */
 const PATIENCE_MS = 45_000;
-const UNEXPECTED = "Algo falló. Vuelva a intentarlo.";
 
 /** Un corte corto de wifi se pasa solo. */
 const AGAIN_MS = 1_000;

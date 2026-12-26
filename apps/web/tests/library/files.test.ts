@@ -90,6 +90,23 @@ describe("bajar archivos", () => {
     ]) {
       expect(formatOf(new TextEncoder().encode(`${start}v .5 -.2 +1\n`))).toBe("obj");
     }
+    const stl = new Uint8Array(84 + 50 * 2);
+    stl[80] = 2;
+    expect(formatOf(stl)).toBe("stl");
+    expect(formatOf(stl.slice(0, 150))).toBeNull();
+    expect(formatOf(text("solid caja\n  facet normal 0 0 1\n"))).toBe("stl");
+    const max = new Uint8Array(20);
+    max.set([0x4d, 0x4d, 20]);
+    expect(formatOf(max)).toBe("3ds");
+    // Una foto TIFF también empieza con "MM".
+    max.set([0x4d, 0x4d, 0, 42]);
+    expect(formatOf(max)).toBeNull();
+    expect(formatOf(text(`${"Hecho en X".padEnd(72)}S      1\n`))).toBe("iges");
+    expect(formatOf(text(`${" ".repeat(72)}S0000001\n,,31H`))).toBe("iges");
+    expect(formatOf(text('<?xml version="1.0"?>\n<COLLADA xmlns="x">'))).toBe("dae");
+    expect(formatOf(text('{"asset":{"version":"2.0"},"meshes":[]}'))).toBe("gltf");
+    expect(formatOf(text('{"asset":1}'))).toBeNull();
+    expect(formatOf(text("{roto"))).toBeNull();
     expect(formatOf(text("# Manual\nv 1.0 de la ficha"))).toBeNull();
     expect(formatOf(text("<html>\nv 1 2 3\n"))).toBeNull();
     expect(formatOf(text("<html>"))).toBeNull();

@@ -1,3 +1,4 @@
+import { formatByExtension } from "../formats.ts";
 import { plain } from "../kinds.ts";
 import { codesOf, modelOf } from "../model-code.ts";
 import { shelfOf } from "./folders.ts";
@@ -45,13 +46,6 @@ export interface Group {
   guess: Fresh;
 }
 
-const KINDS: Readonly<Record<string, Kind>> = {
-  ...Object.fromEntries(
-    ["glb", "step", "stp", "fbx", "obj", "dwg", "rfa", "skp"].map((ext) => [ext, "model"]),
-  ),
-  ...Object.fromEntries(["jpg", "jpeg", "png", "webp"].map((ext) => [ext, "photo"])),
-  pdf: "sheet",
-};
 const extensionOf = (path: string): string =>
   /\.([a-z\d]{1,5})$/i.exec(path)?.[1]?.toLowerCase() ?? "";
 
@@ -61,22 +55,16 @@ export function kindOfFile(path: string): Kind | { why: string } {
   const ext = extensionOf(path);
   const name = path.split("/").at(-1) ?? path;
   if (ext === "dwg" && FLAT.test(name)) return { why: "Es un dibujo en 2D: la maqueta no lo usa." };
-  const kind = KINDS[ext];
-  if (kind) return kind;
+  const format = formatByExtension(ext);
+  if (format && format.state !== "no" && format.use !== "package" && format.use !== "drawing") {
+    return format.use;
+  }
+  if (format) return { why: [format.what, format.instead].filter(Boolean).join(" ") };
   switch (ext) {
-    case "dxf":
-      return { why: "Es un dibujo en 2D: la maqueta no lo usa." };
+    case "bin":
+      return { why: "Acompaña a un GLTF, y solo no sirve. Sirve el GLB, que trae todo junto." };
     case "mtl":
       return { why: "Acompaña a un OBJ y no hace falta." };
-    case "heic":
-      return { why: "Es una foto HEIC. Guárdela como JPG y tráigala de nuevo." };
-    case "rvt":
-      return {
-        why: "Es un proyecto de Revit completo. Pida la familia (RFA) o, mejor, STEP o FBX.",
-      };
-    case "rar":
-    case "7z":
-      return { why: "Ese paquete no lo abro. Guárdelo como ZIP." };
     default:
       return { why: "No es una foto, una ficha en PDF ni un 3D que conozca." };
   }
