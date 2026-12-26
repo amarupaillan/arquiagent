@@ -30,6 +30,7 @@ Guías cortas que la app le pasa a la IA según lo que la persona está haciendo
 | [instalaciones-aire-y-frio](instalaciones-aire-y-frio/SKILL.md) | Campanas, ductos, inyección y frío (OGUC, DS 594, RSA) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
 | [instalaciones-incendio](instalaciones-incendio/SKILL.md) | Extintores, red húmeda y emergencia (DS 594, RIDAA, OGUC) | plan, scene | sin conectar: ninguna llamada responde todavía sobre instalaciones |
 | [foto-final](foto-final/SKILL.md) | Luz, cámara y materiales de la foto, y qué la hace verse falsa | render | sin conectar: falta la llamada que mire la foto |
+| [leer-corte](leer-corte/SKILL.md) | Cómo leer las cotas de un corte dibujado | section | apagada: la foto de un corte, hasta medirla |
 
 ## Reglas para escribir aquí
 

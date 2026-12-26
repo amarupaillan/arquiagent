@@ -45,7 +45,7 @@ export interface Group {
   run(ask: Ask): Promise<Verdict[]>;
 }
 export interface Bench {
-  call: Exclude<AiCall, "services" | "photo_review">;
+  call: Exclude<AiCall, "services" | "photo_review" | "section">;
   title: string;
   model: string;
   groups: Group[];

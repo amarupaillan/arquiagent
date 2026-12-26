@@ -127,7 +127,7 @@ describe("mapa de guías", () => {
 });
 
 /** La de recortes ya parte con el suyo. Las otras dos todavía no existen. */
-const NO_ROLE: AiCall[] = ["plan_crops", "services", "photo_review"];
+const NO_ROLE: AiCall[] = ["plan_crops", "section", "services", "photo_review"];
 
 describe("oficio de cada llamada", () => {
   afterEach(() => vi.unstubAllEnvs());
