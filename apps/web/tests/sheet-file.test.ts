@@ -5,7 +5,15 @@ import { join } from "node:path";
 import { apply, type Doc, emptyDoc } from "@arquiagent/plan-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { chileanDate, renderSheet, sheetFileName, sheetPayload } from "../lib/plans/sheet-file";
+import {
+  chileanDate,
+  ifcPayload,
+  pythonFor,
+  uvPath,
+  renderSheet,
+  sheetFileName,
+  sheetPayload,
+} from "../lib/plans/sheet-file";
 
 describe("nombre y fecha del archivo", () => {
   it("queda sin tildes ni símbolos", () => {
@@ -87,5 +95,40 @@ describe("correr el exportador", () => {
     const silent = program("mudo", "cat >/dev/null");
     await expect(renderSheet("x", { CAD_PYTHON: silent, PATH: "/bin" })).rejects.toThrow();
     await expect(renderSheet("x", { CAD_PYTHON: join(folder, "no-existe") })).rejects.toThrow();
+  });
+});
+
+describe("exportar a IFC", () => {
+  it("la librería pesada se agrega al usarlo, salvo que el servidor ya diga qué Python", () => {
+    expect(pythonFor("ifc_export", {})[0]).toMatch(/(^|\/)uv$/);
+    expect(pythonFor("ifc_export", {})).toContain("ifc");
+    expect(pythonFor("ifc_export", { CAD_PYTHON: "/opt/python" })).toEqual(["/opt/python"]);
+    expect(pythonFor("plan_sheet", {})[0]).toMatch(/\.venv\/bin\/python$/);
+  });
+
+  it("encuentra uv aunque el servicio del Mac no lo tenga en su PATH", () => {
+    const env = { PATH: "/usr/bin:/bin", HOME: "/h" };
+    for (const at of ["/h/.local/bin/uv", "/opt/homebrew/bin/uv", "/usr/bin/uv"]) {
+      expect(uvPath(env, (path) => path === at)).toBe(at);
+    }
+    expect(uvPath(env, () => false)).toBe("uv");
+  });
+
+  it("manda al escritor las piezas de la versión guardada", () => {
+    const built = apply(emptyDoc(), [
+      {
+        op: "wall.add",
+        id: "w1",
+        a: { x: 0, y: 0 },
+        b: { x: 3000, y: 0 },
+        thickness: 150,
+        kind: "existing",
+      },
+    ]);
+    if (!built.ok) throw new Error(built.error.message);
+    const data = { doc: built.value, company: "PRUEBA", name: "Cocina", version: 2 };
+    const job = JSON.parse(ifcPayload("p", { ...data, createdAt: new Date() }));
+    expect(job).toMatchObject({ planId: "p", title: { name: "Cocina", version: 2 } });
+    expect(job.items.map((item: { ifcClass: string }) => item.ifcClass)).toContain("IfcWall");
   });
 });

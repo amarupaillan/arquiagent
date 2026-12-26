@@ -10,26 +10,31 @@ const TIMEOUT_MS = 75_000;
 const KILL_MS = 3_000;
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 
+/** Los dibujos de CAD que pueden traer volumen. */
+export type CadFormat = "dwg" | "dxf";
+export const isCad = (format: string): format is CadFormat => format === "dwg" || format === "dxf";
+
 /** `flat`: se leyó bien, y es un dibujo plano. */
-export type DwgFailure = "flat" | "too_heavy" | "damaged";
+export type CadFailure = "flat" | "too_heavy" | "damaged";
 /**
  * `lost`: caras y sólidos que no se pudieron leer; el equipo se ve, pero incompleto. `unitless`: no dice
  * en qué unidad está, o la que dice no puede ser, y se leyó en milímetros.
  */
-export type DwgParts = { parts: Uint8Array; lost: number; unitless: boolean } | { why: DwgFailure };
+export type CadParts = { parts: Uint8Array; lost: number; unitless: boolean } | { why: CadFailure };
 
 /**
- * Saca de un DWG lo que tiene volumen, listo para pasarlo a GLB. El archivo viene de afuera: se lee en
+ * Saca de un DWG o un DXF lo que tiene volumen, listo para pasarlo a GLB. El archivo viene de afuera: se lee en
  * otro programa, sin las claves del servidor. Falla si ese programa no está.
  */
-export async function readDwg(
+export async function readCad(
   bytes: Uint8Array,
+  format: CadFormat,
   python = process.env.CAD_PYTHON ||
     resolve(/* turbopackIgnore: true */ process.cwd(), "../../.venv/bin/python"),
-): Promise<DwgParts> {
+): Promise<CadParts> {
   const folder = await mkdtemp(join(tmpdir(), "arquiagent-equipo-"));
   try {
-    const path = join(folder, "equipo.dwg");
+    const path = join(folder, `equipo.${format}`);
     await writeFile(path, bytes, { mode: 0o600 });
     const { code, out, isTooBig } = await run(python, JSON.stringify({ path }));
     if (isTooBig) return { why: "too_heavy" };
@@ -51,7 +56,7 @@ function factsIn(out: Buffer): { lost: number; unitless: boolean } {
   return { lost, unitless: /"unitless": ?true/.test(end) };
 }
 
-function reasonOf(out: Buffer): DwgFailure {
+function reasonOf(out: Buffer): CadFailure {
   try {
     const { why } = JSON.parse(out.toString("utf8")) as { why?: unknown };
     return why === "flat" || why === "too_heavy" ? why : "damaged";

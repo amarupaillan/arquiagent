@@ -39,7 +39,7 @@ export default async function DeliveriesPage() {
     <>
       <PageHead
         title="Entregas"
-        text="El PDF, el DXF, la cotización y el cuadro de instalaciones de cada plano, para bajar o compartir. Salen marcados como borrador."
+        text="El PDF, el DXF, el IFC (BIM), la cotización y el cuadro de instalaciones de cada plano, para bajar o compartir. Salen marcados como borrador."
       />
       {canDownload ? null : (
         <p className="bg-sheet shadow-card mb-3.5 rounded-xl p-4">
@@ -160,6 +160,7 @@ function DeliveryTile({
           <div className="space-y-2 pt-2">
             <FileRow plan={plan} version={latest} format="pdf" />
             <FileRow plan={plan} version={latest} format="dxf" />
+            <FileRow plan={plan} version={latest} format="ifc" />
             {earlier.length > 0 ? (
               <details>
                 <summary className="hover:bg-ink/5 flex min-h-11 cursor-pointer items-center rounded-lg px-2 font-medium">
@@ -175,7 +176,7 @@ function DeliveryTile({
                         Versión {version.seq}
                         <span className="text-ink-soft block">{when(version.at, now)}</span>
                       </span>
-                      {(["pdf", "dxf"] as const).map((format) => (
+                      {(["pdf", "dxf", "ifc"] as const).map((format) => (
                         <FileLink
                           key={format}
                           plan={plan}
@@ -224,7 +225,7 @@ function FileRow({ plan, version, format }: FileProps) {
   );
 }
 
-/** Enlace normal: el PDF se abre en otra pestaña y el DXF se descarga. */
+/** Enlace normal: el PDF se abre en otra pestaña; el DXF y el IFC se descargan. */
 function FileLink({
   plan,
   version,

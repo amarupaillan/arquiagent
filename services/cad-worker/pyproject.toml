@@ -16,6 +16,10 @@ dependencies = [
     "svgelements==1.9.6",
 ]
 
+[project.optional-dependencies]
+# Exportar a BIM. Pesa (~260 MB con lo que arrastra): se instala al usar la exportación por primera vez.
+ifc = ["ifcopenshell==0.9.0.post1"]
+
 [build-system]
 requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"

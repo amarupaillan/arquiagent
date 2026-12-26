@@ -21,7 +21,7 @@ export interface Unpacked {
 
 const MB = 1024 * 1024;
 export const FILE_MAX = 50 * MB;
-const PHOTO_MAX = 10 * MB;
+export const PHOTO_MAX = 10 * MB;
 /** Un ZIP dentro de otro se abre en memoria y ahí queda: el tope es de todos juntos. */
 const INNER_ZIPS_MAX = 250 * MB;
 export const FILES_MAX = 2000;

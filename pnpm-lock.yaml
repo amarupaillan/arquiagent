@@ -462,6 +462,9 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0))
+      web-ifc:
+        specifier: 0.0.81
+        version: 0.0.81
 
   packages/scene-render:
     dependencies:
@@ -4029,6 +4032,9 @@ packages:
       jsdom:
         optional: true
 
+  web-ifc@0.0.81:
+    resolution: {integrity: sha512-1RV6EGpny6im7USgSXMn0HYavy4VCNZCp9UV+zfy1xffku3OBLL5DxQR475HMgs1CCfMvxG41dqGtQYAkGS5lw==}
+
   which-boxed-primitive@1.1.1:
     resolution: {integrity: sha512-TbX3mj8n0odCBFVlY8AxkqcHASw3L60jIuF8jFP78az3C2YhmGvqbHBpAjTRH2/xqYunrJ9g1jSyjCjpoWzIAA==}
     engines: {node: '>= 0.4'}
@@ -7588,6 +7594,8 @@ snapshots:
       '@types/node': 22.20.7
     transitivePeerDependencies:
       - msw
+
+  web-ifc@0.0.81: {}
 
   which-boxed-primitive@1.1.1:
     dependencies:

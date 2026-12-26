@@ -6,6 +6,7 @@ const FATES: Readonly<Record<Fate, readonly [string, string]>> = {
   best: ["Conviene", "bg-good-soft text-good"],
   ok: ["Sirve", "bg-ink/8 text-ink"],
   partly: ["En parte", "bg-doubt-soft text-doubt"],
+  kept: ["Se guarda", "bg-doubt-soft text-doubt"],
   no: ["No lo leo", "bg-redline-soft text-redline"],
 };
 
@@ -17,7 +18,7 @@ export function UploadGuideView({ guide }: { guide: UploadGuide }) {
   const read = guide.formats.filter(({ fate }) => fate !== "no");
   const not = guide.formats.filter(({ fate }) => fate === "no");
   return (
-    <section aria-label="Qué archivo subir" className="space-y-3">
+    <section aria-label="Qué archivo subir" className="@container space-y-3">
       <Formats formats={read} />
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
         <dt className="font-semibold">Tamaño</dt>
@@ -39,7 +40,7 @@ export function UploadGuideView({ guide }: { guide: UploadGuide }) {
 
 function Formats({ formats }: { formats: readonly Format[] }) {
   return (
-    <ul>
+    <ul className="grid gap-x-6 @3xl:grid-cols-2">
       {formats.map(({ name, how, fate }) => {
         const [word, look] = FATES[fate];
         return (

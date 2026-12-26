@@ -151,6 +151,7 @@ export function formatOf(bytes: Uint8Array): string | null {
   if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") return "webp";
   if (ascii(bytes, 0, 4) === "glTF") return "glb";
   if (/^AC10\d\d$/.test(ascii(bytes, 0, 6))) return "dwg";
+  if (ascii(bytes, 0, 18) === "AutoCAD Binary DXF") return "dxf";
   if (ascii(bytes, 0, 4) === "PK\x03\x04") return "zip";
   // Revit guarda sus familias en un contenedor de Microsoft.
   if (ascii(bytes, 0, 4) === "\xd0\xcf\x11\xe0") return "rfa";
@@ -161,6 +162,9 @@ export function formatOf(bytes: Uint8Array): string | null {
   if (isStl(bytes)) return "stl";
   if (is3ds(bytes)) return "3ds";
   const start = new TextDecoder("latin1").decode(bytes.subarray(0, 4096));
+  // Un DXF de texto abre una sección, a veces después de unos comentarios (999).
+  if (/^(?:\u00ef\u00bb\u00bf)?(?:\s*999\r?\n.*\r?\n)*\s*0\s*\r?\n\s*SECTION\s/.test(start))
+    return "dxf";
   if (/^[\x20-\x7e]{72}S {0,6}0{0,6}1\s/.test(start)) return "iges";
   if (/^(?:\u00ef\u00bb\u00bf)?\s*</.test(start) && start.includes("<COLLADA")) return "dae";
   if (isGltf(bytes, start)) return "gltf";

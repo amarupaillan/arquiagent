@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { convertFile } from "../../lib/library/convert-file";
-import { readDwg } from "../../lib/library/read-dwg";
+import { readyBounds } from "../../lib/library/glb";
+import { readCad } from "../../lib/library/read-cad";
 
 let dir: string;
 beforeEach(() => {
@@ -86,27 +87,65 @@ describe("el 3D de un DWG", () => {
   it("dice por qué no, y el producto se guarda igual", async () => {
     for (const why of ["flat", "too_heavy", "damaged"]) {
       const fake = python(JSON.stringify({ why }), 2);
-      expect(await readDwg(DWG, fake)).toEqual({ why });
+      expect(await readCad(DWG, "dwg", fake)).toEqual({ why });
       vi.stubEnv("CAD_PYTHON", fake);
       const told: string[] = [];
       expect(await convertFile(DWG, "dwg", null, (said) => told.push(said))).toBeNull();
       expect(told).toEqual([{ flat: "flat", too_heavy: "heavy", damaged: "broken" }[why]]);
     }
-    expect(await readDwg(DWG, python("nada", 2))).toEqual({ why: "damaged" });
+    expect(await readCad(DWG, "dwg", python("nada", 2))).toEqual({ why: "damaged" });
   });
 
   it("si falta el programa no es culpa del archivo", async () => {
-    await expect(readDwg(DWG, join(dir, "no-existe"))).rejects.toThrow();
-    await expect(readDwg(DWG, python("", 1))).rejects.toThrow();
+    await expect(readCad(DWG, "dwg", join(dir, "no-existe"))).rejects.toThrow();
+    await expect(readCad(DWG, "dwg", python("", 1))).rejects.toThrow();
     vi.stubEnv("CAD_PYTHON", join(dir, "no-existe"));
     expect(await convertFile(DWG, "dwg", null)).toBeNull();
   });
 
   const real = resolve(process.cwd(), "../../.venv/bin/python");
+  it.skipIf(!existsSync(real))("con el programa de verdad, un DXF pasa a la maqueta", async () => {
+    vi.stubEnv("CAD_PYTHON", real);
+    // La tapa y el frente de algo de 60 x 40 x 90, en centímetros.
+    const face = (corners: string): string[] => [
+      ...["0", "3DFACE", "8", "0"],
+      ...corners
+        .split(", ")
+        .flatMap((corner, at) =>
+          corner.split(" ").flatMap((value, axis) => [`${10 * (axis + 1) + at}`, value]),
+        ),
+    ];
+    const dxf = (shape: string[]): Uint8Array =>
+      new TextEncoder().encode(
+        [
+          ...["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009"],
+          ...["9", "$INSUNITS", "70", "5", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"],
+          ...shape,
+          ...["0", "ENDSEC", "0", "EOF", ""],
+        ].join("\n"),
+      );
+    const told: string[] = [];
+    const glb = await convertFile(
+      dxf([
+        ...face("0 0 90, 60 0 90, 60 40 90, 0 40 90"),
+        ...face("0 0 0, 60 0 0, 60 0 90, 0 0 90"),
+      ]),
+      "dxf",
+      null,
+      (said) => told.push(said),
+    );
+    expect(told).toEqual([]);
+    const { max, min } = readyBounds(glb!)!;
+    expect(max.map((high, axis) => Math.round((high - min[axis]!) * 1000))).toEqual([
+      600, 900, 400,
+    ]);
+    expect(await convertFile(dxf([]), "dxf", null, (said) => told.push(said))).toBeNull();
+    expect(told).toEqual(["flat"]);
+  });
   it.skipIf(!existsSync(real))(
     "con el programa de verdad, un archivo malo se rechaza",
     async () => {
-      expect(await readDwg(DWG, real)).toEqual({ why: "damaged" });
+      expect(await readCad(DWG, "dwg", real)).toEqual({ why: "damaged" });
     },
   );
 });

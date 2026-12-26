@@ -49,6 +49,14 @@ export const LIBRARY_FORMATS: readonly FormatInfo[] = [
     instead: null,
   },
   {
+    extensions: ["dxf"],
+    name: "DXF",
+    use: "model",
+    state: "partial",
+    what: "Si tiene volumen, se ve en la maqueta. Si es un dibujo plano, se guarda en la ficha.",
+    instead: null,
+  },
+  {
     extensions: ["fbx"],
     name: "FBX",
     use: "model",
@@ -135,14 +143,6 @@ export const LIBRARY_FORMATS: readonly FormatInfo[] = [
     state: "no",
     what: "Es un proyecto completo de Revit, y solo lo abre Revit.",
     instead: "Pida al fabricante el equipo en STEP o en DWG 3D.",
-  },
-  {
-    extensions: ["dxf"],
-    name: "DXF",
-    use: "drawing",
-    state: "no",
-    what: "Todavía no lo abro aquí.",
-    instead: "Si el fabricante lo tiene en DWG, sirve.",
   },
   {
     extensions: ["svg"],

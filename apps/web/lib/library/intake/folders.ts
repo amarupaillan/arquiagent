@@ -17,7 +17,7 @@ const MIN_TYPE = 4;
 const MAX_MODEL = 80;
 /** Carpetas que ordenan y no dicen qué equipo es. */
 const LOOSE =
-  /^(?:3 ?d|2 ?d|cad|dwg|autocad|bim|revit|rfa|step|stp|fbx|obj|glb|modelos?|archivos?|bloques?|fotos?|imagen(?:es)?|images?|pdf|fichas?(?: tecnicas?)?|manuales|varios|otros|nuev[ao]s?|descargas|downloads|files|equipos?|marcas?|proyectos?|catalogos?|biblioteca|libreria)$/;
+  /^(?:3 ?d|2 ?d|cad|dwg|dxf|autocad|bim|revit|rfa|step|stp|fbx|obj|glb|modelos?|archivos?|bloques?|fotos?|imagen(?:es)?|images?|pdf|fichas?(?: tecnicas?)?|manuales|varios|otros|nuev[ao]s?|descargas|downloads|files|equipos?|marcas?|proyectos?|catalogos?|biblioteca|libreria)$/;
 
 /** Una marca conocida que es el nombre entero de la carpeta. "Electrolux" también es "Electrolux Professional". */
 function brandNamed(folder: string, known: readonly string[]): string | null {

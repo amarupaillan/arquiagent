@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 
-import { ACCEPTED, LIBRARY_FORMATS } from "../../lib/library/formats";
+import { ACCEPTED } from "../../lib/library/formats";
 import { type FolderAsked, foldersToAsk } from "../../lib/library/intake/folders";
 import type { IntakeRequest, Kept } from "../../lib/library/intake/keep";
 import {
@@ -24,13 +24,13 @@ import {
   unpack,
   whyClosed,
 } from "../../lib/library/intake/unpack";
+import { EQUIPMENT_GUIDE } from "../../lib/uploads/equipment";
 import { Panel } from "../menu/parts";
 import { ask } from "../plan/request";
+import { UploadGuideView } from "../upload-guide";
 import { pickedFrom } from "./dropped";
 import { ActButton, FIELD, Notice } from "./parts";
 
-/** Con lo que se abre a la vista. Lo que no se recibe se explica al traerlo. */
-const OPENS = LIBRARY_FORMATS.filter(({ use, state }) => use === "model" && state !== "no");
 /** Menos que esto no dice quién ni cuándo. El servidor pide lo mismo. */
 const MIN_PERMISSION = 8;
 /** El servidor convierte el 3D antes de contestar. */
@@ -263,27 +263,10 @@ export function HandFiles({ known }: { known: readonly Known[] }) {
             />
           </label>
           <p className="text-ink-soft mt-2 text-sm">
-            En el computador también puede arrastrar aquí los archivos o una carpeta. Sirven fotos,
-            fichas en PDF y archivos 3D. Hasta 50 MB cada uno.
+            En el computador también puede arrastrar aquí los archivos o una carpeta.
           </p>
-          <details className="mt-2 text-sm">
-            <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold">
-              Qué archivos 3D se abren
-            </summary>
-            <dl className="text-ink-soft space-y-2">
-              {OPENS.map(({ name, extensions, what, instead }) => (
-                <div key={name}>
-                  <dt className="text-ink font-semibold">
-                    {name} ({extensions.join(", ")})
-                  </dt>
-                  <dd>
-                    {what} {instead}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </details>
         </div>
+        {step.at === "waiting" ? <UploadGuideView guide={EQUIPMENT_GUIDE} /> : null}
 
         {step.at === "reading" ? (
           <p role="status">

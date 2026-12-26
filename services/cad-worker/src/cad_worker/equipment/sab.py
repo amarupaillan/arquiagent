@@ -44,7 +44,7 @@ class Record:
         return [value for this, value in self.tokens if this == kind]
 
 
-def _as_new(name: str, tokens: list[Token]) -> list[Token]:
+def as_new(name: str, tokens: list[Token]) -> list[Token]:
     """Un registro antiguo, con los huecos que los nuevos llevan después del primer puntero: un
     número y, salvo en los atributos, la historia. Así lo demás se lee en un solo lugar."""
     if not tokens or tokens[0][0] != "$":
@@ -141,7 +141,7 @@ def _records(data: bytes) -> list[Record]:
         if name.startswith("End-of-"):
             break
         tokens = now[names + 1 :]
-        records.append(Record(name, tokens if version >= WITH_HISTORY else _as_new(name, tokens)))
+        records.append(Record(name, tokens if version >= WITH_HISTORY else as_new(name, tokens)))
         now = []
         if len(records) > MAX_RECORDS:
             raise BadSolid("demasiadas piezas")
