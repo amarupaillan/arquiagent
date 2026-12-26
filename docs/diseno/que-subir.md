@@ -6,7 +6,7 @@ Encargo 13, parte E. Amaru, el 2026-12-26: "quiero que en la app expliques más.
 
 Un solo componente: `components/upload-guide.tsx` (`UploadGuideView`). Muestra, sin abrir nada:
 
-- cada formato, con una palabra: **Conviene**, **Sirve**, **En parte** o **No lo leo**, y qué pasa al subirlo;
+- cada formato, con una palabra: **Conviene**, **Sirve**, **En parte**, **Se guarda** o **No lo leo**, y qué pasa al subirlo;
 - el tamaño máximo;
 - un ejemplo.
 
@@ -22,7 +22,7 @@ Los datos están en `lib/uploads/guides.ts`, y salen de los formatos y topes del
 |---|---|---|
 | Nuevo plano | La tabla estaba escondida y no decía el tope | Guía completa a la vista |
 | Listado de códigos, al revisar un plano | No nombraba el CSV ni el tope | Guía completa |
-| Librería → Proveedores: archivos, carpeta o ZIP | Un párrafo escrito a mano | **Falta.** Espera la tabla de formatos de Catálogo (rama `formatos`) |
+| Librería → Proveedores: archivos, carpeta o ZIP | Un párrafo escrito a mano | Guía completa (`lib/uploads/equipment.ts`), sacada de la tabla de Catálogo, `lib/library/formats.ts` |
 | Buscar un equipo con una foto | Nada | Una frase |
 | Foto en el asistente | Nada | Una frase |
 | Ficha de equipos del plano | No existe | La hace el Lector, con este componente |
@@ -44,10 +44,11 @@ Cada uno dice qué pasó, por qué y qué hacer.
 | Listado sin códigos | "Revise que sea el listado" | Dice qué dos columnas tiene que traer |
 | Archivo sin dibujo | "no hay ningún dibujo" | Suma: exportarlo de nuevo |
 
-Los avisos de la librería (`sort.ts`, `keep.ts`) los está cambiando Catálogo en su rama.
+Los avisos de la librería (`sort.ts`, `keep.ts`) son de Catálogo.
 
 ## Falta
 
-1. Conectar la librería cuando salga la tabla de Catálogo.
-2. El texto para pedir archivos a los proveedores (E.5).
-3. Verlo en el iPad de verdad.
+El texto para pedir archivos a los proveedores (E.5) lo hizo Catálogo: `docs/catalogo/pedir-al-proveedor.md`.
+
+1. La ficha de equipos (Lector) y los cortes (Maqueta), con este componente.
+2. Verlo en el iPad de verdad.

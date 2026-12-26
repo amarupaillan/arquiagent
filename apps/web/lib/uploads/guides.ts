@@ -19,7 +19,7 @@ export interface UploadGuide {
   example: string;
 }
 
-const mb = (bytes: number): string => `${Math.round(bytes / 1024 / 1024)} MB`;
+export const mb = (bytes: number): string => `${Math.round(bytes / 1024 / 1024)} MB`;
 
 export const PLAN_GUIDE: UploadGuide = {
   formats: [...MEASURED, ...AS_PHOTO, ...NOT_READ],
