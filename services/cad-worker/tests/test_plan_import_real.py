@@ -463,3 +463,51 @@ def test_codes_in_small_print_count_and_axis_bubbles_do_not() -> None:
     labels += [Label(t, (x, 100), size) for t, x, size in [("L1", 100, 100), ("L2", 300, 100)]]
     labels += [Label("L11", (500, 100), 75), Label("L9", (700, 100), 180)]
     assert [c.text for c in find_codes(labels, box(0, 0, 1000, 1000))] == ["L1", "L2", "L11"]
+
+
+# ---------- La ficha en la misma hoja ----------
+
+
+def _sheet(rows: list[list[str]], x: float = 12000.0, y: float = 1000.0) -> list[Any]:
+    columns = (0.0, 1200.0, 5000.0, 7000.0, 9000.0)
+    return [
+        (text, x + 30.0 * len(text) + columns[j], y + 300 * i)
+        for i, row in enumerate(rows)
+        for j, text in enumerate(row)
+        if text
+    ]
+
+
+HEAD = ["ITEM", "EQUIPO", "MARCA", "MODELO", "CANT."]
+
+
+def test_the_sheet_beside_the_plan_is_read_whole() -> None:
+    rows = [
+        HEAD,
+        ["K23", "MESON REFRIGERADO", "MARCA A", "XR-10", "2"],
+        ["K24", "HORNO COMBI", "MARCA B", "HC 7", "1"],
+        ["K25", "FREIDORA", "", "", "3"],
+    ]
+    noise = [("ESCALA 1:50", 13000.0, 9000.0), ("7", 13000.0, 9400.0)]
+    out = _coded([ZONE, ("K23", 1500, 1300), *_sheet(rows), *noise], _box(1000, 1000, 1400, 700))
+    assert [i["code"] for i in out["sheet"]["items"]] == ["K23", "K24", "K25"]
+    said = {d["code"]: (d["brand"], d["model"], d["quantity"]) for d in out["sheet"]["details"]}
+    assert said == {
+        "K23": ("MARCA A", "XR-10", 2),
+        "K24": ("MARCA B", "HC 7", 1),
+        "K25": (None, None, 3),
+    }
+
+
+def test_a_sheet_of_bare_numbers_is_read_too() -> None:
+    rows = [HEAD, ["1", "HORNO COMBI", "MARCA A", "XR-10", "2"], ["2", "FREIDORA", "", "", "10"]]
+    rows += [["3", "CAMPANA", "", "", "1"]]
+    out = _coded(_sheet(rows), _box(1000, 1000, 1400, 700))
+    names = {i["code"]: i["name"] for i in out["sheet"]["items"]}
+    assert names == {"1": "HORNO COMBI", "2": "FREIDORA", "3": "CAMPANA"}
+    assert {d["code"]: d["quantity"] for d in out["sheet"]["details"]} == {"1": 2, "2": 10, "3": 1}
+
+
+def test_axes_and_notes_beside_the_plan_are_not_a_sheet() -> None:
+    axes = [(str(i + 1), 12000.0, 1000.0 + 1500 * i) for i in range(4)]
+    assert "sheet" not in _coded(axes, _box(1000, 1000, 1400, 700))

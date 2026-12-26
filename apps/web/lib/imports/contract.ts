@@ -1,6 +1,7 @@
 import { Op } from "@arquiagent/ops-schema";
 import { z } from "zod";
 
+import { CodeList } from "./code-names.ts";
 import { CAD_KINDS } from "./file-kind.ts";
 
 /**
@@ -123,6 +124,8 @@ export const Reading = z
     pieces: z.array(ImportPiece),
     dims: z.array(WrittenDim),
     questions: z.array(LooseText).default([]),
+    /** La ficha de equipos que viene en la misma hoja, fuera de la planta. */
+    sheet: CodeList.nullable().optional(),
     notes: z.array(z.string()),
   })
   .refine((reading) => reading.status !== "ready" || reading.scale !== null, {

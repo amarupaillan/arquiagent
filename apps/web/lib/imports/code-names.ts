@@ -12,6 +12,20 @@ const read = {
   /** Códigos que salen con dos nombres distintos: no se elige por la persona. */
   unclear: z.array(z.string().min(1).max(8)).max(2_000),
 };
+const Millimetres = z.number().int().min(20).max(15_000);
+/** Lo demás que dice la ficha de un código. null: no lo dice, o se contradice entre dos filas. */
+export const SheetDetail = z.strictObject({
+  code: z.string().min(1).max(8),
+  brand: z.string().min(1).max(60).nullable(),
+  model: z.string().min(1).max(60).nullable(),
+  quantity: z.number().int().nonnegative().nullable(),
+  /** Las medidas como están escritas, para mostrarlas. */
+  size: z.string().min(1).max(60).nullable(),
+  /** Solo si la ficha dice en qué unidad van. */
+  mm: z.strictObject({ w: Millimetres, d: Millimetres, h: Millimetres.nullable() }).nullable(),
+});
+export type SheetDetail = z.infer<typeof SheetDetail>;
+
 /** El listado que dice qué es cada código. */
 export const CodeList = z.strictObject({
   ...read,
@@ -20,6 +34,8 @@ export const CodeList = z.strictObject({
     .array(z.strictObject({ title: z.string().max(60), ...read }))
     .max(8)
     .default([]),
+  /** Marca, modelo, cantidad y medidas, si es la ficha completa. */
+  details: z.array(SheetDetail).max(2_000).default([]),
   /** Lo leyó la IA de una foto: hay que revisarlo. */
   photo: z.boolean().default(false),
 });
@@ -33,11 +49,11 @@ export function tidyCode(text: string): string | null {
     : null;
 }
 
-const codesOf = ({ kind, clues }: ImportPiece): string[] =>
+export const codesOf = ({ kind, clues }: ImportPiece): string[] =>
   kind === "equipment" ? clues.filter((clue) => PLAN_CODE.test(clue)) : [];
 
 /** El renglón del listado para un código. Uno sin letra ("23") vale para todas las zonas. */
-function rowFor(code: string, list: CodeList): { code: string; name: string } | undefined {
+export function rowFor(code: string, list: CodeList): { code: string; name: string } | undefined {
   const bare = code.replace(/^[A-Z]+/, "");
   if (list.unclear.includes(code)) return undefined;
   return (
@@ -49,6 +65,7 @@ export const withColumn = (list: CodeList, index: number): CodeList => ({
   items: list.columns[index]?.items ?? [],
   unclear: list.columns[index]?.unclear ?? [],
   columns: [],
+  details: list.details,
   photo: list.photo,
 });
 export const listedName = (code: string, list: CodeList | null): string | null =>

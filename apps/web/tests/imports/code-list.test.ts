@@ -40,6 +40,7 @@ const listOf = (items: Record<string, string>, over: Partial<CodeList> = {}): Co
   items: Object.entries(items).map(([code, name]) => ({ code, name })),
   unclear: [],
   columns: [],
+  details: [],
   photo: false,
   ...over,
 });
@@ -197,6 +198,7 @@ describe("la foto del listado", () => {
       items: [{ code: "K23", name: "Mesón" }],
       unclear: ["K7"],
       columns: [],
+      details: [],
       photo: true,
     });
     expect(asked[0]?.image).toEqual({ mediaType: "image/jpeg", base64: "AQ==" });
