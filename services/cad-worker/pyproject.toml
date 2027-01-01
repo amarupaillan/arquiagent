@@ -8,7 +8,7 @@ dependencies = [
     "ezdxf==1.4.5",
     "psycopg[binary]==3.3.10",
     "pdfplumber==0.11.11",
-    "pypdfium2==5.15.2",
+    "pypdfium2==5.16.0",
     "shapely==2.2.0",
     "matplotlib==3.11.2",
     "pi-heif==1.4.0",
